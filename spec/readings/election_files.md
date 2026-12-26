@@ -299,55 +299,70 @@ rather than guessed.
     for empty group arrays in `bw2016.js` (`new Array(n)` with a single
     non-zero number is refused because JavaScript allocates `n` empty slots).
     An optional trailing entry in `erg` or `zwerg` must be the sentinel `0`;
-    any non-zero extra entry is refused.
+    any non-zero extra entry is refused. Needed assignments cannot be continued
+    onto the next line with an operator or call (`.`, `+`, `-`, `(`, `[`), and
+    dynamic script constructs (`eval(...)`, `Function(...)`, `window[...]`) are
+    refused.
   - *Embedded-HTML elements:* `html`, `head`, `title`, `meta`, `body`,
     `script`, `table`, `tr`, `td`, `a`, `img`, `font`, `form`, `select`,
-    `option`. Only inline `<script>` bodies and `<select><option value=g>`
-    labels are read; no external `src` or URL is followed.
+    `option`. Only inline JavaScript `<script>` bodies (empty or JS MIME `type`)
+    and `<select><option value=g>` labels are read; `<template>`, `<noscript>`,
+    `<details>`, `<dialog>`, `<noframes>`, and non-JavaScript `<script type>`
+    are refused; no external `src` or URL is followed.
 - **Spreadsheet-exported HTML tables (`GW2008/malente.htm`):**
-  - *Elements:* standard document and table markup (`html`, `head`, `title`,
-    `meta`, Office metadata `<link>` with `rel` in `File-List`,
+  - *Elements:* strict allowlist of document and table markup (`html`, `head`,
+    `title`, `meta`, Office metadata `<link>` with `rel` in `File-List`,
     `Edit-Time-Data`, `OLE-Object-Data`, `style`, `body`, `table`, `col`,
     `colgroup`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th`, `caption`, `span`,
     `b`, `i`, `strong`, `em`, `u`, `small`, `sup`, `sub`, `br`, `p`, `div`,
-    `h1`–`h6`, `font`). Hiding/interactive elements (`<details>`, `<dialog>`,
-    `<template>`) and hiding attributes (`hidden`, `aria-hidden="true"`) are
-    refused with `[unsupported_style]`.
+    `h1`–`h6`, `font`; `<script>` and `<iframe>` are ignored non-content
+    containers). Every other element (`<details>`, `<dialog>`, `<template>`,
+    `<embed>`, `<frame>`, `<datalist>`, `<audio>`, `<noframes>`, `<del>`, …)
+    and hiding/background attributes (`hidden`, `aria-hidden="true"`,
+    `bgcolor`) are refused with `[unsupported_style]`.
   - *`<style>` rules:* only `@page` at-rules; only simple tag (`table`, `tr`,
     `col`, `br`, `td`, `th`, …) or single-class (`.style0`, `.xl24`, …)
     selectors; only non-hiding, non-positioning formatting declarations
-    (`color: windowtext` or non-white/non-transparent ink, `background` /
+    (`color: windowtext` or dark/saturated ink disjoint from allowed
+    backgrounds, transparent/white/light-pastel `background` /
     `background-color`, `font-family`, non-zero `font-size`, `font-style`,
-    `font-weight`, `border*`, `margin*`, `padding*`, `text-align`,
-    `text-decoration`, `vertical-align`, `white-space`, `mso-*`). Any other
-    at-rule (`@media`, `@supports`, `@layer`, `@charset`, `@import`,
-    `@namespace`), complex selector, or hiding/moving property (`display`,
+    `font-weight`, `border*`, non-negative `margin*`, `padding*`, `text-align`,
+    `text-decoration` excluding `line-through`, `vertical-align`,
+    `white-space`, `mso-*`). Any other at-rule (`@media`, `@supports`,
+    `@layer`, `@charset`, `@import`, `@namespace`), complex selector, dark
+    background, `line-through`, or hiding/moving property (`display`,
     `visibility`, `opacity`, `clip`, `clip-path`, `position`, `overflow`,
     `text-indent`, `transform`, `font-size: 0`, `font: 0`, white or
     transparent ink) ends the reading with `[unsupported_style]`, the
     property/construct, and the line.
-  - *Inline `style`:* only `<tr … style="display:none">` (the empty Excel
-    column-width placeholder row in `GW2008/malente.htm`) is accepted as a
-    skipped row; no cell is ever dropped from a row that is read. All other
-    inline styles are restricted to non-hiding layout/border/size/`mso-*`
-    properties (`<col>` allows only non-zero `width` and `mso-*`); any hiding,
-    moving, or white/transparent colour property ends the reading with
+  - *Inline `style`:* only an empty `<tr height=0 style="display:none">` (the
+    empty Excel column-width placeholder row in `GW2008/malente.htm`) is
+    accepted as a skipped row; no cell is ever dropped from a row that is read.
+    All other inline styles follow the same allowlist (`<col>` allows only
+    non-zero `width` and `mso-*`); any hiding, moving, dark background,
+    `line-through`, or white/transparent colour property ends the reading with
     `[unsupported_style]`, the property, and the line.
 - **PDF election tables (`ergebniszusammenstellung_gemeindewahl_2018_001.pdf`,
   `finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf`):**
-  - *Content-stream operators:* `BDC`, `BMC`, `BT`, `EMC`, `ET`, `G`, `J`,
-    `Q`, `S`, `TJ`, `Tj`, `Tc`, `Tf`, `Tm`, `Td`, `TD`, `T*`, `W`, `W*`, `f`,
-    `f*`, `g`, `gs`, `j`, `l`, `m`, `n`, `q`, `re`, `rg`, `RG`, `w` with
-    default fill render mode (`0 Tr`) and `DeviceGray`/`DeviceRGB`/`DeviceCMYK`
-    colours. Non-default render modes (`Tr != 0`) and unsupported colour spaces
-    (such as `/Separation` or `/Lab`) end the reading by rule name and page.
-  - *Graphics state (`ExtGState`):* only `/BM /Normal`, `/ca 1`, and `/CA 1`;
-    any other blend mode or opacity ends the reading with
-    `[unsupported_graphics_state]`.
-  - *Paint order:* shaded row/header backgrounds painted *before* text are
-    accepted; any fill or image painted *after* text it overlaps ends the
-    reading with `[covered_text]`, page, and place (neither archived PDF paints
-    over text).
+  - *Content-stream operators:* strictly enforced allowlist (`BDC` excluding
+    `/OC` optional-content layers, `BMC`, `BT`, `EMC`, `ET`, `G`, `J`, `Q`,
+    `S`, `TJ`, `Tj`, `Tc`, `Tf`, `Tm`, `Td`, `TD`, `T*`, `W`, `W*`, `c`, `cm`,
+    `f`, `f*`, `g`, `gs`, `h`, `j`, `l`, `m`, `n`, `q`, `re`, `rg`, `RG`, `w`)
+    with default fill render mode (`0 Tr`) and
+    `DeviceGray`/`DeviceRGB`/`DeviceCMYK` colours. Any unlisted operator (such
+    as `sh`, `k`, `Tz`, `Ts`, `'`), optional-content layer (`/OC`), non-default
+    render mode (`Tr != 0`), or unsupported colour space (such as `/Separation`
+    or `/Lab`) ends the reading by rule name and page.
+  - *Graphics state (`ExtGState`):* only keys `Type`, `BM` (`/Normal`), `ca`
+    (`1`), and `CA` (`1`); any other key (such as `/SMask`), blend mode, or
+    opacity ends the reading with `[unsupported_graphics_state]`.
+  - *Paint order, ink contrast, and stream integrity:* shaded row/header
+    backgrounds painted *before* text are accepted; any fill, thick stroke
+    (`linewidth > 2.5`), or image painted *after* text it overlaps ends the
+    reading with `[covered_text]`, page, and place; white text or text matching
+    its background fill ends the reading with `[unsupported_text_color]`;
+    corrupted `FlateDecode` streams or `pdfminer` data-loss warnings end the
+    reading with `[corrupted_pdf_stream]`.
   - *XObjects:* neither archived PDF contains Form or Image XObjects; any Form
     XObject ends the reading with `[unsupported_form_object]`, page, and name.
 

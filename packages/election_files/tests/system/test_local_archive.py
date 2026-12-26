@@ -333,3 +333,15 @@ def test_county_2018_html_equals_statistical_office_workbook_unit_by_unit(
             assert v_html.get(party, 0) == v_off.get(party, 0), (
                 f"Unit {u_html.printed_name} party {party}: html={v_html.get(party)} office={v_off.get(party)}"
             )
+
+    html_parties = {_norm_party(o.printed_name) for o in r_html.contests[0].options}
+    off_parties = {_norm_party(o.printed_name) for o in r_office.contests[0].options}
+    assert html_parties <= off_parties
+    # Extra county-wide options listed only in the statistical office workbook all have 0 votes in Malente.
+    office_only = off_parties - html_parties
+    assert len(office_only) == 33
+    for u_off in r_office.units:
+        for v in u_off.contests[0].votes:
+            nm = _norm_party(r_office.contests[0].options[v.option_position - 1].printed_name)
+            if nm in office_only:
+                assert (v.votes or 0) == 0
