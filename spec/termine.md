@@ -386,7 +386,12 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 - **Two uploads write into one directory:** the feeds' upload owns `/abo/`,
   `/termin/*.ics` and `/api/v1/`; the page's upload owns everything else,
   `.htaccess` included. Uploads write whole files under a temporary name and
-  rename atomically, never touch paths outside the owned prefixes, and never
-  delete any file that this program did not previously write. `http://` answers
-  with 301 to the same path on `https://`, because some apps turn `webcal://`
-  into `http://` first.
+  rename atomically, refuse symlinks within owned paths, never touch paths
+  outside the owned prefixes, and never delete any file that this program did
+  not previously write. When publishing from PostgreSQL, the set of previously
+  written paths is derived automatically from earlier `published.termine_*`
+  releases of the same municipality (and optionally unioned with `--state`),
+  so retracting a source or removing a feed removes its stale files on the
+  next upload without relying on a local state file. `http://` answers with
+  301 to the same path on `https://`, because some apps turn `webcal://` into
+  `http://` first.

@@ -229,7 +229,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--state",
         type=Path,
         default=None,
-        help="Optional state file tracking previously written paths for safe stale-file removal.",
+        help=(
+            "Optional local state file unioned with prior published.termine_* releases "
+            "for stale-file removal."
+        ),
     )
     publish_parser.add_argument(
         "--spec",

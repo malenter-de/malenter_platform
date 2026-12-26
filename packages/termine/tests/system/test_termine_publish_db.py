@@ -324,8 +324,8 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
     webroot = tmp_path / "webroot"
     webroot.mkdir()
     (webroot / "index.html").write_text("<html>page</html>", encoding="utf-8")
-    state_file = tmp_path / "state.json"
 
+    # Default CLI invocation without --state derives managed paths from prior published.termine_*.
     pub_res1 = subprocess.run(
         [
             sys.executable,
@@ -334,8 +334,6 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
             "publish",
             "--out",
             str(webroot),
-            "--state",
-            str(state_file),
             "--as-of",
             t0.isoformat(),
         ],
@@ -357,8 +355,6 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
             "publish",
             "--out",
             str(webroot),
-            "--state",
-            str(state_file),
             "--as-of",
             (t0 + timedelta(hours=1)).isoformat(),
         ],
@@ -369,6 +365,7 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
     )
     assert pub_res2.returncode == 0, pub_res2.stderr
     assert "uploaded=0" in pub_res2.stdout
+    assert "deleted=0" in pub_res2.stdout
 
     # 5. Undo join in DB, release again, verify t-1 reappears under own public_id.
     t1_pub = compute_public_id("tourism", "t-1")
@@ -382,7 +379,7 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         set_event_join(conn, int(row[0]), None)
         conn.commit()
 
-    # 6. Also retract [release] from tourism and verify its rows and .ics files vanish.
+    # 6. Retract [release] from tourism and verify its rows and .ics files vanish without --state.
     _write_source(
         inst / "calendar" / "sources",
         "tourism",
@@ -419,8 +416,6 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
             "publish",
             "--out",
             str(webroot),
-            "--state",
-            str(state_file),
             "--as-of",
             (t0 + timedelta(hours=2)).isoformat(),
         ],

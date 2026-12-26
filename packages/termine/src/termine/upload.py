@@ -153,12 +153,16 @@ class LocalFolderUploader:
 
     def _resolve_target(self, rel_path: str) -> Path:
         cleaned = assert_owned_feed_path(rel_path)
-        target = (self.root / cleaned).resolve()
+        # Check every path component BEFORE resolving so planted symlinks cannot escape or target page files.
+        cur = self.root
+        for part in cleaned.split("/"):
+            cur = cur / part
+            if cur.is_symlink():
+                msg = f"Refusing to operate on symlink inside upload root: {cur}"
+                raise UploadScopeError(msg)
+        target = cur.resolve()
         if target == self.root or not target.is_relative_to(self.root):
             msg = f"Target path {rel_path!r} escapes upload root {self.root}"
-            raise UploadScopeError(msg)
-        if target.is_symlink():
-            msg = f"Refusing to operate on symlink inside upload root: {target}"
             raise UploadScopeError(msg)
         return target
 
@@ -217,13 +221,11 @@ def sync_published_files(
         clean_key = assert_owned_feed_path(raw_key)
         normalized_files[clean_key] = data
 
-    prior_set: frozenset[str]
+    prior_set: set[str] = set()
     if previously_managed is not None:
-        prior_set = frozenset(previously_managed)
-    elif state_path is not None:
-        prior_set = load_upload_state(state_path)
-    else:
-        prior_set = frozenset()
+        prior_set.update(previously_managed)
+    if state_path is not None:
+        prior_set.update(load_upload_state(state_path))
 
     uploaded: list[str] = []
     skipped: list[str] = []
@@ -240,8 +242,9 @@ def sync_published_files(
 
     for stale_path in sorted(prior_set - set(normalized_files)):
         clean_stale = assert_owned_feed_path(stale_path)
-        uploader.delete(clean_stale)
-        deleted.append(clean_stale)
+        if uploader.read(clean_stale) is not None:
+            uploader.delete(clean_stale)
+            deleted.append(clean_stale)
 
     managed = tuple(sorted(normalized_files))
     if state_path is not None:

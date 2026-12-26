@@ -328,6 +328,42 @@ def load_release(
     )
 
 
+def load_previously_published_paths(
+    connection: psycopg.Connection[Any],
+    *,
+    ars: str,
+    current_release_id: int,
+) -> frozenset[str]:
+    """Return contract-owned paths produced by earlier releases of ``ars`` in ``published.*``.
+
+    Reads exclusively from ``published.termine_*`` under ``malenter_api`` rights so
+    ``termine publish`` can delete retracted events and removed feeds even without a
+    local state file or across machines, while never touching files this program did
+    not publish.
+    """
+    paths: set[str] = set()
+    with connection.cursor() as cur:
+        for (slug,) in cur.execute(
+            "SELECT DISTINCT slug FROM published.termine_feed WHERE ars = %s AND release_id <> %s",
+            (ars, current_release_id),
+        ).fetchall():
+            paths.add(f"abo/{slug}.ics")
+            paths.add(f"abo/{slug}.xml")
+        for (pub_id,) in cur.execute(
+            "SELECT DISTINCT event_public_id FROM published.termine_date "
+            "WHERE ars = %s AND release_id <> %s",
+            (ars, current_release_id),
+        ).fetchall():
+            paths.add(f"termin/{pub_id}.ics")
+        for (joined_id,) in cur.execute(
+            "SELECT DISTINCT joined_public_id FROM published.termine_redirect "
+            "WHERE ars = %s AND release_id <> %s",
+            (ars, current_release_id),
+        ).fetchall():
+            paths.add(f"termin/{joined_id}.ics")
+    return frozenset(paths)
+
+
 def _date_sort_key(d: PublishedDateRow) -> tuple[date, int, datetime, str, str]:
     return (
         d.starts_on,

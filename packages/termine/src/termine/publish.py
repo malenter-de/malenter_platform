@@ -28,6 +28,7 @@ from termine.answers import (
     list_dates,
     list_feeds,
     list_sources,
+    load_previously_published_paths,
     load_release,
 )
 from termine.freeze import load_contract_validator
@@ -335,8 +336,25 @@ def publish_release(
     state_path: Path | None = None,
     previously_managed: Collection[str] | None = None,
 ) -> tuple[PublishedBundle, UploadReport]:
-    """Load (if needed), build, verify and upload a published calendar release."""
+    """Load (if needed), build, verify and upload a published calendar release.
+
+    When reading from a database connection, previously published paths for the
+    same municipality are derived automatically from earlier ``published.termine_*``
+    releases (under ``malenter_api`` read rights) and unioned with any explicit
+    ``previously_managed`` or ``state_path`` set, so retracted sources and removed
+    feeds are deleted on the next publish even without a local state file.
+    """
     data = resolve_published_release(source_data, PublishedTermineRelease, load_release, release)
+    effective_prior: set[str] | None = (
+        set(previously_managed) if previously_managed is not None else None
+    )
+    if not isinstance(source_data, PublishedTermineRelease):
+        db_prior = load_previously_published_paths(
+            source_data,
+            ars=data.release.ars,
+            current_release_id=data.release.release_id,
+        )
+        effective_prior = (effective_prior or set()) | set(db_prior)
     bundle = build_published_files(
         data,
         dtstamp=dtstamp,
@@ -348,6 +366,6 @@ def publish_release(
         bundle.files,
         uploader,
         state_path=state_path,
-        previously_managed=previously_managed,
+        previously_managed=effective_prior,
     )
     return (bundle, report)
