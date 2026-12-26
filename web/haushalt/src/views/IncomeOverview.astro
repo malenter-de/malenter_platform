@@ -34,6 +34,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
+import { findPreviousYearRestatement } from "../lib/accounts-cash-flows.ts";
 import {
 	getAccounts,
 	getBudget,
@@ -128,7 +129,12 @@ const index = indexLensTree(tree);
 const compView = selectComparisonView(comparisonsPayload, ctx.view);
 
 const useAccountsAtHero = ctx.hasAccounts && ctx.entry.accounts != null;
-const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
+const [accounts, prevYearRestatement] = await Promise.all([
+	useAccountsAtHero ? getAccounts(selected.area.ars, fiscalYear) : Promise.resolve(null),
+	useAccountsAtHero
+		? findPreviousYearRestatement(selected.area.ars, budget, fiscalYear, locale)
+		: Promise.resolve(null),
+]);
 const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
 
 const heroIsActual = useAccountsAtHero || ctx.isPartsActual;
@@ -437,6 +443,11 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			</div>
 
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
+			{hasColFigures && prevYearRestatement && (
+				<p class="prev-year-restatement" data-previous-year-restatement>
+					{prevYearRestatement.sentence}
+				</p>
+			)}
 			{hasColFigures && perCapitaNote?.fallbackDateLine && (
 				<p class="per-capita-fallback-date" data-per-capita-fallback-date>
 					{perCapitaNote.fallbackDateLine}
@@ -625,6 +636,14 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+.prev-year-restatement {
+	margin: 0.25rem 0 0;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
 }
 
 .income-note,
