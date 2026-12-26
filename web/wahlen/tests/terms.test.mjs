@@ -2,8 +2,14 @@
 // and first-use-per-page term annotation in DE and EN.
 
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
+
+const copyDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/copy");
+
 import { annotateTextWithTerms, claimTermPopover, createPageTermTracker, TERM_PHRASES } from "../src/lib/terms.ts";
 
 const GLOSSARY_DE = copy.de.glossary;
@@ -121,4 +127,15 @@ test("annotateTextWithTerms links each term on its first use only, prefers longe
 	);
 	const otherTerms = otherSegs.filter((s) => s.kind === "term").map((s) => [s.term.termId, s.term.label]);
 	assert.deepEqual(otherTerms, [["uebrige", "Other"]]);
+});
+
+test("L6: package copy names no municipality, county, state, or regional statistical office", async () => {
+	const forbidden = /\b(?:Malente|Ostholstein|Schleswig-Holstein|Statistikamt Nord|wahlen-sh\.de)\b/i;
+	const entries = (await readdir(copyDir)).filter((f) => f.endsWith(".ts")).sort();
+	assert.ok(entries.length >= 6);
+	for (const file of entries) {
+		const raw = await readFile(path.join(copyDir, file), "utf8");
+		const match = raw.match(forbidden);
+		assert.equal(match, null, `src/copy/${file}: forbidden instance/regional name "${match?.[0]}"`);
+	}
 });
