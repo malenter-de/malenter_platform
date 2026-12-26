@@ -22,7 +22,6 @@ from election_files import (
     reading_from_dict,
     reading_to_dict,
 )
-from election_files.cli import main as cli_main
 
 pytestmark = pytest.mark.unit
 
@@ -215,10 +214,7 @@ def test_l4_huge_integer_digit_string_raises_election_file_error(make_zip: MakeZ
         read_federal_zip(archive)
 
 
-def test_l4_unreadable_file_raises_election_file_error_and_cli_exits_1(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_l4_unreadable_file_raises_election_file_error(tmp_path: Path) -> None:
     if os.geteuid() == 0:
         pytest.skip("root bypasses chmod 000")
     locked = tmp_path / "unreadable.zip"
@@ -227,9 +223,6 @@ def test_l4_unreadable_file_raises_election_file_error_and_cli_exits_1(
     try:
         with pytest.raises(ElectionFileError):
             read_federal_zip(locked)
-        rc = cli_main(["read", str(locked)])
-        assert rc == 1
-        assert capsys.readouterr().err
     finally:
         locked.chmod(0o600)
 

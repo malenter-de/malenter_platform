@@ -7,13 +7,17 @@ import path from "node:path";
 import { test } from "node:test";
 import { copy } from "../src/copy/index.ts";
 import { formatIsoDate, isoYear } from "../src/lib/format.ts";
+import { urlHost } from "../src/lib/portal-config.ts";
+import { fill } from "../src/shared/text.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	parseComingEntries,
 	parseCouncilChanges,
+	parseCouncilElsewhere,
 	parseCouncilMembersTable,
 	parseCouncilSeatsSection,
 	parseEarlierCouncils,
+	parseMembersContactNote,
 } from "./helpers/council-dates-html.mjs";
 
 const FIXTURE_ARS = "039990001001";
@@ -219,15 +223,37 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 			`${locale}: earlier councils values mismatch`,
 		);
 
-		// 5. Coming entries match every certainty, title, when, checked_on date, and source href.
+		// 5. Members contact-details sentence matches copy with the resolved official host (M2).
+		const firstProfile = council.members.find((m) => m.profile_url !== null)?.profile_url ?? council.source_url;
+		assert.equal(
+			parseMembersContactNote(councilHtml),
+			fill(t.council.membersContactNote, { host: urlHost(firstProfile) }),
+			`${locale}: members contact-details sentence mismatch`,
+		);
+
+		// 6. Four elsewhere cards match level, localised level label, title, and href (M2).
+		assert.deepEqual(
+			parseCouncilElsewhere(councilHtml),
+			council.elsewhere.map((item) => ({
+				level: item.level,
+				levelLabel: t.council.levels[item.level],
+				title: item.title[locale],
+				href: item.url,
+			})),
+			`${locale}: elsewhere cards mismatch`,
+		);
+
+		// 7. Coming entries match certainty, badge words, title, when, explanation/note, checked_on, and source href (M2).
 		const comingEntries = parseComingEntries(datesHtml);
 		assert.deepEqual(
 			comingEntries,
 			coming.coming.map((e) => ({
 				certainty: e.certainty,
+				certaintyBadge: t.dates.certaintyLabel[e.certainty],
 				title: e.title[locale],
 				when: e.when[locale],
 				whenIso: e.certainty === "fixed" ? e.from : null,
+				detailText: e.note ? e.note[locale] : t.dates.certaintyExplanation[e.certainty],
 				checkedText: t.dates.checkedOn.replace("{date}", formatIsoDate(e.checked_on, locale)),
 				sourceHref: e.source_url,
 			})),

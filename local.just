@@ -270,6 +270,15 @@ setup-local:
 # They take minutes, so CI runs them in its second job, not in the fast one.
 [private]
 test-int-local:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The log of a GitHub run needs a login, its annotations do not: every
+    # `node --test` names its failed tests there too (Python's: conftest.py).
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then
+      NODE_OPTIONS="--test-reporter=spec --test-reporter-destination=stdout"
+      NODE_OPTIONS+=" --test-reporter=$PWD/web/ci-annotations.mjs --test-reporter-destination=stdout"
+      export NODE_OPTIONS
+    fi
     pnpm --dir web run test:built
 
 # === Elections Portal ===

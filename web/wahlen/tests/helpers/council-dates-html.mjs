@@ -168,6 +168,28 @@ export function parseEarlierCouncils(html) {
 	});
 }
 
+/** Read the members contact-details sentence from the built council page. */
+export function parseMembersContactNote(html) {
+	const m = html.match(/<p[^>]*data-members-contact-note[^>]*>([\s\S]*?)<\/p>/);
+	return m ? visibleText(m[1]) : null;
+}
+
+/** Read every elsewhere card (level, heading, title, href) from the built council page. */
+export function parseCouncilElsewhere(html) {
+	const section = html.match(/data-council-elsewhere[\s\S]*?<\/section>/)?.[0] ?? "";
+	return [...section.matchAll(/<li\b[^>]*data-elsewhere-level="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
+		const body = m[2];
+		const levelP = body.match(/<p[^>]*class="[^"]*\belsewhere-level\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+		const titleH3 = body.match(/<h3[^>]*class="[^"]*\belsewhere-title\b[^"]*"[^>]*>([\s\S]*?)<\/h3>/)?.[1] ?? "";
+		return {
+			level: m[1],
+			levelLabel: visibleText(levelP),
+			title: visibleText(titleH3),
+			href: firstAttr(body, "a", "href"),
+		};
+	});
+}
+
 /** Read every coming election card from the built dates page. */
 export function parseComingEntries(html) {
 	const list = html.match(/<ol[^>]*data-coming-list[\s\S]*?<\/ol>/)?.[0] ?? "";
@@ -175,15 +197,21 @@ export function parseComingEntries(html) {
 		...list.matchAll(/<li\b[^>]*data-coming-entry="[^"]*"[^>]*data-certainty="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g),
 	].map((m) => {
 		const body = m[2];
+		const badgeSpan = body.match(/<span[^>]*data-certainty-badge[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
 		const titleH2 = body.match(/<h2[^>]*class="[^"]*\bcoming-title\b[^"]*"[^>]*>([\s\S]*?)<\/h2>/)?.[1] ?? "";
 		const whenP = body.match(/<p[^>]*class="[^"]*\bcoming-when\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+		const detailP =
+			body.match(/<p[^>]*class="[^"]*\b(?:coming-note|coming-certainty-explain)\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ??
+			"";
 		const checkedSpan = body.match(/<span[^>]*class="[^"]*\bcoming-checked\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
 		const metaDiv = body.match(/<div[^>]*class="[^"]*\bcoming-meta\b[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "";
 		return {
 			certainty: m[1],
+			certaintyBadge: visibleText(badgeSpan),
 			title: visibleText(titleH2),
 			when: visibleText(whenP),
 			whenIso: firstAttr(whenP, "time", "datetime"),
+			detailText: visibleText(detailP),
 			checkedText: visibleText(checkedSpan),
 			sourceHref: firstAttr(metaDiv, "a", "href"),
 		};

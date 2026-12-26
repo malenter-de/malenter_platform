@@ -71,8 +71,16 @@
 	text-underline-offset: 0.2em;
 }
 
+/* The arrow takes no width in the line, so it never wraps without the last word;
+   the link keeps the room for it. */
+.text-link:has(> span[aria-hidden="true"]) {
+	padding-inline-end: 0.7em;
+}
+
 .text-link > span[aria-hidden="true"] {
 	display: inline-block;
+	width: 0.7em;
+	margin-inline-end: -0.7em;
 	padding-inline-start: 0.22em;
 	text-decoration: none;
 }
@@ -88,6 +96,39 @@
 }
 
 @media print {
+	/* Paper is always the light theme, whatever the reader chose on screen. */
+	:root,
+	:root[data-theme],
+	[data-theme],
+	[data-area="wahlen"],
+	[data-area="wahlen"][data-theme] {
+		color-scheme: light;
+		--arbo-bg: oklch(98.5% 0.004 255);
+		--arbo-surface: oklch(99.8% 0 255);
+		--arbo-surface-2: oklch(96.2% 0.008 255);
+		--arbo-surface-3: oklch(93% 0.012 255);
+		--arbo-border: oklch(88.5% 0.012 255);
+		--arbo-border-strong: oklch(65.8% 0.02 255);
+		--arbo-text: oklch(24% 0.03 259);
+		--arbo-text-muted: oklch(43.6% 0.025 255);
+		--arbo-primary: oklch(44.4% 0.172 259);
+		--arbo-primary-hover: oklch(39.9% 0.155 259);
+		--arbo-primary-ink: oklch(99% 0 0);
+		--arbo-focus: oklch(44.4% 0.172 259);
+		--arbo-cat-slate: oklch(55% 0.02 250);
+		--arbo-cat-teal: oklch(61% 0.103 200);
+		--arbo-cat-teal-soft: oklch(95.5% 0.014 200);
+		--arbo-cat-teal-text: oklch(42.3% 0.072 200);
+		--arbo-hairline: oklch(from var(--arbo-text) l c h / 0.1);
+		--arbo-hairline-strong: oklch(from var(--arbo-text) l c h / 0.18);
+		--arbo-area: var(--arbo-cat-teal);
+		--arbo-area-soft: var(--arbo-cat-teal-soft);
+		--arbo-area-text: var(--arbo-cat-teal-text);
+		--area: var(--arbo-area);
+		--area-soft: var(--arbo-area-soft);
+		--area-text: var(--arbo-area-text);
+	}
+
 	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scoped styles. */
 	main [class][data-kind-filter],
 	main [class][data-contest-switch],
@@ -153,7 +194,14 @@
 	.hemicycle-figure,
 	.elsewhere-card,
 	.coming-card,
-	.earlier-group-chip {
+	.earlier-group-chip,
+	.dv-bar-track,
+	.dv-card,
+	.dv-result-box,
+	.dv-petition-card,
+	.dv-rule-card,
+	.dv-unknown-box,
+	.dv-gap-callout {
 		border: 1px solid CanvasText;
 	}
 

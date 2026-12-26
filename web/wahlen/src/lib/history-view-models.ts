@@ -19,7 +19,7 @@ import type {
 import type { ChartSeriesInput } from "./chart-layout.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
 import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
-import { distinctSeriesContests, electionPath, KIND_SLUGS } from "./pages.ts";
+import { distinctSeriesContests, electionPath, isReferendumKind, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
 import { buildFoldedSeriesTable, partySeriesToChartInput } from "./places-view-models.ts";
 import { buildWideSeriesCsvHref, resolveSeriesBases, timelineColumnLabels } from "./series-tables.ts";
@@ -309,12 +309,13 @@ export function buildTurnoutViewModel(
 	locale: Locale,
 ): TurnoutViewModel {
 	const t = copy[locale];
-	const timelineDates = collectTurnoutTimelineDates(turnoutHistory.series);
-	const turnoutBuilt = buildTurnoutChartSeries(turnoutHistory.series, "turnout", locale);
-	const postalBuilt = buildTurnoutChartSeries(turnoutHistory.series, "postal", locale);
+	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
+	const timelineDates = collectTurnoutTimelineDates(electionSeries);
+	const turnoutBuilt = buildTurnoutChartSeries(electionSeries, "turnout", locale);
+	const postalBuilt = buildTurnoutChartSeries(electionSeries, "postal", locale);
 
 	const pointBySlug = new Map<string, { kind: ElectionKind; point: TurnoutSeries["points"][number] }>();
-	for (const s of turnoutHistory.series) {
+	for (const s of electionSeries) {
 		for (const pt of s.points) {
 			pointBySlug.set(pt.election, { kind: s.kind, point: pt });
 		}
@@ -360,7 +361,7 @@ export function buildTurnoutViewModel(
 		seenSlugs.add(ref.slug);
 		rows.push(toRow(hit.kind, hit.point));
 	}
-	for (const s of turnoutHistory.series) {
+	for (const s of electionSeries) {
 		for (const pt of s.points.slice().reverse()) {
 			if (seenSlugs.has(pt.election)) continue;
 			seenSlugs.add(pt.election);
@@ -420,11 +421,12 @@ export function buildTurnoutViewModel(
 /** Build the compact turnout preview and latest text values for Start (/). */
 export function buildHomeTurnoutSummary(turnoutHistory: TurnoutHistory, locale: Locale): HomeTurnoutSummary {
 	const t = copy[locale];
-	const timelineDates = collectTurnoutTimelineDates(turnoutHistory.series);
-	const { active } = buildTurnoutChartSeries(turnoutHistory.series, "turnout", locale);
+	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
+	const timelineDates = collectTurnoutTimelineDates(electionSeries);
+	const { active } = buildTurnoutChartSeries(electionSeries, "turnout", locale);
 
 	let earliestDate: string | null = null;
-	for (const s of turnoutHistory.series) {
+	for (const s of electionSeries) {
 		for (const pt of s.points) {
 			if (pt.turnout.turnout_percent !== null && (earliestDate === null || pt.date < earliestDate)) {
 				earliestDate = pt.date;
@@ -433,7 +435,7 @@ export function buildHomeTurnoutSummary(turnoutHistory: TurnoutHistory, locale: 
 	}
 
 	const lastValues: HomeTurnoutItem[] = [];
-	for (const s of turnoutHistory.series) {
+	for (const s of electionSeries) {
 		const latest = s.points.at(-1);
 		if (!latest) continue;
 		const to = latest.turnout;

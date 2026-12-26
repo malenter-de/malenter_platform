@@ -8,10 +8,12 @@
 // - One election links every place row to its /ort/<slug>/ page.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { ensureFixtureDist, fixtureApiDir } from "./helpers/build.mjs";
+import { formatCount, formatPercent, formatSharePercent } from "../src/lib/format.ts";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { visibleText } from "./helpers/council-dates-html.mjs";
 
 test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, comparisons, elections, and evidence", async () => {
 	const distDir = ensureFixtureDist();
@@ -262,4 +264,257 @@ test("L4: break descriptions have no space before colon and singular counts use 
 	const gemeindeEn = await readFile(path.join(distDir, "en/history/municipal-council/index.html"), "utf8");
 	assert.doesNotMatch(gemeindeEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
 	assert.match(gemeindeEn, /Expand other \(1 smaller party\)/);
+});
+
+test("Places L1: shared comparison break panel names the breaking place unless every line stops", async () => {
+	const distDir = ensureFixtureDist();
+	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
+		assert.ok(panel.length > 0, `${rel}: missing #compare-breaks panel`);
+		const text = panel
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim();
+		assert.match(
+			text,
+			/2017–2021 \(Oberdorf\):/,
+			`${rel}: shared comparison break panel must name Oberdorf when municipality line does not break (got "${text}")`,
+		);
+	}
+
+	// When both the place and municipality lines break for the same reason, omit individual line names.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l1-both-break-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const place = JSON.parse(await readFile(placePath, "utf8"));
+		const fed = place.kinds.find((k) => k.kind === "federal");
+		const placeBreak = fed.series
+			.find((s) => s.contest === "second_vote")
+			?.points.find((p) => !p.joined && p.break_reason);
+		for (const ms of fed.municipality_series.filter((s) => s.contest === "second_vote")) {
+			const pt21 = ms.points.find((p) => p.election === placeBreak.election);
+			if (pt21) {
+				pt21.joined = false;
+				pt21.break_reason = structuredClone(placeBreak.break_reason);
+			}
+		}
+		await writeFile(placePath, JSON.stringify(place), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Both-break build failed:\n${res.stderr}`);
+		const html = await readFile(path.join(outDir, "ort/oberdorf/index.html"), "utf8");
+		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
+		const text = panel
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim();
+		assert.match(text, /2017–2021:/, `Shared break on every line must print period with colon (got "${text}")`);
+		assert.doesNotMatch(
+			text,
+			/\(Oberdorf/,
+			`Shared break on every line must not list individual place names (got "${text}")`,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Places M1: turnout table columns match entitled, voters, turnout, polling card, valid and invalid counts", async () => {
+	const distDir = ensureFixtureDist();
+	const turnoutJson = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/turnout.json"), "utf8"),
+	);
+	const bySlug = new Map();
+	for (const s of turnoutJson.series) {
+		for (const pt of s.points) bySlug.set(pt.election, pt.turnout);
+	}
+
+	for (const [locale, rel] of [
+		["de", "wahlbeteiligung/index.html"],
+		["en", "en/turnout/index.html"],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const tbody = html.match(/data-turnout-table[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
+		const trs = [...tbody.matchAll(/<tr\b[^>]*data-turnout-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+		assert.equal(trs.length, bySlug.size, `${locale}: expected ${bySlug.size} turnout rows`);
+
+		for (const [, slug, body] of trs) {
+			const to = bySlug.get(slug);
+			assert.ok(to, `Unexpected turnout row slug ${slug}`);
+			const tds = [...body.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+			// Columns after <th>: 0 date, 1 kind, 2 basis, 3 entitled, 4 voters, 5 turnout, 6 withCard, 7 valid, 8 invalid.
+			const norm = (s) => s.replace(/\u00A0/g, " ");
+			assert.equal(visibleText(tds[3]), norm(formatCount(to.entitled, locale)), `${locale} ${slug}: entitled mismatch`);
+			assert.equal(visibleText(tds[4]), norm(formatCount(to.voters, locale)), `${locale} ${slug}: voters mismatch`);
+			assert.equal(
+				visibleText(tds[5]),
+				norm(formatPercent(to.turnout_percent, locale)),
+				`${locale} ${slug}: turnout mismatch`,
+			);
+			const wcShare = visibleText(tds[6].match(/class="cell-share"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "");
+			const wcCount = visibleText(tds[6].match(/class="cell-votes"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "");
+			assert.equal(
+				wcShare,
+				norm(formatPercent(to.with_card_percent, locale)),
+				`${locale} ${slug}: with_card_percent mismatch`,
+			);
+			assert.equal(wcCount, norm(formatCount(to.with_card, locale)), `${locale} ${slug}: with_card count mismatch`);
+			assert.equal(visibleText(tds[7]), norm(formatCount(to.valid, locale)), `${locale} ${slug}: valid mismatch`);
+			assert.equal(visibleText(tds[8]), norm(formatCount(to.invalid, locale)), `${locale} ${slug}: invalid mismatch`);
+		}
+	}
+});
+
+test("Places M1: history table cells carry both share and exact vote counts for every party and election", async () => {
+	const distDir = ensureFixtureDist();
+	const hist = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/history/federal.json"), "utf8"),
+	);
+	const slugs = hist.turnout.points.map((p) => p.election);
+	const expectedByKey = new Map(hist.series.filter((s) => s.contest === "second_vote").map((s) => [s.party.key, s]));
+
+	for (const [locale, rel] of [
+		["de", "verlauf/bundestag/index.html"],
+		["en", "en/history/federal/index.html"],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const tbody = html.match(/data-history-table[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
+		const trs = [...tbody.matchAll(/<tr\b[^>]*data-history-party-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+		assert.equal(trs.length, expectedByKey.size, `${locale}: history row count mismatch`);
+
+		for (const [, partyKey, body] of trs) {
+			const src = expectedByKey.get(partyKey);
+			assert.ok(src, `Unexpected history row ${partyKey}`);
+			const ptBySlug = new Map(src.points.map((p) => [p.election, p]));
+			const tds = [...body.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+			assert.equal(tds.length, slugs.length, `${locale} ${partyKey}: cell count mismatch`);
+			for (const [idx, slug] of slugs.entries()) {
+				const pt = ptBySlug.get(slug);
+				const share = visibleText(tds[idx].match(/class="cell-share"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "");
+				const votes = visibleText(tds[idx].match(/class="cell-votes"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "");
+				assert.equal(
+					share,
+					formatSharePercent(pt?.share_percent, pt?.votes, locale).replace(/\u00A0/g, " "),
+					`${locale} ${partyKey} ${slug}: share mismatch`,
+				);
+				assert.equal(
+					votes,
+					formatCount(pt?.votes, locale).replace(/\u00A0/g, " "),
+					`${locale} ${partyKey} ${slug}: vote count mismatch`,
+				);
+			}
+		}
+	}
+});
+
+test("Places M1: Start turnout text lists every election kind, history shows kind switch and gaps, and /orte/ renders unresolved block", async () => {
+	const distDir = ensureFixtureDist();
+
+	// Defect 7: Start shows every turnout kind's latest value as text (not just the first).
+	for (const [locale, rel, expectedSnippets] of [
+		[
+			"de",
+			"index.html",
+			[
+				"Bundestag (2025): 82,0 % (4.100 von 5.000)",
+				"Europa (2024): 2.300 Wählerinnen und Wähler (ohne Briefwahl)",
+				"Gemeinde (2023): 50,0 % (2.505 von 5.010)",
+			],
+		],
+		[
+			"en",
+			"en/index.html",
+			[
+				"Federal (2025): 82.0% (4,100 of 5,000)",
+				"European (2024): 2,300 voters (without postal votes)",
+				"Municipal council (2023): 50.0% (2,505 of 5,010)",
+			],
+		],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const listHtml = html.match(/data-home-turnout-values[\s\S]*?<\/ul>/)?.[0] ?? "";
+		const items = [...listHtml.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map((m) => visibleText(m[1]));
+		assert.deepEqual(items, expectedSnippets, `${locale}: Start turnout values mismatch`);
+	}
+
+	// Defect 8: History gaps section renders every named gap from the history answer.
+	for (const [rel, expectedNote] of [
+		["verlauf/gemeinde/index.html", "2013 bis 2018: nur Sitze bekannt, keine Stimmenzahlen veröffentlicht."],
+		["en/history/municipal-council/index.html", "2013 to 2018: seat distribution only, no vote counts published."],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const gapsSection = html.match(/data-history-gaps[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(gapsSection.length > 0, `${rel}: missing [data-history-gaps] section`);
+		assert.ok(gapsSection.includes(expectedNote), `${rel}: gap note missing from [data-history-gaps]`);
+	}
+
+	// Defect 10: History kind switch links every published kind with aria-current on the active one.
+	for (const [rel, expectedLinks, activeHref] of [
+		[
+			"verlauf/bundestag/index.html",
+			["/verlauf/bundestag/", "/verlauf/europa/", "/verlauf/gemeinde/"],
+			"/verlauf/bundestag/",
+		],
+		[
+			"en/history/federal/index.html",
+			["/en/history/federal/", "/en/history/european/", "/en/history/municipal-council/"],
+			"/en/history/federal/",
+		],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const nav = html.match(/<nav\b[^>]*data-history-kind-switch[\s\S]*?<\/nav>/)?.[0] ?? "";
+		assert.ok(nav.length > 0, `${rel}: missing [data-history-kind-switch]`);
+		const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(hrefs, expectedLinks, `${rel}: history kind switch links mismatch`);
+		assert.match(nav, new RegExp(`href="${activeHref.replace(/\//g, "\\/")}"[^>]*aria-current="page"`));
+	}
+
+	// Defect 9: /orte/ renders the unresolved elections block when places.json holds unresolved entries.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-unresolved-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const placesPath = path.join(apiDir, "v1/elections/039990001001/places.json");
+		const places = JSON.parse(await readFile(placesPath, "utf8"));
+		places.unresolved = [
+			{
+				election: "europawahl-2024",
+				reason: {
+					de: "Wahlbezirke 2024 lassen sich keinem Ortsteil eindeutig zuordnen.",
+					en: "2024 polling districts cannot be matched unambiguously to places.",
+				},
+			},
+		];
+		await writeFile(placesPath, JSON.stringify(places), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Unresolved places build failed:\n${res.stderr}`);
+		for (const [rel, expectedTitle, expectedReason] of [
+			["orte/index.html", "Europawahl 2024", "Wahlbezirke 2024 lassen sich keinem Ortsteil eindeutig zuordnen."],
+			[
+				"en/places/index.html",
+				"European election 2024",
+				"2024 polling districts cannot be matched unambiguously to places.",
+			],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const section = html.match(/data-unresolved-places[\s\S]*?<\/section>/)?.[0] ?? "";
+			assert.ok(section.length > 0, `${rel}: missing [data-unresolved-places] block`);
+			assert.ok(section.includes(expectedTitle), `${rel}: unresolved election title missing`);
+			assert.ok(section.includes(expectedReason), `${rel}: unresolved election reason missing`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });

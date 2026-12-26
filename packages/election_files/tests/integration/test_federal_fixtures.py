@@ -1,9 +1,7 @@
-"""Integration tests for all five invented federal election forms and the CLI."""
+"""Integration tests for all five invented federal election forms."""
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,7 +13,6 @@ from election_files import (
     reading_from_json,
     reading_to_json,
 )
-from election_files.cli import main as cli_main
 
 pytestmark = pytest.mark.integration
 
@@ -268,54 +265,6 @@ def test_leitband_district_names_attached_when_present(make_zip: MakeZip) -> Non
     )
     reading = read_federal_zip(archive, key=INVENTED_ARS)
     assert reading.units[0].printed_name == "Schule am Markt"
-
-
-def test_cli_read_prints_validated_json_and_handles_errors(
-    form_2025_zip: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code = cli_main(["read", str(form_2025_zip), "--key", INVENTED_ARS])
-    assert code == 0
-    captured = capsys.readouterr()
-    parsed = reading_from_json(captured.out)
-    assert parsed.election.year == 2025
-    assert len(parsed.units) == 2
-
-    # Subprocess execution of the console script / python -m entry point.
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "election_files",
-            "read",
-            str(form_2025_zip),
-            "--key",
-            NEIGHBOUR_ARS,
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 0
-    sub_reading = reading_from_json(proc.stdout)
-    assert len(sub_reading.units) == 1
-    assert sub_reading.units[0].printed_name == "Dorfgemeinschaftshaus"
-
-    # Also exercise the installed `election-files` console script directly.
-    script_bin = Path(sys.executable).parent / "election-files"
-    proc_bin = subprocess.run(
-        [str(script_bin), "read", str(form_2025_zip), "--key", INVENTED_ARS],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert proc_bin.returncode == 0
-    assert reading_from_json(proc_bin.stdout) == parsed
-
-    # Error path returns exit code 1 with message on stderr.
-    err_code = cli_main(["read", str(form_2025_zip), "--key", "bad"])
-    assert err_code == 1
-    err_out = capsys.readouterr()
-    assert "error:" in err_out.err
 
 
 def test_read_requires_no_write_access_in_directory(tmp_path: Path, form_2025_zip: Path) -> None:

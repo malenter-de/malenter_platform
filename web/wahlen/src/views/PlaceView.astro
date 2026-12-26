@@ -254,9 +254,20 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 									{brk.number}
 								</span>
 								<span class="break-text">
-									<strong class="tnum">
-										{`${brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}:`}
-									</strong>{" "}
+									{!brk.isShared && brk.seriesLabels.length > 0 ? (
+										<>
+											<strong class="tnum">
+												{brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}
+											</strong>{" "}
+											<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>{" "}
+										</>
+									) : (
+										<>
+											<strong class="tnum">
+												{`${brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}:`}
+											</strong>{" "}
+										</>
+									)}
 									{brk.reason}
 								</span>
 							</li>

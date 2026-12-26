@@ -1,0 +1,242 @@
+---
+// Municipal council summary card for the Start page.
+// Reuses buildCouncilViewModel from council-models.ts (zero arithmetic) to show
+// a small decorative half circle of seats by group, the total seat count, the
+// largest groups in words, and a link to the council page.
+import { copy } from "../../copy/index.ts";
+import type { Catalogue, Council } from "../../lib/api/client.ts";
+import { buildCouncilViewModel } from "../../lib/council-models.ts";
+import { councilPath } from "../../lib/pages.ts";
+import type { Locale } from "../../shared/locales.ts";
+import { fill } from "../../shared/text.ts";
+import GroupShapeSwatch from "../GroupShapeSwatch.svelte";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	council: Council;
+}
+
+const { locale, catalogue, council } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+const vm = buildCouncilViewModel(council, catalogue, locale);
+const colourByGroup = new Map(vm.seatRows.map((row) => [row.name, row.colourClass]));
+const shownRows = vm.seatRows.slice(0, 6);
+const hasMoreGroups = vm.seatRows.length > 6;
+const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority });
+---
+
+<section class="home-council-card arbo-surface" aria-labelledby="home-council-heading" data-home-council>
+	<div class="home-council-head">
+		<h2 id="home-council-heading" class="display-md">
+			{t.home.councilHeading}
+		</h2>
+		<span class="badge tnum" data-home-council-total>
+			{fill(t.home.seatsSummary, { total: vm.seatsTotal })}
+		</span>
+	</div>
+
+	<div class="home-council-figure" aria-hidden="true" data-home-council-hemicycle>
+		<svg
+			class="home-council-svg"
+			viewBox={vm.hemicycle.compactViewBox}
+			role="presentation"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<path class="majority-line" d={vm.hemicycle.majorityMarker.path} />
+			<text
+				class="majority-label"
+				x={vm.hemicycle.majorityMarker.labelX}
+				y={vm.hemicycle.majorityMarker.labelY}
+				text-anchor={vm.hemicycle.majorityMarker.labelAnchor}
+			>
+				{majorityLabel}
+			</text>
+
+			{vm.hemicycle.groups.map((grp) => (
+				<g class={colourByGroup.get(grp.groupName) ?? "party-neutral"}>
+					<path class="group-arc" d={grp.arcPath} />
+				</g>
+			))}
+
+			{vm.hemicycle.seats.map((seat) => (
+				<g class={colourByGroup.get(seat.groupName) ?? "party-neutral"}>
+					{seat.shape === "circle" ? (
+						<circle class="seat-mark-fill" cx={seat.x} cy={seat.y} r={seat.markRadius} />
+					) : seat.shape === "ring" ? (
+						<circle class="seat-mark-ring" cx={seat.x} cy={seat.y} r={seat.markRadius} />
+					) : (
+						<path class="seat-mark-fill" d={seat.shapePath} />
+					)}
+				</g>
+			))}
+
+			<text class="center-total tnum" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="-16">
+				{vm.hemicycle.total}
+			</text>
+			<text class="center-caption" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="6">
+				{t.council.seatsWord}
+			</text>
+		</svg>
+	</div>
+
+	<ul class="home-council-groups tnum" data-home-council-groups>
+		{shownRows.map((row) => (
+			<li class="home-council-group">
+				<GroupShapeSwatch shape={row.shape} colourClass={row.colourClass} />
+				<span lang={dataLang}>{row.name}</span>
+				<strong>{row.seats}</strong>
+			</li>
+		))}
+		{hasMoreGroups && <li class="home-council-more">{t.home.councilMoreGroups}</li>}
+	</ul>
+
+	<p class="home-council-foot">
+		<a class="text-link" href={councilPath(locale)} data-home-council-link>
+			{t.home.councilLink}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+	</p>
+</section>
+
+<style>
+.home-council-card {
+	padding: clamp(0.95rem, 2.5vw, 1.4rem);
+	display: grid;
+	grid-template-rows: auto auto 1fr auto;
+	gap: 0.7rem;
+	min-width: 0;
+}
+
+.home-council-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 0.75rem;
+}
+
+.home-council-figure {
+	display: grid;
+	place-items: center;
+}
+
+.home-council-svg {
+	display: block;
+	width: 100%;
+	max-width: 21rem;
+	height: auto;
+}
+
+.majority-line {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 1.5;
+	stroke-dasharray: 4 3;
+	opacity: 0.72;
+}
+
+.majority-label {
+	fill: var(--ink);
+	font-size: 17px;
+	font-weight: 620;
+	font-family: var(--body);
+}
+
+.group-arc {
+	fill: none;
+	stroke: var(--wa-party-color);
+	stroke-width: 3.2;
+	stroke-linecap: round;
+}
+
+.seat-mark-fill {
+	fill: var(--wa-party-color);
+	stroke: var(--surface);
+	stroke-width: 1.5;
+}
+
+.seat-mark-ring {
+	fill: var(--surface);
+	stroke: var(--wa-party-color);
+	stroke-width: 3;
+}
+
+.center-total {
+	fill: var(--ink);
+	font-size: 30px;
+	font-weight: 680;
+	font-family: var(--body);
+}
+
+.center-caption {
+	fill: var(--muted);
+	font-size: 17px;
+	font-weight: 540;
+	font-family: var(--body);
+}
+
+.home-council-groups {
+	margin: 0;
+	padding: 0.55rem 0 0;
+	border-top: 1px solid var(--arbo-hairline);
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-content: start;
+	gap: 0.35rem 0.8rem;
+	font-size: 0.86rem;
+	color: var(--ink);
+}
+
+.home-council-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.home-council-more {
+	color: var(--muted);
+}
+
+.home-council-foot {
+	margin: 0;
+}
+
+@media print {
+	.home-council-figure {
+		display: block;
+		break-inside: avoid;
+		page-break-inside: avoid;
+	}
+
+	.home-council-svg {
+		margin-inline: auto;
+	}
+}
+
+@media (forced-colors: active) {
+	.majority-line,
+	.group-arc {
+		stroke: CanvasText;
+		opacity: 1;
+	}
+
+	.seat-mark-fill {
+		fill: CanvasText;
+		stroke: Canvas;
+	}
+
+	.seat-mark-ring {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+
+	.majority-label,
+	.center-total,
+	.center-caption {
+		fill: CanvasText;
+	}
+}
+</style>

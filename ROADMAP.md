@@ -450,9 +450,9 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
 (`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
-(`packages/wahlen`), `wa-web-base` with the pages of the elections, and
-`wa-web-council` (`web/wahlen`) are built; the counties' pages, the database
-loader and the other views are still to do. What it is:
+(`packages/wahlen`), and `wa-web-base`, `wa-web-places`, `wa-web-council` and
+`wa-web-home` (`web/wahlen`) are built; the counties' pages, the database
+loader and the data/method/glossary views are still to do. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
 
@@ -482,8 +482,7 @@ files with* names what must not run beside it.
 
 Every reader here and in the calendar opens its files through the check and the
 sandbox of [ARCHITECTURE.md](ARCHITECTURE.md); neither has a standard of its own
-(Kyell, 2026-12-25). `election_files` does not do so yet: it is a named
-exception of the gate stage `Safe Intake` until it moves behind the sandbox.
+(Kyell, 2026-12-25).
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
 **The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken

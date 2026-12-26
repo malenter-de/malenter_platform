@@ -1,0 +1,126 @@
+---
+// Next-election summary card for the Start page.
+// Reuses buildComingViewModel from coming-models.ts and shows the calendar
+// download link only when the displayed next election has a fixed day.
+import { copy } from "../../copy/index.ts";
+import type { ComingList } from "../../lib/api/client.ts";
+import { buildComingViewModel } from "../../lib/coming-models.ts";
+import { datesPath } from "../../lib/pages.ts";
+import { loadWahlenPortalConfigSync } from "../../lib/portal-config.ts";
+import type { Locale } from "../../shared/locales.ts";
+
+interface Props {
+	locale: Locale;
+	coming: ComingList;
+}
+
+const { locale, coming } = Astro.props;
+const t = copy[locale];
+const portal = loadWahlenPortalConfigSync();
+const vm = buildComingViewModel(coming, locale, portal.site);
+const next = vm.entries[0] ?? null;
+---
+
+{next && (
+	<section
+		class="home-next-card arbo-surface"
+		aria-labelledby="home-next-heading"
+		data-home-next-election
+		data-certainty={next.certainty}
+	>
+		<div class="home-next-head">
+			<h2 id="home-next-heading" class="eyebrow">
+				{t.home.nextElectionHeading}
+			</h2>
+			<span class={`badge ${next.certainty === "fixed" ? "badge-accent" : ""}`} data-home-next-certainty>
+				{next.certaintyLabel}
+			</span>
+		</div>
+
+		<p class="display-md home-next-title" data-home-next-title>
+			{next.title}
+		</p>
+
+		<p class="home-next-when" data-home-next-when>
+			{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
+		</p>
+
+		<div class="home-next-actions">
+			{next.fixedIsoDate && (
+				<a class="home-ics-link" href={vm.icsHref} download={vm.icsFileName} data-home-next-ics>
+					{t.home.nextElectionCalendar}
+				</a>
+			)}
+			<a class="text-link" href={datesPath(locale)} data-home-next-dates-link>
+				{t.home.nextElectionAllDates}&#x2060;<span aria-hidden="true">›</span>
+			</a>
+		</div>
+	</section>
+)}
+
+<style>
+.home-next-card {
+	padding: clamp(0.9rem, 2.4vw, 1.35rem);
+	display: grid;
+	grid-template-rows: auto auto 1fr auto;
+	gap: 0.45rem;
+	min-width: 0;
+}
+
+.home-next-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 0.75rem;
+}
+
+.home-next-title {
+	margin: 0;
+	color: var(--ink);
+}
+
+.home-next-when {
+	margin: 0;
+	font-size: 0.96rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.home-next-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 1rem;
+	margin-top: 0.25rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.home-ics-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border: 1px solid var(--area-text);
+	border-radius: 999px;
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-size: 0.88rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.home-ics-link:hover {
+	background: var(--area-text);
+	color: var(--surface);
+}
+
+@media (forced-colors: active) {
+	.home-ics-link {
+		border-color: LinkText;
+		background: Canvas;
+		color: LinkText;
+	}
+}
+</style>

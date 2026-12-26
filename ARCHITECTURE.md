@@ -532,34 +532,38 @@ and loaders in `packages/`**:
   checks only file existence, size (≤ 500 MB), extension/leading bytes, SHA-256
   and reviewed exceptions (`malenter.intake.preflight_file`); it unpacks and
   parses nothing. Every application loader, `just budget-pdf`
-  (`python -m haushalt read`) and `pdftotext` in the proof then starts `bwrap`
-  once per file with no network, empty environment and home, read-only
-  `/usr`/interpreter/packages and only the single input file read-only,
-  `--size`-bounded memory-backed tmpfs mounts (`/tmp` 64 MiB, `/sandbox-home`
-  4 MiB, `/dev/shm` 1 MiB) and `--remount-ro` on `/dev` and `/`. Inside the
-  sandbox worker, OS limits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_FSIZE`) are
-  applied, the reader module is imported, further process/thread creation is
-  forbidden (`RLIMIT_NPROC=0`), and `malenter.intake.check_file_contents` (not
-  a virus scanner) inspects the file before the reader or `pdftotext` touches
-  it: PDFs are walked with `pdfminer.six` (every live xref object, catalog and
-  trailer, plus a raw-byte check for `/JavaScript`, `/JS` and `/Launch`) to
-  refuse active features, non-`.joboptions` embedded files and non-GoTo
-  automatic actions; workbooks are stream-checked to refuse duplicate archive
-  members, macros (including legacy `.xls` Excel 4.0 macro sheets), ActiveX,
-  embedded objects, oversized metadata XML and XML DTDs; archives are bounded
-  to ≤ 200× and ≤ 1 GB unpacked. Reviewed exceptions live only in
-  `instances/<name>/instance.toml` under `[[intake.exceptions]]` by SHA-256
-  with a reason, never as a switch, and print their reason to `stderr` on load.
-  Results return as type-validated JSON (never `pickle`, `marshal` or `eval`),
-  with no silent fallback if `bwrap` is missing or cannot start. The
-  `Safe Intake` gate stage in `scripts/project_checks.py` enforces that
-  downloaded-file parsers live in readers only (plus `zipfile` and `pdfminer`
-  in `malenter/intake.py`, which runs inside the worker) and no reader is
-  referenced outside the sandbox helper (including relative, dotted and
-  `getattr` imports), with any temporary or standalone exception (such as
-  `election_files` until migrated, and the standalone `python -m budget_pdf`
-  developer CLI because `budget_pdf` cannot import `malenter`) named with its
-  reason in the shrink-only `ALLOWED_SAFE_INTAKE_EXCEPTIONS` table.
+  (`python -m haushalt read`), `python -m wahlen read` / `freeze`, and
+  `pdftotext` in the proof then starts `bwrap` once per file with no network,
+  empty environment and home, read-only `/usr`/interpreter/packages and only
+  the single input file read-only, `--size`-bounded memory-backed tmpfs mounts
+  (`/tmp` 64 MiB, `/sandbox-home` 4 MiB, `/dev/shm` 1 MiB) and `--remount-ro`
+  on `/dev` and `/`. Inside the sandbox worker, OS limits (`RLIMIT_AS`,
+  `RLIMIT_CPU`, `RLIMIT_FSIZE`) are applied, the reader module is imported,
+  further process/thread creation is forbidden (`RLIMIT_NPROC=0`), and
+  `malenter.intake.check_file_contents` (not a virus scanner) inspects the file
+  before the reader or `pdftotext` touches it: PDFs are walked with
+  `pdfminer.six` (every live xref object, catalog and trailer, plus a raw-byte
+  check for `/JavaScript`, `/JS` and `/Launch`) to refuse active features,
+  non-`.joboptions` embedded files and non-GoTo automatic actions; workbooks
+  are stream-checked to refuse duplicate archive members, macros (including
+  legacy `.xls` Excel 4.0 macro sheets), ActiveX, embedded objects, oversized
+  metadata XML and XML DTDs; archives are bounded to ≤ 200×, ≤ 1 GB unpacked
+  and ≤ 1,000 members, with duplicate names refused and embedded `.pdf` and
+  `.csv` members inspected by the same PDF and CSV rules. Reviewed exceptions
+  live only in `instances/<name>/instance.toml` under `[[intake.exceptions]]`
+  by SHA-256 with a reason, never as a switch, and print their reason to
+  `stderr` on load. Results return as type-validated JSON (never `pickle`,
+  `marshal` or `eval`), with no silent fallback if `bwrap` is missing or cannot
+  start. Coded election CSVs parse their companion workbook in a separate
+  single-file sandbox first and pass the validated mapping to the CSV sandbox
+  as data. The `Safe Intake` gate stage in `scripts/project_checks.py` enforces
+  that downloaded-file parsers live in readers only (plus `zipfile` and
+  `pdfminer` in `malenter/intake.py`, which runs inside the worker) and no
+  reader is referenced outside the sandbox helper (including relative, dotted
+  and `getattr` imports), with any standalone exception (the standalone
+  `python -m budget_pdf` developer CLI because `budget_pdf` cannot import
+  `malenter`) named with its reason in the shrink-only
+  `ALLOWED_SAFE_INTAKE_EXCEPTIONS` table.
 
 The governance rules still hold:
 

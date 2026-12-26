@@ -8,6 +8,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { ComingList } from "./api/client.ts";
 import { urlHost } from "./portal-config.ts";
+import { isArchiveHost } from "./source-links.ts";
 
 const CRLF = "\r\n";
 const MAX_LINE_OCTETS = 75;
@@ -71,9 +72,9 @@ export function releaseTimestampToDtStamp(releasedAt: string): string {
 		.replaceAll(":", "");
 }
 
-/** Build a stable UID from election kind, fixed date, and portal host. */
-export function buildEventUid(kind: string, fixedDate: string, host: string): string {
-	return `${kind}-${fixedDate}@${host}`;
+/** Build a stable UID from election kind, fixed date, portal host, and optional same-day ordinal. */
+export function buildEventUid(kind: string, fixedDate: string, host: string, ordinal = 1): string {
+	return ordinal > 1 ? `${kind}-${fixedDate}-${ordinal}@${host}` : `${kind}-${fixedDate}@${host}`;
 }
 
 export interface BuildComingIcsOptions {
@@ -107,14 +108,21 @@ export function buildComingIcs({ coming, locale, siteOrigin, datesPagePath }: Bu
 	];
 
 	let hasEvent = false;
+	const seenUidKeys = new Map<string, number[]>();
 	for (const entry of coming.coming) {
 		if (entry.certainty !== "fixed" || entry.from === null) continue;
 		hasEvent = true;
 
+		const uidKey = `${entry.kind}|${entry.from}`;
+		const occurrences = seenUidKeys.get(uidKey) ?? [];
+		occurrences.push(0);
+		seenUidKeys.set(uidKey, occurrences);
+
+		const sourceTemplate = isArchiveHost(entry.source_url) ? t.icsDescArchivedSource : t.icsDescSource;
 		const descriptionParts = [
 			fill(t.icsDescMunicipality, { municipality: coming.area.name }),
 			fill(t.icsDescPage, { url: datesPageUrl }),
-			fill(t.icsDescSource, { url: entry.source_url }),
+			fill(sourceTemplate, { url: entry.source_url }),
 		];
 		if (entry.note !== null) {
 			descriptionParts.push(entry.note[locale]);
@@ -122,7 +130,7 @@ export function buildComingIcs({ coming, locale, siteOrigin, datesPagePath }: Bu
 
 		lines.push(
 			"BEGIN:VEVENT",
-			`UID:${buildEventUid(entry.kind, entry.from, host)}`,
+			`UID:${buildEventUid(entry.kind, entry.from, host, occurrences.length)}`,
 			`DTSTAMP:${dtStamp}`,
 			`DTSTART;VALUE=DATE:${isoDateToIcsDate(entry.from)}`,
 			"DURATION:P1D",

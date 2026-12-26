@@ -568,14 +568,14 @@ codes = ["1.2"]
 			}
 		}
 
-		// 1a. M1 (topic phone tick gap >= 3 px on DE & EN at 320, 375, 415 px) and L1 (closed narrow bar paths).
+		// 1a. M1 (topic phone tick gap >= 3 px on DE & EN from 320 to 415 px) and L1 (closed narrow bar paths).
 		for (const topicRoute of [
 			"/2026/themen/sicherheit/",
 			"/2024/themen/sicherheit/",
 			"/en/2026/topics/sicherheit/",
 			"/en/2024/topics/sicherheit/",
 		]) {
-			for (const width of [320, 375, 415]) {
+			for (const width of [320, 335, 350, 359, 375, 390, 415]) {
 				await browser.setViewport(width, 900);
 				await browser.goto(`${srv.origin}${topicRoute}`);
 				const tickAudit = await browser.eval(`(() => {

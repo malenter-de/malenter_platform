@@ -276,3 +276,33 @@ test("L6: two same-year elections on a place page get distinct table columns and
 		.split(",");
 	assert.equal(new Set(csvHeaders).size, csvHeaders.length, `Duplicate place CSV headers: ${csvHeaders.join(", ")}`);
 });
+
+test("Places M1: paired comparison second line carries municipality figures, not the village's", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(model);
+	const federal = oberdorf.kinds.find((k) => k.kind === "federal");
+	assert.ok(federal);
+	let differedCount = 0;
+	for (const pair of model.pairedComparisons) {
+		const placeSrc = federal.series.find((s) => s.contest === model.contest && s.party.key === pair.partyKey);
+		const muniSrc = federal.municipality_series.find(
+			(s) => s.contest === model.contest && s.party.key === pair.partyKey,
+		);
+		assert.ok(placeSrc && muniSrc, `Missing source series for ${pair.partyKey}`);
+		const placeVals = pair.series[0].points.map((p) => p.value);
+		const muniVals = pair.series[1].points.map((p) => p.value);
+		assert.deepEqual(
+			placeVals,
+			placeSrc.points.map((p) => p.share_percent),
+			`${pair.partyKey}: first line must carry place shares`,
+		);
+		assert.deepEqual(
+			muniVals,
+			muniSrc.points.map((p) => p.share_percent),
+			`${pair.partyKey}: second line must carry municipality shares`,
+		);
+		if (JSON.stringify(placeVals) !== JSON.stringify(muniVals)) differedCount++;
+	}
+	assert.ok(differedCount > 0, "Fixture must have differing place vs municipality figures to distinguish lines");
+});

@@ -1,0 +1,370 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"votes": [
+		{
+			"kind": "municipal_referendum",
+			"date": "2024-03-10",
+			"title": {
+				"de": "Bürgerentscheid zum Erhalt des Freibades Erlenhagen",
+				"en": "Municipal referendum on keeping the Erlenhagen outdoor pool"
+			},
+			"question_note": {
+				"de": "Ob die Gemeinde das Freibad saniert statt es zu schließen.",
+				"en": "Whether the municipality renovates the outdoor pool instead of closing it."
+			},
+			"scope": "municipality",
+			"outcome": "accepted",
+			"note": {
+				"de": "Mehrheit und Quorum von 20 Prozent der Stimmberechtigten wurden erreicht.",
+				"en": "Both a majority and the 20 percent quorum of eligible voters were reached."
+			},
+			"checked_on": "2026-02-28",
+			"source_url": "https://erlenhagen.example/wahlen/buergerentscheid-2024.pdf",
+			"source_title": {
+				"de": "Gemeinde Erlenhagen: Amtliches Endergebnis Bürgerentscheid 2024",
+				"en": "Municipality of Erlenhagen: Official final result of the 2024 municipal referendum"
+			},
+			"options": [
+				{
+					"name": {
+						"de": "Ja",
+						"en": "Yes"
+					},
+					"text": {
+						"de": "Das Freibad Erlenhagen wird saniert und weiter betrieben.",
+						"en": "The Erlenhagen outdoor pool is renovated and kept open."
+					}
+				},
+				{
+					"name": {
+						"de": "Nein",
+						"en": "No"
+					},
+					"text": {
+						"de": "Das Freibad Erlenhagen wird nicht saniert.",
+						"en": "The Erlenhagen outdoor pool is not renovated."
+					}
+				}
+			],
+			"results": [
+				{
+					"area_name": {
+						"de": "Erlenhagen",
+						"en": "Erlenhagen"
+					},
+					"area_level": "municipality",
+					"entitled": 5000,
+					"voters": 2250,
+					"turnout_percent": 45.0,
+					"invalid": 50,
+					"valid": 2200,
+					"options": [
+						{
+							"name": {
+								"de": "Ja",
+								"en": "Yes"
+							},
+							"votes": 1320,
+							"share_percent": 60.0,
+							"of_entitled_percent": 26.4
+						},
+						{
+							"name": {
+								"de": "Nein",
+								"en": "No"
+							},
+							"votes": 880,
+							"share_percent": 40.0,
+							"of_entitled_percent": 17.6
+						}
+					],
+					"source_url": "https://erlenhagen.example/wahlen/buergerentscheid-2024.pdf",
+					"source_title": {
+						"de": "Gemeinde Erlenhagen: Amtliches Endergebnis Bürgerentscheid 2024",
+						"en": "Municipality of Erlenhagen: Official final result of the 2024 municipal referendum"
+					},
+					"source_ref": "Bekanntmachung, S. 1"
+				}
+			]
+		},
+		{
+			"kind": "municipal_referendum",
+			"date": "2019-10-20",
+			"title": {
+				"de": "Bürgerentscheid zur Verkehrsberuhigung im Ortskern",
+				"en": "Municipal referendum on traffic calming in the town centre"
+			},
+			"question_note": {
+				"de": "Ob die Hauptstraße im Ortskern verkehrsberuhigt umgebaut wird.",
+				"en": "Whether the main street in the town centre is rebuilt as a traffic-calmed zone."
+			},
+			"scope": "municipality",
+			"outcome": "unknown",
+			"note": {
+				"de": "Nur aus lokalen Berichten bekannt; ein amtliches Ergebnis ist nicht veröffentlicht.",
+				"en": "Known from local reports only; no official result is published."
+			},
+			"checked_on": "2026-02-28",
+			"source_url": null,
+			"source_title": null,
+			"options": [],
+			"results": []
+		},
+		{
+			"kind": "state_referendum",
+			"date": "2012-09-16",
+			"title": {
+				"de": "Volksentscheid zu den Ladenöffnungszeiten",
+				"en": "State referendum on shop opening hours"
+			},
+			"question_note": {
+				"de": "Welche Regelung für verkaufsoffene Sonntage im Land gilt.",
+				"en": "Which rule applies to Sunday shop opening in the state."
+			},
+			"scope": "state",
+			"outcome": "quorum_missed",
+			"note": {
+				"de": "Keiner der Entwürfe erreichte das erforderliche Zustimmungsquorum von 20 Prozent der Stimmberechtigten.",
+				"en": "Neither draft reached the required approval quorum of 20 percent of eligible voters."
+			},
+			"checked_on": "2026-02-28",
+			"source_url": "https://landtag.example.org/volksentscheide/2012",
+			"source_title": {
+				"de": "Land Beispiel-Nord: Volksentscheide im Überblick",
+				"en": "State of Beispiel-Nord: Overview of state referendums"
+			},
+			"options": [
+				{
+					"name": {
+						"de": "Entwurf der Volksinitiative",
+						"en": "Draft of the popular initiative"
+					},
+					"text": {
+						"de": "Verkaufsoffene Sonntage werden auf zwei Tage im Jahr begrenzt.",
+						"en": "Sunday shop openings are limited to two days per year."
+					}
+				},
+				{
+					"name": {
+						"de": "Vorlage des Landtages",
+						"en": "Proposal of the state parliament"
+					},
+					"text": {
+						"de": "Bis zu vier verkaufsoffene Sonntage pro Jahr bleiben zulässig.",
+						"en": "Up to four Sunday shop openings per year remain permitted."
+					}
+				},
+				{
+					"name": {
+						"de": "Ablehnung beider Entwürfe",
+						"en": "Rejection of both drafts"
+					},
+					"text": {
+						"de": "Weder der Entwurf der Volksinitiative noch die Vorlage des Landtages.",
+						"en": "Neither the popular initiative draft nor the state parliament proposal."
+					}
+				}
+			],
+			"results": [
+				{
+					"area_name": {
+						"de": "Beispiel-Nord",
+						"en": "Beispiel-Nord"
+					},
+					"area_level": "state",
+					"entitled": 1000000,
+					"voters": 310000,
+					"turnout_percent": 31.0,
+					"invalid": 10000,
+					"valid": 300000,
+					"options": [
+						{
+							"name": {
+								"de": "Entwurf der Volksinitiative",
+								"en": "Draft of the popular initiative"
+							},
+							"votes": 150000,
+							"share_percent": 50.0,
+							"of_entitled_percent": 15.0
+						},
+						{
+							"name": {
+								"de": "Vorlage des Landtages",
+								"en": "Proposal of the state parliament"
+							},
+							"votes": 90000,
+							"share_percent": 30.0,
+							"of_entitled_percent": 9.0
+						},
+						{
+							"name": {
+								"de": "Ablehnung beider Entwürfe",
+								"en": "Rejection of both drafts"
+							},
+							"votes": 60000,
+							"share_percent": 20.0,
+							"of_entitled_percent": 6.0
+						}
+					],
+					"source_url": "https://statistik.example.org/berichte/ve-2012.pdf",
+					"source_title": {
+						"de": "Landesamt für Statistik Beispiel-Nord: Monatsheft 10/2012",
+						"en": "Statistical Office of Beispiel-Nord: Monthly report 10/2012"
+					},
+					"source_ref": "S. 14, Tabelle 2"
+				},
+				{
+					"area_name": {
+						"de": "Landkreis Heidekreis-Beispiel",
+						"en": "Heidekreis-Beispiel County"
+					},
+					"area_level": "county",
+					"entitled": 100000,
+					"voters": 33000,
+					"turnout_percent": 33.0,
+					"invalid": 1000,
+					"valid": 32000,
+					"options": [
+						{
+							"name": {
+								"de": "Entwurf der Volksinitiative",
+								"en": "Draft of the popular initiative"
+							},
+							"votes": 16800,
+							"share_percent": 52.5,
+							"of_entitled_percent": 16.8
+						},
+						{
+							"name": {
+								"de": "Vorlage des Landtages",
+								"en": "Proposal of the state parliament"
+							},
+							"votes": 8800,
+							"share_percent": 27.5,
+							"of_entitled_percent": 8.8
+						},
+						{
+							"name": {
+								"de": "Ablehnung beider Entwürfe",
+								"en": "Rejection of both drafts"
+							},
+							"votes": 6400,
+							"share_percent": 20.0,
+							"of_entitled_percent": 6.4
+						}
+					],
+					"source_url": "https://statistik.example.org/berichte/ve-2012.pdf",
+					"source_title": {
+						"de": "Landesamt für Statistik Beispiel-Nord: Monatsheft 10/2012",
+						"en": "Statistical Office of Beispiel-Nord: Monthly report 10/2012"
+					},
+					"source_ref": "S. 14, Tabelle 2"
+				}
+			]
+		}
+	],
+	"petitions": [
+		{
+			"year": 2025,
+			"date": "2025-06-18",
+			"title": {
+				"de": "Bürgerbegehren gegen die Parkraumbewirtschaftung am Bahnhof",
+				"en": "Citizens' petition against paid parking at the railway station"
+			},
+			"note": {
+				"de": "Von der Kommunalaufsicht als unzulässig beschieden, da Gebührenangelegenheiten ausgenommen sind.",
+				"en": "Held inadmissible by the municipal supervisory authority because fee matters are excluded."
+			},
+			"source_url": "https://erlenhagen.example/bekanntmachungen/buergerbegehren-2025.pdf",
+			"source_title": {
+				"de": "Gemeinde Erlenhagen: Beschluss zur Unzulässigkeit vom 18. Juni 2025",
+				"en": "Municipality of Erlenhagen: Inadmissibility ruling of 18 June 2025"
+			},
+			"checked_on": "2026-02-28"
+		},
+		{
+			"year": 2020,
+			"date": null,
+			"title": {
+				"de": "Bürgerbegehren zum Bauhof-Neubau",
+				"en": "Citizens' petition on the new municipal depot"
+			},
+			"note": {
+				"de": "Wegen Fristablaufs nicht zugelassen; eine Abstimmung fand nicht statt.",
+				"en": "Held inadmissible after the statutory deadline elapsed; no vote took place."
+			},
+			"source_url": "https://web.archive.org/web/20210110000000/https://erlenhagen.example/meldungen/bauhof-2020.html",
+			"source_title": {
+				"de": "Gemeinde Erlenhagen: Mitteilung zum Bürgerbegehren Bauhof (2020)",
+				"en": "Municipality of Erlenhagen: Notice on the municipal depot petition (2020)"
+			},
+			"checked_on": null
+		}
+	],
+	"rules": [
+		{
+			"level": "municipality",
+			"title": {
+				"de": "So kommt ein Bürgerentscheid zustande",
+				"en": "How a municipal referendum comes about"
+			},
+			"steps": [
+				{
+					"de": "Bürgerinnen und Bürger reichen ein Bürgerbegehren mit einer Ja/Nein-Frage und Begründung ein.",
+					"en": "Citizens submit a petition with a yes-or-no question and reasons."
+				},
+				{
+					"de": "Das vorgeschriebene Unterschriftenquorum der Stimmberechtigten muss innerhalb der Frist erreicht werden.",
+					"en": "The required signature quorum of eligible voters must be reached within the deadline."
+				},
+				{
+					"de": "Der Rat prüft die Zulässigkeit; anschließend findet die Abstimmung in der Gemeinde statt.",
+					"en": "The council checks admissibility; the vote then takes place in the municipality."
+				}
+			],
+			"source_url": "https://land.example.org/kommunalrecht/buergerrechte",
+			"source_title": {
+				"de": "Land Beispiel-Nord: Kommunale Bürgerrechte",
+				"en": "State of Beispiel-Nord: Municipal civic rights"
+			},
+			"as_of": "2025-07-01",
+			"checked_on": "2026-02-28"
+		},
+		{
+			"level": "state",
+			"title": {
+				"de": "So kommt ein Volksentscheid zustande",
+				"en": "How a state referendum comes about"
+			},
+			"steps": [
+				{
+					"de": "Volksinitiative: Eine festgelegte Zahl Stimmberechtigter bringt einen Gesetzentwurf in den Landtag ein.",
+					"en": "Popular initiative: a set number of eligible voters submit a draft bill to the state parliament."
+				},
+				{
+					"de": "Volksbegehren: Folgt der Landtag nicht, sammeln die Initiatorinnen und Initiatoren weitere Unterschriften.",
+					"en": "Popular petition: if parliament declines, the organisers collect further signatures."
+				},
+				{
+					"de": "Volksentscheid: Die Abstimmung entscheidet mit Mehrheit und gesetzlichem Zustimmungsquorum.",
+					"en": "State referendum: the vote decides by majority together with the statutory approval quorum."
+				}
+			],
+			"source_url": "https://land.example.org/demokratie/volksentscheid",
+			"source_title": {
+				"de": "Land Beispiel-Nord: Verfahren für Volksentscheide",
+				"en": "State of Beispiel-Nord: State referendum procedure"
+			},
+			"as_of": "2025-07-01",
+			"checked_on": "2026-02-28"
+		}
+	]
+}

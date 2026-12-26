@@ -105,8 +105,12 @@ test("every party colour and neutral clears >= 3:1 contrast against bg, surface 
 			}
 		}
 
-		// Verify election-kind line tokens and municipality comparison token clear >= 3:1 in both themes.
-		const extraTokens = [...Object.values(KIND_COLOUR_CLASSES).map((cls) => `--wa-${cls}`), "--wa-compare-muni"];
+		// Verify election-kind line tokens, municipality comparison, and direct-vote bar token clear >= 3:1 in both themes.
+		const extraTokens = [
+			...Object.values(KIND_COLOUR_CLASSES).map((cls) => `--wa-${cls}`),
+			"--wa-compare-muni",
+			"--wa-dv-bar",
+		];
 		for (const tokenName of extraTokens) {
 			const colour = partyTok.get(tokenName);
 			assert.ok(colour, `${theme}: missing ${tokenName} in party-colours.css`);

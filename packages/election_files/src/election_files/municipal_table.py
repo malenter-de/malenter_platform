@@ -313,6 +313,7 @@ def read_municipal_table(
     seen_state_codes: set[str] = set()
     matched_rows: list[tuple[str | None, str | None, str, tuple[Any, ...], int]] = []
     check_inputs: list[RowCheckInput] = []
+    has_any_data_row = False
 
     for r_idx in range(sub_idx + 1, len(sheet.rows)):
         row = sheet.rows[r_idx]
@@ -354,6 +355,7 @@ def read_municipal_table(
             col_name="Gemeindekennziffer",
         )
         is_digits = raw_key.isascii() and raw_key.isdigit()
+        has_any_data_row = True
         if is_summary:
             if not raw_key:
                 summary_label = first_text
@@ -444,6 +446,10 @@ def read_municipal_table(
         )
         matched_rows.append((ags, summary_label, source_ref, row, row_no))
         check_inputs.append(RowCheckInput(source_ref=source_ref, contest_results=(uc,)))
+
+    if not has_any_data_row:
+        msg = f"Municipal table {path.name} ({sheet.name}) contains headings but no data rows"
+        raise ElectionFileError(msg)
 
     # Validate option sums and drop options with neither votes nor seats in any row read.
     initial_contest = Contest(

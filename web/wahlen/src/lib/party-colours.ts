@@ -42,7 +42,7 @@ export function resolvePartyColourClass(partyKey: string | null, partiesByKey: R
 	return "party-neutral";
 }
 
-export const KIND_COLOUR_CLASSES: Record<ElectionKind, string> = {
+export const KIND_COLOUR_CLASSES: Readonly<Partial<Record<ElectionKind, string>>> = {
 	federal: "kind-federal",
 	european: "kind-european",
 	state: "kind-state",
@@ -50,8 +50,6 @@ export const KIND_COLOUR_CLASSES: Record<ElectionKind, string> = {
 	municipal_council: "kind-municipal-council",
 	mayor: "kind-mayor",
 	district_administrator: "kind-district-administrator",
-	state_referendum: "kind-state-referendum",
-	municipal_referendum: "kind-municipal-referendum",
 };
 
 export function resolveKindColourClass(kind: ElectionKind): string {

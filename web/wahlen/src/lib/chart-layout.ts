@@ -481,7 +481,9 @@ export function computeLineChartLayout(
 
 /** Deterministic key for a chart's ordered break list (used to match a shared panel). */
 export function chartBreakSignature(breaks: readonly LayoutBreak[]): string {
-	return breaks.map((b) => `${b.number}|${b.fromDate}|${b.toDate}|${b.reason}`).join("||");
+	return breaks
+		.map((b) => `${b.number}|${b.fromDate}|${b.toDate}|${b.isShared ? "*" : b.seriesLabels.join(",")}|${b.reason}`)
+		.join("||");
 }
 
 /** Find a non-empty break list shared identically by at least two charts in a group. */

@@ -2495,9 +2495,24 @@ def test_safe_intake_stage_passes_on_repository() -> None:
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Safe Intake" in stage_names
     assert "Safe Intake" in mod.STAGE_INPUTS
-    assert ("packages/election_files/src/election_files/zip_io.py", "zipfile") in (
-        mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    assert not any(
+        rel.startswith("packages/election_files/")
+        for rel, _target in mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
     )
+    for expected_mod in (
+        "election_files.dispatch",
+        "election_files.excel_io",
+        "election_files.federal",
+        "election_files.municipal_table",
+        "election_files.state_workbook",
+        "election_files.wahlen_sh_companion",
+        "election_files.wahlen_sh_csv",
+        "election_files.xls_formulas",
+    ):
+        assert expected_mod in mod.SAFE_INTAKE_READER_FUNCTIONS
+    assert {"inspect_xls_metadata", "inspect_xls_formulas"} <= mod.SAFE_INTAKE_READER_FUNCTIONS[
+        "election_files.xls_formulas"
+    ]
 
 
 def test_safe_intake_stage_goes_red_on_parser_import_outside_readers(tmp_path: Path) -> None:
@@ -2548,6 +2563,18 @@ def test_safe_intake_stage_goes_red_on_direct_pdftotext_and_direct_reader_calls(
     assert any("proof/text.py" in v and "pdftotext" in v for v in violations)
     assert any("bevoelkerung/load.py" in v and "read_workbook" in v for v in violations)
     assert any("finanzstatistik/load.py" in v and "read_debt_workbook" in v for v in violations)
+
+    wahlen_dir = tmp_path / "packages/wahlen/src/wahlen"
+    wahlen_dir.mkdir(parents=True)
+    (wahlen_dir / "direct_call.py").write_text(
+        "from election_files import read_election_file, read_federal_zip\n"
+        "def bad(p: object) -> tuple[object, object]:\n"
+        "    return read_election_file(p), read_federal_zip(p)\n",
+        encoding="utf-8",
+    )
+    wahlen_violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("direct_call.py" in v and "read_election_file" in v for v in wahlen_violations)
+    assert any("direct_call.py" in v and "read_federal_zip" in v for v in wahlen_violations)
 
 
 def test_safe_intake_stage_rejects_stale_or_empty_exceptions(tmp_path: Path) -> None:

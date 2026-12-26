@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 
 from election_files import (
+    ElectionFileError,
     Turnout,
     read_federal_zip,
     reading_from_json,
     reading_to_json,
 )
-from election_files.cli import main as cli_main
 
 pytestmark = pytest.mark.integration
 
@@ -178,29 +178,30 @@ def test_m5_and_l8_two_file_pairing_preserves_order_unpaired_and_deduplicates_no
     assert reading_from_json(reading_to_json(reading)) == reading
 
 
-def test_l1_key_not_in_file_adds_note_and_cli_exits_1(
-    form_2025_zip: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_l1_key_not_in_file_adds_note(form_2025_zip: Path) -> None:
     reading = read_federal_zip(form_2025_zip, key=MISSING_ARS)
     assert reading.units == ()
     assert reading.printed_totals == ()
     assert any(n.code == "key_not_found" and MISSING_ARS in n.message for n in reading.notes)
 
-    code = cli_main(["read", str(form_2025_zip), "--key", MISSING_ARS])
-    assert code == 1
-    captured = capsys.readouterr()
-    parsed = reading_from_json(captured.out)
-    assert any(n.code == "key_not_found" for n in parsed.notes)
-    assert MISSING_ARS in captured.err
 
-
-def test_l2_cli_damaged_zip_exits_1_cleanly(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_l2_damaged_zip_raises_election_file_error(tmp_path: Path) -> None:
     broken = tmp_path / "damaged.zip"
     broken.write_bytes(b"PK\x03\x04truncated")
-    code = cli_main(["read", str(broken)])
-    assert code == 1
-    captured = capsys.readouterr()
-    assert "error:" in captured.err
-    assert "damaged.zip" in captured.err
+    with pytest.raises(ElectionFileError, match=r"damaged\.zip"):
+        read_federal_zip(broken)
+
+
+def test_l3_federal_zip_header_only_csv_is_refused(make_zip: MakeZip) -> None:
+    """L3: a federal ZIP whose result CSV ends after headings must raise ElectionFileError."""
+    header_only = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;"
+        "Wahlbezirk;Bezirksart;Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;BVP\n"
+    ).encode("utf-8-sig")
+    archive = make_zip("header_only_btw.zip", {"btw25_wbz_ergebnisse.csv": header_only})
+
+    with pytest.raises(ElectionFileError, match=r"btw25_wbz_ergebnisse\.csv.*no data rows"):
+        read_federal_zip(archive, key=None)
+
+    with pytest.raises(ElectionFileError, match=r"btw25_wbz_ergebnisse\.csv.*no data rows"):
+        read_federal_zip(archive, key=INVENTED_ARS)

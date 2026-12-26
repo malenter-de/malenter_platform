@@ -10,6 +10,7 @@ import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
 	councilPath,
 	datesPath,
+	directVotesPath,
 	electionsPath,
 	headerNavItems,
 	historyPath,
@@ -36,8 +37,10 @@ interface Props {
 	release: Release;
 	historyKinds?: readonly ElectionKind[];
 	noindex?: boolean;
+	hasPlaces?: boolean;
 	hasCouncil?: boolean;
 	hasComing?: boolean;
+	hasDirectVotes?: boolean;
 }
 
 const {
@@ -50,14 +53,16 @@ const {
 	release,
 	historyKinds = [],
 	noindex = false,
+	hasPlaces = true,
 	hasCouncil = false,
 	hasComing = false,
+	hasDirectVotes = false,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const currentPath = noindex ? "" : alternates[locale];
 const homeHref = homePath(locale);
-const navItems = headerNavItems(locale, { council: hasCouncil });
+const navItems = headerNavItems(locale, { places: hasPlaces, council: hasCouncil });
 const otherLocales = locales.filter((code) => code !== locale);
 const portal = loadWahlenPortalConfigSync();
 const licence = resolveLicence(release.licence);
@@ -91,7 +96,7 @@ const footerGroups = [
 		links: [
 			{ href: homeHref, label: t.footer.links.home, external: false },
 			{ href: electionsPath(locale), label: t.footer.links.elections, external: false },
-			{ href: placesPath(locale), label: t.footer.links.places, external: false },
+			...(hasPlaces ? [{ href: placesPath(locale), label: t.footer.links.places, external: false }] : []),
 			{ href: turnoutPath(locale), label: t.footer.links.turnout, external: false },
 			...historyKinds.map((kind) => ({
 				href: historyPath(locale, kind),
@@ -99,6 +104,9 @@ const footerGroups = [
 				external: false,
 			})),
 			...(hasCouncil ? [{ href: councilPath(locale), label: t.footer.links.council, external: false }] : []),
+			...(hasDirectVotes
+				? [{ href: directVotesPath(locale), label: t.footer.links.directVotes, external: false }]
+				: []),
 			...(hasComing ? [{ href: datesPath(locale), label: t.footer.links.dates, external: false }] : []),
 		],
 	},

@@ -57,6 +57,8 @@ export const de = {
 			"Aktuelle Zusammensetzung der Gemeindevertretung in {municipality}, Sitzverteilung, Mitglieder, Veränderungen seit der Wahl und frühere Gemeindevertretungen.",
 		datesDescription:
 			"Kommende Wahltermine für {municipality} mit Angabe zur Verbindlichkeit, amtlichen Quellen und Kalenderdatei zum Abonnieren.",
+		directVotesDescription:
+			"Bürgerentscheide und Volksentscheide für {municipality}, nicht zugelassene Bürgerbegehren und die Wege zur direkten Abstimmung.",
 	},
 	kinds: {
 		federal: "Bundestagswahl",
@@ -145,6 +147,12 @@ export const de = {
 		turnoutLastWithPercent: "{kind} ({year}): {percent} ({voters} von {entitled})",
 		turnoutLastWithoutOverall: "{kind} ({year}): {voters} Wählerinnen und Wähler ({basis})",
 		turnoutMiniAria: "Wahlbeteiligung nach Wahlart über die Jahre in {municipality}",
+		nextElectionHeading: "Nächste Wahl",
+		nextElectionCalendar: "In den Kalender (ICS)",
+		nextElectionAllDates: "Alle Termine",
+		councilHeading: "Gemeindevertretung",
+		councilLink: "Alle Mitglieder und Veränderungen",
+		councilMoreGroups: "und weitere",
 	},
 	chart: {
 		breaksHeading: "Brüche in der Zeitreihe",
@@ -400,6 +408,7 @@ export const de = {
 			history: "Verlauf: {kind}",
 			council: "Gemeindevertretung",
 			dates: "Termine",
+			directVotes: "Abstimmungen",
 			licence: "Datenlizenz: {licence} ({host})",
 			sourceCode: "Quellcode ({host})",
 			project: "{project}, das Projekt hinter dem Portal ({host})",
@@ -487,6 +496,47 @@ export const de = {
 		icsDescMunicipality: "Wahltermin für {municipality}",
 		icsDescPage: "Übersicht: {url}",
 		icsDescSource: "Amtliche Quelle: {url}",
+		icsDescArchivedSource: "Archivierte amtliche Seite: {url}",
+	},
+	directVotes: {
+		navLabel: "Abstimmungen",
+		heading: "Abstimmungen in {municipality}",
+		lead: "Bürgerentscheide und Volksentscheide, nicht zugelassene Bürgerbegehren sowie die gesetzlichen Schritte dorthin.",
+		votesHeading: "Direkte Abstimmungen",
+		votesEmpty: "Für {municipality} sind in dieser Veröffentlichung keine direkten Abstimmungen aufgeführt.",
+		outcome: {
+			accepted: "Angenommen",
+			rejected: "Abgelehnt",
+			quorum_missed: "Quorum nicht erreicht",
+			unknown: "Amtliches Ergebnis unbekannt",
+		} as Record<"accepted" | "rejected" | "quorum_missed" | "unknown", string>,
+		areaLevel: {
+			municipality: "Gemeinde",
+			county: "Kreis",
+			state: "Land",
+		} as Record<"municipality" | "county" | "state", string>,
+		areaNotMunicipalityNote: "Zahlen für {area} ({level}) – kein eigenes Gemeindeergebnis für {municipality}.",
+		ballotOptionsHeading: "Zur Wahl stehende Möglichkeiten",
+		unknownFallback: "Für diese Abstimmung liegt in dieser Veröffentlichung kein amtliches Ergebnis vor.",
+		turnoutLine: "Beteiligung: {percent} ({voters} von {entitled} Stimmberechtigten)",
+		votersOnlyLine: "{voters} Abstimmende gezählt",
+		ballotsLine: "Gültige Stimmen: {valid} · Ungültige Stimmen: {invalid}",
+		ofEntitled: "{percent} der Stimmberechtigten",
+		sourceLink: "{title} auf {host} öffnen",
+		sourceRefPrefix: "Fundstelle:",
+		checkedOn: "Geprüft am {date}",
+		asOf: "Stand: {date}",
+		petitionsHeading: "Bürgerbegehren ohne Abstimmung",
+		petitionsLead: "Eingereichte Bürgerbegehren, die amtlich als unzulässig beschieden wurden.",
+		petitionsEmpty:
+			"In dieser Veröffentlichung sind keine nicht zugelassenen Bürgerbegehren mit amtlicher Quelle aufgeführt.",
+		rulesHeading: "Wie eine Abstimmung zustande kommt",
+		rulesLead: "Verfahrensschritte aus den amtlichen Informationsseiten, jeweils mit Stand und Quelle.",
+		rulesLevel: {
+			municipality: "Gemeindeebene",
+			state: "Landesebene",
+		} as Record<"municipality" | "state", string>,
+		linkFromElections: "Zu Bürgerentscheiden und Volksentscheiden",
 	},
 };
 

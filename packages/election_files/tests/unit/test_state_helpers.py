@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,11 @@ from election_files.state_keys import (
     normalize_stat_association_key,
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
+)
+from election_files.wahlen_sh_companion import (
+    CompanionMap,
+    CompanionOption,
+    companion_map_from_dict,
 )
 
 pytestmark = pytest.mark.unit
@@ -202,14 +209,6 @@ def test_headerless_layout_without_state_prefix_is_refused(tmp_path: Path) -> No
         load_headerless_layouts(bad_path)
 
 
-def test_cli_default_max_member_bytes_defers_to_dispatcher() -> None:
-    """Reproduce H1: CLI must default --max-member-bytes to None so spreadsheets get 128 MiB."""
-    from election_files import cli
-
-    args = cli._build_parser().parse_args(["read", "table.xlsx"])
-    assert args.max_member_bytes is None
-
-
 def test_normalize_stat_association_key_cross_county_and_cities() -> None:
     """Reproduce L2: cross-county KKAA expands to SS0KKAA; cities (0100/100) get no association."""
     assert normalize_stat_association_key("7877", ags="99077042") == "9907877"
@@ -218,3 +217,101 @@ def test_normalize_stat_association_key_cross_county_and_cities() -> None:
     assert normalize_stat_association_key("100", ags="99001000") is None
     assert normalize_stat_association_key("0100", ags="99001000") is None
     assert normalize_stat_association_key("00", ags="99077042") is None
+
+
+def test_unknown_column_error_preserves_sentence_when_reinstantiated() -> None:
+    from election_files import UnknownColumnError
+
+    for err in (
+        UnknownColumnError("XYZ", member="table.xlsx:Daten"),
+        UnknownColumnError("A'B", member="data.csv"),
+        UnknownColumnError("Mystery"),
+        UnknownColumnError(""),
+    ):
+        rebuilt = UnknownColumnError(str(err))
+        assert type(rebuilt) is UnknownColumnError
+        assert str(rebuilt) == str(err)
+        assert rebuilt.heading == err.heading
+        assert rebuilt.member == err.member
+
+
+def test_companion_map_from_dict_round_trips_all_scopes() -> None:
+    from election_files.wahlen_sh_companion import (
+        CompanionMap,
+        CompanionOption,
+        companion_map_from_dict,
+    )
+
+    raw = {
+        "filename": "comp.xlsx",
+        "scope": "global",
+        "election_kind": "state",
+        "mixed_kreisfreie": False,
+        "year": 2022,
+        "state_prefix": "990",
+        "global_codes": {
+            "D1": {
+                "printed_name": "ALP",
+                "printed_short": "ALP",
+                "kind": "list",
+                "shared_names": [],
+            }
+        },
+        "scoped_codes": {
+            "99077042": {
+                "D2": {
+                    "printed_name": "A; B",
+                    "printed_short": None,
+                    "kind": "group",
+                    "shared_names": ["A", "B"],
+                }
+            }
+        },
+        "wk_overrides": {
+            "3": {
+                "D1": {
+                    "printed_name": "Override Cand",
+                    "printed_short": "Override Cand",
+                    "kind": "candidate",
+                    "shared_names": [],
+                }
+            }
+        },
+        "area_names": {"99077042": "Neuburg"},
+        "notes": [{"code": "companion_remark", "message": "Note", "source_ref": "comp.xlsx"}],
+    }
+    cmap = companion_map_from_dict(raw)
+    assert isinstance(cmap, CompanionMap)
+    assert cmap.resolve("D1", constituency="03") == CompanionOption(
+        printed_name="Override Cand",
+        printed_short="Override Cand",
+        kind="candidate",
+    )
+    assert cmap.resolve("D1", constituency="04") == CompanionOption(
+        printed_name="ALP",
+        printed_short="ALP",
+        kind="list",
+    )
+    assert cmap.area_names == {"99077042": "Neuburg"}
+    assert len(cmap.notes) == 1 and cmap.notes[0].code == "companion_remark"
+
+
+def test_companion_map_survives_json_with_every_field_set() -> None:
+    """No field is lost on the way through the sandbox's JSON answer."""
+    option = CompanionOption("Alpen-Liste", "ALP", "list", ("Alpen", "Alpenliste"))
+    companion = CompanionMap(
+        filename="invented.xlsx",
+        scope="global",
+        election_kind="state",
+        mixed_kreisfreie=True,
+        year=2017,
+        state_prefix="99",
+        global_codes={"D1": option},
+        scoped_codes={"9901": {"D1": option}},
+        wk_overrides={"12": {"D1": option}},
+        area_names={"9901": "Testkreis"},
+        notes=[ReadingNote("invented_note", "Said by the file.", "Sheet 1")],
+    )
+    assert all(getattr(companion, f.name) for f in dataclasses.fields(companion))
+    data = json.loads(json.dumps(dataclasses.asdict(companion)))
+    assert companion_map_from_dict(data) == companion

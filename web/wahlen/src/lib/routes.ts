@@ -1,0 +1,241 @@
+// Canonical URL paths, slugs and navigation helpers for the elections portal.
+// Re-exported by src/lib/pages.ts so every caller has one single source of truth.
+
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../shared/locales.ts";
+import type { Catalogue, ContestResult, ElectionKind, PartySeries } from "./api/client.ts";
+
+export type ViewKind =
+	| "home"
+	| "elections"
+	| "election"
+	| "places"
+	| "place"
+	| "history"
+	| "turnout"
+	| "council"
+	| "dates"
+	| "directVotes";
+export type HeaderNavKey = "elections" | "places" | "council";
+export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes";
+
+/** Return true for direct-vote referendum kinds, which are not election kinds. */
+export function isReferendumKind(kind: ElectionKind): boolean {
+	return kind === "state_referendum" || kind === "municipal_referendum";
+}
+
+export const KIND_SLUGS: Record<ElectionKind, Record<Locale, string>> = {
+	federal: { de: "bundestag", en: "federal" },
+	european: { de: "europa", en: "european" },
+	state: { de: "landtag", en: "state" },
+	district_council: { de: "kreistag", en: "district-council" },
+	municipal_council: { de: "gemeinde", en: "municipal-council" },
+	mayor: { de: "buergermeister", en: "mayor" },
+	district_administrator: { de: "landrat", en: "district-administrator" },
+	state_referendum: { de: "volksentscheid", en: "state-referendum" },
+	municipal_referendum: { de: "buergerentscheid", en: "municipal-referendum" },
+};
+
+export const CONTEST_SLUGS: Record<ContestResult["kind"], Record<Locale, string>> = {
+	first_vote: { de: "erststimme", en: "first-vote" },
+	second_vote: { de: "zweitstimme", en: "second-vote" },
+	single: { de: "ergebnis", en: "result" },
+	question: { de: "frage", en: "question" },
+};
+
+const SERIES_CONTEST_PRECEDENCE: readonly PartySeries["contest"][] = ["second_vote", "single", "first_vote"];
+
+const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
+const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
+const PLACES_ROUTES: Readonly<Record<Locale, string>> = { de: "/orte/", en: "/en/places/" };
+const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlbeteiligung/", en: "/en/turnout/" };
+const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
+const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
+const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmungen/", en: "/en/direct-votes/" };
+const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics", en: "/en/dates/elections.ics" };
+
+/** Static top-level route table: only views that exist today are registered here. */
+export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
+	home: HOME_ROUTES,
+	elections: ELECTIONS_ROUTES,
+	places: PLACES_ROUTES,
+	council: COUNCIL_ROUTES,
+	dates: DATES_ROUTES,
+	directVotes: DIRECT_VOTES_ROUTES,
+};
+
+const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
+
+export function headerNavItems(
+	locale: Locale,
+	available?: Readonly<Partial<Record<HeaderNavKey, boolean>>>,
+): Array<{ key: HeaderNavKey; href: string; label: string }> {
+	const t = copy[locale];
+	const items: Array<{ key: HeaderNavKey; href: string; label: string }> = [];
+	for (const key of HEADER_NAV_ORDER) {
+		if (available && available[key] === false) continue;
+		const route = STATIC_ROUTES[key];
+		if (!route) continue;
+		items.push({ key, href: route[locale], label: t.nav[key] });
+	}
+	return items;
+}
+
+export function councilPath(locale: Locale): string {
+	return COUNCIL_ROUTES[locale];
+}
+
+export function datesPath(locale: Locale): string {
+	return DATES_ROUTES[locale];
+}
+
+export function directVotesPath(locale: Locale): string {
+	return DIRECT_VOTES_ROUTES[locale];
+}
+
+export function icsPath(locale: Locale): string {
+	return ICS_PATHS[locale];
+}
+
+/** Route param for Astro's `[...calendar].ics.ts` endpoint (without leading slash or `.ics`). */
+export function icsRouteParam(locale: Locale): string {
+	return ICS_PATHS[locale].replace(/^\/+/, "").replace(/\.ics$/, "");
+}
+
+export function homePath(locale: Locale): string {
+	return HOME_ROUTES[locale];
+}
+
+export function electionsPath(locale: Locale, kind?: ElectionKind): string {
+	const base = ELECTIONS_ROUTES[locale];
+	if (!kind) return base;
+	return `${base}${KIND_SLUGS[kind][locale]}/`;
+}
+
+export function placesPath(locale: Locale): string {
+	return PLACES_ROUTES[locale];
+}
+
+export function turnoutPath(locale: Locale): string {
+	return TURNOUT_ROUTES[locale];
+}
+
+export function distinctSeriesContests(series: readonly PartySeries[]): PartySeries["contest"][] {
+	const present = new Set<PartySeries["contest"]>();
+	for (const s of series) present.add(s.contest);
+	return SERIES_CONTEST_PRECEDENCE.filter((c) => present.has(c));
+}
+
+export function placePath(
+	locale: Locale,
+	slug: string,
+	kind?: ElectionKind,
+	isDefaultKind = true,
+	contest?: PartySeries["contest"],
+	isLeadingContest = true,
+): string {
+	const base = locale === "de" ? `/ort/${slug}/` : `/en/place/${slug}/`;
+	const kindPart = kind && !isDefaultKind ? `${KIND_SLUGS[kind][locale]}/` : "";
+	const contestPart = contest && !isLeadingContest ? `${CONTEST_SLUGS[contest][locale]}/` : "";
+	return `${base}${kindPart}${contestPart}`;
+}
+
+export function historyPath(
+	locale: Locale,
+	kind: ElectionKind,
+	contest?: PartySeries["contest"],
+	isLeadingContest = true,
+): string {
+	const base = locale === "de" ? `/verlauf/${KIND_SLUGS[kind].de}/` : `/en/history/${KIND_SLUGS[kind].en}/`;
+	if (!contest || isLeadingContest) return base;
+	return `${base}${CONTEST_SLUGS[contest][locale]}/`;
+}
+
+export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {
+	const idx = contests.findIndex((c) => c.leads);
+	if (idx >= 0) return idx;
+	return 0;
+}
+
+export function contestOrdinalInKind(
+	contests: readonly ContestResult[],
+	targetIndex: number,
+): { ordinal: number; totalOfKind: number } {
+	const target = contests[targetIndex];
+	if (!target) return { ordinal: 1, totalOfKind: 0 };
+	const seen: number[] = [];
+	let ordinal = 1;
+	for (const [idx, c] of contests.entries()) {
+		if (c.kind === target.kind) {
+			const pos = seen.push(idx);
+			if (idx === targetIndex) ordinal = pos;
+		}
+	}
+	return { ordinal, totalOfKind: seen.length };
+}
+
+export function contestDisplayLabel(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
+	const contest = contests[contestIndex];
+	if (!contest) return "";
+	const base = copy[locale].contests[contest.kind] ?? contest.kind;
+	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
+	return totalOfKind > 1 ? `${base} ${ordinal}` : base;
+}
+
+export function contestRouteSlug(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
+	const contest = contests[contestIndex];
+	if (!contest) return "";
+	const base = CONTEST_SLUGS[contest.kind][locale];
+	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
+	return totalOfKind > 1 ? `${base}-${ordinal}` : base;
+}
+
+export function electionPath(
+	locale: Locale,
+	slug: string,
+	contestKind?: ContestResult["kind"],
+	isLeading = true,
+): string {
+	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
+	if (!contestKind || isLeading) return base;
+	return `${base}${CONTEST_SLUGS[contestKind][locale]}/`;
+}
+
+export function electionContestPath(
+	locale: Locale,
+	slug: string,
+	contests: readonly ContestResult[],
+	contestIndex: number,
+): string {
+	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
+	const leadingIndex = pickLeadingContestIndex(contests);
+	if (contestIndex === leadingIndex || !contests[contestIndex]) return base;
+	return `${base}${contestRouteSlug(contests, contestIndex, locale)}/`;
+}
+
+/** Convert a leading/trailing-slashed path into Astro's [...route] param value. */
+export function pathToRouteParam(pathname: string): string | undefined {
+	const trimmed = pathname.replace(/^\/+|\/+$/g, "");
+	return trimmed.length === 0 ? undefined : trimmed;
+}
+
+/** Collect every non-referendum ElectionKind present in elections or gaps, preserving contract enum order. */
+export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
+	const present = new Set<ElectionKind>();
+	for (const e of catalogue.elections) {
+		if (!isReferendumKind(e.kind)) present.add(e.kind);
+	}
+	for (const g of catalogue.gaps) {
+		if (!isReferendumKind(g.kind)) present.add(g.kind);
+	}
+	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
+}
+
+/** Collect non-referendum ElectionKinds that actually have published elections (and thus a history answer). */
+export function publishedElectionKinds(catalogue: Catalogue): ElectionKind[] {
+	const present = new Set<ElectionKind>();
+	for (const e of catalogue.elections) {
+		if (!isReferendumKind(e.kind)) present.add(e.kind);
+	}
+	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
+}
