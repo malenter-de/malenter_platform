@@ -1,7 +1,7 @@
 // Built-site and browser layout tests for hh-ui-leftovers (Brief items 3, 4, 5, 6 and open findings).
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -803,5 +803,98 @@ Header set Cache-Control "public, max-age=300"
 		}
 	} finally {
 		await rm(srvTmp, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 H2 & M1 (built + browser): zero double spaces before middot and no lone middot line on .source-line across 320–480 px in 1 px steps", async (t) => {
+	// M1: scan every built HTML file for ordinary whitespace immediately preceding U+00A0 + middot.
+	const htmlFiles = (await readdir(distDir, { recursive: true })).map(String).filter((f) => f.endsWith(".html"));
+	const doubleSpaceHits = [];
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		// Keep inline text structure while stripping tags; collapse normal ASCII spaces as HTML rendering does.
+		const plain = html
+			.replace(/<script\b[\s\S]*?<\/script>/gi, "")
+			.replace(/<style\b[\s\S]*?<\/style>/gi, "")
+			.replace(/<[^>]+>/g, "")
+			.replaceAll("&nbsp;", "\u00a0")
+			.replaceAll("&#160;", "\u00a0")
+			.replace(/[ \t\r\n]+/g, " ");
+		const m = plain.match(/.{0,25} \u00a0·.{0,25}/);
+		if (m) {
+			doubleSpaceHits.push({ rel, snippet: m[0] });
+		}
+	}
+	assert.deepEqual(
+		doubleSpaceHits.slice(0, 5),
+		[],
+		`M1: built pages must not render a breakable space before U+00A0 middot (found ${doubleSpaceHits.length} pages)`,
+	);
+
+	// H2: sweep .source-line across 320..480 px in 1 px steps and assert no visual line holds only "·".
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const routesToSweep = [
+		"/",
+		"/2025/einheit/produktbudget-21101/",
+		"/2026/einnahmen/",
+		"/2024/einheit/produktbudget-11101/",
+		"/2026/",
+		"/en/2025/unit/produktbudget-21101/",
+	];
+	for (const route of routesToSweep) {
+		await browser.setViewport(480, 900);
+		await browser.goto(`${server.origin}${route}`);
+		const bad = await browser.eval(`(() => {
+			const el = document.querySelector(".source-line");
+			if (!el) return [];
+			const origW = el.style.width;
+			const origMaxW = el.style.maxWidth;
+			const origBox = el.style.boxSizing;
+			el.style.boxSizing = "border-box";
+			const hits = [];
+			for (let w = 280; w <= 460; w += 1) {
+				el.style.width = w + "px";
+				el.style.maxWidth = w + "px";
+				// Collect every rendered character grouped by visual line top.
+				const lines = new Map();
+				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+				let node;
+				while ((node = walker.nextNode())) {
+					if (node.parentElement?.closest("[popover], .sr-only, .term-fallback-link")) continue;
+					const txt = node.nodeValue || "";
+					for (let i = 0; i < txt.length; i += 1) {
+						const ch = txt[i];
+						if (!ch.trim()) continue;
+						const range = document.createRange();
+						range.setStart(node, i);
+						range.setEnd(node, i + 1);
+						const r = range.getBoundingClientRect();
+						if (r.width === 0 && r.height === 0) continue;
+						const lineKey = Math.round(r.top / 4);
+						const existing = lines.get(lineKey) ?? "";
+						lines.set(lineKey, existing + ch);
+					}
+				}
+				for (const [, lineText] of lines) {
+					if (lineText === "·") {
+						hits.push({ w, lines: [...lines.values()] });
+						break;
+					}
+				}
+				if (hits.length >= 3) break;
+			}
+			el.style.width = origW;
+			el.style.maxWidth = origMaxW;
+			el.style.boxSizing = origBox;
+			return hits;
+		})()`);
+		assert.deepEqual(
+			bad,
+			[],
+			`H2: ${route} .source-line must never leave a lone "·" on a visual line across 280–460 px`,
+		);
 	}
 });
