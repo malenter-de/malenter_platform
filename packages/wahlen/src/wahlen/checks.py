@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from wahlen.aggregate import active_positions_map
+from wahlen.checks_reasons import reason_accepted_failure
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
 from wahlen.model import BilingualText, ContestRow, ElectionInput, UnitContestRow, UnitRow
@@ -402,7 +403,13 @@ def run_election_checks(
                     else f"accepted: {reason_text}"
                 )
                 final_results.append(
-                    CheckResult(name=result.name, passed=False, note=combined_note)
+                    CheckResult(
+                        name=result.name,
+                        passed=False,
+                        note=combined_note,
+                        status="failed",
+                        reason=reason_accepted_failure(reason_text, extra=second_outcome.reason),
+                    )
                 )
             else:
                 if second_acceptances and not declared_diffs:
@@ -426,7 +433,15 @@ def run_election_checks(
                 if result.note
                 else f"accepted: {accepted_reason}"
             )
-            final_results.append(CheckResult(name=result.name, passed=False, note=combined_note))
+            final_results.append(
+                CheckResult(
+                    name=result.name,
+                    passed=False,
+                    note=combined_note,
+                    status="failed",
+                    reason=reason_accepted_failure(accepted_reason, extra=result.reason),
+                )
+            )
         else:
             final_results.append(result)
             blocking_failures.append(result)

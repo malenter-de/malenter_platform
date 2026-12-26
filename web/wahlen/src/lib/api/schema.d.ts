@@ -232,7 +232,7 @@ export interface components {
 			sha256: string;
 			/** Format: date */
 			retrieved_on: string;
-			/** @description As the publisher names it; null when none is named. */
+			/** @description As the publisher names it (or the dataset catalogue tokens `other-open` / `other-closed`); null when none is named. */
 			licence: string | null;
 			/** @enum {string} */
 			channel: "official" | "archived" | "mirror" | "transcribed";
@@ -292,6 +292,7 @@ export interface components {
 			with_card: number | null;
 			with_card_percent: number | null;
 			invalid: number | null;
+			/** @description Valid votes as printed by the official file. Where a single-vote source omits a separate valid-votes field and every option carries a complete integer count not exceeding `voters`, `valid` is the sum of those option votes and an explanatory note stands in `ElectionDetail.notes` (`votes_equal_valid` is not run). */
 			valid: number | null;
 		};
 		/** @description The change against the election before, or why there is none. */

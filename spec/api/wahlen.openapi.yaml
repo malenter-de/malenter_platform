@@ -193,7 +193,11 @@ components:
         official_url: {type: string, format: uri}
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         retrieved_on: {type: string, format: date}
-        licence: {type: [string, "null"], description: "As the publisher names it; null when none is named."}
+        licence:
+          type: [string, "null"]
+          description: >-
+            As the publisher names it (or the dataset catalogue tokens
+            `other-open` / `other-closed`); null when none is named.
         channel: {type: string, enum: [official, archived, mirror, transcribed]}
         role: {type: string, enum: [primary, second_source]}
     Basis:
@@ -257,7 +261,14 @@ components:
         with_card: {type: [integer, "null"], description: Entitled voters with a polling card.}
         with_card_percent: {type: [number, "null"]}
         invalid: {type: [integer, "null"]}
-        valid: {type: [integer, "null"]}
+        valid:
+          type: [integer, "null"]
+          description: >-
+            Valid votes as printed by the official file. Where a single-vote
+            source omits a separate valid-votes field and every option carries
+            a complete integer count not exceeding `voters`, `valid` is the sum
+            of those option votes and an explanatory note stands in
+            `ElectionDetail.notes` (`votes_equal_valid` is not run).
     Comparison:
       type: object
       description: The change against the election before, or why there is none.

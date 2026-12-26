@@ -32,6 +32,7 @@ class AggContest:
     options: tuple[AggOption, ...]
     by_party: Mapping[str, AggOption]
     declared_party_keys: frozenset[str] = frozenset()
+    valid_derived_from_options: bool = False
 
 
 def is_leading_contest(contest: ContestRow, all_contests: Sequence[ContestRow]) -> bool:
@@ -184,6 +185,7 @@ def aggregate_contest(
     # (their rendering scripts sum all option votes). When no unit prints valid
     # votes, every option has a complete integer count, and votes_per_voter <= 1,
     # sum the option votes so shares and valid totals match the official page.
+    valid_derived = False
     if (
         valid is None
         and matched
@@ -196,6 +198,7 @@ def aggregate_contest(
             derived_valid = sum(total for total in opt_totals if total is not None)
             if voters is None or derived_valid <= voters:
                 valid = derived_valid
+                valid_derived = True
 
     turnout_dict = _build_turnout_dict(
         basis=basis,
@@ -245,6 +248,7 @@ def aggregate_contest(
         options=tuple(agg_options),
         by_party=by_party,
         declared_party_keys=frozenset(declared_pkeys),
+        valid_derived_from_options=valid_derived,
     )
 
 

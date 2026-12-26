@@ -207,8 +207,9 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         ("UMB", 311, 6.8),
     ]
 
-    # Municipal 2018 PDF primary (printed shares + 9 places) + Statistikamt Nord seats
+    # Municipal 2018 PDF primary (printed shares + 9 places) + Statistikamt Nord seats & final status
     gw18 = json.loads((base / "elections" / "gemeindewahl-2018.json").read_text(encoding="utf-8"))
+    assert gw18["election"]["result_status"] == "final"
     assert gw18["result"][0]["votes_per_voter"] == 1
     assert gw18["result"][0]["turnout"]["basis"] == "all"
     assert gw18["result"][0]["turnout"]["turnout_percent"] == 46.7
@@ -239,6 +240,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     )
     assert bm16["election"]["result_status"] == "preliminary"
     assert bm16["election"]["round"] == 1
+    assert any("Summe" in n["de"] for n in bm16.get("notes", []))
     assert [
         (o["printed_name"], o["votes"], o["share_percent"]) for o in bm16["result"][0]["options"]
     ] == [
