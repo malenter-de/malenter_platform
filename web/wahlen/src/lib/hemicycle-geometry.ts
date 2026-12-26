@@ -278,8 +278,16 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		}
 	}
 
-	// Sort left-to-right (descending angle from PI to 0), outer row first on ties.
-	slots.sort((a, b) => b.angle - a.angle || b.radius - a.radius);
+	// Sort left-to-right (descending angle from PI to 0). At equal angles
+	// (such as both feet at PI and 0), order symmetrically outward: outer ring
+	// first on the left half and inner ring first on the right half (so the
+	// outer ring is first from the right end for the last group). Every group's
+	// seats stay contiguous and the outermost seat below each arc belongs to it.
+	const ANGLE_EPS = 1e-9;
+	slots.sort((a, b) => {
+		if (Math.abs(b.angle - a.angle) > ANGLE_EPS) return b.angle - a.angle;
+		return a.angle >= Math.PI / 2 - ANGLE_EPS ? b.radius - a.radius : a.radius - b.radius;
+	});
 
 	// Pick mark radius from minimum pairwise seat distance so marks never collide.
 	let minDist = 36;
@@ -294,6 +302,7 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 	const markRadius = round2(Math.min(10.5, Math.max(4.2, minDist * 0.34)));
 
 	// Assign seats to groups sequentially in API order.
+	const outerRadius = radii[radii.length - 1];
 	const assignedSeats: HemicycleSeat[] = [];
 	const groupAngles: Array<{
 		groupIndex: number;
@@ -309,13 +318,19 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 	for (let gIdx = 0; gIdx < seats.groups.length; gIdx++) {
 		const group = seats.groups[gIdx];
 		const shape = groupShapeAt(gIdx);
-		let maxAngle = -Infinity;
-		let minAngle = Infinity;
+		let allMaxAngle = -Infinity;
+		let allMinAngle = Infinity;
+		let outerMaxAngle = -Infinity;
+		let outerMinAngle = Infinity;
 
 		for (let k = 0; k < group.seats && cursor < slots.length; k++) {
 			const slot = slots[cursor];
-			if (slot.angle > maxAngle) maxAngle = slot.angle;
-			if (slot.angle < minAngle) minAngle = slot.angle;
+			if (slot.angle > allMaxAngle) allMaxAngle = slot.angle;
+			if (slot.angle < allMinAngle) allMinAngle = slot.angle;
+			if (Math.abs(slot.radius - outerRadius) <= ANGLE_EPS) {
+				if (slot.angle > outerMaxAngle) outerMaxAngle = slot.angle;
+				if (slot.angle < outerMinAngle) outerMinAngle = slot.angle;
+			}
 			assignedSeats.push({
 				index: cursor,
 				groupIndex: gIdx,
@@ -332,34 +347,38 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 			cursor++;
 		}
 
-		if (maxAngle >= minAngle) {
+		if (allMaxAngle >= allMinAngle) {
+			const hasOuter = outerMaxAngle >= outerMinAngle;
 			groupAngles.push({
 				groupIndex: gIdx,
 				groupName: group.name,
 				partyKey: group.party_key,
 				seats: group.seats,
 				shape,
-				maxAngle,
-				minAngle,
+				maxAngle: hasOuter ? outerMaxAngle : allMaxAngle,
+				minAngle: hasOuter ? outerMinAngle : allMinAngle,
 			});
 		}
 	}
 
-	// Build outer arcs with clean gaps between adjacent groups, including 1-seat groups.
-	const ARC_GAP = 0.024;
-	const SINGLE_PAD = 0.045;
+	// Build non-overlapping outer arcs anchored to each group's outermost seats.
+	const ARC_GAP = 0.015;
+	const SINGLE_PAD = 0.04;
 	const rawArcs = groupAngles.map((g, i) => {
 		const prev = i > 0 ? groupAngles[i - 1] : null;
 		const next = i < groupAngles.length - 1 ? groupAngles[i + 1] : null;
-		const rawStart = prev ? (prev.minAngle + g.maxAngle) / 2 - ARC_GAP : Math.min(Math.PI, g.maxAngle + SINGLE_PAD);
-		const rawEnd = next ? (g.minAngle + next.maxAngle) / 2 + ARC_GAP : Math.max(0, g.minAngle - SINGLE_PAD);
+		const boundStart = prev ? (prev.minAngle + g.maxAngle) / 2 : Math.min(Math.PI, g.maxAngle + SINGLE_PAD);
+		const boundEnd = next ? (g.minAngle + next.maxAngle) / 2 : Math.max(0, g.minAngle - SINGLE_PAD);
+		const halfSpan = Math.max(0, (boundStart - boundEnd) / 2);
+		const gapStart = prev ? Math.min(ARC_GAP, halfSpan * 0.35) : 0;
+		const gapEnd = next ? Math.min(ARC_GAP, halfSpan * 0.35) : 0;
 
-		let startAngle = Math.min(Math.PI, Math.max(rawStart, g.maxAngle));
-		let endAngle = Math.max(0, Math.min(rawEnd, g.minAngle));
-		if (startAngle - endAngle < 0.05) {
+		let startAngle = boundStart - gapStart;
+		let endAngle = boundEnd + gapEnd;
+		if (startAngle < endAngle) {
 			const center = (g.maxAngle + g.minAngle) / 2;
-			startAngle = Math.min(Math.PI, center + 0.03);
-			endAngle = Math.max(0, center - 0.03);
+			startAngle = Math.min(Math.PI, center + 0.025);
+			endAngle = Math.max(0, center - 0.025);
 		}
 		const midAngle = (startAngle + endAngle) / 2;
 		const lines = wrapLabelLines(g.groupName, g.seats);

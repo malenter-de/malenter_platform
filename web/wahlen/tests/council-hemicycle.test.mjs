@@ -80,6 +80,121 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 	);
 });
 
+function makeSeatsPayload(groupSizes) {
+	const total = groupSizes.reduce((acc, n) => acc + n, 0);
+	return {
+		total,
+		majority: Math.floor(total / 2) + 1,
+		groups: groupSizes.map((seats, idx) => ({
+			name: `G${idx + 1}`,
+			party_key: null,
+			seats,
+			direct_seats: null,
+		})),
+	};
+}
+
+function assertHemicycleContiguousAndOuterMatched(layout, label) {
+	const EPS = 1e-9;
+	const maxRadius = Math.max(...layout.seats.map((s) => s.radius));
+
+	// Adjacent arcs must be strictly descending and never overlap.
+	for (let i = 1; i < layout.groups.length; i++) {
+		assert.ok(
+			layout.groups[i - 1].endAngle >= layout.groups[i].startAngle - EPS,
+			`${label}: arcs overlap between group ${i - 1} and ${i}`,
+		);
+	}
+
+	// Neighbouring groups must not split across angle order: every seat of group i
+	// has angle >= every seat of group i+1.
+	for (let i = 1; i < layout.groups.length; i++) {
+		const prevSeats = layout.seats.filter((s) => s.groupIndex === i - 1);
+		const currSeats = layout.seats.filter((s) => s.groupIndex === i);
+		const prevMin = Math.min(...prevSeats.map((s) => s.angle));
+		const currMax = Math.max(...currSeats.map((s) => s.angle));
+		assert.ok(
+			prevMin >= currMax - EPS,
+			`${label}: group ${i - 1} (min=${prevMin}) splits past group ${i} (max=${currMax})`,
+		);
+	}
+
+	// Outermost seat at left foot belongs to first group; at right foot to last group.
+	const leftFootOuter = layout.seats
+		.filter((s) => Math.abs(s.angle - Math.PI) < EPS)
+		.sort((a, b) => b.radius - a.radius)[0];
+	if (leftFootOuter) {
+		assert.equal(leftFootOuter.groupIndex, 0, `${label}: outermost seat at left foot must belong to first group`);
+	}
+	const rightFootOuter = layout.seats.filter((s) => Math.abs(s.angle) < EPS).sort((a, b) => b.radius - a.radius)[0];
+	if (rightFootOuter) {
+		assert.equal(
+			rightFootOuter.groupIndex,
+			layout.groups.length - 1,
+			`${label}: outermost seat at right foot must belong to last group`,
+		);
+	}
+
+	// For every group, the outermost seat below its arc belongs to that group, and
+	// no outer-ring seat below its arc belongs to another group.
+	for (const grp of layout.groups) {
+		const belowArc = layout.seats.filter((s) => s.angle <= grp.startAngle + EPS && s.angle >= grp.endAngle - EPS);
+		assert.ok(belowArc.length > 0, `${label}: group ${grp.groupName} has no seat below its arc`);
+		const outermostBelow = belowArc.reduce((best, s) =>
+			s.radius > best.radius + EPS ||
+			(Math.abs(s.radius - best.radius) <= EPS &&
+				Math.abs(s.angle - grp.midAngle) < Math.abs(best.angle - grp.midAngle))
+				? s
+				: best,
+		);
+		assert.equal(
+			outermostBelow.groupIndex,
+			grp.groupIndex,
+			`${label}: outermost seat below ${grp.groupName}'s arc belongs to group ${outermostBelow.groupIndex}`,
+		);
+
+		const outerRingBelow = belowArc.filter((s) => Math.abs(s.radius - maxRadius) <= EPS);
+		for (const seat of outerRingBelow) {
+			assert.equal(
+				seat.groupIndex,
+				grp.groupIndex,
+				`${label}: outer-ring seat under ${grp.groupName}'s arc belongs to group ${seat.groupIndex}`,
+			);
+		}
+	}
+}
+
+test("hemicycle keeps groups contiguous and outer-ring seats under their own arcs for (11,6,3,3,2), 1-seat groups, and all 5..60 neighbour pairs", () => {
+	// 1. Real council composition (11, 6, 3, 3, 2) and its mirror (2, 3, 3, 6, 11).
+	const realLayout = computeHemicycleLayout(makeSeatsPayload([11, 6, 3, 3, 2]));
+	assertHemicycleContiguousAndOuterMatched(realLayout, "real (11,6,3,3,2)");
+	const rightFootSeats = realLayout.seats.filter((s) => Math.abs(s.angle) < 1e-9).sort((a, b) => b.radius - a.radius);
+	assert.equal(rightFootSeats[0].groupIndex, 4, "outermost seat at right foot must belong to 5th group (2 seats)");
+	assert.equal(rightFootSeats[1].groupIndex, 4, "middle seat at right foot must belong to 5th group (2 seats)");
+	assert.equal(rightFootSeats[2].groupIndex, 3, "inner seat at right foot belongs to 4th group");
+
+	assertHemicycleContiguousAndOuterMatched(
+		computeHemicycleLayout(makeSeatsPayload([2, 3, 3, 6, 11])),
+		"mirror (2,3,3,6,11)",
+	);
+
+	// 2. Groups of one seat at either foot and in the fixture composition.
+	assertHemicycleContiguousAndOuterMatched(computeHemicycleLayout(makeSeatsPayload([1, 10, 6, 6, 2])), "1-seat first");
+	assertHemicycleContiguousAndOuterMatched(computeHemicycleLayout(makeSeatsPayload([11, 6, 3, 4, 1])), "1-seat last");
+	assertHemicycleContiguousAndOuterMatched(
+		computeHemicycleLayout(makeSeatsPayload([6, 5, 3, 2, 2, 1])),
+		"fixture (6,5,3,2,2,1)",
+	);
+
+	// 3. Every pair of neighbours (k, total - k) for totals from 5 to 60.
+	for (let total = 5; total <= 60; total++) {
+		for (let k = 1; k < total; k++) {
+			const layout = computeHemicycleLayout(makeSeatsPayload([k, total - k]));
+			assertHemicycleContiguousAndOuterMatched(layout, `pair (${k}, ${total - k}) of ${total}`);
+		}
+	}
+});
+
 test("buildCouncilViewModel keeps null since/profile/direct_seats truthful and maps local groups to neutral with distinct shapes", async () => {
 	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}.json`), "utf8"));
 	const council = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"));
