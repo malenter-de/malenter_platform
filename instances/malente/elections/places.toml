@@ -32,7 +32,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
-evidence = { de = "Wahlbezirke 9 bis 16 (Bad Malente-Gremsmühlen mit Neversfelde) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (6.062–6.464 Wahlberechtigte).", en = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (6,062-6,464 entitled)." }
+evidence = { de = "Wahlbezirke 9 bis 16 (Bad Malente-Gremsmühlen mit Neversfelde) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 sowie den Wahllokalangaben der Bürgermeisterwahlen 2016 und 2022 und der Gemeindewahl 2018 (u. a. Buchenholm, Landessportverband, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6.062–6.464 Wahlberechtigte).", en = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 and the polling venues printed in the 2016 and 2022 mayoral elections and the 2018 municipal election (including Buchenholm, Landessportverband, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6,062-6,464 entitled)." }
 
 [[place]]
 slug = "benz"
@@ -48,7 +48,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["2"]
-evidence = { de = "Wahlbezirk 2 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (307–343 Wahlberechtigte).", en = "District 2 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (307-343 entitled)." }
+evidence = { de = "Wahlbezirk 2 (2016 und 2018 als Feuerwehrgerätehaus Benz, 2022 als Benz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (307–355 Wahlberechtigte).", en = "District 2 (printed as Feuerwehrgerätehaus Benz in 2016 and 2018, Benz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (307-355 entitled)." }
 
 [[place]]
 slug = "kreuzfeld"
@@ -64,7 +64,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["8"]
-evidence = { de = "Wahlbezirk 8 (Kreuzfeld mit Drögendiek) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (288–315 Wahlberechtigte).", en = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (288-315 entitled)." }
+evidence = { de = "Wahlbezirk 8 (Kreuzfeld mit Drögendiek; 2016 und 2018 als Dorfgemeinschaftshaus Kreuzfeld, 2022 als Kreuzfeld geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (288–320 Wahlberechtigte).", en = "District 8 (Kreuzfeld mit Drögendiek; printed as Dorfgemeinschaftshaus Kreuzfeld in 2016 and 2018, Kreuzfeld in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (288-320 entitled)." }
 
 [[place]]
 slug = "krummsee"
@@ -80,7 +80,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["4"]
-evidence = { de = "Wahlbezirk 4 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (304–332 Wahlberechtigte).", en = "District 4 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (304-332 entitled)." }
+evidence = { de = "Wahlbezirk 4 (2016 als Buchwald Pflanzencenter, 2018 als Pflanzencenter Buchwald, 2022 als Krummsee geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (304–336 Wahlberechtigte).", en = "District 4 (printed as Buchwald Pflanzencenter in 2016, Pflanzencenter Buchwald in 2018, Krummsee in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (304-336 entitled)." }
 
 [[place]]
 slug = "malkwitz-soehren"
@@ -96,7 +96,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["3"]
-evidence = { de = "Wahlbezirk 3 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (332–356 Wahlberechtigte).", en = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (332-356 entitled)." }
+evidence = { de = "Wahlbezirk 3 (2016 und 2018 als Feuerwehrgerätehaus Malkwitz, 2022 als Malkwitz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (332–366 Wahlberechtigte).", en = "District 3 (printed as Feuerwehrgerätehaus Malkwitz in 2016 and 2018, Malkwitz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (332-366 entitled)." }
 
 [[place]]
 slug = "neukirchen"
@@ -112,7 +112,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["6"]
-evidence = { de = "Wahlbezirk 6 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (328–359 Wahlberechtigte).", en = "District 6 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (328-359 entitled)." }
+evidence = { de = "Wahlbezirk 6 (2016 und 2018 als Hotel Neukirchener Hof, 2022 als Neukirchen geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (328–359 Wahlberechtigte).", en = "District 6 (printed as Hotel Neukirchener Hof in 2016 and 2018, Neukirchen in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (328-359 entitled)." }
 
 [[place]]
 slug = "nuechel"
@@ -128,7 +128,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["1"]
-evidence = { de = "Wahlbezirk 1 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (373–436 Wahlberechtigte).", en = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (373-436 entitled)." }
+evidence = { de = "Wahlbezirk 1 (2016 und 2018 als Gasthof Nüchel, 2022 als Nüchel geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (362–436 Wahlberechtigte).", en = "District 1 (printed as Gasthof Nüchel in 2016 and 2018, Nüchel in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (362-436 entitled)." }
 
 [[place]]
 slug = "sieversdorf"
@@ -144,7 +144,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["5"]
-evidence = { de = "Wahlbezirk 5 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (329–384 Wahlberechtigte).", en = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (329-384 entitled)." }
+evidence = { de = "Wahlbezirk 5 (2016 und 2018 als Feuerwehrgerätehaus Sieversdorf, 2022 als Sieversdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (329–384 Wahlberechtigte).", en = "District 5 (printed as Feuerwehrgerätehaus Sieversdorf in 2016 and 2018, Sieversdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (329-384 entitled)." }
 
 [[place]]
 slug = "timmdorf"
@@ -160,7 +160,7 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["7"]
-evidence = { de = "Wahlbezirk 7 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (388–413 Wahlberechtigte).", en = "District 7 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (388-413 entitled)." }
+evidence = { de = "Wahlbezirk 7 (2016 und 2018 als Feuerwehrgerätehaus Timmdorf, 2022 als Timmdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (388–417 Wahlberechtigte).", en = "District 7 (printed as Feuerwehrgerätehaus Timmdorf in 2016 and 2018, Timmdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (388-417 entitled)." }
 
 [[unresolved]]
 election = "bundestagswahl-1990"

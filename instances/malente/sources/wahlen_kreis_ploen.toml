@@ -1,0 +1,45 @@
+# Result scripts of the county of Plön for the state elections, whose constituency Malente belongs to.
+# Per-file download URLs, SHA-256 digests, licences and election metadata live
+# solely in instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# KREIS_PLOEN/LANDTAGSWAHL (~/code/infra/datasets).
+id = "wahlen_kreis_ploen"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Landtagswahlen nach Wahlbezirken (Kreis Plön)"
+publisher = "Kreis Plön, Kreiswahlleitung"
+address = "http://wahlen.kreis-ploen.de"
+
+[manual_check]
+month = 10
+reason = "The publisher announces no new result files; archive a new one in KREIS_PLOEN/LANDTAGSWAHL and declare it in instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_kreis_ploen.toml"
+catalogue = "KREIS_PLOEN/LANDTAGSWAHL"
+
+[load]
+archive = "kreis_ploen"
+order = 120
+
+[[load.documents]]
+path = "2026-12-25/ltw2012.js"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/ltw2017.js"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/ltw2012.html"
+skip_reason = "Page around the result script of the same name; carries no result."
+
+[[load.documents]]
+path = "2026-12-25/ltw2017.html"
+skip_reason = "Page around the result script of the same name; carries no result."
+
+[[load.documents]]
+path = "2026-12-25/wahlen.js"
+skip_reason = "Script of the result pages; carries no result."

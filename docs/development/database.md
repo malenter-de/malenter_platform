@@ -148,8 +148,8 @@ server (`create database malenter_rebuild`) and drop it afterwards.
 
 Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
 about seven minutes, all four CSV files byte-identical to the releases of the
-time. With `wahlen` wired in as load-only, `--plan` schedules 94 steps (the 71
-existing steps plus 23 `wahlen-load` steps, with a one-line note that `wahlen`
+time. With `wahlen` wired in as load-only, `--plan` schedules 101 steps (the 71
+existing steps plus 30 `wahlen-load` steps, with a one-line note that `wahlen`
 declares no release step yet).
 
 The rebuild restores the documents' content, not the history of releases:

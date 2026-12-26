@@ -230,7 +230,7 @@ def write_load_payload(
     ]
     for pos, (is_total, unit) in enumerate(all_units, start=1):
         occ: int | None = None
-        if unit.kind != "total":
+        if unit.kind not in ("total", "municipality_part"):
             uk = ("polling" if unit.kind == "ballot_box" else "postal", unit.number)
             seen = occ_counts.get(uk, 0) + 1
             occ_counts[uk] = seen

@@ -232,7 +232,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
         stream=live_buf,
         registry=reg,
     )
-    assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 23
+    assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 30
     assert "release:wahlen" not in executed_names
     assert sorted(live_res.release_labels) == ["bevoelkerung", "finanzstatistik", "haushalt"]
     assert len(live_res.comparisons) == 3

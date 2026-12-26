@@ -74,7 +74,7 @@ def _election_ref(pe: PreparedElection) -> dict[str, Any]:
         "date": el.election_date.isoformat(),
         "round": el.round,
         "title": el.title.to_dict(),
-        "result_status": el.result_status,
+        "result_status": pe.result_status,
         "coverage": pe.coverage,
     }
 

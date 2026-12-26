@@ -260,7 +260,7 @@ def resolve_unit_area_id(
     occurrence: int | None,
 ) -> int:
     """Resolve or store ``core.area`` + ``core.area_relation`` for one counted unit."""
-    if unit.kind == "total":
+    if unit.kind in ("total", "municipality_part"):
         return muni_id
 
     unit_kind = "polling" if unit.kind == "ballot_box" else "postal"

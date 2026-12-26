@@ -2,8 +2,9 @@
 
 Usage::
 
-    python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
-        [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
+    python -m wahlen read <file> [--key <official-key>] [--area-name <name>] \\
+        [--companion <field-names.xlsx>] [--publisher-url <url>] \\
+        [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
     python -m wahlen load --instance <name> --source <id> --fetched-at <iso-date> \\
         [--companion <field-names.xlsx>] <file> [<file> ...]
     python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
@@ -55,12 +56,17 @@ def _build_parser() -> argparse.ArgumentParser:
     read_p.add_argument(
         "file",
         type=Path,
-        help="Path to the election file (.zip, .csv, .xls, or .xlsx).",
+        help="Path to the election file (.zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf).",
     )
     read_p.add_argument(
         "--key",
         default=None,
         help="Official municipality key (8-digit AGS, 11-digit key, or 12-digit ARS).",
+    )
+    read_p.add_argument(
+        "--area-name",
+        default=None,
+        help="Municipality or area name when a local result page covers more than one area.",
     )
     read_p.add_argument(
         "--companion",
@@ -234,6 +240,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reading = read_election_file_sandboxed(
                 args.file,
                 key=args.key,
+                area_name=args.area_name,
                 companion=args.companion,
                 publisher_url=args.publisher_url,
                 max_member_bytes=args.max_member_bytes,

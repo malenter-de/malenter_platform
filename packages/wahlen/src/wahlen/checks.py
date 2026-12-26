@@ -23,13 +23,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from wahlen.aggregate import active_positions_map
+from wahlen.checks_reasons import reason_accepted_failure
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
-from wahlen.model import ContestRow, ElectionInput, UnitContestRow, UnitRow
+from wahlen.model import BilingualText, ContestRow, ElectionInput, UnitContestRow, UnitRow
 from wahlen.parties import PartyMappingError, PartyRegistry
 from wahlen.places import PlaceAssignmentError, PlacesConfig, resolve_election_places
 
-CheckStatus = Literal["passed", "failed", "not_compared"]
+CheckStatus = Literal["passed", "partial", "failed", "not_compared"]
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ class CheckResult:
     passed: bool | None
     note: str | None = None
     status: CheckStatus | None = None
+    reason: BilingualText | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``ElectionDetail.checks[]`` element."""
@@ -73,6 +75,8 @@ class CheckResult:
         }
         if self.status is not None:
             out["status"] = self.status
+        if self.reason is not None:
+            out["reason"] = self.reason.to_dict()
         return out
 
 
@@ -309,13 +313,20 @@ def _check_second_sources(
     outcome = evaluate_second_sources(election, registry)
     if outcome is None:
         return None, None
-    status: CheckStatus | None = "not_compared" if outcome.status == "not_compared" else None
+    status: CheckStatus | None = (
+        "not_compared"
+        if outcome.status == "not_compared"
+        else "partial"
+        if outcome.status == "partial"
+        else None
+    )
     return (
         CheckResult(
             name="second_source",
             passed=outcome.passed,
             note=outcome.note,
             status=status,
+            reason=outcome.reason,
         ),
         outcome,
     )
@@ -340,6 +351,7 @@ def run_election_checks(
     ``status='not_compared'``.
     """
     anomalies = inspect_anomalies(election.notes, election.units)
+    party_registry = party_registry.for_election(election.kind)
     party_registry.map_contests(
         election.contests,
         election=election.slug,
@@ -392,7 +404,13 @@ def run_election_checks(
                     else f"accepted: {reason_text}"
                 )
                 final_results.append(
-                    CheckResult(name=result.name, passed=False, note=combined_note)
+                    CheckResult(
+                        name=result.name,
+                        passed=False,
+                        note=combined_note,
+                        status="failed",
+                        reason=reason_accepted_failure(reason_text, extra=second_outcome.reason),
+                    )
                 )
             else:
                 if second_acceptances and not declared_diffs:
@@ -416,7 +434,15 @@ def run_election_checks(
                 if result.note
                 else f"accepted: {accepted_reason}"
             )
-            final_results.append(CheckResult(name=result.name, passed=False, note=combined_note))
+            final_results.append(
+                CheckResult(
+                    name=result.name,
+                    passed=False,
+                    note=combined_note,
+                    status="failed",
+                    reason=reason_accepted_failure(accepted_reason, extra=result.reason),
+                )
+            )
         else:
             final_results.append(result)
             blocking_failures.append(result)

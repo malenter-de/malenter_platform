@@ -50,6 +50,7 @@ const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
 								<a class="earlier-link" href={item.href}>
 									{item.ref.title[locale]}
 								</a>
+								{item.ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
 								<span class="earlier-meta">
 									{item.dateLabel} · {item.kindLabel} · {item.coverageLabel}
 								</span>
@@ -65,7 +66,7 @@ const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
 												{top.label}
 											</span>
 											<span class="top-share">{top.shareText}</span>
-											<span class="top-votes">({top.votesText})</span>
+											{top.hasVotes && <span class="top-votes">({top.votesText})</span>}
 										</span>
 									))}
 									{item.basisLabel && (

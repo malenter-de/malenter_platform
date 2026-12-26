@@ -432,6 +432,7 @@ class FakeWahlenConn:
             if not (
                 (uk == "ballot_box" and pm in (None, "included", "separate"))
                 or (uk == "postal" and pm is None)
+                or uk == "municipality_part"
                 or (uk == "total" and pm in (None, "included", "excluded"))
             ):
                 raise RuntimeError("ck_wahlen_unit_kind_postal_mode violation")

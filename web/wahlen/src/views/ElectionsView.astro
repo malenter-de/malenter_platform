@@ -147,7 +147,7 @@ const trailItems = filterKind
 															{entry.label}
 														</span>
 														<span class="top-share">{entry.shareText}</span>
-														<span class="top-votes">({entry.votesText})</span>
+														{entry.hasVotes && <span class="top-votes">({entry.votesText})</span>}
 													</span>
 												))}
 												{basisLabel && (

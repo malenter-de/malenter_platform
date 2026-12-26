@@ -67,6 +67,11 @@ const fallbackCsv =
 const seatsCsv = detail.seats ? buildSeatsCsv(detail, locale) : null;
 const portal = loadWahlenPortalConfigSync();
 const hasUnits = detail.units.length > 0;
+const hasUnresolvedDistricts = hasUnits && detail.election.coverage === "districts";
+const isCandidateContest =
+	activeContest !== null &&
+	activeContest.options.length > 0 &&
+	activeContest.options.every((opt) => opt.kind === "candidate");
 
 const prevTitle = detail.previous ? (titleIndex.get(detail.previous) ?? detail.previous) : null;
 const nextTitle = detail.next ? (titleIndex.get(detail.next) ?? detail.next) : null;
@@ -77,16 +82,41 @@ const trailItems = [
 	{ label: detail.election.title[locale], href: electionPath(locale, detail.election.slug) },
 ];
 
-const isNotComparedCheck = (check: ElectionDetail["checks"][number]): boolean =>
-	check.status === "not_compared" || check.passed === null;
-const passedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === true);
+type CheckItem = ElectionDetail["checks"][number];
+const isNotComparedCheck = (check: CheckItem): boolean => check.status === "not_compared" || check.passed === null;
+const isPartialCheck = (check: CheckItem): boolean =>
+	!isNotComparedCheck(check) &&
+	(check.status === "partial" || (check.passed === true && Boolean(check.reason || check.note)));
+const passedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && !isPartialCheck(c) && c.passed === true);
+const partialChecks = detail.checks.filter(isPartialCheck);
 const failedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === false);
 const notComparedChecks = detail.checks.filter(isNotComparedCheck);
-const checksSummary =
-	failedChecks.length === 0
-		? notComparedChecks.length === 0
-			? fill(t.election.checksPassed, { count: detail.checks.length })
-			: passedChecks.length > 0
+
+const checkReason = (check: CheckItem): { text: string; foreignLang: boolean } | null => {
+	if (check.reason) return { text: check.reason[locale], foreignLang: false };
+	if (check.note) return { text: check.note, foreignLang: locale === "de" };
+	return null;
+};
+
+let checksSummary: string;
+if (failedChecks.length === 0) {
+	if (partialChecks.length === 0 && notComparedChecks.length === 0) {
+		checksSummary = fill(t.election.checksPassed, { count: detail.checks.length });
+	} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
+		checksSummary =
+			passedChecks.length > 0
+				? fill(t.election.checksPassedWithPartial, {
+						passed: passedChecks.length,
+						count: detail.checks.length,
+						partial: partialChecks.length,
+					})
+				: fill(t.election.checksOnlyPartial, {
+						partial: partialChecks.length,
+						count: detail.checks.length,
+					});
+	} else if (partialChecks.length === 0) {
+		checksSummary =
+			passedChecks.length > 0
 				? fill(t.election.checksPassedWithNotCompared, {
 						passed: passedChecks.length,
 						count: detail.checks.length,
@@ -95,37 +125,83 @@ const checksSummary =
 				: fill(t.election.checksOnlyNotCompared, {
 						notCompared: notComparedChecks.length,
 						count: detail.checks.length,
+					});
+	} else {
+		checksSummary =
+			passedChecks.length > 0
+				? fill(t.election.checksPassedWithPartialAndNotCompared, {
+						passed: passedChecks.length,
+						count: detail.checks.length,
+						partial: partialChecks.length,
+						notCompared: notComparedChecks.length,
 					})
-		: notComparedChecks.length === 0
-			? fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length })
-			: fill(t.election.checksFailedWithNotCompared, {
-					failed: failedChecks.length,
-					count: detail.checks.length,
-					notCompared: notComparedChecks.length,
-				});
+				: fill(t.election.checksPartialAndNotCompared, {
+						partial: partialChecks.length,
+						count: detail.checks.length,
+						notCompared: notComparedChecks.length,
+					});
+	}
+} else if (partialChecks.length === 0 && notComparedChecks.length === 0) {
+	checksSummary = fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
+} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
+	checksSummary = fill(t.election.checksFailedWithPartial, {
+		failed: failedChecks.length,
+		count: detail.checks.length,
+		partial: partialChecks.length,
+	});
+} else if (partialChecks.length === 0) {
+	checksSummary = fill(t.election.checksFailedWithNotCompared, {
+		failed: failedChecks.length,
+		count: detail.checks.length,
+		notCompared: notComparedChecks.length,
+	});
+} else {
+	checksSummary = fill(t.election.checksFailedWithPartialAndNotCompared, {
+		failed: failedChecks.length,
+		count: detail.checks.length,
+		partial: partialChecks.length,
+		notCompared: notComparedChecks.length,
+	});
+}
 
 const turnout = activeContest?.turnout ?? null;
+const hasTurnoutFigures =
+	turnout !== null &&
+	(turnout.turnout_percent !== null ||
+		turnout.ballot_box_percent !== null ||
+		turnout.voters !== null ||
+		turnout.with_card_percent !== null ||
+		turnout.with_card !== null ||
+		turnout.valid !== null ||
+		turnout.invalid !== null ||
+		turnout.basis === "without_postal");
 const methodBody = !activeContest
 	? detail.seats
 		? t.election.methodSeatsOnlyNote
 		: t.election.methodNoFiguresNote
-	: placesModel
-		? placesModel.hasMixedBases
-			? t.election.methodMixedPlacesNote
-			: placesModel.basis === "without_postal"
-				? t.election.methodWithoutPostalNote
-				: placesModel.basis === "ballot_box"
-					? placesModel.missingYardstickNote
-						? t.election.methodBallotBoxNoYardstickNote
-						: t.election.methodBallotBoxNote
-					: t.election.methodAllNote
-		: hasUnits
-			? activeContest.turnout.basis === "without_postal"
-				? t.election.methodUnresolvedWithoutPostalNote
-				: t.election.methodUnresolvedPlacesNote
-			: activeContest.turnout.basis === "without_postal"
-				? t.election.methodWithoutPostalNote
-				: t.election.methodMunicipalityAllNote;
+	: detail.election.coverage === "share_only"
+		? t.election.methodShareOnlyNote
+		: placesModel
+			? placesModel.hasMixedBases
+				? t.election.methodMixedPlacesNote
+				: placesModel.basis === "without_postal"
+					? t.election.methodWithoutPostalNote
+					: placesModel.basis === "ballot_box"
+						? placesModel.missingYardstickNote
+							? t.election.methodBallotBoxNoYardstickNote
+							: t.election.methodBallotBoxNote
+						: placesModel.basis === "unknown"
+							? t.election.methodUnknownPlacesNote
+							: t.election.methodAllNote
+			: hasUnresolvedDistricts
+				? activeContest.turnout.basis === "without_postal"
+					? t.election.methodUnresolvedWithoutPostalNote
+					: t.election.methodUnresolvedPlacesNote
+				: activeContest.turnout.basis === "without_postal"
+					? t.election.methodWithoutPostalNote
+					: activeContest.turnout.basis === "unknown"
+						? t.election.methodMunicipalityUnknownNote
+						: t.election.methodMunicipalityAllNote;
 ---
 
 <section class="section" data-election-detail={detail.election.slug}>
@@ -217,7 +293,7 @@ const methodBody = !activeContest
 			</div>
 		)}
 
-		{turnout && (
+		{hasTurnoutFigures && turnout && (
 			<section class="turnout-card arbo-surface" aria-labelledby="turnout-heading" data-turnout-strip>
 				<h2 id="turnout-heading" class="sr-only">
 					{t.election.turnoutHeading}
@@ -306,7 +382,7 @@ const methodBody = !activeContest
 					yardstickBadge={t.election.yardstickBadge}
 					districtsToggleTemplate={t.election.districtsToggle}
 					districtsToggleAriaTemplate={t.election.districtsToggleAria}
-					phonePartyLegend={t.election.phonePartyLegend}
+					phonePartyLegend={isCandidateContest ? t.election.phoneCandidateLegend : t.election.phonePartyLegend}
 					csvLabel={t.election.csvDownloadPlaces}
 					csvMeta={t.election.csvMeta}
 					csvIncludesFoldedNote={t.election.csvIncludesFoldedNote}
@@ -316,7 +392,7 @@ const methodBody = !activeContest
 				<div class="places-empty-block">
 					<h2 class="display-md">{t.election.placesHeading}</h2>
 					<p class="lead" data-places-empty>
-						{hasUnits ? t.election.placesUnresolved : t.election.placesEmpty}
+						{hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty}
 					</p>
 					{fallbackCsv && (
 						<p class="csv-bar">
@@ -366,14 +442,43 @@ const methodBody = !activeContest
 			<p>{methodBody}</p>
 			{activeContest && <p>{t.election.methodComparisonNote}</p>}
 			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+			{failedChecks.length > 0 && (
+				<ul class="method-checks-notes" data-checks-failed>
+					{failedChecks.map((chk) => {
+						const r = checkReason(chk);
+						return (
+							<li>
+								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkFailedLabel})
+								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+			{partialChecks.length > 0 && (
+				<ul class="method-checks-notes" data-checks-partial>
+					{partialChecks.map((chk) => {
+						const r = checkReason(chk);
+						return (
+							<li>
+								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkPartialLabel})
+								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+							</li>
+						);
+					})}
+				</ul>
+			)}
 			{notComparedChecks.length > 0 && (
 				<ul class="method-checks-notes" data-checks-not-compared>
-					{notComparedChecks.map((chk) => (
-						<li>
-							<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkNotComparedLabel})
-							{chk.note ? `: ${chk.note}` : ""}
-						</li>
-					))}
+					{notComparedChecks.map((chk) => {
+						const r = checkReason(chk);
+						return (
+							<li>
+								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkNotComparedLabel})
+								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+							</li>
+						);
+					})}
 				</ul>
 			)}
 		</div>

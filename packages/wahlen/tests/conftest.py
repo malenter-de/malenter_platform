@@ -112,6 +112,42 @@ def wahlen_sh_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def kreis_oh_archive() -> Path:
+    """Return the real result files of the county of Ostholstein when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_KREIS_OH_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_KREIS_OH_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_KREIS_OH_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def kreis_ploen_archive() -> Path:
+    """Return the real result files of the county of Plön when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_KREIS_PLOEN_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_KREIS_PLOEN_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def malente_archive() -> Path:
+    """Return the real result files of the municipality when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_MALENTE_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_MALENTE_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_MALENTE_ARCHIVE does not exist: {path}")
+    return path
+
+
 def make_source(
     source_id: str,
     *,

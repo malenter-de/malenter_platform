@@ -74,6 +74,9 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         ("ELECTION_FILES_FEDERAL_ARCHIVE", ("bundeswahlleiterin",)),
         ("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", ("statistik_nord",)),
         ("ELECTION_FILES_WAHLEN_SH_ARCHIVE", ("wahlen_sh",)),
+        ("ELECTION_FILES_KREIS_OH_ARCHIVE", ("kreis_oh",)),
+        ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", ("kreis_ploen",)),
+        ("ELECTION_FILES_MALENTE_ARCHIVE", ("malente_de",)),
     )
     assert registry.archive_fixtures() == frozenset(
         {
@@ -84,6 +87,9 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
             "federal_archive",
             "statistik_nord_archive",
             "wahlen_sh_archive",
+            "kreis_oh_archive",
+            "kreis_ploen_archive",
+            "malente_archive",
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (
@@ -118,7 +124,7 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
     payload = json.loads(proc.stdout)
     assert payload["ids"] == ["haushalt", "bevoelkerung", "finanzstatistik", "termine", "wahlen"]
     assert payload["imported"] == []
-    assert payload["env_count"] == 7
+    assert payload["env_count"] == 10
 
 
 def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:

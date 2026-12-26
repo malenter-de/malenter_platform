@@ -38,6 +38,7 @@ export function licenceSummary(licence: string | null, locale: Locale): { label:
 	const t = copy[locale].sources;
 	if (!licence) return { label: t.licenceUnknown, url: null };
 	if (licence === "other-open") return { label: t.licenceOtherOpen, url: null };
+	if (licence === "other-closed") return { label: t.licenceOtherClosed, url: null };
 	try {
 		const info = resolveLicence(licence);
 		return { label: info.name[locale], url: info.url };

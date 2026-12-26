@@ -1,0 +1,105 @@
+# Tables and result scripts of the municipality, some of them from an archived copy of its pages.
+# Per-file download URLs, SHA-256 digests, licences and election metadata live
+# solely in instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# MALENTE_DE/WAHLEN (~/code/infra/datasets).
+id = "wahlen_gemeinde_malente"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Wahlergebnisse der Gemeinde Malente"
+publisher = "Gemeinde Malente"
+address = "https://www.malente.de"
+
+[manual_check]
+month = 10
+reason = "The publisher announces no new result files; archive a new one in MALENTE_DE/WAHLEN and declare it in instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_gemeinde_malente.toml"
+catalogue = "MALENTE_DE/WAHLEN"
+
+[load]
+archive = "malente_de"
+order = 130
+
+[[load.documents]]
+path = "2026-12-25/Wahlen/BuergermeisterWahl_2022/finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/archiv/bw2016.js"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/archiv/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/Aktuelles/Amtl._Bekanntmachungen/2024/Juni/Bekanntmachung_Feststellung_Gemeindewahl.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Feststellung_des_Gemeindewahlleiters.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Gemeindewahlleiter.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/Wahlen/BuergermeisterWahl_2022/ultimo_praesentation_ltw_und_bm-wahl2138.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/Wahlen/Gemeinde-Kreiswahl_2023/WahlkreiseinteilungBekanntmachung.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/Wahlen/Gemeinde-Kreiswahl_2023/anlage_presseinformation_192023_wahlbezirkseinteilung_gemeinde_u_kreiswahl_2023.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/Wahlen/Gemeinde-Kreiswahl_2023/vermerk_korrekturen_niederschrift.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/archiv/bekanntmachung_endgueltiges_ergebnis_2022.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/archiv/bekanntmachung_gemeindewahlergebnis.pdf"
+skip_reason = "Notice, slides or remark; not a table of results by district, not loaded."
+
+[[load.documents]]
+path = "2026-12-25/archiv/bw2016.html"
+skip_reason = "Page around the result script of the same name; carries no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlbezirkseinteilung_buergermeisterwahl_2016.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlbezirkseinteilung_bundestagswahl_2017.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlbezirkseinteilung_gemeinde_und_kreiswahl_2013.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlbezirkseinteilung_landtagswahl_2012.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlbezirkseinteilung_landtagswahl_2017.pdf"
+skip_reason = "Division into polling districts: evidence for places.toml, no result."
+
+[[load.documents]]
+path = "2026-12-25/archiv/wahlen.js"
+skip_reason = "Script of the result pages; carries no result."

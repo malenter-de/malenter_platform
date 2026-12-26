@@ -134,6 +134,9 @@ export interface HomeTurnoutSummary {
 
 function summarizeBasis(bases: ReadonlySet<Basis>, locale: Locale): { basisLabel: string; hasMixedBases: boolean } {
 	const t = copy[locale];
+	if (bases.size === 0) {
+		return { basisLabel: "", hasMixedBases: false };
+	}
 	if (bases.size === 1) {
 		const [only] = bases;
 		return { basisLabel: t.basis[only], hasMixedBases: false };
@@ -178,6 +181,9 @@ export function buildHistoryViewModel(
 	const bases = new Set<Basis>();
 	for (const s of contestSeries) {
 		for (const pt of s.points) bases.add(pt.basis);
+	}
+	if (bases.size === 0) {
+		for (const col of columns) bases.add(col.basis);
 	}
 	const { basisLabel, hasMixedBases } = summarizeBasis(bases, locale);
 	const basisSummary = resolveSeriesBases(columns, contestSeries, locale);
@@ -267,10 +273,13 @@ function buildTurnoutChartSeries(
 	seriesList: readonly TurnoutSeries[],
 	mode: "turnout" | "postal",
 	locale: Locale,
-): { active: ChartSeriesInput[]; omittedKinds: { kind: ElectionKind; withoutPostal: boolean }[] } {
+): {
+	active: ChartSeriesInput[];
+	omittedKinds: { kind: ElectionKind; withoutPostal: boolean; unknownBasis: boolean }[];
+} {
 	const t = copy[locale];
 	const active: ChartSeriesInput[] = [];
-	const omittedKinds: { kind: ElectionKind; withoutPostal: boolean }[] = [];
+	const omittedKinds: { kind: ElectionKind; withoutPostal: boolean; unknownBasis: boolean }[] = [];
 
 	for (const s of seriesList) {
 		const pts = s.points.map((pt) => {
@@ -287,7 +296,8 @@ function buildTurnoutChartSeries(
 		const hasAny = pts.some((pt) => pt.value !== null);
 		if (!hasAny) {
 			const withoutPostal = s.points.length > 0 && s.points.every((pt) => pt.turnout.basis === "without_postal");
-			omittedKinds.push({ kind: s.kind, withoutPostal });
+			const unknownBasis = s.points.length > 0 && s.points.every((pt) => pt.turnout.basis === "unknown");
+			omittedKinds.push({ kind: s.kind, withoutPostal, unknownBasis });
 			continue;
 		}
 		active.push({
@@ -397,10 +407,18 @@ export function buildTurnoutViewModel(
 	]);
 
 	const withoutPostalLabels = turnoutBuilt.omittedKinds.filter((k) => k.withoutPostal).map((k) => t.kinds[k.kind]);
-	const otherOmittedLabels = turnoutBuilt.omittedKinds.filter((k) => !k.withoutPostal).map((k) => t.kinds[k.kind]);
+	const unknownBasisLabels = turnoutBuilt.omittedKinds
+		.filter((k) => !k.withoutPostal && k.unknownBasis)
+		.map((k) => t.kinds[k.kind]);
+	const otherOmittedLabels = turnoutBuilt.omittedKinds
+		.filter((k) => !k.withoutPostal && !k.unknownBasis)
+		.map((k) => t.kinds[k.kind]);
 	const omittedTurnoutNotes: string[] = [];
 	if (withoutPostalLabels.length > 0) {
 		omittedTurnoutNotes.push(fill(t.turnout.withoutOverallNote, { kinds: withoutPostalLabels.join(", ") }));
+	}
+	if (unknownBasisLabels.length > 0) {
+		omittedTurnoutNotes.push(fill(t.turnout.withheldUnknownBasisNote, { kinds: unknownBasisLabels.join(", ") }));
 	}
 	if (otherOmittedLabels.length > 0) {
 		omittedTurnoutNotes.push(fill(t.turnout.withoutTurnoutNote, { kinds: otherOmittedLabels.join(", ") }));

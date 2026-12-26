@@ -1,8 +1,8 @@
-"""Real-archive PostgreSQL round-trip test for all 23 archived Malente election files.
+"""Real-archive PostgreSQL round-trip test for all 30 archived Malente election files.
 
-Skipped when ``MALENTER_TEST_DATABASE_URL`` or any of the three election
+Skipped when ``MALENTER_TEST_DATABASE_URL`` or any of the six election
 archive environment variables are unset. Automatically selected by
-``just test-archive`` when all three archives (and Postgres) are available.
+``just test-archive`` when all six archives (and Postgres) are available.
 """
 
 from __future__ import annotations
@@ -32,10 +32,13 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
     federal_archive: Path,
     statistik_nord_archive: Path,
     wahlen_sh_archive: Path,
+    kreis_oh_archive: Path,
+    kreis_ploen_archive: Path,
+    malente_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 5 & 11: loading all 23 Malente archive files into Postgres freezes byte-for-byte equal."""
+    """Req. 5 & 11: loading all 30 Malente archive files into Postgres freezes byte-for-byte equal."""
     _ = sandbox_worker_if_no_bwrap
     db.upgrade(database_url, "head")
 
@@ -43,11 +46,17 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         "bundeswahlleiterin": federal_archive,
         "statistik_nord": statistik_nord_archive,
         "wahlen_sh": wahlen_sh_archive,
+        "kreis_oh": kreis_oh_archive,
+        "kreis_ploen": kreis_ploen_archive,
+        "malente_de": malente_archive,
     }
     source_order = (
         ("wahlen_bundeswahlleiterin", federal_archive),
         ("wahlen_statistik_nord", statistik_nord_archive),
         ("wahlen_sh", wahlen_sh_archive),
+        ("wahlen_kreis_ostholstein", kreis_oh_archive),
+        ("wahlen_kreis_ploen", kreis_ploen_archive),
+        ("wahlen_gemeinde_malente", malente_archive),
     )
 
     loaded: list[tuple[str, Path, str]] = []
@@ -69,7 +78,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 assert res.action == "inserted", f"{source_id}:{doc['path']}"
                 loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
 
-        assert len(loaded) == 23
+        assert len(loaded) == 30
 
         # A second load of every file finds nothing to change.
         for source_id, file_path, fetched_at in loaded:

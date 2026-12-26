@@ -260,7 +260,7 @@ def load_election_input(
         # Compute option party mapping & coverage before creating/updating election.
         try:
             active_by_contest = active_positions_map(election_input)
-            option_party_map = cfg.parties.map_contests(
+            option_party_map = cfg.parties.for_election(election_input.kind).map_contests(
                 election_input.contests,
                 election=election_input.slug,
                 active_positions=active_by_contest,
@@ -534,6 +534,7 @@ def load_election_file(
         file_path=resolved.file_path,
         companion_path=resolved.companion_path,
         ars=cfg.area.ars,
+        area_name=cfg.area.name,
         intake_exceptions=cfg.intake_exceptions,
         verify_sha256=verify_sha256,
     )

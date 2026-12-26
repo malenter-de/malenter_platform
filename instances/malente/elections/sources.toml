@@ -3,6 +3,9 @@
 # - archive = "bundeswahlleiterin": BUNDESWAHLLEITERIN/WAHLBEZIRKE (2026-12-25)
 # - archive = "statistik_nord":     STATISTIK_NORD/WAHLEN_SH (2026-12-25)
 # - archive = "wahlen_sh":          WAHLEN_SH/WAHLBEZIRKE (2026-12-25)
+# - archive = "kreis_oh":           KREIS_OH/WAHLEN (2026-12-25)
+# - archive = "kreis_ploen":        KREIS_PLOEN/LANDTAGSWAHL (2026-12-25)
+# - archive = "malente_de":         MALENTE_DE/WAHLEN (2026-12-25)
 #
 # Earlier Bundestag archives (1980-1998) stay in the dataset catalogue and are
 # read when listed here.
@@ -65,6 +68,29 @@ title = "Bundestagswahl 2005 – Ergebnisse nach Wahlbezirken"
 official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3a8aa53f-53a1-4ad9-938f-0aa52c18863d/btw05_wbz.zip"
 sha256 = "c088763e9e7c0038702c81e5a4efb34e64dbc1d8a6686b7294f0bd738c43b428"
 retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-2008"
+kind = "municipal_council"
+date = 2008-05-25
+round = 1
+title = { de = "Gemeindewahl 2008", en = "Municipal council election 2008" }
+votes_per_voter = 1
+votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
+
+[[election.source]]
+id = "koh-gw-2008"
+archive = "kreis_oh"
+format = "html_table"
+file = "2026-12-25/GW2008/malente.htm"
+publisher = "Kreis Ostholstein, Kreiswahlleitung"
+title = "Gemeindewahl 2008 – Ergebnis der Gemeinde Malente"
+official_url = "http://wahlen.kreis-oh.de/wahl/GW2008/malente.htm"
+sha256 = "6df2588bfde1ea39335af8cc6c38854bbc03bb17c41c4559bcc9afeffee58a37"
+retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
 role = "primary"
 
@@ -152,6 +178,49 @@ channel = "official"
 role = "primary"
 
 [[election]]
+slug = "landtagswahl-2012"
+kind = "state"
+date = 2012-05-06
+round = 1
+title = { de = "Landtagswahl 2012", en = "State election 2012" }
+
+[[election.source]]
+id = "kp-ltw-2012"
+archive = "kreis_ploen"
+format = "pcwahl_js"
+file = "2026-12-25/ltw2012.js"
+publisher = "Kreis Plön, Kreiswahlleitung"
+title = "Landtagswahl 2012 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Nord/Malente)"
+official_url = "http://wahlen.kreis-ploen.de/ltw2012.js"
+sha256 = "94265f1459e88aa9416447380684ef31c865b2659e94c4b4a93082856de42776"
+retrieved_on = 2026-12-25
+licence = "other-closed"
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "kreiswahl-2013"
+kind = "district_council"
+date = 2013-05-26
+round = 1
+title = { de = "Kreistagswahl 2013 (Anteil Malente)", en = "County council election 2013 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
+
+[[election.source]]
+id = "koh-kw-2013"
+archive = "kreis_oh"
+format = "pcwahl_html"
+file = "2026-12-25/KW2013/wahl.html"
+publisher = "Kreis Ostholstein, Kreiswahlleitung"
+title = "Kreistagswahl 2013 – Ergebnisse nach Wahlkreisen (Anteil Malente)"
+official_url = "http://wahlen.kreis-oh.de/wahl/KW2013/wahl.html"
+sha256 = "bcb32cce7000491623b6425d770af06e5171cfb5e8b609c45ceb57337a2f1814"
+retrieved_on = 2026-12-25
+licence = "other-closed"
+channel = "official"
+role = "primary"
+
+[[election]]
 slug = "bundestagswahl-2013"
 kind = "federal"
 date = 2013-09-22
@@ -192,6 +261,27 @@ channel = "official"
 role = "primary"
 
 [[election]]
+slug = "buergermeisterwahl-2016"
+kind = "mayor"
+date = 2016-05-29
+round = 1
+title = { de = "Bürgermeisterwahl 2016 (1. Wahlgang)", en = "Mayoral election 2016 (first ballot)" }
+
+[[election.source]]
+id = "malente-bm-2016"
+archive = "malente_de"
+format = "pcwahl_js"
+file = "2026-12-25/archiv/bw2016.js"
+publisher = "Gemeinde Malente"
+title = "Bürgermeisterwahl 2016, erster Wahlgang – Vorläufiges Endergebnis nach Wahlbezirken"
+official_url = "https://web.archive.org/web/20220308073026/https://wahlen.malente.de/bw2016.js?v=160531185331"
+sha256 = "f5c13ea3224f6aed1a319a24e220f100c1e7d4e1f39eaa5b0a99010454e94316"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "archived"
+role = "primary"
+
+[[election]]
 slug = "landtagswahl-2017"
 kind = "state"
 date = 2017-05-07
@@ -211,6 +301,20 @@ retrieved_on = 2026-12-25
 licence = "other-open"
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "kp-ltw-2017"
+archive = "kreis_ploen"
+format = "pcwahl_js"
+file = "2026-12-25/ltw2017.js"
+publisher = "Kreis Plön, Kreiswahlleitung"
+title = "Landtagswahl 2017 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Ostholstein)"
+official_url = "http://wahlen.kreis-ploen.de/ltw2017.js"
+sha256 = "65a968d4189f08ea86dc1d19c2f05148b26d353ae488f91a2df52aa13676f7b7"
+retrieved_on = 2026-12-25
+licence = "other-closed"
+channel = "official"
+role = "second_source"
 
 [[election]]
 slug = "bundestagswahl-2017"
@@ -264,6 +368,20 @@ votes_per_voter = 1
 votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
 
 [[election.source]]
+id = "malente-gw-2018"
+archive = "malente_de"
+format = "pdf_table"
+file = "2026-12-25/archiv/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
+publisher = "Gemeinde Malente"
+title = "Gemeindewahl 2018 – Ergebniszusammenstellung nach Wahlbezirken"
+official_url = "https://web.archive.org/web/20220302054630/https://www.malente.de/docs/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
+sha256 = "9b052624e76658926b97abf7a8578b8d4979b58b3d0aafcb20673c10e9a82eb3"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "archived"
+role = "primary"
+
+[[election.source]]
 id = "sn-gw-2018"
 archive = "statistik_nord"
 format = "municipal_table"
@@ -275,7 +393,7 @@ sha256 = "b83c4df1cb0e4af546b7bacfafb52600e4c11abdcda9f2b1104f305be3201d5e"
 retrieved_on = 2026-12-25
 licence = "other-open"
 channel = "official"
-role = "primary"
+role = "second_source"
 
 [[election]]
 slug = "europawahl-2019"
@@ -332,6 +450,27 @@ retrieved_on = 2026-12-25
 licence = "other-open"
 channel = "official"
 role = "second_source"
+
+[[election]]
+slug = "buergermeisterwahl-2022"
+kind = "mayor"
+date = 2022-05-08
+round = 1
+title = { de = "Bürgermeisterwahl 2022", en = "Mayoral election 2022" }
+
+[[election.source]]
+id = "malente-bm-2022"
+archive = "malente_de"
+format = "pdf_table"
+file = "2026-12-25/Wahlen/BuergermeisterWahl_2022/finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf"
+publisher = "Gemeinde Malente"
+title = "Bürgermeisterwahl am 08.05.2022 – Endgültiges Ergebnis nach Wahlbezirken"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Wahlen/BuergermeisterWahl_2022/finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf"
+sha256 = "9091afe3af2cf61106203708c7564693a95e0f2da0765a7b981f7c6e058303cb"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"
 
 [[election]]
 slug = "landtagswahl-2022"

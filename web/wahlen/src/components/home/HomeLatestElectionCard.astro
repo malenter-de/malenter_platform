@@ -46,6 +46,7 @@ const latestTurnoutLine = latestContest ? formatHomeTurnoutLine(latestContest, l
 		</div>
 		<div class="latest-badges">
 			<span class="badge badge-accent">{t.status[latestRef.result_status] ?? latestRef.result_status}</span>
+			{latestRef.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
 			{latestContest && latestDetail.result.length > 1 && (
 				<span class="badge">{t.contests[latestContest.kind] ?? latestContest.kind}</span>
 			)}

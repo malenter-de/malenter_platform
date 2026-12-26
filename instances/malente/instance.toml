@@ -221,6 +221,9 @@ wegweiser_finances = "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
 bundeswahlleiterin = "~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE"
 statistik_nord = "~/datasets/STATISTIK_NORD/WAHLEN_SH"
 wahlen_sh = "~/datasets/WAHLEN_SH/WAHLBEZIRKE"
+kreis_oh = "~/datasets/KREIS_OH/WAHLEN"
+kreis_ploen = "~/datasets/KREIS_PLOEN/LANDTAGSWAHL"
+malente_de = "~/datasets/MALENTE_DE/WAHLEN"
 
 [accounting]
 # The date the municipality switched from Kameralistik (cash accounting) to

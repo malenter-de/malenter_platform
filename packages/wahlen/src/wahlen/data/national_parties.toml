@@ -133,6 +133,7 @@ parties = [
   { key = "dsp", short_name = "DSP", name = "Deutsche Seniorenpartei Die Generationsverbindende", kind = "party", aliases = ["DSP"] },
   { key = "ipd", short_name = "IPD", name = "Interim Partei Deutschland DAS REICHT!", kind = "party", aliases = ["IPD"] },
   { key = "zukunft-sh", short_name = "Z.", name = "Zukunft. Schleswig-Holstein", kind = "party", aliases = ["Z.", "Z.SH"] },
+  { key = "mud", short_name = "MUD", name = "Maritime Union Deutschland", kind = "party", aliases = ["MUD"] },
   { key = "verbraucherschutzpartei", short_name = "VERBRAUCHERSCHUTZPARTEI", name = "Verbraucherschutzpartei – Landesverband Schleswig-Holstein", kind = "party", aliases = ["VERBRAUCHERSCHUTZPARTEI"] },
   # Historical pre-2000 federal parties (kept ready when older archives are enabled)
   { key = "ab-2000", short_name = "AB 2000", name = "Aufbruch 2000", kind = "party", aliases = ["AB 2000"] },

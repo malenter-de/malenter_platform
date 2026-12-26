@@ -133,6 +133,8 @@ export const de = {
 		noElections: "In dieser Veröffentlichung sind noch keine Wahlergebnisse enthalten.",
 		latestNoVotes: "Für diese Wahl liegen in dieser Veröffentlichung keine Stimmenzahlen vor.",
 		turnoutAll: "{percent} haben gewählt: {voters} von {entitled} Wahlberechtigten.",
+		turnoutUnknown:
+			"{voters} Wählerinnen und Wähler gezählt; Gesamtbeteiligung bleibt offen, da die Quelle zur Briefwahl nichts angibt.",
 		turnoutWithoutPostal: "{voters} Wählerinnen und Wähler gezählt ({basis}); Gesamtbeteiligung nicht ausweisbar.",
 		turnoutBallotBox: "{percent} an der Urne gewählt ({voters} von {entitled} Wahlberechtigten).",
 		turnoutFallback: "Wahlbeteiligung laut amtlicher Datei nicht ausgewiesen.",
@@ -243,6 +245,8 @@ export const de = {
 		postalLead: "Anteil der Wahlberechtigten mit erteiltem Wahlschein laut amtlicher Datei über die Jahre.",
 		postalAria: "Anteil der Wahlberechtigten mit Wahlschein in {municipality} nach Wahlart",
 		withoutOverallNote: "Ohne ausgewiesene Gesamtbeteiligung (Briefwahl fehlt in der Quelle): {kinds}.",
+		withheldUnknownBasisNote:
+			"Ohne ausgewiesene Gesamtbeteiligung (die Quelle gibt nicht an, ob Briefwahl enthalten ist): {kinds}.",
 		withoutTurnoutNote: "Für diese Wahlart weist die Quelle keine Wahlbeteiligung aus: {kinds}.",
 		noPostalSeries: "Für keine veröffentlichte Wahl liegen Angaben zu Wahlscheinen vor.",
 		tableHeading: "Alle Wahlen im Überblick",
@@ -333,6 +337,7 @@ export const de = {
 		districtsToggle: "Wahlbezirke ({count})",
 		districtsToggleAria: "Wahlbezirke für {place} ein- oder ausblenden",
 		phonePartyLegend: "Partei für die Ortstabelle wählen",
+		phoneCandidateLegend: "Kandidatur für die Ortstabelle wählen",
 		csvDownloadPlaces: "Ortstabelle als CSV herunterladen",
 		csvDownloadResults: "Ergebnistabelle als CSV herunterladen",
 		csvDownloadSeats: "Sitzverteilung als CSV herunterladen",
@@ -356,10 +361,16 @@ export const de = {
 			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
 		methodAllNote:
 			"Die Briefwahlstimmen wurden in den Wahlbezirken mitgezählt. Die Ortsteile stehen daher neben dem Gesamtergebnis der Gemeinde.",
+		methodUnknownPlacesNote:
+			"Die amtliche Quelle gibt nicht an, ob Briefwahlstimmen in den Wahlbezirken enthalten sind. Die Ortsteile stehen neben dem Gesamtergebnis der Gemeinde aus derselben Quelle.",
 		methodMixedPlacesNote:
 			"Einige Ortsteile weisen Urnenergebnisse bei gesonderter Briefwahl aus, andere zählen Urne und Brief zusammen. Jede Zeile nennt daher ihre eigene Zählgrundlage.",
 		methodMunicipalityAllNote:
 			"Für diese Wahl liegt das amtliche Gesamtergebnis der Gemeinde einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken oder Orten enthält diese Veröffentlichung nicht.",
+		methodMunicipalityUnknownNote:
+			"Für diese Wahl liegt das amtliche Gesamtergebnis der Gemeinde vor; ob Briefwahlstimmen enthalten sind, gibt die Quelle nicht an. Ergebnisse nach Wahlbezirken oder Orten enthält diese Veröffentlichung nicht.",
+		methodShareOnlyNote:
+			"Für diese Wahl nennt die amtliche Quelle nur Stimmenanteile; absolute Stimmenzahlen, Wahlbeteiligung sowie Ergebnisse nach Wahlbezirken oder Orten enthält diese Veröffentlichung nicht.",
 		methodUnresolvedPlacesNote:
 			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken vor; eine Zuordnung der Wahlbezirke zu den Orten ist in dieser Veröffentlichung nicht möglich.",
 		methodUnresolvedWithoutPostalNote:
@@ -372,13 +383,26 @@ export const de = {
 		methodComparisonNote:
 			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der Grund direkt am Ergebnis.",
 		checksPassed: "Rechnerische Prüfungen: alle {count} Prüfungen bestanden.",
+		checksPassedWithPartial:
+			"Rechnerische Prüfungen: {passed} von {count} Prüfungen vollständig bestanden; {partial} teilweise verglichen.",
+		checksOnlyPartial: "Rechnerische Prüfungen: {partial} von {count} Prüfungen teilweise verglichen.",
+		checksPassedWithPartialAndNotCompared:
+			"Rechnerische Prüfungen: {passed} von {count} Prüfungen vollständig bestanden; {partial} teilweise verglichen; {notCompared} nicht verglichen.",
+		checksPartialAndNotCompared:
+			"Rechnerische Prüfungen: {partial} von {count} Prüfungen teilweise verglichen; {notCompared} nicht verglichen.",
 		checksPassedWithNotCompared:
 			"Rechnerische Prüfungen: {passed} von {count} Prüfungen bestanden; {notCompared} nicht verglichen.",
 		checksOnlyNotCompared: "Rechnerische Prüfungen: {notCompared} von {count} Prüfungen nicht verglichen.",
 		checksFailed: "Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden.",
+		checksFailedWithPartial:
+			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {partial} teilweise verglichen.",
 		checksFailedWithNotCompared:
 			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {notCompared} nicht verglichen.",
+		checksFailedWithPartialAndNotCompared:
+			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {partial} teilweise verglichen; {notCompared} nicht verglichen.",
+		checkPartialLabel: "teilweise verglichen",
 		checkNotComparedLabel: "nicht verglichen",
+		checkFailedLabel: "nicht bestanden",
 		checkNames: {
 			second_source: "Zweitquelle",
 			units_equal_total: "Summe der Wahlbezirke",
@@ -403,6 +427,7 @@ export const de = {
 		licencePrefix: "Lizenz:",
 		licenceUnknown: "keine Lizenz angegeben",
 		licenceOtherOpen: "offen nutzbar nach den Bedingungen des Herausgebers",
+		licenceOtherClosed: "keine freie Lizenz (Rechte beim Herausgeber)",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
 		foldSummary: "{count} amtliche Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",

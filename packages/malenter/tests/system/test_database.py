@@ -3765,3 +3765,58 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
                 "VALUES (%s, 'second_source', true, 'passed', true, 'Not failed')",
                 (load_id[0],),
             )
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality(database_url: str) -> None:
+    """Revision 0034 takes ``municipality_part``; its downgrade refuses while one is stored."""
+    db.upgrade(database_url, "0034")
+    unit = (
+        "INSERT INTO wahlen.unit (load_id, area_id, position, is_printed_total, area_key, "
+        "kind, postal_mode, number, printed_name, source_ref) "
+        "SELECT l.id, e.area_id, %s, false, '999990000012', %s, %s, '', 'Testort WK 1 bis 4', %s "
+        "FROM wahlen.load l JOIN wahlen.election e ON e.id = l.election_id"
+    )
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            WITH a AS (
+                INSERT INTO core.area (level, key_scheme, key, ars, name)
+                VALUES ('municipality', 'ars', '999990000012', '999990000012', 'Testort')
+                RETURNING id
+            ), s AS (
+                INSERT INTO core.source (id, title, publisher, address)
+                VALUES ('w-p', 'Elections', 'State', 'https://example.invalid/wp') RETURNING id
+            ), d AS (
+                INSERT INTO core.document
+                    (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+                SELECT s.id, 'election_results', 'E', 'https://example.invalid/p.html',
+                       'p.html', repeat('c', 64), 50, now() FROM s RETURNING id
+            ), e AS (
+                INSERT INTO wahlen.election
+                    (area_id, slug, kind, election_date, round, title, title_en, coverage)
+                SELECT a.id, 'kw-2013', 'district_council', '2013-05-26', 1, 'K', 'C',
+                       'municipality' FROM a RETURNING id
+            )
+            INSERT INTO wahlen.load
+                (election_id, document_id, source_key, version, is_current, role, reader,
+                 result_status, licence, channel)
+            SELECT e.id, d.id, 'p', 1, true, 'primary', 'r', 'final', 'other-closed', 'official'
+            FROM e, d
+            """
+        )
+        for pos, mode in enumerate((None, "included", "separate", "excluded"), start=1):
+            conn.execute(unit, (pos, "municipality_part", mode, f"row {pos}"))
+        conn.commit()
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(unit, (9, "postal", "included", "row 9"))
+        conn.rollback()
+
+    with pytest.raises(Exception, match="ck_wahlen_unit_kind"):
+        db.downgrade(database_url, "0033")
+    with psycopg.connect(database_url) as conn:
+        conn.execute("DELETE FROM wahlen.unit")
+        conn.commit()
+    db.downgrade(database_url, "0033")
+    db.upgrade(database_url, "0034")

@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from election_files import ResultStatus
 from malenter.freeze import ProblemError
 from malenter.instance import AreaConfig
 from wahlen.aggregate import (
@@ -60,6 +61,11 @@ _DEFAULT_COUNTY_NOTE_TEMPLATE = (
     "County council seats are decided across the whole county and are not shown here.",
 )
 
+READER_NOTE_VALID_DERIVED_FROM_OPTIONS = BilingualText(
+    de="Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
+    en="The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
+)
+
 
 @dataclass(frozen=True)
 class PreparedPlace:
@@ -90,6 +96,7 @@ class PreparedElection:
     places: tuple[PreparedPlace, ...]
     units: tuple[tuple[UnitRow, Basis, tuple[AggContest, ...]], ...]
     active_party_keys: frozenset[str]
+    result_status: ResultStatus = "unstated"
     seats: SeatsRow | None = None
     reader_notes: tuple[BilingualText, ...] = ()
 
@@ -119,6 +126,24 @@ class PreparedWahlenData:
                 allowed=(self.area.ars,),
             )
         return self.area
+
+
+def _resolve_effective_result_status(
+    election: ElectionInput,
+    checks: Sequence[CheckResult],
+) -> ResultStatus:
+    """Adopt 'final' from agreeing second sources only when the primary is unstated."""
+    if election.result_status != "unstated":
+        return election.result_status
+    sec_chk = next((c for c in checks if c.name == "second_source"), None)
+    if sec_chk is None or sec_chk.passed is not True:
+        return "unstated"
+    sec_statuses = {
+        sec.result_status for sec in election.second_sources if sec.result_status != "unstated"
+    }
+    if sec_statuses == {"final"}:
+        return "final"
+    return "unstated"
 
 
 def _determine_coverage(election: ElectionInput, *, seats: SeatsRow | None) -> CoverageKind:
@@ -163,8 +188,10 @@ def _municipality_contests_for_election(
         active = None if active_by_contest is None else active_by_contest.get(ckey)
 
         all_bb = [u for u in election.units if u.kind == "ballot_box"]
+        all_parts = [u for u in election.units if u.kind == "municipality_part"]
         all_postal = [u for u in election.units if u.kind == "postal"]
         bb_units = all_bb if any(u.kind == "ballot_box" for u in u_with) else []
+        part_units = all_parts if any(u.kind == "municipality_part" for u in u_with) else []
         postal_units = all_postal if any(u.kind == "postal" for u in u_with) else []
         total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
@@ -188,7 +215,7 @@ def _municipality_contests_for_election(
             )
 
         res = resolve_postal_basis(
-            (*bb_units, *postal_units, *total_units),
+            (*bb_units, *part_units, *postal_units, *total_units),
             anomalies,
             municipality=True,
         )
@@ -228,12 +255,16 @@ def prepare_wahlen_data(
             accepted_checks=accepted_checks,
         )
         active_by_contest = active_positions_map(election)
-        option_party_map = party_registry.map_contests(
+        option_party_map = party_registry.for_election(election.kind).map_contests(
             election.contests,
             election=election.slug,
             active_positions=active_by_contest,
         )
-        seats = extract_election_seats(election, option_party_map)
+        seats = extract_election_seats(
+            election,
+            option_party_map,
+            party_registry=party_registry,
+        )
         if seats is not None and election.seats is None:
             elections_with_seats.append(replace(election, seats=seats))
         else:
@@ -334,7 +365,13 @@ def prepare_wahlen_data(
         for anom_note in anomalies.reader_notes():
             if anom_note not in reader_notes:
                 reader_notes.append(anom_note)
+        if (
+            any(c.valid_derived_from_options for c in result_contests)
+            and READER_NOTE_VALID_DERIVED_FROM_OPTIONS not in reader_notes
+        ):
+            reader_notes.append(READER_NOTE_VALID_DERIVED_FROM_OPTIONS)
 
+        effective_status = _resolve_effective_result_status(election, checks)
         prepared_list.append(
             PreparedElection(
                 election=election,
@@ -347,6 +384,7 @@ def prepare_wahlen_data(
                 places=tuple(prep_places),
                 units=tuple(prep_units),
                 active_party_keys=el_party_keys,
+                result_status=effective_status,
                 seats=seats,
                 reader_notes=tuple(reader_notes),
             )

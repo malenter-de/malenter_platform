@@ -19,6 +19,7 @@ import {
 	buildOverallResultsCsv,
 	buildPlacesTable,
 	buildSeatsCsv,
+	formatHomeTurnoutLine,
 	gapMissingLabel,
 	pickContest,
 	pickLeadingContest,
@@ -355,4 +356,34 @@ test("0.0 share with positive votes displays '< 0,1 %' on bars and places table 
 	assert.equal(row?.cells[colIdx].rawShare, 0);
 	const csv = decodeURIComponent(table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.ok(csv.includes(",0,1,"), "Places CSV must keep raw 0 share figure");
+});
+
+test("M2 & L3: formatHomeTurnoutLine with basis=unknown and null turnout_percent reports voters and unstated postal basis", () => {
+	const contest = {
+		kind: "single",
+		leads: true,
+		question: null,
+		votes_per_voter: 1,
+		turnout: {
+			basis: "unknown",
+			entitled: 9260,
+			voters: 5523,
+			turnout_percent: null,
+			ballot_box_percent: null,
+			with_card: null,
+			with_card_percent: null,
+			valid: 5398,
+			invalid: 125,
+		},
+		options: [],
+	};
+	const deLine = formatHomeTurnoutLine(contest, "de");
+	assert.doesNotMatch(deLine, /laut amtlicher Datei nicht ausgewiesen/);
+	assert.match(deLine, /5\.523/);
+	assert.match(deLine, /Briefwahl/);
+
+	const enLine = formatHomeTurnoutLine(contest, "en");
+	assert.doesNotMatch(enLine, /not stated in the official source/i);
+	assert.match(enLine, /5,523/);
+	assert.match(enLine, /postal votes/i);
 });

@@ -175,7 +175,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 							place: placeDetail.name,
 						})}${seriesModel.availableContests.length > 1 ? `: ${t.contests[seriesModel.contest] ?? seriesModel.contest}` : ""}`}
 					</h2>
-					<span class="badge">{seriesModel.basisLabel}</span>
+					{seriesModel.basisLabel && <span class="badge">{seriesModel.basisLabel}</span>}
 				</div>
 
 				{seriesModel.unfoldedSeries.length > 0 ? (
@@ -215,12 +215,14 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 					</p>
 				)}
 
-				<p class="csv-bar">
-					<a class="text-link" href={seriesModel.csvHref} download={seriesModel.csvFileName} data-csv-download>
-						{fill(t.place.csvDownloadSeries, { place: placeDetail.name })}
-					</a>
-					<span class="csv-meta">{t.election.csvMeta}</span>
-				</p>
+				{(seriesModel.unfoldedSeries.length > 0 || seriesModel.foldedSeries.length > 0) && (
+					<p class="csv-bar">
+						<a class="text-link" href={seriesModel.csvHref} download={seriesModel.csvFileName} data-csv-download>
+							{fill(t.place.csvDownloadSeries, { place: placeDetail.name })}
+						</a>
+						<span class="csv-meta">{t.election.csvMeta}</span>
+					</p>
+				)}
 			</div>
 		) : (
 			<p class="lead">{t.chart.emptySeries}</p>
@@ -443,7 +445,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 										{top.label}
 									</span>
 									<span class="top-share">{top.shareText}</span>
-									<span class="top-votes">({top.votesText})</span>
+									{top.hasVotes && <span class="top-votes">({top.votesText})</span>}
 								</span>
 							))}
 						</div>

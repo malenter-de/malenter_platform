@@ -88,7 +88,9 @@ function fillPlace(tpl: string, place: string): string {
 		<p class="places-note" data-missing-yardstick>{model.missingYardstickNote}</p>
 	{/if}
 
-	{#if model.parties.length > 0}
+	{#if model.parties.length === 1}
+		<input type="radio" name="places-party" id="pp-0" class="sr-only party-radio" checked>
+	{:else if model.parties.length > 1}
 		<fieldset class="party-picker" data-party-picker>
 			<legend class="party-picker-legend">{phonePartyLegend}</legend>
 			<div class="party-picker-list">

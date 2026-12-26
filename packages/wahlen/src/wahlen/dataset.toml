@@ -34,3 +34,18 @@ fixture = "statistik_nord_archive"
 env = "ELECTION_FILES_WAHLEN_SH_ARCHIVE"
 archive_keys = ["wahlen_sh"]
 fixture = "wahlen_sh_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_KREIS_OH_ARCHIVE"
+archive_keys = ["kreis_oh"]
+fixture = "kreis_oh_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_KREIS_PLOEN_ARCHIVE"
+archive_keys = ["kreis_ploen"]
+fixture = "kreis_ploen_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_MALENTE_ARCHIVE"
+archive_keys = ["malente_de"]
+fixture = "malente_archive"

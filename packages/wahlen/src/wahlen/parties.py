@@ -3,14 +3,15 @@
 Ships a national registry of German parties (across renames and spelling
 variants) and merges instance-specific local voter groups or explicit
 party-less options from ``instances/<name>/elections/parties.toml``. Any
-unmapped option stops the run and names its printed label.
+unmapped option stops the run and names its printed label; only a ballot of persons (a
+mayoral election) keeps a name without a party.
 """
 
 from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -21,10 +22,13 @@ from malenter.instance import (
     read_toml,
     require_non_empty_str,
 )
-from wahlen.model import ContestRow, OptionRow, PartyKind
+from wahlen.model import ContestRow, ElectionKind, OptionRow, PartyKind
 
 _NATIONAL_PARTIES_PATH = Path(__file__).resolve().parent / "data" / "national_parties.toml"
 _PARTY_KINDS = frozenset({"party", "voter_group"})
+# Ballots that name persons. Everywhere else a reader's "candidate" carries a
+# party label (the first votes of a federal election), so an unknown one stops.
+_PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
 _PRINTED_SUM_GROUP_LABELS = frozenset(
     {
         "einzelbewerber",
@@ -122,14 +126,22 @@ class PartyRegistry:
     parties_by_key: Mapping[str, PartyIdentity]
     alias_to_key: Mapping[str, str]
     unaligned_labels: frozenset[str] = frozenset()
+    names_persons: bool = False
+
+    def for_election(self, kind: ElectionKind) -> PartyRegistry:
+        """Return the registry as it applies to an election of ``kind``."""
+        return replace(self, names_persons=kind in _PERSON_ELECTIONS)
 
     def lookup(self, option: OptionRow) -> str | None:
         """Resolve ``option`` to a ``party_key``, or ``None`` if explicitly party-less.
 
+        On a ballot of persons (``for_election`` of a mayoral election) a
+        ``candidate`` the registry does not know returns ``None``: the name
+        stays as printed, without a party identity.
+
         Raises:
-            PartyMappingError: If ``option`` is a ``list`` or ``candidate`` whose
-                printed name is neither in the registry nor explicitly listed as
-                party-less.
+            PartyMappingError: If the printed name is neither in the registry
+                nor explicitly listed as party-less.
         """
         if option.kind in ("group", "answer") or is_printed_sum_group_label(option.printed_name):
             return None
@@ -145,6 +157,9 @@ class PartyRegistry:
                 return self.alias_to_key[cand]
             if cand in self.unaligned_labels:
                 return None
+
+        if self.names_persons and option.kind == "candidate":
+            return None
 
         raise PartyMappingError((option.printed_name,))
 

@@ -54,7 +54,10 @@ def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
     federal_dir = archive_root / "DEMO" / "FEDERAL"
     sn_dir = archive_root / "DEMO" / "STATISTIK_NORD"
     wsh_dir = archive_root / "DEMO" / "WAHLEN_SH"
-    for d in (federal_dir, sn_dir, wsh_dir):
+    koh_dir = archive_root / "DEMO" / "KREIS_OH"
+    kpl_dir = archive_root / "DEMO" / "KREIS_PLOEN"
+    mal_dir = archive_root / "DEMO" / "MALENTE"
+    for d in (federal_dir, sn_dir, wsh_dir, koh_dir, kpl_dir, mal_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     for path in (
@@ -101,6 +104,9 @@ stats = "{stats_dir}"
 bundeswahlleiterin = "{federal_dir}"
 statistik_nord = "{sn_dir}"
 wahlen_sh = "{wsh_dir}"
+kreis_oh = "{koh_dir}"
+kreis_ploen = "{kpl_dir}"
+malente_de = "{mal_dir}"
 
 [datasets.haushalt]
 title = "Budget Musterstadt"
@@ -632,6 +638,9 @@ def test_test_archive_env_fails_red_when_archive_missing(tmp_path: Path) -> None
             setup.archive_root / "DEMO" / "STATISTIK_NORD"
         ),
         "ELECTION_FILES_WAHLEN_SH_ARCHIVE": str(setup.archive_root / "DEMO" / "WAHLEN_SH"),
+        "ELECTION_FILES_KREIS_OH_ARCHIVE": str(setup.archive_root / "DEMO" / "KREIS_OH"),
+        "ELECTION_FILES_KREIS_PLOEN_ARCHIVE": str(setup.archive_root / "DEMO" / "KREIS_PLOEN"),
+        "ELECTION_FILES_MALENTE_ARCHIVE": str(setup.archive_root / "DEMO" / "MALENTE"),
     }
 
     # Explicit override to a missing path fails red (ArchiveError, never a skip).

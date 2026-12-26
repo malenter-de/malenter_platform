@@ -26,6 +26,9 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
     source_files = sorted((MALENTE_INSTANCE / "sources").glob("wahlen_*.toml"))
     assert [p.stem for p in source_files] == [
         "wahlen_bundeswahlleiterin",
+        "wahlen_gemeinde_malente",
+        "wahlen_kreis_ostholstein",
+        "wahlen_kreis_ploen",
         "wahlen_sh",
         "wahlen_statistik_nord",
     ]
@@ -79,7 +82,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
                 actual_skipped_by_archive.setdefault(archive_key, set()).add(doc["path"])
 
     assert actual_loaded_by_archive == expected_loaded_by_archive
-    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 23
+    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 30
     for archive_key, companions in expected_companions_by_archive.items():
         assert companions <= actual_skipped_by_archive.get(archive_key, set())
 
@@ -147,10 +150,10 @@ def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[
     return inst_copy, archives
 
 
-def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
+def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged(
     tmp_path: Path,
 ) -> None:
-    """Req. 7: just pipeline --plan includes all 23 wahlen loads in order and changes no other dataset."""
+    """Req. 7: just pipeline --plan includes all 30 wahlen loads in order and changes no other dataset."""
     inst_with, archives = _materialize_synthetic_malente_archives(tmp_path)
 
     buf_with = io.StringIO()
@@ -163,15 +166,18 @@ def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
     assert res_with.skipped_datasets == ()
 
     wahlen_load_steps = [s for s in res_with.steps if s.kind == "load" and s.dataset == "wahlen"]
-    assert len(wahlen_load_steps) == 23
+    assert len(wahlen_load_steps) == 30
     assert all(not (s.kind == "release" and s.dataset == "wahlen") for s in res_with.steps)
     assert "No release step declared (load only): wahlen" in buf_with.getvalue()
 
-    # Verify ordering: bundeswahlleiterin (11) -> statistik_nord (6) -> wahlen_sh (6).
+    # Verify ordering: bundeswahlleiterin (11) -> statistik_nord (6) -> wahlen_sh (6) -> the counties (2, 2) -> the municipality (3).
     wahlen_sources = [s.name.split(":")[1] for s in wahlen_load_steps]
     assert wahlen_sources[:11] == ["wahlen_bundeswahlleiterin"] * 11
     assert wahlen_sources[11:17] == ["wahlen_statistik_nord"] * 6
-    assert wahlen_sources[17:] == ["wahlen_sh"] * 6
+    assert wahlen_sources[17:23] == ["wahlen_sh"] * 6
+    assert wahlen_sources[23:25] == ["wahlen_kreis_ostholstein"] * 2
+    assert wahlen_sources[25:27] == ["wahlen_kreis_ploen"] * 2
+    assert wahlen_sources[27:] == ["wahlen_gemeinde_malente"] * 3
 
     # Every planned wahlen step parses cleanly against wahlen.cli._build_parser().
     parser = _build_parser()
@@ -180,7 +186,7 @@ def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
             assert step.command[2] == "wahlen"
             parser.parse_args(list(step.command[3:]))
 
-    # Remove the three wahlen source TOMLs and verify every other dataset's plan is byte-identical.
+    # Remove the wahlen source TOMLs and verify every other dataset's plan is byte-identical.
     for path in (inst_with / "sources").glob("wahlen_*.toml"):
         path.unlink()
     buf_without = io.StringIO()
@@ -209,7 +215,7 @@ def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
 
 
 def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
-    """malenter.datasets discovers wahlen with its three election test archives."""
+    """malenter.datasets discovers wahlen with its six election test archives."""
     reg = datasets.discover_datasets()
     entry = reg.require("wahlen")
     assert entry.order == 50
@@ -218,4 +224,7 @@ def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
         "ELECTION_FILES_FEDERAL_ARCHIVE",
         "ELECTION_FILES_STATISTIK_NORD_ARCHIVE",
         "ELECTION_FILES_WAHLEN_SH_ARCHIVE",
+        "ELECTION_FILES_KREIS_OH_ARCHIVE",
+        "ELECTION_FILES_KREIS_PLOEN_ARCHIVE",
+        "ELECTION_FILES_MALENTE_ARCHIVE",
     ]
