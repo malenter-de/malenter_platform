@@ -49,9 +49,17 @@ test("Requirements 5, 8, 9, 10, 11, 12, 14: built static HTML works without scri
 		const deHome = await readFile(path.join(outDir, "index.html"), "utf8");
 		const enHome = await readFile(path.join(outDir, "en/index.html"), "utf8");
 
-		// Today & Tomorrow, untimed ("ohne Uhrzeit", never midnight), multi-day, cancelled, withdrawn, stale, no past dates.
-		assert.match(deHome, /Heute/);
-		assert.match(deHome, /Morgen/);
+		// F5: Today & Tomorrow markers must appear specifically inside their day headings (not merely in filter buttons).
+		assert.match(
+			deHome,
+			/<section[^>]*data-day="2026-05-15"[^>]*>[\s\S]*?<span[^>]*class="[^"]*is-today[^"]*"[^>]*>Heute<\/span>/,
+			"DE start page must mark 2026-05-15 with Heute tag inside its day section",
+		);
+		assert.match(
+			deHome,
+			/<section[^>]*data-day="2026-05-16"[^>]*>[\s\S]*?<span[^>]*class="[^"]*is-tomorrow[^"]*"[^>]*>Morgen<\/span>/,
+			"DE start page must mark 2026-05-16 with Morgen tag inside its day section",
+		);
 		assert.match(deHome, /ohne Uhrzeit/);
 		assert.match(deHome, /bis /);
 		assert.match(deHome, /Abgesagt/);
@@ -64,9 +72,17 @@ test("Requirements 5, 8, 9, 10, 11, 12, 14: built static HTML works without scri
 		assert.match(deHome, /keine offizielle Seite der Gemeinde/);
 		assert.match(deHome, /https:\/\/seedorf\.invalid\/impressum\//);
 		assert.match(deHome, /https:\/\/seedorf\.invalid\/datenschutz\//);
-		// English start page.
-		assert.match(enHome, /Today/);
-		assert.match(enHome, /Tomorrow/);
+		// English start page (F5).
+		assert.match(
+			enHome,
+			/<section[^>]*data-day="2026-05-15"[^>]*>[\s\S]*?<span[^>]*class="[^"]*is-today[^"]*"[^>]*>Today<\/span>/,
+			"EN start page must mark 2026-05-15 with Today tag inside its day section",
+		);
+		assert.match(
+			enHome,
+			/<section[^>]*data-day="2026-05-16"[^>]*>[\s\S]*?<span[^>]*class="[^"]*is-tomorrow[^"]*"[^>]*>Tomorrow<\/span>/,
+			"EN start page must mark 2026-05-16 with Tomorrow tag inside its day section",
+		);
 		assert.match(enHome, /no time given/);
 		assert.match(enHome, /Cancelled/);
 		assert.match(enHome, /No longer listed by source/);

@@ -27,15 +27,23 @@ const EXTRA_MIME = {
  */
 export async function startTermineServer(
 	distDir,
-	{ liveDatesPayload = null, liveDatesStatus = 404, liveDatesFile = null } = {},
+	{
+		liveDatesPayload = null,
+		liveDatesStatus = 404,
+		liveDatesFile = null,
+		liveDatesDelayMs = 0,
+		builtDataDelayMs = 0,
+	} = {},
 ) {
 	const resolvedRoot = path.resolve(distDir);
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 	const server = http.createServer(async (req, res) => {
 		try {
 			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
 			const pathname = decodeURIComponent(urlObj.pathname);
 
 			if (pathname === "/api/v1/dates.json") {
+				if (liveDatesDelayMs > 0) await sleep(liveDatesDelayMs);
 				if (liveDatesFile) {
 					const buf = await readFile(liveDatesFile);
 					res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
@@ -51,6 +59,10 @@ export async function startTermineServer(
 				res.writeHead(liveDatesStatus, { "content-type": "text/plain; charset=utf-8" });
 				res.end("Unavailable");
 				return;
+			}
+
+			if (builtDataDelayMs > 0 && pathname.startsWith("/_data/dates.")) {
+				await sleep(builtDataDelayMs);
 			}
 
 			let rel = pathname.replace(/^\/+/, "");
