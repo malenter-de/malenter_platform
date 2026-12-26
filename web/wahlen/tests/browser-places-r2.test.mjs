@@ -155,3 +155,40 @@ test("R2-F6: no chart text is drawn below 11 px at 320 px or 375 px and no label
 		}
 	}
 });
+
+test("R2-F7: paired place chart breaks hyphenated place name across two lines instead of truncating", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const width of [375, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/ort/erlenhagen-mitte/`);
+		const labelInfo = await browser.eval(`(() => {
+			const svg = [...document.querySelectorAll("[data-place-compare] svg.line-chart-svg")].find(
+				(s) => getComputedStyle(s).display !== "none",
+			);
+			const textEl = svg?.querySelector('g[data-series-id^="place:"] text.end-label');
+			if (!textEl || !svg) return null;
+			const svgRect = svg.getBoundingClientRect();
+			const rect = textEl.getBoundingClientRect();
+			return {
+				text: textEl.textContent.replace(/\\s+/g, " ").trim(),
+				clipped: rect.right > svgRect.right + 2 || rect.left < svgRect.left - 2,
+			};
+		})()`);
+		assert.ok(labelInfo, `@ ${width}px: expected place end label on /ort/erlenhagen-mitte/`);
+		assert.doesNotMatch(
+			labelInfo.text,
+			/…/,
+			`@ ${width}px: "Erlenhagen-Mitte" should wrap, not cut: "${labelInfo.text}"`,
+		);
+		assert.match(
+			labelInfo.text,
+			/Erlenhagen-\s*Mitte/,
+			`@ ${width}px: expected full place name in "${labelInfo.text}"`,
+		);
+		assert.equal(labelInfo.clipped, false, `@ ${width}px: wrapped place label must not clip`);
+	}
+});

@@ -331,3 +331,33 @@ test("R2-F3: a break on a point without a figure keeps its mark and reason at th
 	assert.equal(layout.breaks[0].fromYear, "2017");
 	assert.equal(layout.breaks[0].toYear, "2025");
 });
+
+test("R2-F7: wrapped end labels break at hyphen or space instead of cutting and separate stacked labels", () => {
+	const pts = [
+		{ election: "e-2021", date: "2021-09-26", value: 30, valueText: "30,0 %", joined: false, breakReason: null },
+		{ election: "e-2025", date: "2025-02-23", value: 30, valueText: "30,0 %", joined: true, breakReason: null },
+	];
+	const hyphenLayout = computeLineChartLayout(
+		[
+			{ id: "place", label: "Erlenhagen-Mitte", colourClass: "x", points: pts },
+			{ id: "muni", label: "Erlenhagen", colourClass: "y", points: pts },
+		],
+		{ ...BASE_OPTS, width: 266, padRight: 144, maxLabelChars: 13, wrapLabels: true },
+	);
+	assert.deepEqual(hyphenLayout.series[0].endLabel?.nameLines, ["Erlenhagen-", "Mitte"]);
+	const yGap = (hyphenLayout.series[1].endLabel?.labelY ?? 0) - (hyphenLayout.series[0].endLabel?.labelY ?? 0);
+	assert.ok(yGap >= BASE_OPTS.minLabelGap + 10, `Expected extra vertical gap after 2-line label, got ${yGap}`);
+
+	const spaceLayout = computeLineChartLayout(
+		[{ id: "centre", label: "Bad Malente-Gremsmühlen und Neversfelde", colourClass: "x", points: pts }],
+		{ ...BASE_OPTS, width: 480, padRight: 198, maxLabelChars: 24, wrapLabels: true },
+	);
+	assert.deepEqual(spaceLayout.series[0].endLabel?.nameLines, ["Bad Malente-Gremsmühlen", "und Neversfelde"]);
+
+	const unbreakableLayout = computeLineChartLayout(
+		[{ id: "long", label: "Donaudampfschifffahrtsgesellschaft", colourClass: "x", points: pts }],
+		{ ...BASE_OPTS, width: 266, padRight: 144, maxLabelChars: 13, wrapLabels: true },
+	);
+	assert.equal(unbreakableLayout.series[0].endLabel?.nameLines.length, 1);
+	assert.ok(unbreakableLayout.series[0].endLabel?.nameLines[0].endsWith("…"));
+});
