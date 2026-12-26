@@ -1,7 +1,8 @@
 # Idea: the Malenter calendar
 
-> **Status: partially built (`event_feeds` and `termine` store/schema in place;
-> fetching, matching, publishing, proposals and page remain TO-BE).** Kyell
+> **Status: partially built (`event_feeds` readers, `termine` store/schema, and
+> `web/termine` static page exist; nothing is published yet — fetching,
+> matching, publishing and proposals remain TO-BE).** Kyell
 > answered its design questions on 2026-12-25; they stand in "What is decided",
 > with what is still open. What the sources deliver, and which tools were looked
 > at: [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
@@ -128,7 +129,9 @@ carries the portal's own name and never that of a machine.
 
 ## The page
 
-Astro and Svelte like the other portals, from the shared package `web/_shared`.
+Astro and Svelte like the other portals, importing shared tokens, fonts and
+frame components from `web/haushalt/src/` through `web/termine/src/shared/`
+(like `web/wahlen`).
 A list by day is the main view, because most people come with a phone and
 the question "what is on?"; the month is the second one.
 
