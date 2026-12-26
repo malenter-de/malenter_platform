@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
-  title: Calendar, public files (draft)
-  version: 0.0.1
+  title: Calendar, public files
+  version: 0.1.0
   summary: The dates of a municipality and its villages, each with its source.
   description: |
-    Draft of 2026-12-25, followed by no code (see `README.md` beside it).
-
     Every answer is a file, written whenever its content changes and served
     without a server behind it. There are no parameters: a client reads one
     file and filters it itself.
+
+    Operations marked `x-frozen: true` are written as static JSON files under
+    their exact path by `termine freeze` (through `malenter.freeze`) and
+    `termine publish`.
 
     A date belongs to whoever announced it. `source` names them and links to
     their page; what the platform corrected is in `corrected`.
@@ -18,7 +20,8 @@ info:
     the source is null.
   license: {name: MIT, identifier: MIT}
 servers:
-  - url: https://kalender.malenter.de
+  - url: /
+    description: The calendar portal origin serving the static files and feeds.
 tags:
   - {name: data, description: For programs and the page.}
   - {name: subscriptions, description: For calendar apps and feed readers.}
@@ -28,6 +31,7 @@ paths:
       operationId: listDates
       tags: [data]
       summary: Every date from 60 days ago to 18 months ahead, soonest first.
+      x-frozen: true
       responses:
         "200": {description: The dates., content: {application/json: {schema: {$ref: "#/components/schemas/DateList"}}}}
   /api/v1/feeds.json:
@@ -35,6 +39,7 @@ paths:
       operationId: listFeeds
       tags: [data]
       summary: The calendars that can be subscribed to.
+      x-frozen: true
       responses:
         "200": {description: The calendars., content: {application/json: {schema: {$ref: "#/components/schemas/FeedList"}}}}
   /api/v1/sources.json:
@@ -42,6 +47,7 @@ paths:
       operationId: listSources
       tags: [data]
       summary: The sources, their terms, and when each was last read well.
+      x-frozen: true
       responses:
         "200": {description: The sources., content: {application/json: {schema: {$ref: "#/components/schemas/SourceList"}}}}
   /abo/{feed}.ics:
@@ -120,6 +126,14 @@ components:
       properties:
         source: {type: string, description: The source that numbers it; municipality and district count separately.}
         number: {type: string}
+    EventRedirect:
+      type: object
+      description: Redirect pair from a joined event's lasting identifier to the shown event.
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: {type: string, format: uuid, description: "The joined event's `public_id`."}
+        to: {type: string, format: uuid, description: "The shown event's `public_id`."}
     CalendarDate:
       type: object
       description: One single date. A series is one entry per date, all with the same `event`.
@@ -158,6 +172,12 @@ components:
         written_at: {type: string, format: date-time}
         licence: {type: string, description: SPDX id of the file.}
         dates: {type: array, items: {$ref: "#/components/schemas/CalendarDate"}}
+        redirects:
+          type: array
+          description: >-
+            Optional redirect pairs for joined events whose lasting identifier
+            leads to a shown event.
+          items: {$ref: "#/components/schemas/EventRedirect"}
     Feed:
       type: object
       additionalProperties: false

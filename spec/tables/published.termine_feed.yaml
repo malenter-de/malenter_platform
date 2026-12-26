@@ -1,0 +1,44 @@
+table: published.termine_feed
+description: >-
+  Published calendar subscription feeds declared in the instance's feeds.toml,
+  with upcoming date counts computed strictly from released sources.
+primary_key: [release_id, slug]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: position
+    type: integer
+    description: Zero-based display order as declared in feeds.toml.
+  - name: slug
+    type: text
+    description: Stable lowercase feed slug used in `/abo/<slug>.ics` and `/abo/<slug>.xml`.
+  - name: title_de
+    type: text
+    description: German feed title.
+  - name: title_en
+    type: text
+    description: English feed title.
+  - name: description_de
+    type: text
+    description: German feed description.
+  - name: description_en
+    type: text
+    description: English feed description.
+  - name: feed_group
+    type: text
+    description: Display group of the feed on the subscribe page.
+    codes: [all, topic, village]
+  - name: ics_url
+    type: text
+    description: Full HTTPS URL of the feed's iCalendar file.
+  - name: rss_url
+    type: text
+    description: Full HTTPS URL of the feed's RSS 2.0 file.
+  - name: ahead
+    type: integer
+    description: Number of upcoming published dates in this feed.

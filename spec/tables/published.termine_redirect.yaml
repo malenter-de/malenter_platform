@@ -1,0 +1,23 @@
+table: published.termine_redirect
+description: >-
+  Redirect pairs from a joined event's lasting public_id to the shown event's
+  public_id, keeping `/termin/<joined>.ics` and page redirects working while
+  excluding unreleased sources.
+primary_key: [release_id, joined_public_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: joined_public_id
+    type: text
+    description: Lasting UUID of the joined event.
+  - name: shown_public_id
+    type: text
+    description: Lasting UUID of the shown event that replaces it.
+  - name: source_id
+    type: text
+    description: Released source identifier of the joined event.

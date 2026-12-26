@@ -1,0 +1,118 @@
+# Calendar subscription feeds for Malente.
+#
+# Lists every feed named in docs/ideas/calendar.md ("What people can subscribe
+# to"): Alles in Malente (without district council), six topic feeds, and one
+# feed for each locality declared in instances/malente/instance.toml.
+# German reader texts use both grammatical forms where people are named.
+
+[[feed]]
+slug = "alles"
+group = "all"
+title = { de = "Alles in Malente", en = "All in Malente" }
+description = { de = "Alle öffentlichen Termine in der Gemeinde Malente und ihren Dörfern, ohne den Kreistag.", en = "All public dates in the municipality of Malente and its villages, excluding the district council." }
+exclude_feeds = ["kreistag"]
+
+[[feed]]
+slug = "rathaus"
+group = "topic"
+title = { de = "Rathaus und Politik", en = "Town hall and politics" }
+description = { de = "Sitzungen der Gemeindevertretung, Ausschüsse, Beteiligungen, Fristen und Wahlen in Malente.", en = "Meetings of the municipal council and committees, public consultations, deadlines and elections in Malente." }
+categories = ["rathaus"]
+
+[[feed]]
+slug = "kreistag"
+group = "topic"
+title = { de = "Kreistag", en = "County council" }
+description = { de = "Öffentliche Sitzungen des Kreistages Ostholstein und seiner Ausschüsse.", en = "Public meetings of the Ostholstein county council and its committees." }
+categories = ["kreistag"]
+
+[[feed]]
+slug = "veranstaltungen"
+group = "topic"
+title = { de = "Veranstaltungen", en = "Events" }
+description = { de = "Kultur, Märkte, Führungen, Sport und offene Feste in Malente.", en = "Culture, markets, guided tours, sport and open festivals in Malente." }
+categories = ["veranstaltungen"]
+
+[[feed]]
+slug = "kirche"
+group = "topic"
+title = { de = "Kirche", en = "Church" }
+description = { de = "Gottesdienste und öffentliche Veranstaltungen der Kirchengemeinde.", en = "Services and public events of the parish." }
+categories = ["kirche"]
+
+[[feed]]
+slug = "vereine"
+group = "topic"
+title = { de = "Vereine", en = "Clubs and associations" }
+description = { de = "Öffentliche Termine von Vereinen, Initiativen und Blutspendetermine.", en = "Public dates of clubs, initiatives and blood donation drives." }
+categories = ["vereine"]
+
+[[feed]]
+slug = "parteien"
+group = "topic"
+title = { de = "Parteien und Wählergruppen", en = "Parties and voter groups" }
+description = { de = "Öffentliche Veranstaltungen von Parteien und Wählergruppen, zu gleichen Bedingungen für alle.", en = "Public events of parties and voter groups, on the same terms for all." }
+categories = ["parteien"]
+
+[[feed]]
+slug = "bad-malente-gremsmuehlen"
+group = "village"
+title = { de = "Bad Malente-Gremsmühlen und Neversfelde", en = "Bad Malente-Gremsmühlen and Neversfelde" }
+description = { de = "Alle öffentlichen Termine, die in Bad Malente-Gremsmühlen und Neversfelde stattfinden.", en = "All public dates taking place in Bad Malente-Gremsmühlen and Neversfelde." }
+areas = ["bad-malente-gremsmuehlen"]
+
+[[feed]]
+slug = "benz"
+group = "village"
+title = { de = "Benz", en = "Benz" }
+description = { de = "Alle öffentlichen Termine, die in Benz stattfinden.", en = "All public dates taking place in Benz." }
+areas = ["benz"]
+
+[[feed]]
+slug = "kreuzfeld"
+group = "village"
+title = { de = "Kreuzfeld", en = "Kreuzfeld" }
+description = { de = "Alle öffentlichen Termine, die in Kreuzfeld stattfinden.", en = "All public dates taking place in Kreuzfeld." }
+areas = ["kreuzfeld"]
+
+[[feed]]
+slug = "krummsee"
+group = "village"
+title = { de = "Krummsee", en = "Krummsee" }
+description = { de = "Alle öffentlichen Termine, die in Krummsee stattfinden.", en = "All public dates taking place in Krummsee." }
+areas = ["krummsee"]
+
+[[feed]]
+slug = "malkwitz-soehren"
+group = "village"
+title = { de = "Malkwitz und Söhren", en = "Malkwitz and Söhren" }
+description = { de = "Alle öffentlichen Termine, die in Malkwitz und Söhren stattfinden.", en = "All public dates taking place in Malkwitz and Söhren." }
+areas = ["malkwitz-soehren"]
+
+[[feed]]
+slug = "neukirchen"
+group = "village"
+title = { de = "Neukirchen", en = "Neukirchen" }
+description = { de = "Alle öffentlichen Termine, die in Neukirchen stattfinden.", en = "All public dates taking place in Neukirchen." }
+areas = ["neukirchen"]
+
+[[feed]]
+slug = "nuechel"
+group = "village"
+title = { de = "Nüchel", en = "Nüchel" }
+description = { de = "Alle öffentlichen Termine, die in Nüchel stattfinden.", en = "All public dates taking place in Nüchel." }
+areas = ["nuechel"]
+
+[[feed]]
+slug = "sieversdorf"
+group = "village"
+title = { de = "Sieversdorf", en = "Sieversdorf" }
+description = { de = "Alle öffentlichen Termine, die in Sieversdorf stattfinden.", en = "All public dates taking place in Sieversdorf." }
+areas = ["sieversdorf"]
+
+[[feed]]
+slug = "timmdorf"
+group = "village"
+title = { de = "Timmdorf", en = "Timmdorf" }
+description = { de = "Alle öffentlichen Termine, die in Timmdorf stattfinden.", en = "All public dates taking place in Timmdorf." }
+areas = ["timmdorf"]

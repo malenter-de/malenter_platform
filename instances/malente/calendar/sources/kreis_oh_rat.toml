@@ -16,6 +16,9 @@ default_category = "kreistag"
 licence = "none stated"
 read_on = 2026-12-25
 note = "Public district meeting calendar offered for subscription (X-PUBLISHED-TTL 1h); facts only, no descriptions or contacts copied."
+# Reader-facing German/English terms shown on the public sources page.
+note_de = "Öffentlicher Sitzungskalender des Kreises zum Abonnieren; es werden nur Fakten (Gremium, Zeit, Raum und Link) übernommen."
+note_en = "Public district council calendar offered for subscription; facts only (committee, time, room and link)."
 
 # [release] is added once Kyell signs off this source individually.
 

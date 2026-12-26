@@ -1,0 +1,46 @@
+table: published.termine_source
+description: >-
+  Released calendar sources included in this release, with bilingual terms,
+  last good reading timestamp, staleness flag and upcoming date count.
+primary_key: [release_id, source_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: source_id
+    type: text
+    description: Stable calendar source identifier.
+  - name: name
+    type: text
+    description: Display name of the source.
+  - name: homepage
+    type: text
+    description: Public homepage URL of the source.
+  - name: kind
+    type: text
+    description: How dates enter from this source.
+    codes: [calendar, page, submission]
+  - name: licence
+    type: text
+    nullable: true
+    description: Source-level SPDX licence identifier, or null when unstated or per-item.
+  - name: terms_de
+    type: text
+    description: German summary of the source's terms and check date.
+  - name: terms_en
+    type: text
+    description: English summary of the source's terms and check date.
+  - name: last_good_reading
+    type: timestamptz
+    nullable: true
+    description: Timestamp of the newest applied ok reading for this source; null if never read well.
+  - name: stale
+    type: boolean
+    description: True when the source has not been read well for more than 48 hours.
+  - name: ahead
+    type: integer
+    description: Number of upcoming published dates from this source.

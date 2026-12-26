@@ -1,7 +1,7 @@
 // Build-time frozen API reader, OpenAPI contract validator, and instance config
 // loader for the calendar portal. Reads dates.json, feeds.json and sources.json
 // from TERMINE_API_DIR and validates every file against
-// spec/draft/termine/termine.openapi.yaml; any missing or invalid file stops
+// spec/api/termine.openapi.yaml; any missing or invalid file stops
 // the build naming the file.
 
 import { createHash } from "node:crypto";
@@ -37,7 +37,7 @@ function findUpwardsFile(startDir: string, relativePath: string): string | null 
 }
 
 function resolveDefaultSpecPath(): string {
-	const rel = "spec/draft/termine/termine.openapi.yaml";
+	const rel = "spec/api/termine.openapi.yaml";
 	const found = findUpwardsFile(process.cwd(), rel) ?? findUpwardsFile(__dirname, rel);
 	if (!found) {
 		throw new Error(`Could not locate OpenAPI contract "${rel}" above "${process.cwd()}".`);

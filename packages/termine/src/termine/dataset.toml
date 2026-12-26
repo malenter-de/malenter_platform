@@ -1,0 +1,53 @@
+# Dataset pipeline manifest for the municipal calendar application.
+# Schema: spec/dataset.schema.json
+id = "termine"
+order = 40
+
+[source]
+require_year = false
+
+[commands.load]
+module = "termine"
+subcommand = ["load"]
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "--readings",
+  "{file}",
+]
+
+[commands.release]
+module = "termine"
+subcommand = ["release"]
+recipe = "termine-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+[commands.freeze]
+module = "termine"
+subcommand = ["freeze"]
+recipe = "termine-freeze"
+args = [
+  "--release",
+  "{release}",
+  "--out",
+  "{api_out}",
+]
+
+[compare]
+required = [
+  "dates.csv",
+  "feeds.csv",
+  "sources.csv",
+  "redirects.csv",
+  "feed_tombstones.csv",
+]

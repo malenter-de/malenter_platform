@@ -467,10 +467,12 @@ load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
 domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
 `core.release` and `published` (including `published.source`,
-`published.bevoelkerung_population` and `published.finanzstatistik_indicator`);
+`published.bevoelkerung_population`, `published.finanzstatistik_indicator` and
+`published.termine_*`);
 and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables
-(including `published.source`, `published.bevoelkerung_population` and
-`published.finanzstatistik_indicator`) and nothing elsewhere. There is no
+(including `published.source`, `published.bevoelkerung_population`,
+`published.finanzstatistik_indicator` and `published.termine_*`) and nothing
+elsewhere. There is no
 public role: no reader outside the platform reaches the database, agents
 included (Kyell, 2026-12-16). **Why a schema, not a second database:**
 the separation the release needs is who may read what, which roles give;

@@ -33,7 +33,9 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   and event lists into the neutral JSON reading);
   [`termine`](packages/termine/README.md) (calendar schema, source declarations,
   transactional reading loader, series unfolding, single-date checks, places,
-  categories, cross-source matching, corrections and source status);
+  categories, cross-source matching, corrections, source status,
+  `published.termine_*` release, frozen API answers, independently verified
+  `.ics`/RSS feeds and atomic contract-scoped upload);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
   [`wahlen`](packages/wahlen/README.md) (places, parties, checks,

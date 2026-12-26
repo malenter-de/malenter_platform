@@ -2331,3 +2331,69 @@ def test_migration_0030_adds_termine_event_joined_into_and_updates_comments(
     )
     assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
     assert "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0031_creates_published_termine_tables_and_privileges(
+    role_privilege_contract: Any,
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0031 adds published.termine_* tables readable by malenter_api only in published."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    expected_tables = (
+        "published.termine_date",
+        "published.termine_feed",
+        "published.termine_source",
+        "published.termine_redirect",
+        "published.termine_feed_tombstone",
+    )
+    for table_name in expected_tables:
+        assert table_name in specs_by_table
+
+    date_cols = {c["name"]: c for c in specs_by_table["published.termine_date"]["columns"]}
+    assert date_cols["status"]["codes"] == ["confirmed", "tentative", "cancelled", "withdrawn"]
+    assert date_cols["further_sources"]["type"] == "jsonb"
+    feed_cols = {c["name"]: c for c in specs_by_table["published.termine_feed"]["columns"]}
+    assert feed_cols["feed_group"]["codes"] == ["all", "topic", "village"]
+    src_cols = {c["name"]: c for c in specs_by_table["published.termine_source"]["columns"]}
+    assert src_cols["kind"]["codes"] == ["calendar", "page", "submission"]
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, owners = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    expected_privs = {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    for table_name in expected_tables:
+        assert relations[table_name] == expected_privs
+        assert owners[table_name] == "malenter_owner"
+
+    # Confirm malenter_api still has zero access to any internal termine.* table.
+    for table_name, privs in relations.items():
+        if table_name.startswith("termine."):
+            assert privs["malenter_api"] == frozenset()
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    for table_name in expected_tables:
+        assert f"CREATE TABLE {table_name}" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0031:0030", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    for table_name in expected_tables:
+        assert f"DROP TABLE IF EXISTS {table_name}" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql

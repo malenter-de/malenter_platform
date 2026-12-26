@@ -1,15 +1,17 @@
 # Idea: the Malenter calendar
 
 > **Status: partially built (`event_feeds` readers, `termine` store, places,
-> categories and matching across sources, and the `web/termine` static page
-> exist; nothing is published yet — fetching, publishing and proposals remain
-> TO-BE).** Kyell
+> categories, matching across sources, `published.termine_*` release, frozen
+> API answers, verified `.ics`/RSS feeds and contract-scoped upload, and the
+> `web/termine` static page exist; scheduled fetching, deployment container and
+> proposals remain TO-BE).** Kyell
 > answered its design questions on 2026-12-25; they stand in "What is decided",
 > with what is still open. What the sources deliver, and which tools were looked
 > at: [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
 > [sources-2026-12.md](../research/sources-2026-12.md). The order of work:
-> [ROADMAP.md](../../ROADMAP.md), "The calendar". Active store contracts:
-> [spec/termine.md](../../spec/termine.md) and
+> [ROADMAP.md](../../ROADMAP.md), "The calendar". Active contracts:
+> [spec/termine.md](../../spec/termine.md),
+> [spec/api/termine.openapi.yaml](../../spec/api/termine.openapi.yaml) and
 > [spec/readings/event_feeds.md](../../spec/readings/event_feeds.md); remaining
 > draft contracts: [spec/draft/termine/](../../spec/draft/termine/README.md).
 
