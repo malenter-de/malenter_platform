@@ -65,3 +65,42 @@ test("R2-F1: place contest switch navigates to first-vote page without script in
 		}
 	});
 });
+
+test("R2-F2: print media names the vote in the place chart heading and hides empty history-links heading on turnout", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	try {
+		for (const [route, expected] of [
+			["/ort/oberdorf/", "Zweitstimme"],
+			["/ort/oberdorf/erststimme/", "Erststimme"],
+			["/en/place/oberdorf/first-vote/", "First vote"],
+		]) {
+			await browser.goto(`${server.origin}${route}`);
+			const heading = await browser.eval(`(() => {
+				const h = document.querySelector("[data-place-series-card] h2");
+				if (!h || getComputedStyle(h).display === "none") return "";
+				return h.textContent.trim();
+			})()`);
+			assert.ok(heading.includes(expected), `${route} in print: chart heading "${heading}" must name "${expected}"`);
+		}
+
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+		const emptyHeadingVisible = await browser.eval(`(() => {
+			const box = document.querySelector(".history-links-box");
+			if (!box) return false;
+			return getComputedStyle(box).display !== "none" && box.getBoundingClientRect().height > 0;
+		})()`);
+		assert.equal(
+			emptyHeadingVisible,
+			false,
+			"/wahlbeteiligung/ must not print an empty 'Stimmenverlauf nach Wahlart' heading",
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	}
+});
