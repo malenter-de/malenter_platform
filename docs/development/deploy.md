@@ -265,11 +265,32 @@ origin (`[portals.wahlen].site`), imprint and privacy links come from
 
 ### 6.1 Make the data release
 
-Freeze the checked answers locally with `just elections-freeze` (passing
-the folder of each archive that `instances/malente/elections/sources.toml` names,
-as in [packages/wahlen/README.md](../../packages/wahlen/README.md)), then package
-them into a deterministic `wahlen-release.tar.gz` containing `api/v1/` and
-`SHA256SUMS`:
+Cut a versioned release from the local PostgreSQL database with
+`just wahlen-data-release` (producing the open CSV and Parquet files,
+`datapackage.json`, `LICENSE.txt`, `manifest.json` and the validated frozen
+`api/` answers under `_workspace/releases/wahlen/<YYYY-MM-DD>.<n>/`), then pack
+that release folder into a deterministic `wahlen-release.tar.gz` containing
+`api/v1/`, `daten/` (all open release files) and `SHA256SUMS`:
+
+```bash
+just wahlen-data-release \
+  --instance instances/malente \
+  --out _workspace/releases \
+  --released-by <name>
+just wahlen-release _workspace/releases/wahlen/<YYYY-MM-DD>.<n>
+```
+
+`just wahlen-release <folder> [out-file]` validates every JSON answer against
+`spec/api/wahlen.openapi.yaml`, verifies every open data file against
+`manifest.json` (refusing unlisted files), checks release-label consistency,
+writes the reproducible archive beside the release folder by default (leaving
+the release folder itself untouched, or to the explicit `out-file` outside it),
+and prints the release tag `wahlen-data-<YYYY-MM-DD>.<n>` to use. It uploads
+nothing.
+
+For an API-only archive without `daten/` (without a database), freeze directly
+from the local archives via `just elections-freeze` and pack that folder the
+same way:
 
 ```bash
 just elections-freeze \
@@ -283,25 +304,21 @@ just wahlen-release _workspace/wahlen-release
 
 `just elections-freeze` derives the default release label from the newest
 `retrieved_on` date in `sources.toml` (`<YYYY-MM-DD>.1`) and uses that date as
-`--released-at`. When cutting a second or corrected release from unchanged
+`--released-at`. When cutting a second or corrected freeze from unchanged
 sources, pass an explicit `--release-label` (for example
 `--release-label 2026-12-26.2`) so `gh release create` gets a fresh tag, and
 pass `--released-at <YYYY-MM-DD>T00:00:00Z` when freezing on a later day so
 past coming elections are omitted (see
 [elections-records.md](elections-records.md)).
 
-`just wahlen-release <folder> [out-file]` validates every JSON answer against
-`spec/api/wahlen.openapi.yaml`, checks release-label consistency, writes the
-reproducible archive (identical input produces identical bytes), and prints the
-release tag `wahlen-data-<YYYY-MM-DD>.<n>` to use. It uploads nothing.
-
 ### 6.2 Publish the GitHub release
 
-Upload the archive under the printed tag:
+Upload the archive under the printed tag (for a database release,
+`_workspace/releases/wahlen/wahlen-release.tar.gz`):
 
 ```bash
 gh release create "wahlen-data-<YYYY-MM-DD>.<n>" \
-  _workspace/wahlen-release/wahlen-release.tar.gz \
+  _workspace/releases/wahlen/wahlen-release.tar.gz \
   --title "wahlen-data-<YYYY-MM-DD>.<n>"
 ```
 

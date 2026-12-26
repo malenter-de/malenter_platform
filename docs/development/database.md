@@ -84,7 +84,7 @@ their rights are pinned table by table in the database test suite:
 | `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the eight platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
 | `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence), `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
 | `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
@@ -148,9 +148,10 @@ server (`create database malenter_rebuild`) and drop it afterwards.
 
 Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
 about seven minutes, all four CSV files byte-identical to the releases of the
-time. With `wahlen` wired in as load-only, `--plan` schedules 94 steps (the 71
-existing steps plus 23 `wahlen-load` steps, with a one-line note that `wahlen`
-declares no release step yet).
+time. With `wahlen` wired in with its release command, `--plan` schedules 95
+steps (the 71 existing steps plus 23 `wahlen-load` steps and 1
+`wahlen-data-release` step, and `--compare` checks `wahlen`'s 11 content and
+check CSVs alongside the other datasets).
 
 The rebuild restores the documents' content, not the history of releases:
 `core.release` starts again at `<today>.1`, and the earlier releases with their

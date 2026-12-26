@@ -1,6 +1,7 @@
 """Data and mapping checks for ``wahlen``.
 
-Implements the checks declared in ``spec/draft/wahlen/README.md`` that federal
+Implements the checks declared in ``spec/release/wahlen/README.md`` and
+``spec/api/wahlen.openapi.yaml`` that federal
 and compatible readings allow:
 - ``votes_equal_valid``
 - ``ballots_equal_voters``
