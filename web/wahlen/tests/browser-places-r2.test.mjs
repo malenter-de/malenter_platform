@@ -104,3 +104,54 @@ test("R2-F2: print media names the vote in the place chart heading and hides emp
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
 });
+
+test("R2-F6: no chart text is drawn below 11 px at 320 px or 375 px and no label clips", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const width of [320, 375]) {
+		await browser.setViewport(width, 900);
+		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			const report = await browser.eval(`(() => {
+				for (const d of document.querySelectorAll("[data-folded-series]")) d.open = true;
+				const tooSmall = [];
+				const clipped = [];
+				for (const svg of document.querySelectorAll("svg.line-chart-svg")) {
+					if (getComputedStyle(svg).display === "none") continue;
+					const svgRect = svg.getBoundingClientRect();
+					if (svgRect.width <= 0) continue;
+					const vb = svg.viewBox.baseVal;
+					const scale = svgRect.width / vb.width;
+					for (const el of svg.querySelectorAll("text, tspan")) {
+						if (!el.textContent?.trim()) continue;
+						const fontPx = Number.parseFloat(getComputedStyle(el).fontSize) * scale;
+						if (fontPx < 11) {
+							tooSmall.push({
+								cls: el.getAttribute("class") ?? el.tagName,
+								text: el.textContent.trim(),
+								fontPx: Math.round(fontPx * 10) / 10,
+							});
+						}
+						if (el.tagName.toLowerCase() === "text") {
+							const r = el.getBoundingClientRect();
+							if (r.right > svgRect.right + 2 || r.left < svgRect.left - 2) {
+								clipped.push({ text: el.textContent.trim(), right: Math.round(r.right), boxRight: Math.round(svgRect.right) });
+							}
+						}
+					}
+				}
+				return {
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+					tooSmall: tooSmall.slice(0, 6),
+					clipped: clipped.slice(0, 6),
+				};
+			})()`);
+			assert.equal(report.overflow, false, `${route} @ ${width}px must not overflow`);
+			assert.deepEqual(report.tooSmall, [], `${route} @ ${width}px has chart text < 11 px`);
+			assert.deepEqual(report.clipped, [], `${route} @ ${width}px has clipped chart labels`);
+		}
+	}
+});
