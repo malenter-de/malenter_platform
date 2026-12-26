@@ -73,7 +73,7 @@ const postalContext = seriesModel?.usesBallotBox
 	? buildMunicipalityPostalContext(turnoutHistory, seriesModel.kind, locale)
 	: null;
 
-const electionRows = buildPlaceElectionRows(placeDetail, catalogue, detailsBySlug, locale);
+const electionRows = buildPlaceElectionRows(placeDetail, catalogue, detailsBySlug, locale, seriesModel?.contest);
 const membershipRows = buildPlaceMembershipRows(placeDetail, catalogue, locale);
 
 const trailItems = [
@@ -371,7 +371,8 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 									{row.title}
 								</a>
 								<span class="pe-meta">
-									{row.dateLabel} · {row.kindLabel} · {row.basisLabel}
+									{row.dateLabel} · {row.kindLabel}
+									{row.contestLabel && ` · ${row.contestLabel}`} · {row.basisLabel}
 								</span>
 							</div>
 						</div>

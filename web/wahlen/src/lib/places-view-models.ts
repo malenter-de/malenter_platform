@@ -28,7 +28,7 @@ import {
 	isoYear,
 	readableUnitNumber,
 } from "./format.ts";
-import { distinctSeriesContests, electionPath, placePath } from "./pages.ts";
+import { distinctSeriesContests, electionContestPath, electionPath, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import type { StrongestEntry } from "./view-models.ts";
 
@@ -111,6 +111,7 @@ export interface PlaceElectionRow {
 	readonly title: string;
 	readonly kind: ElectionKind;
 	readonly kindLabel: string;
+	readonly contestLabel: string | null;
 	readonly basis: Basis;
 	readonly basisLabel: string;
 	readonly primaryPercentText: string;
@@ -457,6 +458,7 @@ export function buildPlaceElectionRows(
 	catalogue: Catalogue,
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
 	locale: Locale,
+	activeContest?: PartySeries["contest"],
 ): PlaceElectionRow[] {
 	const t = copy[locale];
 	const partyMap = indexParties(catalogue.parties);
@@ -467,9 +469,18 @@ export function buildPlaceElectionRows(
 		const placeResult = detail?.places.find((p) => p.slug === placeDetail.slug);
 		if (!placeResult) continue;
 
-		const leading = placeResult.contests.find((c) => c.leads) ?? placeResult.contests[0];
-		if (!leading) continue;
-		const to = leading.turnout;
+		const chosen =
+			(activeContest ? placeResult.contests.find((c) => c.kind === activeContest) : undefined) ??
+			placeResult.contests.find((c) => c.leads) ??
+			placeResult.contests[0];
+		if (!chosen) continue;
+		const contestLabel = placeResult.contests.length > 1 ? (t.contests[chosen.kind] ?? chosen.kind) : null;
+		const detailContestIdx = detail ? detail.result.findIndex((c) => c.kind === chosen.kind) : -1;
+		const href =
+			detail && detailContestIdx >= 0
+				? electionContestPath(locale, ref.slug, detail.result, detailContestIdx)
+				: electionPath(locale, ref.slug);
+		const to = chosen.turnout;
 		const primaryPct =
 			to.basis === "ballot_box" ? to.ballot_box_percent : to.basis === "all" ? to.turnout_percent : null;
 		const votersOfEntitledText =
@@ -482,7 +493,7 @@ export function buildPlaceElectionRows(
 		const withCardCountText =
 			to.with_card !== null ? fill(t.place.withCardCount, { count: formatCount(to.with_card, locale) }) : null;
 
-		const strongest: StrongestEntry[] = leading.options.slice(0, 3).map((opt) => ({
+		const strongest: StrongestEntry[] = chosen.options.slice(0, 3).map((opt) => ({
 			label: opt.printed_short ?? opt.printed_name,
 			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText: formatCount(opt.votes, locale),
@@ -491,12 +502,13 @@ export function buildPlaceElectionRows(
 
 		rows.push({
 			slug: ref.slug,
-			href: electionPath(locale, ref.slug),
+			href,
 			year: isoYear(ref.date),
 			dateLabel: formatIsoDate(ref.date, locale),
 			title: ref.title[locale],
 			kind: ref.kind,
 			kindLabel: t.kindsShort[ref.kind],
+			contestLabel,
 			basis: to.basis,
 			basisLabel: t.basisShort[to.basis],
 			primaryPercentText: formatPercent(primaryPct, locale),
