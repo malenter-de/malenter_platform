@@ -2,6 +2,11 @@
 # contained in Malente's archived budget plans, supplementary budgets and annual
 # accounts. Reads the same archived originals as malente_budget_documents under
 # archive "budget", using the pure holdings overview reader budget_pdf.holdings.
+#
+# Archive gaps (see docs/research/organisations-2026-12.md):
+# - Haushaltsplan_2022.pdf pp. 73 and 75 are raster scans (recorded in skipped).
+# - Jahresabschluss 2019-2021 PDFs carry no readable text-layer Annex 4.4 table.
+# - 1. Nachtragshaushaltsplan 2025 contains no Nr. 13-17 holdings overviews.
 id = "malente_holdings_overviews"
 dataset = "beteiligungen"
 # German title and publisher as named by the municipality.

@@ -10,6 +10,8 @@
 #
 # Sources: Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13-17 GemHVO) and
 # Jahresabschlüsse 2022-2025 (Anhang 4.4) of Gemeinde Malente.
+# Provenance, verified vs. unverified details, and archive gaps are documented
+# in docs/research/organisations-2026-12.md.
 
 [[organisations]]
 key = "gemeinde-malente"
