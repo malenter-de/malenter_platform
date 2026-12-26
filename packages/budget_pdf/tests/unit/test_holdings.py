@@ -2956,3 +2956,382 @@ def test_rv2_low4_annual_accounts_nr16_subtable_is_actual_not_inferred() -> None
     assert len(reading.facts) == 1
     assert reading.facts[0].basis == "actual"
     assert reading.facts[0].basis_inferred is False
+
+
+def _w_sup(x0: float, text: str, y0: float) -> Word:
+    """Create a small raised superscript footnote word beside a body line at ``y0``."""
+    return Word(text=text, x0=x0, x1=x0 + max(4.0, len(text) * 4.0), y0=y0 + 4.0, y1=y0 + 9.0)
+
+
+@pytest.mark.parametrize("mark,raised", [("*", False), ("**", False), ("1)", False), ("1)", True)])
+def test_rv3_med1_and_low3_cell_mark_beside_figure_across_all_overviews(
+    mark: str,
+    raised: bool,
+) -> None:
+    """RV3 MED-1 & LOW-3: standalone and raised cell marks carry footnote text in every overview."""
+    mk_word = _w_sup if raised else _w
+    foot_line = _line([_w(70, mark, 120), _w(90, "vorläufige Werte", 120)])
+
+    # 1. Nr. 13
+    nr13 = Page(
+        number=5,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 13 GemHVO", 790)]),
+            _line([_w(210, "in", 750), _w(225, "TEUR", 750)]),
+            _line([_w(325, "2023", 730), _w(365, "2024", 730)]),
+            _line(
+                [
+                    _w(120, "1", 700),
+                    _w(220, "2", 700),
+                    _w(260, "3", 700),
+                    _w(295, "4", 700),
+                    _w(330, "5", 700),
+                    _w(370, "6", 700),
+                ]
+            ),
+            _line([_w(70, "III.", 680), _w(90, "Gesellschaften", 680)]),
+            _line(
+                [
+                    _w(70, "Musterwerke GmbH", 660),
+                    _w(220, "500", 660),
+                    _w(260, "500", 660),
+                    _w(290, "100%", 660),
+                    _w(327, "10", 660),
+                    mk_word(341, mark, 660),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r13 = read_holdings_pages(
+        [nr13], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    pay_2023 = [f for f in r13.facts if f.metric == "holder_payment" and f.fiscal_year == 2023]
+    assert len(pay_2023) == 1 and pay_2023[0].footnote == "vorläufige Werte"
+
+    # 2. Nr. 14
+    nr14 = Page(
+        number=6,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 14 GemHVO", 790)]),
+            _line([_w(260, "in", 750), _w(275, "TEUR", 750)]),
+            _line([_w(55, "lfd-Nr", 720), _w(300, "Musterwerke GmbH", 720)]),
+            _line(
+                [
+                    _w(60, "1.", 690),
+                    _w(90, "Eigenkapital Ende 2023", 690),
+                    _w(320, "2.500", 690),
+                    mk_word(348, mark, 690),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r14 = read_holdings_pages(
+        [nr14], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    assert len(r14.facts) == 1 and r14.facts[0].footnote == "vorläufige Werte"
+
+    # 3. Nr. 15 matrix
+    nr15m = Page(
+        number=7,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465), _w(295, "Plan", 465)]),
+            _line([_w(220, "2023", 452), _w(295, "2025", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line(
+                [
+                    _w(50, "Musterwerke GmbH", 345),
+                    _w(222, "500", 345),
+                    mk_word(240, mark, 345),
+                    _w(295, "600", 345),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r15m = read_holdings_pages(
+        [nr15m], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    loans_2023 = [f for f in r15m.facts if f.fiscal_year == 2023]
+    loans_2025 = [f for f in r15m.facts if f.fiscal_year == 2025]
+    assert len(loans_2023) == 1 and loans_2023[0].footnote == "vorläufige Werte"
+    assert len(loans_2025) == 1 and loans_2025[0].footnote is None
+
+    # 4. Nr. 15 sub-table
+    nr15s = Page(
+        number=8,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 790)]),
+            _line([_w(70, "1)", 760), _w(90, "Alpha GmbH", 760)]),
+            _line([_w(200, "in", 745), _w(215, "TEUR", 745)]),
+            _line(
+                [
+                    _w(100, "1", 730),
+                    _w(200, "2", 730),
+                    _w(270, "3", 730),
+                    _w(340, "4", 730),
+                    _w(410, "5", 730),
+                ]
+            ),
+            _line(
+                [
+                    _w(80, "Ist", 710),
+                    _w(105, "2023", 710),
+                    _w(200, "100", 710),
+                    _w(270, "20", 710),
+                    _w(340, "10", 710),
+                    _w(410, "110", 710),
+                    mk_word(428, mark, 710),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r15s = read_holdings_pages(
+        [nr15s], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    closing = [f for f in r15s.facts if f.metric == "loans"]
+    opening = [f for f in r15s.facts if f.metric == "loans_opening"]
+    assert len(closing) == 1 and closing[0].footnote == "vorläufige Werte"
+    assert len(opening) == 1 and opening[0].footnote is None
+
+    # 5. Nr. 16 sub-table
+    nr16s = Page(
+        number=9,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 16 GemHVO", 790)]),
+            _line([_w(70, "1)", 760), _w(90, "Alpha GmbH", 760)]),
+            _line([_w(195, "Plan", 745), _w(265, "Ist", 745)]),
+            _line(
+                [
+                    _w(100, "1", 730),
+                    _w(200, "2", 730),
+                    _w(270, "3", 730),
+                    _w(340, "4", 730),
+                    _w(410, "5", 730),
+                    _w(480, "6", 730),
+                ]
+            ),
+            _line(
+                [
+                    _w(95, "2023", 710),
+                    _w(200, "50", 710),
+                    _w(270, "45", 710),
+                    mk_word(284, mark, 710),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r16s = read_holdings_pages(
+        [nr16s], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    inv_act = [f for f in r16s.facts if f.basis == "actual"]
+    inv_plan = [f for f in r16s.facts if f.basis == "plan"]
+    assert len(inv_act) == 1 and inv_act[0].footnote == "vorläufige Werte"
+    assert len(inv_plan) == 1 and inv_plan[0].footnote is None
+
+    # 6. Nr. 17 horizontal
+    nr17h = Page(
+        number=10,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO", 790)]),
+            _line([_w(200, "Mio.", 760), _w(224, "EUR", 760)]),
+            _line([_w(60 + i * 36, str(i + 1), 730) for i in range(14)]),
+            _line(
+                [
+                    _w(50, "2024", 700),
+                    _w(94, "8,00", 700),
+                    mk_word(115, mark, 700),
+                    _w(130, "1,00", 700),
+                    _w(60 + 36 * 8 - 2, "9,00", 700),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r17h = read_holdings_pages(
+        [nr17h], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    core_h = [f for f in r17h.facts if f.metric == "total_debt_core"]
+    cash_h = [f for f in r17h.facts if f.metric == "total_debt_cash"]
+    assert len(core_h) == 1 and core_h[0].footnote == "vorläufige Werte"
+    assert len(cash_h) == 1 and cash_h[0].footnote is None
+
+    # 7. Nr. 17 transposed
+    nr17t = Page(
+        number=11,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO", 760)]),
+            _line(
+                [
+                    _w(60, "Haushaltsjahre", 740),
+                    _w(270, "2023", 740),
+                    _w(330, "2024", 740),
+                    _w(390, "2025", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "Kredite", 720),
+                    _w(200, "1", 720),
+                    _w(210, "Mio.", 720),
+                    _w(232, "EUR", 720),
+                    _w(270, "8,00", 720),
+                    mk_word(292, mark, 720),
+                    _w(330, "8,10", 720),
+                    _w(390, "8,20", 720),
+                ]
+            ),
+            foot_line,
+        ],
+    )
+    r17t = read_holdings_pages(
+        [nr17t], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    d23 = [f for f in r17t.facts if f.fiscal_year == 2023]
+    d24 = [f for f in r17t.facts if f.fiscal_year == 2024]
+    assert len(d23) == 1 and d23[0].footnote == "vorläufige Werte"
+    assert len(d24) == 1 and d24[0].footnote is None
+
+
+def test_rv3_med1_cell_mark_without_footnote_text_leaves_skipped() -> None:
+    """RV3 MED-1: a standalone mark beside a figure with no footnote text on page leaves a skipped entry."""
+    nr14 = Page(
+        number=6,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 14 GemHVO", 790)]),
+            _line([_w(260, "in", 750), _w(275, "TEUR", 750)]),
+            _line([_w(55, "lfd-Nr", 720), _w(300, "Musterwerke GmbH", 720)]),
+            _line(
+                [
+                    _w(60, "1.", 690),
+                    _w(90, "Eigenkapital Ende 2023", 690),
+                    _w(320, "2.500", 690),
+                    _w(350, "1)", 690),
+                ]
+            ),
+        ],
+    )
+    reading = read_holdings_pages(
+        [nr14], document_kind="budget_plan", document_year=2025, profile=SCHLESWIG_HOLSTEIN
+    )
+    assert len(reading.facts) == 1
+    assert any(p == 6 and "'1'" in reason for p, reason in reading.skipped)
+
+
+def test_rv3_low1_annual_accounts_nr16_plan_column_stays_plan() -> None:
+    """RV3 LOW-1: in annual_accounts, Nr. 16 column 2 stays plan (not actual) even with unknown label."""
+    nr16_acc = Page(
+        number=66,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 16 GemHVO", 790)]),
+            _line([_w(70, "1)", 760), _w(90, "Musterwerke GmbH", 760)]),
+            _line([_w(180, "Haushaltsansatz", 745), _w(265, "Ist", 745)]),
+            _line([_w(200, "in", 738), _w(215, "TEUR", 738)]),
+            _line(
+                [
+                    _w(100, "1", 730),
+                    _w(200, "2", 730),
+                    _w(270, "3", 730),
+                    _w(340, "4", 730),
+                    _w(410, "5", 730),
+                    _w(480, "6", 730),
+                ]
+            ),
+            _line([_w(95, "2024", 710), _w(200, "300", 710), _w(270, "120", 710)]),
+        ],
+    )
+    reading = read_holdings_pages(
+        [nr16_acc],
+        document_kind="annual_accounts",
+        document_year=2024,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert [(f.basis, f.value, f.basis_inferred) for f in reading.facts] == [
+        ("plan", Decimal("300000"), True),
+        ("actual", Decimal("120000"), False),
+    ]
+
+
+def test_rv3_low2_rows_behind_mid_table_star_footnote_not_lost_or_polluted() -> None:
+    """RV3 LOW-2: a star footnote between rows neither drops later rows nor absorbs their text."""
+    nr15_mid_star = Page(
+        number=7,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465), _w(295, "Plan", 465)]),
+            _line([_w(220, "2023", 452), _w(295, "2025", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line([_w(50, "Erstwerke GmbH*", 350), _w(222, "500", 350)]),
+            _line([_w(50, "*", 338), _w(60, "vorläufige Werte", 338)]),
+            _line([_w(50, "Zweitwerke GmbH", 320), _w(222, "500", 320), _w(295, "600", 320)]),
+        ],
+    )
+    reading = read_holdings_pages(
+        [nr15_mid_star],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    by_name = {f.printed_name: f for f in reading.facts}
+    assert set(by_name) == {"Erstwerke GmbH", "Zweitwerke GmbH"}
+    assert by_name["Erstwerke GmbH"].footnote == "vorläufige Werte"
+    assert all(f.footnote is None for f in reading.facts if f.printed_name == "Zweitwerke GmbH")
+
+
+def test_rv3_low3_wrapped_column_header_parenthesis_not_treated_as_marker() -> None:
+    """RV3 LOW-3: wrapped '(Summe Spalte 2 bis / 8)' in Nr. 17 header is not an unresolved marker."""
+    nr17_wrapped = Page(
+        number=53,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO", 527)]),
+            _line(
+                [
+                    _w(348, "(Summe", 449),
+                    _w(379, "Spalte", 449),
+                    _w(404, "2", 449),
+                    _w(410, "bis", 449),
+                ]
+            ),
+            _line([_w(364, "8)", 438)]),
+            _line([_w(75, "Mio.€", 379)]),
+            _line([_w(44 + i * 40, str(i + 1), 360) for i in range(14)]),
+            _line(
+                [
+                    _w(44, "2024", 339),
+                    _w(84, "8,00", 339),
+                    _w(124, "1,00", 339),
+                    _w(44 + 8 * 40, "9,00", 339),
+                ]
+            ),
+        ],
+    )
+    reading = read_holdings_pages(
+        [nr17_wrapped],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert len(reading.facts) == 3
+    assert reading.skipped == ()
