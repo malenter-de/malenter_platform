@@ -2921,3 +2921,80 @@ def test_migration_0033_adds_organisations_holdings_and_privileges(
     assert "DROP SCHEMA IF EXISTS beteiligungen" in down_sql
     for table in expected_tables:
         assert f"DROP TABLE IF EXISTS {table}" in down_sql
+
+
+@pytest.mark.unit
+def test_db3_med1_all_system_test_inserts_match_head_table_schemas() -> None:
+    """DB-3 / MED-1: every INSERT in packages/*/tests/system/*.py supplies all NOT NULL columns at head."""
+    import ast
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:head", sql=True)
+    head_schema = _schema_columns_from_sql(buf.getvalue())
+
+    repo_root = Path(__file__).resolve().parents[4]
+    insert_re = re.compile(
+        r"INSERT\s+INTO\s+([a-z_]+\.[a-z_]+)\s*\(([^)]+)\)",
+        re.IGNORECASE | re.DOTALL,
+    )
+    # Functions explicitly testing older pre-head schemas (covered by their own schema test)
+    # or intentionally crafting invalid INSERTs to assert NOT NULL/CHECK violations.
+    skip_funcs = {
+        "test_migration_0032_two_year_current_load_and_item_kind_backfill",
+        "test_migration_0032_aborts_on_preexisting_multi_year_document_loads",
+        "test_migration_0032_fails_with_sentence_on_undecidable_item_no",
+        "test_load_rejects_oversized_or_bad_inputs",
+    }
+
+    errors: list[str] = []
+    for sys_path in sorted(repo_root.glob("packages/*/tests/system/*.py")):
+        if sys_path.name == "test_core_areas_migration.py":
+            continue
+        rel_path = sys_path.relative_to(repo_root)
+        tree = ast.parse(sys_path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef) or node.name in skip_funcs:
+                continue
+            for sub in ast.walk(node):
+                if not (isinstance(sub, ast.Constant) and isinstance(sub.value, str)):
+                    continue
+                for m in insert_re.finditer(sub.value):
+                    tname = m.group(1).lower()
+                    if tname not in head_schema:
+                        continue
+                    given_cols = [c.strip().lower() for c in m.group(2).split(",")]
+                    table_cols = head_schema[tname]
+                    unknown = [c for c in given_cols if c not in table_cols]
+                    if unknown:
+                        errors.append(
+                            f"{rel_path}:{sub.lineno} ({node.name}): unknown column(s) on {tname}: "
+                            f"{', '.join(unknown)}"
+                        )
+                    missing_req = sorted(
+                        col for col, req in table_cols.items() if req and col not in given_cols
+                    )
+                    if missing_req:
+                        errors.append(
+                            f"{rel_path}:{sub.lineno} ({node.name}): {tname} missing NOT NULL "
+                            f"column(s): {', '.join(missing_req)}"
+                        )
+
+    assert not errors, "\n".join(errors)
+
+
+@pytest.mark.unit
+def test_db2_beteiligungen_system_test_commits_before_release() -> None:
+    """DB-2: test_beteiligungen_db.py leaves the connection idle (commits) before calling release()."""
+    sys_test = (
+        Path(__file__).resolve().parents[4]
+        / "packages/beteiligungen/tests/system/test_beteiligungen_db.py"
+    )
+    src = sys_test.read_text(encoding="utf-8")
+    idx_select = src.find("SELECT source_date FROM core.document")
+    idx_release = src.find("rel_result = release(")
+    assert idx_select != -1 and idx_release > idx_select
+    between = src[idx_select:idx_release]
+    assert "conn.commit()" in between, (
+        "test_beteiligungen_db.py runs a bare SELECT on conn without conn.commit() before release()"
+    )
