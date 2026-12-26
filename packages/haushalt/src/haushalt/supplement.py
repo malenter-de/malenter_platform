@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from types import MappingProxyType
 from typing import Any
 
 from haushalt.instance import CorrectionsError, SupplementUnit
@@ -1172,7 +1173,7 @@ def _recompute_upper_tables(
     supp: LoadedSupplement,
     overall_tables: Sequence[SupplementTable],
     overall_supp_pages: Mapping[tuple[str, int], int],
-    overall_supp_source_lines: Mapping[tuple[str, int], int],
+    overall_supp_source_lines: Mapping[tuple[str, int], int] = MappingProxyType({}),
     original_row_by_key: Mapping[
         tuple[str, str, int, int, tuple[str, int | None]],
         tuple[int, str, int | None, int | None],
