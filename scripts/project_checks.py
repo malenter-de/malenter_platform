@@ -3661,16 +3661,27 @@ _FORBIDDEN_SCHEDULE_FORM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("§ 6 Abs. 1 Nr. 2", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*2\b", re.IGNORECASE)),
     ("§ 6 Abs. 1 Nr. 4", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*4\b", re.IGNORECASE)),
     ("§ 6 Abs. 1 Nr. 9", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*9\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 17", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*17\b", re.IGNORECASE)),
     ("§ 1 Abs. 2 Nr. 4", re.compile(r"§\s*1\s*Abs\.\s*2\s*Nr\.\s*4\b", re.IGNORECASE)),
     ("§ 51 Abs. 3 Nr. 3", re.compile(r"§\s*51\s*Abs\.\s*3\s*Nr\.\s*3\b", re.IGNORECASE)),
     ("Verbindlichkeitenspiegel", re.compile(r"\bVerbindlichkeitenspiegel\b", re.IGNORECASE)),
     ("Rücklagenentwicklung", re.compile(r"\bRücklagenentwicklung\b", re.IGNORECASE)),
     ("Schuldenübersicht", re.compile(r"\bSchuldenübersicht\b", re.IGNORECASE)),
     ("Fremde Finanzmittel", re.compile(r"\bFremde\s+Finanzmittel\b", re.IGNORECASE)),
+    ("kameral", re.compile(r"\bkameral", re.IGNORECASE)),
 )
 
 # Shrink-only allowlist for Schedule Forms violations: (rel_path, rule_name) -> reason.
-ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {}
+ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/haushalt/src/haushalt/answers.py",
+        "kameral",
+    ): "Pre-existing tax_overview cameralistic-regime break wording (outside hh-debt); shrink-only.",
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "kameral",
+    ): "Pre-existing tax_overview cameralistic-regime basis classifier (outside hh-debt); shrink-only.",
+}
 
 
 def find_schedule_form_violations(

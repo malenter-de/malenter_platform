@@ -58,6 +58,8 @@ class ScheduleRowSpec:
     column_meaning: str | None = None
     # Optional sign convention (+1 or -1) for roll-forward checks
     rollforward_sign: int | None = None
+    # Cross-state semantic role consumed by release reconciliation and debt_per_resident
+    semantic_role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,20 @@ class StatutoryScheduleForm:
     # when its own pages have undecodable coded fonts (used to pinpoint the coded block).
     unreadable_after_tokens: tuple[str, ...] = ()
     unreadable_before_tokens: tuple[str, ...] = ()
+    # Relative reference priority for cross-schedule stock comparisons (higher wins as reference).
+    cross_schedule_priority: int = 0
+    # State-language header/section/column classification tokens consumed by budget_pdf.schedules.
+    header_skip_tokens: tuple[str, ...] = ()
+    memo_section_token: str | None = "nachrichtlich"
+    total_row_token: str | None = "summe"
+    skip_column_tokens: tuple[str, ...] = ()
+    prior_year_tokens: tuple[str, ...] = ()
+    supplement_previous_tokens: tuple[str, ...] = ()
+    supplement_change_tokens: tuple[str, ...] = ()
+    supplement_new_tokens: tuple[str, ...] = ()
+    change_column_tokens: tuple[str, ...] = ("+/-", "veränder")
+    # Footnote substrings marking a historical accounting-regime transition (e.g. cameralistic).
+    accounting_regime_footnote_tokens: tuple[str, ...] = ()
     stop_heading_tokens: tuple[str, ...] = ("§ 6 abs", "§ 1 abs")
     memo_prefix_tokens: tuple[str, ...] = ("nachrichtlich:", "nachrichtlich")
     footnote_hints: tuple[str, ...] = (
@@ -173,6 +189,7 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
         ("§ 6", "nr. 2"),
     ),
     default_unit_eur=1_000,
+    cross_schedule_priority=2,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
         ScheduleColumnSpec(number=2, meaning="opening_stock", unit="EUR", date_role="year_start"),
@@ -202,22 +219,26 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             key="loans_borrowing",
             label_tokens=("kreditaufnahmen",),
             column_meaning="inflow",
+            semantic_role="core_loan_borrowing",
         ),
         ScheduleRowSpec(
             key="loans_repayment",
             label_tokens=("tilgung",),
             column_meaning="outflow",
+            semantic_role="core_loan_redemption",
         ),
         ScheduleRowSpec(
             key="loans_closing",
             label_tokens=("stand am 31.12.",),
             column_meaning="closing_stock",
+            semantic_role="core_loan_stock",
         ),
         ScheduleRowSpec(
             key="loans_per_resident_printed",
             label_tokens=("eur / ew.",),
             unit="EUR_per_resident",
             column_meaning="per_resident_printed",
+            semantic_role="printed_per_resident_loans",
         ),
         ScheduleRowSpec(
             key="loans_carryover_authorisation",
@@ -251,6 +272,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
         ("übersicht über die gesamtverschuldung",),
     ),
     default_unit_eur=1_000_000,
+    cross_schedule_priority=1,
+    accounting_regime_footnote_tokens=("kameral",),
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
         ScheduleRowSpec(
@@ -260,6 +283,7 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=2,
             transposed_row=1,
             column_meaning="stock_at_date",
+            semantic_role="core_loan_stock",
         ),
         ScheduleRowSpec(
             key="cash_loans",
@@ -317,6 +341,7 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=9,
             transposed_row=8,
             column_meaning="stock_at_date",
+            semantic_role="total_debt_primary",
         ),
         ScheduleRowSpec(
             key="total_debt_i_per_resident_printed",
@@ -327,6 +352,7 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=10,
             transposed_row=9,
             column_meaning="per_resident_printed",
+            semantic_role="printed_per_resident_total_debt",
         ),
         ScheduleRowSpec(
             key="public_institutions_20_50",
@@ -467,6 +493,8 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
     ),
     unreadable_after_tokens=("schlussbilanz",),
     unreadable_before_tokens=("anlagenspiegel",),
+    cross_schedule_priority=4,
+    header_skip_tokens=("verbindlichkeiten", "art der", "gesamtbetrag", "restlaufzeit"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
@@ -485,6 +513,7 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
             code="4.2",
             label_tokens=("krediten für investitionen",),
             is_total=True,
+            semantic_role="core_loan_stock",
         ),
         ScheduleRowSpec(
             key="investment_loans_affiliated",
@@ -591,6 +620,15 @@ SH_CREDIT_LIKE_NR9_FORM = StatutoryScheduleForm(
         ("nr. 9", "kreditähnlichen"),
         ("nr.9", "kreditähnlichen"),
         ("übersicht über die kreditähnlichen rechtsgeschäfte",),
+    ),
+    header_skip_tokens=(
+        "beginn",
+        "ende",
+        "vertrags",
+        "bezeichnung",
+        "in eur",
+        "in teur",
+        "gesamt",
     ),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
@@ -910,6 +948,7 @@ SH_EQUITY_RESERVES_5YR_FORM = StatutoryScheduleForm(
     ),
     unreadable_after_tokens=("anlagenspiegel",),
     unreadable_before_tokens=("ergebnisrechnung",),
+    header_skip_tokens=("in eur", "in %", "in €", "buchwert", "bilanzposition"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -960,6 +999,8 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
     ),
     unreadable_after_tokens=("anlagenspiegel",),
     unreadable_before_tokens=("ergebnisrechnung",),
+    cross_schedule_priority=3,
+    header_skip_tokens=("in eur", "in %", "in €", "buchwert", "bilanzposition"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -971,6 +1012,7 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
         ScheduleRowSpec(
             key="investment_loans",
             label_tokens=("krediten für investitionen",),
+            semantic_role="core_loan_stock",
         ),
         ScheduleRowSpec(
             key="cash_loans",
@@ -1013,6 +1055,7 @@ SH_THIRD_PARTY_FUNDS_MEMO_FORM = StatutoryScheduleForm(
             label_tokens=("bestand vorjahr",),
             column_meaning="opening_stock",
             rollforward_sign=1,
+            semantic_role="third_party_opening",
         ),
         ScheduleRowSpec(
             key="third_party_inflows",
@@ -1031,6 +1074,7 @@ SH_THIRD_PARTY_FUNDS_MEMO_FORM = StatutoryScheduleForm(
             label_tokens=("bestand haushaltsjahr",),
             is_total=True,
             column_meaning="closing_stock",
+            semantic_role="third_party_closing",
         ),
     ),
     sum_rules=(
@@ -1054,6 +1098,11 @@ SH_CASH_FLOW_MEMO_FORM = StatutoryScheduleForm(
         ("nachrichtlich:", "tilgung von krediten"),
         ("792..", "umschuldung"),
     ),
+    skip_column_tokens=("vergleich", "ermächti", "spalte"),
+    prior_year_tokens=("vorjahr",),
+    supplement_previous_tokens=("bisher",),
+    supplement_change_tokens=("mehr", "weniger", "veränder"),
+    supplement_new_tokens=("neu",),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -1149,18 +1198,21 @@ SH_CASH_FLOW_MEMO_FORM = StatutoryScheduleForm(
             code="792..4",
             label_tokens=("umschuldung",),
             column_meaning="outflow",
-        ),
-        ScheduleRowSpec(
-            key="redemption_regular",
-            code="792..5",
-            label_tokens=("ordentliche tilgung",),
-            column_meaning="outflow",
+            semantic_role="memo_redemption_part",
         ),
         ScheduleRowSpec(
             key="redemption_extra",
             code="792..6",
             label_tokens=("außerordentliche tilgung",),
             column_meaning="outflow",
+            semantic_role="memo_redemption_part",
+        ),
+        ScheduleRowSpec(
+            key="redemption_regular",
+            code="792..5",
+            label_tokens=("ordentliche tilgung",),
+            column_meaning="outflow",
+            semantic_role="memo_redemption_part",
         ),
     ),
     sum_rules=(),

@@ -620,6 +620,28 @@ def _stock_ref_rank(item: Mapping[str, Any]) -> tuple[int, int, int, int, int, i
     return (base[0], base[1], meaning_prio, base[2], base[3], base[4], base[5])
 
 
+def _role_index(
+    profile: StateProfile,
+) -> tuple[
+    dict[str, set[tuple[str, str]]],
+    dict[str, int],
+    dict[str, tuple[str, ...]],
+]:
+    """Index ``(schedule_key, row_key)`` pairs by ``ScheduleRowSpec.semantic_role`` from ``profile``."""
+    by_role: dict[str, set[tuple[str, str]]] = {}
+    sched_prio: dict[str, int] = {}
+    regime_tokens: dict[str, tuple[str, ...]] = {}
+    for skey, form in profile.schedule_forms.items():
+        if form.cross_schedule_priority:
+            sched_prio[skey] = form.cross_schedule_priority
+        if form.accounting_regime_footnote_tokens:
+            regime_tokens[skey] = form.accounting_regime_footnote_tokens
+        for row_spec in form.rows:
+            if row_spec.semantic_role:
+                by_role.setdefault(row_spec.semantic_role, set()).add((skey, row_spec.key))
+    return by_role, sched_prio, regime_tokens
+
+
 def reconcile_schedules(
     tables: Sequence[LoadedScheduleTable],
     *,
@@ -915,43 +937,25 @@ def reconcile_schedules(
 
     # Index selected amounts for cross-schedule and financial-statement checks
     selected_rows = [a for a in pub_amounts if a.selected]
+    by_role, sched_ref_prio, _regime_tokens = _role_index(profile)
+    core_loan_stock_keys = by_role.get("core_loan_stock", set())
+    core_loan_borrowing_keys = by_role.get("core_loan_borrowing", set())
+    core_loan_redemption_keys = by_role.get("core_loan_redemption", set())
+    memo_redemption_keys = by_role.get("memo_redemption_part", set())
+    tp_opening_keys = by_role.get("third_party_opening", set())
+    tp_closing_keys = by_role.get("third_party_closing", set())
 
     # 2b. Cross-schedule same-date stock comparison for core investment loans (year-end)
-    # Reference priority: liabilities_maturity > debt_overview_report > loans_nr2 > total_debt_nr17
     loan_stock_candidates: dict[date, list[PublishedScheduleAmountRow]] = {}
     for a in selected_rows:
         if a.as_of_date is None or a.as_of_date.month != 12 or a.as_of_date.day != 31:
             continue
-        if (
-            (
-                a.schedule == "liabilities_maturity"
-                and a.row_key == "investment_loans"
-                and a.column_meaning == "closing_stock"
-            )
-            or (
-                a.schedule == "debt_overview_report"
-                and a.row_key == "investment_loans"
-                and a.column_meaning == "stock_at_date"
-            )
-            or (
-                a.schedule == "loans_nr2"
-                and a.row_key == "loans_closing"
-                and a.column_meaning == "closing_stock"
-            )
-            or (
-                a.schedule == "total_debt_nr17"
-                and a.row_key == "core_loans"
-                and a.column_meaning == "stock_at_date"
-            )
-        ):
+        if (a.schedule, a.row_key) in core_loan_stock_keys and a.column_meaning in {
+            "closing_stock",
+            "stock_at_date",
+        }:
             loan_stock_candidates.setdefault(a.as_of_date, []).append(a)
 
-    sched_ref_prio = {
-        "liabilities_maturity": 4,
-        "debt_overview_report": 3,
-        "loans_nr2": 2,
-        "total_debt_nr17": 1,
-    }
     for dt, cands in sorted(loan_stock_candidates.items()):
         if len(cands) < 2:
             continue
@@ -1016,104 +1020,116 @@ def reconcile_schedules(
     borr_map = dict(financial_statement_borrowing or {})
     red_map = dict(financial_statement_redemption or {})
     for a in selected_rows:
-        if a.schedule == "loans_nr2" and a.fiscal_year is not None:
-            fs_kind = "actual" if a.basis == "actual" else "plan"
-            if a.column_meaning == "inflow" and (a.fiscal_year, fs_kind) in borr_map:
-                fs_amt, fs_sha, fs_page = borr_map[(a.fiscal_year, fs_kind)]
-                diff = a.amount - fs_amt
-                tol = Decimal(a.precision_eur or 1)
-                st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
-                raw_checks.append(
-                    {
-                        "schedule": "loans_nr2",
-                        "check_kind": "financial_statement_borrowing",
-                        "subject": f"borrowing:{a.fiscal_year}:{fs_kind}",
-                        "fiscal_year": a.fiscal_year,
-                        "as_of_date": None,
-                        "status": st,
-                        "expected_amount": fs_amt,
-                        "observed_amount": a.amount,
-                        "diff_amount": diff,
-                        "tolerance": tol,
-                        "unit": "EUR",
-                        "source_kind": a.source_kind,
-                        "source_plan_year": a.source_plan_year,
-                        "source_supplement": a.source_supplement,
-                        "document_sha256": a.document_sha256,
-                        "page": a.page,
-                        "source_line": a.source_line,
-                        "other_schedule": "financial_statement",
-                        "other_document_sha256": fs_sha,
-                        "other_page": fs_page,
-                        "note": (
-                            f"Kreditaufnahme {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
-                            "vom Finanzplan/-rechnung ab."
-                            if st == "diff"
-                            else None
-                        ),
-                        "note_en": (
-                            f"Borrowing for {a.fiscal_year} ({fs_kind}) differs from the financial "
-                            f"statement by {_fmt_decimal(diff)} EUR."
-                            if st == "diff"
-                            else None
-                        ),
-                    }
-                )
-            elif a.column_meaning == "outflow" and (a.fiscal_year, fs_kind) in red_map:
-                fs_amt, fs_sha, fs_page = red_map[(a.fiscal_year, fs_kind)]
-                diff = a.amount - fs_amt
-                tol = Decimal(a.precision_eur or 1)
-                st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
-                raw_checks.append(
-                    {
-                        "schedule": "loans_nr2",
-                        "check_kind": "financial_statement_redemption",
-                        "subject": f"redemption:{a.fiscal_year}:{fs_kind}",
-                        "fiscal_year": a.fiscal_year,
-                        "as_of_date": None,
-                        "status": st,
-                        "expected_amount": fs_amt,
-                        "observed_amount": a.amount,
-                        "diff_amount": diff,
-                        "tolerance": tol,
-                        "unit": "EUR",
-                        "source_kind": a.source_kind,
-                        "source_plan_year": a.source_plan_year,
-                        "source_supplement": a.source_supplement,
-                        "document_sha256": a.document_sha256,
-                        "page": a.page,
-                        "source_line": a.source_line,
-                        "other_schedule": "financial_statement",
-                        "other_document_sha256": fs_sha,
-                        "other_page": fs_page,
-                        "note": (
-                            f"Tilgung {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
-                            "vom Finanzplan/-rechnung ab."
-                            if st == "diff"
-                            else None
-                        ),
-                        "note_en": (
-                            f"Redemption for {a.fiscal_year} ({fs_kind}) differs from the financial "
-                            f"statement by {_fmt_decimal(diff)} EUR."
-                            if st == "diff"
-                            else None
-                        ),
-                    }
-                )
+        if a.fiscal_year is None:
+            continue
+        fs_kind = "actual" if a.basis == "actual" else "plan"
+        if (
+            (a.schedule, a.row_key) in core_loan_borrowing_keys
+            and a.column_meaning == "inflow"
+            and (a.fiscal_year, fs_kind) in borr_map
+        ):
+            fs_amt, fs_sha, fs_page = borr_map[(a.fiscal_year, fs_kind)]
+            diff = a.amount - fs_amt
+            tol = Decimal(a.precision_eur or 1)
+            st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+            raw_checks.append(
+                {
+                    "schedule": a.schedule,
+                    "check_kind": "financial_statement_borrowing",
+                    "subject": f"borrowing:{a.fiscal_year}:{fs_kind}",
+                    "fiscal_year": a.fiscal_year,
+                    "as_of_date": None,
+                    "status": st,
+                    "expected_amount": fs_amt,
+                    "observed_amount": a.amount,
+                    "diff_amount": diff,
+                    "tolerance": tol,
+                    "unit": "EUR",
+                    "source_kind": a.source_kind,
+                    "source_plan_year": a.source_plan_year,
+                    "source_supplement": a.source_supplement,
+                    "document_sha256": a.document_sha256,
+                    "page": a.page,
+                    "source_line": a.source_line,
+                    "other_schedule": "financial_statement",
+                    "other_document_sha256": fs_sha,
+                    "other_page": fs_page,
+                    "observed_basis": a.basis,
+                    "expected_basis": fs_kind,
+                    "note": (
+                        f"Kreditaufnahme {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
+                        "vom Finanzplan/-rechnung ab."
+                        if st == "diff"
+                        else None
+                    ),
+                    "note_en": (
+                        f"Borrowing for {a.fiscal_year} ({fs_kind}) differs from the financial "
+                        f"statement by {_fmt_decimal(diff)} EUR."
+                        if st == "diff"
+                        else None
+                    ),
+                }
+            )
+        elif (
+            (a.schedule, a.row_key) in core_loan_redemption_keys
+            and a.column_meaning == "outflow"
+            and (a.fiscal_year, fs_kind) in red_map
+        ):
+            fs_amt, fs_sha, fs_page = red_map[(a.fiscal_year, fs_kind)]
+            diff = a.amount - fs_amt
+            tol = Decimal(a.precision_eur or 1)
+            st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+            raw_checks.append(
+                {
+                    "schedule": a.schedule,
+                    "check_kind": "financial_statement_redemption",
+                    "subject": f"redemption:{a.fiscal_year}:{fs_kind}",
+                    "fiscal_year": a.fiscal_year,
+                    "as_of_date": None,
+                    "status": st,
+                    "expected_amount": fs_amt,
+                    "observed_amount": a.amount,
+                    "diff_amount": diff,
+                    "tolerance": tol,
+                    "unit": "EUR",
+                    "source_kind": a.source_kind,
+                    "source_plan_year": a.source_plan_year,
+                    "source_supplement": a.source_supplement,
+                    "document_sha256": a.document_sha256,
+                    "page": a.page,
+                    "source_line": a.source_line,
+                    "other_schedule": "financial_statement",
+                    "other_document_sha256": fs_sha,
+                    "other_page": fs_page,
+                    "observed_basis": a.basis,
+                    "expected_basis": fs_kind,
+                    "note": (
+                        f"Tilgung {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
+                        "vom Finanzplan/-rechnung ab."
+                        if st == "diff"
+                        else None
+                    ),
+                    "note_en": (
+                        f"Redemption for {a.fiscal_year} ({fs_kind}) differs from the financial "
+                        f"statement by {_fmt_decimal(diff)} EUR."
+                        if st == "diff"
+                        else None
+                    ),
+                }
+            )
 
-    # Also compare cash_flow_memo redemption split (792..4 + 792..5 + 792..6) against row 40
-    memo_redemptions: dict[tuple[int, str], list[PublishedScheduleAmountRow]] = {}
+    # Also compare cash-flow memo redemption split rows against the financial statement
+    memo_redemptions: dict[tuple[str, int, str], list[PublishedScheduleAmountRow]] = {}
     for a in selected_rows:
         if (
-            a.schedule == "cash_flow_memo"
-            and a.row_key in {"redemption_rescheduled", "redemption_regular", "redemption_extra"}
+            (a.schedule, a.row_key) in memo_redemption_keys
             and a.fiscal_year is not None
             and a.column_meaning == "outflow"
         ):
             fs_kind = "actual" if a.basis == "actual" else "plan"
-            memo_redemptions.setdefault((a.fiscal_year, fs_kind), []).append(a)
+            memo_redemptions.setdefault((a.schedule, a.fiscal_year, fs_kind), []).append(a)
 
-    for (fy, fs_kind), parts in sorted(memo_redemptions.items()):
+    for (memo_sched, fy, fs_kind), parts in sorted(memo_redemptions.items()):
         if (fy, fs_kind) not in red_map:
             continue
         fs_amt, fs_sha, fs_page = red_map[(fy, fs_kind)]
@@ -1124,7 +1140,7 @@ def reconcile_schedules(
         lead = parts[0]
         raw_checks.append(
             {
-                "schedule": "cash_flow_memo",
+                "schedule": memo_sched,
                 "check_kind": "financial_statement_redemption",
                 "subject": f"memo_redemption:{fy}:{fs_kind}",
                 "fiscal_year": fy,
@@ -1144,6 +1160,8 @@ def reconcile_schedules(
                 "other_schedule": "financial_statement",
                 "other_document_sha256": fs_sha,
                 "other_page": fs_page,
+                "observed_basis": lead.basis,
+                "expected_basis": fs_kind,
                 "note": (
                     f"Summe der nachrichtlichen Tilgungszeilen {fy} ({fs_kind}) weicht um "
                     f"{_fmt_decimal(diff)} EUR von der Finanzrechnung/-plan ab."
@@ -1160,20 +1178,21 @@ def reconcile_schedules(
         )
 
     # 5. Third-party funds opening(year) vs closing(year - 1) roll-forward check (NEVER bridge!)
-    tp_open: dict[int, PublishedScheduleAmountRow] = {}
-    tp_close: dict[int, PublishedScheduleAmountRow] = {}
+    tp_open: dict[tuple[str, int], PublishedScheduleAmountRow] = {}
+    tp_close: dict[tuple[str, int], PublishedScheduleAmountRow] = {}
     for a in selected_rows:
-        if a.schedule == "third_party_funds_memo" and a.fiscal_year is not None:
-            if a.row_key == "third_party_opening":
-                tp_open[a.fiscal_year] = a
-            elif a.row_key == "third_party_closing":
-                tp_close[a.fiscal_year] = a
+        if a.fiscal_year is None:
+            continue
+        if (a.schedule, a.row_key) in tp_opening_keys:
+            tp_open[(a.schedule, a.fiscal_year)] = a
+        elif (a.schedule, a.row_key) in tp_closing_keys:
+            tp_close[(a.schedule, a.fiscal_year)] = a
 
-    for yr in sorted(tp_open):
-        prev = tp_close.get(yr - 1)
+    for tp_sched, yr in sorted(tp_open):
+        prev = tp_close.get((tp_sched, yr - 1))
         if prev is None:
             continue
-        cur = tp_open[yr]
+        cur = tp_open[(tp_sched, yr)]
         diff = cur.amount - prev.amount
         tol = Decimal("0.02")
         if diff == 0:
@@ -1198,7 +1217,7 @@ def reconcile_schedules(
             )
         raw_checks.append(
             {
-                "schedule": "third_party_funds_memo",
+                "schedule": tp_sched,
                 "check_kind": "third_party_rollforward",
                 "subject": f"opening_{yr}_vs_closing_{yr - 1}",
                 "fiscal_year": yr,
@@ -1215,9 +1234,11 @@ def reconcile_schedules(
                 "document_sha256": cur.document_sha256,
                 "page": cur.page,
                 "source_line": cur.source_line,
-                "other_schedule": "third_party_funds_memo",
+                "other_schedule": tp_sched,
                 "other_document_sha256": prev.document_sha256,
                 "other_page": prev.page,
+                "observed_basis": cur.basis,
+                "expected_basis": prev.basis,
                 "note": note_de,
                 "note_en": note_en,
             }
@@ -1302,6 +1323,7 @@ def compute_debt_per_resident(
     *,
     ars: str,
     population: Mapping[str, Any] | None,
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Build the ``debt_per_resident`` section using the platform's ``GET /v1/population/{ars}`` answer."""
     endpoint = f"/v1/population/{ars}"
@@ -1318,7 +1340,13 @@ def compute_debt_per_resident(
     pop_release = population.get("release")
     figures = list(population.get("figures") or ())
 
-    # Index printed per-resident figures from Nr. 2 and Nr. 17 for transparent comparison
+    by_role, sched_prio, _ = _role_index(profile) if profile is not None else ({}, {}, {})
+    core_loan_keys = by_role.get("core_loan_stock", set())
+    total_debt_keys = by_role.get("total_debt_primary", set())
+    printed_loans_keys = by_role.get("printed_per_resident_loans", set())
+    printed_total_keys = by_role.get("printed_per_resident_total_debt", set())
+
+    # Index printed per-resident figures and primary debt stocks using state-profile semantic roles
     printed_loans_per_res: dict[int, str] = {}
     printed_nr17_per_res: dict[int, str] = {}
     loans_by_year: dict[int, tuple[Mapping[str, Any], str]] = {}
@@ -1329,29 +1357,22 @@ def compute_debt_per_resident(
         for ser in sched.get("series") or ():
             rkey = ser["row_key"]
             cmean = ser["column_meaning"]
+            pair = (skey, rkey)
             for pt in ser.get("points") or ():
                 fy = pt.get("fiscal_year")
                 if not isinstance(fy, int):
                     continue
-                if skey == "loans_nr2" and rkey == "loans_per_resident_printed":
+                if pair in printed_loans_keys:
                     printed_loans_per_res[fy] = pt["amount"]
-                elif skey == "total_debt_nr17" and rkey == "total_debt_i_per_resident_printed":
+                elif pair in printed_total_keys:
                     printed_nr17_per_res[fy] = pt["amount"]
-                elif (
-                    skey == "liabilities_maturity"
-                    and rkey == "investment_loans"
-                    and cmean == "closing_stock"
-                ):
-                    loans_by_year[fy] = (pt, skey)
-                elif skey == "loans_nr2" and rkey == "loans_closing" and cmean == "closing_stock":
-                    # Audited Anlage 4.2 takes precedence over Nr. 2 for the same year
-                    if fy not in loans_by_year or loans_by_year[fy][1] != "liabilities_maturity":
+                elif pair in core_loan_keys and cmean == "closing_stock":
+                    prev_entry = loans_by_year.get(fy)
+                    if prev_entry is None or sched_prio.get(skey, 0) > sched_prio.get(
+                        prev_entry[1], 0
+                    ):
                         loans_by_year[fy] = (pt, skey)
-                elif (
-                    skey == "total_debt_nr17"
-                    and rkey == "total_debt_i"
-                    and cmean == "stock_at_date"
-                ):
+                elif pair in total_debt_keys and cmean == "stock_at_date":
                     nr17_by_year[fy] = (pt, skey)
 
     def _build_scope_points(
@@ -1452,13 +1473,14 @@ def build_schedules_answer(
 
     area_dict = _area_dict(data.release)
     release_dict = _release_dict(data.release)
+    by_role, _sched_prio, regime_tokens = _role_index(data.profile)
+    tp_opening_keys = by_role.get("third_party_opening", set())
 
-    # Index third-party rollforward breaks by fiscal_year so series points carry explicit breaks
-    tp_breaks_by_year: dict[int, PublishedScheduleCheckRow] = {
-        chk.fiscal_year: chk
+    # Index third-party rollforward breaks by (schedule, fiscal_year) so series points carry explicit breaks
+    tp_breaks_by_year: dict[tuple[str, int], PublishedScheduleCheckRow] = {
+        (chk.schedule, chk.fiscal_year): chk
         for chk in data.schedule_checks
-        if chk.schedule == "third_party_funds_memo"
-        and chk.check_kind == "third_party_rollforward"
+        if chk.check_kind == "third_party_rollforward"
         and chk.status == "break"
         and chk.fiscal_year is not None
     }
@@ -1551,18 +1573,23 @@ def build_schedules_answer(
                 ]
 
                 def_change: dict[str, Any] | None = None
-                if winner.footnote and "kameral" in winner.footnote.lower():
+                form_regime_toks = regime_tokens.get(skey, ())
+                if (
+                    winner.footnote
+                    and form_regime_toks
+                    and any(tok in winner.footnote.lower() for tok in form_regime_toks)
+                ):
                     def_change = {
                         "kind": "accounting_regime",
                         "note": winner.footnote,
-                        "note_en": "Figures reported under the preceding cameralistic accounting regime.",
+                        "note_en": "Figures reported under the preceding accounting regime.",
                     }
                 elif (
-                    skey == "third_party_funds_memo"
-                    and rkey == "third_party_opening"
-                    and winner.fiscal_year in tp_breaks_by_year
+                    (skey, rkey) in tp_opening_keys
+                    and winner.fiscal_year is not None
+                    and (skey, winner.fiscal_year) in tp_breaks_by_year
                 ):
-                    bchk = tp_breaks_by_year[winner.fiscal_year]
+                    bchk = tp_breaks_by_year[(skey, winner.fiscal_year)]
                     def_change = {
                         "kind": "opening_balance_break",
                         "note": bchk.note
@@ -1681,7 +1708,9 @@ def build_schedules_answer(
                 }
             )
 
-    debt_per_res = compute_debt_per_resident(schedules_out, ars=ars, population=population)
+    debt_per_res = compute_debt_per_resident(
+        schedules_out, ars=ars, population=population, profile=data.profile
+    )
 
     return {
         "release": release_dict,

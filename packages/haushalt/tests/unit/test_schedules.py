@@ -184,14 +184,11 @@ def test_map_schedules_rejects_duplicate_cell_key_instead_of_dropping() -> None:
         map_schedules([dup_tbl], profile=profile)
 
 
-def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
+def _build_reconciled_schedule_release(
     sample_release: PublishedRelease,
-    haushalt_openapi_spec: Path,
-    tmp_path: Path,
-) -> None:
-    """Full end-to-end schedules reconciliation, proof checks, third-party breaks, and OpenAPI validation."""
+) -> tuple[Any, PublishedRelease]:
+    """Build a representative reconciled release covering plans, supplement, and accounts."""
     profile = get_state_profile("SH")
-    ars = sample_release.release.ars
     sha_p26 = "a" * 64
     sha_n26 = "b" * 64
     sha_ja24 = "c" * 64
@@ -608,37 +605,6 @@ def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
         financial_statement_borrowing={(2026, "plan"): (Decimal("5000000"), sha_p26, 100)},
         financial_statement_redemption={(2026, "plan"): (Decimal("1150000"), sha_p26, 100)},
     )
-
-    # 1. Check printed_sum failed check is preserved
-    assert any(c.check_kind == "printed_sum" and c.status == "failed" for c in reconciled.checks)
-    # 2. Check cross_document_stock compares Plan 2026 vs 1. N 2026 and loans_nr2 vs liabilities_maturity
-    assert any(
-        c.check_kind == "cross_document_stock" and c.status == "diff" for c in reconciled.checks
-    )
-    assert any(
-        c.check_kind == "cross_document_stock"
-        and c.other_schedule == "liabilities_maturity"
-        and c.status == "rounding"
-        for c in reconciled.checks
-    )
-    # 3. Check financial statement borrowing (exact) and redemption (diff +50000)
-    assert any(
-        c.check_kind == "financial_statement_borrowing" and c.status == "exact"
-        for c in reconciled.checks
-    )
-    assert any(
-        c.check_kind == "financial_statement_redemption"
-        and c.status == "diff"
-        and c.diff_amount == Decimal("50000")
-        for c in reconciled.checks
-    )
-    # 4. Check third-party rollforward break (never bridged)
-    tp_chk = next(c for c in reconciled.checks if c.check_kind == "third_party_rollforward")
-    assert tp_chk.status == "break"
-    assert tp_chk.expected_amount == Decimal("1459107.56")
-    assert tp_chk.observed_amount == Decimal("1500000.00")
-
-    # Build enriched PublishedRelease with unreadable page on first document
     docs_with_unreadable = (
         replace(
             sample_release.documents[0],
@@ -646,7 +612,7 @@ def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
                 {
                     "page": 78,
                     "schedule": "ve_maturities",
-                    "reason": "Heading found without readable table text",
+                    "reason": "Überschrift ohne lesbaren Tabellentext",
                 },
             ),
         ),
@@ -660,18 +626,63 @@ def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
         schedule_amounts=reconciled.amounts,
         schedule_checks=reconciled.checks,
     )
+    return reconciled, enriched
 
-    # list_documents surfaces schedules_unreadable
-    doc_payload = list_documents(enriched, ars)
-    assert any(d.get("schedules_unreadable") for d in doc_payload["documents"])
 
-    # build_schedules_answer validates against OpenAPI contract!
-    pop = _sample_population(ars)
-    answer = build_schedules_answer(enriched, ars, require_stored_checks=True, population=pop)
-    validator = load_contract_validator(haushalt_openapi_spec)
-    validator.validate("getSchedules", f"/v1/budget/{ars}/schedules", answer)
+def test_reconcile_preserves_printed_sum_cross_schedule_and_statement_checks(
+    sample_release: PublishedRelease,
+) -> None:
+    """Printed-sum failures, cross-schedule loan stocks, and financial-statement diffs are stored."""
+    reconciled, _ = _build_reconciled_schedule_release(sample_release)
+    assert any(c.check_kind == "printed_sum" and c.status == "failed" for c in reconciled.checks)
+    assert any(
+        c.check_kind == "cross_document_stock" and c.status == "diff" for c in reconciled.checks
+    )
+    assert any(
+        c.check_kind == "cross_document_stock"
+        and c.other_schedule == "liabilities_maturity"
+        and c.status == "rounding"
+        for c in reconciled.checks
+    )
+    assert any(
+        c.check_kind == "financial_statement_borrowing" and c.status == "exact"
+        for c in reconciled.checks
+    )
+    assert any(
+        c.check_kind == "financial_statement_redemption"
+        and c.status == "diff"
+        and c.diff_amount == Decimal("50000")
+        for c in reconciled.checks
+    )
 
-    # Verify supplement wins over plan for 2026 loans_closing and keeps plan in others
+
+def test_reconcile_flags_third_party_rollforward_break_without_bridging(
+    sample_release: PublishedRelease,
+) -> None:
+    """Third-party opening != prior closing produces a break check and series break without bridging."""
+    reconciled, enriched = _build_reconciled_schedule_release(sample_release)
+    tp_chk = next(c for c in reconciled.checks if c.check_kind == "third_party_rollforward")
+    assert tp_chk.status == "break"
+    assert tp_chk.expected_amount == Decimal("1459107.56")
+    assert tp_chk.observed_amount == Decimal("1500000.00")
+
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+    tp_sched = next(s for s in answer["schedules"] if s["key"] == "third_party_funds_memo")
+    tp_open_ser = next(s for s in tp_sched["series"] if s["row_key"] == "third_party_opening")
+    assert any(b["kind"] == "opening_balance_break" for b in tp_open_ser["breaks"])
+
+
+def test_reconcile_supplement_wins_and_keeps_superseded_plan_and_regime_break(
+    sample_release: PublishedRelease,
+) -> None:
+    """Supplement wins over plan while keeping superseded plan in others; accounting regime break marks Nr. 17."""
+    _, enriched = _build_reconciled_schedule_release(sample_release)
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+
     loans_sched = next(s for s in answer["schedules"] if s["key"] == "loans_nr2")
     closing_ser = next(s for s in loans_sched["series"] if s["row_key"] == "loans_closing")
     pt_2026 = next(p for p in closing_ser["points"] if p["fiscal_year"] == 2026)
@@ -680,27 +691,50 @@ def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
     assert len(pt_2026["others"]) == 1
     assert pt_2026["others"][0]["amount"] == "22000000"
 
-    # Verify accounting_regime break on Nr. 17 2018 & opening_balance_break on third_party 2025
     nr17_sched = next(s for s in answer["schedules"] if s["key"] == "total_debt_nr17")
     assert any(b["kind"] == "accounting_regime" for b in nr17_sched["series"][0]["breaks"])
-    tp_sched = next(s for s in answer["schedules"] if s["key"] == "third_party_funds_memo")
-    tp_open_ser = next(s for s in tp_sched["series"] if s["row_key"] == "third_party_opening")
-    assert any(b["kind"] == "opening_balance_break" for b in tp_open_ser["breaks"])
 
-    # Verify debt_per_resident uses platform bevoelkerung answer (prior-year-end 2023-12-31 for 2024)
+
+def test_debt_per_resident_uses_platform_population_and_prior_year_end_rule(
+    sample_release: PublishedRelease,
+) -> None:
+    """debt_per_resident divides audited loan stock by platform bevoelkerung population (31 Dec prior year)."""
+    _, enriched = _build_reconciled_schedule_release(sample_release)
+    ars = sample_release.release.ars
+    answer = build_schedules_answer(
+        enriched, ars, require_stored_checks=True, population=_sample_population(ars)
+    )
     dpr = answer["debt_per_resident"]
     assert dpr["population_dataset"] == "bevoelkerung"
     assert dpr["population_release"]["label"] == "2026-12-20.1"
     assert dpr["finanzstatistik_difference"] == FINANZSTATISTIK_DIFFERENCE_SENTENCE
     loans_dpr = next(s for s in dpr["series"] if s["key"] == "investment_loans")
     pt_2024_dpr = next(p for p in loans_dpr["points"] if p["fiscal_year"] == 2024)
-    assert pt_2024_dpr["schedule"] == "liabilities_maturity"  # audited accounts won!
+    assert pt_2024_dpr["schedule"] == "liabilities_maturity"
     assert pt_2024_dpr["residents"] == 10000
     assert pt_2024_dpr["population_reference_date"] == "2023-12-31"
     assert pt_2024_dpr["debt_per_resident_eur"] == 1816
     assert pt_2024_dpr["printed_per_resident_eur"] == "1800"
 
-    # Refreeze guard: missing schedule_checks when schedule_tables exist aborts freeze_release
+
+def test_schedules_answer_validates_openapi_surfaces_unreadable_and_guards_missing_checks(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """getSchedules validates against OpenAPI, documents expose schedules_unreadable, and missing checks abort freeze."""
+    _, enriched = _build_reconciled_schedule_release(sample_release)
+    ars = sample_release.release.ars
+    doc_payload = list_documents(enriched, ars)
+    assert any(d.get("schedules_unreadable") for d in doc_payload["documents"])
+
+    answer = build_schedules_answer(
+        enriched, ars, require_stored_checks=True, population=_sample_population(ars)
+    )
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+
     stale = replace(enriched, schedule_checks=())
     with pytest.raises(ProblemError) as exc:
         freeze_release(stale, tmp_path / "stale_api", spec_path=haushalt_openapi_spec)

@@ -3100,7 +3100,10 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Schedule Forms" in stage_names
     assert "Schedule Forms" in mod.STAGE_INPUTS
-    assert mod.ALLOWED_SCHEDULE_FORM_EXCEPTIONS == {}
+    assert all(
+        "schedules.py" not in path and "holdings.py" not in path and reason.strip()
+        for (path, _rule), reason in mod.ALLOWED_SCHEDULE_FORM_EXCEPTIONS.items()
+    )
 
     # 1. Duplicate Nr. 17 parser in holdings.py -> red
     holdings_file = tmp_path / "packages/budget_pdf/src/budget_pdf/holdings.py"
