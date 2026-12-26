@@ -6,8 +6,8 @@ import { copy } from "../copy/index.ts";
 import type { Source } from "../lib/api/client.ts";
 import { formatCount, formatIsoDate } from "../lib/format.ts";
 import { urlHost } from "../lib/portal-config.ts";
-import { formatSourceLinkLabel, isArchiveHost } from "../lib/source-links.ts";
-import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
+import { formatSourceLinkLabel, isArchiveHost, licenceSummary } from "../lib/source-links.ts";
+import { fileNameFromUrl } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill, tokenize } from "../shared/text.ts";
 
@@ -32,20 +32,10 @@ for (const src of sources) {
 const countText = formatCount(sources.length, locale);
 const publishersText = publishers.join(", ");
 
-function licenceSummary(spdxOrRaw: string | null): { label: string; url: string | null } {
-	if (!spdxOrRaw) return { label: t.licenceUnknown, url: null };
-	try {
-		const info = resolveLicence(spdxOrRaw);
-		return { label: info.name[locale], url: info.url };
-	} catch {
-		return { label: spdxOrRaw, url: null };
-	}
-}
-
 const renderedSources = sources.map((src) => ({
 	src,
 	host: urlHost(src.official_url),
-	lic: licenceSummary(src.licence),
+	lic: licenceSummary(src.licence, locale),
 	roleLabel: src.role === "second_source" ? t.secondSource : t.primary,
 	channelLabel: t.channels[src.channel] ?? src.channel,
 }));
@@ -106,7 +96,7 @@ const renderedSources = sources.map((src) => ({
 								rel="noopener noreferrer external"
 								aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
 							>
-								{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
+								{fill(t.openOfficial, { host })} <span class="source-file">({fileNameFromUrl(src.official_url)})</span>
 							</a>
 						</p>
 					</li>
@@ -154,7 +144,9 @@ const renderedSources = sources.map((src) => ({
 									rel="noopener noreferrer external"
 									aria-label={`${visibleLabel}: ${src.title}`}
 								>
-									{visibleLabel}
+									{baseLabel}
+									{archived ? " – " : " "}
+									<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
 								</a>
 							);
 						})()}
@@ -273,6 +265,15 @@ const renderedSources = sources.map((src) => ({
 
 .source-ext {
 	width: fit-content;
+	max-width: 100%;
+}
+
+/* An office's file name is one long word: it takes a line of its own where it
+   does not fit beside the label, and breaks where a phone is narrower still. */
+.source-file {
+	display: inline-block;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 .source-inline-link {

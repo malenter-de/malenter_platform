@@ -380,6 +380,7 @@ export const en: Copy = {
 		retrievedOn: "Retrieved {date}",
 		licencePrefix: "Licence:",
 		licenceUnknown: "no licence stated",
+		licenceOtherOpen: "open to use on the terms of the publisher",
 		openOfficial: "Open official file on {host}",
 		foldSummary: "{count} official sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",

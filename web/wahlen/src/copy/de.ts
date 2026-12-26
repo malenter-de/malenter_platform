@@ -387,6 +387,7 @@ export const de = {
 		retrievedOn: "Abgerufen am {date}",
 		licencePrefix: "Lizenz:",
 		licenceUnknown: "keine Lizenz angegeben",
+		licenceOtherOpen: "offen nutzbar nach den Bedingungen des Herausgebers",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
 		foldSummary: "{count} amtliche Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",

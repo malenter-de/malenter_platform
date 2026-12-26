@@ -137,10 +137,10 @@
 			"id": "gem-gw23",
 			"publisher": "Gemeinde Erlenhagen (Testquelle)",
 			"title": "Endgültiges Ergebnis der Gemeindewahl am 14. Mai 2023",
-			"official_url": "https://wahlen.example.org/gw23/erlenhagen.csv",
+			"official_url": "https://wahlen.example.org/gw23/Endgueltige_Ergebnisse_Gemeindewahl_Erlenhagen.csv",
 			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
 			"retrieved_on": "2026-02-10",
-			"licence": null,
+			"licence": "other-open",
 			"channel": "official",
 			"role": "primary"
 		},
