@@ -1,7 +1,9 @@
-"""Unit tests for holdings name resolution, conflict selection, answer rendering and OpenAPI freeze.
+"""Unit tests for holdings transfer across a second state's profile via real load -> release -> freeze.
 
 Exercises an invented two-municipality topology under a second federal state's
-profile (Bavaria ``BY``) without any database:
+profile (Bavaria ``BY``) end-to-end through :func:`beteiligungen.load.load_holdings_reading`,
+:func:`beteiligungen.release.release`, :mod:`beteiligungen.answers` and
+:func:`beteiligungen.freeze.freeze_release` without hand-built published rows:
 - two municipalities (``stadt-nord`` and ``stadt-sued``);
 - a company owned by both municipalities (60 % / 40 %) with relations readable
   from both sides;
@@ -9,20 +11,20 @@ profile (Bavaria ``BY``) without any database:
   ``successor`` relation;
 - a subsidiary of a subsidiary (``stadt-nord`` -> ``holding-gmbh`` ->
   ``tochter-gmbh`` -> ``enkel-gmbh``);
-- conflicting readings across two documents for the same fact (both kept
-  readable, later actual / later plan marked ``selected`` and recorded in
-  ``checks``), with actual and planned figures strictly separated;
+- conflicting readings across two documents for the same fact, plus an
+  ``unstated`` reading beaten by a printed ``actual`` and an ``unstated``-only
+  reading carrying its German note;
+- verbatim footnote propagation from ``HoldingsFact`` into frozen answers;
+- a fact outside every validity period of its organisation carrying a German
+  note (LOW-8);
 - unmatched printed name aborting resolution with a clear sentence;
 - frozen JSON generation validated against ``spec/api/beteiligungen.openapi.yaml``.
-
-End-to-end ``load_holdings_reading`` -> ``release`` -> ``answers`` -> ``freeze``
-execution runs in ``test_loader_release_contracts.py`` (emulated harness) and
-``tests/system/test_beteiligungen_db.py`` (PostgreSQL).
 """
 
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -31,26 +33,20 @@ from types import MappingProxyType
 
 import pytest
 
+from beteiligungen import release as bt_release
 from beteiligungen.answers import (
-    PublishedCheckRow,
-    PublishedFactRow,
-    PublishedHoldingsRelease,
-    PublishedOrganisationRow,
-    PublishedRelationRow,
     get_organisation,
     list_organisation_areas,
     list_organisations,
 )
 from beteiligungen.freeze import build_frozen_answers, freeze_release
-from beteiligungen.instance import load_holdings_source
-from beteiligungen.load import resolve_reading_organisations
-from beteiligungen.release import FactSelectionInput, resolve_fact_selections
+from beteiligungen.instance import HoldingsSourceConfig, load_holdings_source, load_instance
+from beteiligungen.load import load_holdings_reading, resolve_reading_organisations
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from malenter.freeze import ProblemError, ReleaseRow
+from malenter.freeze import ProblemError
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
 from malenter.load import LoadError
 from malenter.organisations import load_organisations_config
-from malenter.release import SourceRow
 
 pytestmark = pytest.mark.unit
 
@@ -88,6 +84,24 @@ _BAVARIA_PROFILE = replace(
     organisation_kind_labels_de=_BAVARIA_LABELS_DE,
     organisation_kind_labels_en=_BAVARIA_LABELS_EN,
 )
+
+_TRANSFER_INSTANCE_TOML = """
+state = "BY"
+
+[area]
+ars = "991620000001"
+name = "Stadt Nordhausen-Muster"
+level = "municipality"
+
+[project]
+name = "Transfer Test Platform"
+
+[datasets.beteiligungen]
+title = "Beteiligungen Stadt Nordhausen-Muster"
+description = "Transfer test holdings dataset under Bavaria profile."
+licence = "CC-BY-4.0"
+cadence = "yearly"
+"""
 
 _TRANSFER_ORGS_TOML = """
 [[organisations]]
@@ -229,30 +243,65 @@ capital_eur = 37500
 """
 
 
-def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_path: Path) -> None:
-    """Req 8: transfer test passes load resolution, conflict selection, API answers and OpenAPI freeze."""
-    orgs_path = tmp_path / "organisations.toml"
-    orgs_path.write_text(_TRANSFER_ORGS_TOML, encoding="utf-8")
-    org_config = load_organisations_config(orgs_path)
+def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Transfer test drives real load_holdings_reading -> release -> answers -> freeze under BY profile."""
+    unit_dir = str(Path(__file__).resolve().parent)
+    if unit_dir not in sys.path:
+        sys.path.insert(0, unit_dir)
+    from test_loader_release_contracts import _InMemoryHoldingsDB
 
-    # Simulate two documents reporting on Verbundwerk GmbH, Stadtwerke EB/AöR, and Enkel GmbH,
-    # with a deliberate disagreement on Verbundwerk's 2023 actual result (budget_plan 2025 vs annual_accounts 2024).
+    inst_dir = tmp_path / "instance"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(_TRANSFER_INSTANCE_TOML, encoding="utf-8")
+    (inst_dir / "organisations.toml").write_text(_TRANSFER_ORGS_TOML, encoding="utf-8")
+    instance = load_instance(inst_dir)
+    org_config = load_organisations_config(inst_dir / "organisations.toml")
+    source = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungsübersichten Stadt Nord",
+        publisher="Stadt Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
     doc_plan = HoldingsReading(
         document_kind="budget_plan",
         document_year=2025,
         pages=80,
         facts=(
+            # Unstated reading for 2023 result that will be beaten by printed actual in doc_accounts
             HoldingsFact(
                 printed_name="Verbundwerk GmbH",
                 section="III. Gesellschaften",
                 fiscal_year=2023,
                 metric="result",
-                basis="actual",
+                basis="unstated",
                 value=Decimal("120000"),
                 unit="EUR",
                 precision_eur=1000,
-                overview="nr13_overview",
+                overview="nr14_financial_position",
                 page=40,
+                footnote="vorläufige Werte aus dem Wirtschaftsplan",
+            ),
+            # Unstated-only reading (no printed plan/actual beside it) -> selected with German note
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2022,
+                metric="equity",
+                basis="unstated",
+                value=Decimal("950000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=40,
+                footnote="Der Jahresabschluss 2022 liegt noch nicht vor",
             ),
             HoldingsFact(
                 printed_name="Verbundwerk GmbH",
@@ -277,6 +326,20 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
                 precision_eur=1000,
                 overview="nr15_loans",
                 page=42,
+            ),
+            # LOW-8: fact for 2024 on stadtwerke-eb (valid_to = 2023-12-31) carries outside-period note
+            HoldingsFact(
+                printed_name="Stadtwerke EB",
+                section="I. Sondervermögen",
+                fiscal_year=2024,
+                metric="loans",
+                basis="plan",
+                value=Decimal("0"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=42,
+                footnote="Auflösung zum 31.12.2023",
             ),
             HoldingsFact(
                 printed_name="Stadtwerke AöR",
@@ -307,7 +370,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
                 section=None,
                 fiscal_year=2024,
                 metric="total_debt_i",
-                basis="plan",
+                basis="unstated",
                 value=Decimal("5200000"),
                 unit="EUR",
                 precision_eur=10_000,
@@ -347,255 +410,124 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
                 precision_eur=1000,
                 overview="annex44_overview",
                 page=30,
+                footnote="Jahresergebnis des letzten festgestellten Jahresabschlusses",
             ),
         ),
     )
 
-    resolved_plan, checks_plan = resolve_reading_organisations(
-        doc_plan, org_config, reporting_municipality_key="stadt-nord"
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=doc_plan,
+        filename="plan-2025.pdf",
+        sha256="a" * 64,
+        file_bytes=4096,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan-2025.pdf",
+        document_title="Haushaltsplan 2025",
     )
-    resolved_accounts, _ = resolve_reading_organisations(
-        doc_accounts, org_config, reporting_municipality_key="stadt-nord"
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=doc_accounts,
+        filename="ja-2024.pdf",
+        sha256="b" * 64,
+        file_bytes=4096,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/ja-2024.pdf",
+        document_title="Jahresabschluss 2024",
     )
 
-    # Combine into selection inputs and run release conflict resolution
-    sha_plan = "a" * 64
-    sha_acc = "b" * 64
-    all_resolved: list[tuple[int, str, int, str, str, str, HoldingsFact, str, str | None]] = []
-    rid = 1
-    for item in resolved_plan:
-        all_resolved.append(
-            (
-                rid,
-                "budget_plan",
-                2025,
-                "Haushaltsplan 2025",
-                "https://nord.example.invalid/plan-2025.pdf",
-                sha_plan,
-                item.fact,
-                item.organisation_key,
-                item.holder_key,
-            )
-        )
-        rid += 1
-    for item in resolved_accounts:
-        all_resolved.append(
-            (
-                rid,
-                "annual_accounts",
-                2024,
-                "Jahresabschluss 2024",
-                "https://nord.example.invalid/ja-2024.pdf",
-                sha_acc,
-                item.fact,
-                item.organisation_key,
-                item.holder_key,
-            )
-        )
-        rid += 1
-
-    sel_inputs = [
-        FactSelectionInput(
-            row_id=r[0],
-            ars="991620000001",
-            organisation_key=r[7],
-            holder_key=r[8],
-            fiscal_year=r[6].fiscal_year,
-            metric=r[6].metric,
-            basis=r[6].basis,
-            value=r[6].value,
-            overview=r[6].overview,
-            document_year=r[2],
-            document_kind=r[1],
-            document_sha256=r[5],
-            page=r[6].page,
-            source_line=r[6].source_line,
-        )
-        for r in all_resolved
-    ]
-    selected_by_id, status_by_id, conflict_checks = resolve_fact_selections(sel_inputs)
-
-    # Annual accounts (135000) beats budget plan (120000) on 2023 actual result; both stay readable!
-    assert len(conflict_checks) == 1
-    assert conflict_checks[0].status == "differs"
-    assert conflict_checks[0].selected_value == Decimal("135000")
-
-    pub_orgs = tuple(
-        PublishedOrganisationRow(
-            key=o.key,
-            register_key=o.register_key,
-            kind=o.kind,
-            kind_label_de=_BAVARIA_PROFILE.organisation_kind_label(o.kind, lang="de"),
-            kind_label_en=_BAVARIA_PROFILE.organisation_kind_label(o.kind, lang="en"),
-            name=o.name,
-            purpose_de=o.purpose_de,
-            purpose_en=o.purpose_en,
-            seat_area_key_scheme="ars" if o.seat_ars else None,
-            seat_area_key=o.seat_ars,
-            seat_area_name=o.name if o.kind == "municipality" else None,
-            area_ars=o.area_ars,
-            valid_from=o.valid_from,
-            valid_to=o.valid_to,
-        )
-        for o in org_config.organisations
+    # Patch Bavaria profile on release so real release() resolves BY state-law labels without hand-built rows
+    monkeypatch.setattr(
+        bt_release,
+        "get_state_profile",
+        lambda code: _BAVARIA_PROFILE if code == "BY" else SCHLESWIG_HOLSTEIN,
     )
-    pub_rels = tuple(
-        PublishedRelationRow(
-            holder_key=rel.holder,
-            held_key=rel.held,
-            kind=rel.kind,
-            share_pct=rel.share_pct,
-            capital_eur=rel.capital_eur,
-            valid_from=rel.valid_from,
-            valid_to=rel.valid_to,
-            document_sha256=None,
-            official_url=None,
-            source_note=rel.source_note,
-        )
-        for rel in org_config.relations
+    rel = bt_release.release(
+        conn,
+        instance,
+        released_by="transfer-test",
+        out_dir=tmp_path / "release_out",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
     )
-    pub_facts = tuple(
-        PublishedFactRow(
-            ars="991620000001",
-            area_name="Stadt Nordhausen-Muster",
-            organisation_key=r[7],
-            holder_key=r[8],
-            fiscal_year=r[6].fiscal_year,
-            metric=r[6].metric,
-            basis=r[6].basis,
-            value=r[6].value,
-            unit=r[6].unit,
-            precision_eur=r[6].precision_eur,
-            overview=r[6].overview,
-            printed_name=r[6].printed_name,
-            document_year=r[2],
-            document_kind=r[1],
-            document_title=r[3],
-            official_url=r[4],
-            document_sha256=r[5],
-            page=r[6].page,
-            source_line=r[6].source_line,
-            selected=selected_by_id[r[0]],
-            conflict_status=status_by_id[r[0]],
-        )
-        for r in all_resolved
-    )
-    pub_checks = (
-        *(
-            PublishedCheckRow(
-                ars="991620000001",
-                check_group="sum",
-                overview=c.overview,
-                check_kind=c.check_kind,
-                subject=c.subject,
-                fiscal_year=c.fiscal_year,
-                printed_value=c.printed_value,
-                computed_value=c.computed_value,
-                tolerance=c.tolerance,
-                status=c.status,
-                document_sha256=sha_plan,
-                page=c.page,
-                source_line=c.source_line,
-                note=c.note,
-            )
-            for c in checks_plan
-        ),
-        *(
-            PublishedCheckRow(
-                ars=c.ars,
-                check_group="conflict",
-                overview="cross_document",
-                check_kind="multi_document_fact",
-                subject=c.subject,
-                fiscal_year=c.fiscal_year,
-                printed_value=c.selected_value,
-                computed_value=Decimal(c.distinct_count),
-                tolerance=None,
-                status=c.status,
-                document_sha256=None,
-                page=None,
-                source_line=None,
-                note=c.note,
-            )
-            for c in conflict_checks
-        ),
-    )
-    snapshot = PublishedHoldingsRelease(
-        release=ReleaseRow(
-            release_id=1,
-            dataset_id="beteiligungen",
-            label="2026-12-26.1",
-            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
-            licence="CC-BY-4.0",
-            ars="991620000001",
-            area_name="Stadt Nordhausen-Muster",
-        ),
-        organisations=pub_orgs,
-        relations=pub_rels,
-        facts=pub_facts,
-        checks=pub_checks,
-        sources=(
-            SourceRow(
-                source_id="nord_holdings",
-                title="Beteiligungsübersichten Stadt Nord",
-                publisher="Stadt Nordhausen-Muster",
-                address="https://nord.example.invalid/finanzen",
-                licence="CC-BY-4.0",
-            ),
-        ),
-    )
+    assert rel.organisations == 8
+    assert rel.relations == 8
+    assert rel.facts == 9
 
     # Verify relations readable from BOTH sides across every topology case:
-    areas = list_organisation_areas(snapshot)
+    areas = list_organisation_areas(conn, release=rel.label)
     assert [a["ars"] for a in areas["areas"]] == ["991620000001"]
 
-    org_list = list_organisations(snapshot, "991620000001")
+    org_list = list_organisations(conn, "991620000001", release=rel.label)
     assert len(org_list["organisations"]) == 8
 
     # 1. Company owned by TWO municipalities: readable from verbundwerk, stadt-nord AND stadt-sued!
-    verbund = get_organisation(snapshot, "991620000001", "verbundwerk-gmbh")
+    verbund = get_organisation(conn, "991620000001", "verbundwerk-gmbh", release=rel.label)
     assert sorted((r["other"]["key"], r["share_pct"]) for r in verbund["relations"]["held_by"]) == [
         ("stadt-nord", "60"),
         ("stadt-sued", "40"),
     ]
-    nord = get_organisation(snapshot, "991620000001", "stadt-nord")
-    sued = get_organisation(snapshot, "991620000001", "stadt-sued")
+    nord = get_organisation(conn, "991620000001", "stadt-nord", release=rel.label)
+    sued = get_organisation(conn, "991620000001", "stadt-sued", release=rel.label)
     assert any(r["other"]["key"] == "verbundwerk-gmbh" for r in nord["relations"]["holds"])
     assert any(r["other"]["key"] == "verbundwerk-gmbh" for r in sued["relations"]["holds"])
 
-    # 2. Bavaria state-law labels appear directly in API answers
-    aoer = get_organisation(snapshot, "991620000001", "stadtwerke-aoer")
+    # 2. Bavaria state-law labels come from real release() + outside-period note on stadtwerke-eb 2024
+    aoer = get_organisation(conn, "991620000001", "stadtwerke-aoer", release=rel.label)
     assert aoer["current"]["kind"] == "public_institution"
     assert aoer["current"]["kind_label_de"] == "Kommunalunternehmen (AöR nach Art. 89 BayGO)"
     assert aoer["relations"]["predecessors"][0]["other"]["key"] == "stadtwerke-eb"
-    eb = get_organisation(snapshot, "991620000001", "stadtwerke-eb")
+    eb = get_organisation(conn, "991620000001", "stadtwerke-eb", release=rel.label)
     assert eb["relations"]["successors"][0]["other"]["key"] == "stadtwerke-aoer"
     assert eb["current"]["valid_to"] == "2023-12-31"
+    eb_2024 = next(f for f in eb["facts"] if f["fiscal_year"] == 2024)
+    assert eb_2024["footnote"] == "Auflösung zum 31.12.2023"
+    assert eb_2024["note"] is not None and "31.12.2023" in eb_2024["note"]
 
     # 3. Subsidiary of a subsidiary: holding -> tochter -> enkel readable from both sides
-    tochter = get_organisation(snapshot, "991620000001", "tochter-gmbh")
+    tochter = get_organisation(conn, "991620000001", "tochter-gmbh", release=rel.label)
     assert [r["other"]["key"] for r in tochter["relations"]["held_by"]] == ["holding-gmbh"]
     assert [r["other"]["key"] for r in tochter["relations"]["holds"]] == ["enkel-gmbh"]
-    enkel = get_organisation(snapshot, "991620000001", "enkel-gmbh")
+    enkel = get_organisation(conn, "991620000001", "enkel-gmbh", release=rel.label)
     assert [r["other"]["key"] for r in enkel["relations"]["held_by"]] == ["tochter-gmbh"]
 
-    # 4. Conflicting readings both stay readable; actual and plan stay separate
+    # 4. Printed actual beats unstated (both readable with footnotes); unstated-only carries German note
     verbund_facts = {(f["fiscal_year"], f["metric"], f["basis"]): f for f in verbund["facts"]}
     actual_2023 = verbund_facts[(2023, "result", "actual")]
     assert actual_2023["conflict_status"] == "differs"
     assert actual_2023["value"] == "135000"
+    assert actual_2023["footnote"] == "Jahresergebnis des letzten festgestellten Jahresabschlusses"
     assert len(actual_2023["readings"]) == 2
-    assert {r["value"] for r in actual_2023["readings"]} == {"135000", "120000"}
+    by_val = {r["value"]: r for r in actual_2023["readings"]}
+    assert by_val["135000"]["basis"] == "actual"
+    assert by_val["135000"]["selected"] is True
+    assert by_val["120000"]["basis"] == "unstated"
+    assert by_val["120000"]["selected"] is False
+    assert by_val["120000"]["footnote"] == "vorläufige Werte aus dem Wirtschaftsplan"
+    assert (2023, "result", "unstated") not in verbund_facts
+
+    unstated_2022 = verbund_facts[(2022, "equity", "unstated")]
+    assert unstated_2022["value"] == "950000"
+    assert unstated_2022["footnote"] == "Der Jahresabschluss 2022 liegt noch nicht vor"
+    assert unstated_2022["note"] is not None
+    assert "Plan-" in unstated_2022["note"] and "Ist-" in unstated_2022["note"]
     assert (2025, "result", "plan") in verbund_facts
 
     # 5. Unknown area / organisation raise ProblemError
     with pytest.raises(ProblemError, match="unknown_area"):
-        list_organisations(snapshot, "999999999999")
+        list_organisations(conn, "999999999999", release=rel.label)
     with pytest.raises(ProblemError, match="unknown_organisation"):
-        get_organisation(snapshot, "991620000001", "does-not-exist")
+        get_organisation(conn, "991620000001", "does-not-exist", release=rel.label)
 
     # 6. Full OpenAPI 3.1 validation & frozen JSON write
-    answers = build_frozen_answers(snapshot, spec_path=SPEC_PATH)
+    answers = build_frozen_answers(conn, release=rel.label, spec_path=SPEC_PATH)
     routes = {route for _op, route, _payload in answers}
     assert "/v1/organisations" in routes
     assert "/v1/organisations/991620000001" in routes
@@ -603,7 +535,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
     assert "/v1/organisations/991620000001/enkel-gmbh" in routes
 
     out_dir = tmp_path / "frozen"
-    written = freeze_release(snapshot, out_dir, spec_path=SPEC_PATH)
+    written = freeze_release(conn, out_dir, release=rel.label, spec_path=SPEC_PATH)
     assert len(written) == 10  # areas + area list + 8 orgs
     reloaded = json.loads(
         (out_dir / "v1/organisations/991620000001/verbundwerk-gmbh.json").read_text("utf-8")
@@ -642,8 +574,6 @@ def test_unmatched_printed_name_aborts_load_with_clear_error(tmp_path: Path) -> 
 
 def test_malente_instance_organisations_and_source_config_validate() -> None:
     """Malente's checked-in organisations.toml and holdings_overviews.toml validate cleanly."""
-    from malenter.instance import load_instance
-
     malente_dir = REPO_ROOT / "instances" / "malente"
     inst = load_instance(malente_dir)
     org_config = load_organisations_config(malente_dir / "organisations.toml")

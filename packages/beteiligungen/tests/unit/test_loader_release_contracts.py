@@ -262,6 +262,7 @@ class _InMemoryHoldingsDB:
         self.areas: dict[int, dict[str, Any]] = {}
         self.sources: dict[str, dict[str, Any]] = {}
         self.documents: dict[int, dict[str, Any]] = {}
+        self.dataset_document_sources: dict[tuple[int, str], str] = {}
         self.organisations: dict[int, dict[str, Any]] = {}
         self.relations: dict[int, dict[str, Any]] = {}
         self.holding_facts: dict[int, dict[str, Any]] = {}
@@ -455,6 +456,10 @@ class _FakeCursor:
             }
             return _FakeResult([])
 
+        if low.startswith("insert into core.dataset_document_source"):
+            self._db.dataset_document_sources[(int(p[0]), str(p[1]))] = str(p[2])
+            return _FakeResult([])
+
         if "from core.document" in low and "where sha256 = %s" in low:
             sha = p[0]
             for d in self._db.documents.values():
@@ -462,8 +467,25 @@ class _FakeCursor:
                     return _FakeResult([(d["id"], d["title"], d["official_url"])])
             return _FakeResult([])
 
-        if "from core.document" in low and "d.source_id = %s" in low:
-            wanted, src_id, area_id = set(p[0]), p[1], p[2]
+        if "from core.document" in low and (
+            "d.source_id = %s" in low or "ds.source_id = %s" in low
+        ):
+            if "dataset_document_source" in low:
+                wanted, ds_id, ds_src_id, doc_src_id, area_id = (
+                    set(p[0]),
+                    str(p[1]),
+                    str(p[2]),
+                    str(p[3]),
+                    p[4],
+                )
+            else:
+                wanted, ds_id, ds_src_id, doc_src_id, area_id = (
+                    set(p[0]),
+                    "",
+                    str(p[1]),
+                    str(p[1]),
+                    p[2],
+                )
             doc_ids_for_area = {
                 f["document_id"] for f in self._db.holding_facts.values() if f["area_id"] == area_id
             }
@@ -471,7 +493,11 @@ class _FakeCursor:
                 (d["filename"], d["id"])
                 for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
                 if d["filename"] in wanted
-                and (d["source_id"] == src_id or d["id"] in doc_ids_for_area)
+                and (
+                    self._db.dataset_document_sources.get((d["id"], ds_id)) == ds_src_id
+                    or d["source_id"] == doc_src_id
+                    or d["id"] in doc_ids_for_area
+                )
             ]
             return _FakeResult(rows)
 
@@ -845,6 +871,7 @@ class _FakeCursor:
 
         if "from beteiligungen.holding_fact f" in low:
             has_ars_filter = "where a.ars = %s" in low
+            has_footnote = "f.footnote" in low
             ars = p[0] if has_ars_filter else None
             rows = []
             for f in self._db.holding_facts.values():
@@ -859,36 +886,37 @@ class _FakeCursor:
                 )
                 d = self._db.documents[f["document_id"]]
                 s = self._db.sources[f["source_id"]]
-                rows.append(
-                    (
-                        f["id"],
-                        a["ars"],
-                        a["name"],
-                        o["key"],
-                        ho["key"] if ho else None,
-                        f["fiscal_year"],
-                        f["metric"],
-                        f["basis"],
-                        f["value"],
-                        f["unit"],
-                        f["precision_eur"],
-                        f["overview"],
-                        f["printed_name"],
-                        f["document_year"],
-                        f["document_kind"],
-                        d["title"],
-                        d["official_url"],
-                        d["sha256"],
-                        f["page"],
-                        f["source_line"],
-                        s["id"],
-                        s["title"],
-                        s["publisher"],
-                        s["address"],
-                        s["licence"],
-                        bool(f.get("basis_inferred", False)),
-                    )
-                )
+                base_row: list[Any] = [
+                    f["id"],
+                    a["ars"],
+                    a["name"],
+                    o["key"],
+                    ho["key"] if ho else None,
+                    f["fiscal_year"],
+                    f["metric"],
+                    f["basis"],
+                    f["value"],
+                    f["unit"],
+                    f["precision_eur"],
+                    f["overview"],
+                    f["printed_name"],
+                    f["document_year"],
+                    f["document_kind"],
+                    d["title"],
+                    d["official_url"],
+                    d["sha256"],
+                    f["page"],
+                    f["source_line"],
+                    s["id"],
+                    s["title"],
+                    s["publisher"],
+                    s["address"],
+                    s["licence"],
+                    bool(f.get("basis_inferred", False)),
+                ]
+                if has_footnote:
+                    base_row.append(f.get("footnote"))
+                rows.append(tuple(base_row))
             return _FakeResult(rows)
 
         if "from beteiligungen.sum_check c" in low:
@@ -3797,3 +3825,371 @@ valid_from = "2024-01-01"
     assert plan_2025_fact["conflict_status"] == "differs"
     assert plan_2025_fact["selected"]["document_year"] == 2025
     assert len(plan_2025_fact["readings"]) == 2
+
+
+def test_bt_overviews_low9_documents_entry_without_path_raises(tmp_path: Path) -> None:
+    """LOW-9: load.documents entry missing 'path' (or malformed) fails with a clear sentence."""
+    from beteiligungen.instance import load_holdings_source
+    from malenter.instance import InstanceConfigError
+
+    inst_dir = tmp_path / "inst"
+    (inst_dir / "sources").mkdir(parents=True)
+    (inst_dir / "sources" / "holdings.toml").write_text(
+        """
+id = "nord_holdings"
+dataset = "beteiligungen"
+title = "Beteiligungen Nord"
+publisher = "Nordhausen-Muster"
+address = "https://nord.example.invalid/finanzen"
+
+[load]
+reader = "budget_pdf.holdings"
+
+[[load.documents]]
+title = "Haushaltsplan 2025 ohne Pfad"
+official_url = "https://nord.example.invalid/plan_2025.pdf"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"load\.documents\[0\]\.path"):
+        load_holdings_source(inst_dir, "holdings")
+
+    # Non-list load.documents also raises a clear sentence
+    (inst_dir / "sources" / "holdings_bad_list.toml").write_text(
+        """
+id = "nord_holdings"
+dataset = "beteiligungen"
+title = "Beteiligungen Nord"
+publisher = "Nordhausen-Muster"
+address = "https://nord.example.invalid/finanzen"
+
+[load]
+reader = "budget_pdf.holdings"
+documents = "not-a-list"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"load\.documents"):
+        load_holdings_source(inst_dir, "holdings_bad_list")
+
+
+def test_bt_overviews_unstated_selection_beaten_by_printed_actual_and_plan() -> None:
+    """Req 2: a printed actual and a printed plan beat unstated; unstated-only wins its own slot."""
+    items = [
+        # Case A: printed actual (2024 accounts) beats unstated (2025 plan) for 2023 equity
+        FactSelectionInput(
+            row_id=1,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2023,
+            metric="equity",
+            basis="unstated",
+            value=Decimal("100000"),
+            overview="nr14_financial_position",
+            document_year=2025,
+            document_kind="budget_plan",
+            document_sha256="a" * 64,
+            page=10,
+            source_line=None,
+            basis_inferred=False,
+        ),
+        FactSelectionInput(
+            row_id=2,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2023,
+            metric="equity",
+            basis="actual",
+            value=Decimal("115000"),
+            overview="annex44_overview",
+            document_year=2024,
+            document_kind="annual_accounts",
+            document_sha256="b" * 64,
+            page=35,
+            source_line=None,
+            basis_inferred=False,
+        ),
+        # Case B: printed plan beats unstated for 2026 loans
+        FactSelectionInput(
+            row_id=3,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2026,
+            metric="loans",
+            basis="unstated",
+            value=Decimal("500000"),
+            overview="nr14_financial_position",
+            document_year=2026,
+            document_kind="budget_plan",
+            document_sha256="c" * 64,
+            page=71,
+            source_line=None,
+            basis_inferred=False,
+        ),
+        FactSelectionInput(
+            row_id=4,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2026,
+            metric="loans",
+            basis="plan",
+            value=Decimal("520000"),
+            overview="nr15_loans",
+            document_year=2026,
+            document_kind="budget_plan",
+            document_sha256="c" * 64,
+            page=72,
+            source_line=None,
+            basis_inferred=False,
+        ),
+        # Case C: unstated-only for 2024 equity -> selected=True
+        FactSelectionInput(
+            row_id=5,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2024,
+            metric="equity",
+            basis="unstated",
+            value=Decimal("200000"),
+            overview="nr14_financial_position",
+            document_year=2025,
+            document_kind="budget_plan",
+            document_sha256="a" * 64,
+            page=10,
+            source_line=None,
+            basis_inferred=False,
+        ),
+    ]
+    selected_by_id, status_by_id, conflict_checks = resolve_fact_selections(items)
+
+    # Case A: actual (2) wins over unstated (1); conflict recorded as differs
+    assert selected_by_id[2] is True
+    assert selected_by_id[1] is False
+    assert status_by_id[2] == "differs"
+    assert status_by_id[1] == "differs"
+
+    # Case B: plan (4) wins over unstated (3); conflict recorded as differs
+    assert selected_by_id[4] is True
+    assert selected_by_id[3] is False
+    assert status_by_id[4] == "differs"
+    assert status_by_id[3] == "differs"
+
+    # Case C: unstated-only (5) wins as single
+    assert selected_by_id[5] is True
+    assert status_by_id[5] == "single"
+
+    by_subj = {c.subject: c for c in conflict_checks}
+    assert "verbundwerk-gmbh:2023:equity:actual" in by_subj
+    assert "verbundwerk-gmbh:2026:loans:plan" in by_subj
+
+
+def test_bt_overviews_footnote_unstated_and_low8_outside_period_round_trip(tmp_path: Path) -> None:
+    """Reqs 1, 2 & LOW-8: footnote, unstated note, and outside-period notes round-trip through release & freeze."""
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH"), encoding="utf-8"
+    )
+    orgs_toml = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadtwerke-eb"
+kind = "municipal_enterprise"
+name = "Stadtwerke Nord Eigenbetrieb"
+purpose_de = "Eigenbetrieb bis 31.12.2023."
+purpose_en = "Enterprise until 2023-12-31."
+seat_ars = "991620000001"
+valid_to = "2023-12-31"
+
+[[organisations]]
+key = "stadtwerke-aoer"
+kind = "public_institution"
+name = "Stadtwerke Nord AöR"
+purpose_de = "AöR ab 01.01.2024."
+purpose_en = "Institution from 2024-01-01."
+seat_ars = "991620000001"
+valid_from = "2024-01-01"
+
+[[organisations]]
+key = "pausen-gmbh"
+kind = "company"
+name = "Pausen GmbH"
+purpose_de = "Erste Phase."
+purpose_en = "First phase."
+valid_from = "2018-01-01"
+valid_to = "2020-12-31"
+
+[[organisations]]
+key = "pausen-gmbh"
+kind = "company"
+name = "Pausen GmbH"
+purpose_de = "Zweite Phase."
+purpose_en = "Second phase."
+valid_from = "2023-01-01"
+"""
+    (inst_dir / "organisations.toml").write_text(orgs_toml, encoding="utf-8")
+    instance = load_instance(inst_dir)
+    org_config = load_organisations_config(inst_dir / "organisations.toml")
+    source = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            # Inside period, unstated + footnote
+            HoldingsFact(
+                printed_name="Stadtwerke Nord Eigenbetrieb",
+                section="I. Sondervermögen",
+                fiscal_year=2021,
+                metric="equity",
+                basis="unstated",
+                value=Decimal("-784000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=66,
+                footnote="Es handelt sich um vorläufige Werte",
+            ),
+            # LOW-8 after valid_to (2024 > 2023-12-31) with explicit plan
+            HoldingsFact(
+                printed_name="Stadtwerke Nord Eigenbetrieb",
+                section="I. Sondervermögen",
+                fiscal_year=2024,
+                metric="loans",
+                basis="plan",
+                value=Decimal("0"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=67,
+                footnote="Auflösung zum 31.12.2023",
+            ),
+            # LOW-8 before valid_from (2023 < 2024-01-01) with unstated -> BOTH notes combined!
+            HoldingsFact(
+                printed_name="Stadtwerke Nord AöR",
+                section="IV. Anstalten",
+                fiscal_year=2023,
+                metric="equity",
+                basis="unstated",
+                value=Decimal("100000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=66,
+            ),
+            # LOW-8 inside gap between 2018-2020 and 2023+ (fiscal_year=2021)
+            HoldingsFact(
+                printed_name="Pausen GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2021,
+                metric="result",
+                basis="actual",
+                value=Decimal("10000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                page=35,
+            ),
+            # Inside second period of Pausen GmbH (2024 >= 2023-01-01) -> note is None
+            HoldingsFact(
+                printed_name="Pausen GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2024,
+                metric="result",
+                basis="actual",
+                value=Decimal("25000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                page=35,
+            ),
+        ),
+    )
+
+    db = _InMemoryHoldingsDB()
+    conn = cast(Any, _FakeConnection(db))
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="f" * 64,
+        file_bytes=2048,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_notes",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    assert rel.facts == 5
+
+    # Freeze and validate every answer against spec/api/beteiligungen.openapi.yaml
+    frozen_dir = tmp_path / "frozen"
+    written = freeze_release(conn, frozen_dir, release=rel.label, spec_path=SPEC_API_PATH)
+    assert len(written) == 6
+
+    eb_payload = json.loads(
+        (frozen_dir / "v1/organisations/991620000001/stadtwerke-eb.json").read_text("utf-8")
+    )
+    eb_facts = {(f["fiscal_year"], f["metric"]): f for f in eb_payload["facts"]}
+    eq_2021 = eb_facts[(2021, "equity")]
+    assert eq_2021["basis"] == "unstated"
+    assert eq_2021["footnote"] == "Es handelt sich um vorläufige Werte"
+    assert eq_2021["selected"]["footnote"] == "Es handelt sich um vorläufige Werte"
+    assert eq_2021["note"] is not None
+    assert "Plan-" in eq_2021["note"] and "Ist-" in eq_2021["note"]
+    assert "31.12.2023" not in eq_2021["note"]
+
+    loans_2024 = eb_facts[(2024, "loans")]
+    assert loans_2024["footnote"] == "Auflösung zum 31.12.2023"
+    assert loans_2024["note"] is not None
+    assert "31.12.2023" in loans_2024["note"]
+    assert "2024" in loans_2024["note"]
+
+    aoer_payload = json.loads(
+        (frozen_dir / "v1/organisations/991620000001/stadtwerke-aoer.json").read_text("utf-8")
+    )
+    aoer_2023 = aoer_payload["facts"][0]
+    assert aoer_2023["basis"] == "unstated"
+    assert aoer_2023["note"] is not None
+    assert "Plan-" in aoer_2023["note"] and "01.01.2024" in aoer_2023["note"]
+
+    pausen_payload = json.loads(
+        (frozen_dir / "v1/organisations/991620000001/pausen-gmbh.json").read_text("utf-8")
+    )
+    pausen_facts = {f["fiscal_year"]: f for f in pausen_payload["facts"]}
+    assert pausen_facts[2021]["note"] is not None
+    assert "außerhalb" in pausen_facts[2021]["note"]
+    assert pausen_facts[2024]["note"] is None
