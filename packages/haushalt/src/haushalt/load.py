@@ -109,24 +109,30 @@ def resolve_document_title(
     year: int | None,
     filename: str,
     supplement: int | None = None,
+    years: Sequence[int] = (),
 ) -> str:
     """Resolve the document title recorded in ``core.document``.
 
     Uses the publisher's title when non-empty; otherwise falls back to
-    ``"Haushaltsplan {year}"`` for ``budget_plan``, ``"Jahresabschluss {year}"``
-    for ``annual_accounts``, or ``"{supplement}. Nachtragshaushalt {year}"`` for
+    ``"Haushaltsplan {year}"`` (or ``"Haushaltsplan {y1}/{y2}"`` for a multi-year
+    budget) for ``budget_plan``, ``"Jahresabschluss {year}"`` for
+    ``annual_accounts``, or ``"{supplement}. Nachtragshaushalt {year}"`` for
     ``supplementary_budget`` when ``year`` (and ``supplement``) is known, and
     finally to the filename stem with underscores replaced by spaces.
     """
     cleaned = state_title.strip()
     if cleaned:
         return cleaned
-    if kind == "supplementary_budget" and supplement is not None and year is not None:
+    distinct_years = sorted(set(years))
+    year_label: int | str | None = (
+        "/".join(str(y) for y in distinct_years) if len(distinct_years) > 1 else year
+    )
+    if kind == "supplementary_budget" and supplement is not None and year_label is not None:
         # German statutory fallback title for supplementary budgets.
-        return f"{supplement}. Nachtragshaushalt {year}"
+        return f"{supplement}. Nachtragshaushalt {year_label}"
     template = _DEFAULT_DOCUMENT_TITLES.get(kind)
-    if template is not None and year is not None:
-        return template.format(year=year)
+    if template is not None and year_label is not None:
+        return template.format(year=year_label)
     return Path(filename).stem.replace("_", " ")
 
 
@@ -1161,6 +1167,7 @@ def load_reading(
                 year=state_doc.year if state_doc.year is not None else plan_year,
                 filename=filename,
                 supplement=mapped.supplement,
+                years=reading.years,
             ),
             official_url=state_doc.url,
             filename=filename,
