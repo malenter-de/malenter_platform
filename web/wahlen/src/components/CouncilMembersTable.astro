@@ -1,0 +1,232 @@
+---
+// Municipal council members table rendered inside CouncilView.
+// Stacks each member into a labeled card-row on narrow phone screens (< 44rem)
+// so long role titles never clip the "Since" column, while preserving the full
+// semantic four-column table on wider screens and in print.
+import { copy } from "../copy/index.ts";
+import { type CouncilMemberRow, memberSinceLinkLabel } from "../lib/council-models.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import GroupShapeSwatch from "./GroupShapeSwatch.svelte";
+
+interface Props {
+	locale: Locale;
+	dataLang: string | undefined;
+	members: readonly CouncilMemberRow[];
+	contactHost: string;
+}
+
+const { locale, dataLang, members, contactHost } = Astro.props;
+const t = copy[locale];
+const c = t.council;
+---
+
+<section class="section rule-top" aria-labelledby="members-heading" data-council-members>
+	<div class="wrap section-stack">
+		<div class="section-head">
+			<h2 id="members-heading" class="display-md">{c.membersHeading}</h2>
+			<p class="section-note" data-members-contact-note>
+				{fill(c.membersContactNote, { host: contactHost })}
+			</p>
+		</div>
+
+		{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) */}
+		<section class="table-wrap" tabindex="0" aria-label={c.membersTableAria}>
+			<table class="council-table">
+				<caption class="sr-only">
+					{c.membersHeading}
+				</caption>
+				<thead>
+					<tr>
+						<th scope="col">{c.colMemberName}</th>
+						<th scope="col">{c.colMemberGroup}</th>
+						<th scope="col">{c.colMemberRole}</th>
+						<th scope="col">{c.colMemberSince}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{members.map((member) => (
+						<tr data-council-member={member.name}>
+							<th scope="row" class="cell-name">
+								{member.profileUrl ? (
+									<a class="member-link" href={member.profileUrl} rel="noopener noreferrer external">
+										{member.name}
+									</a>
+								) : (
+									<span>{member.name}</span>
+								)}
+							</th>
+							<td class="cell-group-inline" data-label={c.colMemberGroup}>
+								<span class="group-pill">
+									{member.shape && <GroupShapeSwatch shape={member.shape} colourClass={member.colourClass} />}
+									<span lang={dataLang}>{member.group}</span>
+								</span>
+							</td>
+							<td class="cell-role" data-label={c.colMemberRole}>
+								<span>{member.role ?? "–"}</span>
+							</td>
+							<td class="cell-since tnum" data-label={c.colMemberSince}>
+								{member.sinceFormatted && member.sinceIso ? (
+									member.sinceUrl && member.sinceHost ? (
+										<a
+											class="inline-link"
+											href={member.sinceUrl}
+											rel="noopener noreferrer external"
+											aria-label={memberSinceLinkLabel(member.name, member.sinceFormatted, member.sinceHost, locale)}
+										>
+											<time datetime={member.sinceIso}>{member.sinceFormatted}</time>
+										</a>
+									) : (
+										<time datetime={member.sinceIso}>{member.sinceFormatted}</time>
+									)
+								) : (
+									<span>
+										<span aria-hidden="true">–</span>
+										<span class="sr-only">{t.election.notReported}</span>
+									</span>
+								)}
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</section>
+	</div>
+</section>
+
+<style>
+.section-head {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.section-note {
+	margin: 0;
+	max-width: 70ch;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.table-wrap {
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+	border: 1px solid var(--arbo-border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	overflow-x: auto;
+}
+
+.council-table {
+	border-collapse: collapse;
+	width: 100%;
+	font-size: 0.9rem;
+}
+
+.council-table th,
+.council-table td {
+	padding: 0.6rem 0.75rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.council-table thead th {
+	border-top: 0;
+	border-bottom: 1px solid var(--arbo-border-strong);
+	font-weight: 620;
+	color: var(--ink);
+	white-space: nowrap;
+}
+
+.cell-name {
+	font-weight: 580;
+	color: var(--ink);
+}
+
+.member-link,
+.inline-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.member-link:hover,
+.inline-link:hover {
+	color: var(--blue-hover);
+}
+
+.group-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.cell-role {
+	color: var(--muted);
+}
+
+.cell-since {
+	white-space: nowrap;
+	color: var(--ink);
+}
+
+@media screen and (max-width: 43.99rem) {
+	.council-table,
+	.council-table tbody {
+		display: block;
+	}
+
+	.council-table thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.council-table tbody tr {
+		display: grid;
+		gap: 0.2rem;
+		padding: 0.65rem 0.8rem;
+		border-top: 1px solid var(--arbo-hairline);
+	}
+
+	.council-table tbody tr:first-child {
+		border-top: 0;
+	}
+
+	.council-table tbody th,
+	.council-table tbody td {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.2rem 0.75rem;
+		padding: 0;
+		border: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.council-table tbody td::before {
+		content: attr(data-label);
+		font-size: 0.8rem;
+		font-weight: 560;
+		color: var(--muted);
+	}
+
+	.cell-name {
+		font-size: 0.96rem;
+	}
+
+	.cell-role,
+	.cell-since {
+		white-space: normal;
+	}
+}
+</style>

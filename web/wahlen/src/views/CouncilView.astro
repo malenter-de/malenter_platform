@@ -5,10 +5,11 @@
 // or former member names), earlier councils (no trend lines), and four official
 // links to county, state, federal and European levels.
 import CouncilHemicycle from "../components/CouncilHemicycle.svelte";
+import CouncilMembersTable from "../components/CouncilMembersTable.astro";
 import GroupShapeSwatch from "../components/GroupShapeSwatch.svelte";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, Council } from "../lib/api/client.ts";
-import { buildCouncilViewModel, memberSinceLinkLabel } from "../lib/council-models.ts";
+import { buildCouncilViewModel } from "../lib/council-models.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -77,76 +78,12 @@ const trailItems = [
 	</div>
 </section>
 
-<section class="section rule-top" aria-labelledby="members-heading" data-council-members>
-	<div class="wrap section-stack">
-		<div class="section-head">
-			<h2 id="members-heading" class="display-md">{c.membersHeading}</h2>
-			<p class="section-note" data-members-contact-note>
-				{fill(c.membersContactNote, { host: vm.memberProfileHost ?? vm.sourceHost })}
-			</p>
-		</div>
-
-		{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) */}
-		<section class="table-wrap" tabindex="0" aria-label={c.membersTableAria}>
-			<table class="council-table">
-				<caption class="sr-only">
-					{c.membersHeading}
-				</caption>
-				<thead>
-					<tr>
-						<th scope="col">{c.colMemberName}</th>
-						<th scope="col">{c.colMemberGroup}</th>
-						<th scope="col">{c.colMemberRole}</th>
-						<th scope="col">{c.colMemberSince}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{vm.members.map((member) => (
-						<tr data-council-member={member.name}>
-							<th scope="row" class="cell-name">
-								{member.profileUrl ? (
-									<a class="member-link" href={member.profileUrl} rel="noopener noreferrer external">
-										{member.name}
-									</a>
-								) : (
-									<span>{member.name}</span>
-								)}
-							</th>
-							<td class="cell-group-inline">
-								<span class="group-pill">
-									{member.shape && <GroupShapeSwatch shape={member.shape} colourClass={member.colourClass} />}
-									<span lang={dataLang}>{member.group}</span>
-								</span>
-							</td>
-							<td class="cell-role">{member.role ?? "–"}</td>
-							<td class="cell-since tnum">
-								{member.sinceFormatted && member.sinceIso ? (
-									member.sinceUrl && member.sinceHost ? (
-										<a
-											class="inline-link"
-											href={member.sinceUrl}
-											rel="noopener noreferrer external"
-											aria-label={memberSinceLinkLabel(member.name, member.sinceFormatted, member.sinceHost, locale)}
-										>
-											<time datetime={member.sinceIso}>{member.sinceFormatted}</time>
-										</a>
-									) : (
-										<time datetime={member.sinceIso}>{member.sinceFormatted}</time>
-									)
-								) : (
-									<>
-										<span aria-hidden="true">–</span>
-										<span class="sr-only">{t.election.notReported}</span>
-									</>
-								)}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</section>
-	</div>
-</section>
+<CouncilMembersTable
+	locale={locale}
+	dataLang={dataLang}
+	members={vm.members}
+	contactHost={vm.memberProfileHost ?? vm.sourceHost}
+/>
 
 <section class="section rule-top" aria-labelledby="changes-heading" data-council-changes>
 	<div class="wrap section-stack">
@@ -336,44 +273,6 @@ const trailItems = [
 	color: var(--muted);
 }
 
-.table-wrap {
-	position: relative;
-	min-width: 0;
-	max-width: 100%;
-	border: 1px solid var(--arbo-border);
-	border-radius: var(--radius);
-	background: var(--surface);
-	overflow-x: auto;
-}
-
-.council-table {
-	border-collapse: collapse;
-	width: 100%;
-	font-size: 0.9rem;
-}
-
-.council-table th,
-.council-table td {
-	padding: 0.6rem 0.75rem;
-	border-top: 1px solid var(--arbo-hairline);
-	text-align: left;
-	vertical-align: middle;
-}
-
-.council-table thead th {
-	border-top: 0;
-	border-bottom: 1px solid var(--arbo-border-strong);
-	font-weight: 620;
-	color: var(--ink);
-	white-space: nowrap;
-}
-
-.cell-name {
-	font-weight: 580;
-	color: var(--ink);
-}
-
-.member-link,
 .inline-link {
 	display: inline-flex;
 	align-items: center;
@@ -383,7 +282,6 @@ const trailItems = [
 	text-underline-offset: 0.2em;
 }
 
-.member-link:hover,
 .inline-link:hover {
 	color: var(--blue-hover);
 }
@@ -393,15 +291,6 @@ const trailItems = [
 	align-items: center;
 	gap: 0.45rem;
 	font-weight: 560;
-	color: var(--ink);
-}
-
-.cell-role {
-	color: var(--muted);
-}
-
-.cell-since {
-	white-space: nowrap;
 	color: var(--ink);
 }
 
@@ -559,24 +448,5 @@ const trailItems = [
 .leaving-note {
 	font-size: 0.82rem;
 	color: var(--muted);
-}
-
-@media (max-width: 43.99rem) {
-	.council-table {
-		font-size: 0.82rem;
-	}
-
-	.council-table th,
-	.council-table td {
-		padding: 0.45rem 0.45rem;
-	}
-
-	.council-table thead th {
-		white-space: normal;
-	}
-
-	.cell-since {
-		white-space: normal;
-	}
 }
 </style>
