@@ -50,13 +50,13 @@ export const en: Copy = {
 		basisNoteActualOnly: "Actual. This release does not hold the plan for {year}.",
 		basisNoteProvisionalOnly: "Provisional result. This release does not hold the plan for {year}.",
 		basisNoteUnitMissingInPlan:
-			"Actual. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
+			"Actual. This unit is listed under another key in the {year} plan; planned figures for the level above: {link}.",
 		basisNoteUnitMissingInPlanProvisional:
-			"Provisional result. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
+			"Provisional result. This unit is listed under another key in the {year} plan; planned figures for the level above: {link}.",
 		basisNoteUnitMissingInActual:
-			"Planned. This unit stands under another key in the {year} result; actual figures for the level above: {link}.",
+			"Planned. This unit is listed under another key in the {year} result; actual figures for the level above: {link}.",
 		basisNoteUnitMissingInActualProvisional:
-			"Planned. This unit stands under another key in the {year} provisional result; provisional figures for the level above: {link}.",
+			"Planned. This unit is listed under another key in the {year} provisional result; provisional figures for the level above: {link}.",
 		basisNoteLevelMissingInPlan:
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInPlanProvisional:
@@ -1689,7 +1689,7 @@ export const en: Copy = {
 	development: {
 		inflationNotice: "All euro amounts are not adjusted for inflation (nominal figures for each year).",
 		breaksIntro:
-			"At every break in a time series, the line is interrupted and the explanation from the data stands below the chart. Figures on two sides of a break are never compared.",
+			"At every break in a time series, the line is interrupted and the explanation from the data is given below the chart. Figures on two sides of a break are never compared.",
 		jumpNavLabel: "Jump links on this page",
 		jumpDebt: "Debt",
 		jumpTaxes: "Taxes",
@@ -1789,7 +1789,7 @@ export const en: Copy = {
 			"In {year}, {municipality} paid {levyPerRes} per resident in district/association levy.",
 		q4SharedYearDiff:
 			"In the shared year {year}, the annual accounts differ from the €1,000-rounded overview: {details}.",
-		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",
+		q4IncomeLinkIntro: "Current levies and grants appear under:",
 		q4IncomeLinkLabel: "Income and levies {year}",
 		whyNotHeading: "Why don't individual tasks go back further?",
 		whyNotBody:
@@ -2432,7 +2432,7 @@ export const en: Copy = {
 				{
 					id: "corrections",
 					heading: "Corrections",
-					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. Below the affected chart or table stands an always-visible foldable line containing the word “corrected”, opening to the printed and shown values with a link to the data page; if the correction changes the rounded headline figure, that line stands at the headline figure. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
+					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. A line with the word “corrected” is always visible below the affected chart or table. It opens to show the printed and the shown value and a link to the data page. If the correction changes the rounded headline figure, the line is placed next to that figure. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
 				},
 				{
 					id: "overall-totals",
@@ -2442,7 +2442,7 @@ export const en: Copy = {
 				{
 					id: "rounding",
 					heading: "Rounding and small euro differences",
-					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. Annual accounts and some budget plans print amounts to the exact cent; there we round each row and each total separately to whole euros. Most budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, the note stands inside the table.",
+					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. Annual accounts and some budget plans print amounts to the exact cent; there we round each row and each total separately to whole euros. Most budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, there is a note inside the table.",
 				},
 				{
 					id: "original-names",
@@ -2458,7 +2458,7 @@ export const en: Copy = {
 				{
 					id: "internal-charges",
 					heading: "Internal charges between administrative units",
-					body: "Charges between parts of the administration – for example for using a building or the works yard – are part of a unit's result, not of its operating expenses. Charts and shares therefore show operating expenses without internal charges; the amount of internal charges stands alongside the figures. Some overviews in the budget plan include them and therefore show higher amounts.",
+					body: "Charges between parts of the administration – for example for using a building or the works yard – are part of a unit's result, not of its operating expenses. Charts and shares therefore show operating expenses without internal charges; the amount of internal charges is given beside the figures. Some overviews in the budget plan include them and therefore show higher amounts.",
 				},
 				{
 					id: "income-accounts",
@@ -2694,7 +2694,8 @@ export const en: Copy = {
 					id: "kassenkredit",
 					term: "Cash loan",
 					germanTerm: "Kassenkredit",
-					short: "A short-term bridging loan used when the municipality's running accounts temporarily run dry.",
+					short:
+						"A short-term bridging loan for when the money in the municipality's accounts is not enough for a while.",
 					definition:
 						"A short-term loan (liquidity credit, not a loan for investments) with which the municipality pays on time when its own money is not enough for a while.",
 				},
@@ -3132,7 +3133,7 @@ export const en: Copy = {
 				heading: "Debt and investments",
 				questions: [
 					{
-						text: "How high is {municipality}'s debt, how much interest is paid, and are new loans planned?",
+						text: "How high is {municipality}'s debt, how high are the interest expenses, and are new loans planned?",
 						files: ["overview"],
 					},
 					{
@@ -3804,7 +3805,7 @@ export const en: Copy = {
 			figureInterestOnly: "{year} ({status}): interest expenses {interest}",
 			levyLabelDistrict: "district levy",
 			levyLabelAll: "levies to district and state",
-			bodyIncome: "The municipality pays levies to district and state plus loan interest.",
+			bodyIncome: "The municipality pays levies to district and state, and interest on loans.",
 			bodyDevelopment: "The municipality pays levies to district and state.",
 			linkDevelopment: "District and state over the years",
 			linkIncome: "Levies and interest {year}",

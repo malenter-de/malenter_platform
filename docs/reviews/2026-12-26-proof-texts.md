@@ -82,7 +82,7 @@ now write them out; „private Geldgeber“ became „private Stellen“.
 
 | Finding | State |
 |---|---|
-| L1, no space after „Meine Frage:“ | settled before this run: the copy adds it, a test pins it |
+| L1, no space after „Meine Frage:“ | settled before this run: the copy button's script adds it, a test pins it; who selects the text by hand gets none |
 | L2, header font shrunk | settled before this run (0.88 rem, menu takes over below 70 rem); **new** test: at least 0.84 rem |
 | L4, dead buttons without JavaScript | settled before this run: hidden, a test pins it |
 | L5, prompt box cut off without `field-sizing` | fixed: a hidden copy of the text gives the box its height. The tests found 577 px hidden at 375 px before, and 48 px at 320 px after a first fix that estimated rows |
@@ -94,6 +94,11 @@ now write them out; „private Geldgeber“ became „private Stellen“.
    supervisory authority approved 8,450,000 € of 14,084,100 € of credits and
    10,808,000 € of 18,013,500 € of commitment authorisations. No text of the
    portal says so; pages that show the planned borrowing may mislead.
+   *Checked in the originals after this report:* the first supplementary bylaw
+   of 2026 replaced both figures (4,688,000 € and 3,275,000 €) and was approved
+   in full on 2026-12-01. The portal shows 2026 with that supplement, so it
+   does not mislead. What the council set and what the authority allowed, first
+   and later, comes with `hh-bylaw-caps`.
 2. „Formelle Einwendungen zum Haushalt nimmt nur die Gemeinde entgegen“: no
    objection procedure was found; the notices name only inspection (§ 79
    Abs. 3 GO).
