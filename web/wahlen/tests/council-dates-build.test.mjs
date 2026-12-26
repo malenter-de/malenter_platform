@@ -246,6 +246,7 @@ test("Req 2 & 3: empty coming list states no date is known in one sentence and w
 		assert.match(icsDe, /^BEGIN:VCALENDAR\r\n/);
 		assert.match(icsDe, /\r\nEND:VCALENDAR\r\n$/);
 		assert.doesNotMatch(icsDe, /BEGIN:VEVENT/);
+		assert.match(icsDe, /\r\nBEGIN:VTIMEZONE\r\n[\s\S]*?\r\nEND:VTIMEZONE\r\n/);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

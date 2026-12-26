@@ -113,4 +113,13 @@ test("buildComingIcs produces a valid empty calendar when no coming election has
 	assert.match(ics, /\r\nVERSION:2\.0\r\n/);
 	assert.match(ics, /\r\nEND:VCALENDAR\r\n$/);
 	assert.doesNotMatch(ics, /BEGIN:VEVENT/);
+	// RFC 5545 section 3.6 requires at least one component inside VCALENDAR.
+	assert.match(ics, /\r\nBEGIN:VTIMEZONE\r\n/);
+	assert.match(ics, /\r\nTZID:Etc\/UTC\r\n/);
+	assert.match(ics, /\r\nBEGIN:STANDARD\r\n/);
+	assert.match(ics, /\r\nDTSTART:19700101T000000\r\n/);
+	assert.match(ics, /\r\nTZOFFSETFROM:\+0000\r\n/);
+	assert.match(ics, /\r\nTZOFFSETTO:\+0000\r\n/);
+	assert.match(ics, /\r\nEND:STANDARD\r\n/);
+	assert.match(ics, /\r\nEND:VTIMEZONE\r\n/);
 });
