@@ -7,7 +7,12 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseToml } from "smol-toml";
-import { assertNoForeignDistFiles, extractInlineScriptHashes, isForeignFeedPath } from "../scripts/live-build.mjs";
+import {
+	assertNoForeignDistFiles,
+	emitTermineDeployFiles,
+	extractInlineScriptHashes,
+	isForeignFeedPath,
+} from "../scripts/live-build.mjs";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
@@ -53,13 +58,18 @@ test("Requirements 1c, 4, 5, 7: .htaccess, robots.txt, sitemap.xml (expired date
 		const res = runTermineBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
 
-		// 1c: dist/ never ships a feeds-owned path, and assertNoForeignDistFiles fails if one appears.
+		// 1c: dist/ never ships a feeds-owned path, and both assertNoForeignDistFiles and emitTermineDeployFiles fail if one appears.
 		const distFiles = await listDistFiles(outDir);
 		assert.equal(distFiles.some(isForeignFeedPath), false);
 		const badProbe = path.join(tmp, "bad-dist");
+		await cp(outDir, badProbe, { recursive: true });
 		await mkdir(path.join(badProbe, "abo"), { recursive: true });
 		await writeFile(path.join(badProbe, "abo/alles.ics"), "BEGIN:VCALENDAR\r\n", "utf8");
 		await assert.rejects(() => assertNoForeignDistFiles(badProbe), /abo\/alles\.ics/);
+		await assert.rejects(
+			() => emitTermineDeployFiles({ outDir: badProbe, site: siteUrl.origin, apiDir }),
+			/abo\/alles\.ics/,
+		);
 
 		// .portal-id
 		assert.equal(await readFile(path.join(outDir, ".portal-id"), "utf8"), "termine\n");

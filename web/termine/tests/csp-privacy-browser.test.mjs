@@ -62,6 +62,16 @@ async function startCspServer(distDir, csp, liveDatesJson) {
 		try {
 			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
 			const pathname = decodeURIComponent(urlObj.pathname);
+			if (pathname === "/__csp-redirect-probe/") {
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-security-policy": csp,
+				});
+				res.end(
+					'<!doctype html><html><head><meta http-equiv="refresh" content="0;url=/"><script>window.__blocked=1;</script></head><body>redirect probe</body></html>',
+				);
+				return;
+			}
 			if (pathname === "/api/v1/dates.json") {
 				res.writeHead(200, {
 					"content-type": "application/json; charset=utf-8",
@@ -161,6 +171,23 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 
 	await browser.setViewport(1280, 900);
 	await browser.send("Network.enable");
+	await browser.send("Runtime.addBinding", { name: "__reportCspViolation" });
+
+	const hostCspViolations = [];
+	const listenBinding = () => {
+		browser
+			.nextEvent("Runtime.bindingCalled", 60_000)
+			.then((params) => {
+				if (params.name === "__reportCspViolation") {
+					if (params.payload === "__stop__") return;
+					hostCspViolations.push(JSON.parse(params.payload));
+				}
+				listenBinding();
+			})
+			.catch(() => {});
+	};
+	listenBinding();
+
 	await browser.send("Page.addScriptToEvaluateOnNewDocument", {
 		source: `
 			window.__cspViolations = [];
@@ -180,16 +207,22 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 				return origFetch.call(this, input, init);
 			};
 			document.addEventListener("securitypolicyviolation", (event) => {
-				window.__cspViolations.push({
+				const rec = {
+					page: location.pathname,
 					effectiveDirective: event.effectiveDirective,
 					violatedDirective: event.violatedDirective,
 					blockedURI: event.blockedURI,
-				});
+				};
+				window.__cspViolations.push(rec);
+				if (typeof window.__reportCspViolation === "function") {
+					window.__reportCspViolation(JSON.stringify(rec));
+				}
 			});
 		`,
 	});
 
 	for (const route of routes) {
+		hostCspViolations.length = 0;
 		const redirectTarget = redirectTargets.get(route);
 		if (redirectTarget) {
 			await browser.send("Page.navigate", { url: `${server.origin}${route}` });
@@ -215,6 +248,7 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 			};
 		})()`);
 		assert.deepEqual(check.csp, [], `${route}: unexpected CSP violation(s)`);
+		assert.deepEqual(hostCspViolations, [], `${route}: unexpected cross-navigation CSP violation(s)`);
 		assert.equal(check.cookie, "", `${route}: portal must set no cookies`);
 		assert.deepEqual(check.lsKeys, [], `${route}: localStorage must stay empty in default light theme`);
 		assert.deepEqual(check.ssKeys, [], `${route}: sessionStorage must stay empty`);
@@ -240,6 +274,15 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 	const cdpCookies = await browser.send("Network.getAllCookies");
 	assert.deepEqual(cdpCookies.cookies ?? [], [], "Browser cookie jar must stay completely empty");
 
+	// Positive control (Finding 7): a CSP violation on a 0s meta-refresh redirect page is caught across navigation via CDP binding.
+	hostCspViolations.length = 0;
+	await browser.send("Page.navigate", { url: `${server.origin}/__csp-redirect-probe/` });
+	await waitForPathname(browser, "/");
+	assert.ok(
+		hostCspViolations.some((v) => v.page === "/__csp-redirect-probe/" && v.effectiveDirective.startsWith("script-src")),
+		`Expected CDP binding to capture redirect-page CSP violation, got ${JSON.stringify(hostCspViolations)}`,
+	);
+
 	// Positive control: same-origin fetch succeeds while external fetch is blocked by CSP connect-src 'self'.
 	const probe = await browser.eval(`(async () => {
 		const sameRes = await fetch("/api/v1/dates.json");
@@ -247,6 +290,7 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 		await new Promise((r) => setTimeout(r, 20));
 		return { sameStatus: sameRes.status, attempts: window.__externalAttempts, csp: window.__cspViolations };
 	})()`);
+	await browser.eval('window.__reportCspViolation("__stop__")');
 	assert.equal(probe.sameStatus, 200);
 	assert.deepEqual(probe.attempts, ["https://other.example/ping"]);
 	assert.ok(
