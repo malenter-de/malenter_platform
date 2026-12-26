@@ -124,12 +124,11 @@ first screen is simple, and nothing is hidden behind it.
    (measured against the free width on up to three lines before cutting,
    keeping telling words distinct and showing the printed product number
    in list, ring and link accessible name where two entries share the same
-   full name) whenever it neither touches another label, a leader line nor
+   full name, or the department's printed name where they share the number
+   too) whenever it neither touches another label, a leader line nor
    the ring, nor leaves the picture; a 1-based list position number stays
    for the case that no place is free (and below 960 px, segments from
-   5. Where the
-   plan prints the same number under several departments, the department's
-   printed name stands there instead.6 % carry their percentage on the band while smaller ones carry their
+   5.6 % carry their percentage on the band while smaller ones carry their
    1-based list position outside the ring and before their list row;
    updated Kyell, 2026-12-25); a level entry
    receives a ring segment of its own only if it is among the first seven
