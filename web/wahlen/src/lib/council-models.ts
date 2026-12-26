@@ -78,6 +78,8 @@ export interface ElsewhereCard {
 	readonly title: string;
 	readonly url: string;
 	readonly host: string;
+	readonly openLabel: string;
+	readonly openAria: string;
 }
 
 export interface CouncilViewModel {
@@ -222,13 +224,20 @@ export function buildCouncilViewModel(council: Council, catalogue: Catalogue, lo
 		};
 	});
 
-	const elsewhere: ElsewhereCard[] = council.elsewhere.map((item) => ({
-		level: item.level,
-		levelLabel: t.levels[item.level],
-		title: item.title[locale],
-		url: item.url,
-		host: urlHost(item.url),
-	}));
+	const elsewhere: ElsewhereCard[] = council.elsewhere.map((item) => {
+		const host = urlHost(item.url);
+		const title = item.title[locale];
+		const openLabel = formatSourceLinkLabel(item.url, locale, fill(t.elsewhereOpenLink, { host }));
+		return {
+			level: item.level,
+			levelLabel: t.levels[item.level],
+			title,
+			url: item.url,
+			host,
+			openLabel,
+			openAria: fill(t.elsewhereOpenAria, { label: openLabel, title }),
+		};
+	});
 
 	const sourceHost = urlHost(council.source_url);
 

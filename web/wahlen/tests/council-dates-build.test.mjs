@@ -87,11 +87,21 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 			assert.doesNotMatch(earlierBlock, /Open official source 2013 on web\.archive\.org/);
 		}
 
-		// Four elsewhere cards that state they leave this portal.
+		// Four elsewhere cards that state they leave this portal, using archived wording for archive hosts (F4).
 		const elsewhereLevels = [...html.matchAll(/data-elsewhere-level="([^"]+)"/g)].map((m) => m[1]);
 		assert.deepEqual(elsewhereLevels, ["district", "state", "federal", "european"]);
 		const elsewhereBlock = html.match(/data-council-elsewhere[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.match(elsewhereBlock, /Verlässt dieses Portal|Leaves this portal/i);
+		const districtCard = elsewhereBlock.match(/data-elsewhere-level="district"[\s\S]*?<\/li>/)?.[0] ?? "";
+		if (label === "de") {
+			assert.ok(districtCard.includes("Archivierte amtliche Seite (web.archive.org)"));
+			assert.doesNotMatch(districtCard, /Auf web\.archive\.org öffnen/);
+			assert.ok(elsewhereBlock.includes("Auf landtag.example.org öffnen"));
+		} else {
+			assert.ok(districtCard.includes("Archived official page (web.archive.org)"));
+			assert.doesNotMatch(districtCard, /Open on web\.archive\.org/);
+			assert.ok(elsewhereBlock.includes("Open on landtag.example.org"));
+		}
 	}
 
 	assert.ok(deHtml.includes("28. Februar 2026"));

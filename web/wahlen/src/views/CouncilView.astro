@@ -208,12 +208,9 @@ const trailItems = [
 							class="text-link elsewhere-link"
 							href={card.url}
 							rel="noopener noreferrer external"
-							aria-label={fill(c.elsewhereOpenAria, {
-								label: fill(c.elsewhereOpenLink, { host: card.host }),
-								title: card.title,
-							})}
+							aria-label={card.openAria}
 						>
-							{fill(c.elsewhereOpenLink, { host: card.host })}
+							{card.openLabel}
 						</a>
 					</li>
 				))}
