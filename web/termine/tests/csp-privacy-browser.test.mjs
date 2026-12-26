@@ -190,12 +190,15 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 	});
 
 	for (const route of routes) {
-		await browser.goto(`${server.origin}${route}`);
 		const redirectTarget = redirectTargets.get(route);
 		if (redirectTarget) {
+			await browser.send("Page.navigate", { url: `${server.origin}${route}` });
 			await waitForPathname(browser, redirectTarget);
-		} else if (route === `/termin/${FRESH_ID}/`) {
-			await waitFor(browser, `document.querySelector('[data-live-event-resolved="${FRESH_ID}"]') !== null`);
+		} else {
+			await browser.goto(`${server.origin}${route}`);
+			if (route === `/termin/${FRESH_ID}/`) {
+				await waitFor(browser, `document.querySelector('[data-live-event-resolved="${FRESH_ID}"]') !== null`);
+			}
 		}
 		const check = await browser.eval(`(() => {
 			const resourceOrigins = performance
