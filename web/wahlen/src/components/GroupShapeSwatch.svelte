@@ -55,4 +55,15 @@ const { shape, colourClass }: Props = $props();
 	stroke: var(--wa-party-color);
 	stroke-width: 2.6;
 }
+
+@media (forced-colors: active) {
+	.swatch-fill {
+		fill: CanvasText;
+	}
+
+	.swatch-ring {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+}
 </style>

@@ -350,6 +350,59 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 					.filter(([, ratio]) => ratio < 4.5);
 			})()`);
 			assert.deepEqual(unreadable, [], `${route} forced-colors (${scheme}): text below 4.5:1`);
+
+			if (route === "/gemeindevertretung/") {
+				const lowSvg = await browser.eval(`(() => {
+					const cv = document.createElement("canvas");
+					cv.width = cv.height = 1;
+					const ctx = cv.getContext("2d", { willReadFrequently: true });
+					const rgb = (col) => {
+						ctx.clearRect(0, 0, 1, 1);
+						ctx.fillStyle = col;
+						ctx.fillRect(0, 0, 1, 1);
+						return [...ctx.getImageData(0, 0, 1, 1).data];
+					};
+					const lum = (a) =>
+						a.slice(0, 3)
+							.map((v) => v / 255)
+							.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+							.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+					const bg = rgb(getComputedStyle(document.body).backgroundColor);
+					const ratio = (col, op = 1) => {
+						const f = rgb(col);
+						const m = f.slice(0, 3).map((v, i) => Math.round(v * op + bg[i] * (1 - op)));
+						const a = lum(m);
+						const z = lum(bg);
+						return +((Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05)).toFixed(2);
+					};
+					const checks = [
+						[".hemicycle-wide .majority-line", "stroke"],
+						[".hemicycle-wide .group-leader", "stroke"],
+						[".hemicycle-wide .group-arc", "stroke"],
+						[".hemicycle-wide .seat-mark-fill", "fill"],
+						[".hemicycle-wide .seat-mark-ring", "stroke"],
+						["[data-council-seats-table] .swatch-fill", "fill"],
+						["[data-council-seats-table] .swatch-ring", "stroke"],
+						[".hemicycle-wide text", "fill"],
+					];
+					const bad = [];
+					for (const [sel, prop] of checks) {
+						const els = [...document.querySelectorAll(sel)];
+						if (els.length === 0) bad.push({ sel, error: "no elements matched" });
+						for (const el of els) {
+							const st = getComputedStyle(el);
+							const r = ratio(st[prop], Number(st.opacity));
+							if (r < 3.0) bad.push({ sel, prop, color: st[prop], opacity: st.opacity, ratio: r });
+						}
+					}
+					return bad;
+				})()`);
+				assert.deepEqual(
+					lowSvg,
+					[],
+					`${route} forced-colors (${scheme}): SVG marks/lines/swatches below 3:1: ${JSON.stringify(lowSvg.slice(0, 5))}`,
+				);
+			}
 		}
 	}
 	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });

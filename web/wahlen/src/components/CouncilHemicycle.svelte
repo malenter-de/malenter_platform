@@ -410,4 +410,30 @@ function groupColour(name: string): string {
 		display: none;
 	}
 }
+
+@media (forced-colors: active) {
+	.majority-line,
+	.group-leader,
+	.group-arc {
+		stroke: CanvasText;
+		opacity: 1;
+	}
+
+	.seat-mark-fill {
+		fill: CanvasText;
+		stroke: Canvas;
+	}
+
+	.seat-mark-ring {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+
+	.majority-label,
+	.group-label,
+	.center-total,
+	.center-caption {
+		fill: CanvasText;
+	}
+}
 </style>
