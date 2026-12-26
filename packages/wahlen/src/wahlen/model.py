@@ -537,16 +537,20 @@ def reading_to_election_input(
 
     all_units = tuple(_convert_unit(u) for u in reading.units)
     all_totals = tuple(_convert_unit(u) for u in reading.printed_totals)
-    is_mixed = meta.kind is None and any(
-        u.election_kind is not None for u in (*all_units, *all_totals)
+    has_mixed_note = any(n.code == "mixed_election_kinds" for n in reading.notes)
+    is_mixed = has_mixed_note or (
+        meta.kind is None and any(u.election_kind is not None for u in (*all_units, *all_totals))
     )
     if is_mixed:
-        kept_units = tuple(
-            u for u in all_units if u.election_kind is None or u.election_kind == kind
-        )
-        kept_totals = tuple(
-            u for u in all_totals if u.election_kind is None or u.election_kind == kind
-        )
+        unlabelled = [u for u in (*all_units, *all_totals) if u.election_kind is None]
+        if unlabelled:
+            sample = unlabelled[0]
+            raise ReadingContradictionError(
+                f"{slug}: mixed_election_kinds reading has unlabelled unit "
+                f"{sample.number or 'total'} ({sample.source_ref}) with missing election_kind"
+            )
+        kept_units = tuple(u for u in all_units if u.election_kind == kind)
+        kept_totals = tuple(u for u in all_totals if u.election_kind == kind)
         kept_refs = {u.source_ref for u in (*kept_units, *kept_totals)}
         dropped_refs = {u.source_ref for u in (*all_units, *all_totals)} - kept_refs
         kept_notes = tuple(

@@ -29,7 +29,8 @@ parties = [
   { key = "die-linke", short_name = "Die Linke", name = "Die Linke", kind = "party", aliases = ["Die Linke", "DIE LINKE", "PDS", "Die Linke."] },
   { key = "bsw", short_name = "BSW", name = "Bündnis Sahra Wagenknecht", kind = "party", aliases = ["BSW"] },
   { key = "ssw", short_name = "SSW", name = "Südschleswigscher Wählerverband", kind = "party", aliases = ["SSW"] },
-  # LTW 2017 Endgültiger Bericht (Statistikamt Nord, p. 70 fn. 1): FW-SH (2009) / Freie Wähler SH renamed to FREIE WÄHLER
+  # B_VII_2_5_09_S.pdf (Statistikamt Nord, LTW 2009 final report, sec. 2.1) spells FW-SH as "Freie Wähler Schleswig-Holstein";
+  # LTW_2017_Endgueltiger_Bericht_INTERNET.pdf (Statistikamt Nord, p. 70 fn. 1): "Namensänderung: Landtagswahl 2012: Freie Wähler Schleswig-Holstein (FREIE WÄHLER)"
   { key = "freie-waehler", short_name = "FREIE WÄHLER", name = "FREIE WÄHLER", kind = "party", aliases = ["FREIE WÄHLER", "FW FREIE WÄHLER", "FW-SH"] },
   { key = "die-partei", short_name = "Die PARTEI", name = "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative", kind = "party", aliases = ["Die PARTEI", "DIE PARTEI", "Die Partei"] },
   { key = "tierschutzpartei", short_name = "Tierschutzpartei", name = "PARTEI MENSCH UMWELT TIERSCHUTZ", kind = "party", aliases = ["Tierschutzpartei", "Die Tierschutzpartei", "Tierschutz", "TIERSCHUTZ"] },

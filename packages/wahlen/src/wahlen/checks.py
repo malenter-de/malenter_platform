@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from wahlen.aggregate import active_positions_map
-from wahlen.checks_second import evaluate_second_sources
+from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
 from wahlen.model import ContestRow, ElectionInput, UnitContestRow, UnitRow
 from wahlen.parties import PartyMappingError, PartyRegistry
@@ -33,12 +33,26 @@ CheckStatus = Literal["passed", "failed", "not_compared"]
 
 
 @dataclass(frozen=True)
+class AcceptedDifference:
+    """One explicit difference declared in ``checks.toml`` for ``second_source``."""
+
+    unit: str
+    contest: str
+    field: str
+    primary: int
+    second: int
+    source: str | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class AcceptedCheck:
     """Instance declaration accepting a known red check with a stated reason."""
 
     election: str
     check: str
     reason: str
+    differences: tuple[AcceptedDifference, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,7 +105,7 @@ def _check_votes_equal_valid(election: ElectionInput) -> CheckResult | None:
     if not compared_any:
         return None
     if mismatches:
-        return CheckResult(name="votes_equal_valid", passed=False, note="; ".join(mismatches[:5]))
+        return CheckResult(name="votes_equal_valid", passed=False, note="; ".join(mismatches))
     return CheckResult(name="votes_equal_valid", passed=True, note=None)
 
 
@@ -120,9 +134,7 @@ def _check_ballots_equal_voters(election: ElectionInput) -> CheckResult | None:
     if not compared_any:
         return None
     if mismatches:
-        return CheckResult(
-            name="ballots_equal_voters", passed=False, note="; ".join(mismatches[:5])
-        )
+        return CheckResult(name="ballots_equal_voters", passed=False, note="; ".join(mismatches))
     return CheckResult(name="ballots_equal_voters", passed=True, note=None)
 
 
@@ -150,9 +162,7 @@ def _check_voters_within_entitled(
     if not compared_any:
         return None
     if mismatches:
-        return CheckResult(
-            name="voters_within_entitled", passed=False, note="; ".join(mismatches[:5])
-        )
+        return CheckResult(name="voters_within_entitled", passed=False, note="; ".join(mismatches))
     return CheckResult(name="voters_within_entitled", passed=True, note=None)
 
 
@@ -167,7 +177,7 @@ def _check_mixed_election_kinds(election: ElectionInput) -> CheckResult | None:
         return CheckResult(
             name="election_kind",
             passed=False,
-            note="; ".join(mismatches[:5]),
+            note="; ".join(mismatches),
         )
     return None
 
@@ -277,23 +287,37 @@ def _check_units_equal_total(election: ElectionInput) -> CheckResult | None:
     if not compared_any:
         return None
     if mismatches:
-        return CheckResult(name="units_equal_total", passed=False, note="; ".join(mismatches[:5]))
+        return CheckResult(name="units_equal_total", passed=False, note="; ".join(mismatches))
     return CheckResult(name="units_equal_total", passed=True, note=None)
+
+
+def _diff_matches_acceptance(diff: SecondSourceDiff, acc: AcceptedDifference) -> bool:
+    acc_unit = acc.unit.strip()
+    if diff.unit not in (acc_unit, f"unit {acc_unit}"):
+        return False
+    if diff.contest != acc.contest or diff.field != acc.field:
+        return False
+    if diff.primary != acc.primary or diff.second != acc.second:
+        return False
+    return acc.source is None or acc.source == diff.source_id
 
 
 def _check_second_sources(
     election: ElectionInput,
     registry: PartyRegistry,
-) -> CheckResult | None:
+) -> tuple[CheckResult | None, SecondSourceCheckOutcome | None]:
     outcome = evaluate_second_sources(election, registry)
     if outcome is None:
-        return None
+        return None, None
     status: CheckStatus | None = "not_compared" if outcome.status == "not_compared" else None
-    return CheckResult(
-        name="second_source",
-        passed=outcome.passed,
-        note=outcome.note,
-        status=status,
+    return (
+        CheckResult(
+            name="second_source",
+            passed=outcome.passed,
+            note=outcome.note,
+            status=status,
+        ),
+        outcome,
     )
 
 
@@ -309,8 +333,11 @@ def run_election_checks(
     Structural errors (unmapped ballot option, unknown note code, unit in two
     places or missing from places) raise directly. Red data checks raise
     ``CheckFailureError`` unless listed in ``accepted_checks`` with a non-empty
-    reason. Declared second sources that could not be compared are emitted with
-    ``passed=None`` and ``status='not_compared'``.
+    reason. For ``second_source``, every differing ``(unit, contest, field,
+    primary, second)`` must be named explicitly in ``differences``; any
+    undeclared difference keeps the check blocking. Declared second sources
+    that could not be compared are emitted with ``passed=None`` and
+    ``status='not_compared'``.
     """
     anomalies = inspect_anomalies(election.notes, election.units)
     party_registry.map_contests(
@@ -320,12 +347,13 @@ def run_election_checks(
     )
     resolve_election_places(election, places_config)
 
-    accepted_map: Mapping[str, str] = {
-        acc.check: acc.reason
-        for acc in accepted_checks
-        if acc.election == election.slug and acc.reason.strip()
-    }
+    matching_accepted = [
+        acc for acc in accepted_checks if acc.election == election.slug and acc.reason.strip()
+    ]
+    accepted_map: Mapping[str, str] = {acc.check: acc.reason for acc in matching_accepted}
+    second_acceptances = [acc for acc in matching_accepted if acc.check == "second_source"]
 
+    second_result, second_outcome = _check_second_sources(election, party_registry)
     raw_results: list[CheckResult] = []
     for maybe in (
         _check_mixed_election_kinds(election),
@@ -333,7 +361,7 @@ def run_election_checks(
         _check_ballots_equal_voters(election),
         _check_voters_within_entitled(election, anomalies),
         _check_units_equal_total(election),
-        _check_second_sources(election, party_registry),
+        second_result,
     ):
         if maybe is not None:
             raw_results.append(maybe)
@@ -349,6 +377,38 @@ def run_election_checks(
         if result.passed is not False:
             final_results.append(result)
             continue
+        if result.name == "second_source" and second_outcome is not None:
+            declared_diffs = [d for acc in second_acceptances for d in acc.differences]
+            unaccepted = [
+                diff
+                for diff in second_outcome.diffs
+                if not any(_diff_matches_acceptance(diff, acc_d) for acc_d in declared_diffs)
+            ]
+            if second_acceptances and declared_diffs and not unaccepted:
+                reason_text = "; ".join(dict.fromkeys(acc.reason for acc in second_acceptances))
+                combined_note = (
+                    f"{result.note} (accepted: {reason_text})"
+                    if result.note
+                    else f"accepted: {reason_text}"
+                )
+                final_results.append(
+                    CheckResult(name=result.name, passed=False, note=combined_note)
+                )
+            else:
+                if second_acceptances and not declared_diffs:
+                    extra = "acceptance must declare every differing (unit, contest, field, primary, second)"
+                    note = f"{result.note} ({extra})" if result.note else extra
+                    fail_res = CheckResult(name=result.name, passed=False, note=note)
+                elif unaccepted and len(unaccepted) < len(second_outcome.diffs):
+                    extra = "unaccepted: " + "; ".join(d.message for d in unaccepted)
+                    note = f"{result.note} ({extra})" if result.note else extra
+                    fail_res = CheckResult(name=result.name, passed=False, note=note)
+                else:
+                    fail_res = result
+                final_results.append(fail_res)
+                blocking_failures.append(fail_res)
+            continue
+
         accepted_reason = accepted_map.get(result.name)
         if accepted_reason is not None:
             combined_note = (
@@ -369,6 +429,7 @@ def run_election_checks(
 
 __all__ = [
     "AcceptedCheck",
+    "AcceptedDifference",
     "CheckFailureError",
     "CheckResult",
     "PartyMappingError",

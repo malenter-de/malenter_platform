@@ -4,7 +4,7 @@ Usage::
 
     python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
         [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
-    python -m wahlen freeze --instance <name> --archive <folder> --out <folder> \\
+    python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
 """

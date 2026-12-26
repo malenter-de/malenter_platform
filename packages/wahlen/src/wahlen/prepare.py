@@ -146,7 +146,6 @@ def _municipality_contests_for_election(
     )
     result_list: list[AggContest] = []
     bb_list: list[AggContest] = []
-    suppress = anomalies.municipality_withholds_percentages
 
     for contest in sorted_contests:
         ckey = (contest.kind, contest.position)
@@ -188,10 +187,20 @@ def _municipality_contests_for_election(
                 suppress_percentages=suppress_pct,
             )
 
-        if suppress:
+        if anomalies.has_collects_other_postal:
             src_units = bb_units or (total_units[:1] if total_units else postal_units)
             if src_units:
                 result_list.append(_agg(src_units, "unknown", suppress_pct=True))
+            continue
+
+        if anomalies.has_other_municipality_postal:
+            if bb_units:
+                result_list.append(_agg(bb_units, "without_postal", suppress_pct=True))
+                bb_list.append(_agg(bb_units, "ballot_box"))
+            elif total_units:
+                result_list.append(_agg([total_units[0]], "unknown", suppress_pct=True))
+            elif postal_units:
+                result_list.append(_agg(postal_units, "unknown", suppress_pct=True))
             continue
 
         if bb_units:

@@ -244,9 +244,9 @@ def test_m3_m4_m6_malente_places_and_gaps_honesty() -> None:
     assert any(
         g["kind"] == "district_council"
         and g["from"] == date(2003, 3, 2)
-        and g["missing"] == "districts"
+        and g["missing"] == "everything"
         for g in raw_gaps
-    ), "2003 Kreistag per-district gap missing"
+    ), "2003 Kreistag gap missing"
 
 
 # --- M5: Declared unit absent from file & single-election place override ---

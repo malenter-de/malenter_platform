@@ -37,16 +37,31 @@ REASON_AREA_KEY_MISMATCH = BilingualText(
     en="The area key and polling district number disagree in the source file.",
 )
 
-READER_NOTE_OTHER_MUNICIPALITY_POSTAL = BilingualText(
+READER_NOTE_POSTAL_EXCEEDS_CARDS = BilingualText(
     de=(
         "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Gemeinden. "
-        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden daher nicht berechnet."
+        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
+        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
     ),
     en=(
         "The postal district in the source file contains postal votes from other municipalities. "
-        "Turnout and vote shares for the whole municipality are therefore not calculated."
+        "The municipality result therefore shows ballot-box votes only (without postal votes); "
+        "overall turnout and vote shares are not calculated."
     ),
 )
+READER_NOTE_UNLINKED_POSTAL = BilingualText(
+    de=(
+        "Der Briefwahlbezirk in der Quelldatei ist keiner Gemeinde eindeutig zugeordnet. "
+        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
+        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
+    ),
+    en=(
+        "The postal district in the source file is not linked unambiguously to a municipality. "
+        "The municipality result therefore shows ballot-box votes only (without postal votes); "
+        "overall turnout and vote shares are not calculated."
+    ),
+)
+READER_NOTE_OTHER_MUNICIPALITY_POSTAL = READER_NOTE_POSTAL_EXCEEDS_CARDS
 READER_NOTE_COLLECTS_OTHER_POSTAL = BilingualText(
     de=(
         "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Gemeinden. "
@@ -280,8 +295,10 @@ class ElectionAnomalies:
     def reader_notes(self) -> tuple[BilingualText, ...]:
         """Return bilingual reader-facing notes required by active anomalies."""
         notes: list[BilingualText] = []
-        if self.has_other_municipality_postal:
-            notes.append(READER_NOTE_OTHER_MUNICIPALITY_POSTAL)
+        if self.has_postal_exceeds_cards:
+            notes.append(READER_NOTE_POSTAL_EXCEEDS_CARDS)
+        if self.has_unlinked_postal:
+            notes.append(READER_NOTE_UNLINKED_POSTAL)
         if self.has_collects_other_postal:
             notes.append(READER_NOTE_COLLECTS_OTHER_POSTAL)
         if self.has_mixed_election_kinds:

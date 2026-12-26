@@ -112,6 +112,35 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> None:
         )
 
 
+def _validate_source_format(
+    source_decl: ElectionSourceDecl,
+    file_path: Path,
+    companion_path: Path | None,
+) -> None:
+    suffix = file_path.suffix.lower()
+    fmt = source_decl.format
+    sid = source_decl.meta.id
+    if fmt == "federal_zip":
+        if suffix != ".zip" or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format='federal_zip' but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt in ("state_workbook", "municipal_table"):
+        if suffix not in (".xls", ".xlsx") or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format={fmt!r} but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt == "wahlen_sh_csv" and (
+        suffix != ".csv" or companion_path is None or companion_path.suffix.lower() != ".xlsx"
+    ):
+        raise ValueError(
+            f"Source {sid!r} declares format='wahlen_sh_csv' but file is {file_path.name!r} "
+            f"with companion {companion_path.name if companion_path else None!r}"
+        )
+
+
 def _read_verified_source(
     decl: ElectionDecl,
     source_decl: ElectionSourceDecl,
@@ -130,6 +159,8 @@ def _read_verified_source(
         companion_path = root / source_decl.companion
         _verify_file_sha256(companion_path, source_decl.companion_sha256)
 
+    _validate_source_format(source_decl, file_path, companion_path)
+
     reading = read_election_file_sandboxed(
         file_path,
         key=ars,
@@ -138,6 +169,23 @@ def _read_verified_source(
         state_prefix=source_decl.state_prefix,
         intake_exceptions=intake_exceptions,
     )
+
+    if source_decl.format == "municipal_table" and any(
+        u.kind == "ballot_box" for u in reading.units
+    ):
+        raise ValueError(
+            f"Source {source_decl.meta.id!r} declares format='municipal_table' "
+            f"but {file_path.name!r} produced per-district ballot_box units"
+        )
+    if (
+        source_decl.format == "state_workbook"
+        and not reading.units
+        and bool(reading.printed_totals)
+    ):
+        raise ValueError(
+            f"Source {source_decl.meta.id!r} declares format='state_workbook' "
+            f"but {file_path.name!r} produced municipality-only totals (expected municipal_table)"
+        )
 
     return reading_to_election_input(
         reading,

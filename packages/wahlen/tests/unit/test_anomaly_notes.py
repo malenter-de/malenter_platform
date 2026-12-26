@@ -142,15 +142,21 @@ def test_req15_postal_exceeds_cards_and_unlinked_postal_withhold_municipality_ra
     _validate(wahlen_validator, "getHistory", hist)
 
     res = det["result"][0]
-    assert res["turnout"]["basis"] == "unknown"
+    assert res["turnout"]["basis"] == "without_postal"
     assert res["turnout"]["turnout_percent"] is None
     assert res["turnout"]["ballot_box_percent"] is None
     assert all(o["share_percent"] is None for o in res["options"])
-    assert det["ballot_box_result"] == []
+    assert len(det["ballot_box_result"]) == 1
+    assert det["ballot_box_result"][0]["turnout"]["basis"] == "ballot_box"
     assert res["options"][0]["comparison"]["with"] is None
     assert res["options"][0]["comparison"]["reason"] == REASON_OTHER_MUNICIPALITY_POSTAL.to_dict()
-    assert any("weiterer Gemeinden" in n["de"] for n in det["notes"])
-    assert any("other municipalities" in n["en"] for n in det["notes"])
+    assert any("ohne Briefwahl" in n["de"] for n in det["notes"])
+    if code == "postal_district_exceeds_cards":
+        assert any("weiterer Gemeinden" in n["de"] for n in det["notes"])
+        assert any("other municipalities" in n["en"] for n in det["notes"])
+    else:
+        assert any("keiner Gemeinde" in n["de"] for n in det["notes"])
+        assert any("not linked unambiguously" in n["en"] for n in det["notes"])
 
 
 def test_req15_collects_other_postal_votes_withholds_rates_and_allows_voters_above_entitled(

@@ -440,13 +440,41 @@ role = "primary"
     assert "unit 1" in err_text
     assert "primary 80 != second 81" in err_text
 
-    # 2. Accepting the known discrepancy with reason and both figures lets the freeze complete
+    # 2. Accepting every known discrepancy with reason and both figures lets the freeze complete
     (inst / "elections" / "checks.toml").write_text(
         """
 [[accepted]]
 election = "europawahl-2024"
 check = "second_source"
 reason = "Known district transposition in test fixture (unit 1 CDU primary 80 vs second 81)."
+
+[[accepted.difference]]
+unit = "unit 1"
+contest = "single"
+field = "cdu"
+primary = 80
+second = 81
+
+[[accepted.difference]]
+unit = "unit 1"
+contest = "single"
+field = "spd"
+primary = 60
+second = 59
+
+[[accepted.difference]]
+unit = "unit 2"
+contest = "single"
+field = "cdu"
+primary = 60
+second = 59
+
+[[accepted.difference]]
+unit = "unit 2"
+contest = "single"
+field = "spd"
+primary = 45
+second = 46
 """,
         encoding="utf-8",
     )

@@ -7,12 +7,16 @@ reading:
   canonical number, sorted ordinal when counts match, or pooled sum);
 - party by party (mapped ``party_key`` values plus the residual unmapped/
   independent bucket), strictly treating ``None`` as missing rather than zero;
-- any declared second source that could not be compared yields a
-  ``not_compared`` result with the reason rather than being omitted in silence.
+- duplicate canonical district numbers on either side are reported as red;
+- every unshared primary contest and every skipped source/contest is preserved
+  in the outcome, never discarded when another part was compared;
+- every single mismatch is returned as a structured ``SecondSourceDiff`` without
+  silent truncation.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -23,12 +27,27 @@ from wahlen.places import canonical_unit_number
 
 
 @dataclass(frozen=True)
+class SecondSourceDiff:
+    """One concrete difference found between primary and a second official source."""
+
+    source_id: str
+    unit: str
+    contest: str
+    field: str
+    primary: int | str
+    second: int | str
+    message: str
+
+
+@dataclass(frozen=True)
 class SecondSourceCheckOutcome:
     """Outcome of comparing all declared second sources of an election."""
 
     passed: bool | None
     status: str | None
     note: str | None
+    diffs: tuple[SecondSourceDiff, ...] = ()
+    uncompared: tuple[str, ...] = ()
 
 
 def _strict_sum(values: Sequence[int | None]) -> int | None:
@@ -129,6 +148,35 @@ def _extract_group_figures(
     return entitled, voters, invalid, valid, by_bucket
 
 
+def _record_diff(
+    diffs: list[SecondSourceDiff],
+    *,
+    label: str,
+    unit_label: str,
+    contest_kind: str,
+    field: str,
+    primary: int | str,
+    second: int | str,
+    message: str | None = None,
+) -> None:
+    msg = (
+        message
+        if message is not None
+        else f"{label} {unit_label} {contest_kind} {field}: primary {primary} != second {second}"
+    )
+    diffs.append(
+        SecondSourceDiff(
+            source_id=label,
+            unit=unit_label,
+            contest=contest_kind,
+            field=field,
+            primary=primary,
+            second=second,
+            message=msg,
+        )
+    )
+
+
 def _compare_unit_groups(
     *,
     label: str,
@@ -139,7 +187,7 @@ def _compare_unit_groups(
     s_units: Sequence[UnitRow],
     s_contest: ContestRow,
     registry: PartyRegistry,
-    mismatches: list[str],
+    diffs: list[SecondSourceDiff],
 ) -> bool:
     p_ent, p_vot, p_inv, p_val, p_votes = _extract_group_figures(p_units, p_contest, registry)
     s_ent, s_vot, s_inv, s_val, s_votes = _extract_group_figures(s_units, s_contest, registry)
@@ -154,8 +202,14 @@ def _compare_unit_groups(
         if pv is not None and sv is not None:
             compared = True
             if pv != sv:
-                mismatches.append(
-                    f"{label} {unit_label} {contest_kind} {field_name}: primary {pv} != second {sv}"
+                _record_diff(
+                    diffs,
+                    label=label,
+                    unit_label=unit_label,
+                    contest_kind=contest_kind,
+                    field=field_name,
+                    primary=pv,
+                    second=sv,
                 )
 
     p_complete = p_val is not None and bool(p_votes) and sum(p_votes.values()) == p_val
@@ -167,19 +221,36 @@ def _compare_unit_groups(
         if in_p and in_s:
             compared = True
             if p_votes[key] != s_votes[key]:
-                mismatches.append(
-                    f"{label} {unit_label} {contest_kind} {key}: "
-                    f"primary {p_votes[key]} != second {s_votes[key]}"
+                _record_diff(
+                    diffs,
+                    label=label,
+                    unit_label=unit_label,
+                    contest_kind=contest_kind,
+                    field=key,
+                    primary=p_votes[key],
+                    second=s_votes[key],
                 )
         elif in_p and s_complete and p_votes[key] != 0:
             compared = True
-            mismatches.append(
-                f"{label} {unit_label} {contest_kind} {key}: primary {p_votes[key]} != second 0"
+            _record_diff(
+                diffs,
+                label=label,
+                unit_label=unit_label,
+                contest_kind=contest_kind,
+                field=key,
+                primary=p_votes[key],
+                second=0,
             )
         elif in_s and p_complete and s_votes[key] != 0:
             compared = True
-            mismatches.append(
-                f"{label} {unit_label} {contest_kind} {key}: primary 0 != second {s_votes[key]}"
+            _record_diff(
+                diffs,
+                label=label,
+                unit_label=unit_label,
+                contest_kind=contest_kind,
+                field=key,
+                primary=0,
+                second=s_votes[key],
             )
     return compared
 
@@ -207,6 +278,33 @@ def _pair_postal_units(
     return [("postal total", list(p_postal), list(s_postal))]
 
 
+def _check_duplicate_unit_numbers(
+    units: Sequence[UnitRow],
+    *,
+    side: str,
+    label: str,
+    contest_kind: str,
+    diffs: list[SecondSourceDiff],
+) -> bool:
+    counts = Counter(canonical_unit_number(u.number) for u in units)
+    dups = sorted(k for k, cnt in counts.items() if cnt > 1)
+    for canon in dups:
+        _record_diff(
+            diffs,
+            label=label,
+            unit_label=f"unit {canon}",
+            contest_kind=contest_kind,
+            field="duplicate_unit",
+            primary=counts[canon] if side == "primary" else 1,
+            second=counts[canon] if side == "second" else 1,
+            message=(
+                f"{label} {contest_kind}: duplicate polling district number {canon!r} "
+                f"({counts[canon]} rows) in {side} source"
+            ),
+        )
+    return bool(dups)
+
+
 def evaluate_second_sources(
     election: ElectionInput,
     registry: PartyRegistry,
@@ -215,7 +313,7 @@ def evaluate_second_sources(
     if not election.second_sources:
         return None
 
-    mismatches: list[str] = []
+    diffs: list[SecondSourceDiff] = []
     uncompared_reasons: list[str] = []
     primary_by_kind = {c.kind: c for c in election.contests}
 
@@ -223,12 +321,15 @@ def evaluate_second_sources(
         label = second.sources[0].id if second.sources else f"second_source[{idx}]"
         second_by_kind = {c.kind: c for c in second.contests}
         shared_kinds = sorted(set(primary_by_kind) & set(second_by_kind))
+        missing_in_second = sorted(set(primary_by_kind) - set(second_by_kind))
+
         if not shared_kinds:
             uncompared_reasons.append(f"{label}: no shared contest kind")
             continue
 
-        compared_source = False
-        source_skip_reasons: list[str] = []
+        for missing_kind in missing_in_second:
+            uncompared_reasons.append(f"{label} {missing_kind}: absent in second source")
+
         for c_kind in shared_kinds:
             p_contest = primary_by_kind[c_kind]
             s_contest = second_by_kind[c_kind]
@@ -237,15 +338,15 @@ def evaluate_second_sources(
             )
             s_basis, s_blocked, s_bb, s_postal, s_tot = _contest_basis_and_units(second, s_contest)
             if p_blocked or s_blocked:
-                source_skip_reasons.append(
+                uncompared_reasons.append(
                     f"{label} {c_kind}: joint or cross-municipality postal district"
                 )
                 continue
             if p_basis == "unknown" or s_basis == "unknown":
-                source_skip_reasons.append(f"{label} {c_kind}: counting basis is unknown")
+                uncompared_reasons.append(f"{label} {c_kind}: counting basis is unknown")
                 continue
             if p_basis != s_basis:
-                source_skip_reasons.append(
+                uncompared_reasons.append(
                     f"{label} {c_kind}: different counting basis "
                     f"(primary {p_basis} vs second {s_basis})"
                 )
@@ -254,48 +355,67 @@ def evaluate_second_sources(
             p_bb_modes = {u.postal_mode for u in p_bb}
             s_bb_modes = {u.postal_mode for u in s_bb}
             can_compare_units = bool(p_bb) and bool(s_bb) and p_bb_modes == s_bb_modes
+            compared_contest = False
 
             if can_compare_units:
-                p_bb_map = {canonical_unit_number(u.number): u for u in p_bb}
-                s_bb_map = {canonical_unit_number(u.number): u for u in s_bb}
-                only_p = sorted(set(p_bb_map) - set(s_bb_map))
-                only_s = sorted(set(s_bb_map) - set(p_bb_map))
-                if only_p or only_s:
-                    compared_source = True
-                    mismatches.append(
-                        f"{label} {c_kind}: polling district sets differ "
-                        f"(only primary: {only_p or 'none'}; only second: {only_s or 'none'})"
-                    )
-                for canon in sorted(
-                    set(p_bb_map) & set(s_bb_map),
-                    key=lambda c: (0, int(c)) if c.isdigit() else (1, c),
-                ):
-                    if _compare_unit_groups(
-                        label=label,
-                        unit_label=f"unit {canon}",
-                        contest_kind=c_kind,
-                        p_units=[p_bb_map[canon]],
-                        p_contest=p_contest,
-                        s_units=[s_bb_map[canon]],
-                        s_contest=s_contest,
-                        registry=registry,
-                        mismatches=mismatches,
+                has_p_dup = _check_duplicate_unit_numbers(
+                    p_bb, side="primary", label=label, contest_kind=c_kind, diffs=diffs
+                )
+                has_s_dup = _check_duplicate_unit_numbers(
+                    s_bb, side="second", label=label, contest_kind=c_kind, diffs=diffs
+                )
+                if has_p_dup or has_s_dup:
+                    compared_contest = True
+                else:
+                    p_bb_map = {canonical_unit_number(u.number): u for u in p_bb}
+                    s_bb_map = {canonical_unit_number(u.number): u for u in s_bb}
+                    only_p = sorted(set(p_bb_map) - set(s_bb_map))
+                    only_s = sorted(set(s_bb_map) - set(p_bb_map))
+                    if only_p or only_s:
+                        compared_contest = True
+                        _record_diff(
+                            diffs,
+                            label=label,
+                            unit_label="units",
+                            contest_kind=c_kind,
+                            field="unit_set",
+                            primary=",".join(only_p) or "none",
+                            second=",".join(only_s) or "none",
+                            message=(
+                                f"{label} {c_kind}: polling district sets differ "
+                                f"(only primary: {only_p or 'none'}; only second: {only_s or 'none'})"
+                            ),
+                        )
+                    for canon in sorted(
+                        set(p_bb_map) & set(s_bb_map),
+                        key=lambda c: (0, int(c)) if c.isdigit() else (1, c),
                     ):
-                        compared_source = True
-                if p_basis == "all":
-                    for p_label, pu_group, su_group in _pair_postal_units(p_postal, s_postal):
                         if _compare_unit_groups(
                             label=label,
-                            unit_label=p_label,
+                            unit_label=f"unit {canon}",
                             contest_kind=c_kind,
-                            p_units=pu_group,
+                            p_units=[p_bb_map[canon]],
                             p_contest=p_contest,
-                            s_units=su_group,
+                            s_units=[s_bb_map[canon]],
                             s_contest=s_contest,
                             registry=registry,
-                            mismatches=mismatches,
+                            diffs=diffs,
                         ):
-                            compared_source = True
+                            compared_contest = True
+                    if p_basis == "all":
+                        for p_label, pu_group, su_group in _pair_postal_units(p_postal, s_postal):
+                            if _compare_unit_groups(
+                                label=label,
+                                unit_label=p_label,
+                                contest_kind=c_kind,
+                                p_units=pu_group,
+                                p_contest=p_contest,
+                                s_units=su_group,
+                                s_contest=s_contest,
+                                registry=registry,
+                                diffs=diffs,
+                            ):
+                                compared_contest = True
             else:
                 p_all = (
                     [*p_bb, *p_postal]
@@ -316,25 +436,32 @@ def evaluate_second_sources(
                     s_units=s_all,
                     s_contest=s_contest,
                     registry=registry,
-                    mismatches=mismatches,
+                    diffs=diffs,
                 ):
-                    compared_source = True
+                    compared_contest = True
 
-        if not compared_source:
-            if source_skip_reasons:
-                uncompared_reasons.extend(source_skip_reasons)
-            else:
-                uncompared_reasons.append(f"{label}: no comparable figures")
+            if not compared_contest:
+                uncompared_reasons.append(f"{label} {c_kind}: no comparable figures")
 
-    if mismatches:
-        return SecondSourceCheckOutcome(passed=False, status=None, note="; ".join(mismatches[:5]))
+    if diffs:
+        note = "; ".join(d.message for d in diffs)
+        if uncompared_reasons:
+            note = f"{note}; not compared: {'; '.join(uncompared_reasons)}"
+        return SecondSourceCheckOutcome(
+            passed=False,
+            status=None,
+            note=note,
+            diffs=tuple(diffs),
+            uncompared=tuple(uncompared_reasons),
+        )
     if uncompared_reasons:
         return SecondSourceCheckOutcome(
             passed=None,
             status="not_compared",
-            note=f"not compared: {'; '.join(uncompared_reasons[:5])}",
+            note=f"not compared: {'; '.join(uncompared_reasons)}",
+            uncompared=tuple(uncompared_reasons),
         )
     return SecondSourceCheckOutcome(passed=True, status=None, note=None)
 
 
-__all__ = ["SecondSourceCheckOutcome", "evaluate_second_sources"]
+__all__ = ["SecondSourceCheckOutcome", "SecondSourceDiff", "evaluate_second_sources"]

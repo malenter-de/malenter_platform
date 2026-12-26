@@ -10,7 +10,7 @@ import pytest
 
 from malenter.freeze import ContractValidator
 from wahlen.answers import get_election, get_place, prepare_wahlen_data
-from wahlen.checks import AcceptedCheck, CheckFailureError, run_election_checks
+from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.math_rules import (
     REASON_DIFFERENT_BASIS,
     REASON_UNKNOWN_BASIS,
@@ -221,6 +221,12 @@ def test_second_source_compares_unit_by_unit_even_when_totals_match(
             election="bundestagswahl-2021",
             check="second_source",
             reason="Known district revision: primary 60 vs second 65.",
+            differences=(
+                AcceptedDifference("unit 1", "second_vote", "cdu", 60, 65),
+                AcceptedDifference("unit 1", "second_vote", "spd", 40, 35),
+                AcceptedDifference("unit 2", "second_vote", "cdu", 50, 45),
+                AcceptedDifference("unit 2", "second_vote", "spd", 50, 55),
+            ),
         ),
     )
     data = _prep(h, (primary,), pl, accepted=acc)

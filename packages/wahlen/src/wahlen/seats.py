@@ -58,11 +58,19 @@ def extract_election_seats(
     opt_by_pos = {o.position: o for o in contest.options}
 
     groups: list[SeatGroupRow] = []
+    derived_from_gender = False
     for opt_seat in alloc.options:
         if opt_seat.seats is not None:
             seat_count = opt_seat.seats
         elif opt_seat.women is not None and opt_seat.men is not None:
+            derived_from_gender = True
             seat_count = opt_seat.women + opt_seat.men
+        elif opt_seat.women is not None or opt_seat.men is not None:
+            msg = (
+                f"{election.slug}: option {opt_seat.option_position} prints only one of "
+                "women/men without a group seat total"
+            )
+            raise ValueError(msg)
         else:
             continue
         if seat_count == 0:
@@ -92,6 +100,12 @@ def extract_election_seats(
             )
             raise ValueError(msg)
         total = alloc.awarded
+    elif derived_from_gender:
+        msg = (
+            f"{election.slug}: cannot publish seats derived from women + men "
+            "without a printed awarded seat total to verify the sum"
+        )
+        raise ValueError(msg)
     else:
         total = summed
 

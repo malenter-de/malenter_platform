@@ -147,6 +147,17 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     expected = _expected_all_20()
     base = out1 / "v1" / "elections" / MALENTE_ARS
 
+    coming = json.loads((base / "coming.json").read_text(encoding="utf-8"))
+    assert len(coming["coming"]) == 6
+    council = json.loads((base / "council.json").read_text(encoding="utf-8"))
+    assert council["seats"]["total"] == 25
+    assert council["seats"]["majority"] == 13
+    assert len(council["members"]) == 25
+    direct_votes = json.loads((base / "direct-votes.json").read_text(encoding="utf-8"))
+    assert len(direct_votes["votes"]) == 3
+    assert direct_votes["petitions"] == []
+    assert len(direct_votes["rules"]) == 2
+
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         lead = next(c for c in detail["result"] if c["leads"])

@@ -29,7 +29,7 @@ note = { de = "Landtagswahl 2000: Keine amtliche Ergebnisdatei online veröffent
 kind = "district_council"
 from = 2003-03-02
 to = 2003-03-02
-missing = "districts"
+missing = "everything"
 note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 prints the municipality total only (not read yet); official per-district results are not published." }
 
 [[gap]]
@@ -43,7 +43,7 @@ note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nen
 kind = "european"
 from = 2004-06-13
 to = 2004-06-13
-missing = "districts"
+missing = "everything"
 note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only (not read yet); official per-district results are not published." }
 
 [[gap]]
