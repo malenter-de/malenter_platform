@@ -129,8 +129,21 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
 
         if fname == "Haushaltsplan_2022.pdf":
             assert [pno for pno, _reason in reading.skipped] == [73, 75]
+        elif fname == "Haushaltsplan_2024.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 55 and "'2'" in reading.skipped[0][1]
+        elif fname == "Jahresabschluss_2022_ohne_Teilrechnungen.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 54 and "'1'" in reading.skipped[0][1]
+        elif fname == "Jahresabschluss_2023_ohne_Teilrechnungen.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 36 and "'1'" in reading.skipped[0][1]
+        else:
+            assert reading.skipped == (), (
+                f"Unexpected skipped entries for {fname}: {reading.skipped}"
+            )
 
-    assert total_facts >= 1000
+    assert total_facts == 1065
     assert total_checks >= 150
     # LOW-7: verify 2019-2029 span honestly per metric rather than across unrelated metrics.
     for full_span_metric in ("loans", "investments", "total_debt_core", "total_debt_i"):
