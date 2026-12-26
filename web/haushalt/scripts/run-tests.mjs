@@ -44,7 +44,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		console.error("usage: node scripts/run-tests.mjs unit|built");
 		process.exit(2);
 	}
-	const res = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...files], {
+	const reporters = process.env.GITHUB_ACTIONS
+		? ["spec", "./scripts/ci-annotations.mjs"].flatMap((name) => [
+				`--test-reporter=${name}`,
+				"--test-reporter-destination=stdout",
+			])
+		: [];
+	const res = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...reporters, ...files], {
 		cwd: pkgRoot,
 		stdio: "inherit",
 	});
