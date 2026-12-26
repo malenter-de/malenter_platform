@@ -449,27 +449,17 @@ class _FakeCursor:
                     return _FakeResult([(d["id"], d["title"], d["official_url"])])
             return _FakeResult([])
 
-        if "from core.document" in low and "filename = any(%s)" in low:
-            if "d.source_id = %s" in low:
-                wanted, src_id, area_id = set(p[0]), p[1], p[2]
-                doc_ids_for_area = {
-                    f["document_id"]
-                    for f in self._db.holding_facts.values()
-                    if f["area_id"] == area_id
-                }
-                rows = [
-                    (d["filename"], d["id"])
-                    for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
-                    if d["filename"] in wanted
-                    and (d["source_id"] == src_id or d["id"] in doc_ids_for_area)
-                ]
-            else:
-                wanted = set(p[0])
-                rows = [
-                    (d["filename"], d["id"])
-                    for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
-                    if d["filename"] in wanted
-                ]
+        if "from core.document" in low and "d.source_id = %s" in low:
+            wanted, src_id, area_id = set(p[0]), p[1], p[2]
+            doc_ids_for_area = {
+                f["document_id"] for f in self._db.holding_facts.values() if f["area_id"] == area_id
+            }
+            rows = [
+                (d["filename"], d["id"])
+                for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
+                if d["filename"] in wanted
+                and (d["source_id"] == src_id or d["id"] in doc_ids_for_area)
+            ]
             return _FakeResult(rows)
 
         if low.startswith("insert into core.document"):
@@ -498,19 +488,12 @@ class _FakeCursor:
 
         if (
             "from core.organisation " in low
-            and ("where key = %s" in low or "where owner_area_id = %s and key = %s" in low)
+            and "where owner_area_id = %s and key = %s" in low
             and "valid_from is not distinct from" in low
         ):
-            if "owner_area_id = %s" in low:
-                owner_id, key, vf = p[0], p[1], p[2]
-            else:
-                owner_id, key, vf = None, p[0], p[1]
+            owner_id, key, vf = p[0], p[1], p[2]
             for o in self._db.organisations.values():
-                if (
-                    (owner_id is None or o.get("owner_area_id") == owner_id)
-                    and o["key"] == key
-                    and o["valid_from"] == vf
-                ):
+                if o.get("owner_area_id") == owner_id and o["key"] == key and o["valid_from"] == vf:
                     return _FakeResult(
                         [
                             (
@@ -530,19 +513,15 @@ class _FakeCursor:
 
         if (
             "from core.organisation " in low
-            and ("where key = %s" in low or "where owner_area_id = %s and key = %s" in low)
+            and "where owner_area_id = %s and key = %s" in low
             and "valid_from is distinct from" in low
         ):
-            if "owner_area_id = %s" in low:
-                owner_id, key, vf = p[0], p[1], p[2]
-                vt = p[6]
-            else:
-                owner_id, key, vf = None, p[0], p[1]
-                vt = p[5]
+            owner_id, key, vf = p[0], p[1], p[2]
+            vt = p[6]
             matches = [
                 (o["id"], o["valid_from"], o["valid_to"])
                 for o in self._db.organisations.values()
-                if (owner_id is None or o.get("owner_area_id") == owner_id)
+                if o.get("owner_area_id") == owner_id
                 and o["key"] == key
                 and o["valid_from"] != vf
                 and periods_overlap(o["valid_from"], o["valid_to"], vf, vt)
@@ -624,13 +603,10 @@ class _FakeCursor:
             return _FakeResult([])
 
         if "from core.organisation_relation" in low and "valid_from is not distinct from" in low:
-            if "owner_area_id = %s" in low:
-                owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
-            else:
-                owner_id, holder_id, held_id, kind, vf = None, p[0], p[1], p[2], p[3]
+            owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
             for r in self._db.relations.values():
                 if (
-                    (owner_id is None or r.get("owner_area_id") == owner_id)
+                    r.get("owner_area_id") == owner_id
                     and r["holder_id"] == holder_id
                     and r["held_id"] == held_id
                     and r["kind"] == kind
@@ -651,16 +627,12 @@ class _FakeCursor:
             return _FakeResult([])
 
         if "from core.organisation_relation" in low and "valid_from is distinct from" in low:
-            if "owner_area_id = %s" in low:
-                owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
-                vt = p[8]
-            else:
-                owner_id, holder_id, held_id, kind, vf = None, p[0], p[1], p[2], p[3]
-                vt = p[7]
+            owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
+            vt = p[8]
             matches = [
                 (r["id"], r["valid_from"], r["valid_to"])
                 for r in self._db.relations.values()
-                if (owner_id is None or r.get("owner_area_id") == owner_id)
+                if r.get("owner_area_id") == owner_id
                 and r["holder_id"] == holder_id
                 and r["held_id"] == held_id
                 and r["kind"] == kind
@@ -670,15 +642,11 @@ class _FakeCursor:
             return _FakeResult(matches[:1])
 
         if "from core.organisation_relation r" in low and "r.held_id = %s" in low:
-            if "r.owner_area_id = %s" in low:
-                owner_id, held_id = p[0], p[1]
-                exclude_id = p[2] if "r.id <> %s" in low and len(p) > 2 else None
-            else:
-                owner_id, held_id = None, p[0]
-                exclude_id = p[1] if "r.id <> %s" in low and len(p) > 1 else None
+            owner_id, held_id = p[0], p[1]
+            exclude_id = p[2] if "r.id <> %s" in low and len(p) > 2 else None
             out = []
             for r in self._db.relations.values():
-                if owner_id is not None and r.get("owner_area_id") != owner_id:
+                if r.get("owner_area_id") != owner_id:
                     continue
                 if exclude_id is not None and r["id"] == exclude_id:
                     continue
@@ -718,17 +686,15 @@ class _FakeCursor:
 
         if (
             "from core.organisation" in low
+            and "owner_area_id = %s" in low
             and "key = any(%s)" in low
             and "select key, valid_from" in low
         ):
-            if "owner_area_id = %s" in low:
-                owner_id, wanted = p[0], set(p[1])
-            else:
-                owner_id, wanted = None, set(p[0])
+            owner_id, wanted = p[0], set(p[1])
             rows = [
                 (o["key"], o["valid_from"], o["valid_to"], o["id"])
                 for o in self._db.organisations.values()
-                if (owner_id is None or o.get("owner_area_id") == owner_id) and o["key"] in wanted
+                if o.get("owner_area_id") == owner_id and o["key"] in wanted
             ]
             rows.sort(key=lambda r: (r[0], r[1] is not None, r[1] or date.min, r[3]))
             return _FakeResult(rows)
@@ -789,26 +755,15 @@ class _FakeCursor:
             }
             return _FakeResult([])
 
-        if "from core.organisation o" in low:
-            if "unnest(%s::text[], %s::date[])" in low:
-                allowed_periods = set(zip(p[0], p[1], strict=True))
-                owner_ars = p[2]
-                allowed_keys = None
-            else:
-                allowed_periods = None
-                owner_ars = p[0]
-                allowed_keys = set(p[1])
+        if "from core.organisation o" in low and "unnest(%s::text[], %s::date[])" in low:
+            allowed_periods = set(zip(p[0], p[1], strict=True))
+            owner_ars = p[2]
             rows = []
             for o in self._db.organisations.values():
                 oa = self._db.areas.get(o.get("owner_area_id"))
                 if oa is None or oa["ars"] != owner_ars:
                     continue
-                if (
-                    allowed_periods is not None
-                    and (o["key"], o["valid_from"]) not in allowed_periods
-                ):
-                    continue
-                if allowed_keys is not None and o["key"] not in allowed_keys:
+                if (o["key"], o["valid_from"]) not in allowed_periods:
                     continue
                 sa = self._db.areas.get(o["seat_area_id"]) if o["seat_area_id"] else None
                 ma = self._db.areas.get(o["area_id"]) if o["area_id"] else None
@@ -832,23 +787,16 @@ class _FakeCursor:
             return _FakeResult(rows)
 
         if "from core.organisation_relation r" in low and "join core.organisation ho" in low:
-            if "oa.ars = %s" in low:
-                owner_ars = p[0]
-                allowed_keys = set(p[1]) if len(p) > 1 else None
-            else:
-                owner_ars = None
-                allowed_keys = set(p[0]) if p else None
+            owner_ars = p[0]
+            allowed_keys = set(p[1])
             rows = []
             for r in self._db.relations.values():
-                if owner_ars is not None:
-                    oa = self._db.areas.get(r.get("owner_area_id"))
-                    if oa is None or oa["ars"] != owner_ars:
-                        continue
+                oa = self._db.areas.get(r.get("owner_area_id"))
+                if oa is None or oa["ars"] != owner_ars:
+                    continue
                 ho = self._db.organisations[r["holder_id"]]
                 he = self._db.organisations[r["held_id"]]
-                if allowed_keys is not None and (
-                    ho["key"] not in allowed_keys or he["key"] not in allowed_keys
-                ):
+                if ho["key"] not in allowed_keys or he["key"] not in allowed_keys:
                     continue
                 doc = self._db.documents.get(r["document_id"]) if r["document_id"] else None
                 rows.append(
@@ -869,7 +817,6 @@ class _FakeCursor:
 
         if "from beteiligungen.holding_fact f" in low:
             ars = p[0]
-            uses_source_date = "extract(year from d.source_date)" in low
             rows = []
             for f in self._db.holding_facts.values():
                 a = self._db.areas[f["area_id"]]
@@ -882,16 +829,7 @@ class _FakeCursor:
                     else None
                 )
                 d = self._db.documents[f["document_id"]]
-                src_id = f.get("source_id") or d["source_id"]
-                s = self._db.sources[src_id]
-                doc_year = (
-                    d["source_date"].year
-                    if (uses_source_date and d["source_date"] is not None)
-                    else None
-                    if uses_source_date
-                    else f.get("document_year")
-                )
-                doc_kind = d["kind"] if uses_source_date else f.get("document_kind")
+                s = self._db.sources[f["source_id"]]
                 rows.append(
                     (
                         f["id"],
@@ -907,8 +845,8 @@ class _FakeCursor:
                         f["precision_eur"],
                         f["overview"],
                         f["printed_name"],
-                        doc_year,
-                        doc_kind,
+                        f["document_year"],
+                        f["document_kind"],
                         d["title"],
                         d["official_url"],
                         d["sha256"],
@@ -2475,9 +2413,12 @@ valid_from = "2021-01-01"
         document_title="Haushaltsplan 2025",
     )
     periods = sorted(
-        (o["valid_from"], o["valid_to"])
-        for o in db.organisations.values()
-        if o["key"] == "stadtwerke"
+        (
+            (o["valid_from"], o["valid_to"])
+            for o in db.organisations.values()
+            if o["key"] == "stadtwerke"
+        ),
+        key=lambda p: (p[0] is not None, p[0] or date.min),
     )
     assert periods == [(None, date(2021, 6, 30)), (date(2021, 7, 1), None)]
 

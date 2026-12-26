@@ -1044,12 +1044,17 @@ def sync_organisations_config(
             (owner_area_id, key),
         ).fetchall()
         configured_vfs = {e.valid_from for e in entries}
-        existing_vfs = {r[1] for r in existing_rows}
-        stale_row_ids = [int(r[0]) for r in existing_rows if r[1] not in configured_vfs]
-        stale_iter = iter(stale_row_ids)
+        existing_by_vf: dict[date | None, int] = {r[1]: int(r[0]) for r in existing_rows}
+        stale_rows = [r for r in existing_rows if r[1] not in configured_vfs]
+        stale_iter = iter(stale_rows)
 
-        # First update exact valid_from matches; re-date stale rows in place for new valid_froms
-        # so surrogate ids and holding_fact foreign keys remain intact.
+        # Plan in-place updates (exact valid_from matches and re-dated stale rows) vs new inserts.
+        # validate_organisations_config() already verified that all configured entries for `key`
+        # are pairwise non-overlapping; applying updates in place avoids transient overlap errors
+        # when a split/conversion date moves earlier or later across two adjacent periods.
+        planned_updates: list[tuple[int, OrganisationEntry, int | None, int | None]] = []
+        planned_inserts: list[tuple[OrganisationEntry, int | None, int | None]] = []
+
         for org in entries:
             seat_id = area_id_by_ars.get(org.seat_ars) if org.seat_ars is not None else None
             area_id = area_id_by_ars.get(org.area_ars) if org.area_ars is not None else None
@@ -1059,39 +1064,51 @@ def sync_organisations_config(
                     "which is not present in area_id_by_ars."
                 )
                 raise OrganisationError(msg)
-            if org.valid_from not in existing_vfs:
-                reusable_id = next(stale_iter, None)
-                if reusable_id is not None:
-                    cur.execute(
-                        """
-                        UPDATE core.organisation
-                        SET register_key = %s,
-                            kind = %s,
-                            name = %s,
-                            purpose_de = %s,
-                            purpose_en = %s,
-                            seat_area_id = %s,
-                            area_id = %s,
-                            valid_from = %s,
-                            valid_to = %s
-                        WHERE id = %s
-                        """,
-                        (
-                            org.register_key,
-                            org.kind,
-                            org.name,
-                            org.purpose_de,
-                            org.purpose_en,
-                            seat_id,
-                            area_id,
-                            org.valid_from,
-                            org.valid_to,
-                            reusable_id,
-                        ),
-                    )
-                    org_ids[(org.key, org.valid_from)] = reusable_id
-                    latest_id_by_key[org.key] = reusable_id
-                    continue
+            matched_id = existing_by_vf.get(org.valid_from)
+            if matched_id is not None:
+                planned_updates.append((matched_id, org, seat_id, area_id))
+            else:
+                reusable_row = next(stale_iter, None)
+                if reusable_row is not None:
+                    planned_updates.append((int(reusable_row[0]), org, seat_id, area_id))
+                else:
+                    planned_inserts.append((org, seat_id, area_id))
+
+        # Apply all in-place updates first (no unique-key collision because reused rows change
+        # from a valid_from outside configured_vfs to a valid_from outside existing_by_vf).
+        for target_id, org, seat_id, area_id in planned_updates:
+            cur.execute(
+                """
+                UPDATE core.organisation
+                SET register_key = %s,
+                    kind = %s,
+                    name = %s,
+                    purpose_de = %s,
+                    purpose_en = %s,
+                    seat_area_id = %s,
+                    area_id = %s,
+                    valid_from = %s,
+                    valid_to = %s
+                WHERE id = %s
+                """,
+                (
+                    org.register_key,
+                    org.kind,
+                    org.name,
+                    org.purpose_de,
+                    org.purpose_en,
+                    seat_id,
+                    area_id,
+                    org.valid_from,
+                    org.valid_to,
+                    target_id,
+                ),
+            )
+            org_ids[(org.key, org.valid_from)] = target_id
+            latest_id_by_key[org.key] = target_id
+
+        # Insert any brand-new periods after all existing periods have been adjusted.
+        for org, seat_id, area_id in planned_inserts:
             oid = store_organisation(
                 cur,
                 owner_area_id=owner_area_id,

@@ -347,6 +347,13 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
         assert res1.facts_loaded == 3
         assert res2.facts_loaded == 1
 
+        # MED-2: holdings loader must never invent a publisher source_date on core.document.
+        ja_source_date = conn.execute(
+            "SELECT source_date FROM core.document WHERE sha256 = %s",
+            ("2" * 64,),
+        ).fetchone()
+        assert ja_source_date is not None and ja_source_date[0] is None
+
         # Verify reloading after editing valid_to / register_key / valid_from and removing a relation
         # reconciles cleanly in PostgreSQL (MED-1).
         updated_orgs_toml = (
@@ -360,7 +367,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             )
             .replace(
                 '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000',
-                '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000\nvalid_from = "2015-01-01"\nsource_document = "ja_2025.pdf"',
+                '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000\nvalid_from = "2015-01-01"\nsource_document = "ja_2024.pdf"',
             )
         )
         (inst_dir / "organisations.toml").write_text(updated_orgs_toml, encoding="utf-8")
@@ -371,12 +378,12 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             org_config=org_config_updated,
             source=source,
             reading=accounts_reading,
-            filename="ja_2025.pdf",
+            filename="ja_2024.pdf",
             sha256="2" * 64,
             file_bytes=1024,
             fetched_at="2026-12-26",
-            official_url="https://nord.example.invalid/ja_2025.pdf",
-            document_title="Jahresabschluss 2025",
+            official_url="https://nord.example.invalid/ja_2024.pdf",
+            document_title="Jahresabschluss 2024",
         )
         assert res_reload.action == "reloaded"
 

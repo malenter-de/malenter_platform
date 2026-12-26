@@ -395,7 +395,7 @@ def load_holdings_reading(
             file_bytes=file_bytes,
             fetched_at=fetched_dt,
             pages=reading.pages or None,
-            source_date=date(reading.document_year, 12, 31),
+            source_date=None,
             source_lines=reading.source_lines or None,
         )
 
@@ -406,12 +406,20 @@ def load_holdings_reading(
         if rel_doc_filenames:
             doc_rows = cur.execute(
                 """
-                SELECT filename, id
-                FROM core.document
-                WHERE filename = ANY(%s)
-                ORDER BY id ASC
+                SELECT d.filename, d.id
+                FROM core.document d
+                WHERE d.filename = ANY(%s)
+                  AND (
+                      d.source_id = %s
+                      OR EXISTS (
+                          SELECT 1
+                          FROM beteiligungen.holding_fact f
+                          WHERE f.document_id = d.id AND f.area_id = %s
+                      )
+                  )
+                ORDER BY d.id ASC
                 """,
-                (rel_doc_filenames,),
+                (rel_doc_filenames, source.id, area_id),
             ).fetchall()
             for fname, did in doc_rows:
                 doc_ids_by_filename[str(fname)] = int(did)
@@ -441,8 +449,15 @@ def load_holdings_reading(
                 (document_id,),
             )
 
+        configured_org_ids = set(org_ids.values())
         distinct_keys = sorted({k for k, _vf in org_ids})
-        periods_by_key = _load_org_periods_by_key(cur, owner_area_id=area_id, keys=distinct_keys)
+        all_periods_by_key = _load_org_periods_by_key(
+            cur, owner_area_id=area_id, keys=distinct_keys
+        )
+        periods_by_key = {
+            key: [p for p in periods if p[2] in configured_org_ids]
+            for key, periods in all_periods_by_key.items()
+        }
 
         fact_rows: list[tuple[Any, ...]] = []
         seen_fact_keys: set[tuple[Any, ...]] = set()

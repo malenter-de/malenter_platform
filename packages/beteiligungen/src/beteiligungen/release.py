@@ -152,9 +152,11 @@ _SELECT_LOADED_ORGS_SQL = """
         o.valid_to
     FROM core.organisation o
     JOIN core.area oa ON oa.id = o.owner_area_id
+    JOIN UNNEST(%s::text[], %s::date[]) AS cfg(key, valid_from)
+      ON cfg.key = o.key AND cfg.valid_from IS NOT DISTINCT FROM o.valid_from
     LEFT JOIN core.area sa ON sa.id = o.seat_area_id
     LEFT JOIN core.area ma ON ma.id = o.area_id
-    WHERE oa.ars = %s AND o.key = ANY(%s)
+    WHERE oa.ars = %s
     ORDER BY o.key ASC, o.valid_from ASC NULLS FIRST
 """
 
@@ -394,6 +396,7 @@ class HoldingsReleaseResult:
 class _ReleasePreState:
     profile: StateProfile
     allowed_org_keys: tuple[str, ...]
+    allowed_org_periods: tuple[tuple[str, date | None], ...]
     selected_by_id: dict[int, bool] = field(default_factory=dict)
     conflict_status_by_id: dict[int, str] = field(default_factory=dict)
     conflict_checks: list[ConflictCheckRow] = field(default_factory=list)
@@ -423,19 +426,41 @@ class _ReleaseContext:
     last_year: int | None
 
 
+def _actual_drawing_order(document_year: int, document_kind: str) -> int:
+    """Return a half-year-scaled ordinal for when a document is drawn up.
+
+    A budget plan for year ``Y`` is drafted in late ``Y - 1`` (``2*Y - 2``),
+    a supplementary budget for ``Y`` is adopted during ``Y`` (``2*Y - 1``),
+    and annual accounts for ``Y`` are drawn up and audited in ``Y + 1``
+    (``2*Y + 2``). Ranking actuals by this ordinal (with kind priority as the
+    tie-break) ensures audited annual accounts of ``Y`` outrank the budget
+    plans of ``Y + 1`` and ``Y + 2``, while a much later plan still beats
+    older accounts and a ``Y + 1`` budget plan does not lose to a ``Y``
+    supplement by kind alone.
+    """
+    if document_kind == "annual_accounts":
+        return 2 * document_year + 2
+    if document_kind == "supplementary_budget":
+        return 2 * document_year - 1
+    if document_kind == "budget_plan":
+        return 2 * document_year - 2
+    return 2 * document_year
+
+
 def _selection_rank(item: FactSelectionInput) -> tuple[int, int, int, str, int]:
     """Return comparison key where the highest tuple wins selection.
 
-    Newer ``document_year`` always wins first ("the later actual or later plan
-    wins"); within the same document year, audited annual accounts outrank
-    supplements and plans for actuals while supplementary budgets outrank
-    original plans for planned figures.
+    For actuals, documents rank by when they are drawn up
+    (:func:`_actual_drawing_order`), with audited annual accounts breaking ties
+    over supplements and plans. For planned figures, newer ``document_year``
+    wins first, with supplementary budgets breaking ties over original plans.
     """
     evidence = item.page if item.page is not None else (item.source_line or 0)
     ov_prio = _OVERVIEW_PRIORITY.get(item.overview, 0)
     if item.basis == "actual":
         kind_prio = _DOC_KIND_PRIORITY_ACTUAL.get(item.document_kind, 0)
-        return (item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
+        drawn_order = _actual_drawing_order(item.document_year, item.document_kind)
+        return (drawn_order, kind_prio, ov_prio, item.document_sha256, evidence)
     kind_prio = _DOC_KIND_PRIORITY_PLAN.get(item.document_kind, 0)
     return (item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
 
@@ -488,14 +513,19 @@ def resolve_fact_selections(
         if len(members) > 1:
             holder_part = f"@{holder_key}" if holder_key is not None else ""
             subject = f"{org_key}{holder_part}:{fiscal_year}:{metric}:{basis}"
+            distinct_docs = len({m.document_sha256 for m in members})
+            if distinct_docs == 1:
+                subject_desc = f"{len(members)} readings in 1 document"
+            else:
+                subject_desc = f"{len(members)} readings across {distinct_docs} documents"
             if status == "differs":
                 vals_desc = ", ".join(str(v) for v in sorted(distinct_values))
                 note = (
-                    f"{len(members)} documents disagree ({vals_desc}); "
+                    f"{subject_desc} disagree ({vals_desc}); "
                     f"showing {winner.document_kind} {winner.document_year} ({winner.overview})"
                 )
             else:
-                note = f"{len(members)} documents agree on {winner.value.normalize()}"
+                note = f"{subject_desc} agree on {winner.value.normalize()}"
             conflict_checks.append(
                 ConflictCheckRow(
                     ars=ars,
@@ -706,10 +736,17 @@ _CHECK_EXPORT = ReleaseTableExport(
 
 def _before_transaction(instance: InstanceConfig) -> _ReleasePreState:
     org_config = load_organisations_config(instance.root / "organisations.toml")
-    allowed_keys = tuple(sorted({org.key for org in org_config.organisations}))
+    allowed_periods = tuple(
+        sorted(
+            {(org.key, org.valid_from) for org in org_config.organisations},
+            key=lambda kv: (kv[0], kv[1] is not None, kv[1] or date.min),
+        )
+    )
+    allowed_keys = tuple(sorted({key for key, _vf in allowed_periods}))
     return _ReleasePreState(
         profile=get_state_profile(load_instance_state(instance.root)),
         allowed_org_keys=allowed_keys,
+        allowed_org_periods=allowed_periods,
     )
 
 
@@ -785,6 +822,7 @@ def _prepare_release(
         doc_sha = str(row[9]).strip()
         note = None if row[12] is None else str(row[12])
 
+        eval_val = computed_val
         recomputed_val = computed_val
         if fiscal_year_c is not None and ":" in subject:
             entity_name = subject.rsplit(":", 1)[0]
@@ -796,16 +834,18 @@ def _prepare_release(
                     and "holder_capital" in entity_facts
                     and entity_facts["capital"] > Decimal(0)
                 ):
-                    recomputed_val = (
-                        (entity_facts["holder_capital"] / entity_facts["capital"]) * Decimal("100")
-                    ).quantize(Decimal("0.0001"))
+                    eval_val = (entity_facts["holder_capital"] / entity_facts["capital"]) * Decimal(
+                        "100"
+                    )
+                    recomputed_val = eval_val.quantize(Decimal("0.0001"))
                 elif check_kind == "loan_rollforward" and "loans_opening" in entity_facts:
                     opening = entity_facts["loans_opening"]
                     borrowing = entity_facts.get("loans_borrowing", Decimal(0))
                     repayment = entity_facts.get("loans_repayment", Decimal(0))
-                    recomputed_val = opening + borrowing - repayment
+                    eval_val = opening + borrowing - repayment
+                    recomputed_val = eval_val
 
-        status = evaluate_sum_check_status(printed_val, recomputed_val, tolerance)
+        status = evaluate_sum_check_status(printed_val, eval_val, tolerance)
         if status != reader_status or recomputed_val != computed_val:
             diag = (
                 f"recomputed by release (reader reported {reader_status!r}, "
@@ -977,8 +1017,9 @@ def _make_release_spec() -> DatasetReleaseSpec[
                 export=_ORG_EXPORT,
                 select_loaded_sql=_SELECT_LOADED_ORGS_SQL,
                 select_loaded_params=lambda inst, st: (
+                    [k for k, _vf in st.allowed_org_periods] if st is not None else [],
+                    [vf for _k, vf in st.allowed_org_periods] if st is not None else [],
                     inst.area.ars,
-                    list(st.allowed_org_keys) if st is not None else [],
                 ),
                 insert_published_sql=_INSERT_PUBLISHED_ORG_SQL,
                 select_published_sql=_SELECT_PUBLISHED_ORGS_SQL,
