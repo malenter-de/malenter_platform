@@ -2553,10 +2553,12 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 			}
 		}
 
-		// No-JS completeness at 375 px.
-		await browser.setViewport(375, 812);
-		await browser.send("Emulation.setScriptExecutionDisabled", { value: true });
-		for (const route of ["/ki-fragen/", "/en/ask-ai/"]) {
+		// No-JS completeness on the narrowest and a common phone width.
+		for (const [width, route] of [320, 375].flatMap((w) => ["/ki-fragen/", "/en/ask-ai/"].map((r) => [w, r]))) {
+			// setViewport waits for a frame, which never comes with scripts off.
+			await browser.send("Emulation.setScriptExecutionDisabled", { value: false });
+			await browser.setViewport(width, 812);
+			await browser.send("Emulation.setScriptExecutionDisabled", { value: true });
 			const loaded = browser.nextEvent("Page.loadEventFired");
 			await browser.send("Page.navigate", { url: `${origin}${route}` });
 			await loaded;
@@ -2594,7 +2596,7 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 			assert.equal(noJs.visibleCopyBtns, 0);
 			assert.ok(
 				noJs.promptHiddenPx <= 1,
-				`${route}: ${noJs.promptHiddenPx}px of the prompt are cut off without field-sizing`,
+				`${width}px ${route}: ${noJs.promptHiddenPx}px of the prompt are cut off without field-sizing`,
 			);
 			assert.ok(noJs.promptLen > 300 && noJs.promptVisible);
 			assert.equal(noJs.appLinkCount, 3);
