@@ -35,12 +35,12 @@ Inside this repository, a uv workspace under `packages/`:
 
 | Package | Holds |
 |---|---|
-| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
+| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), the neutral budget handover format and statement checks (`malenter.reading`, `malenter.statement_checks`; contract [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md)), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
 | `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
 | one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
-| one per kind of document (`budget_pdf`) | A reader: documents in, tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
+| one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
 Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
@@ -56,7 +56,7 @@ functions, and static dynamic imports):
 |---|---|
 | `malenter` | *(none)* |
 | `haushaltsrecht` | *(none)* |
-| `budget_pdf` | `haushaltsrecht` |
+| `budget_pdf` | `haushaltsrecht`, `malenter` |
 | `election_files` | *(none)* |
 | `event_feeds` | *(none)* |
 | `haushalt` | `malenter`, `haushaltsrecht` |
@@ -66,17 +66,17 @@ functions, and static dynamic imports):
 | `wahlen` | `malenter`, `election_files` |
 
 `wahlen` reads through `election_files`, whose neutral reading is its input
-([contract](spec/readings/election_files.md)).
-
-Temporary handover exceptions (shrink-only allowlist in
-`scripts/project_checks.py`, to be removed with `hh-core-handover`):
-`packages/haushalt/src/haushalt/{load,structure,tax_overview}.py` still import
-`budget_pdf` solely for pinned PDF-reading and PDF-level check symbols. No
-state-law rule is imported from `budget_pdf`, and packages outside
-`haushaltsrecht` read state rules strictly through a handed `StateProfile`
-(direct imports of `SCHLESWIG_HOLSTEIN` or `haushaltsrecht.{state_forms,forms,account_chart}`
-fail `Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
-or `packages/haushalt/src` fail `Form Rows`).
+([contract](spec/readings/election_files.md)). `haushalt` imports no reader
+package at all (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS` is empty): readers fill the
+core handover types in `malenter.reading` and `malenter.statement_checks`
+([contract](spec/readings/budget_reading.md)), which are the only `malenter`
+modules `budget_pdf` may import, and `haushalt load` dispatches the reader
+declared under `[load].reader` in the source's TOML via `malenter.sandbox`.
+Packages outside `haushaltsrecht` read state rules strictly through a handed
+`StateProfile` (direct imports of `SCHLESWIG_HOLSTEIN` or
+`haushaltsrecht.{state_forms,forms,account_chart}` fail `Package Imports`, and
+hardcoded model-form rows in `packages/budget_pdf/src` or
+`packages/haushalt/src` fail `Form Rows`).
 
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired
@@ -193,8 +193,8 @@ chain runs one way; nothing reaches back or around.
 | Component | Does | Its contract to the next |
 |---|---|---|
 | **State budget law** (`haushaltsrecht`) | Defines a state's `StateProfile`: model forms, row semantics, product framework, chart of accounts and strict framework-code rules | Plain data and functions handed to readers and application packages; knows no PDF, database or municipality |
-| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into tables and checks them using the `StateProfile` it is given | Its documented output: tables, lines and amounts with their page |
-| **Loader** (in the application package) | Writes a reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
+| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into core `malenter.reading` tables (model-form or form-free) and checks them using `malenter.statement_checks` and the `StateProfile` it is given | [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md): units, tables, lines and amounts with their `page` or `source_line` evidence |
+| **Loader** (in the application package) | Dispatches the reader named in the source TOML (`[load].reader`) inside `malenter.sandbox` and writes any conforming reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
 | **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
 | **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
@@ -556,7 +556,8 @@ and loaders in `packages/`**:
   referenced outside the sandbox helper (including relative, dotted and
   `getattr` imports), with any temporary or standalone exception (such as
   `election_files` until migrated, and the standalone `python -m budget_pdf`
-  developer CLI because `budget_pdf` cannot import `malenter`) named with its
+  developer CLI because `budget_pdf` imports only `malenter.reading` and
+  `malenter.statement_checks`, never `malenter.sandbox`) named with its
   reason in the shrink-only `ALLOWED_SAFE_INTAKE_EXCEPTIONS` table.
 
 The governance rules still hold:

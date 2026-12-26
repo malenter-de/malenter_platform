@@ -2170,7 +2170,7 @@ def check_file_length() -> None:
 ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "malenter": frozenset(),
     "haushaltsrecht": frozenset(),
-    "budget_pdf": frozenset({"haushaltsrecht"}),
+    "budget_pdf": frozenset({"haushaltsrecht", "malenter"}),
     "election_files": frozenset(),
     "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
@@ -2180,72 +2180,25 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "wahlen": frozenset({"malenter", "election_files"}),
 }
 
+# Core handover modules that pure reader packages (budget_pdf) may import
+# from malenter. Readers must never import malenter.db, malenter.config,
+# malenter.load, malenter.sandbox, or any other platform module.
+ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
+    {
+        "malenter.reading",
+        "malenter.statement_checks",
+    }
+)
+
 # Temporary cross-package imports left on purpose, keyed by
-# (repo-relative path, target package) -> reason. Stale entries fail the gate
-# so this list may only shrink.
-ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
-    (
-        "packages/haushalt/src/haushalt/load.py",
-        "budget_pdf",
-    ): "Reads budget PDFs and runs PDF-level checks until hh-core-handover",
-    (
-        "packages/haushalt/src/haushalt/structure.py",
-        "budget_pdf",
-    ): "Re-checks amended budget tables with budget_pdf types until hh-core-handover",
-    (
-        "packages/haushalt/src/haushalt/tax_overview.py",
-        "budget_pdf",
-    ): "Reads and checks tax overview tables from budget PDFs until hh-core-handover",
-}
+# (repo-relative path, target package) -> reason. Shrink-only: empty since
+# hh-core-handover; stale entries fail the gate.
+ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {}
 
 # Exact reader symbols allowed under each ALLOWED_PACKAGE_IMPORT_EXCEPTIONS
 # entry, keyed by (repo-relative path, target package) -> frozenset of
-# "module.symbol" names. Any other symbol, wildcard import, bare package import,
-# or dynamic import fails the gate so state-law re-exports cannot sneak back
-# through an excepted file.
-ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {
-    (
-        "packages/haushalt/src/haushalt/load.py",
-        "budget_pdf",
-    ): frozenset(
-        {
-            "budget_pdf.checks.Verdict",
-            "budget_pdf.checks.check",
-            "budget_pdf.plans.Item",
-            "budget_pdf.plans.Reading",
-            "budget_pdf.plans.Row",
-            "budget_pdf.plans.SUBROW",
-            "budget_pdf.plans.SubRow",
-            "budget_pdf.plans.Table",
-            "budget_pdf.plans.Unit",
-        }
-    ),
-    (
-        "packages/haushalt/src/haushalt/structure.py",
-        "budget_pdf",
-    ): frozenset(
-        {
-            "budget_pdf.checks.check",
-            "budget_pdf.plans.Column",
-            "budget_pdf.plans.Item",
-            "budget_pdf.plans.OVERALL_UNIT",
-            "budget_pdf.plans.Row",
-            "budget_pdf.plans.SUBROW",
-            "budget_pdf.plans.SubRow",
-            "budget_pdf.plans.Table",
-        }
-    ),
-    (
-        "packages/haushalt/src/haushalt/tax_overview.py",
-        "budget_pdf",
-    ): frozenset(
-        {
-            "budget_pdf.plans.Reading",
-            "budget_pdf.tax_overview.TaxOverviewTable",
-            "budget_pdf.tax_overview.check_tax_overview",
-        }
-    ),
-}
+# "module.symbol" names. Shrink-only: empty since hh-core-handover.
+ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {}
 
 # Pure types, errors, and state lookup that packages outside haushaltsrecht may
 # import from the top-level haushaltsrecht package. State-specific constants
@@ -2273,6 +2226,33 @@ _RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
     "packages/budget_pdf/src/budget_pdf/account_chart.py",
     "packages/budget_pdf/src/budget_pdf/forms.py",
     "packages/haushalt/src/haushalt/frameworks",
+)
+
+# Relocated core handover modules that moved into packages/malenter and must
+# not reappear in reader packages as second copies or re-exports.
+_RELOCATED_HANDOVER_PATHS: tuple[str, ...] = ("packages/budget_pdf/src/budget_pdf/checks.py",)
+
+# Core handover models and check functions owned by malenter.reading and
+# malenter.statement_checks. Reader packages must import them from malenter,
+# never define second copies.
+CORE_HANDOVER_SYMBOLS: frozenset[str] = frozenset(
+    {
+        "Column",
+        "Finding",
+        "Item",
+        "Reading",
+        "Row",
+        "SubRow",
+        "Table",
+        "TaxOverviewColumn",
+        "TaxOverviewLine",
+        "TaxOverviewReading",
+        "TaxOverviewTable",
+        "Unit",
+        "Verdict",
+        "check",
+        "check_tax_overview",
+    }
 )
 
 
@@ -2429,6 +2409,57 @@ def _module_name_from_src_path(rel_path: str, pkg: str) -> str | None:
     return mod
 
 
+def _collect_excepted_module_aliases(
+    tree: ast.AST,
+    *,
+    own_mod: str | None,
+    is_pkg_init: bool,
+    excepted_mods: Mapping[str, Mapping[str, str]],
+) -> tuple[dict[str, str], list[tuple[int, str, str]]]:
+    """Return ``(alias_to_module, relative_symbol_imports)`` for excepted modules in ``tree``.
+
+    Follows ``import pkg.mod [as alias]``, ``from pkg import mod [as alias]``,
+    relative ``from . import mod [as alias]``, simple alias assignments
+    (``m = alias``), and relative ``from .mod import sym`` / ``from .mod import *``.
+    """
+    mod_aliases: dict[str, str] = {}
+    rel_symbol_imports: list[tuple[int, str, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in excepted_mods:
+                    mod_aliases[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            resolved = _resolve_import_from_module(node, own_mod=own_mod, is_pkg_init=is_pkg_init)
+            if not resolved:
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    if resolved in excepted_mods:
+                        rel_symbol_imports.append((node.lineno, resolved, "*"))
+                    continue
+                candidate = f"{resolved}.{alias.name}"
+                if candidate in excepted_mods:
+                    mod_aliases[alias.asname or alias.name] = candidate
+                elif node.level > 0 and resolved in excepted_mods:
+                    rel_symbol_imports.append((node.lineno, resolved, alias.name))
+    # Propagate simple variable aliases (e.g. ``m = hl``) until fixed point.
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                rhs_chain = _attr_chain(node.value)
+                if rhs_chain is None or rhs_chain not in mod_aliases:
+                    continue
+                target_mod = mod_aliases[rhs_chain]
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id not in mod_aliases:
+                        mod_aliases[tgt.id] = target_mod
+                        changed = True
+    return mod_aliases, rel_symbol_imports
+
+
 def find_package_import_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -2443,21 +2474,29 @@ def find_package_import_violations(
     Checks:
     1. Every package under ``packages/`` is declared in ``allowed_imports`` and
        no stale or unknown package appears in the table.
-    2. Relocated state-law modules/directories do not reappear at their old
-       locations in ``budget_pdf`` or ``haushalt``.
+    2. Relocated state-law and core handover modules/directories do not reappear
+       at their old locations in ``budget_pdf`` or ``haushalt``, and reader
+       packages do not redefine core handover symbols from ``malenter.reading``
+       or ``malenter.statement_checks``.
     3. Every Python file under ``packages/<pkg>/src/`` imports only workspace
        packages listed for ``<pkg>`` in ``allowed_imports`` (including imports
        inside functions, methods, classes, ``TYPE_CHECKING`` blocks, and static
        or aliased ``importlib.import_module`` / ``find_spec`` / ``__import__``
        calls), unless explicitly justified in ``allowed_exceptions`` (and, when
        pinned in ``allowed_exception_symbols``, importing only the declared
-       symbols).
+       symbols). Transitive access via an excepted module's imports or module
+       aliases (``import pkg.mod as m; m.Sym``, ``getattr(m, "Sym")``) is also
+       refused.
     4. Packages outside ``haushaltsrecht`` may import only pure types, errors,
        and ``get_state_profile`` from top-level ``haushaltsrecht`` — never
        state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
        internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
        ``.account_chart``, ``.profiles``).
-    5. Every entry in ``allowed_exceptions`` has a non-empty reason and still
+    5. Pure reader packages (``budget_pdf``) may import only
+       ``malenter.reading`` and ``malenter.statement_checks`` from
+       ``malenter`` — never ``malenter.db``, ``malenter.config``,
+       ``malenter.sandbox``, or bare/wildcard ``malenter``.
+    6. Every entry in ``allowed_exceptions`` has a non-empty reason and still
        matches a real import, so the exception list may only shrink.
     """
     violations: list[str] = []
@@ -2471,6 +2510,13 @@ def find_package_import_violations(
             violations.append(
                 f"{rel_path}: relocated state-law module/directory must live only in "
                 "packages/haushaltsrecht (no second copy or re-export)"
+            )
+
+    for rel_path in _RELOCATED_HANDOVER_PATHS:
+        if (root / rel_path).exists():
+            violations.append(
+                f"{rel_path}: relocated core handover module must live only in "
+                "packages/malenter (no second copy or re-export)"
             )
 
     packages_dir = root / "packages"
@@ -2518,6 +2564,30 @@ def find_package_import_violations(
                 bucket = excepted_reexported_names.setdefault((exc_pkg, exc_mod), {})
                 for qual in pinned_symbols:
                     bucket[qual.rsplit(".", 1)[-1]] = exc_target
+    # Also inspect actual imports of every excepted file so transitive access
+    # (``import pkg.mod as m; m.Sym``) is caught even without a separate symbol pin.
+    for exc_rel_path, exc_target in allowed_exceptions:
+        parts = exc_rel_path.split("/")
+        if len(parts) < 4 or parts[0] != "packages" or parts[2] != "src":
+            continue
+        exc_pkg = parts[1]
+        exc_mod = _module_name_from_src_path(exc_rel_path, exc_pkg)
+        exc_file = root / exc_rel_path
+        if not exc_mod or not exc_file.is_file():
+            continue
+        exc_tree = ast.parse(exc_file.read_text(encoding="utf-8"), filename=exc_rel_path)
+        bucket = excepted_reexported_names.setdefault((exc_pkg, exc_mod), {})
+        for node in ast.walk(exc_tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                if node.module.split(".", 1)[0] == exc_target:
+                    for alias in node.names:
+                        if alias.name != "*":
+                            bucket[alias.asname or alias.name] = exc_target
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.split(".", 1)[0] == exc_target:
+                        bound = alias.asname or alias.name.split(".", 1)[0]
+                        bucket[bound] = exc_target
 
     for pkg in sorted(discovered):
         src_dir = packages_dir / pkg / "src"
@@ -2525,24 +2595,45 @@ def find_package_import_violations(
             continue
         allowed = allowed_imports.get(pkg, frozenset())
         allowed_desc = ", ".join(sorted(allowed)) if allowed else "none"
+        pkg_excepted_mods: dict[str, dict[str, str]] = {
+            exc_mod: names
+            for (exc_pkg, exc_mod), names in excepted_reexported_names.items()
+            if exc_pkg == pkg
+        }
         for py_file in sorted(src_dir.rglob("*.py")):
             if "__pycache__" in py_file.parts:
                 continue
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            if pkg == "budget_pdf":
+                for top_node in tree.body:
+                    if (
+                        isinstance(top_node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                        and top_node.name in CORE_HANDOVER_SYMBOLS
+                    ):
+                        violations.append(
+                            f"{rel_path}:{top_node.lineno}: defines {top_node.name!r}, "
+                            "which belongs in malenter.reading or malenter.statement_checks"
+                        )
             for lineno, target, full_module, symbol in _iter_imported_entries(tree):
                 if target == pkg and symbol is not None:
                     reexports = excepted_reexported_names.get((pkg, full_module))
-                    if reexports and symbol in reexports:
-                        origin_pkg = reexports[symbol]
-                        if (
-                            origin_pkg not in allowed
-                            and (rel_path, origin_pkg) not in allowed_exceptions
-                        ):
-                            violations.append(
-                                f"{rel_path}:{lineno}: forbidden transitive import of {symbol!r} "
-                                f"(from {origin_pkg!r}) via excepted module {full_module!r}"
-                            )
+                    if reexports and (symbol == "*" or symbol in reexports):
+                        origin_pkgs = (
+                            sorted(set(reexports.values()))
+                            if symbol == "*"
+                            else [reexports[symbol]]
+                        )
+                        for origin_pkg in origin_pkgs:
+                            if (
+                                origin_pkg not in allowed
+                                and (rel_path, origin_pkg) not in allowed_exceptions
+                            ):
+                                violations.append(
+                                    f"{rel_path}:{lineno}: forbidden transitive import of "
+                                    f"{symbol!r} (from {origin_pkg!r}) via excepted module "
+                                    f"{full_module!r}"
+                                )
                     continue
                 if target not in all_known_packages or target == pkg:
                     continue
@@ -2562,6 +2653,22 @@ def find_package_import_violations(
                             violations.append(
                                 f"{rel_path}:{lineno}: importing {symbol!r} from 'haushaltsrecht' "
                                 "bypasses StateProfile; read state rules through a handed StateProfile"
+                            )
+                    elif pkg == "budget_pdf" and target == "malenter":
+                        allowed_direct = (
+                            full_module in ALLOWED_READER_CORE_MODULES and symbol != "*"
+                        )
+                        allowed_submod = (
+                            full_module == "malenter"
+                            and symbol is not None
+                            and f"malenter.{symbol}" in ALLOWED_READER_CORE_MODULES
+                        )
+                        if not (allowed_direct or allowed_submod):
+                            desc = f"{full_module}.{symbol}" if symbol else full_module
+                            allowed_mods = ", ".join(sorted(ALLOWED_READER_CORE_MODULES))
+                            violations.append(
+                                f"{rel_path}:{lineno}: reader 'budget_pdf' may import only "
+                                f"{allowed_mods} from 'malenter', not {desc!r}"
                             )
                     continue
                 exc_key = (rel_path, target)
@@ -2588,6 +2695,76 @@ def find_package_import_violations(
                         f"{rel_path}:{lineno}: forbidden import of workspace package {target!r} "
                         f"from {pkg!r} (allowed: {allowed_desc})"
                     )
+
+            # L4: follow attribute access and relative imports through excepted module aliases.
+            if pkg_excepted_mods:
+                own_mod = _module_name_from_src_path(rel_path, pkg)
+                is_pkg_init = py_file.name == "__init__.py" and own_mod == pkg
+                mod_aliases, rel_symbol_imports = _collect_excepted_module_aliases(
+                    tree,
+                    own_mod=own_mod,
+                    is_pkg_init=is_pkg_init,
+                    excepted_mods=pkg_excepted_mods,
+                )
+                for lineno, target_mod, sym in rel_symbol_imports:
+                    reexports = pkg_excepted_mods[target_mod]
+                    if sym == "*" or sym in reexports:
+                        origin_pkgs = (
+                            sorted(set(reexports.values())) if sym == "*" else [reexports[sym]]
+                        )
+                        for origin_pkg in origin_pkgs:
+                            if (
+                                origin_pkg not in allowed
+                                and (rel_path, origin_pkg) not in allowed_exceptions
+                            ):
+                                violations.append(
+                                    f"{rel_path}:{lineno}: forbidden transitive import of {sym!r} "
+                                    f"(from {origin_pkg!r}) via excepted module {target_mod!r}"
+                                )
+                if mod_aliases:
+                    for node in ast.walk(tree):
+                        if isinstance(node, ast.Attribute):
+                            base_chain = _attr_chain(node.value)
+                            if base_chain is None or base_chain not in mod_aliases:
+                                continue
+                            target_mod = mod_aliases[base_chain]
+                            reexports = pkg_excepted_mods[target_mod]
+                            if node.attr in reexports:
+                                origin_pkg = reexports[node.attr]
+                                if (
+                                    origin_pkg not in allowed
+                                    and (rel_path, origin_pkg) not in allowed_exceptions
+                                ):
+                                    violations.append(
+                                        f"{rel_path}:{node.lineno}: forbidden transitive attribute "
+                                        f"access {base_chain}.{node.attr} (from {origin_pkg!r}) "
+                                        f"via excepted module {target_mod!r}"
+                                    )
+                        elif (
+                            isinstance(node, ast.Call)
+                            and isinstance(node.func, ast.Name)
+                            and node.func.id == "getattr"
+                            and len(node.args) >= 2
+                            and isinstance(node.args[1], ast.Constant)
+                            and isinstance(node.args[1].value, str)
+                        ):
+                            base_chain = _attr_chain(node.args[0])
+                            attr_name = node.args[1].value
+                            if base_chain is None or base_chain not in mod_aliases:
+                                continue
+                            target_mod = mod_aliases[base_chain]
+                            reexports = pkg_excepted_mods[target_mod]
+                            if attr_name in reexports:
+                                origin_pkg = reexports[attr_name]
+                                if (
+                                    origin_pkg not in allowed
+                                    and (rel_path, origin_pkg) not in allowed_exceptions
+                                ):
+                                    violations.append(
+                                        f"{rel_path}:{node.lineno}: forbidden transitive getattr "
+                                        f"access {base_chain}.{attr_name} (from {origin_pkg!r}) "
+                                        f"via excepted module {target_mod!r}"
+                                    )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
         violations.append(
@@ -2700,7 +2877,7 @@ ALLOWED_SAFE_INTAKE_EXCEPTIONS: dict[tuple[str, str], str] = {
     (
         "packages/budget_pdf/src/budget_pdf/__main__.py",
         "budget_pdf.text.read_pages",
-    ): "Standalone reader-package developer CLI (budget_pdf cannot import malenter); user-facing 'just budget-pdf' runs sandboxed via 'python -m haushalt read'",
+    ): "Standalone reader-package developer CLI (budget_pdf imports only malenter.reading and malenter.statement_checks, never malenter.sandbox); user-facing 'just budget-pdf' runs sandboxed via 'python -m haushalt read'",
     (
         "packages/election_files/src/election_files/zip_io.py",
         "pdfminer",

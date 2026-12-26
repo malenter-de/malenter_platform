@@ -2032,13 +2032,10 @@ def test_package_imports_stage_passes_on_repository_and_matches_architecture() -
     assert "Package Imports" in stage_names
     assert "Package Imports" in mod.STAGE_INPUTS
 
-    # Pin the maximum allowed exception keys so the list may only shrink.
-    pinned_exceptions = {
-        ("packages/haushalt/src/haushalt/load.py", "budget_pdf"),
-        ("packages/haushalt/src/haushalt/structure.py", "budget_pdf"),
-        ("packages/haushalt/src/haushalt/tax_overview.py", "budget_pdf"),
-    }
-    assert set(mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS) <= pinned_exceptions
+    # Handover exceptions are completely gone; the shrink-only allowlists stay empty.
+    assert set(mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS) == set()
+    assert set(mod.ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS) == set()
+    assert mod.ALLOWED_PACKAGE_IMPORTS["budget_pdf"] == frozenset({"haushaltsrecht", "malenter"})
 
     # ARCHITECTURE.md must display the exact same allowed-package-imports table.
     arch_text = (REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
@@ -2244,7 +2241,12 @@ def test_package_imports_stage_refuses_reader_reexport_and_unpinned_exception_sy
     violations = mod.find_package_import_violations(
         tmp_path,
         allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
-        allowed_exceptions=mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+        allowed_exceptions={("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "synthetic"},
+        allowed_exception_symbols={
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.read_document"}
+            )
+        },
     )
     assert any("packages/budget_pdf/src/budget_pdf/plans.py" in v for v in violations), (
         f"expected wildcard/state_forms violation in budget_pdf/plans.py, got {violations}"
@@ -2482,6 +2484,137 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
         f"expected transitive re-export violation in answers.py, got {violations}"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "import_as_alias_attr",
+            "import haushalt.load as hl\ndef f() -> object:\n    return hl.Table\n",
+        ),
+        (
+            "import_dotted_attr",
+            "import haushalt.load\ndef f() -> object:\n    return haushalt.load.Table\n",
+        ),
+        (
+            "from_pkg_import_mod_as_alias",
+            "from haushalt import load as hl\ndef f() -> object:\n    return hl.Table\n",
+        ),
+        (
+            "from_pkg_import_mod",
+            "from haushalt import load\ndef f() -> object:\n    return load.Table\n",
+        ),
+        (
+            "relative_import_mod_as_alias",
+            "from . import load as hl\ndef f() -> object:\n    return hl.Table\n",
+        ),
+        (
+            "reassigned_module_alias",
+            "import haushalt.load as hl\nmod = hl\ndef f() -> object:\n    return mod.Table\n",
+        ),
+        (
+            "getattr_on_module_alias",
+            'import haushalt.load as hl\ndef f() -> object:\n    return getattr(hl, "Table")\n',
+        ),
+        (
+            "relative_from_import_symbol",
+            "from .load import Table\ndef f() -> object:\n    return Table\n",
+        ),
+        (
+            "star_import_from_excepted_module",
+            "from haushalt.load import *\n",
+        ),
+    ],
+)
+def test_package_imports_stage_catches_l4_attribute_access_via_excepted_module_aliases(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """L4: Package Imports follows attribute access through module aliases of excepted modules."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import Table\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(snippet, encoding="utf-8")
+
+    # Fails both with pinned exception symbols and with unpinned allowed_exceptions.
+    for pinned in (
+        {
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.Table"}
+            )
+        },
+        {},
+    ):
+        violations = mod.find_package_import_violations(
+            tmp_path,
+            allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+            allowed_exceptions={
+                ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "handover"
+            },
+            allowed_exception_symbols=pinned,
+        )
+        assert any("answers.py" in v and "budget_pdf" in v for v in violations), (
+            f"expected L4 transitive violation for {name} (pinned={bool(pinned)}), got {violations}"
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        ("bare_malenter", "import malenter\n"),
+        ("malenter_db", "from malenter.db import connect\n"),
+        ("malenter_sandbox", "from malenter.sandbox import run_reader_in_sandbox\n"),
+        ("malenter_config", "from malenter import config\n"),
+        ("malenter_reading_star", "from malenter.reading import *\n"),
+    ],
+)
+def test_package_imports_stage_restricts_budget_pdf_to_core_handover_modules(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """budget_pdf may import only malenter.reading and malenter.statement_checks from malenter."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/plans.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+        allowed_exception_symbols={},
+    )
+    assert any("plans.py" in v and "malenter.reading" in v for v in violations), (
+        f"expected reader core-module restriction violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_refuses_relocated_checks_and_duplicate_handover_types_in_budget_pdf(
+    tmp_path: Path,
+) -> None:
+    """budget_pdf/checks.py and duplicate handover model classes in budget_pdf must fail the gate."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/checks.py").write_text(
+        "# second copy\n", encoding="utf-8"
+    )
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/plans.py").write_text(
+        "class Table:\n    pass\n", encoding="utf-8"
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+        allowed_exception_symbols={},
+    )
+    assert any("budget_pdf/checks.py" in v and "relocated" in v for v in violations)
+    assert any("budget_pdf/plans.py" in v and "'Table'" in v for v in violations)
 
 
 # ---------------------------------------------------------------------------
