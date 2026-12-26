@@ -186,3 +186,58 @@ test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares
 	const csv = decodeURIComponent(compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csv, /Erlenhagen,35\.1,1002,26,637,29\.2,840/);
 });
+
+test("R2-F1: first-vote and second-vote place pages show matching contest strongest three and label multi-vote rows", async () => {
+	const distDir = ensureFixtureDist();
+	const btw25 = JSON.parse(
+		await readFile(
+			path.resolve("web/wahlen/tests/fixture/api/v1/elections/039990001001/elections/bundestagswahl-2025.json"),
+			"utf8",
+		),
+	);
+	const oberdorfContests = btw25.places.find((p) => p.slug === "oberdorf").contests;
+	const firstLeader = oberdorfContests.find((c) => c.kind === "first_vote").options[0];
+	const secondLeader = oberdorfContests.find((c) => c.kind === "second_vote").options[0];
+	assert.notEqual(firstLeader.votes, secondLeader.votes, "Fixture first/second vote leaders must differ");
+
+	const cases = [
+		{
+			rel: "ort/oberdorf/erststimme/index.html",
+			voteLabel: "Erststimme",
+			otherLabel: "Zweitstimme",
+			expectedVotes: String(firstLeader.votes),
+		},
+		{
+			rel: "ort/oberdorf/index.html",
+			voteLabel: "Zweitstimme",
+			otherLabel: "Erststimme",
+			expectedVotes: String(secondLeader.votes),
+		},
+		{
+			rel: "en/place/oberdorf/first-vote/index.html",
+			voteLabel: "First vote",
+			otherLabel: "Second vote",
+			expectedVotes: String(firstLeader.votes),
+		},
+		{
+			rel: "en/place/oberdorf/index.html",
+			voteLabel: "Second vote",
+			otherLabel: "First vote",
+			expectedVotes: String(secondLeader.votes),
+		},
+	];
+
+	for (const c of cases) {
+		const html = await readFile(path.join(distDir, c.rel), "utf8");
+		const btwRow = html.match(/data-place-election-row="bundestagswahl-2025"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.ok(btwRow.length > 0, `${c.rel}: missing bundestagswahl-2025 row`);
+		const topVotes = btwRow.match(/class="top-votes"[^>]*>\(([\d.,]+)\)/)?.[1]?.replace(/[.,]/g, "");
+		assert.equal(topVotes, c.expectedVotes, `${c.rel}: expected leader votes ${c.expectedVotes}, got ${topVotes}`);
+		assert.ok(btwRow.includes(c.voteLabel), `${c.rel}: two-vote election row must name "${c.voteLabel}"`);
+		assert.ok(!btwRow.includes(c.otherLabel), `${c.rel}: row must not name "${c.otherLabel}"`);
+
+		const gemRow = html.match(/data-place-election-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.ok(gemRow.length > 0, `${c.rel}: missing single-vote gemeindewahl-2023 row`);
+		assert.ok(!gemRow.includes(c.voteLabel), `${c.rel}: single-vote row must stay without "${c.voteLabel}"`);
+	}
+});
