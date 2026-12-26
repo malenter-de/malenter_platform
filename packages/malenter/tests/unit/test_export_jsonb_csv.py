@@ -52,7 +52,7 @@ def test_m1_write_csv_formats_psycopg_jsonb_values_as_json(tmp_path: Path) -> No
             None,
         ),
     ]
-    write_csv(csv_path, cols, rows, spec=spec)  # ty: ignore[unknown-argument]
+    write_csv(csv_path, cols, rows, spec=spec)
 
     with csv_path.open(encoding="utf-8", newline="") as fh:
         parsed_rows = list(csv.DictReader(fh))
@@ -79,7 +79,7 @@ def test_m1_write_csv_formats_psycopg_jsonb_values_as_json(tmp_path: Path) -> No
     assert parsed_rows[1]["meta"] == ""
 
     # Direct format_csv_cell with pg_type="jsonb" also handles list, dict, and JSON text.
-    assert json.loads(format_csv_cell(py_list, pg_type="jsonb")) == [  # ty: ignore[unknown-argument]
+    assert json.loads(format_csv_cell(py_list, pg_type="jsonb")) == [
         {"page": 15, "reason": "Überschrift ohne Text"}
     ]
-    assert json.loads(format_csv_cell([], pg_type="jsonb")) == []  # ty: ignore[unknown-argument]
+    assert json.loads(format_csv_cell([], pg_type="jsonb")) == []

@@ -895,11 +895,18 @@ def _populate_release_dir(
     table_specs = _load_published_table_specs(spec_tables_dir)
     released_utc = ensure_utc(released_at)
 
-    write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
-    write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
-    write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
+    write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows, spec=table_specs["amounts"])
+    write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows, spec=table_specs["units"])
+    write_csv(
+        target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows, spec=table_specs["documents"]
+    )
+    tax_spec: TableSpec | None = None
     if tax_overview_rows:
-        write_csv(target_dir / "tax_overview.csv", TAX_OVERVIEW_COLUMNS, tax_overview_rows)
+        tables_dir = resolve_spec_tables_dir(spec_tables_dir)
+        tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
+        write_csv(
+            target_dir / "tax_overview.csv", TAX_OVERVIEW_COLUMNS, tax_overview_rows, spec=tax_spec
+        )
 
     write_amounts_parquet(
         target_dir / "amounts.parquet",
@@ -924,8 +931,7 @@ def _populate_release_dir(
             (resource_name, csv_filename, table_specs[resource_name], csv_bytes, csv_digest)
         )
     if tax_overview_rows:
-        tables_dir = resolve_spec_tables_dir(spec_tables_dir)
-        tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
+        assert tax_spec is not None
         tax_bytes, tax_digest = file_digest_and_size(target_dir / "tax_overview.csv")
         csv_resources.append(("tax_overview", "tax_overview.csv", tax_spec, tax_bytes, tax_digest))
 
