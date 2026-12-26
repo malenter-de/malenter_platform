@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
-from dataclasses import fields, replace
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -182,10 +181,10 @@ def test_nr14_matrix_handles_adjacent_headers_and_result_signs() -> None:
     assert by_key[("Stadtwerke AöR", 2025, "result", "plan")] == Decimal("110000")
     assert by_key[("Tourismus GmbH", 2025, "result", "plan")] == Decimal("-38000")
     assert by_key[("Badebetrieb", 2025, "result", "plan")] == Decimal("-374000")
-    assert by_key[("Badebetrieb", 2023, "equity", "actual")] == Decimal("907000")
-    assert by_key[("Stadtwerke GmbH", 2023, "equity", "actual")] == Decimal("66000")
+    assert by_key[("Badebetrieb", 2023, "equity", "unstated")] == Decimal("907000")
+    assert by_key[("Stadtwerke GmbH", 2023, "equity", "unstated")] == Decimal("66000")
     # Opening 2025 debt maps to fiscal_year 2024 (end of previous year)
-    assert by_key[("Stadtwerke AöR", 2024, "loans", "plan")] == Decimal("4811000")
+    assert by_key[("Stadtwerke AöR", 2024, "loans", "unstated")] == Decimal("4811000")
 
 
 def test_nr15_rollforward_subtable_exact_and_failed_check() -> None:
@@ -377,15 +376,15 @@ def test_reader_uses_handed_state_form_tokens() -> None:
     }
 
 
-def test_l1_custom_form_controls_statute_heading_and_unlabelled_actual_lag() -> None:
-    """LOW-1: statute heading markers, ToC markers and unlabelled actual lag come from the form."""
+def test_l1_custom_form_controls_statute_heading_and_toc_markers() -> None:
+    """LOW-1 & LOW-2: statute heading and ToC markers come from the form; unlabelled years stay unstated."""
     assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
+    assert not hasattr(SCHLESWIG_HOLSTEIN.holdings_overview_form, "unlabelled_actual_lag_years")
     custom_form = replace(
         SCHLESWIG_HOLSTEIN.holdings_overview_form,
         nr13_heading_tokens=("muster 13",),
         statute_heading_tokens=("art. 88",),
         toc_markers=("contents",),
-        unlabelled_actual_lag_years=1,
     )
     other_state = replace(SCHLESWIG_HOLSTEIN, code="BY", holdings_overview_form=custom_form)
 
@@ -434,24 +433,8 @@ def test_l1_custom_form_controls_statute_heading_and_unlabelled_actual_lag() -> 
         profile=other_state,
     )
     pay_bases = {f.fiscal_year: f.basis for f in reading.facts if f.metric == "holder_payment"}
-    # With unlabelled_actual_lag_years=1 on a 2025 plan, 2023 and 2024 are actual, 2025 is plan.
-    assert pay_bases == {2023: "actual", 2024: "actual", 2025: "plan"}
-
-    # With unlabelled_actual_lag_years=None, unlabelled years stay plan.
-    no_lag_state = replace(
-        other_state,
-        holdings_overview_form=replace(custom_form, unlabelled_actual_lag_years=None),
-    )
-    reading_no_lag = read_holdings_pages(
-        [data_page],
-        document_kind="budget_plan",
-        document_year=2025,
-        profile=no_lag_state,
-    )
-    pay_bases_no_lag = {
-        f.fiscal_year: f.basis for f in reading_no_lag.facts if f.metric == "holder_payment"
-    }
-    assert pay_bases_no_lag == {2023: "plan", 2024: "plan", 2025: "plan"}
+    assert pay_bases == {2023: "unstated", 2024: "unstated", 2025: "unstated"}
+    assert all(f.basis_inferred is False for f in reading.facts if f.metric == "holder_payment")
 
 
 def test_l2_precision_eur_reflects_printed_decimal_places() -> None:
@@ -539,11 +522,17 @@ def test_r2_l6_minimal_holdings_overview_form_inherits_no_sh_defaults() -> None:
     assert minimal_form.memo_prefixes == ()
     assert minimal_form.footnote_hints == ()
     assert minimal_form.section_wrap_hints == ()
-    assert minimal_form.unlabelled_actual_lag_years is None
+    assert not hasattr(minimal_form, "unlabelled_actual_lag_years")
     assert minimal_form.nr17_horizontal_metrics == ()
     assert minimal_form.nr17_transposed_metrics == ()
     assert minimal_form.nr17_horizontal_total_i_col is None
     assert minimal_form.nr17_transposed_total_i_row is None
+    assert minimal_form.col_number_prefix == ()
+    assert minimal_form.nr13_capital_col is None
+    assert minimal_form.nr13_holder_capital_col is None
+    assert minimal_form.nr13_share_pct_col is None
+    assert minimal_form.nr15_subtable_cols == ()
+    assert minimal_form.nr16_subtable_cols == ()
 
     other_state = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=minimal_form)
     # Feeding an SH Nr. 17 page with a minimal form must read zero Nr. 17 facts and checks
@@ -714,13 +703,59 @@ def test_r3_l3b_custom_form_drives_nr14_annex44_and_unit_tokens_without_sh_words
     assert by_key[("North Energy Ltd", 2023, "result")] == Decimal("85000")
 
 
-def test_r3_l3c_every_holdings_overview_form_field_is_consumed_by_reader() -> None:
-    """R3 LOW-3: HoldingsOverviewForm carries no dead fields unread by budget_pdf.holdings."""
-    holdings_src = (
-        Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "holdings.py"
-    ).read_text(encoding="utf-8")
-    unread = [f.name for f in fields(HoldingsOverviewForm) if f"form.{f.name}" not in holdings_src]
-    assert unread == [], f"Unused HoldingsOverviewForm fields: {unread}"
+def test_r3_l3c_custom_form_drives_footer_section_wrap_and_default_scales() -> None:
+    """R3 LOW-3 & LOW-7: custom HoldingsOverviewForm fields drive reader behaviour directly."""
+    assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.holdings_overview_form,
+        statute_heading_tokens=("art. 99",),
+        nr13_heading_tokens=("schedule 13",),
+        section_prefixes=("A.",),
+        section_wrap_hints=("public law",),
+        empty_markers=frozenset({"none", "n/a"}),
+        footer_line_patterns=(r"^printed\s+page\s+\d+$",),
+        default_table_scale_eur=1,
+    )
+    other_state = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=custom_form)
+    page = Page(
+        number=5,
+        lines=[
+            _line([_w(72, "Art. 99 Schedule 13", 720)]),
+            _line([_w(324, "2024", 635), _w(361, "2025", 635)]),
+            _line(
+                [
+                    _w(138, "1", 611),
+                    _w(223, "2", 611),
+                    _w(259, "3", 611),
+                    _w(295, "4", 611),
+                    _w(331, "5", 611),
+                    _w(367, "6", 611),
+                ]
+            ),
+            _line([_w(74, "A.", 598), _w(90, "Institutions", 598)]),
+            _line([_w(74, "under public law", 588)]),
+            _line(
+                [
+                    _w(74, "North Water Board", 570),
+                    _w(222, "500", 570),
+                    _w(263, "500", 570),
+                    _w(292, "100%", 570),
+                    _w(335, "n/a", 570),
+                    _w(371, "25", 570),
+                ]
+            ),
+            _line([_w(74, "Printed page 5", 40)]),
+        ],
+    )
+    reading = read_holdings_pages(
+        [page], document_kind="budget_plan", document_year=2025, profile=other_state
+    )
+    by_metric = {f.metric: f for f in reading.facts}
+    assert by_metric["capital"].value == Decimal("500")
+    assert by_metric["capital"].section == "A. Institutions under public law"
+    assert by_metric["holder_payment"].fiscal_year == 2025
+    assert by_metric["holder_payment"].value == Decimal("25")
+    assert by_metric["holder_payment"].basis == "unstated"
 
 
 def test_r4_m2_value_row_above_name_line_attaches_name_and_nameless_row_raises() -> None:
@@ -914,8 +949,8 @@ def test_r4_l4_unlabelled_year_column_marks_basis_inferred() -> None:
     pay_2023 = next(
         f for f in plan_reading.facts if f.metric == "holder_payment" and f.fiscal_year == 2023
     )
-    assert pay_2023.basis == "actual"
-    assert pay_2023.basis_inferred is True
+    assert pay_2023.basis == "unstated"
+    assert pay_2023.basis_inferred is False
 
     # Explicitly labelled Nr. 15 columns carry basis_inferred=False
     nr15_labelled_page = Page(
@@ -950,12 +985,8 @@ def test_r4_l6_entry_point_read_holdings_overviews_and_no_dead_find_pages(
     tmp_path: Path,
     plan_pdf: Callable[[Path, list[Page], str], Path],
 ) -> None:
-    """R4 LOW-6 & LOW-7: read_holdings_overviews runs in unit tier; find_pages_matching_tokens is removed."""
+    """R4 LOW-6 & LOW-7: read_holdings_overviews scans PDFs via scan_pages_matching_tokens."""
     assert not hasattr(budget_pdf_text, "find_pages_matching_tokens")
-    text_src = (Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "text.py").read_text(
-        encoding="utf-8"
-    )
-    assert "holdings overview" not in text_src.lower()
 
     page = Page(
         number=1,
@@ -1158,16 +1189,8 @@ def test_rv1_low5_raster_page_with_2024_footer_is_reported_in_skipped() -> None:
     assert [pno for pno, _reason in reading.skipped] == [62]
 
 
-def test_rv1_low6_profile_drives_nr13_nr15_nr16_column_order_and_no_instance_name_in_code() -> None:
-    """LOW-6: StateProfile form drives Nr. 13/15/16 column mapping; holdings.py names no instance enterprise."""
-    holdings_src = (
-        Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "holdings.py"
-    ).read_text(encoding="utf-8")
-    for forbidden in ("kurverwaltung", "malente", "gemeindewerke", "wankendorfer", "volksbank"):
-        assert not re.search(rf"\b{forbidden}\b", holdings_src, re.IGNORECASE), (
-            f"holdings.py must not name instance enterprise/municipality {forbidden!r}"
-        )
-
+def test_rv1_low6_profile_drives_nr13_nr15_nr16_column_order_for_invented_orgs() -> None:
+    """LOW-6 & LOW-7: StateProfile form drives Nr. 13/15/16 column mapping for any enterprise name."""
     assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
     swapped_form = replace(
         SCHLESWIG_HOLSTEIN.holdings_overview_form,
@@ -1286,3 +1309,458 @@ def test_rv1_low6_profile_drives_nr13_nr15_nr16_column_order_and_no_instance_nam
         "share_pct": Decimal("50"),
     }
     assert nr13_reading.sum_checks[0].status == "exact"
+
+
+def test_bt_overviews_footnotes_attach_to_cell_row_and_column() -> None:
+    """Req 1: footnotes on cells, rows and columns attach their verbatim text to matching facts."""
+    # 1. Nr. 14 matrix: cell footnote (*), row footnote (1)), and column footnotes (1), 2) incl. wrapped 2))
+    nr14_page = Page(
+        number=71,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 14 GemHVO", 760)]),
+            _line([_w(140, "Übersicht über die Finanzlage von den Beteiligungen", 740)]),
+            _line([_w(270, "in", 725), _w(285, "TEUR", 725)]),
+            _line(
+                [
+                    Word("Nord-", 305.0, 336.0, 705.0, 714.0),
+                    Word("Stadt-", 353.0, 385.0, 705.0, 714.0),
+                    Word("Stadt-", 415.0, 447.0, 705.0, 714.0),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "lfd-Nr", 694),
+                    Word("werke GmbH", 412.0, 460.0, 694.0, 703.0),
+                    Word("Tourismus GmbH", 480.0, 540.0, 694.0, 703.0),
+                ]
+            ),
+            _line(
+                [
+                    Word("betrieb", 306.0, 336.0, 684.0, 693.0),
+                    Word("1)", 337.0, 342.0, 688.0, 693.0),
+                    Word("werke AÖR", 353.0, 398.0, 684.0, 693.0),
+                    Word("2)", 400.0, 405.0, 688.0, 693.0),
+                ]
+            ),
+            _line([Word("2)", 432.0, 437.0, 678.0, 683.0)]),
+            _line(
+                [
+                    _w(70, "3.", 650),
+                    _w(100, "einen Jahresfehlbetrag 2026 (Plan)", 650),
+                    Word("332*", 318.0, 342.0, 650.0, 659.0),
+                ]
+            ),
+            _line(
+                [
+                    _w(70, "4.", 620),
+                    _w(100, "Eigenkapital Ende 2021 3)", 620),
+                    Word("-784", 318.0, 342.0, 620.0, 629.0),
+                    Word("1.300", 376.0, 400.0, 620.0, 629.0),
+                    Word("25", 435.0, 450.0, 620.0, 629.0),
+                    Word("192", 500.0, 520.0, 620.0, 629.0),
+                ]
+            ),
+            _line([_w(80, "* Ausgleich über die Gemeinde", 380)]),
+            _line(
+                [
+                    Word("1)", 80.0, 86.0, 365.0, 370.0),
+                    _w(90, "Auflösung zum 31.12.2023.", 362),
+                ]
+            ),
+            _line(
+                [
+                    Word("2)", 80.0, 86.0, 348.0, 353.0),
+                    _w(90, "Die Wirtschaftspläne 2026 lagen nicht vor; die Werte", 345),
+                ]
+            ),
+            _line([_w(90, "wurden dem Wirtschaftsplan 2025 entnommen.", 332)]),
+            _line(
+                [
+                    Word("3)", 80.0, 86.0, 318.0, 323.0),
+                    _w(90, "Es handelt sich um vorläufige Werte", 315),
+                ]
+            ),
+        ],
+    )
+    nr14_reading = read_holdings_pages(
+        [nr14_page], document_kind="budget_plan", document_year=2026, profile=SCHLESWIG_HOLSTEIN
+    )
+    by_nr14 = {(f.printed_name, f.fiscal_year, f.metric): f for f in nr14_reading.facts}
+    # Cell (*) + column (1)) on Nordbetrieb deficit
+    f_res = by_nr14[("Nordbetrieb", 2026, "result")]
+    assert f_res.footnote is not None
+    assert "Ausgleich über die Gemeinde" in f_res.footnote
+    assert "Auflösung zum 31.12.2023." in f_res.footnote
+    # Row (3)) + column (2)) on Stadtwerke AÖR and Stadtwerke GmbH (wrapped 2))
+    for org in ("Stadtwerke AÖR", "Stadtwerke GmbH"):
+        f_eq = by_nr14[(org, 2021, "equity")]
+        assert f_eq.footnote is not None
+        assert "vorläufige Werte" in f_eq.footnote
+        assert "dem Wirtschaftsplan 2025 entnommen" in f_eq.footnote
+    # Tourismus GmbH has only the row footnote (3)), not column footnote (2))
+    f_tour = by_nr14[("Tourismus GmbH", 2021, "equity")]
+    assert f_tour.footnote == "Es handelt sich um vorläufige Werte"
+
+    # 2. Nr. 13 column footnote above 2018 + Nr. 15 row footnote (**)
+    nr13_page = Page(
+        number=58,
+        lines=[
+            _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+            _line([Word("1)", 417.0, 422.0, 608.0, 613.0)]),
+            _line([_w(407, "2018", 595), _w(462, "2019", 595)]),
+            _line([_w(215, "in", 585), _w(228, "TEUR", 585)]),
+            _line(
+                [
+                    _w(138, "1", 575),
+                    _w(223, "2", 575),
+                    _w(259, "3", 575),
+                    _w(295, "4", 575),
+                    _w(415, "5", 575),
+                    _w(470, "6", 575),
+                ]
+            ),
+            _line([_w(74, "III.", 560), _w(90, "Gesellschaften", 560)]),
+            _line(
+                [
+                    _w(74, "1)", 540),
+                    _w(84, "Musterwerke GmbH**", 540),
+                    _w(222, "100", 540),
+                    _w(260, "100", 540),
+                    _w(292, "100%", 540),
+                    _w(410, "10", 540),
+                    _w(465, "20", 540),
+                ]
+            ),
+            _line([_w(74, "1) Zahlen gem. kameralistischem Haushalt", 180)]),
+            _line([_w(74, "** gemäß des Wirtschaftsplans 2025", 165)]),
+        ],
+    )
+    nr13_reading = read_holdings_pages(
+        [nr13_page], document_kind="budget_plan", document_year=2020, profile=SCHLESWIG_HOLSTEIN
+    )
+    by_nr13 = {(f.metric, f.fiscal_year): f for f in nr13_reading.facts}
+    assert by_nr13[("capital", 2020)].footnote == "gemäß des Wirtschaftsplans 2025"
+    pay_2018 = by_nr13[("holder_payment", 2018)]
+    assert pay_2018.footnote is not None
+    assert "Zahlen gem. kameralistischem Haushalt" in pay_2018.footnote
+    assert "gemäß des Wirtschaftsplans 2025" in pay_2018.footnote
+    pay_2019 = by_nr13[("holder_payment", 2019)]
+    assert pay_2019.footnote == "gemäß des Wirtschaftsplans 2025"
+
+
+def test_bt_overviews_low4_five_silent_losses_and_unknown_unit() -> None:
+    """LOW-4: all five silent losses end in a fact, a skipped entry or a refusal; unknown unit raises."""
+    # 1. Unparseable cell token such as '500-' raises ValueError instead of silently dropping the cell
+    bad_cell_page = Page(
+        number=15,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465), _w(295, "Plan", 465)]),
+            _line([_w(220, "2023", 452), _w(295, "2025", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line([_w(50, "Musterwerke GmbH", 345), _w(227, "500-", 345), _w(299, "600", 345)]),
+        ],
+    )
+    with pytest.raises(ValueError, match=r"500-.*page 15|page 15.*500-"):
+        read_holdings_pages(
+            [bad_cell_page],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+
+    # 2. Continuation page found by its title that yields zero facts lands in skipped
+    cont_empty_page = Page(
+        number=61,
+        lines=[
+            _line([_w(50, "2.) Musterwerke AöR", 730)]),
+            _line([_w(50, "Übersicht über die Finanzlage", 710)]),
+            _line([_w(50, "Unbekanntes Tabellenlayout ohne Zeilennummern", 680)]),
+        ],
+    )
+    cont_reading = read_holdings_pages(
+        [cont_empty_page],
+        document_kind="budget_plan",
+        document_year=2020,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert cont_reading.facts == ()
+    assert [pno for pno, _reason in cont_reading.skipped] == [61]
+
+    # 3. Second sub-table in Nr. 15 and Nr. 16 whose heading lacks ')' still extracts facts
+    nr15_two_subs = Page(
+        number=64,
+        lines=[
+            _line([_w(80, "§ 6 Abs. 1 Nr. 15 GemHVO", 760)]),
+            _line([_w(80, "1.) Erstbetrieb", 740)]),
+            _line(
+                [_w(80, "Übersicht über die Entwicklung der Verbindlichkeiten aus Krediten", 725)]
+            ),
+            _line([_w(184, "TEUR", 710)]),
+            _line(
+                [
+                    _w(112, "1", 695),
+                    _w(184, "2", 695),
+                    _w(257, "3", 695),
+                    _w(330, "4", 695),
+                    _w(403, "5", 695),
+                ]
+            ),
+            _line(
+                [
+                    _w(80, "Ist", 675),
+                    _w(105, "2023", 675),
+                    _w(184, "100", 675),
+                    _w(257, "20", 675),
+                    _w(330, "10", 675),
+                    _w(403, "110", 675),
+                ]
+            ),
+            _line([_w(80, "2. Zweitbetrieb GmbH", 620)]),
+            _line(
+                [_w(80, "Übersicht über die Entwicklung der Verbindlichkeiten aus Krediten", 605)]
+            ),
+            _line([_w(184, "TEUR", 590)]),
+            _line(
+                [
+                    _w(112, "1", 575),
+                    _w(184, "2", 575),
+                    _w(257, "3", 575),
+                    _w(330, "4", 575),
+                    _w(403, "5", 575),
+                ]
+            ),
+            _line(
+                [
+                    _w(80, "Soll", 555),
+                    _w(105, "2024", 555),
+                    _w(184, "200", 555),
+                    _w(257, "50", 555),
+                    _w(330, "25", 555),
+                    _w(403, "225", 555),
+                ]
+            ),
+        ],
+    )
+    nr15_sub_reading = read_holdings_pages(
+        [nr15_two_subs],
+        document_kind="budget_plan",
+        document_year=2024,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    orgs_15 = {f.printed_name for f in nr15_sub_reading.facts}
+    assert orgs_15 == {"Erstbetrieb", "Zweitbetrieb GmbH"}
+
+    nr16_two_subs = Page(
+        number=66,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 16 GemHVO", 760)]),
+            _line([_w(50, "1.) Erstbetrieb", 740)]),
+            _line([_w(50, "Übersicht über die Auszahlungen für Investitionen", 725)]),
+            _line([_w(160, "Planansatz", 710), _w(260, "Ist", 710)]),
+            _line([_w(160, "in TEUR", 698)]),
+            _line(
+                [
+                    _w(60, "1", 685),
+                    _w(160, "2", 685),
+                    _w(260, "3", 685),
+                    _w(360, "4", 685),
+                    _w(460, "5", 685),
+                    _w(560, "6", 685),
+                ]
+            ),
+            _line([_w(60, "2024", 665), _w(160, "100", 665), _w(260, "90", 665)]),
+            _line([_w(50, "Zweitbetrieb GmbH", 620)]),
+            _line([_w(50, "Übersicht über die Auszahlungen für Investitionen", 605)]),
+            _line([_w(160, "Planansatz", 590), _w(260, "Ist", 590)]),
+            _line([_w(160, "in TEUR", 578)]),
+            _line(
+                [
+                    _w(60, "1", 565),
+                    _w(160, "2", 565),
+                    _w(260, "3", 565),
+                    _w(360, "4", 565),
+                    _w(460, "5", 565),
+                    _w(560, "6", 565),
+                ]
+            ),
+            _line([_w(60, "2024", 545), _w(160, "250", 545), _w(260, "240", 545)]),
+        ],
+    )
+    nr16_sub_reading = read_holdings_pages(
+        [nr16_two_subs],
+        document_kind="budget_plan",
+        document_year=2024,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    orgs_16 = {f.printed_name for f in nr16_sub_reading.facts}
+    assert orgs_16 == {"Erstbetrieb", "Zweitbetrieb GmbH"}
+
+    # 4. Raster page sitting right behind the last matched overview lands in skipped
+    nr15_ok = Page(
+        number=73,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465)]),
+            _line([_w(220, "2023", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line([_w(50, "Musterwerke GmbH", 345), _w(227, "500", 345)]),
+        ],
+    )
+    raster_after_last = Page(
+        number=74,
+        lines=[_line([_w(50, "Vorbericht 74", 20)])],
+    )
+    after_reading = read_holdings_pages(
+        [nr15_ok, raster_after_last],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert [pno for pno, _reason in after_reading.skipped] == [74]
+
+    # 5. Unknown unit 'in Tsd. EUR' is refused rather than silently matching bare 'eur' (scale 1)
+    unknown_unit_page = Page(
+        number=19,
+        lines=[
+            _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+            _line([_w(324, "2024", 635), _w(361, "2025", 635)]),
+            _line([_w(215, "in", 625), _w(228, "Tsd.", 625), _w(250, "EUR", 625)]),
+            _line(
+                [
+                    _w(138, "1", 611),
+                    _w(223, "2", 611),
+                    _w(259, "3", 611),
+                    _w(295, "4", 611),
+                    _w(331, "5", 611),
+                    _w(367, "6", 611),
+                ]
+            ),
+            _line([_w(74, "III.", 598), _w(90, "Gesellschaften", 598)]),
+            _line([_w(74, "Musterwerke GmbH", 580), _w(222, "500", 580), _w(335, "10", 580)]),
+        ],
+    )
+    with pytest.raises(ValueError, match=r"page 19.*unit|unknown.*unit|tsd"):
+        read_holdings_pages(
+            [unknown_unit_page],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+
+
+def test_bt_overviews_low5_basis_inferred_in_nr14_and_nr16() -> None:
+    """LOW-5: basis_inferred is True wherever no basis is printed in Nr. 14 and Nr. 16."""
+    # Nr. 14: row 2 prints 'Jahresüberschuss 2020' WITHOUT '(Plan)' -> basis_inferred=True;
+    # row 3 prints 'Jahresfehlbetrag 2020 (Plan)' WITH '(Plan)' -> basis_inferred=False.
+    nr14_page = Page(
+        number=61,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 14 GemHVO", 760)]),
+            _line([_w(50, "2.) Musterwerke AöR", 740)]),
+            _line([_w(50, "Übersicht über die Finanzlage", 720)]),
+            _line([_w(60, "lfd-Nr", 700), _w(430, "in", 700), _w(445, "TEUR", 700)]),
+            _line(
+                [
+                    _w(70, "2.", 660),
+                    _w(100, "einen Jahresüberschuss 2020", 660),
+                    _w(435, "133", 660),
+                ]
+            ),
+            _line(
+                [
+                    _w(70, "3.", 640),
+                    _w(100, "einen Jahresfehlbetrag 2020 (Plan)", 640),
+                    _w(435, "-", 640),
+                ]
+            ),
+        ],
+    )
+    nr14_r = read_holdings_pages(
+        [nr14_page], document_kind="budget_plan", document_year=2020, profile=SCHLESWIG_HOLSTEIN
+    )
+    assert len(nr14_r.facts) == 1
+    assert nr14_r.facts[0].basis == "plan"
+    assert nr14_r.facts[0].basis_inferred is True
+
+    # With explicit '(Plan)' on row 2, basis_inferred is False
+    nr14_labelled = Page(
+        number=61,
+        lines=[
+            *nr14_page.lines[:4],
+            _line(
+                [
+                    _w(70, "2.", 660),
+                    _w(100, "einen Jahresüberschuss 2020 (Plan)", 660),
+                    _w(435, "133", 660),
+                ]
+            ),
+        ],
+    )
+    nr14_labelled_r = read_holdings_pages(
+        [nr14_labelled], document_kind="budget_plan", document_year=2020, profile=SCHLESWIG_HOLSTEIN
+    )
+    assert nr14_labelled_r.facts[0].basis == "plan"
+    assert nr14_labelled_r.facts[0].basis_inferred is False
+
+    # Nr. 16 subtable WITHOUT printed Planansatz/Ist headers -> basis_inferred=True
+    nr16_unlabelled = Page(
+        number=66,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 16 GemHVO", 740)]),
+            _line([_w(50, "1) Musterbetrieb", 700)]),
+            _line([_w(200, "in", 680), _w(215, "TEUR", 680)]),
+            _line(
+                [
+                    _w(60, "1", 660),
+                    _w(160, "2", 660),
+                    _w(260, "3", 660),
+                    _w(360, "4", 660),
+                    _w(460, "5", 660),
+                    _w(560, "6", 660),
+                ]
+            ),
+            _line([_w(60, "2020", 640), _w(160, "300", 640), _w(260, "280", 640)]),
+        ],
+    )
+    nr16_unlabelled_r = read_holdings_pages(
+        [nr16_unlabelled],
+        document_kind="budget_plan",
+        document_year=2020,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert len(nr16_unlabelled_r.facts) == 2
+    assert all(f.basis_inferred is True for f in nr16_unlabelled_r.facts)
+
+    # Nr. 16 subtable WITH printed Planansatz / Ist column headers -> basis_inferred=False
+    nr16_labelled = Page(
+        number=66,
+        lines=[
+            *nr16_unlabelled.lines[:2],
+            _line([_w(150, "Planansatz", 690), _w(255, "Ist", 690)]),
+            *nr16_unlabelled.lines[2:],
+        ],
+    )
+    nr16_labelled_r = read_holdings_pages(
+        [nr16_labelled], document_kind="budget_plan", document_year=2020, profile=SCHLESWIG_HOLSTEIN
+    )
+    assert len(nr16_labelled_r.facts) == 2
+    assert all(f.basis_inferred is False for f in nr16_labelled_r.facts)
