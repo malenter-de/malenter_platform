@@ -250,3 +250,29 @@ test("L4: singular place election counts use '1 Wahl' / '1 election' and unresol
 	assert.equal(de.unresolved[0].reason, "Kein Bezirksplan veröffentlicht.");
 	assert.equal(en.unresolved[0].reason, "No district map published.");
 });
+
+test("L6: two same-year elections on a place page get distinct table columns and CSV headers", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const runoff = structuredClone(oberdorf);
+	const fed = runoff.kinds.find((k) => k.kind === "federal");
+	fed.turnout.points = [
+		{ ...fed.turnout.points[0], election: "bm-2020-1", date: "2020-05-10" },
+		{ ...fed.turnout.points[1], election: "bm-2020-2", date: "2020-05-24" },
+	];
+	for (const list of [fed.series, fed.municipality_series]) {
+		for (const s of list) {
+			s.points = [
+				{ ...s.points[0], election: "bm-2020-1", date: "2020-05-10" },
+				{ ...s.points[1], election: "bm-2020-2", date: "2020-05-24" },
+			];
+		}
+	}
+	const model = buildPlaceSeriesModel(runoff, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(model);
+	assert.equal(new Set(model.compareTableColumns).size, 2, "Compare table columns must be unique");
+	assert.equal(new Set(model.foldedTableColumns).size, 2, "Folded table columns must be unique");
+	const csvHeaders = decodeURIComponent(model.csvHref.slice("data:text/csv;charset=utf-8,".length))
+		.split("\r\n")[0]
+		.split(",");
+	assert.equal(new Set(csvHeaders).size, csvHeaders.length, `Duplicate place CSV headers: ${csvHeaders.join(", ")}`);
+});

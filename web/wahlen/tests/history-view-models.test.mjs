@@ -171,3 +171,25 @@ test("R2-F8: history CSV always has a basis column and mixed-basis folded table/
 	assert.match(mixedCsv.split("\r\n")[0], /2025 \(Zählgrundlage\)/);
 	assert.match(mixedCsv, /an der Urne gezählt/);
 });
+
+test("L6: two elections of the same kind in one year get distinct table columns and CSV headers", async () => {
+	const { catalogue, federalHistory } = await loadFixture();
+	const runoff = structuredClone(federalHistory);
+	runoff.turnout.points = [
+		{ ...runoff.turnout.points[0], election: "bm-2020-1", date: "2020-05-10" },
+		{ ...runoff.turnout.points[1], election: "bm-2020-2", date: "2020-05-24" },
+	];
+	for (const s of runoff.series) {
+		s.points = [
+			{ ...s.points[0], election: "bm-2020-1", date: "2020-05-10" },
+			{ ...s.points[1], election: "bm-2020-2", date: "2020-05-24" },
+		];
+	}
+	const de = buildHistoryViewModel(runoff, "second_vote", catalogue, "de");
+	assert.equal(new Set(de.columns.map((c) => c.label)).size, 2, "History column labels must be unique within a year");
+	assert.equal(new Set(de.foldedTableColumns).size, 2, "Folded table columns must be unique within a year");
+	const headerCols = decodeURIComponent(de.csvHref.slice("data:text/csv;charset=utf-8,".length))
+		.split("\r\n")[0]
+		.split(",");
+	assert.equal(new Set(headerCols).size, headerCols.length, `Duplicate CSV headers: ${headerCols.join(", ")}`);
+});
