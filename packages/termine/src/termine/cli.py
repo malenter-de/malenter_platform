@@ -21,15 +21,22 @@ import psycopg
 
 from event_feeds import ReadingValidationError
 from malenter import config, db
+from malenter.freeze import ContractValidationError, FreezeError, ProblemError
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.load import LoadError, parse_fetched_at
+from malenter.release import ReleaseError
 from termine.catalog import (
     load_optional_categories,
     load_optional_places,
     validate_source_categories,
 )
+from termine.freeze import freeze_release
+from termine.ics_verify import IcsVerificationError
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import format_match_report, match_instance
+from termine.publish import publish_release
+from termine.release import format_release_summary
+from termine.release import release as release_calendar
 from termine.rules import JoinInvariantError
 from termine.sources import load_all_calendar_sources
 from termine.status import (
@@ -38,6 +45,7 @@ from termine.status import (
     get_sources_status,
     statuses_to_json,
 )
+from termine.upload import LocalFolderUploader, UploadScopeError
 
 
 def _validate_zone(zone: str) -> str:
@@ -146,6 +154,99 @@ def build_parser() -> argparse.ArgumentParser:
         default="Europe/Berlin",
         help="Local IANA timezone for date-only coming checks (default: Europe/Berlin).",
     )
+
+    release_parser = subparsers.add_parser(
+        "release",
+        help="Release cleared calendar sources into published.termine_* and dataset files.",
+    )
+    release_parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Path to the instance directory.",
+    )
+    release_parser.add_argument(
+        "--released-by",
+        required=True,
+        help="Name or identifier of the person or job recording this release.",
+    )
+    release_parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Optional root directory where <out>/termine/<label>/ dataset files are written.",
+    )
+    release_parser.add_argument("--note", default=None, help="Optional release note.")
+    release_parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Optional ISO 8601 timestamp for the 60d/18m window and staleness checks.",
+    )
+    release_parser.add_argument(
+        "--zone",
+        default="Europe/Berlin",
+        help="Local IANA timezone (default: Europe/Berlin).",
+    )
+
+    freeze_parser = subparsers.add_parser(
+        "freeze",
+        help="Write OpenAPI-validated frozen JSON answers from published.termine_*.",
+    )
+    freeze_parser.add_argument(
+        "--release",
+        default="latest",
+        help="Release label to freeze, or 'latest' (default: latest).",
+    )
+    freeze_parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output root directory (writes api/v1/{dates,feeds,sources}.json).",
+    )
+    freeze_parser.add_argument(
+        "--spec",
+        type=Path,
+        default=None,
+        help="Optional path to termine.openapi.yaml.",
+    )
+
+    publish_parser = subparsers.add_parser(
+        "publish",
+        help="Build, verify and sync .ics, .xml and .json files from published.termine_*.",
+    )
+    publish_parser.add_argument(
+        "--release",
+        default="latest",
+        help="Release label to publish, or 'latest' (default: latest).",
+    )
+    publish_parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Target directory for contract-scoped atomic sync.",
+    )
+    publish_parser.add_argument(
+        "--state",
+        type=Path,
+        default=None,
+        help="Optional state file tracking previously written paths for safe stale-file removal.",
+    )
+    publish_parser.add_argument(
+        "--spec",
+        type=Path,
+        default=None,
+        help="Optional path to termine.openapi.yaml.",
+    )
+    publish_parser.add_argument(
+        "--zone",
+        default="Europe/Berlin",
+        help="Local IANA timezone for VTIMEZONE and DTSTART/DTEND (default: Europe/Berlin).",
+    )
+    publish_parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Optional ISO 8601 timestamp for RSS 30-day window.",
+    )
     return parser
 
 
@@ -172,11 +273,57 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m termine`` CLI, returning 0 on success or 1 on error."""
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "freeze":
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                written = freeze_release(conn, args.out, release=args.release, spec_path=args.spec)
+            print(f"froze {len(written)} file(s) to {args.out}")
+            return 0
+
         zone = _validate_zone(args.zone)
+        if args.command == "publish":
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                _bundle, report = publish_release(
+                    conn,
+                    LocalFolderUploader(args.out),
+                    release=args.release,
+                    as_of=as_of,
+                    zone=zone,
+                    spec_path=args.spec,
+                    state_path=args.state,
+                )
+            print(
+                f"published to {args.out}: uploaded={len(report.uploaded)} "
+                f"skipped={len(report.skipped)} deleted={len(report.deleted)}"
+            )
+            return 0
+
         if args.command == "load" and args.accept_missing and args.source is None:
             msg = "--accept-missing needs --source: it is decided for one source at a time"
             raise ValueError(msg)
         instance = load_instance(args.instance)
+
+        if args.command == "release":
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                result = release_calendar(
+                    conn,
+                    instance,
+                    released_by=args.released_by,
+                    out_dir=args.out,
+                    note=args.note,
+                    as_of=as_of,
+                    zone=zone,
+                )
+            print(format_release_summary(result))
+            return 0
+
         sources = load_all_calendar_sources(args.instance)
 
         if args.command == "load":
@@ -248,10 +395,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(format_sources_status(statuses, summary=summary))
     except (
         config.ConfigError,
+        ContractValidationError,
+        FreezeError,
+        IcsVerificationError,
         InstanceConfigError,
         JoinInvariantError,
         LoadError,
+        ProblemError,
         ReadingValidationError,
+        ReleaseError,
+        UploadScopeError,
         psycopg.Error,
         OSError,
         ValueError,

@@ -156,6 +156,24 @@ elections-freeze *args:
 
 # === Calendar ===
 
+# Release cleared calendar sources into published.termine_* and dataset files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+termine-release *args:
+    uv run --locked python -m malenter dataset termine release "$@"
+
+# Write OpenAPI-validated frozen JSON answers for a calendar release (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+termine-freeze *args:
+    uv run --locked python -m malenter dataset termine freeze "$@"
+
+# Build, verify and sync published calendar .ics, .xml and .json files to a target folder
+[group('data')]
+[positional-arguments]
+termine-publish *args:
+    uv run --locked python -m termine publish "$@"
+
 # Build the calendar portal from frozen answers in <folder> and serve it on this machine only
 [group('data')]
 termine-preview folder:

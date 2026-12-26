@@ -60,7 +60,9 @@ _TOP_LEVEL_KEYS: frozenset[str] = frozenset(
         "original",
     }
 )
-_TERMS_KEYS: frozenset[str] = frozenset({"licence", "read_on", "note", "asked_on", "answer"})
+_TERMS_KEYS: frozenset[str] = frozenset(
+    {"licence", "read_on", "note", "note_de", "note_en", "asked_on", "answer"}
+)
 _RELEASE_KEYS: frozenset[str] = frozenset({"by", "on"})
 _QUIRKS_KEYS: frozenset[str] = frozenset(
     {
@@ -85,6 +87,8 @@ class SourceTerms:
     licence: str
     read_on: date
     note: str
+    note_de: str | None = None
+    note_en: str | None = None
     asked_on: date | None = None
     answer: str | None = None
 
@@ -234,6 +238,8 @@ def _parse_terms(raw: Mapping[str, Any], path: Path) -> SourceTerms:
         raise field_error(path, "terms.read_on", "is missing")
     read_on = _parse_toml_date(terms_raw["read_on"], path, "terms.read_on")
     note = require_non_empty_str(terms_raw, "note", path, "terms.note")
+    note_de = optional_non_empty_str(terms_raw, "note_de", path, "terms.note_de")
+    note_en = optional_non_empty_str(terms_raw, "note_en", path, "terms.note_en")
     asked_on = (
         _parse_toml_date(terms_raw["asked_on"], path, "terms.asked_on")
         if "asked_on" in terms_raw
@@ -241,7 +247,13 @@ def _parse_terms(raw: Mapping[str, Any], path: Path) -> SourceTerms:
     )
     answer = optional_non_empty_str(terms_raw, "answer", path, "terms.answer")
     return SourceTerms(
-        licence=licence, read_on=read_on, note=note, asked_on=asked_on, answer=answer
+        licence=licence,
+        read_on=read_on,
+        note=note,
+        note_de=note_de,
+        note_en=note_en,
+        asked_on=asked_on,
+        answer=answer,
     )
 
 
