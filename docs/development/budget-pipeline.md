@@ -346,7 +346,7 @@ uv run --locked python -m haushalt.register --instance instances/<name>
   and cadence before the first release, and re-run whenever those metadata
   change.
 
-### 2. Load a budget PDF, supplementary budget PDF or annual accounts PDF
+### 2. Load a budget plan, supplementary budget or annual accounts document
 
 ```sh
 uv run --locked python -m haushalt load \
@@ -356,6 +356,20 @@ uv run --locked python -m haushalt load \
   --fetched-at <ISO date or timestamp> \
   /path/to/Haushaltsplan_<year>.pdf
 ```
+
+The loader dispatches the archived file to the sandboxed reader declared under
+`[load].reader` in `instances/<name>/sources/<id>.toml` (default `budget_pdf`)
+and checks the resulting core neutral reading
+([`spec/readings/budget_reading.md`](../../spec/readings/budget_reading.md)).
+It refuses any `--plan-year` that does not match a year carried by the reading.
+
+For a **two-year budget** (*Doppelhaushalt*) whose file holds tables for two
+plan years, run `haushalt load` once for each `--plan-year` (the load summary
+lists any other plan year(s) present in the document that were not loaded in
+that run). `haushalt.current_load` keeps the newest load per
+`(document_id, plan_year)`, so both plan years stand side by side under the same
+`core.document`, and preliminary-report tax overview tables shared by both loads
+are deduplicated by `(document_sha256, page)` during release.
 
 For a supplementary budget PDF (`1._Nachtragshaushalt..._<year>....pdf`), load
 the base budget plan for `<year>` first, then run the same `haushalt load`
@@ -394,7 +408,7 @@ uv run --locked python -m haushalt load \
 ```
 
 - **Needs:** `MALENTER_DATABASE_URL` as a role with `malenter_loader` rights,
-  the archived PDF whose filename is recorded in `sources/<stem>.state.json`,
+  the archived document whose filename is recorded in `sources/<stem>.state.json`,
   and `title`/`publisher` set in `sources/<id>.toml`.
 - **Cents and rounding (annual accounts):** every printed total, item sum,
   financial sub-row (`35a`–`35c`), and comparison column (`Ansatz - Ist` on
@@ -406,13 +420,15 @@ uv run --locked python -m haushalt load \
   comparison column is checked and never stored as amounts. All tables of an
   annual accounts document attach to one overall unit (`slug = jahresabschluss`).
 - **Prints / exits:** one summary line with the new load id, unit count, table
-  count broken down across `exact`, `rounding`, `failed` and `incomplete`, line
-  count, amount count, and load diagnostics (`skipped_pages`, `outlined_pages`,
-  and `tax_overview_unreadable`, persisted on `haushalt.load` since migration
-  `0029`). Exits `0` when committed, `1` with `error: <reason>`
+  count broken down across `exact`, `rounding`, `sums_only`, `unchecked`,
+  `failed` and `incomplete`, line count, amount count, and load diagnostics
+  (`skipped_pages`, `outlined_pages`, `tax_overview_unreadable`, persisted on
+  `haushalt.load` since migration `0029`, plus any remaining plan year(s) in a
+  two-year document). Exits `0` when committed, `1` with `error: <reason>`
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
-  a PDF after a reader fix or correction creates a new load without overwriting
+  a document under the same `--plan-year` after a reader fix or correction
+  creates a new load without overwriting
   earlier ones; for each fiscal year, the release picks the latest load among
   annual accounts (`annual_accounts`) and the latest load among all other
   document kinds (so e.g. `budget_statute` and `budget_plan` share one plan

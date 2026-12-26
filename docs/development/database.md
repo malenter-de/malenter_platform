@@ -282,7 +282,8 @@ and `[[load.documents]]` entries in `budget_bylaw_tax_rates.toml`.
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
-`malenter_loader` rights) and the schema migrated, load a budget PDF with:
+`malenter_loader` rights) and the schema migrated, load an archived budget
+document with:
 
 ```sh
 just budget-load \
@@ -293,13 +294,23 @@ just budget-load \
   path/to/Haushaltsplan_<year>.pdf
 ```
 
-This runs `python -m haushalt load ...`, parses the PDF with
-`budget_pdf`, matches the file against `instances/<name>/sources/<id>.state.json`,
-and writes the reading in one transaction. Loading the same document again
-creates a new `haushalt.load` row while leaving earlier loads untouched;
-`haushalt.current_load` advances to the new load. Every parsed table is stored
-regardless of its check status (`exact`, `rounding`, `failed`, `incomplete`);
-the release decides what is published.
+This runs `python -m haushalt load ...`, dispatches the file to the sandboxed
+reader configured under `[load].reader` in `instances/<name>/sources/<id>.toml`
+(default `budget_pdf`) to produce the core neutral reading format
+([`spec/readings/budget_reading.md`](../../spec/readings/budget_reading.md)),
+matches the file against `instances/<name>/sources/<id>.state.json`, checks that
+`--plan-year` matches a year carried by the reading (refusing a mismatched year
+before writing anything), and writes the reading in one transaction. Loading the
+same document again under the same `--plan-year` creates a new `haushalt.load`
+row while leaving earlier loads untouched; `haushalt.current_load` keeps the
+newest load per `(document_id, plan_year)`. For a two-year budget document
+(*Doppelhaushalt*) carrying two plan years in one file, run `budget-load` once
+for each `--plan-year` (the load summary notes the remaining plan year(s) in the
+document); both loads then stand side by side in `haushalt.current_load` and in
+every released `published.haushalt_*` table. Every table is stored regardless of
+its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
+`incomplete`); form-free readings receive `sums_only` or `unchecked` (never
+`exact`), and the release decides what is published.
 
 ## Releasing budget plans
 
