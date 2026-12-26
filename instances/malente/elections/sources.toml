@@ -90,6 +90,7 @@ title = "Gemeindewahl 2008 – Ergebnis der Gemeinde Malente"
 official_url = "http://wahlen.kreis-oh.de/wahl/GW2008/malente.htm"
 sha256 = "6df2588bfde1ea39335af8cc6c38854bbc03bb17c41c4559bcc9afeffee58a37"
 retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
 role = "primary"
 
@@ -189,10 +190,11 @@ archive = "kreis_ploen"
 format = "pcwahl_js"
 file = "2026-12-25/ltw2012.js"
 publisher = "Kreis Plön, Kreiswahlleitung"
-title = "Landtagswahl 2012 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Ostholstein)"
+title = "Landtagswahl 2012 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Nord/Malente)"
 official_url = "http://wahlen.kreis-ploen.de/ltw2012.js"
 sha256 = "94265f1459e88aa9416447380684ef31c865b2659e94c4b4a93082856de42776"
 retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
 role = "primary"
 
@@ -214,6 +216,7 @@ title = "Kreistagswahl 2013 – Ergebnisse nach Wahlkreisen (Anteil Malente)"
 official_url = "http://wahlen.kreis-oh.de/wahl/KW2013/wahl.html"
 sha256 = "bcb32cce7000491623b6425d770af06e5171cfb5e8b609c45ceb57337a2f1814"
 retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
 role = "primary"
 
@@ -309,6 +312,7 @@ title = "Landtagswahl 2017 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Ost
 official_url = "http://wahlen.kreis-ploen.de/ltw2017.js"
 sha256 = "65a968d4189f08ea86dc1d19c2f05148b26d353ae488f91a2df52aa13676f7b7"
 retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
 role = "second_source"
 
