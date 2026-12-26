@@ -9,9 +9,7 @@
 // - Print media and forced-colors (light & dark) pass cleanly.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
@@ -421,7 +419,7 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 		assert.deepEqual(datesNoJs, { toggleHidden: true, entries: 4, icsHref: "/termine/wahlen.ics" });
 	});
 
-	// Print media on both pages, including when the reader picked dark on screen (M1).
+	// Print media on both pages (M1 & L2 live in council-print-browser.test.mjs).
 	await browser.setViewport(1280, 900);
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	await browser.goto(`${server.origin}/gemeindevertretung/`);
@@ -431,133 +429,6 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 		tableVisible: getComputedStyle(document.querySelector("[data-council-seats-table]")).display !== "none",
 	}))()`);
 	assert.deepEqual(councilPrint, { navHidden: true, csvHidden: true, tableVisible: true });
-
-	// M1: printing from dark theme must still render the light theme on paper, with >= 4.5:1
-	// contrast against white for every drawing text element across council and line-chart pages.
-	const printDarkPages = [
-		{
-			route: "/gemeindevertretung/",
-			textSelectors: [
-				".hemicycle-wide .group-label",
-				".hemicycle-wide .majority-label",
-				".hemicycle-wide .center-total",
-				".hemicycle-wide .center-caption",
-			],
-			checkRing: true,
-		},
-		{
-			route: "/ort/oberdorf/",
-			textSelectors: [
-				".chart-svg-wide .axis-label",
-				".chart-svg-wide .axis-unit",
-				".chart-svg-wide .end-label",
-				".chart-svg-wide .end-label-val",
-				".chart-svg-wide .break-badge-text",
-			],
-			checkRing: false,
-		},
-		{
-			route: "/termine/",
-			textSelectors: [],
-			checkRing: false,
-		},
-	];
-	for (const spec of printDarkPages) {
-		await browser.goto(`${server.origin}${spec.route}`);
-		await browser.eval(`(() => {
-			document.documentElement.dataset.theme = "dark";
-			return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		})()`);
-		const printAudit = await browser.eval(`(() => {
-			const cv = document.createElement("canvas");
-			cv.width = cv.height = 1;
-			const ctx = cv.getContext("2d", { willReadFrequently: true });
-			const rgb = (col) => {
-				ctx.clearRect(0, 0, 1, 1);
-				ctx.fillStyle = col;
-				ctx.fillRect(0, 0, 1, 1);
-				return [...ctx.getImageData(0, 0, 1, 1).data];
-			};
-			const lum = (a) =>
-				a
-					.slice(0, 3)
-					.map((v) => v / 255)
-					.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-					.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-			const whiteLum = 1.0;
-			const ratioVsWhite = (col) => {
-				const l = lum(rgb(col));
-				return +((whiteLum + 0.05) / (l + 0.05)).toFixed(2);
-			};
-			const bodyStyle = getComputedStyle(document.body);
-			const bodyBgLum = lum(rgb(bodyStyle.backgroundColor));
-			const bodyTextRatio = ratioVsWhite(bodyStyle.color);
-			const svgIssues = [];
-			for (const sel of ${JSON.stringify(spec.textSelectors)}) {
-				const els = [...document.querySelectorAll(sel)];
-				if (els.length === 0) svgIssues.push({ sel, error: "no elements matched" });
-				for (const el of els) {
-					const fill = getComputedStyle(el).fill;
-					const ratio = ratioVsWhite(fill);
-					if (ratio < 4.5) svgIssues.push({ sel, fill, ratio });
-				}
-			}
-			let ringLight = true;
-			if (${JSON.stringify(spec.checkRing)}) {
-				const rings = [...document.querySelectorAll(".hemicycle-wide .seat-mark-ring, .swatch-ring")];
-				ringLight = rings.length > 0 && rings.every((el) => lum(rgb(getComputedStyle(el).fill)) > 0.85);
-			}
-			return { bodyBgLum: +bodyBgLum.toFixed(3), bodyTextRatio, svgIssues, ringLight };
-		})()`);
-		assert.ok(
-			printAudit.bodyBgLum > 0.85,
-			`${spec.route} print from dark: body background must stay light (lum=${printAudit.bodyBgLum})`,
-		);
-		assert.ok(
-			printAudit.bodyTextRatio >= 4.5,
-			`${spec.route} print from dark: body text contrast vs white must be >= 4.5:1 (got ${printAudit.bodyTextRatio}:1)`,
-		);
-		assert.deepEqual(
-			printAudit.svgIssues,
-			[],
-			`${spec.route} print from dark: SVG text below 4.5:1 vs white: ${JSON.stringify(printAudit.svgIssues.slice(0, 5))}`,
-		);
-		assert.equal(printAudit.ringLight, true, `${spec.route} print from dark: hollow ring marks must stay light inside`);
-	}
-
-	// L2: in A4 landscape print, the hemicycle figure must not split across two pages.
-	await browser.goto(`${server.origin}/gemeindevertretung/`);
-	await browser.eval(`(() => {
-		const fig = document.querySelector("[data-hemicycle-figure]");
-		const top = document.createElement("span");
-		top.textContent = "HEMICYCLE_TOP_SENTINEL";
-		const bottom = document.createElement("span");
-		bottom.textContent = "HEMICYCLE_BOTTOM_SENTINEL";
-		fig.prepend(top);
-		fig.append(bottom);
-	})()`);
-	const figBreak = await browser.eval(
-		`getComputedStyle(document.querySelector("[data-hemicycle-figure]")).breakInside`,
-	);
-	assert.equal(figBreak, "avoid", "Hemicycle figure must set break-inside: avoid in print");
-	const pdfRes = await browser.send("Page.printToPDF", {
-		paperWidth: 11.69,
-		paperHeight: 8.27,
-		preferCSSPageSize: true,
-		printBackground: false,
-	});
-	const pdfTmp = await mkdtemp(path.join(os.tmpdir(), "wahlen-l2-print-"));
-	try {
-		const pdfPath = path.join(pdfTmp, "council.pdf");
-		await writeFile(pdfPath, Buffer.from(pdfRes.data, "base64"));
-		const pdfPages = execFileSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" }).split("\f");
-		const topPage = pdfPages.findIndex((p) => p.includes("HEMICYCLE_TOP_SENTINEL"));
-		const bottomPage = pdfPages.findIndex((p) => p.includes("HEMICYCLE_BOTTOM_SENTINEL"));
-		assert.ok(topPage >= 0 && bottomPage >= 0, "Expected both hemicycle sentinels in printed PDF");
-		assert.equal(topPage, bottomPage, `Hemicycle figure split across PDF pages ${topPage + 1} and ${bottomPage + 1}`);
-	} finally {
-		await rm(pdfTmp, { recursive: true, force: true });
-	}
 
 	await browser.goto(`${server.origin}/termine/`);
 	const datesPrint = await browser.eval(`(() => ({
