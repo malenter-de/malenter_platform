@@ -468,6 +468,18 @@ function groupColour(name: string): string {
 	}
 }
 
+@media print {
+	.hemicycle-figure {
+		display: block;
+		break-inside: avoid;
+		page-break-inside: avoid;
+	}
+
+	.hemicycle-svg {
+		margin-inline: auto;
+	}
+}
+
 @media (forced-colors: active) {
 	.majority-line,
 	.group-leader,
