@@ -11,10 +11,11 @@ are present in the instance.
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from election_files import read_federal_zip
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
@@ -23,6 +24,7 @@ from malenter.freeze import (
     resolve_default_spec,
     write_frozen_answers,
 )
+from malenter.intake import IntakeException
 from malenter.load import sha256_file
 from wahlen.answers import (
     _ELECTION_KIND_ORDER,
@@ -50,9 +52,11 @@ from wahlen.instance import (
     load_elections_instance,
 )
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
+from wahlen.reader import read_federal_zip_sandboxed
 
 DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
 PRUNE_SUBDIR = Path("v1/elections")
+MAX_CONCURRENT_READS = 4
 
 
 class SourceHashMismatchError(ValueError):
@@ -71,6 +75,7 @@ def _read_verified_source(
     *,
     archive_dir: Path,
     ars: str,
+    intake_exceptions: Sequence[IntakeException] = (),
 ) -> ElectionInput:
     file_path = archive_dir / source_decl.file
     if not file_path.is_file():
@@ -83,10 +88,11 @@ def _read_verified_source(
             actual=actual_sha,
         )
     if source_decl.format == "federal_zip":
-        reading = read_federal_zip(
+        reading = read_federal_zip_sandboxed(
             file_path,
             key=ars,
             publisher_url=source_decl.meta.official_url,
+            intake_exceptions=intake_exceptions,
         )
     else:
         raise ValueError(f"Unsupported election source format: {source_decl.format!r}")
@@ -106,22 +112,41 @@ def load_election_inputs_from_archive(
     cfg: ElectionsInstanceConfig,
     archive_dir: Path,
 ) -> tuple[ElectionInput, ...]:
-    """Verify SHA-256 and read every declared election from ``archive_dir``."""
+    """Verify SHA-256 and read every declared election from ``archive_dir`` behind the sandbox."""
+    tasks: list[tuple[ElectionDecl, ElectionSourceDecl]] = [
+        (decl, source_decl) for decl in cfg.elections for source_decl in decl.sources
+    ]
+
+    def _run_one(item: tuple[ElectionDecl, ElectionSourceDecl]) -> ElectionInput:
+        decl, source_decl = item
+        return _read_verified_source(
+            decl,
+            source_decl,
+            archive_dir=archive_dir,
+            ars=cfg.area.ars,
+            intake_exceptions=cfg.intake_exceptions,
+        )
+
+    if len(tasks) <= 1:
+        read_results = [_run_one(item) for item in tasks]
+    else:
+        workers = min(MAX_CONCURRENT_READS, len(tasks))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            read_results = list(pool.map(_run_one, tasks))
+
+    by_source_id = {
+        source_decl.meta.id: result
+        for (_decl, source_decl), result in zip(tasks, read_results, strict=True)
+    }
+
     inputs: list[ElectionInput] = []
     for decl in cfg.elections:
         primary_decl = next(s for s in decl.sources if s.meta.role == "primary")
         second_decls = [s for s in decl.sources if s.meta.role == "second_source"]
 
-        primary_in = _read_verified_source(
-            decl, primary_decl, archive_dir=archive_dir, ars=cfg.area.ars
-        )
-        second_inputs: list[ElectionInput] = []
-        all_sources = [primary_decl.meta]
-        for second_decl in second_decls:
-            second_inputs.append(
-                _read_verified_source(decl, second_decl, archive_dir=archive_dir, ars=cfg.area.ars)
-            )
-            all_sources.append(second_decl.meta)
+        primary_in = by_source_id[primary_decl.meta.id]
+        second_inputs = [by_source_id[second_decl.meta.id] for second_decl in second_decls]
+        all_sources = [primary_decl.meta, *(second_decl.meta for second_decl in second_decls)]
 
         inputs.append(
             ElectionInput(

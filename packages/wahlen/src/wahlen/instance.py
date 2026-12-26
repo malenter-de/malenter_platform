@@ -26,6 +26,7 @@ from malenter.instance import (
     require_non_empty_str,
     validate_url,
 )
+from malenter.intake import IntakeException
 from wahlen.checks import AcceptedCheck
 from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import (
@@ -84,6 +85,7 @@ class ElectionsInstanceConfig:
     accepted_checks: tuple[AcceptedCheck, ...]
     coming: ComingConfig | None = None
     council: CouncilConfig | None = None
+    intake_exceptions: tuple[IntakeException, ...] = ()
 
 
 def _parse_iso_date(raw: Any, path: Path, field: str) -> date:
@@ -336,4 +338,5 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
         accepted_checks=accepted_checks,
         coming=coming,
         council=council,
+        intake_exceptions=inst.intake_exceptions,
     )

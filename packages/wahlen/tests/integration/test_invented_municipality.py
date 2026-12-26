@@ -23,7 +23,7 @@ import pytest
 from malenter.freeze import ContractValidator
 from wahlen.cli import main as wahlen_main
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(60)]
 
 
 def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
@@ -32,7 +32,9 @@ def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
+    _ = sandbox_worker_if_no_bwrap
     INVENTED_ARS = helpers.invented_ars
     inst, archive = build_invented_municipality(tmp_path)
     out1 = tmp_path / "out1"
