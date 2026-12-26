@@ -231,3 +231,76 @@ test("a series ending before the latest date keeps its year suffix and a leader 
 	assert.equal(piraten.endLabel?.needsLeader, true);
 	assert.ok(piraten.endLabel?.leaderPath.startsWith("M "));
 });
+
+test("F6: narrow split charts preserve canonical break numbers and dash/marker styles from the full layout", () => {
+	const mkSeries = (idx, breakAt) => ({
+		id: `p-${idx}`,
+		label: `P${idx}`,
+		colourClass: "party-neutral",
+		points: [
+			{
+				election: "btw-2017",
+				date: "2017-09-24",
+				value: 10 + idx,
+				valueText: `${10 + idx}%`,
+				joined: false,
+				breakReason: null,
+			},
+			{
+				election: "btw-2021",
+				date: "2021-09-26",
+				value: 11 + idx,
+				valueText: `${11 + idx}%`,
+				joined: breakAt !== 2021,
+				breakReason: breakAt === 2021 ? "Early break on P7" : null,
+			},
+			{
+				election: "btw-2025",
+				date: "2025-02-23",
+				value: 12 + idx,
+				valueText: `${12 + idx}%`,
+				joined: breakAt !== 2025,
+				breakReason: breakAt === 2025 ? "Later break on P1" : null,
+			},
+		],
+	});
+
+	const allSeven = [
+		mkSeries(1, 2025),
+		mkSeries(2, null),
+		mkSeries(3, null),
+		mkSeries(4, null),
+		mkSeries(5, null),
+		mkSeries(6, null),
+		mkSeries(7, 2021),
+	];
+
+	const wide = computeLineChartLayout(allSeven, BASE_OPTS);
+	assert.equal(wide.breaks.length, 2);
+	assert.equal(wide.breaks[0].number, 1);
+	assert.equal(wide.breaks[0].reason, "Early break on P7");
+	assert.equal(wide.breaks[1].number, 2);
+	assert.equal(wide.breaks[1].reason, "Later break on P1");
+
+	const narrowPrimary = computeLineChartLayout(allSeven.slice(0, 6), {
+		...BASE_OPTS,
+		width: 320,
+		padRight: 142,
+		canonicalBreaks: wide.breaks,
+	});
+	assert.equal(narrowPrimary.breaks.length, 1);
+	assert.equal(narrowPrimary.breaks[0].number, 2, "P1's break badge on phone must stay #2 to match the reason list");
+
+	const narrowExtra = computeLineChartLayout(allSeven.slice(6), {
+		...BASE_OPTS,
+		width: 320,
+		padRight: 142,
+		canonicalBreaks: wide.breaks,
+		styleOffset: 6,
+	});
+	assert.equal(narrowExtra.breaks.length, 1);
+	assert.equal(narrowExtra.breaks[0].number, 1, "P7's break badge in extra chart must stay #1");
+	assert.equal(narrowExtra.series[0].styleIndex, wide.series[6].styleIndex, "Extra chart must not restart styles at 0");
+	assert.equal(narrowExtra.series[0].dashArray, wide.series[6].dashArray);
+	assert.equal(narrowExtra.series[0].markerShape, wide.series[6].markerShape);
+});
