@@ -538,6 +538,139 @@
           }
         }
       }
+    },
+    "zeroed_tables": {
+      "type": "array",
+      "description": "Reviewed [[zero_table]] corrections applied in this release, replacing a table whose printed figures belong to another unit with proven zeros.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan_year",
+          "document",
+          "unit",
+          "statement",
+          "part",
+          "pages",
+          "printed_source",
+          "evidence_pages",
+          "reason",
+          "note"
+        ],
+        "properties": {
+          "plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "unit": { "$ref": "#/$defs/unit_ref" },
+          "statement": {
+            "type": "string",
+            "enum": ["result", "financial"]
+          },
+          "part": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "printed_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_pages": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note_en": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "tax_overview_unreadable": {
+      "type": "array",
+      "description": "Preliminary-report tax overview pages detected on load whose table text could not be read (for example raster scans).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "document", "title", "page", "reason"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "document": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "title": { "type": "string", "minLength": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "skipped_pages": {
+      "type": "array",
+      "description": "Pages not read as a table with their reason: left out on purpose (memo pages, project lists of Teilfinanzplan B) or because their unit or columns could not be read.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "document", "title", "page", "reason"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "document": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "title": { "type": "string", "minLength": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "outlined_pages": {
+      "type": "array",
+      "description": "Documents carrying outlined pages (drawn as vector curves without a decoded statement) recorded on load.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "document", "title", "pages"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "document": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "title": { "type": "string", "minLength": 1 },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "tax_overview_omitted": {
+      "type": "array",
+      "description": "Preliminary-report tax overview tables omitted from the release because their check status was failed or incomplete.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "page", "reason"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   },
   "$defs": {

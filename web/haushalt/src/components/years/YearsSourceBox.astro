@@ -1,0 +1,107 @@
+---
+import type { Locale } from "../../i18n/locales.ts";
+import { routes, urlHost } from "../../i18n/routes.ts";
+import type { Document } from "../../lib/api/index.ts";
+import type { PreparedTrendPage } from "../../lib/compare.ts";
+import type { DevelopmentPageModel } from "../../lib/development.ts";
+import { fill } from "../../lib/text.ts";
+import type { buildTermNotes } from "../../lib/view-helpers.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
+import TermNotes from "../TermNotes.astro";
+import TextWithLicence from "../TextWithLicence.astro";
+
+interface Props {
+	locale: Locale;
+	t: YearsCopy;
+	trend: PreparedTrendPage;
+	budgetSourcesText: string;
+	devModel: DevelopmentPageModel | null;
+	newestPlanDoc: Document | null;
+	statsHref: string;
+	trendTermNotes: ReturnType<typeof buildTermNotes>;
+}
+
+const { locale, t, trend, budgetSourcesText, devModel, newestPlanDoc, statsHref, trendTermNotes } = Astro.props;
+const ov = t.overview;
+const dataLang = locale === "de" ? undefined : "de";
+---
+
+<section class="section rule-top">
+	<div class="wrap section-stack">
+		<aside
+			id="quelle"
+			class="source-box arbo-surface trend-source"
+			data-source-notice
+			data-trend-source
+			data-dev-sources={devModel ? "" : undefined}
+			aria-label={t.source.heading}
+		>
+			<p class="source-line" data-source-line>
+				<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
+				{budgetSourcesText}
+				{newestPlanDoc && (
+					<>
+						{" · "}
+						<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+						</a>{" "}
+						<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+					</>
+				)}
+			</p>
+
+			{devModel && devModel.sources.length > 0 && (
+				<>
+					<ul class="sources-list">
+						{devModel.sources.map((src) => (
+							<li data-dev-source={src.key}>
+								{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
+								{src.files.length === 1 ? (
+									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
+										{src.files[0].label}
+									</a>
+								) : (
+									<a class="source-link" href={src.address} rel="noopener noreferrer external">
+										{src.linkLabel}
+									</a>
+								)}
+								{" · "}
+								<span class="source-licence">
+									<TextWithLicence
+										template={src.licenceTemplate}
+										licence={src.licence}
+										locale={locale}
+										linkClass="source-link"
+									/>
+								</span>
+							</li>
+						))}
+					</ul>
+					<p class="source-leaving" data-dev-sources-leaving>
+						{t.source.leavingNotice}
+					</p>
+				</>
+			)}
+
+			<details class="source-specialists" data-source-specialists data-print-expand>
+				<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+				<div class="source-specialists-body">
+					<p class="source-method">
+						<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+						<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
+						{devModel && (
+							<a class="source-method-link" href={statsHref} data-source-stats-link>
+								{t.nav.statistics}
+							</a>
+						)}
+						<a class="source-method-link" href={trend.csvHref} download={trend.csvFileName}>
+							{ov.sourceLineCsvLink}
+						</a>
+					</p>
+				</div>
+			</details>
+		</aside>
+
+		<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />
+	</div>
+</section>

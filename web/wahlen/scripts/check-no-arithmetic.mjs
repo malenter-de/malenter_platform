@@ -40,6 +40,16 @@ const GEOMETRY_FORBIDDEN_FIELDS = new Set([
 	"with_card_percent",
 ]);
 
+// Files explicitly permitted to perform geometric calculations, keyed by
+// web/wahlen-relative POSIX path -> reason. Every entry must exist on disk
+// so the allowlist cannot go stale.
+export const ALLOWED_ARITHMETIC_FILES = new Map([
+	[
+		"src/lib/hemicycle-geometry.ts",
+		"Computes SVG polar-to-Cartesian coordinates for seat marks, group arcs/labels, and the majority marker in the council half circle; never computes shares, totals, or majorities.",
+	],
+]);
+
 const BINARY_ARITH_OPS = new Set(["+", "-", "*", "/", "%", "**"]);
 const COMPOUND_ARITH_OPS = new Set(["+=", "-=", "*=", "/=", "%=", "**="]);
 const FORBIDDEN_METHODS = new Set(["reduce", "reduceRight", "sort"]);
@@ -305,10 +315,22 @@ function listSourceFiles(dir) {
 /** Audit every source file under `srcDir` (default `web/wahlen/src`). */
 export function findArithmeticViolations(srcDir = path.join(pkgRoot, "src")) {
 	const violations = [];
+	const matchedAllowlist = new Set();
 	for (const fullPath of listSourceFiles(srcDir)) {
 		const relPath = path.relative(pkgRoot, fullPath).split(path.sep).join("/");
+		if (ALLOWED_ARITHMETIC_FILES.has(relPath)) {
+			matchedAllowlist.add(relPath);
+			continue;
+		}
 		const source = readFileSync(fullPath, "utf8");
 		violations.push(...checkNoArithmeticInSource(source, relPath));
+	}
+	if (path.resolve(srcDir) === path.resolve(path.join(pkgRoot, "src"))) {
+		for (const allowedPath of ALLOWED_ARITHMETIC_FILES.keys()) {
+			if (!matchedAllowlist.has(allowedPath)) {
+				violations.push(`${allowedPath}: stale ALLOWED_ARITHMETIC_FILES entry (file does not exist)`);
+			}
+		}
 	}
 	return violations;
 }

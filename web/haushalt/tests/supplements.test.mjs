@@ -790,8 +790,8 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 		}
 		for (const [trendRoute, origIncome, origExpenses, origResult, expectedTag] of [
-			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000", "inkl. 1. Nachtrag"],
-			["/en/trend/task/", "20,300,000", "20,400,000", "−€100,000", "incl. 1st supplement"],
+			["/verlauf/", "20.300.000", "20.400.000", "−100.000", "inkl. 1. Nachtrag"],
+			["/en/trend/", "20,300,000", "20,400,000", "−€100,000", "incl. 1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
 			assert.equal(
@@ -2067,26 +2067,26 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 			assert.ok(planCardVisible.includes(tag), `${route}: 2026 plan card must still show "${tag}"`);
 		}
 
-		// F. /verlauf/aufgabe/ carries ONE folded supplement disclosure (trend-years) linking /2026/nachtrag/ and NOT /2025/nachtrag/
+		// F. /verlauf/ carries ONE folded supplement disclosure (trend-years) linking /2026/nachtrag/ and NOT /2025/nachtrag/
 		//    (2025 displayed bar is annual accounts, not plan), and trend source lines do not label Plan 2025 as "inkl. 1. Nachtrag".
-		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
+		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/"), "utf8");
 		assert.equal(
 			[...trendHtml.matchAll(/data-supplement-notice\b/g)].length,
 			1,
-			"/verlauf/aufgabe/: trend page must carry at most 1 supplement explanation",
+			"/verlauf/: trend page must carry at most 1 supplement explanation",
 		);
 		const trendNotice =
 			trendHtml.match(/<details\b[^>]*data-supplement-scope="trend-years"[^>]*>[\s\S]*?<\/details>/i)?.[0] ?? "";
 		assert.ok(
 			trendNotice.includes("/2026/nachtrag/"),
-			"/verlauf/aufgabe/: trend supplement disclosure must link /2026/nachtrag/",
+			"/verlauf/: trend supplement disclosure must link /2026/nachtrag/",
 		);
 		assert.equal(
 			trendNotice.includes("/2025/nachtrag/"),
 			false,
-			"/verlauf/aufgabe/: trend supplement disclosure must not cite 2025 when 2025 is shown from annual accounts",
+			"/verlauf/: trend supplement disclosure must not cite 2025 when 2025 is shown from annual accounts",
 		);
-		for (const route of ["/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/"]) {
+		for (const route of ["/verlauf/", "/verlauf/aufgabe/area-1/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const text = stripTags(html);
 			assert.ok(

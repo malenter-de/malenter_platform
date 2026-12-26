@@ -6,14 +6,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	ALLOWED_ARITHMETIC_FILES,
 	ALLOWED_GEOMETRY_FILE,
 	checkGeometryFileGuard,
 	checkNoArithmeticInSource,
 	findArithmeticViolations,
 } from "../scripts/check-no-arithmetic.mjs";
 
-test("web/wahlen/src/ passes AST zero-arithmetic check with zero violations", () => {
+test("web/wahlen/src/ passes AST zero-arithmetic check with only the two geometry exceptions", () => {
 	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
+	assert.deepEqual([...ALLOWED_ARITHMETIC_FILES.keys()], ["src/lib/hemicycle-geometry.ts"]);
+	assert.ok((ALLOWED_ARITHMETIC_FILES.get("src/lib/hemicycle-geometry.ts") ?? "").length > 20);
 	assert.deepEqual(findArithmeticViolations(), []);
 });
 

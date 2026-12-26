@@ -478,6 +478,8 @@ export function prepareIncomeKindExplorer(params: {
 	isActual?: boolean;
 	rootView: YearViewMode;
 	subpageView: YearViewMode;
+	/** View mode for linked unit pages (`other_units`); defaults to `subpageView`. */
+	unitSubpageView?: YearViewMode;
 }): PreparedLevelExplorer {
 	const {
 		kind,
@@ -489,6 +491,7 @@ export function prepareIncomeKindExplorer(params: {
 		isActual = false,
 		rootView,
 		subpageView,
+		unitSubpageView = subpageView,
 	} = params;
 	const t = copy[locale];
 	const inc = t.income;
@@ -564,7 +567,7 @@ export function prepareIncomeKindExplorer(params: {
 			label: disambiguated,
 			labelLang: dataLang,
 			amount: u.amount_eur,
-			href: `${unitRoute(locale, fiscalYear, u.unit_slug, subpageView)}#${PICTURE_ANCHOR}`,
+			href: `${unitRoute(locale, fiscalYear, u.unit_slug, unitSubpageView)}#${PICTURE_ANCHOR}`,
 			subLabel: u.unit_code
 				? fill(inc.unitContributionSubLabel, { code: u.unit_code })
 				: inc.unitContributionNameOnlySubLabel,

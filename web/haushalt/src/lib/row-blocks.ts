@@ -7,7 +7,9 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type {
+	AccountsChecks,
 	AccountsKindFigures,
+	CashCheckStatus,
 	CaveatCheckStatus,
 	CaveatCheckSummary,
 	Caveats,
@@ -103,6 +105,19 @@ export const SUPPLEMENTS_REFREEZE_HINT =
 
 export const CAVEATS_REFREEZE_HINT =
 	"This data release predates `getCaveats` answers or `published.haushalt_caveat_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const CASH_CHECK_REFREEZE_HINT =
+	"This data release predates `published.haushalt_cash_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT =
+	"This data release predates `published.haushalt_accounts_column_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+const VALID_CASH_CHECK_STATUSES: ReadonlySet<CashCheckStatus> = new Set<CashCheckStatus>([
+	"ok",
+	"not_comparable",
+	"partial_original_basis",
+	"absent",
+]);
 
 const VALID_CAVEAT_CHECK_STATUSES: ReadonlySet<CaveatCheckStatus> = new Set<CaveatCheckStatus>(["none", "checked"]);
 
@@ -549,6 +564,23 @@ export function validateCaveatsPayload(payload: Caveats | null | undefined, cont
 			throw new Error(`Missing or invalid caveat document entry on ${context}. ${CAVEATS_REFREEZE_HINT}`);
 		}
 		validateCaveatCheckSummary(doc.check, `${context} document ${doc.sha256} check`);
+		if (doc.check.doc_kind === "budget_plan" || doc.check.doc_kind === "annual_accounts") {
+			const cc = doc.cash_check;
+			if (
+				!cc ||
+				typeof cc !== "object" ||
+				typeof cc.status !== "string" ||
+				!VALID_CASH_CHECK_STATUSES.has(cc.status as CashCheckStatus) ||
+				typeof cc.rolls_forward !== "boolean" ||
+				typeof cc.opening_unpopulated !== "boolean" ||
+				!Array.isArray(cc.columns) ||
+				!Array.isArray(cc.breaks)
+			) {
+				throw new Error(
+					`Missing or invalid cash_check on ${context} document ${doc.sha256}. ${CASH_CHECK_REFREEZE_HINT}`,
+				);
+			}
+		}
 		for (const grp of doc.groups) {
 			validateDocumentCorrections(grp.corrections, `${context} document ${doc.sha256} group ${grp.id}`);
 		}
@@ -608,6 +640,26 @@ export function validateTableLines(tables: readonly Table[] | undefined | null, 
 	for (const tbl of tables) {
 		for (const line of tbl.lines) {
 			assertValidRowBlock(line.block, `${context} ${tbl.statement} table row ${line.row}`);
+		}
+	}
+}
+
+/** Validate that annual accounts carry stored release-time column population checks. */
+export function validateAccountsColumnChecks(checks: AccountsChecks | null | undefined, context: string): void {
+	if (!checks || typeof checks !== "object" || !Array.isArray(checks.column_checks)) {
+		throw new Error(`Missing \`checks.column_checks\` on ${context}. ${ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT}`);
+	}
+	for (const entry of checks.column_checks) {
+		if (
+			!entry ||
+			typeof entry !== "object" ||
+			typeof entry.column !== "number" ||
+			typeof entry.role !== "string" ||
+			typeof entry.cell_count !== "number" ||
+			typeof entry.nonzero_count !== "number" ||
+			typeof entry.filled !== "boolean"
+		) {
+			throw new Error(`Invalid \`checks.column_checks\` entry on ${context}. ${ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT}`);
 		}
 	}
 }

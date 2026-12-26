@@ -46,10 +46,34 @@ const { fallbackDateLine, showFallbackDate = true, censusBreak } = Astro.props;
 .per-capita-census-summary {
 	display: inline-flex;
 	align-items: center;
+	gap: 0.4rem;
 	min-height: var(--arbo-target);
 	font-weight: 560;
 	color: var(--blue);
 	cursor: pointer;
+	list-style: none;
+}
+
+.per-capita-census-summary::-webkit-details-marker {
+	display: none;
+}
+
+.per-capita-census-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+.per-capita-census-break[open] > .per-capita-census-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	.per-capita-census-summary::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 .per-capita-census-body {

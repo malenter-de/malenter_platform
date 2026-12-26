@@ -89,6 +89,12 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		"en/history/municipal-council/index.html",
 		"wahlbeteiligung/index.html",
 		"en/turnout/index.html",
+		"gemeindevertretung/index.html",
+		"en/municipal-council/index.html",
+		"termine/index.html",
+		"en/dates/index.html",
+		"termine/wahlen.ics",
+		"en/dates/elections.ics",
 		"404.html",
 	];
 	for (const rel of expectedPages) {
@@ -106,9 +112,9 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
 		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
 
-		// Header must include Wahlen & Orte and must not show unbuilt Gemeindevertretung links.
+		// The header leads to the elections, the places and the council.
 		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
-		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|municipal-council)\//i);
 		assert.match(headerHtml, /href="\/(?:en\/)?(?:orte|places)\//i);
 
 		// Unique named landmarks.

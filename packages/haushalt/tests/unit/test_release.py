@@ -1252,6 +1252,11 @@ def test_release_leaves_no_output_directory_if_commit_fails(
                         fetched,
                         1,
                         0,
+                        None,
+                        None,
+                        "[]",
+                        "[]",
+                        [],
                     )
                 ]
             return self
@@ -1370,6 +1375,11 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
                         fetched,
                         1,
                         0,
+                        None,
+                        None,
+                        "[]",
+                        "[]",
+                        [],
                     )
                 ]
             return self
@@ -1727,6 +1737,11 @@ def test_release_keeps_staged_files_and_names_path_when_post_commit_rename_fails
                         fetched,
                         1,
                         0,
+                        None,
+                        None,
+                        "[]",
+                        "[]",
+                        [],
                     )
                 ]
             return self
@@ -2020,6 +2035,9 @@ def _sample_release_export_rows(
             d.held_back,
             getattr(d, "supplement", None),
             getattr(d, "source_date", None),
+            json.dumps(list(getattr(d, "tax_overview_unreadable", ())), ensure_ascii=False),
+            json.dumps(list(getattr(d, "skipped_pages", ())), ensure_ascii=False),
+            list(getattr(d, "outlined_pages", ())),
         )
         for d in sample_release.documents
     ]
@@ -2501,9 +2519,15 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
         == "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def"
     )
 
-    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 2)
-    assert tuple(doc_rows[0][-2:]) == ("supplement", "source_date")
-    assert all(row[-2:] == ["", ""] for row in doc_rows[1:])
+    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 5)
+    assert tuple(doc_rows[0][-5:]) == (
+        "supplement",
+        "source_date",
+        "tax_overview_unreadable",
+        "skipped_pages",
+        "outlined_pages",
+    )
+    assert all(row[-5:] == ["", "", "[]", "[]", ""] for row in doc_rows[1:])
     assert len(stripped_docs) == 499
     assert (
         hashlib.sha256(stripped_docs).hexdigest()
@@ -3061,16 +3085,16 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
         ),
         "datapackage.json": (
-            16693,
-            "21f05c270953a56259d9d3bea6e5cf9d3cb62bdf1f4e629923f30da5a49fd833",
+            17738,
+            "f555fe1fbf15b89a511d370d02e411ae59d6feebc2caa25f7f87a25f5bdc9b5f",
         ),
         "documents.csv": (
-            526,
-            "e0e6a61937c9afb5b6f8aa6abdfd8ef065881b2c26b3215166edcfbfb546b4b5",
+            593,
+            "46a488a1513c2feb71e9a91d7ad5ba793ae09214b28a4d726131f5c1950fb5fb",
         ),
         "manifest.json": (
             1154,
-            "a36e747ab029337bca253b3c6c3d05d2e02d7393179a485c7898ddfb8ff8a975",
+            "79b1c95490316ec8ba8a421a6572e2a6941fd809e20a0de4f0e8c2cf33d8e7db",
         ),
         "units.csv": (
             929,
@@ -3093,7 +3117,7 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         (
             "documents.csv",
-            2,
+            5,
             499,
             "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
         ),

@@ -420,6 +420,44 @@
 			"expenses_diff_cents": 0,
 			"result_diff_cents": 0
 		},
-		"plan_comparisons": []
+		"plan_comparisons": [],
+		"column_checks": [
+			{
+				"column": 1,
+				"fiscal_year": 2024,
+				"role": "actual",
+				"cell_count": 16,
+				"nonzero_count": 16,
+				"filled": true,
+				"reason": null
+			},
+			{
+				"column": 2,
+				"fiscal_year": 2025,
+				"role": "updated_plan",
+				"cell_count": 16,
+				"nonzero_count": 16,
+				"filled": true,
+				"reason": null
+			},
+			{
+				"column": 3,
+				"fiscal_year": 2025,
+				"role": "actual",
+				"cell_count": 16,
+				"nonzero_count": 16,
+				"filled": true,
+				"reason": null
+			},
+			{
+				"column": 4,
+				"fiscal_year": 2026,
+				"role": "carryover",
+				"cell_count": 1,
+				"nonzero_count": 1,
+				"filled": true,
+				"reason": null
+			}
+		]
 	}
 }

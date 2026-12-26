@@ -1,9 +1,24 @@
-# Documented election data gaps for Malente from 2000 onward.
+# Documented election data gaps for Malente.
 # Source: docs/research/elections-2026-12.md ("Coverage" and "Whom to ask for what").
 # State (2005-2022), county (2008, 2018, 2023), municipal (2018, 2023) and
 # mayoral (2016 first ballot, 2022) official files are archived and await their
 # format readers in follow-up packages; listed here are every missing official
-# record since 2000 from the research note's coverage tables.
+# record since 2000 from the research note's coverage tables plus the two state
+# referendums (1997, 1998) that lack municipality-level figures.
+
+[[gap]]
+kind = "state_referendum"
+from = 1997-11-30
+to = 1997-11-30
+missing = "votes"
+note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1997 state referendum: no official result is published for the municipality." }
+
+[[gap]]
+kind = "state_referendum"
+from = 1998-09-27
+to = 1998-09-27
+missing = "votes"
+note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1998 state referendum: no official result is published for the municipality." }
 
 [[gap]]
 kind = "state"

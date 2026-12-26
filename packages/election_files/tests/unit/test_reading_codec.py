@@ -9,15 +9,18 @@ from pathlib import Path
 import pytest
 
 from election_files import (
+    SCHEMA_VERSION,
     AreaRef,
     Contest,
     DocumentMeta,
     ElectionMeta,
     Option,
+    OptionSeat,
     OptionVote,
     Reading,
     ReadingNote,
     ReadingValidationError,
+    SeatAllocation,
     Turnout,
     Unit,
     UnitContestResult,
@@ -163,8 +166,9 @@ def test_dataclasses_are_frozen() -> None:
 def test_unit_kind_and_postal_mode_invariants() -> None:
     with pytest.raises(ReadingValidationError, match="postal unit must have postal_mode=None"):
         Unit("99077042", "901", None, "postal", "included", "a.csv:line 2", (), ())
-    with pytest.raises(ReadingValidationError, match="ballot_box unit requires postal_mode"):
-        Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    # Contract allows postal_mode=None on ballot_box when columns do not decide it.
+    unstated_bb = Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    assert unstated_bb.postal_mode is None
     with pytest.raises(ReadingValidationError, match="ballot_box unit requires postal_mode"):
         Unit("99077042", "001", None, "ballot_box", "excluded", "a.csv:line 2", (), ())
     with pytest.raises(ReadingValidationError, match="total unit requires postal_mode"):
@@ -172,6 +176,126 @@ def test_unit_kind_and_postal_mode_invariants() -> None:
     # Contract allows postal_mode=None on a total when the file does not state it (M1).
     unstated_total = Unit("99077042", "", None, "total", None, "a.csv:line 2", (), ())
     assert unstated_total.postal_mode is None
+
+    # A Reading carrying a ballot_box or total with postal_mode=None MUST carry
+    # a postal_mode_unstated note.
+    unstated_bb = Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    with pytest.raises(ReadingValidationError, match="postal_mode_unstated"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+            election=ElectionMeta(kind="state", year=2022),
+            result_status="final",
+            contests=(),
+            units=(unstated_bb,),
+        )
+    ok = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+        election=ElectionMeta(kind="state", year=2022),
+        result_status="final",
+        contests=(),
+        units=(unstated_bb,),
+        notes=(
+            ReadingNote(
+                code="postal_mode_unstated",
+                message="columns do not decide it",
+                source_ref="a.csv:line 2",
+            ),
+        ),
+    )
+    assert ok.units[0].postal_mode is None
+
+    # L2: one postal_mode_unstated note excuses only the unit whose source_ref matches.
+    second_bb = Unit("99077042", "002", None, "ballot_box", None, "a.csv:line 3", (), ())
+    with pytest.raises(ReadingValidationError, match=r"a\.csv:line 3"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+            election=ElectionMeta(kind="state", year=2022),
+            result_status="final",
+            contests=(),
+            units=(unstated_bb, second_bb),
+            notes=(
+                ReadingNote(
+                    code="postal_mode_unstated",
+                    message="columns do not decide it",
+                    source_ref="a.csv:line 2",
+                ),
+            ),
+        )
+    ok_both = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+        election=ElectionMeta(kind="state", year=2022),
+        result_status="final",
+        contests=(),
+        units=(unstated_bb, second_bb),
+        notes=(
+            ReadingNote(
+                code="postal_mode_unstated",
+                message="columns do not decide it",
+                source_ref="a.csv:line 2",
+            ),
+            ReadingNote(
+                code="collects_other_postal_votes",
+                message="collects postal votes from sister districts",
+                source_ref="a.csv:line 3",
+            ),
+        ),
+    )
+    assert len(ok_both.units) == 2
+
+
+def test_seats_and_unit_election_kind_round_trip_and_validation() -> None:
+    seats = SeatAllocation(
+        regular=23,
+        awarded=25,
+        options=(OptionSeat(option_position=1, women=3, men=8),),
+    )
+    unit = Unit(
+        area_key="990770042042",
+        number="",
+        printed_name=None,
+        kind="total",
+        postal_mode="included",
+        source_ref="Tabelle1:row 6",
+        areas=(AreaRef("municipality", "990770042042", "Neuburg am See"),),
+        contests=(
+            UnitContestResult(
+                contest_kind="single",
+                contest_position=1,
+                turnout=Turnout(
+                    entitled=500,
+                    voters=300,
+                    voters_without_card=220,
+                    voters_ballot_box_with_card=5,
+                    voters_postal=75,
+                    invalid=4,
+                    valid=296,
+                ),
+                votes=(OptionVote(1, votes=296),),
+                seats=seats,
+            ),
+        ),
+        election_kind="municipal_council",
+    )
+    reading = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="table.xlsx"),
+        election=ElectionMeta(kind=None, year=2023),
+        result_status="final",
+        contests=(Contest("single", 1, (Option(1, "list", "ALP", "ALP", "ALP"),)),),
+        units=(),
+        printed_totals=(unit,),
+    )
+    assert reading_from_json(reading_to_json(reading)) == reading
+
+    with pytest.raises(ReadingValidationError, match="at least one of seats"):
+        OptionSeat(option_position=1)
+    with pytest.raises(ReadingValidationError, match=r"contradicts reading election\.kind"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="mixed.xlsx"),
+            election=ElectionMeta(kind="district_council"),
+            result_status="final",
+            contests=(Contest("single", 1, (Option(1, "list", "ALP", "ALP", "ALP"),)),),
+            units=(unit,),
+        )
 
 
 def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:
@@ -190,6 +314,11 @@ def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:
 
 def test_json_decoder_rejects_unknown_keys_bad_types_and_dangling_refs() -> None:
     payload = reading_to_dict(_sample_reading())
+    assert SCHEMA_VERSION == 2
+    assert payload["schema_version"] == 2
+    old_ver = dict(payload, schema_version=1)
+    with pytest.raises(ReadingValidationError, match="Unsupported schema_version"):
+        reading_from_dict(old_ver)
 
     extra = dict(payload, unexpected=123)
     with pytest.raises(ReadingValidationError, match="unknown key"):

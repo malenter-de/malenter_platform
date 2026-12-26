@@ -31,6 +31,10 @@
 	gap: 1.5rem;
 }
 
+.section-stack > * {
+	min-width: 0;
+}
+
 .eyebrow {
 	margin: 0;
 	font-size: 0.84rem;
@@ -90,8 +94,14 @@
 	main [class][data-election-nav],
 	main [class][data-party-picker],
 	main [class][data-district-toggle],
-	main [class].csv-bar {
+	main [class].csv-bar,
+	main [class][data-ics-download] {
 		display: none;
+	}
+
+	main .table-wrap {
+		overflow: visible;
+		max-width: none;
 	}
 
 	@supports selector(::details-content) {
@@ -121,7 +131,13 @@
 	.bar-mark,
 	.bar-fill,
 	.seat-segment,
-	.row-dot {
+	.row-dot,
+	.seat-mark-fill,
+	.seat-mark-ring,
+	.swatch-fill,
+	.swatch-ring,
+	.group-arc,
+	.chip-dot {
 		forced-color-adjust: none;
 	}
 
@@ -131,7 +147,13 @@
 	.filter-link,
 	.contest-link,
 	.party-pill,
-	.breaks-panel {
+	.breaks-panel,
+	.calendar-btn,
+	.subscribe-url,
+	.hemicycle-figure,
+	.elsewhere-card,
+	.coming-card,
+	.earlier-group-chip {
 		border: 1px solid CanvasText;
 	}
 

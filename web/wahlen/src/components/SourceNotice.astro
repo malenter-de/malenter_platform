@@ -6,6 +6,7 @@ import { copy } from "../copy/index.ts";
 import type { Source } from "../lib/api/client.ts";
 import { formatCount, formatIsoDate } from "../lib/format.ts";
 import { urlHost } from "../lib/portal-config.ts";
+import { formatSourceLinkLabel, isArchiveHost } from "../lib/source-links.ts";
 import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill, tokenize } from "../shared/text.ts";
@@ -141,14 +142,22 @@ const renderedSources = sources.map((src) => ({
 					</p>
 					<p class="source-hash mono">SHA-256: {src.sha256}</p>
 					<p class="source-link-row">
-						<a
-							class="text-link source-ext"
-							href={src.official_url}
-							rel="noopener noreferrer external"
-							aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
-						>
-							{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
-						</a>
+						{(() => {
+							const archived = isArchiveHost(host);
+							const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }));
+							const fileName = fileNameFromUrl(src.official_url);
+							const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
+							return (
+								<a
+									class="text-link source-ext"
+									href={src.official_url}
+									rel="noopener noreferrer external"
+									aria-label={`${visibleLabel}: ${src.title}`}
+								>
+									{visibleLabel}
+								</a>
+							);
+						})()}
 					</p>
 				</li>
 			))}

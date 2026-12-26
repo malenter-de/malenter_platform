@@ -688,7 +688,7 @@ export function prepareAccountsExplainProps(
 	if (closingIdx === -1) return null;
 
 	const prevIdx = accounts.columns.findIndex(
-		(col) => col.fiscal_year === accounts.fiscal_year - 1 && col.role === "actual",
+		(col) => col.fiscal_year === accounts.fiscal_year - 1 && col.role === "actual" && !col.unfilled,
 	);
 
 	const figures: ResultFigures[] = [];

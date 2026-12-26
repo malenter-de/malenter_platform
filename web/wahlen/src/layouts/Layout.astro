@@ -8,6 +8,8 @@ import LanguageLinks from "../components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
 import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
+	councilPath,
+	datesPath,
 	electionsPath,
 	headerNavItems,
 	historyPath,
@@ -34,6 +36,8 @@ interface Props {
 	release: Release;
 	historyKinds?: readonly ElectionKind[];
 	noindex?: boolean;
+	hasCouncil?: boolean;
+	hasComing?: boolean;
 }
 
 const {
@@ -46,12 +50,14 @@ const {
 	release,
 	historyKinds = [],
 	noindex = false,
+	hasCouncil = false,
+	hasComing = false,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const currentPath = noindex ? "" : alternates[locale];
 const homeHref = homePath(locale);
-const navItems = headerNavItems(locale);
+const navItems = headerNavItems(locale, { council: hasCouncil });
 const otherLocales = locales.filter((code) => code !== locale);
 const portal = loadWahlenPortalConfigSync();
 const licence = resolveLicence(release.licence);
@@ -92,6 +98,8 @@ const footerGroups = [
 				label: fill(t.footer.links.history, { kind: t.kinds[kind] }),
 				external: false,
 			})),
+			...(hasCouncil ? [{ href: councilPath(locale), label: t.footer.links.council, external: false }] : []),
+			...(hasComing ? [{ href: datesPath(locale), label: t.footer.links.dates, external: false }] : []),
 		],
 	},
 	{

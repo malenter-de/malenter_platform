@@ -1,11 +1,13 @@
-# Elections records: maintaining `coming.toml` and `council.toml`
+# Elections records: maintaining `coming.toml`, `council.toml` and `votes.toml`
 
 > **Status:** Normative · **Scope:** whoever updates an instance's coming
-> election dates or municipal council membership
+> election dates, municipal council membership, or direct votes records
 
-Two optional TOML files under `instances/<name>/elections/` drive the frozen
-`coming` and `council` answers ([spec/api/wahlen.openapi.yaml](../../spec/api/wahlen.openapi.yaml)).
+Three optional TOML files under `instances/<name>/elections/` drive the frozen
+`coming`, `council` and `direct-votes` answers
+([spec/api/wahlen.openapi.yaml](../../spec/api/wahlen.openapi.yaml)).
 Every link must be an absolute `http(s)` address; unknown keys stop the freeze.
+An instance without a file freezes without that answer.
 
 ## `coming.toml`
 
@@ -33,10 +35,50 @@ and where a frozen election carries seats they must match `council.toml`.
   bilingual `note` when no notice is at hand. **Never record why someone left**
   (no resignation, death, or former member's name).
 
+## `votes.toml`
+
+Holds municipal and state referendums (`[[vote]]`), inadmissible petitions with
+an official source (`[[petition]]`), and how referendums come about
+(`[[rule]]`). All dates in `votes.toml` must lie on or before today; future
+dates stop the freeze.
+
+- **`[[vote]]`:** `kind` (`municipal_referendum` or `state_referendum`), `date`
+  (unique together with `kind`), bilingual `title` and `question_note` (one
+  sentence), `scope` (`municipality` for `municipal_referendum`, `state` for
+  `state_referendum`), `outcome` (`accepted`, `rejected`, `quorum_missed`,
+  `unknown`), optional bilingual `note`, `checked_on`, and paired `source_url`
+  + bilingual `source_title`. A vote without an official source omits
+  `source_url`/`source_title` and `[[vote.result]]`, must have
+  `outcome = "unknown"` with a bilingual `note`, and must have a matching entry
+  of the same `kind` and `date` in `gaps.toml` (referendum gaps stay in
+  `gaps.toml` and are not repeated in `direct-votes.json`).
+- **`[[vote.option]]`:** bilingual `name` and `text`, declared once per vote in
+  ballot order; a vote with `[[vote.result]]` must declare at least two options.
+- **`[[vote.result]]`:** one per counted area: bilingual `area_name`,
+  `area_level` (`municipality`, `county`, `state`), optional printed integer
+  counts (`entitled`, `voters`, `invalid`, `valid`, and `votes` in the order of
+  `[[vote.option]]`), and its own `source_url`, bilingual `source_title` and
+  `source_ref` (page or table). Never write shares by hand: `turnout_percent`,
+  `share_percent` and `of_entitled_percent` are computed during freeze (null
+  where a count is missing, never zero). County or state figures are never
+  treated as municipality figures. Every pair of counts that is present
+  (`votes`, `valid`, `invalid`, `voters`, `entitled`) is checked for
+  consistency, and vote counts for non-existent options stop the freeze.
+- **`[[petition]]`:** a petition held inadmissible with an official source:
+  `date` or `year` (or matching pair), bilingual `title` and `note`,
+  `source_url`, bilingual `source_title`, and optional `checked_on`. Omit
+  petitions that lack an official source.
+- **`[[rule]]`:** `level` (`municipality` or `state`), bilingual `title`,
+  bilingual `steps` (non-empty list of `{ de, en }` sentences, kept in file
+  order), `source_url`, bilingual `source_title`, `as_of` (the date the source
+  itself gives), and `checked_on`.
+
 ## Checking freshness and freezing
 
-List entries older than 120 days, dates in the future, or past election days
-(exits `1` with each entry's page when action is needed):
+List entries in `coming.toml`, `council.toml` or `votes.toml` whose
+`checked_on` (or council `as_of`) is older than 120 days, any date in the
+future, or past coming election days (exits `1` with each entry's page when
+action is needed):
 
 ```bash
 uv run --locked python -m wahlen records --instance instances/<name>

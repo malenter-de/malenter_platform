@@ -4,6 +4,8 @@
 import Layout from "../layouts/Layout.astro";
 import {
 	type Catalogue,
+	type ComingList,
+	type Council,
 	type ElectionDetail,
 	type ElectionKind,
 	getElection,
@@ -15,11 +17,15 @@ import {
 	listPlaces,
 	type PlaceDetail,
 	type PlaceList,
+	getOptionalComingElections,
+	getOptionalCouncil,
 	resolveMunicipality,
 	type TurnoutHistory,
 } from "../lib/api/client.ts";
 import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
 import { type Locale, locales } from "../shared/locales.ts";
+import CouncilView from "../views/CouncilView.astro";
+import DatesView from "../views/DatesView.astro";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
 import HistoryView from "../views/HistoryView.astro";
@@ -37,6 +43,8 @@ interface Props {
 	placesBySlug: ReadonlyMap<string, PlaceDetail>;
 	historiesByKind: ReadonlyMap<ElectionKind, History>;
 	turnoutHistory: TurnoutHistory;
+	council: Council | null;
+	coming: ComingList | null;
 }
 
 export async function getStaticPaths() {
@@ -49,10 +57,12 @@ export async function getStaticPaths() {
 		getTurnoutHistory(ars, releaseLabel),
 	]);
 	const kinds = publishedElectionKinds(catalogue);
-	const [details, placeDetails, histories] = await Promise.all([
+	const [details, placeDetails, histories, council, coming] = await Promise.all([
 		Promise.all(catalogue.elections.map((ref) => getElection(ars, ref.slug, catalogue.release.label))),
 		Promise.all(placeList.places.map((entry) => getPlace(ars, entry.slug, catalogue.release.label))),
 		Promise.all(kinds.map((kind) => getHistory(ars, kind, catalogue.release.label))),
+		getOptionalCouncil(ars, catalogue.release.label),
+		getOptionalComingElections(ars, catalogue.release.label),
 	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
 	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
@@ -62,6 +72,8 @@ export async function getStaticPaths() {
 		placesBySlug,
 		historiesByKind,
 		turnoutHistory,
+		hasCouncil: council !== null,
+		hasComing: coming !== null,
 	});
 
 	return pages.flatMap((page) =>
@@ -76,13 +88,25 @@ export async function getStaticPaths() {
 				placesBySlug,
 				historiesByKind,
 				turnoutHistory,
+				council,
+				coming,
 			},
 		})),
 	);
 }
 
-const { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, historiesByKind, turnoutHistory } =
-	Astro.props;
+const {
+	locale,
+	page,
+	catalogue,
+	detailsBySlug,
+	placeList,
+	placesBySlug,
+	historiesByKind,
+	turnoutHistory,
+	council,
+	coming,
+} = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
 const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
 const activeHistory = page.seriesKind ? historiesByKind.get(page.seriesKind) : undefined;
@@ -102,6 +126,8 @@ const footerKinds = publishedElectionKinds(catalogue);
 	municipality={catalogue.area.name}
 	release={catalogue.release}
 	historyKinds={footerKinds}
+	hasCouncil={council !== null}
+	hasComing={coming !== null}
 >
 	{page.view === "home" && (
 		<HomeView
@@ -142,4 +168,6 @@ const footerKinds = publishedElectionKinds(catalogue);
 		<HistoryView locale={locale} catalogue={catalogue} history={activeHistory} activeContest={activeSeriesContest} />
 	)}
 	{page.view === "turnout" && <TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} />}
+	{page.view === "council" && council && <CouncilView locale={locale} catalogue={catalogue} council={council} />}
+	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
 </Layout>

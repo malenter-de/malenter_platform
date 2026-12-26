@@ -17,6 +17,7 @@ import type {
 	StepSeriesPoint,
 	TaxRatesSourceTransition,
 } from "../lib/finance-stats.ts";
+import { SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
 
 interface Props {
 	idPrefix: string;
@@ -60,46 +61,27 @@ const {
 }: Props = $props();
 
 const NARROW_WIDTH = 360;
-const NARROW_ALIGNED_PAD_LEFT = 114;
-const NARROW_ALIGNED_PAD_RIGHT = 24;
+const NARROW_ALIGNED_WIDTH = 492;
+const NARROW_ALIGNED_PAD_RIGHT = 36;
 const isAligned = $derived(fixedWidth !== undefined);
-
-/** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
-function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: ReadonlySet<number>): StepSeriesPoint[][] {
-	const segments: StepSeriesPoint[][] = [];
-	let current: StepSeriesPoint[] = [];
-	for (const pt of points) {
-		if (pt.value === null) {
-			if (current.length > 0) {
-				segments.push(current);
-				current = [];
-			}
-			continue;
-		}
-		if (breakYears.has(pt.year) && current.length > 0) {
-			segments.push(current);
-			current = [pt];
-		} else {
-			current.push(pt);
-		}
-	}
-	if (current.length > 0) segments.push(current);
-	return segments;
-}
 
 function buildStepLayout(isNarrow: boolean) {
 	const count = Math.max(1, years.length);
 	const maxTickLen = yTicks.length > 0 ? Math.max(...yTicks.map((t) => t.label.length)) : 0;
 	const padLeft = isNarrow
 		? isAligned
-			? NARROW_ALIGNED_PAD_LEFT
-			: Math.max(66, Math.ceil(maxTickLen * 11) + 14)
+			? SHARED_NARROW_PAD_LEFT
+			: Math.max(76, Math.ceil(maxTickLen * 13.5) + 14)
 		: (fixedPadLeft ?? 80);
-	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 18) : (fixedPadRight ?? 32);
+	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 24) : (fixedPadRight ?? 32);
 	const padTop = breaks.length > 0 || sourceTransition ? (isNarrow ? 48 : 40) : isNarrow ? 28 : 24;
-	const padBottom = isNarrow ? (isAligned ? 44 : 42) : 44;
-	const height = isNarrow ? (isAligned ? 236 : 218) : 244;
-	const width = isNarrow ? NARROW_WIDTH : (fixedWidth ?? Math.min(620, Math.max(480, padLeft + padRight + count * 22)));
+	const padBottom = isNarrow ? (isAligned ? 48 : 42) : 44;
+	const height = isNarrow ? (isAligned ? 254 : 218) : 244;
+	const width = isNarrow
+		? isAligned
+			? NARROW_ALIGNED_WIDTH
+			: NARROW_WIDTH
+		: (fixedWidth ?? Math.min(620, Math.max(480, padLeft + padRight + count * 22)));
 	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
 
@@ -120,8 +102,8 @@ function buildStepLayout(isNarrow: boolean) {
 		.range([height - padBottom, padTop]);
 
 	const sparseTicks = years.length > 12;
-	const tickW = isNarrow ? 44 : 36;
-	const tickPad = isNarrow ? 12 : 10;
+	const tickW = isNarrow ? (isAligned ? 42 : 44) : 36;
+	const tickPad = isNarrow ? (isAligned ? 8 : 12) : 10;
 	const tickBounds = (x: number, anchor: "start" | "middle" | "end") =>
 		anchor === "start" ? [x, x + tickW] : anchor === "end" ? [x - tickW, x] : [x - tickW / 2, x + tickW / 2];
 	const makeTick = (year: number, idx: number) => {
@@ -160,10 +142,7 @@ function buildStepLayout(isNarrow: boolean) {
 			xTicks.push(cand);
 		}
 	}
-	const finalXTicks =
-		isNarrow && isAligned && xTicks.length > 3
-			? [xTicks[0], xTicks[Math.floor(xTicks.length / 2)], xTicks[xTicks.length - 1]]
-			: xTicks;
+	const finalXTicks = xTicks;
 
 	const rawGridTicks = yTicks.map((yt) => ({
 		value: yt.value,
@@ -203,9 +182,14 @@ function buildStepLayout(isNarrow: boolean) {
 		return d;
 	};
 
+	const sourceYear =
+		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
+			? sourceTransition.year
+			: null;
+
 	const renderedSeries = series.map((s) => {
 		const breakSet = new Set(s.breakYears ?? []);
-		const segs = splitStepSegments(s.points, breakSet);
+		const segs = splitStepSegments(s.points, breakSet, sourceYear);
 		const segmentPaths = segs.map(buildStepPath).filter((d) => d.length > 0);
 		const plottedPoints = s.points
 			.filter((p): p is StepSeriesPoint & { value: number } => p.value !== null)
@@ -214,29 +198,12 @@ function buildStepLayout(isNarrow: boolean) {
 				x: Math.round(xScale(p.year) * 10) / 10,
 				y: Math.round(yScale(p.value) * 10) / 10,
 			}));
-		const markerPath = (pts: typeof plottedPoints) =>
-			pts
-				.map((pt) => {
-					const rx = Math.round(pt.x);
-					const ry = Math.round(pt.y);
-					if (s.markerShape === "square") return `M${rx - 2},${ry - 2}h5v5h-5Z`;
-					if (s.markerShape === "diamond") return `M${rx},${ry - 3}l3,3l-3,3l-3,-3Z`;
-					return `M${rx - 3},${ry}a3,3 0 1,0 6,0a3,3 0 1,0 -6,0`;
-				})
-				.join("");
 		return {
 			...s,
 			segmentPaths,
 			plottedPoints,
-			actualMarkerPath: markerPath(plottedPoints.filter((p) => p.sourceKind !== "bylaw")),
-			bylawMarkerPath: markerPath(plottedPoints.filter((p) => p.sourceKind === "bylaw")),
 		};
 	});
-
-	const sourceYear =
-		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
-			? sourceTransition.year
-			: null;
 
 	const visibleBreakNotes = breakNotes
 		.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim())
@@ -246,7 +213,7 @@ function buildStepLayout(isNarrow: boolean) {
 		if (!visibleNumByYear.has(n.year)) visibleNumByYear.set(n.year, n.num);
 	}
 
-	const labelCharW = isNarrow ? 8.2 : 7.6;
+	const labelCharW = isNarrow ? (isAligned ? 16 : 12.5) : 8.5;
 	const breakLines = breaks
 		.filter((b) => b.year > minYear && b.year <= maxYear)
 		.map((b) => {
@@ -254,7 +221,7 @@ function buildStepLayout(isNarrow: boolean) {
 			const num = visibleNumByYear.get(b.year) ?? null;
 			const shownText = num !== null ? String(num) : b.label;
 			const halfW = Math.ceil((shownText.length * labelCharW) / 2) + 4;
-			const labelX = Math.round(Math.max(halfW + 4, Math.min(width - halfW - 4, x)) * 10) / 10;
+			const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
 			return { year: b.year, num, label: b.label, x, labelX, anchor: "middle" as const };
 		});
 
@@ -263,7 +230,7 @@ function buildStepLayout(isNarrow: boolean) {
 			? (() => {
 					const x = Math.round(((xScale(sourceYear - 1) + xScale(sourceYear)) / 2) * 10) / 10;
 					const halfW = Math.ceil((sourceTransition.label.length * labelCharW) / 2) + 4;
-					const labelX = Math.round(Math.max(halfW + 4, Math.min(width - halfW - 4, x)) * 10) / 10;
+					const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
 					return { year: sourceYear, label: sourceTransition.label, x, labelX, anchor: "middle" as const };
 				})()
 			: null;
@@ -411,32 +378,19 @@ const descId = $derived(`${idPrefix}-desc`);
 						<path class={`step-path is-${s.lineStyle}`} d={pathD} fill="none" />
 					{/each}
 					{#each s.plottedPoints as pt (pt.year)}
-						<g data-step-point={pt.year} data-point-source={pt.sourceKind ?? undefined}>
-							<title>{pt.markAlt}</title>
-							{#if s.markerShape === "square"}
-								{#if pt.sourceKind === "bylaw"}
-									<rect class="step-marker is-bylaw" x={pt.x - 3} y={pt.y - 3} width="6" height="6" />
-								{:else}
-									<rect class="step-marker is-actual" x={pt.x - 3} y={pt.y - 3} width="6" height="6" />
-								{/if}
-							{:else if s.markerShape === "diamond"}
-								{#if pt.sourceKind === "bylaw"}
-									<polygon
-										class="step-marker is-bylaw"
-										points={`${pt.x},${pt.y - 4.2} ${pt.x + 4.2},${pt.y} ${pt.x},${pt.y + 4.2} ${pt.x - 4.2},${pt.y}`}
-									/>
-								{:else}
-									<polygon
-										class="step-marker is-actual"
-										points={`${pt.x},${pt.y - 4.2} ${pt.x + 4.2},${pt.y} ${pt.x},${pt.y + 4.2} ${pt.x - 4.2},${pt.y}`}
-									/>
-								{/if}
-							{:else if pt.sourceKind === "bylaw"}
-								<circle class="step-marker is-bylaw" cx={pt.x} cy={pt.y} r="3.2" />
-							{:else}
-								<circle class="step-marker is-actual" cx={pt.x} cy={pt.y} r="3.2" />
-							{/if}
-						</g>
+						{@const cls = pt.sourceKind === "bylaw" ? "step-marker is-bylaw" : "step-marker is-actual"}
+						{#if s.markerShape === "square"}
+							<rect class={cls} x={pt.x - 3} y={pt.y - 3} width="6" height="6"><title>{pt.markAlt}</title></rect>
+						{:else if s.markerShape === "diamond"}
+							<polygon
+								class={cls}
+								points={`${pt.x},${pt.y - 4.2} ${pt.x + 4.2},${pt.y} ${pt.x},${pt.y + 4.2} ${pt.x - 4.2},${pt.y}`}
+							>
+								<title>{pt.markAlt}</title>
+							</polygon>
+						{:else}
+							<circle class={cls} cx={pt.x} cy={pt.y} r="3.2"><title>{pt.markAlt}</title></circle>
+						{/if}
 					{/each}
 				</g>
 			{/each}
@@ -515,12 +469,22 @@ const descId = $derived(`${idPrefix}-desc`);
 					{#each s.segmentPaths as pathD, segIdx (`${s.code}-n-seg-${segIdx}`)}
 						<path class={`step-path is-${s.lineStyle}`} d={pathD} fill="none" />
 					{/each}
-					{#if s.actualMarkerPath}
-						<path class="step-marker is-actual" d={s.actualMarkerPath} />
-					{/if}
-					{#if s.bylawMarkerPath}
-						<path class="step-marker is-bylaw" d={s.bylawMarkerPath} />
-					{/if}
+					{#each s.plottedPoints as pt (pt.year)}
+						{@const px = Math.round(pt.x)}
+						{@const py = Math.round(pt.y)}
+						{@const cls = pt.sourceKind === "bylaw" ? "step-marker is-bylaw" : "step-marker is-actual"}
+						{#if s.markerShape === "square"}
+							<rect class={cls} x={px - 3} y={py - 3} width="5" height="5">
+								<title>{pt.markAlt}</title>
+							</rect>
+						{:else if s.markerShape === "diamond"}
+							<polygon class={cls} points={`${px},${py - 4} ${px + 4},${py} ${px},${py + 4} ${px - 4},${py}`}>
+								<title>{pt.markAlt}</title>
+							</polygon>
+						{:else}
+							<circle class={cls} cx={px} cy={py} r="3"><title>{pt.markAlt}</title></circle>
+						{/if}
+					{/each}
 				</g>
 			{/each}
 
@@ -528,7 +492,7 @@ const descId = $derived(`${idPrefix}-desc`);
 				<text
 					class="year-tick tnum"
 					x={xt.x}
-					y={narrowLayout.height - 12}
+					y={narrowLayout.height - (isAligned ? 8 : 12)}
 					text-anchor={xt.anchor}
 					data-axis-year={xt.year}
 				>
@@ -804,11 +768,19 @@ const descId = $derived(`${idPrefix}-desc`);
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 10px;
 	}
+
+	.step-chart.is-aligned :global(.step-svg-narrow text) {
+		font-size: 12px;
+	}
 }
 
 @media (max-width: 34.99rem) {
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 13px;
+	}
+
+	.step-chart.is-aligned :global(.step-svg-narrow text) {
+		font-size: 16px;
 	}
 }
 
@@ -816,11 +788,19 @@ const descId = $derived(`${idPrefix}-desc`);
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 14.5px;
 	}
+
+	.step-chart.is-aligned :global(.step-svg-narrow text) {
+		font-size: 19px;
+	}
 }
 
 @media (max-width: 22.49rem) {
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 16.5px;
+	}
+
+	.step-chart.is-aligned :global(.step-svg-narrow text) {
+		font-size: 22px;
 	}
 }
 </style>

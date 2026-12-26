@@ -24,6 +24,8 @@ const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/elections\/[0-9]{12}\/places\/[a-z0-9-]+?\.json$/, schema: "PlaceDetail" },
 	{ pattern: /^v1\/elections\/[0-9]{12}\/history\/[a-z_]+?\.json$/, schema: "History" },
 	{ pattern: /^v1\/elections\/[0-9]{12}\/turnout\.json$/, schema: "TurnoutHistory" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/coming\.json$/, schema: "ComingList" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/council\.json$/, schema: "Council" },
 ];
 
 async function collectJsonFiles(dir, baseDir = dir) {

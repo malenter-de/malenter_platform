@@ -1889,7 +1889,8 @@ def test_archived_2026_supplementary_budget_in_postgres(
         1_467_700,
     )
     assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
-    assert fin_2026["replaced"]["page"] is None
+    # The plan's own overall financial plan is released, so the replaced figure has its page.
+    assert fin_2026["replaced"]["page"] == 100
     assert "derived" not in fin_2026["replaced"]
 
     # Review 3 H1: overall result closing row 24 and carried 0-EUR row 23 (Glob. Minderaufw.)
@@ -2580,3 +2581,79 @@ def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
         (api_dir / f"v1/budget/{ars}/plans/2026/units/{root_slug}.json").read_text("utf-8")
     )
     assert root_json["unit"]["is_whole_budget"] is True
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_documents_csv_jsonb_columns_parse_as_json(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """M1: released documents.csv serializes PostgreSQL jsonb columns as valid JSON arrays."""
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    reading_2025 = _build_valid_plan_reading(2025)
+    reading_2025.tax_overview_unreadable.append((15, "Überschrift ohne Text"))
+    reading_2025.skipped.append((92, "memo page (nachrichtlich)"))
+    reading_2025.outlined.extend([584, 585])
+    reading_2026 = _build_valid_plan_reading(2026)
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading_2025,
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="Haushaltsplan_2025.pdf",
+            sha256="a" * 64,
+            file_bytes=1000,
+            fetched_at="2026-12-16",
+        )
+        load_reading(
+            conn,
+            reading_2026,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="b" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+
+    out_dir = tmp_path / "out"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        res = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="system-test",
+            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        )
+    assert res.released is True
+    assert res.out_dir is not None
+
+    with (res.out_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
+        rows_by_year = {int(r["plan_year"]): r for r in csv.DictReader(fh)}
+
+    assert set(rows_by_year) == {2025, 2026}
+    assert json.loads(rows_by_year[2025]["tax_overview_unreadable"]) == [
+        {"page": 15, "reason": "Überschrift ohne Text"}
+    ]
+    assert json.loads(rows_by_year[2025]["skipped_pages"]) == [
+        {"page": 92, "reason": "memo page (nachrichtlich)"}
+    ]
+    assert rows_by_year[2025]["outlined_pages"] == "584 585"
+    assert rows_by_year[2026]["tax_overview_unreadable"] == "[]"
+    assert rows_by_year[2026]["skipped_pages"] == "[]"
+    assert rows_by_year[2026]["outlined_pages"] == ""

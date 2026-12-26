@@ -249,7 +249,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						{ route: "/statistik/", name: "Amtliche Statistik", inNav: false, in404: false, checkH1: true },
 						{ route: "/daten/", name: "Quellen und Daten", inNav: false, in404: true, checkH1: true },
 						{ route: "/2026/verzeichnis/", name: "Aufgaben A–Z", inNav: true, in404: true, checkH1: true },
-						{ route: "/verlauf/aufgabe/", name: "Über die Jahre", inNav: true, in404: true, checkH1: false },
+						{ route: "/verlauf/", name: "Über die Jahre", inNav: true, in404: true, checkH1: false },
 						{ route: "/fragen/", name: "Häufige Fragen", inNav: true, in404: true, checkH1: true },
 						// AskAi.astro is untouched per brief #5 (owned by hh-ask-short); check trail/footer/404.
 						{ route: "/ki-fragen/", name: "KI fragen", inNav: false, in404: true, checkH1: false },
@@ -260,7 +260,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						{ route: "/en/statistics/", name: "Official statistics", inNav: false, in404: false, checkH1: true },
 						{ route: "/en/data/", name: "Sources and data", inNav: false, in404: false, checkH1: true },
 						{ route: "/en/2026/index/", name: "Tasks A–Z", inNav: true, in404: false, checkH1: true },
-						{ route: "/en/trend/task/", name: "Over the years", inNav: true, in404: false, checkH1: false },
+						{ route: "/en/trend/", name: "Over the years", inNav: true, in404: false, checkH1: false },
 						{ route: "/en/questions/", name: "Common questions", inNav: true, in404: false, checkH1: true },
 						{ route: "/en/ask-ai/", name: "Ask AI", inNav: false, in404: false, checkH1: false },
 					],
@@ -487,12 +487,12 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 					}
 				}
 
-				// AC 10 (static): / and /verlauf/aufgabe/ (DE & EN) link /statistik/ (/en/statistics/) in <main>.
+				// AC 10 (static): /verlauf/ (/en/trend/) links /statistik/ (/en/statistics/) in <main>, while / links /verlauf/#schulden.
 				for (const [route, statsHref] of [
-					["/", "/statistik/"],
-					["/verlauf/aufgabe/", "/statistik/"],
-					["/en/", "/en/statistics/"],
-					["/en/trend/task/", "/en/statistics/"],
+					["/", "/verlauf/#schulden"],
+					["/verlauf/", "/statistik/"],
+					["/en/", "/en/trend/#schulden"],
+					["/en/trend/", "/en/statistics/"],
 				]) {
 					const html = await readFile(routeToDistFile(distFull, route), "utf8");
 					const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
@@ -914,7 +914,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 					[srvTaxes.origin, "/2026/einnahmen/"],
 					[srvTaxes.origin, "/2026/investitionen/"],
 					[srvFull.origin, "/2026/verzeichnis/"],
-					[srvFull.origin, "/verlauf/aufgabe/"],
+					[srvFull.origin, "/verlauf/"],
 					[srvFull.origin, "/statistik/"],
 					[srvFull.origin, "/daten/"],
 					[srvFull.origin, "/glossar/"],

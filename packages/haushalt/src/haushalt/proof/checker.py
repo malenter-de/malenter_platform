@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
-from haushalt.instance import Amend, Assign, HoldBack
+from haushalt.instance import Amend, Assign, HoldBack, ZeroTable
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
 from haushalt.proof.outcome import PROVEN, Comparison, Outcome
@@ -44,12 +44,14 @@ class Checker:
         *,
         profile: StateProfile,
         assigns: Sequence[Assign] = (),
+        zero_tables: Sequence[ZeroTable] = (),
         key_levels: Collection[str] = (),
     ) -> None:
         self.release = release
         self.amends = amends
         self.profile = profile
         self.assigns = assigns
+        self.zero_tables = zero_tables
         self.key_levels = key_levels
         self.explanations = explanations
         self.root_levels = root_levels
@@ -133,6 +135,7 @@ class Checker:
             pages,
             profile=self.profile,
             assigns=self.assigns,
+            zero_tables=self.zero_tables,
             key_levels=self.key_levels,
         )
         roots = self.release.roots(year, self.root_levels)

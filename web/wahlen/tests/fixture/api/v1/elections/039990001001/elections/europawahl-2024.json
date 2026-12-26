@@ -176,12 +176,23 @@
 			"id": "lsn-ew24",
 			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
 			"title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
-			"official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
+			"official_url": "https://web.archive.org/web/20250201000000/https://wahlen.example.org/ew24/erlenhagen-ew24-haupt.csv",
 			"sha256": "1111111111111111111111111111111111111111111111111111111111111111",
 			"retrieved_on": "2026-02-10",
 			"licence": "DL-DE-BY-2.0",
-			"channel": "official",
+			"channel": "archived",
 			"role": "primary"
+		},
+		{
+			"id": "lsn-ew24-check",
+			"publisher": "Kreiswahlleitung (Testquelle)",
+			"title": "Europawahl 2024 – Zweitquelle Erlenhagen",
+			"official_url": "https://web.archive.org/web/20250202000000/https://wahlen.example.org/ew24/erlenhagen-ew24-abgleich.csv",
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+			"retrieved_on": "2026-02-10",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "archived",
+			"role": "second_source"
 		}
 	]
 }
