@@ -9,7 +9,7 @@ from typing import Any
 from election_files import ElectionKind
 from malenter.instance import InstanceConfigError
 from malenter.release import ReleaseError
-from wahlen._load_db import _place_comparability_for
+from wahlen._load_db import _place_comparability_for, accepted_reason_for
 from wahlen._release_rows import utc_date
 from wahlen.aggregate import active_positions_map
 from wahlen.instance import ElectionsInstanceConfig
@@ -180,6 +180,61 @@ def verify_declared_elections_loaded(
         + ". "
         + _reload_hint(cfg.root)
     )
+
+
+def verify_declared_votes_per_voter(
+    *,
+    cfg: ElectionsInstanceConfig,
+    inputs: Sequence[ElectionInput],
+) -> None:
+    """Refuse release when a declared ``votes_per_voter`` is not the one stored at load.
+
+    A stored value without a declaration is left alone: the file may have stated it.
+    """
+    declared = {d.slug: d.votes_per_voter for d in cfg.elections if d.votes_per_voter is not None}
+    outdated = [
+        f"{inp.slug} (votes_per_voter {contest.votes_per_voter!r} != {declared[inp.slug]!r})"
+        for inp in inputs
+        if inp.slug in declared
+        for contest in inp.contests
+        if contest.votes_per_voter != declared[inp.slug]
+    ]
+    if outdated:
+        raise ReleaseError(
+            "Cannot release elections; outdated against elections/sources.toml: "
+            + ", ".join(outdated)
+            + ". "
+            + _reload_hint(cfg.root)
+        )
+
+
+def verify_accepted_reasons_current(
+    *,
+    cfg: ElectionsInstanceConfig,
+    check_rows: Sequence[Sequence[Any]],
+) -> None:
+    """Refuse release when ``checks.toml`` states another reason than the one stored at load."""
+    outdated: list[str] = []
+    for row in check_rows:
+        slug, source_id, name, accepted, stored = (
+            str(row[1]),
+            str(row[2]),
+            str(row[3]),
+            row[6],
+            row[7],
+        )
+        if not accepted:
+            continue
+        current = accepted_reason_for(cfg.accepted_checks, election_slug=slug, check_name=name)
+        if _opt_clean_str(stored) != current:
+            outdated.append(f"{slug} ({source_id}: {name} {stored!r} != {current!r})")
+    if outdated:
+        raise ReleaseError(
+            "Cannot release elections; accepted reasons outdated against elections/checks.toml: "
+            + ", ".join(outdated)
+            + ". "
+            + _reload_hint(cfg.root)
+        )
 
 
 def compute_active_positions_by_slug(

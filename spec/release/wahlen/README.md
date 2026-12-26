@@ -307,7 +307,7 @@ One row per check on each current reading. Key: `(ars, election_slug, source_id,
 | `source_id` | `text` | — | Source identifier matching `sources.csv`. |
 | `name` | `text` | — | Name of the check (`votes_equal_valid`, `ballots_equal_voters`, `voters_within_entitled`, `units_equal_total`, `second_source`, `places_complete`, `options_mapped`, `election_kind`, `transcribed_twice`). |
 | `passed` | `boolean` | — | `true` when passed, `false` when failed, empty when not compared. |
-| `status` | `text` | — | Explicit check outcome (`passed`, `failed`, `not_compared`). |
+| `status` | `text` | — | Explicit check outcome (`passed`, `failed`, `not_compared`). A comparison made only in part counts as `passed`, where the answers say `partial`; `note` says what was left out. |
 | `accepted` | `boolean` | — | True when a failed check was accepted by the instance with a reason. |
 | `accepted_reason` | `text` | — | Instance's stated reason when `accepted` is true; empty otherwise. |
 | `note` | `text` | — | Diagnostic details, mismatches or omitted comparisons; empty when none. |

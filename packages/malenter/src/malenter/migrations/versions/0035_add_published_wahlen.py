@@ -502,7 +502,7 @@ wahlen_check.election_slug :: Election slug matching `published.wahlen_election.
 wahlen_check.source_id :: Source identifier matching `published.wahlen_source.source_id`.
 wahlen_check.name :: Name of the check.
 wahlen_check.passed :: True when passed, false when failed, null when not compared.
-wahlen_check.status :: Explicit outcome of the check.
+wahlen_check.status :: Explicit outcome of the check; a comparison made only in part counts as passed, the note says what was left out.
 wahlen_check.accepted :: True when a failed check was accepted by the instance with a stated reason.
 wahlen_check.accepted_reason :: Instance's stated reason when `accepted` is true; null otherwise.
 wahlen_check.note :: Diagnostic details, mismatches or omitted comparisons; null when none.

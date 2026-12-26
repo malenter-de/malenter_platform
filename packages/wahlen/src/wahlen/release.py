@@ -53,8 +53,10 @@ from wahlen._release_spec import DATASET_ID, RELEASE_EXPORTS
 from wahlen._release_verify import (
     compute_active_positions_by_slug,
     filter_active_release_rows,
+    verify_accepted_reasons_current,
     verify_declared_elections_loaded,
     verify_declared_sources_loaded,
+    verify_declared_votes_per_voter,
     verify_loaded_matches_instance,
 )
 from wahlen.answers import prepare_wahlen_data
@@ -141,6 +143,7 @@ def _build_release_spec(
             loaded_sources=loaded_by_table["sources"],
         )
         verify_stored_checks_passed(loaded_by_table["checks"])
+        verify_accepted_reasons_current(cfg=pre_state.cfg, check_rows=loaded_by_table["checks"])
         source_rows, publishers = collect_publisher_sources(loaded_by_table["sources"])
         pre_state.unit_keys = build_unit_keys(loaded_by_table["units"])
         return PreparedDatasetRelease(
@@ -199,6 +202,8 @@ def _build_release_spec(
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
+
+        verify_declared_votes_per_voter(cfg=cfg, inputs=inputs)
 
         active_by_slug = compute_active_positions_by_slug(inputs)
         raw_options = cur.execute(sql.SELECT_LOADED_OPTIONS_SQL, q_params).fetchall()

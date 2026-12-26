@@ -27,7 +27,7 @@ columns:
     description: True when passed, false when failed, null when not compared.
   - name: status
     type: text
-    description: Explicit outcome of the check.
+    description: Explicit outcome of the check; a comparison made only in part counts as passed, the note says what was left out.
     codes: [passed, failed, not_compared]
   - name: accepted
     type: boolean
