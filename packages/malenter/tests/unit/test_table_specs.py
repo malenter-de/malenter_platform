@@ -2880,3 +2880,41 @@ def test_low3_and_low5_r3_migration_0032_evidence_and_document_source_lines(
     )
     assert "ALTER TABLE published.haushalt_correction ALTER COLUMN page DROP NOT NULL" in step_sql
     assert "ALTER TABLE published.haushalt_tax_overview ADD COLUMN source_line integer" in step_sql
+
+
+@pytest.mark.unit
+def test_migration_0033_adds_organisations_holdings_and_privileges(
+    spec_tables_dir: Path,
+) -> None:
+    """Migration 0033 creates core.organisation*, beteiligungen.* and published counterparts cleanly."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    expected_tables = (
+        "core.organisation",
+        "core.organisation_relation",
+        "published.organisation",
+        "published.organisation_relation",
+        "beteiligungen.holding_fact",
+        "beteiligungen.sum_check",
+        "published.beteiligungen_fact",
+        "published.beteiligungen_check",
+    )
+    for table in expected_tables:
+        assert table in specs
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "CREATE SCHEMA beteiligungen" in step_sql
+    assert "GRANT INSERT ON TABLE core.organisation TO malenter_loader" in step_sql
+    assert "GRANT INSERT ON TABLE core.organisation_relation TO malenter_loader" in step_sql
+    for table in expected_tables:
+        assert f"CREATE TABLE {table}" in step_sql
+
+    down_buf = io.StringIO()
+    with contextlib.redirect_stdout(down_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0032", sql=True)
+    down_sql = down_buf.getvalue()
+    assert "DROP SCHEMA IF EXISTS beteiligungen" in down_sql
+    for table in expected_tables:
+        assert f"DROP TABLE IF EXISTS {table}" in down_sql
