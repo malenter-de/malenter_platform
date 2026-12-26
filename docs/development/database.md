@@ -195,12 +195,16 @@ loader, no publishing:
    commands in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`; and `wahlen-release` for
-   `wahlen`). Until `published.wahlen_*` release (`wa-release`) is implemented,
-   `wahlen-release` is a placeholder stub that exits non-zero, so a live
-   `just pipeline` run loads all 23 election files and finishes releasing and
-   freezing `haushalt`, `bevoelkerung` and `finanzstatistik`, then stops at the
-   final `release:wahlen` step before `--compare` runs.
+   `finance-stats-freeze` for `finanzstatistik`; and `just dataset wahlen release`
+   for `wahlen`, distinct from `just wahlen-release` which packs frozen portal
+   answers). Until `published.wahlen_*` release (`wa-release`) is implemented,
+   `just dataset wahlen release` is a placeholder stub that exits non-zero: a
+   live `just pipeline` run (with explicit `<dataset>=<folder>` compare
+   arguments or without `--compare`) loads all 23 election files and finishes
+   releasing and freezing `haushalt`, `bevoelkerung` and `finanzstatistik`, then
+   stops at the final `release:wahlen` step before `--compare` executes; passing
+   `--compare <release root>` stops before step 1 with `CompareError` because no
+   `wahlen` release baseline exists yet.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that
