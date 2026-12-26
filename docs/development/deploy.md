@@ -347,7 +347,8 @@ The workflow:
    (read-only, sequential, neutral User-Agent) against `[portals.wahlen].site`
    to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
    301 redirect, 404 page, TLS certificate validity (at least 14 days), the
-   release label named by the start page, and every internal link on `/`.
+   release label named by both start pages (`/` and `/en/`), and every internal
+   link on `/`.
 6. Always writes a deploy summary to the GitHub Actions run summary.
 
 ### 6.4 What a red run means

@@ -351,13 +351,14 @@ export async function runLivePortalCheck(opts) {
 		}
 	}
 
-	const labelReadyPredicate = (resp) => {
+	const isStartPath = (pathname) => pathname === "/" || pathname === "/en/";
+	const makeLabelReadyPredicate = (requireLabel) => (resp) => {
 		const ct = hdr(resp.headers, "content-type").toLowerCase();
 		if (resp.status !== 200 || !ct.includes("text/html") || !ct.includes("utf-8")) return false;
 		if (!evaluateSecurityHeaders(resp.headers, resp.body).every(([ok]) => ok)) return false;
 		if (!opts.expectedLabel) return true;
 		const found = extractPageReleaseLabel(resp.body);
-		return found === null || found === opts.expectedLabel;
+		return requireLabel ? found === opts.expectedLabel : found === null || found === opts.expectedLabel;
 	};
 
 	try {
@@ -365,7 +366,7 @@ export async function runLivePortalCheck(opts) {
 		const verifiedOk = new Map();
 
 		const homeUrl = `${origin}/`;
-		const homeRes = await fetchWithRetry(homeUrl, { retryOn404: true, predicate: labelReadyPredicate });
+		const homeRes = await fetchWithRetry(homeUrl, { retryOn404: true, predicate: makeLabelReadyPredicate(true) });
 		if (homeRes.status === 200) {
 			pass("GET / -> 200");
 			verifiedOk.set(homeUrl, homeRes);
@@ -415,7 +416,9 @@ export async function runLivePortalCheck(opts) {
 
 		const { representatives, sample } = selectSitemapPages(sitemapUrls, opts.sampleSize);
 		const releaseLabelsFound = new Map();
+		const checkedStartPages = new Set();
 		const recordLabel = (pathname, html) => {
+			if (isStartPath(pathname)) checkedStartPages.add(pathname);
 			const found = extractPageReleaseLabel(html);
 			if (found) releaseLabelsFound.set(pathname, found);
 		};
@@ -424,7 +427,9 @@ export async function runLivePortalCheck(opts) {
 		for (const { url, kind } of representatives) {
 			if (!checkBudget()) break;
 			const pathname = new URL(url).pathname;
-			const res = verifiedOk.get(url) ?? (await fetchWithRetry(url, { retryOn404: true, predicate: labelReadyPredicate }));
+			const res =
+				verifiedOk.get(url) ??
+				(await fetchWithRetry(url, { retryOn404: true, predicate: makeLabelReadyPredicate(isStartPath(pathname)) }));
 			if (res.status !== 200) {
 				fail(`Kind '${kind}' (${pathname}): expected 200, got ${res.status}`);
 				continue;
@@ -461,12 +466,20 @@ export async function runLivePortalCheck(opts) {
 		}
 
 		if (opts.expectedLabel) {
+			for (const sp of checkedStartPages) {
+				if (!releaseLabelsFound.has(sp)) {
+					fail(`Start page ${sp} is missing release label '${opts.expectedLabel}'`);
+				}
+			}
 			if (releaseLabelsFound.size === 0) fail(`No fetched page named release label '${opts.expectedLabel}'`);
 			for (const [p, found] of releaseLabelsFound.entries()) {
 				if (found === opts.expectedLabel) pass(`Page ${p} names expected release label ${found}`);
 				else fail(`Page ${p} names release label ${found}, expected ${opts.expectedLabel}`);
 			}
 		} else if (releaseLabelsFound.size > 0) {
+			for (const sp of checkedStartPages) {
+				if (!releaseLabelsFound.has(sp)) fail(`Start page ${sp} is missing release label`);
+			}
 			const distinct = [...new Set(releaseLabelsFound.values())];
 			if (distinct.length === 1) pass(`Consistent release label (${distinct[0]}) across ${releaseLabelsFound.size} page(s)`);
 			else fail(`Conflicting release labels: ${JSON.stringify([...releaseLabelsFound.entries()])}`);
