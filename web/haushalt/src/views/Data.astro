@@ -1880,6 +1880,14 @@ if (supplementedPlanYears.length > 0) {
 	color: var(--blue-hover);
 }
 
+/* The wide tables stay dense: a row holds its links apart, so the text needs no taller line. */
+@media (min-width: 48rem) {
+	.source-doc-link {
+		padding-block: 0;
+		line-height: inherit;
+	}
+}
+
 .year-link {
 	display: inline-flex;
 	align-items: center;

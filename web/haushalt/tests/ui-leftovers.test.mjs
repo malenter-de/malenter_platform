@@ -1317,7 +1317,7 @@ test("Session S3 (browser): all cards in one mobile TotalsStrip share the same l
 	);
 });
 
-test("Review 4 F1 (browser): links on neighbouring lines never share a strip and stay at least 24 px high", async (t) => {
+test("Review 4 F1 (browser): links on neighbouring lines never share a strip and are at least 24 px high on phones", async (t) => {
 	if (!browser || !server) {
 		t.skip("headless Chromium not available");
 		return;
@@ -1338,7 +1338,7 @@ test("Review 4 F1 (browser): links on neighbouring lines never share a strip and
 				const name = (i) => links[i].textContent.trim().slice(0, 40);
 				const bad = [];
 				for (let i = 0; i < links.length; i += 1) {
-					if (Math.max(...boxes[i].map((r) => r.height)) < 24) bad.push("low: " + name(i));
+					if (innerWidth < 768 && Math.max(...boxes[i].map((r) => r.height)) < 24) bad.push("low: " + name(i));
 					for (let j = i + 1; j < links.length; j += 1) {
 						for (const p of boxes[i]) for (const q of boxes[j]) {
 							const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
