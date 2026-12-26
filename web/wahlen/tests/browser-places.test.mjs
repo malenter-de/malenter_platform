@@ -203,8 +203,46 @@ test("print media and forced-colors mode work cleanly on place, history, and tur
 				],
 			});
 			await runAxe(`${route} (forced-colors ${scheme})`, { skip: ["color-contrast"] });
-			const svgCount = await browser.eval(`document.querySelectorAll(".line-chart-svg .series-line").length`);
-			assert.ok(svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
+			const fcCheck = await browser.eval(`(() => {
+				const probe = document.createElement("span");
+				probe.style.color = "CanvasText";
+				probe.style.backgroundColor = "Canvas";
+				document.body.append(probe);
+				const canvasText = getComputedStyle(probe).color;
+				const canvasBg = getComputedStyle(probe).backgroundColor;
+				probe.remove();
+
+				const lines = [...document.querySelectorAll(".line-chart-svg .series-line")];
+				const lineStrokes = [...new Set(lines.map((el) => getComputedStyle(el).stroke))];
+				const solidMarkers = [...document.querySelectorAll(".line-chart-svg .chart-marker:not(.is-hollow)")];
+				const markerFills = [...new Set(solidMarkers.map((el) => getComputedStyle(el).fill))];
+				const endLabels = [...document.querySelectorAll(".line-chart-svg .end-label")];
+				const labelFills = [...new Set(endLabels.map((el) => getComputedStyle(el).fill))];
+				return {
+					canvasText,
+					canvasBg,
+					svgCount: lines.length,
+					lineStrokes,
+					markerFills,
+					labelFills,
+				};
+			})()`);
+			assert.ok(fcCheck.svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
+			assert.deepEqual(
+				fcCheck.lineStrokes,
+				[fcCheck.canvasText],
+				`${route} (forced-colors ${scheme}): .series-line stroke must equal CanvasText`,
+			);
+			assert.deepEqual(
+				fcCheck.markerFills,
+				[fcCheck.canvasText],
+				`${route} (forced-colors ${scheme}): solid .chart-marker fill must equal CanvasText`,
+			);
+			assert.deepEqual(
+				fcCheck.labelFills,
+				[fcCheck.canvasText],
+				`${route} (forced-colors ${scheme}): .end-label fill must equal CanvasText`,
+			);
 		}
 	}
 	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
