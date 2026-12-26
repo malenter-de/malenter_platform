@@ -12,6 +12,7 @@ const webWorkspaceRoot = path.resolve(__dirname, "..");
 const portal = loadCalendarPortalConfigSync();
 
 /** Emit the content-hashed static copy of built dates.json under /_data/ (F2). */
+/** @returns {import("astro").AstroIntegration} */
 function builtDatesSnapshot() {
 	return {
 		name: "termine-built-dates-snapshot",
