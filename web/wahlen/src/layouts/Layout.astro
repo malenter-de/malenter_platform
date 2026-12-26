@@ -7,7 +7,7 @@ import "../styles/chrome.css";
 import LanguageLinks from "../components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
 import type { Release } from "../lib/api/client.ts";
-import { electionsPath, headerNavItems, homePath, type NavKey } from "../lib/pages.ts";
+import { electionsPath, headerNavItems, homePath, type NavKey, placesPath } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync, urlHost } from "../lib/portal-config.ts";
 import BrandMark from "../shared/BrandMark.astro";
 import { resolveLicence } from "../shared/licences.ts";
@@ -66,6 +66,7 @@ const footerGroups = [
 		links: [
 			{ href: homeHref, label: t.footer.links.home, external: false },
 			{ href: electionsPath(locale), label: t.footer.links.elections, external: false },
+			{ href: placesPath(locale), label: t.footer.links.places, external: false },
 		],
 	},
 	{

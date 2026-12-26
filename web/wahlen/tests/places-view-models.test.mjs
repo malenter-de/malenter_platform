@@ -1,0 +1,94 @@
+// Unit tests for src/lib/places-view-models.ts (Requirements 1 & 2).
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	buildMunicipalityPostalContext,
+	buildPlaceElectionRows,
+	buildPlaceMembershipRows,
+	buildPlaceSeriesModel,
+	buildPlacesOverview,
+} from "../src/lib/places-view-models.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
+
+async function loadFixture() {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const placeList = JSON.parse(await readFile(path.join(fixtureApi, "places.json"), "utf8"));
+	const turnoutHistory = JSON.parse(await readFile(path.join(fixtureApi, "turnout.json"), "utf8"));
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
+		);
+	}
+	const oberdorf = JSON.parse(await readFile(path.join(fixtureApi, "places/oberdorf.json"), "utf8"));
+	const seefeld = JSON.parse(await readFile(path.join(fixtureApi, "places/seefeld.json"), "utf8"));
+	return { catalogue, placeList, turnoutHistory, detailsBySlug, oberdorf, seefeld };
+}
+
+test("buildPlacesOverview preserves API order, entitled count, and readable district numbers", async () => {
+	const { catalogue, placeList } = await loadFixture();
+	const overview = buildPlacesOverview(placeList, catalogue, "de");
+	assert.deepEqual(
+		overview.places.map((p) => p.slug),
+		["oberdorf", "seefeld", "erlenhagen-mitte"],
+	);
+	assert.equal(overview.places[0].entitledText, "1.000");
+	assert.equal(overview.places[0].districtsText, "Wahlbezirk 1");
+	assert.equal(overview.places[0].hasBreak, true);
+	assert.equal(overview.places[2].districtsText, "Wahlbezirke 3, 4");
+	assert.equal(overview.places[2].hasBreak, false);
+});
+
+test("buildPlaceSeriesModel splits unfolded/folded parties, pairs municipality on same basis, and preserves breaks", async () => {
+	const { catalogue, oberdorf, turnoutHistory } = await loadFixture();
+	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(model);
+	assert.equal(model.usesBallotBox, true);
+	assert.ok(model.unfoldedSeries.length >= 5);
+	assert.ok(model.foldedSeries.length >= 5);
+	// Every unfolded party gets a paired comparison with place + municipality (2 lines).
+	assert.equal(model.pairedComparisons.length, model.unfoldedSeries.length);
+	assert.equal(model.pairedComparisons[0].series.length, 2);
+	assert.equal(model.pairedComparisons[0].series[0].label, "Oberdorf");
+	assert.equal(model.pairedComparisons[0].series[1].label, "Erlenhagen");
+	// Boundary break in 2021 is preserved on Oberdorf's series points.
+	const cdu = model.unfoldedSeries.find((s) => s.label === "CDU");
+	assert.ok(cdu);
+	const pt2021 = cdu.points.find((pt) => pt.election === "bundestagswahl-2021");
+	assert.equal(pt2021?.joined, false);
+	assert.match(pt2021?.breakReason ?? "", /Seefeld/);
+
+	const postalCtx = buildMunicipalityPostalContext(turnoutHistory, "federal", "de");
+	assert.match(postalCtx ?? "", /2017:.*18,0/);
+	assert.match(postalCtx ?? "", /2025:.*24,0/);
+});
+
+test("buildPlaceElectionRows and buildPlaceMembershipRows include ballot box, polling card, strongest three, and evidence", async () => {
+	const { catalogue, detailsBySlug, oberdorf, seefeld } = await loadFixture();
+	const rows = buildPlaceElectionRows(oberdorf, catalogue, detailsBySlug, "de");
+	assert.equal(rows.length, 4); // 2025, 2023, 2021, 2017 (excludes europawahl-2024 without places)
+	assert.equal(rows[0].slug, "bundestagswahl-2025");
+	assert.equal(rows[0].strongest.length, 3);
+	assert.equal(rows[0].primaryPercentText, "60,0\u00A0%");
+	assert.equal(rows[0].withCardPercentText, "22,0\u00A0%");
+
+	// Seefeld begins later (2021), so it has 3 election rows (not 2017).
+	const seefeldRows = buildPlaceElectionRows(seefeld, catalogue, detailsBySlug, "de");
+	assert.equal(seefeldRows.length, 3);
+
+	const membership = buildPlaceMembershipRows(oberdorf, catalogue, "de");
+	assert.equal(membership.length, 4);
+	const mem2021 = membership.find((m) => m.electionSlug === "bundestagswahl-2021");
+	assert.equal(mem2021?.comparable, false);
+	assert.match(mem2021?.breakReason ?? "", /Seefeld/);
+	assert.ok((mem2021?.evidence.length ?? 0) > 10);
+});

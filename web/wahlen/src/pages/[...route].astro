@@ -7,40 +7,64 @@ import {
 	type ElectionDetail,
 	getElection,
 	getElections,
+	getPlace,
+	getTurnoutHistory,
+	listPlaces,
+	type PlaceDetail,
+	type PlaceList,
 	resolveMunicipality,
+	type TurnoutHistory,
 } from "../lib/api/client.ts";
 import { buildPageList, type PageDefinition, pathToRouteParam } from "../lib/pages.ts";
 import { type Locale, locales } from "../shared/locales.ts";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
 import HomeView from "../views/HomeView.astro";
+import PlacesView from "../views/PlacesView.astro";
+import PlaceView from "../views/PlaceView.astro";
 
 interface Props {
 	locale: Locale;
 	page: PageDefinition;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	placeList: PlaceList;
+	placesBySlug: ReadonlyMap<string, PlaceDetail>;
+	turnoutHistory: TurnoutHistory;
 }
 
 export async function getStaticPaths() {
 	const selected = await resolveMunicipality();
-	const catalogue = await getElections(selected.area.ars, selected.release.label);
-	const details = await Promise.all(
-		catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug, catalogue.release.label)),
-	);
+	const ars = selected.area.ars;
+	const releaseLabel = selected.release.label;
+	const [catalogue, placeList, turnoutHistory] = await Promise.all([
+		getElections(ars, releaseLabel),
+		listPlaces(ars, releaseLabel),
+		getTurnoutHistory(ars, releaseLabel),
+	]);
+	const [details, placeDetails] = await Promise.all([
+		Promise.all(catalogue.elections.map((ref) => getElection(ars, ref.slug, catalogue.release.label))),
+		Promise.all(placeList.places.map((entry) => getPlace(ars, entry.slug, catalogue.release.label))),
+	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
-	const pages = buildPageList(catalogue, detailsBySlug);
+	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
+	const pages = buildPageList(catalogue, detailsBySlug, { placeList, placesBySlug });
 
 	return pages.flatMap((page) =>
 		locales.map((locale) => ({
 			params: { route: pathToRouteParam(page.paths[locale]) },
-			props: { locale, page, catalogue, detailsBySlug },
+			props: { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, turnoutHistory },
 		})),
 	);
 }
 
-const { locale, page, catalogue, detailsBySlug } = Astro.props;
+const { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, turnoutHistory } = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
+const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
+const activeSeriesContest =
+	page.contestKind === "first_vote" || page.contestKind === "second_vote" || page.contestKind === "single"
+		? page.contestKind
+		: undefined;
 ---
 
 <Layout
@@ -63,6 +87,19 @@ const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : 
 			detail={activeDetail}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
+		/>
+	)}
+	{page.view === "places" && <PlacesView locale={locale} catalogue={catalogue} placeList={placeList} />}
+	{page.view === "place" && activePlace && (
+		<PlaceView
+			locale={locale}
+			catalogue={catalogue}
+			detailsBySlug={detailsBySlug}
+			placeList={placeList}
+			placeDetail={activePlace}
+			turnoutHistory={turnoutHistory}
+			activeKind={page.seriesKind}
+			activeContest={activeSeriesContest}
 		/>
 	)}
 </Layout>

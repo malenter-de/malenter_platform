@@ -96,21 +96,25 @@ test("M1: buildPageList emits distinct DE and EN routes for two contests of the 
 	assert.notEqual(refPages[0].paths.en, refPages[1].paths.en, "EN routes for two questions must differ");
 });
 
-test("headerNavItems includes Wahlen/Elections and omits unbuilt Orte and Gemeindevertretung", () => {
+test("headerNavItems includes Wahlen/Elections and Orte/Places, and omits unbuilt Gemeindevertretung", () => {
 	const deNav = headerNavItems("de");
 	const enNav = headerNavItems("en");
 
 	assert.deepEqual(
 		deNav.map((item) => item.key),
-		["elections"],
+		["elections", "places"],
 	);
 	assert.equal(deNav[0].label, "Wahlen");
 	assert.equal(deNav[0].href, "/wahlen/");
+	assert.equal(deNav[1].label, "Orte");
+	assert.equal(deNav[1].href, "/orte/");
 
 	assert.deepEqual(
 		enNav.map((item) => item.key),
-		["elections"],
+		["elections", "places"],
 	);
 	assert.equal(enNav[0].label, "Elections");
 	assert.equal(enNav[0].href, "/en/elections/");
+	assert.equal(enNav[1].label, "Places");
+	assert.equal(enNav[1].href, "/en/places/");
 });

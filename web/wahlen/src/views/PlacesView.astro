@@ -1,0 +1,208 @@
+---
+// Places overview rendered at `/orte/` and `/en/places/`.
+// Lists every place in the exact order of `listPlaces`, with entitled voters of
+// the last election, its assigned polling districts, and any unresolved elections.
+import { copy } from "../copy/index.ts";
+import type { Catalogue, PlaceList } from "../lib/api/client.ts";
+import { homePath, placesPath } from "../lib/pages.ts";
+import { buildPlacesOverview } from "../lib/places-view-models.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	placeList: PlaceList;
+}
+
+const { locale, catalogue, placeList } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const overview = buildPlacesOverview(placeList, catalogue, locale);
+const heading = fill(t.places.heading, { municipality: catalogue.area.name });
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.places, href: placesPath(locale) },
+];
+---
+
+<section class="section" data-places-overview>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<div class="page-head">
+			<h1 class="display-xl">{heading}</h1>
+			<p class="lead">{t.places.lead}</p>
+		</div>
+
+		{overview.places.length > 0 ? (
+			<ol class="places-grid">
+				{overview.places.map((place) => (
+					<li class="place-card arbo-surface" data-place-card={place.slug}>
+						<div class="place-card-top">
+							<a class="place-card-link" href={place.href} lang={dataLang}>
+								{place.name}
+							</a>
+							{place.hasBreak && <span class="badge">{t.places.breakBadge}</span>}
+						</div>
+						<p class="place-card-entitled tnum">
+							{fill(t.places.entitledIn, {
+								entitled: place.entitledText,
+								election: place.entitledInTitle,
+							})}
+						</p>
+						<p class="place-card-meta">
+							<span>{place.districtsText}</span>
+							{" · "}
+							<span class="tnum">{fill(t.places.electionsCount, { count: place.electionsCount })}</span>
+						</p>
+					</li>
+				))}
+			</ol>
+		) : (
+			<p class="lead">{t.places.empty}</p>
+		)}
+	</div>
+</section>
+
+{overview.unresolved.length > 0 && (
+	<section class="section rule-top" aria-labelledby="unresolved-heading" data-unresolved-places>
+		<div class="wrap section-stack">
+			<div class="page-head">
+				<h2 id="unresolved-heading" class="display-lg">
+					{t.places.unresolvedHeading}
+				</h2>
+				<p class="lead">{t.places.unresolvedLead}</p>
+			</div>
+
+			<ul class="unresolved-list">
+				{overview.unresolved.map((item) => (
+					<li class="unresolved-card arbo-surface" data-unresolved-row={item.slug}>
+						<div class="unresolved-head">
+							{item.href ? (
+								<a class="unresolved-link" href={item.href}>
+									{item.title}
+								</a>
+							) : (
+								<span class="unresolved-title">{item.title}</span>
+							)}
+							{item.dateLabel && <span class="unresolved-date">{item.dateLabel}</span>}
+						</div>
+						<p class="unresolved-reason">{item.reason}</p>
+					</li>
+				))}
+			</ul>
+		</div>
+	</section>
+)}
+
+<style>
+.page-head {
+	display: grid;
+	gap: 0.55rem;
+}
+
+.places-grid {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+	gap: 0.9rem;
+}
+
+.place-card {
+	padding: 1rem 1.15rem;
+	display: grid;
+	gap: 0.4rem;
+	align-content: start;
+}
+
+.place-card-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 0.65rem;
+}
+
+.place-card-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 1.08rem;
+	font-weight: 650;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.place-card-link:hover {
+	color: var(--blue-hover);
+}
+
+.place-card-entitled {
+	margin: 0;
+	font-size: 0.94rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.place-card-meta {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+
+.unresolved-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.unresolved-card {
+	padding: 0.95rem 1.15rem;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.unresolved-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.3rem 0.85rem;
+}
+
+.unresolved-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 620;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.unresolved-title {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.unresolved-date {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.unresolved-reason {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+</style>

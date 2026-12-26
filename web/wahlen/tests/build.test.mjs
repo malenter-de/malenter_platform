@@ -86,9 +86,10 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
 		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
 
-		// Header must not show unbuilt Orte / Gemeindevertretung links.
+		// Header must include Wahlen & Orte and must not show unbuilt Gemeindevertretung links.
 		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
-		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:orte|places|gemeindevertretung|council)\//i);
+		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:orte|places)\//i);
 
 		// Unique named landmarks.
 		const seenLandmarks = new Set();
@@ -205,20 +206,18 @@ test("H1: building with a real repository instance.toml uses the elections host,
 	const outDir = path.join(tmpBase, "dist");
 	try {
 		await cp(fixtureApiDir, apiDir, { recursive: true });
-		// Re-key the fixture API directory to the real instance's ARS.
+		// Re-key the entire fixture API directory (elections, places, history, turnout) to the real instance's ARS.
 		const oldArs = "039990001001";
-		const indexPath = path.join(apiDir, "v1/elections.json");
-		const oldCatPath = path.join(apiDir, `v1/elections/${oldArs}.json`);
-		const newCatPath = path.join(apiDir, `v1/elections/${realArs}.json`);
-		await writeFile(indexPath, (await readFile(indexPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
-		await writeFile(newCatPath, (await readFile(oldCatPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
-		await rm(oldCatPath);
-		const oldDetailDir = path.join(apiDir, `v1/elections/${oldArs}/elections`);
-		const newDetailDir = path.join(apiDir, `v1/elections/${realArs}/elections`);
-		await mkdir(newDetailDir, { recursive: true });
-		for (const f of await readdir(oldDetailDir)) {
-			const raw = await readFile(path.join(oldDetailDir, f), "utf8");
-			await writeFile(path.join(newDetailDir, f), raw.replaceAll(oldArs, realArs), "utf8");
+		const allFixtureFiles = await collectFiles(apiDir);
+		for (const relFile of allFixtureFiles) {
+			if (!relFile.endsWith(".json")) continue;
+			const srcPath = path.join(apiDir, relFile);
+			const raw = await readFile(srcPath, "utf8");
+			const newRel = relFile.replaceAll(oldArs, realArs);
+			const dstPath = path.join(apiDir, newRel);
+			await mkdir(path.dirname(dstPath), { recursive: true });
+			await writeFile(dstPath, raw.replaceAll(oldArs, realArs), "utf8");
+			if (dstPath !== srcPath) await rm(srcPath);
 		}
 		await rm(path.join(apiDir, `v1/elections/${oldArs}`), { recursive: true, force: true });
 
