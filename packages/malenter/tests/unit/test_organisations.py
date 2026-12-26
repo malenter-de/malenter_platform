@@ -28,7 +28,7 @@ from malenter.organisations import (
 pytestmark = pytest.mark.unit
 
 
-def _base_muni(key: str = "stadt-a", ars: str = "091620000000") -> OrganisationEntry:
+def _base_muni(key: str = "stadt-a", ars: str = "991620000000") -> OrganisationEntry:
     return OrganisationEntry(
         key=key,
         kind="municipality",
@@ -55,7 +55,7 @@ def _base_co(
         name="Werke GmbH",
         purpose_de="Energieversorgung.",
         purpose_en="Energy supply.",
-        seat_ars="091620000000",
+        seat_ars="991620000000",
         valid_from=valid_from,
         valid_to=valid_to,
         aliases=aliases,
@@ -76,8 +76,8 @@ def test_unknown_organisation_kind_raises_sentence() -> None:
 def test_share_sum_above_100_percent_raises_sentence() -> None:
     cfg = OrganisationsConfig(
         organisations=(
-            _base_muni("stadt-a", "091620000001"),
-            _base_muni("stadt-b", "091620000002"),
+            _base_muni("stadt-a", "991620000001"),
+            _base_muni("stadt-b", "991620000002"),
             _base_co("shared-gmbh"),
         ),
         relations=(
@@ -105,8 +105,8 @@ def test_non_overlapping_100_percent_shares_succeed() -> None:
     """Transferring 100% ownership from one holder to another on adjacent dates is valid."""
     cfg = OrganisationsConfig(
         organisations=(
-            _base_muni("stadt-a", "091620000001"),
-            _base_muni("stadt-b", "091620000002"),
+            _base_muni("stadt-a", "991620000001"),
+            _base_muni("stadt-b", "991620000002"),
             _base_co("shared-gmbh"),
         ),
         relations=(
@@ -201,7 +201,7 @@ kind = "municipality"
 name = "Stadt Musterstadt"
 purpose_de = "Selbstverwaltung."
 purpose_en = "Self-government."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 
 [[organisations]]
 key = "stadtwerke-aoer"
@@ -210,7 +210,7 @@ kind = "public_institution"
 name = "Stadtwerke Musterstadt AöR"
 purpose_de = "Wasserversorgung."
 purpose_en = "Water supply."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 aliases = ["Stadtwerke AÖR", "Stadtwerke Musterstadt AÖR"]
 
 [[relations]]

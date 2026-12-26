@@ -93,8 +93,8 @@ kind = "municipality"
 name = "Stadt Nordhausen-Muster"
 purpose_de = "Musterkommune Nord."
 purpose_en = "Invented municipality North."
-seat_ars = "091620000001"
-area_ars = "091620000001"
+seat_ars = "991620000001"
+area_ars = "991620000001"
 
 [[organisations]]
 key = "stadt-sued"
@@ -102,8 +102,8 @@ kind = "municipality"
 name = "Stadt Suedhausen-Muster"
 purpose_de = "Musterkommune Süd."
 purpose_en = "Invented municipality South."
-seat_ars = "091620000002"
-area_ars = "091620000002"
+seat_ars = "991620000002"
+area_ars = "991620000002"
 
 [[organisations]]
 key = "verbundwerk-gmbh"
@@ -112,7 +112,7 @@ kind = "company"
 name = "Verbundwerk Nord-Süd GmbH"
 purpose_de = "Gemeinsame Energiegesellschaft beider Städte."
 purpose_en = "Joint energy utility owned by both municipalities."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 aliases = ["Verbundwerk GmbH"]
 
 [[organisations]]
@@ -121,7 +121,7 @@ kind = "municipal_enterprise"
 name = "Stadtwerke Nord Eigenbetrieb"
 purpose_de = "Eigenbetrieb bis zur Umwandlung in eine AöR."
 purpose_en = "Municipal enterprise prior to conversion into a public-law institution."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 valid_to = "2023-12-31"
 aliases = ["Stadtwerke EB"]
 
@@ -132,7 +132,7 @@ kind = "public_institution"
 name = "Stadtwerke Nord AöR"
 purpose_de = "Kommunalunternehmen als Rechtsnachfolger des Eigenbetriebs."
 purpose_en = "Public-law municipal institution succeeding the municipal enterprise."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 valid_from = "2024-01-01"
 aliases = ["Stadtwerke AöR"]
 
@@ -143,7 +143,7 @@ kind = "company"
 name = "Nord Beteiligungs-Holding GmbH"
 purpose_de = "Dachgesellschaft der städtischen Tochterunternehmen."
 purpose_en = "Holding company for municipal subsidiaries."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 
 [[organisations]]
 key = "tochter-gmbh"
@@ -152,7 +152,7 @@ kind = "company"
 name = "Nord Netz GmbH"
 purpose_de = "Tochtergesellschaft der Holding."
 purpose_en = "Subsidiary of the holding company."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 
 [[organisations]]
 key = "enkel-gmbh"
@@ -161,7 +161,7 @@ kind = "company"
 name = "Nord Glasfaser GmbH"
 purpose_de = "Enkelgesellschaft (Tochter der Tochtergesellschaft)."
 purpose_en = "Second-tier subsidiary (subsidiary of a subsidiary)."
-seat_ars = "091620000001"
+seat_ars = "991620000001"
 aliases = ["Glasfaser GmbH"]
 
 [[relations]]
@@ -394,7 +394,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
     sel_inputs = [
         FactSelectionInput(
             row_id=r[0],
-            ars="091620000001",
+            ars="991620000001",
             organisation_key=r[7],
             holder_key=r[8],
             fiscal_year=r[6].fiscal_year,
@@ -453,7 +453,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
     )
     pub_facts = tuple(
         PublishedFactRow(
-            ars="091620000001",
+            ars="991620000001",
             area_name="Stadt Nordhausen-Muster",
             organisation_key=r[7],
             holder_key=r[8],
@@ -480,7 +480,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
     pub_checks = (
         *(
             PublishedCheckRow(
-                ars="091620000001",
+                ars="991620000001",
                 check_group="sum",
                 overview=c.overview,
                 check_kind=c.check_kind,
@@ -524,7 +524,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
             label="2026-12-26.1",
             released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
             licence="CC-BY-4.0",
-            ars="091620000001",
+            ars="991620000001",
             area_name="Stadt Nordhausen-Muster",
         ),
         organisations=pub_orgs,
@@ -544,36 +544,36 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
 
     # Verify relations readable from BOTH sides across every topology case:
     areas = list_organisation_areas(snapshot)
-    assert [a["ars"] for a in areas["areas"]] == ["091620000001"]
+    assert [a["ars"] for a in areas["areas"]] == ["991620000001"]
 
-    org_list = list_organisations(snapshot, "091620000001")
+    org_list = list_organisations(snapshot, "991620000001")
     assert len(org_list["organisations"]) == 8
 
     # 1. Company owned by TWO municipalities: readable from verbundwerk, stadt-nord AND stadt-sued!
-    verbund = get_organisation(snapshot, "091620000001", "verbundwerk-gmbh")
+    verbund = get_organisation(snapshot, "991620000001", "verbundwerk-gmbh")
     assert sorted((r["other"]["key"], r["share_pct"]) for r in verbund["relations"]["held_by"]) == [
         ("stadt-nord", "60"),
         ("stadt-sued", "40"),
     ]
-    nord = get_organisation(snapshot, "091620000001", "stadt-nord")
-    sued = get_organisation(snapshot, "091620000001", "stadt-sued")
+    nord = get_organisation(snapshot, "991620000001", "stadt-nord")
+    sued = get_organisation(snapshot, "991620000001", "stadt-sued")
     assert any(r["other"]["key"] == "verbundwerk-gmbh" for r in nord["relations"]["holds"])
     assert any(r["other"]["key"] == "verbundwerk-gmbh" for r in sued["relations"]["holds"])
 
     # 2. Bavaria state-law labels appear directly in API answers
-    aoer = get_organisation(snapshot, "091620000001", "stadtwerke-aoer")
+    aoer = get_organisation(snapshot, "991620000001", "stadtwerke-aoer")
     assert aoer["current"]["kind"] == "public_institution"
     assert aoer["current"]["kind_label_de"] == "Kommunalunternehmen (AöR nach Art. 89 BayGO)"
     assert aoer["relations"]["predecessors"][0]["other"]["key"] == "stadtwerke-eb"
-    eb = get_organisation(snapshot, "091620000001", "stadtwerke-eb")
+    eb = get_organisation(snapshot, "991620000001", "stadtwerke-eb")
     assert eb["relations"]["successors"][0]["other"]["key"] == "stadtwerke-aoer"
     assert eb["current"]["valid_to"] == "2023-12-31"
 
     # 3. Subsidiary of a subsidiary: holding -> tochter -> enkel readable from both sides
-    tochter = get_organisation(snapshot, "091620000001", "tochter-gmbh")
+    tochter = get_organisation(snapshot, "991620000001", "tochter-gmbh")
     assert [r["other"]["key"] for r in tochter["relations"]["held_by"]] == ["holding-gmbh"]
     assert [r["other"]["key"] for r in tochter["relations"]["holds"]] == ["enkel-gmbh"]
-    enkel = get_organisation(snapshot, "091620000001", "enkel-gmbh")
+    enkel = get_organisation(snapshot, "991620000001", "enkel-gmbh")
     assert [r["other"]["key"] for r in enkel["relations"]["held_by"]] == ["tochter-gmbh"]
 
     # 4. Conflicting readings both stay readable; actual and plan stay separate
@@ -589,21 +589,21 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
     with pytest.raises(ProblemError, match="unknown_area"):
         list_organisations(snapshot, "999999999999")
     with pytest.raises(ProblemError, match="unknown_organisation"):
-        get_organisation(snapshot, "091620000001", "does-not-exist")
+        get_organisation(snapshot, "991620000001", "does-not-exist")
 
     # 6. Full OpenAPI 3.1 validation & frozen JSON write
     answers = build_frozen_answers(snapshot, spec_path=SPEC_PATH)
     routes = {route for _op, route, _payload in answers}
     assert "/v1/organisations" in routes
-    assert "/v1/organisations/091620000001" in routes
-    assert "/v1/organisations/091620000001/verbundwerk-gmbh" in routes
-    assert "/v1/organisations/091620000001/enkel-gmbh" in routes
+    assert "/v1/organisations/991620000001" in routes
+    assert "/v1/organisations/991620000001/verbundwerk-gmbh" in routes
+    assert "/v1/organisations/991620000001/enkel-gmbh" in routes
 
     out_dir = tmp_path / "frozen"
     written = freeze_release(snapshot, out_dir, spec_path=SPEC_PATH)
     assert len(written) == 10  # areas + area list + 8 orgs
     reloaded = json.loads(
-        (out_dir / "v1/organisations/091620000001/verbundwerk-gmbh.json").read_text("utf-8")
+        (out_dir / "v1/organisations/991620000001/verbundwerk-gmbh.json").read_text("utf-8")
     )
     assert reloaded == verbund
 
@@ -639,9 +639,12 @@ def test_unmatched_printed_name_aborts_load_with_clear_error(tmp_path: Path) -> 
 
 def test_malente_instance_organisations_and_source_config_validate() -> None:
     """Malente's checked-in organisations.toml and holdings_overviews.toml validate cleanly."""
+    from malenter.instance import load_instance
+
     malente_dir = REPO_ROOT / "instances" / "malente"
+    inst = load_instance(malente_dir)
     org_config = load_organisations_config(malente_dir / "organisations.toml")
-    muni = org_config.municipality_for_ars("010550028028")
+    muni = org_config.municipality_for_ars(inst.area.ars)
     assert muni is not None
     assert muni.key == "gemeinde-malente"
     assert len(org_config.organisations) == 10

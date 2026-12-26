@@ -36,7 +36,7 @@ _TRANSFER_INSTANCE_TOML = """
 state = "SH"
 
 [area]
-ars = "019990000001"
+ars = "999990000001"
 name = "Nordhausen-Muster"
 level = "municipality"
 
@@ -57,8 +57,8 @@ kind = "municipality"
 name = "Nordhausen-Muster"
 purpose_de = "Musterkommune Nord."
 purpose_en = "Invented municipality North."
-seat_ars = "019990000001"
-area_ars = "019990000001"
+seat_ars = "999990000001"
+area_ars = "999990000001"
 
 [[organisations]]
 key = "stadt-sued"
@@ -66,8 +66,8 @@ kind = "municipality"
 name = "Suedhausen-Muster"
 purpose_de = "Musterkommune Süd."
 purpose_en = "Invented municipality South."
-seat_ars = "019990000002"
-area_ars = "019990000002"
+seat_ars = "999990000002"
+area_ars = "999990000002"
 
 [[organisations]]
 key = "verbundwerk-gmbh"
@@ -76,7 +76,7 @@ kind = "company"
 name = "Verbundwerk Nord-Süd GmbH"
 purpose_de = "Gemeinsame Energiegesellschaft."
 purpose_en = "Joint energy utility."
-seat_ars = "019990000001"
+seat_ars = "999990000001"
 aliases = ["Verbundwerk GmbH"]
 
 [[organisations]]
@@ -85,7 +85,7 @@ kind = "municipal_enterprise"
 name = "Stadtwerke Nord Eigenbetrieb"
 purpose_de = "Eigenbetrieb bis 2023."
 purpose_en = "Municipal enterprise through 2023."
-seat_ars = "019990000001"
+seat_ars = "999990000001"
 valid_to = "2023-12-31"
 
 [[organisations]]
@@ -94,7 +94,7 @@ kind = "public_institution"
 name = "Stadtwerke Nord AöR"
 purpose_de = "Kommunalunternehmen ab 2024."
 purpose_en = "Public-law institution from 2024."
-seat_ars = "019990000001"
+seat_ars = "999990000001"
 valid_from = "2024-01-01"
 
 [[organisations]]
@@ -329,11 +329,11 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
         with conn.transaction():
             conn.execute("SET LOCAL ROLE malenter_api")
             areas = list_organisation_areas(conn, release=rel_result.label)
-            assert [a["ars"] for a in areas["areas"]] == ["019990000001"]
-            org_list = list_organisations(conn, "019990000001", release=rel_result.label)
+            assert [a["ars"] for a in areas["areas"]] == ["999990000001"]
+            org_list = list_organisations(conn, "999990000001", release=rel_result.label)
             assert len(org_list["organisations"]) == 8
             verbund = get_organisation(
-                conn, "019990000001", "verbundwerk-gmbh", release=rel_result.label
+                conn, "999990000001", "verbundwerk-gmbh", release=rel_result.label
             )
             assert len(verbund["relations"]["held_by"]) == 2
             assert verbund["facts"][0]["conflict_status"] == "differs"
