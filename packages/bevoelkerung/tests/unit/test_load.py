@@ -1551,3 +1551,32 @@ def test_f7_l1_ties_real_timeline_title_writer_to_end_year_parser(
             file_bytes=1250,
             fetched_at="2027-07-01",
         )
+
+
+def test_rv2_low5_load_records_dataset_document_source(musterstadt_dir: Path) -> None:
+    """RV2 LOW-5: bevoelkerung passes dataset_id='bevoelkerung' to ensure_document."""
+    instance = load_instance(musterstadt_dir)
+    source = load_source(musterstadt_dir, "population")
+    wb = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 500, 550, 1050),),
+    )
+    db = _FakePopulationDb()
+    load_population(
+        db,  # type: ignore[arg-type]
+        wb,
+        instance=instance,
+        source=source,
+        filename="pop_2025.xlsx",
+        sha256="a" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-17",
+    )
+    ds_inserts = [
+        (sql, params)
+        for sql, params in db.statements
+        if sql.startswith("INSERT INTO core.dataset_document_source")
+    ]
+    assert len(ds_inserts) == 1
+    assert ds_inserts[0][1] == (42, "bevoelkerung", source.id)
