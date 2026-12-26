@@ -22,6 +22,20 @@ from termine.match import set_event_join
 pytestmark = pytest.mark.system
 
 
+def _run_cli(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    res = subprocess.run(
+        [sys.executable, "-m", "termine", *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, (
+        f"termine {args!r} failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+    )
+    return res
+
+
 def _write_neubach_instance(tmp_path: Path) -> Path:
     inst = tmp_path / "neubach"
     src_dir = inst / "calendar" / "sources"
@@ -113,6 +127,7 @@ category = "kirche"
         encoding="utf-8",
     )
     _write_source(src_dir, "parish", "Kirchengemeinde Neubach", 1, "kirche", released=True)
+    _write_source(src_dir, "club", "Kulturverein Neubach", 2, "veranstaltungen", released=True)
     _write_source(
         src_dir,
         "tourism",
@@ -193,6 +208,23 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         ),
         encoding="utf-8",
     )
+    (readings_dir / "club.json").write_text(
+        reading_to_json(
+            termine_helpers.make_reading(
+                [
+                    termine_helpers.make_record(
+                        "c-1",
+                        "Vereinsabend",
+                        termine_helpers.berlin_dt(2027, 2, 8, 18, 0),
+                        location_text="St.-Marien-Kirche",
+                        url="https://club.neubach.example/c-1",
+                    )
+                ],
+                fetched_at=t0,
+            )
+        ),
+        encoding="utf-8",
+    )
     (readings_dir / "tourism.json").write_text(
         reading_to_json(
             termine_helpers.make_reading(
@@ -235,34 +267,19 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         encoding="utf-8",
     )
 
-    # 1. Load readings (also matches & joins t-1 -> p-1).
-    load_res = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "termine",
-            "load",
-            "--instance",
-            str(inst),
-            "--readings",
-            str(readings_dir),
-            "--as-of",
-            t0.isoformat(),
-        ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert load_res.returncode == 0, load_res.stderr
+    p1_pub = compute_public_id("parish", "p-1")
+    c1_pub = compute_public_id("club", "c-1")
+    t1_pub = compute_public_id("tourism", "t-1")
+    t2_pub = compute_public_id("tourism", "t-2")
 
-    # 2. Release to published.termine_* and dataset folder.
+    # 1. Load readings BEFORE matching so Release 1 publishes t-1 on its own.
+    _run_cli(
+        ["load", "--instance", str(inst), "--readings", str(readings_dir), "--no-match"],
+        cli_database_env,
+    )
     releases_dir = tmp_path / "releases"
-    rel_res = subprocess.run(
+    _run_cli(
         [
-            sys.executable,
-            "-m",
-            "termine",
             "release",
             "--instance",
             str(inst),
@@ -273,22 +290,18 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
             "--as-of",
             t0.isoformat(),
         ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+        cli_database_env,
     )
-    assert rel_res.returncode == 0, rel_res.stderr
 
-    # 3. Verify malenter_api reads published.termine_* and is denied internal termine.*.
+    # Verify malenter_api reads published.termine_* and is denied internal termine.*.
     with psycopg.connect(database_url) as conn:
         with conn.transaction():
             conn.execute("SET LOCAL ROLE malenter_api")
-            assert conn.execute("SELECT count(*) FROM published.termine_date").fetchone() == (2,)
+            assert conn.execute("SELECT count(*) FROM published.termine_date").fetchone() == (4,)
             assert conn.execute("SELECT count(*) FROM published.termine_feed").fetchone() == (4,)
-            assert conn.execute("SELECT count(*) FROM published.termine_source").fetchone() == (2,)
+            assert conn.execute("SELECT count(*) FROM published.termine_source").fetchone() == (3,)
             assert conn.execute("SELECT count(*) FROM published.termine_redirect").fetchone() == (
-                1,
+                0,
             )
             assert conn.execute(
                 "SELECT count(*) FROM published.termine_feed_tombstone"
@@ -298,22 +311,43 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute("SELECT count(*) FROM termine.event")
 
-    # 4. Freeze JSON & publish feeds to a local folder holding a page file.
-    freeze_dir = tmp_path / "freeze"
-    frz_res = subprocess.run(
-        [sys.executable, "-m", "termine", "freeze", "--out", str(freeze_dir)],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+    # 2. Match (joins t-1 -> p-1), then Release 2: tombstone written to DB for veranstaltungen.
+    t1 = t0 + timedelta(minutes=30)
+    _run_cli(["match", "--instance", str(inst), "--as-of", t1.isoformat()], cli_database_env)
+    _run_cli(
+        ["release", "--instance", str(inst), "--released-by", "Tester", "--as-of", t1.isoformat()],
+        cli_database_env,
     )
-    assert frz_res.returncode == 0, frz_res.stderr
+
+    with psycopg.connect(database_url) as conn, conn.transaction():
+        conn.execute("SET LOCAL ROLE malenter_api")
+        latest = conn.execute(
+            "SELECT release_id FROM published.release WHERE dataset_id = 'termine' "
+            "ORDER BY released_at DESC, release_id DESC LIMIT 1"
+        ).fetchone()
+        assert latest is not None
+        rel2_id = int(latest[0])
+        assert conn.execute(
+            "SELECT count(*) FROM published.termine_date WHERE release_id = %s", (rel2_id,)
+        ).fetchone() == (3,)
+        assert conn.execute(
+            "SELECT joined_public_id, shown_public_id FROM published.termine_redirect "
+            "WHERE release_id = %s",
+            (rel2_id,),
+        ).fetchall() == [(str(t1_pub), str(p1_pub))]
+        assert conn.execute(
+            "SELECT feed_slug, event_public_id, sequence "
+            "FROM published.termine_feed_tombstone WHERE release_id = %s",
+            (rel2_id,),
+        ).fetchall() == [("veranstaltungen", str(t1_pub), 1)]
+
+    # 3. Freeze JSON & publish feeds (verifies licence, not_found place, tombstone & no-op re-run).
+    freeze_dir = tmp_path / "freeze"
+    _run_cli(["freeze", "--out", str(freeze_dir)], cli_database_env)
     dates_doc = json.loads((freeze_dir / "api/v1/dates.json").read_text(encoding="utf-8"))
-    assert len(dates_doc["dates"]) == 2
+    assert len(dates_doc["dates"]) == 3
     assert "Entwurfstermin" not in (freeze_dir / "api/v1/dates.json").read_text(encoding="utf-8")
-    # CC-BY-SA-4.0 row keeps its own licence; not_found place has name only.
-    t2_pub = str(compute_public_id("tourism", "t-2"))
-    t2_row = next(d for d in dates_doc["dates"] if d["event"] == t2_pub)
+    t2_row = next(d for d in dates_doc["dates"] if d["event"] == str(t2_pub))
     assert t2_row["licence"] == "CC-BY-SA-4.0"
     assert t2_row["place"] == {
         "name": "Unbekannter Steg",
@@ -327,64 +361,89 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
     webroot = tmp_path / "webroot"
     webroot.mkdir()
     (webroot / "index.html").write_text("<html>page</html>", encoding="utf-8")
-
-    # Default CLI invocation without --state derives managed paths from prior published.termine_*.
-    pub_res1 = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "termine",
-            "publish",
-            "--instance",
-            str(inst),
-            "--out",
-            str(webroot),
-            "--as-of",
-            t0.isoformat(),
-        ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+    _run_cli(
+        ["publish", "--instance", str(inst), "--out", str(webroot), "--as-of", t1.isoformat()],
+        cli_database_env,
     )
-    assert pub_res1.returncode == 0, pub_res1.stderr
     assert (webroot / "index.html").read_text(encoding="utf-8") == "<html>page</html>"
-    assert (webroot / f"termin/{compute_public_id('tourism', 't-1')}.ics").is_file()
+    assert (webroot / f"termin/{t1_pub}.ics").is_file()
+    ver_ev = {
+        ev.uid: ev
+        for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
+    }
+    assert ver_ev[f"{t1_pub}@kalender.neubach.example"].status == "CANCELLED"
+    assert ver_ev[f"{t1_pub}@kalender.neubach.example"].sequence == 1
 
-    # Second publish with later clock writes nothing (Req 6).
-    pub_res2 = subprocess.run(
+    pub_noop = _run_cli(
         [
-            sys.executable,
-            "-m",
-            "termine",
             "publish",
             "--instance",
             str(inst),
             "--out",
             str(webroot),
             "--as-of",
-            (t0 + timedelta(hours=1)).isoformat(),
+            (t1 + timedelta(minutes=15)).isoformat(),
         ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+        cli_database_env,
     )
-    assert pub_res2.returncode == 0, pub_res2.stderr
-    assert "uploaded=0" in pub_res2.stdout
-    assert "deleted=0" in pub_res2.stdout
+    assert "uploaded=0" in pub_noop.stdout
+    assert "deleted=0" in pub_noop.stdout
 
-    # 5. Undo join in DB, release again, verify t-1 reappears under own public_id.
-    t1_pub = compute_public_id("tourism", "t-1")
+    # 4. Undo join in DB, Release 3 + publish: t-1 returns under own public_id with SEQUENCE 2.
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_loader")
         conn.commit()
-        row = conn.execute(
+        t1_row = conn.execute(
             "SELECT id FROM termine.event WHERE public_id = %s", (t1_pub,)
         ).fetchone()
-        assert row is not None
-        set_event_join(conn, int(row[0]), None)
+        c1_row = conn.execute(
+            "SELECT id FROM termine.event WHERE public_id = %s", (c1_pub,)
+        ).fetchone()
+        assert t1_row is not None and c1_row is not None
+        t1_id, c1_id = int(t1_row[0]), int(c1_row[0])
+        set_event_join(conn, t1_id, None)
         conn.commit()
+
+    t2 = t0 + timedelta(hours=1)
+    _run_cli(
+        ["release", "--instance", str(inst), "--released-by", "Tester", "--as-of", t2.isoformat()],
+        cli_database_env,
+    )
+    _run_cli(
+        ["publish", "--instance", str(inst), "--out", str(webroot), "--as-of", t2.isoformat()],
+        cli_database_env,
+    )
+    ver_after_undo = {
+        ev.uid: ev
+        for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
+    }
+    assert ver_after_undo[f"{t1_pub}@kalender.neubach.example"].status == "CONFIRMED"
+    assert ver_after_undo[f"{t1_pub}@kalender.neubach.example"].sequence == 2
+
+    # 5. Join t-1 into a second leader (club c-1), Release 4 + publish: redirect & tombstone update.
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        set_event_join(conn, t1_id, c1_id)
+        conn.commit()
+
+    t3 = t0 + timedelta(hours=2)
+    _run_cli(
+        ["release", "--instance", str(inst), "--released-by", "Tester", "--as-of", t3.isoformat()],
+        cli_database_env,
+    )
+    _run_cli(
+        ["publish", "--instance", str(inst), "--out", str(webroot), "--as-of", t3.isoformat()],
+        cli_database_env,
+    )
+    redirect_ics = parse_with_icalendar((webroot / f"termin/{t1_pub}.ics").read_bytes())
+    assert [ev.uid for ev in redirect_ics] == [f"{c1_pub}@kalender.neubach.example"]
+    ver_after_rejoin = {
+        ev.uid: ev
+        for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
+    }
+    assert ver_after_rejoin[f"{t1_pub}@kalender.neubach.example"].status == "CANCELLED"
+    assert ver_after_rejoin[f"{t1_pub}@kalender.neubach.example"].sequence == 3
 
     # 6. Retract [release] from tourism and verify its rows and .ics files vanish without --state.
     _write_source(
@@ -396,43 +455,21 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         released=False,
         licence="CC-BY-SA-4.0",
     )
-    rel_res2 = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "termine",
-            "release",
-            "--instance",
-            str(inst),
-            "--released-by",
-            "Tester",
-            "--as-of",
-            (t0 + timedelta(hours=2)).isoformat(),
-        ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+    t4 = t0 + timedelta(hours=3)
+    _run_cli(
+        ["release", "--instance", str(inst), "--released-by", "Tester", "--as-of", t4.isoformat()],
+        cli_database_env,
     )
-    assert rel_res2.returncode == 0, rel_res2.stderr
-    pub_res3 = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "termine",
-            "publish",
-            "--instance",
-            str(inst),
-            "--out",
-            str(webroot),
-            "--as-of",
-            (t0 + timedelta(hours=2)).isoformat(),
-        ],
-        env=cli_database_env,
-        capture_output=True,
-        text=True,
-        check=False,
+    _run_cli(
+        ["publish", "--instance", str(inst), "--out", str(webroot), "--as-of", t4.isoformat()],
+        cli_database_env,
     )
-    assert pub_res3.returncode == 0, pub_res3.stderr
     assert not (webroot / f"termin/{t2_pub}.ics").exists()
-    assert parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes()) == []
+    assert not (webroot / f"termin/{t1_pub}.ics").exists()
+    assert (webroot / f"termin/{c1_pub}.ics").is_file()
+    ver_after_retract = {
+        ev.uid: ev
+        for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
+    }
+    assert f"{t1_pub}@kalender.neubach.example" not in ver_after_retract
+    assert f"{t2_pub}@kalender.neubach.example" not in ver_after_retract

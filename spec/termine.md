@@ -400,6 +400,7 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   written paths is derived automatically from earlier `published.termine_*`
   releases of the same municipality (and optionally unioned with `--state`),
   so retracting a source or removing a feed removes its stale files on the
-  next upload without relying on a local state file. `http://` answers with
-  301 to the same path on `https://`, because some apps turn `webcal://` into
-  `http://` first.
+  next upload without relying on a local state file. The web host answers
+  `http://` with 301 to the same path on `https://`, because some apps turn
+  `webcal://` into `http://` first (a hosting/web-server rule outside
+  `packages/termine`).
