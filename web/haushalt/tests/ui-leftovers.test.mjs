@@ -140,8 +140,14 @@ test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px withou
 	const renameMap = new Map([
 		["area-1", "Allgemeine Finanzwirtschaft"],
 		["area-2", "Sachbereich 3 – Bauen und Umwelt"],
-		["group-1-1", "Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Nord"],
-		["group-1-2", "Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Süd"],
+		[
+			"group-1-1",
+			"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Malkwitz einschließlich aller Brücken und Durchlässe",
+		],
+		[
+			"group-1-2",
+			"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Kreuzfeld einschließlich aller Brücken und Durchlässe",
+		],
 	]);
 	for (const node of taskData.nodes) {
 		const next = renameMap.get(node.id);
@@ -152,6 +158,70 @@ test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px withou
 	}
 	await writeFile(taskPath, JSON.stringify(taskData));
 
+	// Add a curated topic with colliding long part labels so Brief 4 is measured on a topic chart too.
+	const topicsPath = path.join(longApiDir, "v1/budget/999990000000/topics.json");
+	const topicsData = JSON.parse(await readFile(topicsPath, "utf8"));
+	topicsData.topics = [
+		{
+			id: "strassen-test",
+			name_de: "Gemeindestraßen und Brücken",
+			name_en: "Municipal roads and bridges",
+			description_de: "Unterhaltung der Gemeindestraßen.",
+			description_en: "Maintenance of municipal roads.",
+			measure: "expenses",
+			featured: true,
+			synonyms_de: [],
+			synonyms_en: [],
+			codes: ["1.1", "1.2"],
+			unit_names: [],
+			link_development: false,
+			items: [],
+			items_group_rest: false,
+			has_any_planning: false,
+			has_part_count_variation: false,
+			has_composition_change: false,
+			core_series: null,
+			items_course: null,
+			years: [
+				{
+					fiscal_year: 2026,
+					has_page: true,
+					is_missing: false,
+					missing_reason: null,
+					amount_eur: 2_000_000,
+					own_income_eur: 200_000,
+					subsidy_eur: 1_800_000,
+					unit_total_eur: 2_000_000,
+					figure_kind: "plan",
+					covered_node_ids: ["group-1-1", "group-1-2"],
+					leaf_unit_slugs: ["produktbudget-11101", "produktbudget-12101"],
+					parts: [
+						{
+							id: "group-1-1",
+							kind: "group",
+							label: renameMap.get("group-1-1"),
+							code: "1.1",
+							slug: null,
+							expenses_eur: 1_200_000,
+							income_eur: 120_000,
+						},
+						{
+							id: "group-1-2",
+							kind: "group",
+							label: renameMap.get("group-1-2"),
+							code: "1.2",
+							slug: null,
+							expenses_eur: 800_000,
+							income_eur: 80_000,
+						},
+					],
+					accounts: null,
+				},
+			],
+		},
+	];
+	await writeFile(topicsPath, JSON.stringify(topicsData));
+
 	buildSiteToOutDir(longApiDir, longDistDir, {
 		BEVOELKERUNG_API_DIR: popApiRoot,
 		FINANZSTATISTIK_API_DIR: financeStatsApiRoot,
@@ -159,8 +229,8 @@ test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px withou
 
 	const longServer = await startDistServer(longDistDir);
 	try {
-		const routesToMeasure = ["/2026/", "/2026/aufgabe/area-1/"];
-		const widths = [320, 375, 560, 768, 960, 1080, 1280];
+		const routesToMeasure = ["/2026/", "/2026/aufgabe/area-1/", "/2026/themen/strassen-test/"];
+		const widths = [320, 375, 480, 640, 768, 960, 1024, 1280];
 
 		for (const route of routesToMeasure) {
 			await browser.goto(`${longServer.origin}${route}`);
@@ -218,14 +288,14 @@ test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px withou
 							`${route} @ ${w}px: Sachbereich 3 – Bauen und Umwelt must stay uncut, got ${JSON.stringify(report.visibleFullLabels)}`,
 						);
 					}
-					if (route === "/2026/aufgabe/area-1/") {
+					if (route === "/2026/aufgabe/area-1/" || route === "/2026/themen/strassen-test/") {
 						assert.ok(
-							report.visibleFullLabels.some((l) => l.includes("Nord")),
-							`${route} @ ${w}px: distinguishing part Nord must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
+							report.visibleFullLabels.some((l) => l.includes("Malkwitz")),
+							`${route} @ ${w}px: distinguishing part Malkwitz must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
 						);
 						assert.ok(
-							report.visibleFullLabels.some((l) => l.includes("Süd")),
-							`${route} @ ${w}px: distinguishing part Süd must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
+							report.visibleFullLabels.some((l) => l.includes("Kreuzfeld")),
+							`${route} @ ${w}px: distinguishing part Kreuzfeld must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
 						);
 					}
 				}
