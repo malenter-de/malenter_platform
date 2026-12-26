@@ -12,12 +12,6 @@ set -euo pipefail
 
 echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
 
-# The log of a run needs a login, its annotations do not: every `node --test`
-# also names its failed tests there (the Python tests do so in conftest.py).
-reporters="--test-reporter=spec --test-reporter-destination=stdout"
-reporters+=" --test-reporter=$PWD/web/ci-annotations.mjs --test-reporter-destination=stdout"
-echo "NODE_OPTIONS=$reporters" >>"$GITHUB_ENV"
-
 # The readers run in bwrap, and the proof reads the documents with pdftotext.
 if ! command -v bwrap >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1; then
     sudo apt-get update -qq
