@@ -364,7 +364,22 @@ export const de = {
 		methodComparisonNote:
 			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der Grund direkt am Ergebnis.",
 		checksPassed: "Rechnerische Prüfungen: alle {count} Prüfungen bestanden.",
+		checksPassedWithNotCompared:
+			"Rechnerische Prüfungen: {passed} von {count} Prüfungen bestanden; {notCompared} nicht verglichen.",
+		checksOnlyNotCompared: "Rechnerische Prüfungen: {notCompared} von {count} Prüfungen nicht verglichen.",
 		checksFailed: "Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden.",
+		checksFailedWithNotCompared:
+			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {notCompared} nicht verglichen.",
+		checkNotComparedLabel: "nicht verglichen",
+		checkNames: {
+			second_source: "Zweitquelle",
+			units_equal_total: "Summe der Wahlbezirke",
+			votes_equal_valid: "Summe der Stimmen",
+			ballots_equal_voters: "Gültige und ungültige Stimmen",
+			voters_within_entitled: "Wählende innerhalb der Wahlberechtigten",
+			places_complete: "Vollständigkeit der Orte",
+			options_mapped: "Parteizuordnung",
+		} as Record<string, string>,
 	},
 	sources: {
 		heading: "Amtliche Quellen",
