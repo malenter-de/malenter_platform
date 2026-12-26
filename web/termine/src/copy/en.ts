@@ -197,10 +197,22 @@ export const en: Copy = {
 		},
 		printMeta: "Printed from {url}",
 	},
+	redirect: {
+		title: "Event merged",
+		heading: "This event has a new address.",
+		body: "Two sources list the same event. It is now shown together at the combined address.",
+		goToEvent: "Go to event: {title}",
+		backHome: "Back to the date list",
+	},
 	notFound: {
 		title: "Page not found",
 		heading: "This page does not exist.",
 		body: "The event may have passed or the address may have changed.",
 		backHome: "Back to the date list",
+		otherLocaleOverview: "Deutsche Übersicht",
+		loadingEvent: "Loading event …",
+		liveNotice: "This event was added after the last page build and is shown directly from the live calendar data.",
+		redirectedFromJoined: "This event has been merged into an existing entry.",
+		openShownPage: "Open permanent event page",
 	},
 };

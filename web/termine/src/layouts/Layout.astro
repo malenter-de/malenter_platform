@@ -28,8 +28,16 @@ interface Props {
 	description: string;
 	/** File-level SPDX licence from dates.json for footer attribution. */
 	licenceId?: string;
-	/** Emit <meta name="robots" content="noindex"> and omit canonical/hreflang (404). */
+	/** Emit <meta name="robots" content="noindex"> and omit canonical/hreflang (404/redirect). */
 	noindex?: boolean;
+	/** Optional ISO timestamp of the built data (`<meta name="data-written-at">`, start pages only). */
+	dataWrittenAt?: string;
+	/** Optional data counts summary (`<meta name="data-counts">`, start pages only). */
+	dataCounts?: string;
+	/** Optional script-free `<meta http-equiv="refresh" content="0;url=...">` target (redirect pages). */
+	metaRefreshTo?: string;
+	/** Optional canonical path override when `noindex` is true (e.g. joined-event redirect). */
+	canonicalOverride?: string;
 	/** Optional schema.org JSON-LD object (e.g. Event on /termin/<event>/). */
 	jsonLd?: Record<string, unknown>;
 }
@@ -43,6 +51,10 @@ const {
 	description,
 	licenceId = "CC-BY-4.0",
 	noindex = false,
+	dataWrittenAt,
+	dataCounts,
+	metaRefreshTo,
+	canonicalOverride,
 	jsonLd,
 } = Astro.props;
 
@@ -143,6 +155,10 @@ const footerGroups = [
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 		{noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={absolute(currentPath)}>}
+		{noindex && canonicalOverride && <link rel="canonical" href={absolute(canonicalOverride)}>}
+		{metaRefreshTo && <meta http-equiv="refresh" content={`0;url=${metaRefreshTo}`}>}
+		{dataWrittenAt && <meta name="data-written-at" content={dataWrittenAt}>}
+		{dataCounts && <meta name="data-counts" content={dataCounts}>}
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
 		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(alternates[code])} />)}

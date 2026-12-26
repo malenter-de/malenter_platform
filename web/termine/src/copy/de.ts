@@ -198,11 +198,24 @@ export const de = {
 		},
 		printMeta: "Gedruckt von {url}",
 	},
+	redirect: {
+		title: "Termin zusammengeführt",
+		heading: "Dieser Termin hat eine neue Adresse.",
+		body: "Zwei Quellen melden denselben Termin. Er steht nun gesammelt unter der gemeinsamen Adresse.",
+		goToEvent: "Zum Termin: {title}",
+		backHome: "Zur Terminübersicht",
+	},
 	notFound: {
 		title: "Seite nicht gefunden",
 		heading: "Diese Seite gibt es nicht.",
 		body: "Vielleicht wurde der Termin entfernt oder die Adresse hat sich geändert.",
 		backHome: "Zur Terminübersicht",
+		otherLocaleOverview: "English overview",
+		loadingEvent: "Termin wird geladen …",
+		liveNotice:
+			"Dieser Termin kam erst nach dem letzten Seitenbau hinzu und wird direkt aus den aktuellen Kalenderdaten angezeigt.",
+		redirectedFromJoined: "Dieser Termin wurde mit einem bestehenden Eintrag zusammengeführt.",
+		openShownPage: "Zur festen Terminseite",
 	},
 } as const;
 
