@@ -232,7 +232,11 @@ brackets.
   sources (not two council systems) sharing a coming day where either the
   place is the same and start or title differs; or title and start match and
   the place is missing on one side; or everything matches the certain-join rule
-  except the other event has a coming date the leader lacks.
+  except the other event has a coming date the leader lacks. A pair that would
+  meet the certain-join rule but is refused because a third-party leader
+  already holds another council meeting is also listed with its own reason;
+  two events of one source and two council meetings compared with each other
+  alone stay unlisted.
 - **Commands and `updated_at`:** `python -m termine match --instance <path>`
   runs place sync, place/category assignment and cross-source matching in one
   transaction (`--dry-run` changes nothing and prints the same report).

@@ -261,3 +261,43 @@ def test_f4_dry_run_matches_live_error_for_renamed_locality_and_municipality(
     with pytest.raises(InstanceConfigError, match=r"instance\.toml.*area") as live_muni_exc:
         match_instance(db, instance=cfg_renamed_muni, sources={}, as_of=T0, dry_run=False)
     assert str(dry_muni_exc.value) == str(live_muni_exc.value)
+
+
+def test_f5_refused_third_party_council_join_appears_in_likely_duplicates() -> None:
+    """F5: a council join refused because a third-party leader holds another meeting is listed."""
+    day = date(2027, 2, 10)
+    portal = _mk_ev(1, "portal", 1, "Hauptausschuss", [_mk_occ(1, day)])
+    rat_a = replace(
+        _mk_ev(2, "rat_a", 2, "Hauptausschuss", [_mk_occ(2, day)]),
+        event_key="ALLRIS-Sitzung-1",
+        council_meeting="1",
+    )
+    rat_b = replace(
+        _mk_ev(3, "rat_b", 2, "Hauptausschuss", [_mk_occ(3, day)]),
+        event_key="ALLRIS-Sitzung-2",
+        council_meeting="2",
+    )
+
+    decision = decide_matches([portal, rat_a, rat_b], as_of=T0)
+    assert decision.joins == {2: 1}
+    assert len(decision.likely_duplicates) == 1
+    dup = decision.likely_duplicates[0]
+    assert (dup.leader_event_id, dup.other_event_id, dup.day) == (1, 3, day)
+    assert dup.differs == ("council_conflict",)
+    assert "council" in dup.detail
+
+    # Two council meetings compared alone stay unlisted.
+    alone = decide_matches([rat_a, rat_b], as_of=T0)
+    assert alone.joins == {}
+    assert alone.likely_duplicates == ()
+
+    # Two events of one source stay unlisted.
+    same_src = decide_matches(
+        [
+            _mk_ev(1, "club", 1, "Chor", [_mk_occ(1, day)]),
+            replace(_mk_ev(2, "club", 1, "Chor", [_mk_occ(2, day)]), event_key="k2"),
+        ],
+        as_of=T0,
+    )
+    assert same_src.joins == {}
+    assert same_src.likely_duplicates == ()

@@ -293,26 +293,35 @@ def decide_matches(
         )
         # Track leaders that already represent or contain a council meeting (item 10, F6).
         leader_council_ids: set[int] = set()
+        council_refused_pairs: list[tuple[MatchEvent, MatchEvent, date]] = []
 
         for candidate in ordered:
             cand_idx = idx_by_id[candidate.event_id]
             if cand_idx.coming and cand_idx.norm_title and cand_idx.place_key is not None:
                 matched_leader: MatchEvent | None = None
+                refused_for_cand: list[MatchEvent] = []
                 bucket = leaders_by_title_place.get((cand_idx.norm_title, cand_idx.place_key), ())
                 for leader_idx in bucket:
                     leader = leader_idx.event
                     if candidate.source_id == leader.source_id:
                         continue
-                    if cand_idx.is_council and leader.event_id in leader_council_ids:
+                    if not all(slot in leader_idx.all_slots for slot in cand_idx.coming_slots):
                         continue
-                    if all(slot in leader_idx.all_slots for slot in cand_idx.coming_slots):
-                        matched_leader = leader
-                        break
+                    if cand_idx.is_council and leader.event_id in leader_council_ids:
+                        if not leader_idx.is_council and leader_idx.coming:
+                            refused_for_cand.append(leader)
+                        continue
+                    matched_leader = leader
+                    break
                 if matched_leader is not None:
                     desired_joins[candidate.event_id] = matched_leader.event_id
                     if cand_idx.is_council:
                         leader_council_ids.add(matched_leader.event_id)
                     continue
+                for refused_leader in refused_for_cand:
+                    council_refused_pairs.append(
+                        (refused_leader, candidate, cand_idx.coming_days_sorted[0])
+                    )
             leaders.append(candidate)
             if cand_idx.norm_title and cand_idx.place_key is not None:
                 leaders_by_title_place[(cand_idx.norm_title, cand_idx.place_key)].append(cand_idx)
@@ -384,6 +393,35 @@ def decide_matches(
             )
 
     likely = collect_likely_duplicates(leaders, idx_by_id, likely_cls=LikelyDuplicate)
+    if council_refused_pairs:
+        extra = [
+            LikelyDuplicate(
+                leader_event_id=leader.event_id,
+                leader_public_id=leader.public_id,
+                leader_source_id=leader.source_id,
+                leader_title=leader.title,
+                other_event_id=other.event_id,
+                other_public_id=other.public_id,
+                other_source_id=other.source_id,
+                other_title=other.title,
+                day=day,
+                differs=("council_conflict",),
+                detail="would join, but leader already holds another council meeting",
+            )
+            for leader, other, day in council_refused_pairs
+        ]
+        likely = tuple(
+            sorted(
+                (*likely, *extra),
+                key=lambda item: (
+                    item.day,
+                    item.leader_source_id,
+                    item.leader_public_id.int,
+                    item.other_source_id,
+                    item.other_public_id.int,
+                ),
+            )
+        )
 
     return MatchDecision(
         joins=desired_joins,
