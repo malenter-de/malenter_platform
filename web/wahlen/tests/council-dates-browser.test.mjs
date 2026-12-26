@@ -9,7 +9,9 @@
 // - Print media and forced-colors (light & dark) pass cleanly.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
@@ -521,6 +523,40 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 			`${spec.route} print from dark: SVG text below 4.5:1 vs white: ${JSON.stringify(printAudit.svgIssues.slice(0, 5))}`,
 		);
 		assert.equal(printAudit.ringLight, true, `${spec.route} print from dark: hollow ring marks must stay light inside`);
+	}
+
+	// L2: in A4 landscape print, the hemicycle figure must not split across two pages.
+	await browser.goto(`${server.origin}/gemeindevertretung/`);
+	await browser.eval(`(() => {
+		const fig = document.querySelector("[data-hemicycle-figure]");
+		const top = document.createElement("span");
+		top.textContent = "HEMICYCLE_TOP_SENTINEL";
+		const bottom = document.createElement("span");
+		bottom.textContent = "HEMICYCLE_BOTTOM_SENTINEL";
+		fig.prepend(top);
+		fig.append(bottom);
+	})()`);
+	const figBreak = await browser.eval(
+		`getComputedStyle(document.querySelector("[data-hemicycle-figure]")).breakInside`,
+	);
+	assert.equal(figBreak, "avoid", "Hemicycle figure must set break-inside: avoid in print");
+	const pdfRes = await browser.send("Page.printToPDF", {
+		paperWidth: 11.69,
+		paperHeight: 8.27,
+		preferCSSPageSize: true,
+		printBackground: false,
+	});
+	const pdfTmp = await mkdtemp(path.join(os.tmpdir(), "wahlen-l2-print-"));
+	try {
+		const pdfPath = path.join(pdfTmp, "council.pdf");
+		await writeFile(pdfPath, Buffer.from(pdfRes.data, "base64"));
+		const pdfPages = execFileSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" }).split("\f");
+		const topPage = pdfPages.findIndex((p) => p.includes("HEMICYCLE_TOP_SENTINEL"));
+		const bottomPage = pdfPages.findIndex((p) => p.includes("HEMICYCLE_BOTTOM_SENTINEL"));
+		assert.ok(topPage >= 0 && bottomPage >= 0, "Expected both hemicycle sentinels in printed PDF");
+		assert.equal(topPage, bottomPage, `Hemicycle figure split across PDF pages ${topPage + 1} and ${bottomPage + 1}`);
+	} finally {
+		await rm(pdfTmp, { recursive: true, force: true });
 	}
 
 	await browser.goto(`${server.origin}/termine/`);
