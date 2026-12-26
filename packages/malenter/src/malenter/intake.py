@@ -20,7 +20,7 @@ in the instance's configuration by lower-case SHA-256 hex digest together with
 a non-empty reason (:class:`IntakeException`).
 
 Each supported file kind is a single entry in :data:`FILE_KINDS`, so future
-readers (for example HTML or iCalendar files) register their own entry without
+readers (for example iCalendar or JSON files) register their own entry without
 changing callers.
 """
 
@@ -39,6 +39,32 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from malenter._intake_text import (
+    HTML_TAG_SCAN_CHARS as HTML_TAG_SCAN_CHARS,
+)
+from malenter._intake_text import (
+    MAX_HTML_BYTES as MAX_HTML_BYTES,
+)
+from malenter._intake_text import (
+    MAX_JS_BYTES as MAX_JS_BYTES,
+)
+from malenter._intake_text import (
+    MAX_TEXT_LINE_CHARS as MAX_TEXT_LINE_CHARS,
+)
+from malenter._intake_text import (
+    OLE2_MAGIC as _OLE2_MAGIC,
+)
+from malenter._intake_text import (
+    ZIP_MAGICS as _ZIP_MAGICS,
+)
+from malenter._intake_text import (
+    TextCheckError,
+    check_csv_bytes,
+    check_html,
+    check_js,
+    check_text_magic,
+)
+
 MAX_FILE_BYTES: int = 500 * 1024 * 1024  # 500 MiB
 MAX_UNPACKED_BYTES: int = 1024 * 1024 * 1024  # 1 GiB
 MAX_COMPRESSION_RATIO: int = 200
@@ -49,26 +75,6 @@ MAX_XLSX_META_XML_BYTES: int = 4 * 1024 * 1024  # 4 MiB cap on [Content_Types].x
 _HASH_CHUNK_BYTES = 1 << 20
 _DECOMPRESS_CHUNK_BYTES = 1 << 16
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-
-_OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-_ZIP_MAGICS = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
-_BINARY_MAGICS: tuple[tuple[bytes, str], ...] = (
-    (b"%PDF-", "PDF"),
-    (b"PK\x03\x04", "ZIP archive"),
-    (b"PK\x05\x06", "ZIP archive"),
-    (_OLE2_MAGIC, "OLE2 compound document"),
-    (b"\x7fELF", "ELF binary"),
-    (b"MZ", "PE/DOS executable"),
-    (b"\x89PNG\r\n\x1a\n", "PNG image"),
-    (b"\xff\xd8\xff", "JPEG image"),
-    (b"GIF87a", "GIF image"),
-    (b"GIF89a", "GIF image"),
-    (b"\x1f\x8b", "gzip archive"),
-    (b"BZh", "bzip2 archive"),
-    (b"\xfd7zXZ\x00", "xz archive"),
-    (b"Rar!", "RAR archive"),
-    (b"7z\xbc\xaf'\x1c", "7z archive"),
-)
 
 
 class IntakeError(ValueError):
@@ -111,6 +117,7 @@ class FileKindCheck:
     allow_suffixless: bool
     magic_checker: Callable[[bytes, str], None]
     checker: Callable[[Path, int, str], None]
+    max_file_bytes: int = MAX_FILE_BYTES
 
 
 def _refuse(display_name: str, reason: str) -> IntakeError:
@@ -170,11 +177,24 @@ def _magic_zip(head: bytes, display_name: str) -> None:
 
 
 def _magic_csv(head: bytes, display_name: str) -> None:
-    if not head:
-        raise _refuse(display_name, "content does not match CSV (file is empty)")
-    for magic, label in _BINARY_MAGICS:
-        if head.startswith(magic):
-            raise _refuse(display_name, f"content does not match CSV (looks like {label})")
+    try:
+        check_text_magic(head, display_name, kind_label="CSV")
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _magic_html(head: bytes, display_name: str) -> None:
+    try:
+        check_text_magic(head, display_name, kind_label="HTML")
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _magic_js(head: bytes, display_name: str) -> None:
+    try:
+        check_text_magic(head, display_name, kind_label="JS")
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
 
 
 # ---------------------------------------------------------------------------
@@ -1037,57 +1057,33 @@ def _check_xls(path: Path, _file_size: int, display_name: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CSV structural inspection
+# Text structural inspection (CSV, HTML, JS — shared logic in _intake_text)
 # ---------------------------------------------------------------------------
-
-_CSV_FORBIDDEN_CONTROL_BYTES_RE = re.compile(rb"[\x01-\x08\x0b\x0e-\x1f]")
-_CSV_FORBIDDEN_CONTROL_STR_RE = re.compile(r"[\x01-\x08\x0b\x0e-\x1f]")
 
 
 def _check_csv_bytes(raw: bytes, display_name: str) -> None:
-    _magic_csv(raw[:16], display_name)
-
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        try:
-            text = raw.decode("utf-16")
-        except UnicodeDecodeError as exc:
-            raise _refuse(
-                display_name, f"content does not match CSV (invalid UTF-16 text: {exc})"
-            ) from exc
-        if "\x00" in text:
-            raise _refuse(display_name, "content does not match CSV (contains NUL character)")
-        ctrl_match = _CSV_FORBIDDEN_CONTROL_STR_RE.search(text)
-        if ctrl_match is not None:
-            raise _refuse(
-                display_name,
-                f"content does not match CSV (contains binary control byte 0x{ord(ctrl_match.group(0)):02x})",
-            )
-    else:
-        if b"\x00" in raw:
-            raise _refuse(display_name, "content does not match CSV (contains NUL byte)")
-        byte_match = _CSV_FORBIDDEN_CONTROL_BYTES_RE.search(raw)
-        if byte_match is not None:
-            raise _refuse(
-                display_name,
-                f"content does not match CSV (contains binary control byte 0x{byte_match.group(0)[0]:02x})",
-            )
-        try:
-            text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            try:
-                text = raw.decode("cp1252")
-            except UnicodeDecodeError as exc:
-                raise _refuse(
-                    display_name, f"content does not match CSV (unreadable text encoding: {exc})"
-                ) from exc
-
-    lead = text.lstrip()[:64].lower()
-    if lead.startswith(("<!doctype html", "<html", "<?xml")):
-        raise _refuse(display_name, "content does not match CSV (looks like HTML/XML)")
+    try:
+        check_csv_bytes(raw, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
 
 
 def _check_csv(path: Path, _file_size: int, display_name: str) -> None:
     _check_csv_bytes(path.read_bytes(), display_name)
+
+
+def _check_html(path: Path, file_size: int, display_name: str) -> None:
+    try:
+        check_html(path, file_size, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _check_js(path: Path, file_size: int, display_name: str) -> None:
+    try:
+        check_js(path, file_size, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
 
 
 # ---------------------------------------------------------------------------
@@ -1129,6 +1125,22 @@ FILE_KINDS: Mapping[str, FileKindCheck] = {
         allow_suffixless=False,
         magic_checker=_magic_zip,
         checker=_check_zip,
+    ),
+    "html": FileKindCheck(
+        kind="html",
+        suffixes=(".html", ".htm"),
+        allow_suffixless=False,
+        magic_checker=_magic_html,
+        checker=_check_html,
+        max_file_bytes=MAX_HTML_BYTES,
+    ),
+    "js": FileKindCheck(
+        kind="js",
+        suffixes=(".js",),
+        allow_suffixless=False,
+        magic_checker=_magic_js,
+        checker=_check_js,
+        max_file_bytes=MAX_JS_BYTES,
     ),
 }
 
@@ -1204,8 +1216,27 @@ def preflight_file(
             f"file size ({file_size} bytes) exceeds maximum allowed {MAX_FILE_BYTES} bytes (500 MB)",
         )
 
-    digest = _sha256_path(path)
     entry = _resolve_kind(path, kind)
+
+    if file_size > entry.max_file_bytes:
+        if exception_map:
+            digest = _sha256_path(path)
+            if digest in exception_map:
+                return IntakeResult(
+                    path=path,
+                    kind=entry.kind,
+                    sha256=digest,
+                    size_bytes=file_size,
+                    excepted_reason=exception_map[digest],
+                )
+        limit_mib = entry.max_file_bytes // (1024 * 1024)
+        raise _refuse(
+            path.name,
+            f"file size ({file_size} bytes) exceeds maximum allowed {entry.max_file_bytes} bytes "
+            f"({limit_mib} MiB) for {entry.kind}",
+        )
+
+    digest = _sha256_path(path)
 
     if digest in exception_map:
         return IntakeResult(
@@ -1241,6 +1272,13 @@ def check_file_contents(
         allowed = ", ".join(sorted(FILE_KINDS))
         raise _refuse(label, f"unsupported file kind {kind!r} (expected one of {allowed})")
     file_size = path.stat().st_size
+    if file_size > entry.max_file_bytes:
+        limit_mib = entry.max_file_bytes // (1024 * 1024)
+        raise _refuse(
+            label,
+            f"file size ({file_size} bytes) exceeds maximum allowed {entry.max_file_bytes} bytes "
+            f"({limit_mib} MiB) for {entry.kind}",
+        )
     entry.checker(path, file_size, label)
 
 
@@ -1257,13 +1295,15 @@ def check_file(
     structure inside ``bwrap`` (PDF JavaScript/launch/form submission/XFA/rich
     media/disallowed embedded files/non-GoTo automatic actions via
     ``pdfminer.six``; workbook duplicate members/macros/ActiveX/embedded
-    objects/XML DTDs; archive bombs exceeding 200x or 1 GB; files above 500 MB).
+    objects/XML DTDs; archive bombs exceeding 200x or 1 GB; text encoding,
+    control-byte, line-length and HTML/JS structural rules; files above their
+    kind's size limit).
 
     Args:
         path: Path to the downloaded file on disk.
         kind: Optional expected file kind (one of :data:`FILE_KINDS`, e.g.
-            ``"pdf"``, ``"xlsx"``, ``"xls"``, ``"csv"``, ``"zip"``). When
-            omitted, inferred strictly from ``path.suffix``.
+            ``"pdf"``, ``"xlsx"``, ``"xls"``, ``"csv"``, ``"zip"``, ``"html"``,
+            ``"js"``). When omitted, inferred strictly from ``path.suffix``.
         exceptions: Reviewed instance exceptions keyed by lower-case SHA-256
             with a non-empty reason (:class:`IntakeException` sequence or
             ``{sha256: reason}`` mapping). Never a boolean bypass switch.
