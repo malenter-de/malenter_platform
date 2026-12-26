@@ -1,0 +1,66 @@
+table: beteiligungen.sum_check
+description: >-
+  Recomputed arithmetic check on a printed sum or roll-forward inside a
+  statutory holdings overview (for example Gesamt I / Gesamt II in GemHVO
+  § 6 Abs. 1 Nr. 17, loan roll-forward in Nr. 15, or capital share ratio in
+  Nr. 13 / annex 4.4), stored per loaded document.
+primary_key: [id]
+unique: [[document_id, overview, check_kind, subject]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: area_id
+    type: integer
+    description: Reporting municipality area in `core.area`.
+    references: core.area.id
+  - name: document_id
+    type: integer
+    description: Archived source document in `core.document` the check applies to.
+    references: core.document.id
+  - name: overview
+    type: text
+    description: Statutory overview table checked.
+    codes:
+      - nr13_overview
+      - nr14_financial_position
+      - nr15_loans
+      - nr16_investments
+      - nr17_total_debt
+      - annex44_overview
+  - name: check_kind
+    type: text
+    description: Which printed sum or relation was recomputed.
+    codes: [total_debt_i, total_debt_ii, loan_rollforward, share_capital]
+  - name: subject
+    type: text
+    description: Deterministic key naming the checked row or column (for example `2026` or `kurverwaltung-malente:2020`).
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: Fiscal year the checked row belongs to, where applicable.
+  - name: printed_value
+    type: numeric(18,4)
+    description: Total or closing value as printed in the source document.
+  - name: computed_value
+    type: numeric(18,4)
+    description: Value recomputed from the printed component terms.
+  - name: tolerance
+    type: numeric(18,4)
+    description: Rounding tolerance allowed for the table's printed precision.
+  - name: status
+    type: text
+    description: Outcome of the recomputed check (`exact`, `rounding` or `failed`).
+    codes: [exact, rounding, failed]
+  - name: page
+    type: integer
+    nullable: true
+    description: 1-based PDF page where the checked sum stands; null for line-based files.
+  - name: source_line
+    type: integer
+    nullable: true
+    description: 1-based file line where the checked sum stands; null for PDFs.
+  - name: note
+    type: text
+    nullable: true
+    description: Human-readable diagnostic note explaining any rounding or mismatch.

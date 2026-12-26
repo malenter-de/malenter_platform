@@ -1,0 +1,74 @@
+table: published.beteiligungen_check
+description: >-
+  Release-time checks for the dataset `beteiligungen`: recomputed printed sums
+  copied from `beteiligungen.sum_check` and cross-document conflict checks
+  recorded whenever multiple documents report the same yearly fact. Stored in a
+  table of its own so the read API carries every check result directly from
+  `published`.
+unique: [[release_id, ars, check_group, overview, check_kind, subject, document_sha256]]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: 12-digit regional key of the reporting municipality.
+  - name: check_group
+    type: text
+    description: Category of release check (`sum` for recomputed printed sums, `conflict` for multi-document comparisons).
+    codes: [sum, conflict]
+  - name: overview
+    type: text
+    description: Statutory overview table checked, or `cross_document` for multi-document comparisons.
+    codes:
+      - nr13_overview
+      - nr14_financial_position
+      - nr15_loans
+      - nr16_investments
+      - nr17_total_debt
+      - annex44_overview
+      - cross_document
+  - name: check_kind
+    type: text
+    description: Kind of check performed.
+    codes: [total_debt_i, total_debt_ii, loan_rollforward, share_capital, multi_document_fact]
+  - name: subject
+    type: text
+    description: Deterministic identifier of the checked row, year or `(organisation, year, metric, basis)` key.
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: Fiscal year the check applies to, where applicable.
+  - name: printed_value
+    type: numeric(18,4)
+    nullable: true
+    description: Printed total (for `sum`) or selected value (for `conflict`).
+  - name: computed_value
+    type: numeric(18,4)
+    nullable: true
+    description: Recomputed sum (for `sum`) or count of differing readings (for `conflict`).
+  - name: tolerance
+    type: numeric(18,4)
+    nullable: true
+    description: Rounding tolerance applied to a `sum` check; null for `conflict` checks.
+  - name: status
+    type: text
+    description: Outcome of the check (`exact`, `rounding`, `agrees`, `differs` or `failed`).
+    codes: [exact, rounding, agrees, differs, failed]
+  - name: document_sha256
+    type: char(64)
+    nullable: true
+    description: SHA-256 of the checked document for per-document `sum` checks; null for `cross_document` checks.
+  - name: page
+    type: integer
+    nullable: true
+    description: 1-based PDF page for per-document checks; null for line-based or cross-document checks.
+  - name: source_line
+    type: integer
+    nullable: true
+    description: 1-based file line for line-based per-document checks; null otherwise.
+  - name: note
+    type: text
+    nullable: true
+    description: Human-readable explanation of the check outcome or differing documents.

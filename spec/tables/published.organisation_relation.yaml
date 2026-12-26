@@ -1,0 +1,56 @@
+table: published.organisation_relation
+description: >-
+  Released counterpart of `core.organisation_relation` for one dataset release,
+  using natural organisation keys (`holder_key`, `held_key`) and document
+  provenance so `malenter_api` can serve relations from both sides without
+  touching `core`.
+unique: [[release_id, holder_key, held_key, kind, valid_from]]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: holder_key
+    type: text
+    description: >-
+      Stable key of the holding organisation (`share`/`membership`) or
+      predecessor organisation (`successor`).
+  - name: held_key
+    type: text
+    description: >-
+      Stable key of the held organisation (`share`/`membership`) or successor
+      organisation (`successor`).
+  - name: kind
+    type: text
+    description: Kind of relation (`share`, `membership` or `successor`).
+    codes: [share, membership, successor]
+  - name: share_pct
+    type: numeric(7,4)
+    nullable: true
+    unit: percent
+    description: Holder's share in percent (`0` to `100`), or null where not applicable.
+  - name: capital_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Holder's share of nominal capital in whole euros, or null where not stated.
+  - name: valid_from
+    type: date
+    nullable: true
+    description: First day the relation holds; null when unknown or since ever.
+  - name: valid_to
+    type: date
+    nullable: true
+    description: Last day the relation holds; null while active.
+  - name: document_sha256
+    type: char(64)
+    nullable: true
+    description: SHA-256 of the archived source document proving this relation, when loaded.
+  - name: official_url
+    type: text
+    nullable: true
+    description: Publisher's own URL of the source document proving this relation, when loaded.
+  - name: source_note
+    type: text
+    nullable: true
+    description: Human-readable citation for the relation.
