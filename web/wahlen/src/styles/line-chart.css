@@ -20,7 +20,7 @@
 	display: none;
 }
 
-@media (max-width: 35.99rem) {
+@media (max-width: 45.99rem) {
 	.line-chart-block .chart-svg-wide {
 		display: none;
 	}
@@ -52,7 +52,7 @@
 .line-chart-block .axis-label,
 .line-chart-block .axis-unit {
 	fill: var(--muted);
-	font-size: 11px;
+	font-size: 12.5px;
 	font-weight: 500;
 }
 
@@ -82,7 +82,7 @@
 
 .line-chart-block .break-badge-text {
 	fill: var(--ink);
-	font-size: 10px;
+	font-size: 12.3px;
 	font-weight: 680;
 }
 
@@ -120,7 +120,7 @@
 
 .line-chart-block .end-label {
 	fill: var(--ink);
-	font-size: 11.5px;
+	font-size: 12.5px;
 }
 
 .line-chart-block .chart-svg-narrow .end-label,
@@ -143,8 +143,39 @@
 }
 
 .line-chart-block .end-label-year {
-	font-size: 10px;
+	font-size: 12.3px;
 	fill: var(--muted);
+}
+
+@media (min-width: 30rem) and (max-width: 45.99rem) {
+	.line-chart-block .chart-svg-narrow .axis-label,
+	.line-chart-block .chart-svg-narrow .axis-unit,
+	.line-chart-block .chart-svg-narrow .end-label,
+	.line-chart-block .chart-svg-narrow .break-badge-text,
+	.line-chart-block .chart-svg-narrow-extra .axis-label,
+	.line-chart-block .chart-svg-narrow-extra .axis-unit,
+	.line-chart-block .chart-svg-narrow-extra .end-label,
+	.line-chart-block .chart-svg-narrow-extra .break-badge-text {
+		font-size: 8.5px;
+	}
+
+	.line-chart-block .chart-svg-narrow .end-label-year,
+	.line-chart-block .chart-svg-narrow-extra .end-label-year {
+		font-size: 8.2px;
+	}
+}
+
+@media (min-width: 60rem) {
+	.line-chart-block .axis-label,
+	.line-chart-block .axis-unit,
+	.line-chart-block .end-label {
+		font-size: 11.5px;
+	}
+
+	.line-chart-block .end-label-year,
+	.line-chart-block .break-badge-text {
+		font-size: 10.5px;
+	}
 }
 
 .breaks-panel {
