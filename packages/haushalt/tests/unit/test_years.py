@@ -808,6 +808,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -831,6 +832,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         lens_unit_checks=compute_lens_unit_checks(release),
         cash_checks=compute_cash_checks(release),
         accounts_column_checks=compute_accounts_column_checks(release),
+        schedule_checks=reconcile_schedules((), profile=release.profile).checks,
     )
     for op_id, addr, payload in build_frozen_answers(checked):
         validator.validate(op_id, addr, payload)

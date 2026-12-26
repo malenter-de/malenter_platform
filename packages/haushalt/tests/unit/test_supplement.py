@@ -1888,6 +1888,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -1928,6 +1929,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         lens_unit_checks=compute_lens_unit_checks(base),
         cash_checks=compute_cash_checks(base),
         accounts_column_checks=compute_accounts_column_checks(base),
+        schedule_checks=reconcile_schedules((), profile=base.profile).checks,
     )
 
 

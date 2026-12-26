@@ -49,6 +49,7 @@ from haushalt.load import (
     resolve_reader,
 )
 from haushalt.release import AMOUNTS_COLUMNS, DOCUMENTS_COLUMNS, write_release_files
+from haushalt.schedules import reconcile_schedules
 from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
 from haushalt.structure import (
     TableAmount,
@@ -919,6 +920,7 @@ def test_two_year_budget_filters_by_plan_year_and_stands_side_by_side_in_api(
         supplement_checks=compute_supplement_checks(base_rel, context=sctx),
         caveat_checks=cav_checks,
         lens_unit_checks=compute_lens_unit_checks(base_rel),
+        schedule_checks=reconcile_schedules((), profile=SCHLESWIG_HOLSTEIN).checks,
     )
 
     assert len(cash_checks) == 2

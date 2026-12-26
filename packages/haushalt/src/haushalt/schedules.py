@@ -1365,11 +1365,8 @@ def build_schedules_answer(
     from haushalt.answers import ProblemError, _area_dict, _release_dict, _require_area
 
     _require_area(data, ars)
-    if (
-        require_stored_checks
-        and (data.schedule_tables or data.schedule_amounts)
-        and not data.schedule_checks
-    ):
+    has_release_summary = any(c.check_kind == "release_summary" for c in data.schedule_checks)
+    if require_stored_checks and not has_release_summary:
         raise ProblemError(
             code="missing_schedule_check",
             title="Schedule checks missing",

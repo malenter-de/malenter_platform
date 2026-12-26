@@ -22,6 +22,7 @@ from haushalt.instance import (
     parse_corrections,
 )
 from haushalt.release import ReleaseResult, format_release_summary
+from haushalt.schedules import reconcile_schedules
 from haushalt.tax_overview import (
     AccountsSingleAccount,
     LoadedTaxOverviewAmount,
@@ -852,6 +853,7 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
             for c in cur.pub_corrs
         ),
         profile=SCHLESWIG_HOLSTEIN,
+        schedule_checks=reconcile_schedules((), profile=SCHLESWIG_HOLSTEIN).checks,
     )
     written = freeze_release(pub_rel, tmp_path / "api", spec_path=haushalt_openapi_spec)
     to_json = tmp_path / "api" / f"v1/budget/{inst.area.ars}/tax-overview.json"

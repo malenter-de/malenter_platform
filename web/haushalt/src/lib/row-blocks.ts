@@ -642,7 +642,10 @@ export function validateSchedulesPayload(
 	) {
 		throw new Error(`Missing or invalid schedules payload on ${context}. ${SCHEDULES_REFREEZE_HINT}`);
 	}
-	if (payload.schedules.length > 0 && payload.checks.length === 0) {
+	const hasReleaseSummary = payload.checks.some(
+		(chk) => chk && typeof chk === "object" && chk.check_kind === "release_summary",
+	);
+	if (!hasReleaseSummary) {
 		throw new Error(`Missing release-time schedule checks on ${context}. ${SCHEDULES_REFREEZE_HINT}`);
 	}
 }
