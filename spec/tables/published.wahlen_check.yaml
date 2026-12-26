@@ -1,0 +1,42 @@
+table: published.wahlen_check
+description: >-
+  Outcome of one data, mapping or cross-source check recorded on a released
+  election reading. Any accepted failed check carries its stated reason.
+primary_key: [release_id, ars, election_slug, source_id, name]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: source_id
+    type: text
+    description: Source identifier matching `published.wahlen_source.source_id`.
+  - name: name
+    type: text
+    description: Name of the check.
+    codes: [votes_equal_valid, ballots_equal_voters, voters_within_entitled, units_equal_total, second_source, places_complete, options_mapped, election_kind, transcribed_twice]
+  - name: passed
+    type: boolean
+    nullable: true
+    description: True when passed, false when failed, null when not compared.
+  - name: status
+    type: text
+    description: Explicit outcome of the check; a comparison made only in part counts as passed, the note says what was left out.
+    codes: [passed, failed, not_compared]
+  - name: accepted
+    type: boolean
+    description: True when a failed check was accepted by the instance with a stated reason.
+  - name: accepted_reason
+    type: text
+    nullable: true
+    description: Instance's stated reason when `accepted` is true; null otherwise.
+  - name: note
+    type: text
+    nullable: true
+    description: Diagnostic details, mismatches or omitted comparisons; null when none.

@@ -1,9 +1,11 @@
 # `wahlen`
 
 Application package turning neutral `election_files` readings into internal
-PostgreSQL tables (`wahlen.*`, migration `0033`), checked read-API answers
-matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
-and deterministic frozen JSON exports (from files or from the database).
+PostgreSQL tables (`wahlen.*`, migration `0033`), transactional releases into
+`published.wahlen_*` (migration `0037`) with open CSV/Parquet files,
+`datapackage.json`, `LICENSE.txt`, `manifest.json` and frozen read-API answers
+matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)
+and [`spec/release/wahlen/README.md`](../../spec/release/wahlen/README.md).
 
 ## Modules
 
@@ -19,7 +21,8 @@ and deterministic frozen JSON exports (from files or from the database).
 - `wahlen.reader` — runs every `election_files` reader behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
 - `wahlen.load` / `wahlen.load_source` — transactional loader into schema `wahlen` as `malenter_loader` using the shared sandboxed reading path, `malenter.load` and `malenter.areas`, running all checks (including cross-source checks) before commit, preserving earlier load versions and storing accepted red checks with their reasons.
 - `wahlen.db_read` — reads current loaded elections back from `wahlen.*` into plain `ElectionInput` structures (preserving `None`, zero vs absent options, notes, seats and second sources) and freezes validated JSON answers (`freeze_from_db`) identical to file-based freezing.
-- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `load` loads archived election files into PostgreSQL (`just wahlen-load`), `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
+- `wahlen.release` — transactional release via `malenter.release.DatasetReleaseSpec` into `published.wahlen_*`, exporting the twelve CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`, per-publisher `LICENSE.txt`, `manifest.json`, and validated frozen `api/` answers from the database (matching file-based freeze byte for byte).
+- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `load` loads archived election files into PostgreSQL (`just wahlen-load`), `release` publishes a new version into `published.wahlen_*` and writes the release folder (`just wahlen-data-release`), `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
 
 ## Instance configuration (`instances/<name>/elections/`)
 
@@ -103,9 +106,14 @@ uv run --locked python -m wahlen freeze \
   --archive malente_de=~/datasets/MALENTE_DE/WAHLEN \
   --out _workspace/wahlen_api
 
+uv run --locked python -m wahlen release \
+  --instance instances/malente \
+  --out _workspace/releases \
+  --released-by <name>
+
 uv run --locked python -m wahlen records --instance instances/malente
 ```
 
-Or via `just elections-freeze --instance instances/malente --archive bundeswahlleiterin=<folder> --archive statistik_nord=<folder> --archive wahlen_sh=<folder> --out <folder>` (for instances without named archive roots, a single `--archive <folder>` still works).
+Or via `just wahlen-data-release --instance instances/malente --out _workspace/releases --released-by <name>` (and `just elections-freeze --instance instances/malente --archive bundeswahlleiterin=<folder> --archive statistik_nord=<folder> --archive wahlen_sh=<folder> --out <folder>` for file-based freezing; for instances without named archive roots, a single `--archive <folder>` still works).
 Operator guide for maintaining `coming.toml`, `council.toml` and `votes.toml`:
 [docs/development/elections-records.md](../../docs/development/elections-records.md).

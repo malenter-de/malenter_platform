@@ -10,6 +10,7 @@ dataset = "wahlen"
 title = "Wahlergebnisse des Kreises Ostholstein"
 publisher = "Kreis Ostholstein, Kreiswahlleitung"
 address = "http://wahlen.kreis-oh.de"
+terms = "No licence is stated and the county reserves copying of its pages beyond private use; only the election figures are taken, the original file is not redistributed."
 
 [manual_check]
 month = 10

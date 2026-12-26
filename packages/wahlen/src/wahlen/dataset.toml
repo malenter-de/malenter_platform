@@ -20,6 +20,38 @@ args = [
   "{file}",
 ]
 
+[commands.release]
+module = "wahlen"
+subcommand = ["release"]
+recipe = "wahlen-data-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+# sources.csv carries load_version (resets to 1 on an empty-database rebuild)
+# and dates.csv omits elections due by the release date (depends on the day),
+# so both are excluded from byte-for-byte rebuild comparison; all other ten CSVs
+# are compared strictly.
+[compare]
+required = [
+  "elections.csv",
+  "options.csv",
+  "units.csv",
+  "turnout.csv",
+  "votes.csv",
+  "seats.csv",
+  "places.csv",
+  "gaps.csv",
+  "council.csv",
+  "checks.csv",
+]
+
 [[test_archives]]
 env = "ELECTION_FILES_FEDERAL_ARCHIVE"
 archive_keys = ["bundeswahlleiterin"]

@@ -1,0 +1,79 @@
+table: published.wahlen_option
+description: >-
+  One selectable ballot option of a contest in a released election, with its
+  printed labels and mapped party or voter-group identity.
+primary_key: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: contest_kind
+    type: text
+    description: Contest kind on the ballot (`single` when a voter has one ballot without first and second vote).
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    description: 1-based position of the contest on the ballot.
+    unit: position
+  - name: contest_leads
+    type: boolean
+    description: True for the contest shown first for this election (for example the second vote in a parliament election).
+  - name: votes_per_voter
+    type: smallint
+    nullable: true
+    description: Votes per voter in this contest; null when unstated by the source.
+    unit: vote
+  - name: question
+    type: text
+    nullable: true
+    description: Referendum question as printed on the ballot; null for elections without a question.
+  - name: option_position
+    type: smallint
+    description: 1-based position of the option on the ballot or in the source file.
+    unit: position
+  - name: option_kind
+    type: text
+    description: Kind of selectable option (`group` for a printed sum such as `Wählergruppen`).
+    codes: [list, candidate, answer, group]
+  - name: printed_name
+    type: text
+    description: >-
+      Name of the list, candidate, answer or group as printed in the source
+      (for a mayoral candidate, the printed name and nothing more).
+  - name: printed_short
+    type: text
+    nullable: true
+    description: Short name as printed in the source; null when the source prints no short name.
+  - name: source_column
+    type: text
+    description: Exact column heading or label as printed in the source file.
+  - name: party_key
+    type: text
+    nullable: true
+    description: >-
+      Stable party or voter-group identity key over time; null for an
+      independent candidate, referendum answer or printed sum group.
+  - name: party_name
+    type: text
+    nullable: true
+    description: Current or last official name of the mapped party identity; null when `party_key` is null.
+  - name: party_short_name
+    type: text
+    nullable: true
+    description: Current or last short name of the mapped party identity; null when `party_key` is null.
+  - name: party_kind
+    type: text
+    nullable: true
+    description: Whether the mapped identity is a party or a local voter group; null when `party_key` is null.
+    codes: [party, voter_group]
+  - name: party_successor_of
+    type: text
+    nullable: true
+    description: Predecessor party key where kept apart; null when none applies or when `party_key` is null.

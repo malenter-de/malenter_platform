@@ -11,6 +11,7 @@ dataset = "wahlen"
 title = "Ergebnisdownloads nach Wahlbezirken (wahlen-sh.de)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
 address = "https://www.wahlen-sh.de"
+terms = "Reproduction and distribution permitted with source attribution, unaltered (Statistikamt Nord / wahlen-sh.de terms of use); GovData states DL-DE-BY-2.0 for 2022 and 2025."
 
 [manual_check]
 month = 10

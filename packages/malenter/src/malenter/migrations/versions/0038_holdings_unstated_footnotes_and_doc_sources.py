@@ -1,10 +1,10 @@
 """Add unstated basis, footnotes, release notes and per-dataset document sources.
 
-Revision ID: 0037
-Revises: 0036
+Revision ID: 0038
+Revises: 0037
 Create Date: 2026-12-26
 
-Upgrades both existing 0036 databases and fresh databases upgraded from base:
+Upgrades both existing 0037 databases and fresh databases upgraded from base:
 
 - Creates ``core.dataset_document_source`` so a shared document in
   ``core.document`` records each dataset's own ``core.source`` declaration
@@ -15,7 +15,7 @@ Upgrades both existing 0036 databases and fresh databases upgraded from base:
   ``core.document.source_id``).
 - Widens ``basis`` on ``beteiligungen.holding_fact`` and
   ``published.beteiligungen_fact`` to allow ``'unstated'`` for unlabelled year
-  columns in budget plans and supplements. Pre-0037 holdings documents must be
+  columns in budget plans and supplements. Pre-0038 holdings documents must be
   loaded again before the next release so previously guessed ``actual`` rows are
   replaced by ``unstated``.
 - Appends ``footnote text`` to ``beteiligungen.holding_fact`` and
@@ -26,8 +26,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0037"
-down_revision = "0036"
+revision = "0038"
+down_revision = "0037"
 branch_labels = None
 depends_on = None
 
@@ -118,12 +118,12 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
 
 
 def upgrade() -> None:
-    """Apply revision 0037."""
+    """Apply revision 0038."""
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
 
 
 def downgrade() -> None:
-    """Revert revision 0037."""
+    """Revert revision 0038."""
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

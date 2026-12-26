@@ -4196,11 +4196,11 @@ valid_from = "2023-01-01"
 
 
 def test_rv1_med4_release_refuses_pre_upgrade_inferred_actual_rows(tmp_path: Path) -> None:
-    """MED-4: release() refuses pre-0037 guessed actual rows outside Nr. 16 and tells operator to reload."""
+    """MED-4: release() refuses pre-0038 guessed actual rows outside Nr. 16 and tells operator to reload."""
     instance, org_config, source = _setup_transfer_instance(tmp_path)
     db = _InMemoryHoldingsDB()
     conn = db.connection()
-    # Exactly what the pre-0037 reader wrote for an unlabelled Nr. 13 year column
+    # Exactly what the pre-0038 reader wrote for an unlabelled Nr. 13 year column
     stale_reading = HoldingsReading(
         document_kind="budget_plan",
         document_year=2025,
@@ -4293,12 +4293,12 @@ def test_rv1_med4_release_refuses_pre_upgrade_inferred_actual_rows(tmp_path: Pat
 def test_rv1_med4_freeze_refuses_pre_upgrade_published_release_and_missing_columns(
     tmp_path: Path,
 ) -> None:
-    """MED-4: load_release/freeze_release refuses stale pre-0037 releases with 'release and freeze again'."""
+    """MED-4: load_release/freeze_release refuses stale pre-0038 releases with 'release and freeze again'."""
     import psycopg
 
     from beteiligungen.answers import load_release as load_pub_release
 
-    # Case 1: release cut before 0037 now sits in an upgraded DB with inferred actual & NULL note
+    # Case 1: release cut before 0038 now sits in an upgraded DB with inferred actual & NULL note
     db = _InMemoryHoldingsDB()
     db.published_releases[1] = {
         "release_id": 1,
@@ -4373,7 +4373,7 @@ def test_rv1_med4_freeze_refuses_pre_upgrade_published_release_and_missing_colum
             db.connection(), tmp_path / "frozen_stale_1", release="latest", spec_path=SPEC_API_PATH
         )
 
-    # Case 2: pre-0037 release carrying an out-of-period fact (2024 > valid_to 2023-12-31) with NULL note
+    # Case 2: pre-0038 release carrying an out-of-period fact (2024 > valid_to 2023-12-31) with NULL note
     db.published_facts[0] = (
         1,
         "991620000001",
@@ -4406,7 +4406,7 @@ def test_rv1_med4_freeze_refuses_pre_upgrade_published_release_and_missing_colum
             db.connection(), tmp_path / "frozen_stale_2", release="latest", spec_path=SPEC_API_PATH
         )
 
-    # Case 3: pre-0037 database where footnote/note columns do not yet exist (UndefinedColumn)
+    # Case 3: pre-0038 database where footnote/note columns do not yet exist (UndefinedColumn)
     class _MissingColCursor:
         def __enter__(self) -> _MissingColCursor:
             return self

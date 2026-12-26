@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fixtureApiDir, pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
-import { waitFor } from "./helpers/wait.mjs";
+import { waitFor, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -115,6 +115,7 @@ test("Browser E2E: filters, URL state, no cookies/storage, month grid, keyboard,
 			assert.deepEqual(newEventCheck, { hasBrokenLink: false, hasDetails: true, hasSrcLink: true });
 
 			// Requirement 6: umlaut search, time/village/category/source filters, URL persistence, zero cookies/storage.
+			await waitForSearch(browser);
 			await browser.eval(`(() => {
 				const input = document.getElementById('cal-search');
 				input.value = 'kuesten';
@@ -165,6 +166,7 @@ test("Browser E2E: filters, URL state, no cookies/storage, month grid, keyboard,
 			assert.match(subBoxText, /enthält außerdem weitere Termine/, "SubscribeBox must disclose holdsMore");
 
 			// No-hit state shows sentence and reset button that restores full list.
+			await waitForSearch(browser);
 			await browser.eval(`(() => {
 				const input = document.getElementById('cal-search');
 				input.value = 'zzzz-keine-treffer';
