@@ -30,12 +30,6 @@ columns:
   - name: pages
     type: "integer[]"
     description: "The PDF pages it stands on, counted from 1; empty for line-based files."
-  - name: source_lines
-    type: "integer[]"
-    description: "The 1-based file line numbers it stands on for line-based files (CSV, spreadsheets); empty for PDF documents."
-  - name: form_free
-    type: boolean
-    description: "Whether the table was read without a state model form (flat product × account × amount list); false for statutory model-form tables."
   - name: check_status
     type: text
     description: What recomputing the table's totals found (`spec/readings/budget_reading.md`).
@@ -44,3 +38,9 @@ columns:
     type: text
     nullable: true
     description: "The differences and problems found, for a person."
+  - name: source_lines
+    type: "integer[]"
+    description: "The 1-based file line numbers it stands on for line-based files (CSV, spreadsheets); empty for PDF documents."
+  - name: form_free
+    type: boolean
+    description: "Whether the table was read without a state model form (flat product × account × amount list); false for statutory model-form tables."

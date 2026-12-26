@@ -2724,7 +2724,7 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
             (l1[0], u1[0]),
         ).fetchone()
         assert pt1 is not None
-        conn.executemany(
+        conn.cursor().executemany(
             """
             INSERT INTO haushalt.line
                 (table_id, position, row_no, item_no, breakdown, is_total, account_groups, label, page)
@@ -2767,7 +2767,7 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
             """,
             (rel_id, "d" * 64),
         )
-        conn.executemany(
+        conn.cursor().executemany(
             """
             INSERT INTO published.haushalt_amount
                 (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
@@ -2946,12 +2946,60 @@ def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database
             ("a" * 64,),
         ).fetchone()
         assert doc_row is not None
-        conn.execute(
+        wrong = conn.execute(
             """
             INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
             VALUES (%s, %s, 2025, 'budget_pdf', '0.2.0')
+            RETURNING id
             """,
             (doc_row[0], area_row[0]),
+        ).fetchone()
+        assert wrong is not None
+        # A real load has units, a parent among them, tables, lines and amounts.
+        parent = conn.execute(
+            """
+            INSERT INTO haushalt.unit (load_id, slug, level, key, code, name)
+            VALUES (%s, 'produktbereich-11', 'Produktbereich', '11', '1.1', 'Verwaltung')
+            RETURNING id
+            """,
+            (wrong[0],),
+        ).fetchone()
+        assert parent is not None
+        unit = conn.execute(
+            """
+            INSERT INTO haushalt.unit (load_id, parent_id, slug, level, key, code, name)
+            VALUES (%s, %s, 'produkt-11120', 'Produkt', '11120', '1.1.1.20', 'Hauptamt')
+            RETURNING id
+            """,
+            (wrong[0], parent[0]),
+        ).fetchone()
+        assert unit is not None
+        table = conn.execute(
+            """
+            INSERT INTO haushalt.plan_table
+                (load_id, unit_id, statement, part, detailed, pages, check_status)
+            VALUES (%s, %s, 'result', 1, true, ARRAY[1], 'exact')
+            RETURNING id
+            """,
+            (wrong[0], unit[0]),
+        ).fetchone()
+        assert table is not None
+        line = conn.execute(
+            """
+            INSERT INTO haushalt.line
+                (table_id, position, row_no, item_no, breakdown, is_total, account_groups, label, page)
+            VALUES (%s, 1, 1, '4011000', true, false, ARRAY[]::text[], 'Grundsteuer A', 1)
+            RETURNING id
+            """,
+            (table[0],),
+        ).fetchone()
+        assert line is not None
+        conn.execute(
+            """
+            INSERT INTO haushalt.amount (line_id, column_no, kind, fiscal_year, amount_eur)
+            VALUES (%s, 1, 'plan', 2025, 100)
+            """,
+            (line[0],),
         )
         conn.execute(
             """
@@ -2964,6 +3012,20 @@ def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database
 
     with pytest.raises(Exception, match="Haushaltsplan_2026\\.pdf"):
         db.upgrade(database_url, "0031")
+
+    # The cleanup docs/development/database.md prescribes, statement by statement.
+    guide = (Path(__file__).resolve().parents[4] / "docs/development/database.md").read_text(
+        encoding="utf-8"
+    )
+    block = guide.split("<!-- wrong-year-load:begin -->")[1].split("<!-- wrong-year-load:end -->")[
+        0
+    ]
+    sql = block.split("```sql")[1].split("```")[0].replace(":load_id", str(wrong[0]))
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        conn.execute(sql)
+        left = conn.execute("SELECT plan_year FROM haushalt.load").fetchall()
+    assert left == [(2026,)]
+    db.upgrade(database_url, "0031")
 
 
 @pytest.mark.system

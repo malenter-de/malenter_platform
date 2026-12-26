@@ -316,10 +316,30 @@ If upgrading from revision `0030` to `0031` aborts because an existing
 `core.document` carries pre-`0031` `haushalt.load` rows under more than one
 `plan_year` (a superseded wrong-year load from before two-year budgets), inspect
 its loads as the database owner (`SELECT id, plan_year, loaded_at FROM
-haushalt.load WHERE document_id = <id> ORDER BY loaded_at, id`), delete the
-superseded wrong-year load row(s) (`DELETE FROM haushalt.load WHERE id = <id>`,
-which cascades to that load's `haushalt.*` rows while leaving the current load
-and `published.*` untouched), and re-run `just db-migrate`.
+haushalt.load WHERE document_id = <id> ORDER BY loaded_at, id`) and delete the
+superseded wrong-year load. The foreign keys do not cascade, so its rows go from
+the innermost table outwards, in one transaction:
+
+<!-- wrong-year-load:begin -->
+```sql
+BEGIN;
+DELETE FROM haushalt.amount WHERE line_id IN (
+    SELECT l.id FROM haushalt.line l
+    JOIN haushalt.plan_table t ON t.id = l.table_id
+    WHERE t.load_id = :load_id);
+DELETE FROM haushalt.line WHERE table_id IN (
+    SELECT id FROM haushalt.plan_table WHERE load_id = :load_id);
+DELETE FROM haushalt.plan_table WHERE load_id = :load_id;
+DELETE FROM haushalt.unit WHERE load_id = :load_id;
+DELETE FROM haushalt.load WHERE id = :load_id;
+COMMIT;
+```
+<!-- wrong-year-load:end -->
+
+A foreign-key error on the last statement means that a supplementary budget was
+loaded on top of this load (`amends_load_id`); that load goes first, the same
+way. The current load and `published.*` stay untouched. Then re-run
+`just db-migrate`.
 
 ## Releasing budget plans
 
