@@ -6,14 +6,12 @@ Skipped when ``ELECTION_FILES_STATISTIK_NORD_ARCHIVE`` or
 
 from __future__ import annotations
 
-import io
 import tomllib
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
 
-from election_files import cli, read_election_file, reading_from_json
+from election_files import read_election_file
 
 pytestmark = pytest.mark.system
 
@@ -83,23 +81,15 @@ def _archive_files(sn: Path, wsh: Path) -> list[tuple[str, Path, Path | None]]:
 
 
 @pytest.mark.timeout(120)
-def test_cli_reads_all_archive_files_with_documented_default(
+def test_dispatcher_reads_all_archive_files_with_documented_default(
     statistik_nord_archive: Path,
     wahlen_sh_archive: Path,
 ) -> None:
-    """Reproduce H1: CLI must read all 12 archive files (incl. Municipal 2018) with default flags."""
+    """Reproduce H1: read_election_file reads all 12 archive files (incl. Municipal 2018) with default limits."""
     ars = _load_instance_ars()
     for label, fpath, comp in _archive_files(statistik_nord_archive, wahlen_sh_archive):
-        argv = ["read", str(fpath), "--key", ars]
-        if comp is not None:
-            argv.extend(["--companion", str(comp)])
-        out = io.StringIO()
-        err = io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            rc = cli.main(argv)
-        assert rc == 0, f"{label}: CLI exited {rc}: {err.getvalue()}"
-        reading = reading_from_json(out.getvalue())
-        assert reading.units or reading.printed_totals, f"{label}: empty CLI output"
+        reading = read_election_file(fpath, key=ars, companion=comp)
+        assert reading.units or reading.printed_totals, f"{label}: empty reading"
 
 
 @pytest.mark.timeout(120)

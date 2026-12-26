@@ -482,8 +482,7 @@ files with* names what must not run beside it.
 
 Every reader here and in the calendar opens its files through the check and the
 sandbox of [ARCHITECTURE.md](ARCHITECTURE.md); neither has a standard of its own
-(Kyell, 2026-12-25). `election_files` does not do so yet: it is a named
-exception of the gate stage `Safe Intake` until it moves behind the sandbox.
+(Kyell, 2026-12-25).
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
 **The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken

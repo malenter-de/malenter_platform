@@ -17,6 +17,8 @@ from termine._store import (
     ExistingRecord,
     LoadCounters,
     load_event_occurrences,
+    monotonic_updated_at,
+    touch_event_updated_at,
     upsert_source_record,
 )
 from termine.checks import WITHDRAW_AFTER_HOURS, UnfoldedOccurrence, is_coming_occurrence
@@ -110,7 +112,7 @@ def reconcile_event_group(
     public_id = compute_public_id(source.id, event_key)
     event_row = cur.execute(
         """
-        SELECT id, title, licence, council_meeting, corrected
+        SELECT id, title, licence, council_meeting, corrected, updated_at
         FROM termine.event
         WHERE public_id = %s
         """,
@@ -160,6 +162,7 @@ def reconcile_event_group(
     event_changed = False
     event_title_changed = False
     old_event_title: str | None = None
+    cur_updated_at: datetime | None = None
 
     if event_row is None:
         assert lead_rec is not None
@@ -194,6 +197,9 @@ def reconcile_event_group(
         cur_licence = str(event_row[2]) if event_row[2] is not None else None
         cur_council = str(event_row[3]) if event_row[3] is not None else None
         corrected = set(event_row[4] or ())
+        cur_updated_at: datetime | None = (
+            event_row[5] if isinstance(event_row[5], datetime) else None
+        )
 
         if lead_rec is not None:
             new_title = cur_title if "title" in corrected else lead_rec.title
@@ -211,13 +217,14 @@ def reconcile_event_group(
             event_changed = True
 
         if event_changed:
+            cur_updated_at = monotonic_updated_at(cur_updated_at, fetched_at)
             cur.execute(
                 """
                 UPDATE termine.event
                 SET title = %s, licence = %s, council_meeting = %s, updated_at = %s
                 WHERE id = %s
                 """,
-                (new_title, new_licence, new_council, fetched_at, event_id),
+                (new_title, new_licence, new_council, cur_updated_at, event_id),
             )
 
     has_leader = (
@@ -400,10 +407,7 @@ def reconcile_event_group(
 
     if event_row is not None and (event_changed or occ_mutated):
         if not event_changed:
-            cur.execute(
-                "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                (fetched_at, event_id),
-            )
+            touch_event_updated_at(cur, event_id, fetched_at, existing=cur_updated_at)
         counters.events_updated += 1
 
     return (event_id, saw_uncovered_coming)
@@ -447,10 +451,7 @@ def handle_missing_records(
                 )
                 missing_event_has_coming[event_id] = saw_missing
                 if withdrew_any:
-                    cur.execute(
-                        "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                        (fetched_at, event_id),
-                    )
+                    touch_event_updated_at(cur, event_id, fetched_at)
                     counters.events_updated += 1
             has_coming_missing = missing_event_has_coming[event_id]
 

@@ -27,6 +27,7 @@ changing callers.
 from __future__ import annotations
 
 import hashlib
+import io
 import lzma
 import re
 import struct
@@ -36,11 +37,12 @@ import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 MAX_FILE_BYTES: int = 500 * 1024 * 1024  # 500 MiB
 MAX_UNPACKED_BYTES: int = 1024 * 1024 * 1024  # 1 GiB
 MAX_COMPRESSION_RATIO: int = 200
+MAX_ZIP_MEMBERS: int = 1000
 MAX_PDF_NESTING_DEPTH: int = 256
 MAX_XLSX_META_XML_BYTES: int = 4 * 1024 * 1024  # 4 MiB cap on [Content_Types].xml / .rels
 
@@ -251,16 +253,15 @@ def _decode_pdf_bytes_text(value: Any) -> str:
     return ""
 
 
-def _scan_pdf_raw_forbidden_tokens(path: Path, display_name: str) -> None:
+def _scan_pdf_raw_forbidden_tokens_stream(handle: BinaryIO, display_name: str) -> None:
     overlap = b""
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
-            window = overlap + chunk
-            match = _PDF_RAW_FORBIDDEN_TOKEN_RE.search(window)
-            if match is not None:
-                tok = match.group(0).decode("ascii", errors="replace")
-                raise _refuse(display_name, f"PDF contains forbidden token {tok} in raw bytes")
-            overlap = window[-32:]
+    for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
+        window = overlap + chunk
+        match = _PDF_RAW_FORBIDDEN_TOKEN_RE.search(window)
+        if match is not None:
+            tok = match.group(0).decode("ascii", errors="replace")
+            raise _refuse(display_name, f"PDF contains forbidden token {tok} in raw bytes")
+        overlap = window[-32:]
 
 
 def _xref_live_objids(xref: Any) -> Iterator[int]:
@@ -448,193 +449,195 @@ def _is_allowed_pdf_aa_resource_entry(
     return True
 
 
-def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
+def _check_pdf_stream(fh: BinaryIO, display_name: str) -> None:
     # Imported lazily here so only the sandbox worker ever imports pdfminer.
     from pdfminer.pdfdocument import PDFDocument
     from pdfminer.pdfparser import PDFParser
     from pdfminer.pdftypes import PDFObjRef, PDFStream, resolve1
     from pdfminer.psparser import PSLiteral
 
-    with path.open("rb") as handle:
-        _magic_pdf(handle.read(16), display_name)
-
-    _scan_pdf_raw_forbidden_tokens(path, display_name)
+    fh.seek(0)
+    _magic_pdf(fh.read(16), display_name)
+    fh.seek(0)
+    _scan_pdf_raw_forbidden_tokens_stream(fh, display_name)
+    fh.seek(0)
 
     try:
-        with path.open("rb") as fh:
-            parser = PDFParser(fh)
-            doc = PDFDocument(parser, fallback=False)
+        parser = PDFParser(fh)
+        doc = PDFDocument(parser, fallback=False)
 
-            live_ids: set[int] = set()
-            for xref in doc.xrefs:
-                live_ids.update(_xref_live_objids(xref))
+        live_ids: set[int] = set()
+        for xref in doc.xrefs:
+            live_ids.update(_xref_live_objids(xref))
 
-            resolved_objects: dict[int, Any] = {}
-            for oid in sorted(live_ids):
-                try:
-                    resolved_objects[oid] = doc.getobj(oid)
-                except Exception as exc:
-                    raise _refuse(
-                        display_name, f"PDF object {oid} could not be resolved: {exc}"
-                    ) from exc
-                if parser.curstack:
+        resolved_objects: dict[int, Any] = {}
+        for oid in sorted(live_ids):
+            try:
+                resolved_objects[oid] = doc.getobj(oid)
+            except Exception as exc:
+                raise _refuse(
+                    display_name, f"PDF object {oid} could not be resolved: {exc}"
+                ) from exc
+            if parser.curstack:
+                raise _refuse(
+                    display_name,
+                    f"PDF object {oid} has unbalanced or unclosed syntax delimiters",
+                )
+
+        roots: list[tuple[int | None, Any]] = [
+            (None, doc.catalog),
+            *((None, xref.get_trailer()) for xref in doc.xrefs),
+            *((oid, obj) for oid, obj in resolved_objects.items()),
+        ]
+        resource_map_dict_ids, resource_map_objids = _collect_pdf_resource_maps(
+            roots,
+            resolve1=resolve1,
+            obj_ref_cls=PDFObjRef,
+            stream_cls=PDFStream,
+        )
+
+        approved_ef_objids: set[int] = set()
+        embedded_file_objids: set[int | None] = set()
+        seen_containers: set[int] = set()
+
+        for root_oid, root_obj in roots:
+            stack: list[tuple[int | None, Any, int]] = [(root_oid, root_obj, 0)]
+            while stack:
+                cur_oid, val, depth = stack.pop()
+                if depth > MAX_PDF_NESTING_DEPTH:
                     raise _refuse(
                         display_name,
-                        f"PDF object {oid} has unbalanced or unclosed syntax delimiters",
+                        f"PDF exceeds maximum container nesting depth ({MAX_PDF_NESTING_DEPTH})",
                     )
+                if isinstance(val, PDFStream):
+                    val = val.attrs
+                if isinstance(val, dict):
+                    cid = id(val)
+                    if cid in seen_containers:
+                        continue
+                    seen_containers.add(cid)
 
-            roots: list[tuple[int | None, Any]] = [
-                (None, doc.catalog),
-                *((None, xref.get_trailer()) for xref in doc.xrefs),
-                *((oid, obj) for oid, obj in resolved_objects.items()),
-            ]
-            resource_map_dict_ids, resource_map_objids = _collect_pdf_resource_maps(
-                roots,
-                resolve1=resolve1,
-                obj_ref_cls=PDFObjRef,
-                stream_cls=PDFStream,
-            )
-
-            approved_ef_objids: set[int] = set()
-            embedded_file_objids: set[int | None] = set()
-            seen_containers: set[int] = set()
-
-            for root_oid, root_obj in roots:
-                stack: list[tuple[int | None, Any, int]] = [(root_oid, root_obj, 0)]
-                while stack:
-                    cur_oid, val, depth = stack.pop()
-                    if depth > MAX_PDF_NESTING_DEPTH:
-                        raise _refuse(
-                            display_name,
-                            f"PDF exceeds maximum container nesting depth ({MAX_PDF_NESTING_DEPTH})",
-                        )
-                    if isinstance(val, PDFStream):
-                        val = val.attrs
-                    if isinstance(val, dict):
-                        cid = id(val)
-                        if cid in seen_containers:
-                            continue
-                        seen_containers.add(cid)
-
-                        for key, subval in val.items():
-                            reason = _PDF_FORBIDDEN_NAMES.get(key)
-                            if reason is not None:
-                                raise _refuse(display_name, reason)
-
-                            if key == "AA" and not _is_allowed_pdf_aa_resource_entry(
-                                val,
-                                cur_oid,
-                                subval,
-                                resource_map_dict_ids=resource_map_dict_ids,
-                                resource_map_objids=resource_map_objids,
-                                resolve1=resolve1,
-                                literal_cls=PSLiteral,
-                            ):
-                                raise _refuse(
-                                    display_name,
-                                    "PDF contains automatic additional actions (/AA)",
-                                )
-
-                            if key == "OpenAction":
-                                try:
-                                    allowed = _is_allowed_pdf_open_action(
-                                        subval,
-                                        resolve1=resolve1,
-                                        obj_ref_cls=PDFObjRef,
-                                        literal_cls=PSLiteral,
-                                    )
-                                except Exception as exc:
-                                    raise _refuse(
-                                        display_name,
-                                        f"PDF /OpenAction could not be resolved: {exc}",
-                                    ) from exc
-                                if not allowed:
-                                    raise _refuse(
-                                        display_name,
-                                        "PDF contains an automatic /OpenAction other than jumping to a page",
-                                    )
-
-                            if key == "EF":
-                                spec_names: list[str] = []
-                                for name_key in _PDF_FILESPEC_NAME_KEYS:
-                                    if name_key not in val:
-                                        continue
-                                    try:
-                                        raw_name = resolve1(val[name_key])
-                                    except Exception as exc:
-                                        raise _refuse(
-                                            display_name,
-                                            f"PDF filespec /{name_key} could not be resolved: {exc}",
-                                        ) from exc
-                                    decoded = _decode_pdf_bytes_text(raw_name).strip()
-                                    if not decoded:
-                                        raise _refuse(
-                                            display_name,
-                                            f"PDF contains an embedded file with an empty or "
-                                            f"non-string /{name_key} name",
-                                        )
-                                    spec_names.append(decoded)
-                                if not spec_names:
-                                    raise _refuse(
-                                        display_name,
-                                        "PDF contains an embedded file other than .joboptions",
-                                    )
-                                for fname in spec_names:
-                                    if not fname.lower().endswith(".joboptions"):
-                                        raise _refuse(
-                                            display_name,
-                                            f"PDF contains an embedded file other than .joboptions ({fname})",
-                                        )
-                                try:
-                                    ef_dict = resolve1(subval)
-                                except Exception as exc:
-                                    raise _refuse(
-                                        display_name,
-                                        f"PDF /EF dictionary could not be resolved: {exc}",
-                                    ) from exc
-                                if not isinstance(ef_dict, dict):
-                                    raise _refuse(
-                                        display_name, "PDF /EF entry is not a valid dictionary"
-                                    )
-                                for ef_ref in ef_dict.values():
-                                    if isinstance(ef_ref, PDFObjRef):
-                                        approved_ef_objids.add(ef_ref.objid)
-
-                            stack.append((None, subval, depth + 1))
-
-                        type_val = val.get("Type")
-                        subtype_val = val.get("Subtype")
-                        if (
-                            isinstance(type_val, PSLiteral) and type_val.name == "EmbeddedFile"
-                        ) or (
-                            isinstance(subtype_val, PSLiteral)
-                            and subtype_val.name == "EmbeddedFile"
-                        ):
-                            embedded_file_objids.add(cur_oid)
-
-                    elif isinstance(val, (list, tuple)):
-                        cid = id(val)
-                        if cid in seen_containers:
-                            continue
-                        seen_containers.add(cid)
-                        for item in val:
-                            stack.append((None, item, depth + 1))
-
-                    elif isinstance(val, PSLiteral):
-                        reason = _PDF_FORBIDDEN_NAMES.get(val.name)
+                    for key, subval in val.items():
+                        reason = _PDF_FORBIDDEN_NAMES.get(key)
                         if reason is not None:
                             raise _refuse(display_name, reason)
 
-            for ef_oid in embedded_file_objids:
-                if ef_oid is None or ef_oid not in approved_ef_objids:
-                    raise _refuse(
-                        display_name,
-                        "PDF contains an embedded file not bound to an allowed .joboptions filespec",
-                    )
+                        if key == "AA" and not _is_allowed_pdf_aa_resource_entry(
+                            val,
+                            cur_oid,
+                            subval,
+                            resource_map_dict_ids=resource_map_dict_ids,
+                            resource_map_objids=resource_map_objids,
+                            resolve1=resolve1,
+                            literal_cls=PSLiteral,
+                        ):
+                            raise _refuse(
+                                display_name,
+                                "PDF contains automatic additional actions (/AA)",
+                            )
+
+                        if key == "OpenAction":
+                            try:
+                                allowed = _is_allowed_pdf_open_action(
+                                    subval,
+                                    resolve1=resolve1,
+                                    obj_ref_cls=PDFObjRef,
+                                    literal_cls=PSLiteral,
+                                )
+                            except Exception as exc:
+                                raise _refuse(
+                                    display_name,
+                                    f"PDF /OpenAction could not be resolved: {exc}",
+                                ) from exc
+                            if not allowed:
+                                raise _refuse(
+                                    display_name,
+                                    "PDF contains an automatic /OpenAction other than jumping to a page",
+                                )
+
+                        if key == "EF":
+                            spec_names: list[str] = []
+                            for name_key in _PDF_FILESPEC_NAME_KEYS:
+                                if name_key not in val:
+                                    continue
+                                try:
+                                    raw_name = resolve1(val[name_key])
+                                except Exception as exc:
+                                    raise _refuse(
+                                        display_name,
+                                        f"PDF filespec /{name_key} could not be resolved: {exc}",
+                                    ) from exc
+                                decoded = _decode_pdf_bytes_text(raw_name).strip()
+                                if not decoded:
+                                    raise _refuse(
+                                        display_name,
+                                        f"PDF contains an embedded file with an empty or "
+                                        f"non-string /{name_key} name",
+                                    )
+                                spec_names.append(decoded)
+                            if not spec_names:
+                                raise _refuse(
+                                    display_name,
+                                    "PDF contains an embedded file other than .joboptions",
+                                )
+                            for fname in spec_names:
+                                if not fname.lower().endswith(".joboptions"):
+                                    raise _refuse(
+                                        display_name,
+                                        f"PDF contains an embedded file other than .joboptions ({fname})",
+                                    )
+                            try:
+                                ef_dict = resolve1(subval)
+                            except Exception as exc:
+                                raise _refuse(
+                                    display_name,
+                                    f"PDF /EF dictionary could not be resolved: {exc}",
+                                ) from exc
+                            if not isinstance(ef_dict, dict):
+                                raise _refuse(
+                                    display_name, "PDF /EF entry is not a valid dictionary"
+                                )
+                            for ef_ref in ef_dict.values():
+                                if isinstance(ef_ref, PDFObjRef):
+                                    approved_ef_objids.add(ef_ref.objid)
+
+                        stack.append((None, subval, depth + 1))
+
+                    type_val = val.get("Type")
+                    subtype_val = val.get("Subtype")
+                    if (isinstance(type_val, PSLiteral) and type_val.name == "EmbeddedFile") or (
+                        isinstance(subtype_val, PSLiteral) and subtype_val.name == "EmbeddedFile"
+                    ):
+                        embedded_file_objids.add(cur_oid)
+
+                elif isinstance(val, (list, tuple)):
+                    cid = id(val)
+                    if cid in seen_containers:
+                        continue
+                    seen_containers.add(cid)
+                    for item in val:
+                        stack.append((None, item, depth + 1))
+
+                elif isinstance(val, PSLiteral):
+                    reason = _PDF_FORBIDDEN_NAMES.get(val.name)
+                    if reason is not None:
+                        raise _refuse(display_name, reason)
+
+        for ef_oid in embedded_file_objids:
+            if ef_oid is None or ef_oid not in approved_ef_objids:
+                raise _refuse(
+                    display_name,
+                    "PDF contains an embedded file not bound to an allowed .joboptions filespec",
+                )
     except IntakeError:
         raise
     except Exception as exc:
         raise _refuse(display_name, f"PDF could not be parsed: {exc}") from exc
+
+
+def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
+    with path.open("rb") as fh:
+        _check_pdf_stream(fh, display_name)
 
 
 # ---------------------------------------------------------------------------
@@ -662,10 +665,16 @@ _XLSX_EMBEDDED_CONTENT_RE = re.compile(
 
 
 def _check_zip_bomb(zf: zipfile.ZipFile, *, display_name: str, file_size: int) -> None:
-    """Enforce both declared and actual streamed decompression limits on a ZIP archive."""
+    """Enforce member count plus declared and actual streamed decompression limits on a ZIP."""
+    infos = zf.infolist()
+    if len(infos) > MAX_ZIP_MEMBERS:
+        raise _refuse(
+            display_name,
+            f"archive contains {len(infos)} members, exceeding limit {MAX_ZIP_MEMBERS}",
+        )
     max_unpacked = min(MAX_UNPACKED_BYTES, max(file_size, 1) * MAX_COMPRESSION_RATIO)
     declared_total = 0
-    for info in zf.infolist():
+    for info in infos:
         declared_total += info.file_size
         if declared_total > MAX_UNPACKED_BYTES:
             raise _refuse(
@@ -718,6 +727,19 @@ def _check_zip(path: Path, file_size: int, display_name: str) -> None:
     try:
         with zipfile.ZipFile(path, "r") as zf:
             _check_zip_bomb(zf, display_name=display_name, file_size=file_size)
+            seen_names: set[str] = set()
+            for info in zf.infolist():
+                name = info.filename
+                low = name.lower()
+                if low in seen_names:
+                    raise _refuse(display_name, f"archive contains duplicate member {name!r}")
+                seen_names.add(low)
+                if info.is_dir() or "__MACOSX" in name.split("/"):
+                    continue
+                if low.endswith(".pdf"):
+                    _check_pdf_stream(io.BytesIO(zf.read(info)), f"{display_name}:{name}")
+                elif low.endswith(".csv"):
+                    _check_csv_bytes(zf.read(info), f"{display_name}:{name}")
     except zipfile.BadZipFile as exc:
         raise _refuse(display_name, f"content is not a valid ZIP archive: {exc}") from exc
 
@@ -1018,11 +1040,11 @@ def _check_xls(path: Path, _file_size: int, display_name: str) -> None:
 # CSV structural inspection
 # ---------------------------------------------------------------------------
 
-_CSV_FORBIDDEN_CONTROL = frozenset(range(0x00, 0x09)) | {0x0B} | frozenset(range(0x0E, 0x20))
+_CSV_FORBIDDEN_CONTROL_BYTES_RE = re.compile(rb"[\x01-\x08\x0b\x0e-\x1f]")
+_CSV_FORBIDDEN_CONTROL_STR_RE = re.compile(r"[\x01-\x08\x0b\x0e-\x1f]")
 
 
-def _check_csv(path: Path, _file_size: int, display_name: str) -> None:
-    raw = path.read_bytes()
+def _check_csv_bytes(raw: bytes, display_name: str) -> None:
     _magic_csv(raw[:16], display_name)
 
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -1034,21 +1056,21 @@ def _check_csv(path: Path, _file_size: int, display_name: str) -> None:
             ) from exc
         if "\x00" in text:
             raise _refuse(display_name, "content does not match CSV (contains NUL character)")
-        for ch in text:
-            if ord(ch) in _CSV_FORBIDDEN_CONTROL:
-                raise _refuse(
-                    display_name,
-                    f"content does not match CSV (contains binary control byte 0x{ord(ch):02x})",
-                )
+        ctrl_match = _CSV_FORBIDDEN_CONTROL_STR_RE.search(text)
+        if ctrl_match is not None:
+            raise _refuse(
+                display_name,
+                f"content does not match CSV (contains binary control byte 0x{ord(ctrl_match.group(0)):02x})",
+            )
     else:
         if b"\x00" in raw:
             raise _refuse(display_name, "content does not match CSV (contains NUL byte)")
-        for byte in raw:
-            if byte in _CSV_FORBIDDEN_CONTROL:
-                raise _refuse(
-                    display_name,
-                    f"content does not match CSV (contains binary control byte 0x{byte:02x})",
-                )
+        byte_match = _CSV_FORBIDDEN_CONTROL_BYTES_RE.search(raw)
+        if byte_match is not None:
+            raise _refuse(
+                display_name,
+                f"content does not match CSV (contains binary control byte 0x{byte_match.group(0)[0]:02x})",
+            )
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -1062,6 +1084,10 @@ def _check_csv(path: Path, _file_size: int, display_name: str) -> None:
     lead = text.lstrip()[:64].lower()
     if lead.startswith(("<!doctype html", "<html", "<?xml")):
         raise _refuse(display_name, "content does not match CSV (looks like HTML/XML)")
+
+
+def _check_csv(path: Path, _file_size: int, display_name: str) -> None:
+    _check_csv_bytes(path.read_bytes(), display_name)
 
 
 # ---------------------------------------------------------------------------
