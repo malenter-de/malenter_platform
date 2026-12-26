@@ -258,7 +258,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
 
     accounts_reading = HoldingsReading(
         document_kind="annual_accounts",
-        document_year=2024,
+        document_year=2025,
         pages=40,
         facts=(
             HoldingsFact(
@@ -347,10 +347,21 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
         assert res1.facts_loaded == 3
         assert res2.facts_loaded == 1
 
-        # Verify reloading after editing valid_to / register_key updates core.organisation cleanly.
-        updated_orgs_toml = _TRANSFER_ORGS_TOML.replace(
-            'key = "holding-gmbh"\nkind = "company"',
-            'key = "holding-gmbh"\nregister_key = "Amtsgericht Musterstadt HRB 9999"\nkind = "company"\nvalid_to = "2026-12-31"',
+        # Verify reloading after editing valid_to / register_key / valid_from and removing a relation
+        # reconciles cleanly in PostgreSQL (MED-1).
+        updated_orgs_toml = (
+            _TRANSFER_ORGS_TOML.replace(
+                'key = "holding-gmbh"\nkind = "company"',
+                'key = "holding-gmbh"\nregister_key = "Amtsgericht Musterstadt HRB 9999"\nkind = "company"\nvalid_from = "2010-01-01"\nvalid_to = "2026-12-31"',
+            )
+            .replace(
+                '[[relations]]\nholder = "tochter-gmbh"\nheld = "enkel-gmbh"\nkind = "share"\nshare_pct = "75"\n',
+                "",
+            )
+            .replace(
+                '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000',
+                '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000\nvalid_from = "2015-01-01"\nsource_document = "ja_2025.pdf"',
+            )
         )
         (inst_dir / "organisations.toml").write_text(updated_orgs_toml, encoding="utf-8")
         org_config_updated = load_organisations_config(inst_dir / "organisations.toml")
@@ -360,14 +371,85 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             org_config=org_config_updated,
             source=source,
             reading=accounts_reading,
-            filename="ja_2024.pdf",
+            filename="ja_2025.pdf",
             sha256="2" * 64,
             file_bytes=1024,
             fetched_at="2026-12-26",
-            official_url="https://nord.example.invalid/ja_2024.pdf",
-            document_title="Jahresabschluss 2024",
+            official_url="https://nord.example.invalid/ja_2025.pdf",
+            document_title="Jahresabschluss 2025",
         )
         assert res_reload.action == "reloaded"
+
+        # Verify a second municipality loading into the same database with a colliding local key
+        # does not overwrite the first municipality's organisations (MED-2 / Req 8).
+        sued_dir = tmp_path / "sued"
+        sued_dir.mkdir()
+        (sued_dir / "instance.toml").write_text(
+            _TRANSFER_INSTANCE_TOML.replace("999990000001", "999990000002").replace(
+                "Nordhausen-Muster", "Suedhausen-Muster"
+            ),
+            encoding="utf-8",
+        )
+        (sued_dir / "organisations.toml").write_text(
+            """
+[[organisations]]
+key = "stadt-sued"
+kind = "municipality"
+name = "Suedhausen-Muster"
+purpose_de = "Musterkommune Süd."
+purpose_en = "Invented municipality South."
+seat_ars = "999990000002"
+area_ars = "999990000002"
+
+[[organisations]]
+key = "holding-gmbh"
+kind = "cooperative"
+name = "Süd Wohnbau Holding eG"
+purpose_de = "Wohnungsbaugenossenschaft Süd."
+purpose_en = "Housing cooperative South."
+
+[[relations]]
+holder = "stadt-sued"
+held = "holding-gmbh"
+kind = "share"
+share_pct = "100"
+""",
+            encoding="utf-8",
+        )
+        sued_inst = load_instance(sued_dir)
+        sued_cfg = load_organisations_config(sued_dir / "organisations.toml")
+        sued_reading = HoldingsReading(
+            document_kind="budget_plan",
+            document_year=2025,
+            pages=20,
+            facts=(
+                HoldingsFact(
+                    printed_name="Süd Wohnbau Holding eG",
+                    section="III. Genossenschaften",
+                    fiscal_year=2025,
+                    metric="capital",
+                    basis="plan",
+                    value=Decimal("500000"),
+                    unit="EUR",
+                    precision_eur=1000,
+                    overview="nr13_overview",
+                    page=10,
+                ),
+            ),
+        )
+        load_holdings_reading(
+            conn,
+            instance=sued_inst,
+            org_config=sued_cfg,
+            source=source,
+            reading=sued_reading,
+            filename="sued_plan_2025.pdf",
+            sha256="3" * 64,
+            file_bytes=1024,
+            fetched_at="2026-12-26",
+            official_url="https://sued.example.invalid/plan_2025.pdf",
+            document_title="Haushaltsplan Süd 2025",
+        )
 
         rel_out = tmp_path / "releases"
         rel_result = release(
@@ -378,7 +460,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
         )
         assert rel_result.organisations == 8
-        assert rel_result.relations == 8
+        assert rel_result.relations == 7  # tochter->enkel removed on reload
         assert rel_result.facts == 4
         assert rel_result.checks == 2  # 1 sum check + 1 conflict check
         assert rel_result.out_dir is not None
@@ -394,10 +476,19 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             assert [a["ars"] for a in areas["areas"]] == ["999990000001"]
             org_list = list_organisations(conn, "999990000001", release=rel_result.label)
             assert len(org_list["organisations"]) == 8
+            holding = get_organisation(
+                conn, "999990000001", "holding-gmbh", release=rel_result.label
+            )
+            assert holding["current"]["name"] == "Nord Holding GmbH"
+            assert holding["current"]["kind"] == "company"
             verbund = get_organisation(
                 conn, "999990000001", "verbundwerk-gmbh", release=rel_result.label
             )
             assert len(verbund["relations"]["held_by"]) == 2
+            nord_rel = next(
+                r for r in verbund["relations"]["held_by"] if r["other"]["key"] == "stadt-nord"
+            )
+            assert nord_rel["document_sha256"] == "2" * 64
             assert verbund["facts"][0]["conflict_status"] == "differs"
             assert verbund["facts"][0]["value"] == "135000"
             assert len(verbund["facts"][0]["readings"]) == 2

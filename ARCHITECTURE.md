@@ -394,8 +394,8 @@ decision, a tender). So the core knows organisations as it knows areas:
 
 | Table | Holds |
 |---|---|
-| `core.organisation` | One row per organisation and period of validity: its official key where it has one (register court and number) and a stable key of the instance, its kind, its name, its purpose, the area of its seat |
-| `core.organisation_relation` | Holder, held, kind (`share`, `membership`, `successor`), share in percent, capital, period of validity, and the document that says so |
+| `core.organisation` | One row per reporting instance (`owner_area_id`), organisation and period of validity: its official key where it has one (register court and number) and a stable key of the instance, its kind, its name, its purpose, the area of its seat |
+| `core.organisation_relation` | Reporting instance (`owner_area_id`), holder, held, kind (`share`, `membership`, `successor`), share in percent, capital, period of validity, and the document that says so |
 
 - **The municipality is an organisation as well**, tied to its area. A
   holder is an organisation like any other, so a company of the
@@ -411,10 +411,11 @@ decision, a tender). So the core knows organisations as it knows areas:
   leads to what followed.
 - **Every accounting dataset names whose accounts they are.** The budget
   keeps the area as its key; the enterprises' statements are a dataset of
-  their own (`beteiligungen`), keyed by organisation. Payments between the
-  two are a link (organisation, budget unit, account, direction), never a
-  copied amount, and nothing adds the two up. **Why:** the municipality's
-  grant is the company's income and would be counted twice.
+  their own (`beteiligungen`), keyed by organisation. *(Planned for `bt-data`,
+  not yet built:)* payments between the two will be a link (organisation,
+  budget unit, account, direction), never a copied amount, and nothing adds
+  the two up. **Why:** the municipality's grant is the company's income and
+  would be counted twice.
 - **No person.** Bodies, their members and what a single person is paid
   are never read into any schema.
 
@@ -476,8 +477,7 @@ migrations and the platform schemas' (`core`, `haushalt`, `beteiligungen`, `bevo
 `finanzstatistik`, `termine`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
 the domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
-`core.source`, `core.document`, may `INSERT` and `UPDATE` (no `DELETE`) rows in `core.organisation` (with `core.organisation_id_seq`)
-and `core.organisation_relation` (with `core.organisation_relation_id_seq`), and may `INSERT` new rows into `core.area`
+`core.source`, `core.document`, `core.organisation_relation` (with `core.organisation_relation_id_seq`), may `INSERT` and `UPDATE` (no `DELETE`) rows in `core.organisation` (with `core.organisation_id_seq`), and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no

@@ -172,6 +172,23 @@ def prepare_holdings_file(
     file_bytes = path.stat().st_size
     filename = validate_file_meta(path.name, sha256, file_bytes)
 
+    doc_meta = source.documents_by_filename.get(filename)
+    if source.documents_by_filename:
+        if doc_meta is None:
+            msg = (
+                f"Holdings document {filename!r} is not declared in [[load.documents]] of "
+                f"source {source.id!r}; declare it before loading."
+            )
+            raise LoadError(msg)
+        if (doc_meta.kind is not None and doc_meta.kind != document_kind) or (
+            doc_meta.year is not None and doc_meta.year != document_year
+        ):
+            msg = (
+                f"Holdings document {filename!r} is declared as {doc_meta.kind} "
+                f"{doc_meta.year} in source {source.id!r}, not {document_kind} {document_year}."
+            )
+            raise LoadError(msg)
+
     reading = run_reader_in_sandbox(
         path,
         target=source.reader_target,
@@ -184,7 +201,6 @@ def prepare_holdings_file(
         },
         exceptions=intake_exceptions,
     )
-    doc_meta = source.documents_by_filename.get(filename)
     official_url = doc_meta.official_url if doc_meta is not None else source.address
     document_title = (
         doc_meta.title
@@ -245,16 +261,18 @@ def _pick_org_row_id(
 
 def _load_org_periods_by_key(
     cur: psycopg.Cursor[Any],
+    *,
+    owner_area_id: int,
     keys: Sequence[str],
 ) -> dict[str, list[tuple[date | None, date | None, int]]]:
     rows = cur.execute(
         """
         SELECT key, valid_from, valid_to, id
         FROM core.organisation
-        WHERE key = ANY(%s)
+        WHERE owner_area_id = %s AND key = ANY(%s)
         ORDER BY key ASC, valid_from ASC NULLS FIRST, id ASC
         """,
-        (list(keys),),
+        (owner_area_id, list(keys)),
     ).fetchall()
     result: dict[str, list[tuple[date | None, date | None, int]]] = {}
     for key, vf, vt, oid in rows:
@@ -293,6 +311,14 @@ def load_holdings_reading(
     resolved_facts, sum_checks = resolve_reading_organisations(
         reading, org_config, reporting_municipality_key=reporting_muni_key
     )
+    if not resolved_facts and not sum_checks:
+        msg = (
+            f"Holdings document {clean_filename!r} ({reading.document_kind} "
+            f"{reading.document_year}) yielded zero holdings facts and zero sum checks "
+            f"(skipped={len(reading.skipped)} page(s)); inspect the document or remove it "
+            "from the holdings source declaration."
+        )
+        raise LoadError(msg)
 
     # Refuse duplicate facts or sum checks within one document before opening a transaction
     seen_resolved_facts: set[tuple[Any, ...]] = set()
@@ -357,12 +383,6 @@ def load_holdings_reading(
                     cur,
                     AreaConfig(ars=org.area_ars, name=org.name, level="municipality"),
                 )
-        org_ids = sync_organisations_config(
-            cur,
-            org_config,
-            area_id_by_ars=area_id_by_ars,
-        )
-        rel_count = len(org_config.relations)
         ensure_source(cur, source)
         document_id = ensure_document(
             cur,
@@ -378,6 +398,32 @@ def load_holdings_reading(
             source_date=date(reading.document_year, 12, 31),
             source_lines=reading.source_lines or None,
         )
+
+        rel_doc_filenames = sorted(
+            {rel.source_document for rel in org_config.relations if rel.source_document is not None}
+        )
+        doc_ids_by_filename: dict[str, int] = {clean_filename: document_id}
+        if rel_doc_filenames:
+            doc_rows = cur.execute(
+                """
+                SELECT filename, id
+                FROM core.document
+                WHERE filename = ANY(%s)
+                ORDER BY id ASC
+                """,
+                (rel_doc_filenames,),
+            ).fetchall()
+            for fname, did in doc_rows:
+                doc_ids_by_filename[str(fname)] = int(did)
+
+        org_ids = sync_organisations_config(
+            cur,
+            org_config,
+            owner_area_id=area_id,
+            area_id_by_ars=area_id_by_ars,
+            document_ids_by_filename=doc_ids_by_filename,
+        )
+        rel_count = len(org_config.relations)
 
         # Replace any prior facts/checks for this exact document_id so reloads are idempotent
         prev_count_row = cur.execute(
@@ -396,7 +442,7 @@ def load_holdings_reading(
             )
 
         distinct_keys = sorted({k for k, _vf in org_ids})
-        periods_by_key = _load_org_periods_by_key(cur, distinct_keys)
+        periods_by_key = _load_org_periods_by_key(cur, owner_area_id=area_id, keys=distinct_keys)
 
         fact_rows: list[tuple[Any, ...]] = []
         seen_fact_keys: set[tuple[Any, ...]] = set()

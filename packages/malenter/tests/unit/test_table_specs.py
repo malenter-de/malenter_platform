@@ -2908,7 +2908,7 @@ def test_migration_0033_adds_organisations_holdings_and_privileges(
     assert "CREATE SCHEMA beteiligungen" in step_sql
     assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in step_sql
     assert (
-        "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader"
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE core.organisation_relation TO malenter_loader"
         in step_sql
     )
     for table in expected_tables:

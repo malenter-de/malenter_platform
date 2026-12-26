@@ -41,6 +41,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     r"""
     CREATE TABLE core.organisation (
         id serial NOT NULL,
+        owner_area_id integer NOT NULL REFERENCES core.area (id),
         key text NOT NULL CONSTRAINT ck_organisation_key_slug CHECK (
             key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
         ),
@@ -69,7 +70,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         valid_to date,
         PRIMARY KEY (id),
         CONSTRAINT uq_organisation_key_valid_from
-            UNIQUE NULLS NOT DISTINCT (key, valid_from),
+            UNIQUE NULLS NOT DISTINCT (owner_area_id, key, valid_from),
         CONSTRAINT ck_organisation_valid_range CHECK (
             valid_from IS NULL OR valid_to IS NULL OR valid_from <= valid_to
         ),
@@ -79,8 +80,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    "COMMENT ON TABLE core.organisation IS 'One organisation and period of validity in the core beside `core.area` (ARCHITECTURE.md, \"Organisations\"): municipalities, municipal enterprises without legal personality, institutions under public law, companies, cooperatives, special-purpose associations and special funds. The unique key treats an empty `valid_from` as a value (`UNIQUE NULLS NOT DISTINCT`), because `(key, valid_from)` names the organisation wherever the row''s surrogate id does not hold.'",
+    "COMMENT ON TABLE core.organisation IS 'One organisation and period of validity in the core beside `core.area` (ARCHITECTURE.md, \"Organisations\"): municipalities, municipal enterprises without legal personality, institutions under public law, companies, cooperatives, special-purpose associations and special funds. Rows are scoped to the reporting instance (`owner_area_id`), and the unique key treats an empty `valid_from` as a value (`UNIQUE NULLS NOT DISTINCT`), because `(owner_area_id, key, valid_from)` names the organisation wherever the row''s surrogate id does not hold.'",
     "COMMENT ON COLUMN core.organisation.id IS 'Key of the row, written by the database.'",
+    "COMMENT ON COLUMN core.organisation.owner_area_id IS 'Reporting municipality area in `core.area` whose instance configuration owns this organisation row.'",
     "COMMENT ON COLUMN core.organisation.key IS 'Stable slug identifying the organisation within the instance (lowercase ASCII letters, digits and hyphens, for example `stadtwerke-aoer`).'",
     "COMMENT ON COLUMN core.organisation.register_key IS 'Official register court and register number where the organisation has one (for example `Amtsgericht Musterstadt, HRB 1234`); null where none applies.'",
     "COMMENT ON COLUMN core.organisation.kind IS 'State-neutral legal/organisational kind code. The label a federal state''s municipal law uses for each code lives in `haushaltsrecht`''s `StateProfile`.'",
@@ -97,6 +99,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE core.organisation_relation (
         id serial NOT NULL,
+        owner_area_id integer NOT NULL REFERENCES core.area (id),
         holder_id integer NOT NULL REFERENCES core.organisation (id),
         held_id integer NOT NULL REFERENCES core.organisation (id),
         kind text NOT NULL CONSTRAINT ck_organisation_relation_kind CHECK (
@@ -112,15 +115,16 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         source_note text,
         PRIMARY KEY (id),
         CONSTRAINT uq_organisation_relation_key
-            UNIQUE NULLS NOT DISTINCT (holder_id, held_id, kind, valid_from),
+            UNIQUE NULLS NOT DISTINCT (owner_area_id, holder_id, held_id, kind, valid_from),
         CONSTRAINT ck_organisation_relation_no_self CHECK (holder_id <> held_id),
         CONSTRAINT ck_organisation_relation_valid_range CHECK (
             valid_from IS NULL OR valid_to IS NULL OR valid_from <= valid_to
         )
     )
     """,
-    "COMMENT ON TABLE core.organisation_relation IS 'Directed relation between two organisations in `core.organisation` for a period of validity (ARCHITECTURE.md, \"Organisations\"). Relations form a network, not a tree: an organisation may have several holders, a holding may hold subsidiaries of its own, and `successor` leads from a dissolved or transformed organisation (`holder_id`) to what followed it (`held_id`).'",
+    "COMMENT ON TABLE core.organisation_relation IS 'Directed relation between two organisations in `core.organisation` for a period of validity, scoped to the reporting instance (`owner_area_id`) (ARCHITECTURE.md, \"Organisations\"). Relations form a network, not a tree: an organisation may have several holders, a holding may hold subsidiaries of its own, and `successor` leads from a dissolved or transformed organisation (`holder_id`) to what followed it (`held_id`).'",
     "COMMENT ON COLUMN core.organisation_relation.id IS 'Key of the row, written by the database.'",
+    "COMMENT ON COLUMN core.organisation_relation.owner_area_id IS 'Reporting municipality area in `core.area` whose instance configuration owns this relation row.'",
     "COMMENT ON COLUMN core.organisation_relation.holder_id IS 'Holding organisation for `share` and `membership`, or predecessor organisation for `successor`.'",
     "COMMENT ON COLUMN core.organisation_relation.held_id IS 'Held organisation for `share` and `membership`, or successor organisation for `successor`.'",
     "COMMENT ON COLUMN core.organisation_relation.kind IS 'Kind of relation: `share` (equity/capital participation), `membership` (association or cooperative membership without share quota or alongside it), or `successor` (dissolution, merger or legal-form transformation leading from predecessor to successor).'",
@@ -130,7 +134,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN core.organisation_relation.valid_to IS 'Last day the relation holds; null while active.'",
     "COMMENT ON COLUMN core.organisation_relation.document_id IS 'Archived source document proving this relation, where loaded.'",
     "COMMENT ON COLUMN core.organisation_relation.source_note IS 'Human-readable citation (document title, section and page) for the relation; used alongside or in place of `document_id`.'",
-    "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE core.organisation_relation TO malenter_loader",
     "GRANT USAGE, SELECT ON SEQUENCE core.organisation_relation_id_seq TO malenter_loader",
     # published.organisation
     """
@@ -556,7 +560,7 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "DROP TABLE IF EXISTS published.organisation_relation",
     "DROP TABLE IF EXISTS published.organisation",
     "REVOKE USAGE, SELECT ON SEQUENCE core.organisation_relation_id_seq FROM malenter_loader",
-    "REVOKE INSERT, UPDATE ON TABLE core.organisation_relation FROM malenter_loader",
+    "REVOKE INSERT, UPDATE, DELETE ON TABLE core.organisation_relation FROM malenter_loader",
     "DROP TABLE IF EXISTS core.organisation_relation",
     "REVOKE USAGE, SELECT ON SEQUENCE core.organisation_id_seq FROM malenter_loader",
     "REVOKE INSERT, UPDATE ON TABLE core.organisation FROM malenter_loader",

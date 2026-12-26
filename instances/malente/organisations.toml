@@ -121,6 +121,7 @@ kind = "share"
 share_pct = "100"
 capital_eur = 350000
 valid_to = "2023-12-31"
+source_document = "Jahresabschluss_2023_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2024 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2023 Anhang 4.4."
 
 [[relations]]
@@ -128,6 +129,7 @@ holder = "kurverwaltung-malente"
 held = "gemeinde-malente"
 kind = "successor"
 valid_from = "2024-01-01"
+source_document = "Jahresabschluss_2024_ohne_Teilrechnungen.pdf"
 source_note = "Jahresabschluss 2024 Anhang 4.4 Fn. 2: Eigenbetrieb zum 31.12.2023 aufgelöst und in den gemeindlichen Haushalt überführt."
 
 [[relations]]
@@ -136,6 +138,7 @@ held = "gemeindewerke-malente-aoer"
 kind = "share"
 share_pct = "100"
 capital_eur = 1300000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -144,6 +147,7 @@ held = "gemeindewerke-malente-gmbh"
 kind = "share"
 share_pct = "100"
 capital_eur = 25000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -152,6 +156,7 @@ held = "mats-gmbh"
 kind = "share"
 share_pct = "100"
 capital_eur = 25000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -160,6 +165,7 @@ held = "zweckverband-ostholstein"
 kind = "membership"
 share_pct = "3.4"
 capital_eur = 680000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2024-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -168,6 +174,7 @@ held = "bau-und-siedlungsgenossenschaft-eutin"
 kind = "share"
 share_pct = "0.39"
 capital_eur = 9880
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltsplan 2026 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2025 Anhang 4.4."
 
 [[relations]]
@@ -176,6 +183,7 @@ held = "wohnungsbaugesellschaft-ostholstein"
 kind = "share"
 share_pct = "1.63"
 capital_eur = 15400
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -184,6 +192,7 @@ held = "wankendorfer-baugenossenschaft"
 kind = "share"
 share_pct = "0.01"
 capital_eur = 1280
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
 
 [[relations]]
@@ -192,4 +201,5 @@ held = "volksbank-eutin"
 kind = "share"
 share_pct = "0.0012"
 capital_eur = 100
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
 source_note = "Haushaltsplan 2026 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2025 Anhang 4.4."

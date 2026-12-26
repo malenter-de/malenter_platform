@@ -330,7 +330,7 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
 
     doc_accounts = HoldingsReading(
         document_kind="annual_accounts",
-        document_year=2024,
+        document_year=2025,
         pages=60,
         facts=(
             HoldingsFact(
@@ -380,9 +380,9 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(tmp_p
             (
                 rid,
                 "annual_accounts",
-                2024,
-                "Jahresabschluss 2024",
-                "https://nord.example.invalid/ja-2024.pdf",
+                2025,
+                "Jahresabschluss 2025",
+                "https://nord.example.invalid/ja-2025.pdf",
                 sha_acc,
                 item.fact,
                 item.organisation_key,

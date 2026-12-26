@@ -151,9 +151,10 @@ _SELECT_LOADED_ORGS_SQL = """
         o.valid_from,
         o.valid_to
     FROM core.organisation o
+    JOIN core.area oa ON oa.id = o.owner_area_id
     LEFT JOIN core.area sa ON sa.id = o.seat_area_id
     LEFT JOIN core.area ma ON ma.id = o.area_id
-    WHERE o.key = ANY(%s)
+    WHERE oa.ars = %s AND o.key = ANY(%s)
     ORDER BY o.key ASC, o.valid_from ASC NULLS FIRST
 """
 
@@ -170,10 +171,11 @@ _SELECT_LOADED_RELATIONS_SQL = """
         d.official_url,
         r.source_note
     FROM core.organisation_relation r
+    JOIN core.area oa ON oa.id = r.owner_area_id
     JOIN core.organisation ho ON ho.id = r.holder_id
     JOIN core.organisation he ON he.id = r.held_id
     LEFT JOIN core.document d ON d.id = r.document_id
-    WHERE ho.key = ANY(%s) AND he.key = ANY(%s)
+    WHERE oa.ars = %s AND ho.key = ANY(%s) AND he.key = ANY(%s)
     ORDER BY ho.key ASC, he.key ASC, r.kind ASC, r.valid_from ASC NULLS FIRST
 """
 
@@ -422,14 +424,18 @@ class _ReleaseContext:
 
 
 def _selection_rank(item: FactSelectionInput) -> tuple[int, int, int, str, int]:
-    """Return comparison key where the highest tuple wins selection."""
+    """Return comparison key where the highest tuple wins selection.
+
+    Newer ``document_year`` always wins first ("the later actual or later plan
+    wins"); within the same document year, audited annual accounts outrank
+    supplements and plans for actuals while supplementary budgets outrank
+    original plans for planned figures.
+    """
     evidence = item.page if item.page is not None else (item.source_line or 0)
     ov_prio = _OVERVIEW_PRIORITY.get(item.overview, 0)
     if item.basis == "actual":
-        # Later actual wins; audited annual accounts outrank budget plans for the same fact
         kind_prio = _DOC_KIND_PRIORITY_ACTUAL.get(item.document_kind, 0)
-        return (kind_prio, item.document_year, ov_prio, item.document_sha256, evidence)
-    # For planned figures, newer document year wins; supplementary budget outranks original plan
+        return (item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
     kind_prio = _DOC_KIND_PRIORITY_PLAN.get(item.document_kind, 0)
     return (item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
 
@@ -970,7 +976,8 @@ def _make_release_spec() -> DatasetReleaseSpec[
             ReleaseTableSpec(
                 export=_ORG_EXPORT,
                 select_loaded_sql=_SELECT_LOADED_ORGS_SQL,
-                select_loaded_params=lambda _inst, st: (
+                select_loaded_params=lambda inst, st: (
+                    inst.area.ars,
                     list(st.allowed_org_keys) if st is not None else [],
                 ),
                 insert_published_sql=_INSERT_PUBLISHED_ORG_SQL,
@@ -980,7 +987,8 @@ def _make_release_spec() -> DatasetReleaseSpec[
             ReleaseTableSpec(
                 export=_REL_EXPORT,
                 select_loaded_sql=_SELECT_LOADED_RELATIONS_SQL,
-                select_loaded_params=lambda _inst, st: (
+                select_loaded_params=lambda inst, st: (
+                    inst.area.ars,
                     list(st.allowed_org_keys) if st is not None else [],
                     list(st.allowed_org_keys) if st is not None else [],
                 ),

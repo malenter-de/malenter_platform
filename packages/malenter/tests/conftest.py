@@ -89,7 +89,7 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "core.organisation_relation": {
-            "malenter_loader": _READ_INSERT_UPDATE,
+            "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },

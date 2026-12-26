@@ -579,6 +579,19 @@ class _FakeCursor:
                 [(o["id"], o["key"]) for o in self._db.organisations.values() if o["id"] in want]
             )
 
+        if (
+            "from core.organisation_relation" in low
+            and "where owner_area_id = %s" in low
+            and "select id, holder_id, held_id, kind, valid_from" in low
+        ):
+            owner_id = p[0]
+            rows = [
+                (r["id"], r["holder_id"], r["held_id"], r["kind"], r["valid_from"])
+                for r in self._db.relations.values()
+                if r.get("owner_area_id") == owner_id
+            ]
+            return _FakeResult(rows)
+
         if low.startswith("delete from core.organisation_relation where owner_area_id = %s"):
             owner_id = p[0]
             if "not (id = any(%s))" in low:
@@ -1239,14 +1252,20 @@ def test_m1_release_filters_organisations_to_instance_config(tmp_path: Path) -> 
 
 
 def test_m1_migration_grants_update_on_core_organisations_to_loader() -> None:
-    """MED-1: migration 0033 grants INSERT, UPDATE (no DELETE) on core.organisation* to malenter_loader."""
-    mig = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(encoding="utf-8")
-    assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in mig
-    assert (
-        "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader" in mig
+    """MED-1 / LOW-5: privilege contract grants loader UPDATE (no DELETE) on core.organisation and CRUD on core.organisation_relation."""
+    import sys
+
+    malenter_tests_dir = str(REPO_ROOT / "packages/malenter/tests")
+    if malenter_tests_dir not in sys.path:
+        sys.path.insert(0, malenter_tests_dir)
+    from conftest import ROLE_PRIVILEGE_CONTRACT
+
+    assert ROLE_PRIVILEGE_CONTRACT.relations["core.organisation"]["malenter_loader"] == frozenset(
+        {"SELECT", "INSERT", "UPDATE"}
     )
-    assert "DELETE ON TABLE core.organisation " not in mig
-    assert "DELETE ON TABLE core.organisation_relation " not in mig
+    assert ROLE_PRIVILEGE_CONTRACT.relations["core.organisation_relation"][
+        "malenter_loader"
+    ] == frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 
 
 def test_m1_reloading_updated_organisations_config_updates_existing_rows(tmp_path: Path) -> None:
@@ -1329,9 +1348,11 @@ def test_m1_reloading_updated_organisations_config_updates_existing_rows(tmp_pat
     from malenter.organisations import store_organisation_relation
 
     nord_id = next(o["id"] for o in db.organisations.values() if o["key"] == "stadt-nord")
+    owner_area_id = next(a["id"] for a in db.areas.values() if a["ars"] == instance2.area.ars)
     with pytest.raises(OrganisationError, match=r"above 100%"), conn.cursor() as cur:
         store_organisation_relation(
             cur,
+            owner_area_id=owner_area_id,
             holder_id=nord_id,
             held_id=verbund_id,
             kind="share",
@@ -1385,7 +1406,7 @@ def test_m2_transfer_end_to_end_through_loader_release_and_freeze(
     )
     accounts_reading = HoldingsReading(
         document_kind="annual_accounts",
-        document_year=2024,
+        document_year=2025,
         pages=40,
         facts=(
             HoldingsFact(

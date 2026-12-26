@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -98,6 +99,7 @@ class OrganisationRelationEntry:
     valid_from: date | None = None
     valid_to: date | None = None
     source_note: str | None = None
+    source_document: str | None = None
 
 
 @dataclass(frozen=True)
@@ -514,6 +516,10 @@ def load_organisations_config(path: Path) -> OrganisationsConfig:
             entry.get("source_note") if "source_note" in entry else entry.get("source"),
             f"{path}: relations[{idx}].source_note",
         )
+        source_document = _optional_text(
+            entry.get("source_document"),
+            f"{path}: relations[{idx}].source_document",
+        )
         relations.append(
             OrganisationRelationEntry(
                 holder=holder,
@@ -524,6 +530,7 @@ def load_organisations_config(path: Path) -> OrganisationsConfig:
                 valid_from=valid_from,
                 valid_to=valid_to,
                 source_note=source_note,
+                source_document=source_document,
             )
         )
 
@@ -595,6 +602,7 @@ def match_printed_organisation(
 def store_organisation(
     cur: psycopg.Cursor[Any],
     *,
+    owner_area_id: int,
     key: str,
     kind: str,
     name: str,
@@ -606,7 +614,7 @@ def store_organisation(
     valid_from: date | None = None,
     valid_to: date | None = None,
 ) -> int:
-    """Insert or update an organisation period in ``core.organisation``."""
+    """Insert or update an organisation period in ``core.organisation`` for ``owner_area_id``."""
     if not _SLUG_RE.fullmatch(key):
         msg = f"Invalid organisation key {key!r}; expected lowercase ASCII slug."
         raise OrganisationError(msg)
@@ -630,16 +638,16 @@ def store_organisation(
 
     cur.execute(
         "SELECT pg_advisory_xact_lock(hashtext('core.organisation'), hashtext(%s))",
-        (key,),
+        (f"{owner_area_id}:{key}",),
     )
     existing = cur.execute(
         """
         SELECT id, register_key, kind, name, purpose_de, purpose_en,
                seat_area_id, area_id, valid_to
         FROM core.organisation
-        WHERE key = %s AND valid_from IS NOT DISTINCT FROM %s
+        WHERE owner_area_id = %s AND key = %s AND valid_from IS NOT DISTINCT FROM %s
         """,
-        (key, valid_from),
+        (owner_area_id, key, valid_from),
     ).fetchone()
     if existing is not None:
         existing_id = int(existing[0])
@@ -660,14 +668,15 @@ def store_organisation(
             """
             SELECT id, valid_from, valid_to
             FROM core.organisation
-            WHERE key = %s
+            WHERE owner_area_id = %s
+              AND key = %s
               AND valid_from IS DISTINCT FROM %s
               AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
               AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
             ORDER BY valid_from ASC NULLS FIRST, id ASC
             LIMIT 1
             """,
-            (key, valid_from, valid_from, valid_from, valid_to, valid_to),
+            (owner_area_id, key, valid_from, valid_from, valid_from, valid_to, valid_to),
         ).fetchone()
         if overlapping is not None:
             msg = (
@@ -707,14 +716,15 @@ def store_organisation(
         """
         SELECT id, valid_from, valid_to
         FROM core.organisation
-        WHERE key = %s
+        WHERE owner_area_id = %s
+          AND key = %s
           AND valid_from IS DISTINCT FROM %s
           AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
           AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
         ORDER BY valid_from ASC NULLS FIRST, id ASC
         LIMIT 1
         """,
-        (key, valid_from, valid_from, valid_from, valid_to, valid_to),
+        (owner_area_id, key, valid_from, valid_from, valid_from, valid_to, valid_to),
     ).fetchone()
     if overlapping is not None:
         msg = (
@@ -727,13 +737,14 @@ def store_organisation(
     row = cur.execute(
         """
         INSERT INTO core.organisation (
-            key, register_key, kind, name, purpose_de, purpose_en,
+            owner_area_id, key, register_key, kind, name, purpose_de, purpose_en,
             seat_area_id, area_id, valid_from, valid_to
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         (
+            owner_area_id,
             key,
             register_key,
             kind,
@@ -755,6 +766,7 @@ def store_organisation(
 def _validate_db_share_sums_for_held(
     cur: psycopg.Cursor[Any],
     *,
+    owner_area_id: int,
     held_id: int,
     held_key: str,
     exclude_relation_id: int | None = None,
@@ -766,10 +778,11 @@ def _validate_db_share_sums_for_held(
             SELECT r.holder_id, o.key, r.share_pct, r.valid_from, r.valid_to
             FROM core.organisation_relation r
             JOIN core.organisation o ON o.id = r.holder_id
-            WHERE r.held_id = %s AND r.kind = 'share' AND r.share_pct IS NOT NULL
+            WHERE r.owner_area_id = %s AND r.held_id = %s
+              AND r.kind = 'share' AND r.share_pct IS NOT NULL
               AND r.id <> %s
             """,
-            (held_id, exclude_relation_id),
+            (owner_area_id, held_id, exclude_relation_id),
         ).fetchall()
     else:
         existing_shares = cur.execute(
@@ -777,9 +790,10 @@ def _validate_db_share_sums_for_held(
             SELECT r.holder_id, o.key, r.share_pct, r.valid_from, r.valid_to
             FROM core.organisation_relation r
             JOIN core.organisation o ON o.id = r.holder_id
-            WHERE r.held_id = %s AND r.kind = 'share' AND r.share_pct IS NOT NULL
+            WHERE r.owner_area_id = %s AND r.held_id = %s
+              AND r.kind = 'share' AND r.share_pct IS NOT NULL
             """,
-            (held_id,),
+            (owner_area_id, held_id),
         ).fetchall()
     combined = [
         OrganisationRelationEntry(
@@ -800,6 +814,7 @@ def _validate_db_share_sums_for_held(
 def store_organisation_relation(
     cur: psycopg.Cursor[Any],
     *,
+    owner_area_id: int,
     holder_id: int,
     held_id: int,
     kind: str,
@@ -841,17 +856,17 @@ def store_organisation_relation(
 
     cur.execute(
         "SELECT pg_advisory_xact_lock(hashtext('core.organisation_relation'), hashtext(%s))",
-        (str(held_id),),
+        (f"{owner_area_id}:{held_id}",),
     )
 
     existing = cur.execute(
         """
         SELECT id, share_pct, capital_eur, valid_to, document_id, source_note
         FROM core.organisation_relation
-        WHERE holder_id = %s AND held_id = %s AND kind = %s
+        WHERE owner_area_id = %s AND holder_id = %s AND held_id = %s AND kind = %s
           AND valid_from IS NOT DISTINCT FROM %s
         """,
-        (holder_id, held_id, kind, valid_from),
+        (owner_area_id, holder_id, held_id, kind, valid_from),
     ).fetchone()
     if existing is not None:
         existing_id = int(existing[0])
@@ -867,13 +882,23 @@ def store_organisation_relation(
             """
             SELECT id, valid_from, valid_to
             FROM core.organisation_relation
-            WHERE holder_id = %s AND held_id = %s AND kind = %s
+            WHERE owner_area_id = %s AND holder_id = %s AND held_id = %s AND kind = %s
               AND valid_from IS DISTINCT FROM %s
               AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
               AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
             LIMIT 1
             """,
-            (holder_id, held_id, kind, valid_from, valid_from, valid_from, valid_to, valid_to),
+            (
+                owner_area_id,
+                holder_id,
+                held_id,
+                kind,
+                valid_from,
+                valid_from,
+                valid_from,
+                valid_to,
+                valid_to,
+            ),
         ).fetchone()
         if overlapping is not None:
             msg = (
@@ -885,6 +910,7 @@ def store_organisation_relation(
         if validate_share_sum and kind == "share" and share_pct is not None:
             _validate_db_share_sums_for_held(
                 cur,
+                owner_area_id=owner_area_id,
                 held_id=held_id,
                 held_key=by_id[held_id],
                 exclude_relation_id=existing_id,
@@ -915,13 +941,23 @@ def store_organisation_relation(
         """
         SELECT id, valid_from, valid_to
         FROM core.organisation_relation
-        WHERE holder_id = %s AND held_id = %s AND kind = %s
+        WHERE owner_area_id = %s AND holder_id = %s AND held_id = %s AND kind = %s
           AND valid_from IS DISTINCT FROM %s
           AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
           AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
         LIMIT 1
         """,
-        (holder_id, held_id, kind, valid_from, valid_from, valid_from, valid_to, valid_to),
+        (
+            owner_area_id,
+            holder_id,
+            held_id,
+            kind,
+            valid_from,
+            valid_from,
+            valid_from,
+            valid_to,
+            valid_to,
+        ),
     ).fetchone()
     if overlapping is not None:
         msg = (
@@ -934,6 +970,7 @@ def store_organisation_relation(
     if validate_share_sum and kind == "share" and share_pct is not None:
         _validate_db_share_sums_for_held(
             cur,
+            owner_area_id=owner_area_id,
             held_id=held_id,
             held_key=by_id[held_id],
             candidate=OrganisationRelationEntry(
@@ -949,13 +986,14 @@ def store_organisation_relation(
     row = cur.execute(
         """
         INSERT INTO core.organisation_relation (
-            holder_id, held_id, kind, share_pct, capital_eur,
+            owner_area_id, holder_id, held_id, kind, share_pct, capital_eur,
             valid_from, valid_to, document_id, source_note
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         (
+            owner_area_id,
             holder_id,
             held_id,
             kind,
@@ -977,38 +1015,99 @@ def sync_organisations_config(
     cur: psycopg.Cursor[Any],
     config: OrganisationsConfig,
     *,
+    owner_area_id: int,
     area_id_by_ars: Mapping[str, int],
     document_id: int | None = None,
+    document_ids_by_filename: Mapping[str, int] | None = None,
 ) -> dict[tuple[str, date | None], int]:
-    """Validate and upsert every organisation and relation from ``config`` into ``core``."""
+    """Validate and reconcile every organisation and relation of ``owner_area_id`` from ``config``."""
     validate_organisations_config(config)
     org_ids: dict[tuple[str, date | None], int] = {}
     latest_id_by_key: dict[str, int] = {}
 
+    by_key: dict[str, list[OrganisationEntry]] = defaultdict(list)
     for org in config.organisations:
-        seat_id = area_id_by_ars.get(org.seat_ars) if org.seat_ars is not None else None
-        area_id = area_id_by_ars.get(org.area_ars) if org.area_ars is not None else None
-        if org.kind == "municipality" and area_id is None:
-            msg = (
-                f"Municipality organisation {org.key!r} references area_ars {org.area_ars!r}, "
-                "which is not present in area_id_by_ars."
-            )
-            raise OrganisationError(msg)
-        oid = store_organisation(
-            cur,
-            key=org.key,
-            register_key=org.register_key,
-            kind=org.kind,
-            name=org.name,
-            purpose_de=org.purpose_de,
-            purpose_en=org.purpose_en,
-            seat_area_id=seat_id,
-            area_id=area_id,
-            valid_from=org.valid_from,
-            valid_to=org.valid_to,
+        by_key[org.key].append(org)
+
+    for key, entries in by_key.items():
+        cur.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('core.organisation'), hashtext(%s))",
+            (f"{owner_area_id}:{key}",),
         )
-        org_ids[(org.key, org.valid_from)] = oid
-        latest_id_by_key[org.key] = oid
+        existing_rows = cur.execute(
+            """
+            SELECT id, valid_from, valid_to
+            FROM core.organisation
+            WHERE owner_area_id = %s AND key = %s
+            ORDER BY valid_from ASC NULLS FIRST, id ASC
+            """,
+            (owner_area_id, key),
+        ).fetchall()
+        configured_vfs = {e.valid_from for e in entries}
+        existing_vfs = {r[1] for r in existing_rows}
+        stale_row_ids = [int(r[0]) for r in existing_rows if r[1] not in configured_vfs]
+        stale_iter = iter(stale_row_ids)
+
+        # First update exact valid_from matches; re-date stale rows in place for new valid_froms
+        # so surrogate ids and holding_fact foreign keys remain intact.
+        for org in entries:
+            seat_id = area_id_by_ars.get(org.seat_ars) if org.seat_ars is not None else None
+            area_id = area_id_by_ars.get(org.area_ars) if org.area_ars is not None else None
+            if org.kind == "municipality" and area_id is None:
+                msg = (
+                    f"Municipality organisation {org.key!r} references area_ars {org.area_ars!r}, "
+                    "which is not present in area_id_by_ars."
+                )
+                raise OrganisationError(msg)
+            if org.valid_from not in existing_vfs:
+                reusable_id = next(stale_iter, None)
+                if reusable_id is not None:
+                    cur.execute(
+                        """
+                        UPDATE core.organisation
+                        SET register_key = %s,
+                            kind = %s,
+                            name = %s,
+                            purpose_de = %s,
+                            purpose_en = %s,
+                            seat_area_id = %s,
+                            area_id = %s,
+                            valid_from = %s,
+                            valid_to = %s
+                        WHERE id = %s
+                        """,
+                        (
+                            org.register_key,
+                            org.kind,
+                            org.name,
+                            org.purpose_de,
+                            org.purpose_en,
+                            seat_id,
+                            area_id,
+                            org.valid_from,
+                            org.valid_to,
+                            reusable_id,
+                        ),
+                    )
+                    org_ids[(org.key, org.valid_from)] = reusable_id
+                    latest_id_by_key[org.key] = reusable_id
+                    continue
+            oid = store_organisation(
+                cur,
+                owner_area_id=owner_area_id,
+                key=org.key,
+                register_key=org.register_key,
+                kind=org.kind,
+                name=org.name,
+                purpose_de=org.purpose_de,
+                purpose_en=org.purpose_en,
+                seat_area_id=seat_id,
+                area_id=area_id,
+                valid_from=org.valid_from,
+                valid_to=org.valid_to,
+            )
+            org_ids[(org.key, org.valid_from)] = oid
+            latest_id_by_key[org.key] = oid
 
     def _pick_org_id(
         candidates: list[OrganisationEntry],
@@ -1021,23 +1120,64 @@ def sync_organisations_config(
                 return org_ids[(cand.key, cand.valid_from)]
         return latest_id_by_key[key]
 
-    touched_share_held: dict[int, str] = {}
+    resolved_rels: list[tuple[int, int, OrganisationRelationEntry, int | None]] = []
+    desired_rel_keys: set[tuple[int, int, str, date | None]] = set()
     for rel in config.relations:
-        # Match relation to the organisation period overlapping the relation's start, else latest.
         holder_candidates = [o for o in config.organisations if o.key == rel.holder]
         held_candidates = [o for o in config.organisations if o.key == rel.held]
+        holder_id = _pick_org_id(holder_candidates, rel.holder, rel.valid_from, rel.valid_to)
         held_id = _pick_org_id(held_candidates, rel.held, rel.valid_from, rel.valid_to)
+        rel_doc_id = (
+            (document_ids_by_filename or {}).get(rel.source_document)
+            if rel.source_document is not None
+            else document_id
+        )
+        resolved_rels.append((holder_id, held_id, rel, rel_doc_id))
+        desired_rel_keys.add((holder_id, held_id, rel.kind, rel.valid_from))
 
+    # Reconcile core.organisation_relation for this instance: delete relations removed or re-dated
+    # from organisations.toml before upserting declared ones (never touching other instances).
+    existing_rels = cur.execute(
+        """
+        SELECT id, holder_id, held_id, kind, valid_from
+        FROM core.organisation_relation
+        WHERE owner_area_id = %s
+        """,
+        (owner_area_id,),
+    ).fetchall()
+    keep_rel_ids = [
+        int(r[0])
+        for r in existing_rels
+        if (int(r[1]), int(r[2]), str(r[3]), r[4]) in desired_rel_keys
+    ]
+    if existing_rels:
+        if keep_rel_ids:
+            cur.execute(
+                """
+                DELETE FROM core.organisation_relation
+                WHERE owner_area_id = %s AND NOT (id = ANY(%s))
+                """,
+                (owner_area_id, keep_rel_ids),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM core.organisation_relation WHERE owner_area_id = %s",
+                (owner_area_id,),
+            )
+
+    touched_share_held: dict[int, str] = {}
+    for holder_id, held_id, rel, rel_doc_id in resolved_rels:
         store_organisation_relation(
             cur,
-            holder_id=_pick_org_id(holder_candidates, rel.holder, rel.valid_from, rel.valid_to),
+            owner_area_id=owner_area_id,
+            holder_id=holder_id,
             held_id=held_id,
             kind=rel.kind,
             share_pct=rel.share_pct,
             capital_eur=rel.capital_eur,
             valid_from=rel.valid_from,
             valid_to=rel.valid_to,
-            document_id=document_id,
+            document_id=rel_doc_id,
             source_note=rel.source_note,
             validate_share_sum=False,
         )
@@ -1045,6 +1185,11 @@ def sync_organisations_config(
             touched_share_held[held_id] = rel.held
 
     for held_id, held_key in touched_share_held.items():
-        _validate_db_share_sums_for_held(cur, held_id=held_id, held_key=held_key)
+        _validate_db_share_sums_for_held(
+            cur,
+            owner_area_id=owner_area_id,
+            held_id=held_id,
+            held_key=held_key,
+        )
 
     return org_ids

@@ -3,16 +3,21 @@ description: >-
   One organisation and period of validity in the core beside `core.area`
   (ARCHITECTURE.md, "Organisations"): municipalities, municipal enterprises
   without legal personality, institutions under public law, companies,
-  cooperatives, special-purpose associations and special funds. The unique key
-  treats an empty `valid_from` as a value (`UNIQUE NULLS NOT DISTINCT`),
-  because `(key, valid_from)` names the organisation wherever the row's
+  cooperatives, special-purpose associations and special funds. Rows are scoped
+  to the reporting instance (`owner_area_id`), and the unique key treats an
+  empty `valid_from` as a value (`UNIQUE NULLS NOT DISTINCT`), because
+  `(owner_area_id, key, valid_from)` names the organisation wherever the row's
   surrogate id does not hold.
 primary_key: [id]
-unique: [[key, valid_from]]
+unique: [[owner_area_id, key, valid_from]]
 columns:
   - name: id
     type: serial
     description: "Key of the row, written by the database."
+  - name: owner_area_id
+    type: integer
+    description: Reporting municipality area in `core.area` whose instance configuration owns this organisation row.
+    references: core.area.id
   - name: key
     type: text
     description: >-
