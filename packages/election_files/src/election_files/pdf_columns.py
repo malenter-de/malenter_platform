@@ -14,6 +14,9 @@ from dataclasses import dataclass
 from election_files.local_common import LocalReaderLimits, refusal
 from election_files.pdf_extract import PdfLine, PdfPageGeometry, PdfWord
 
+GRID_BOUNDARY_TOLERANCE_PT = 1.5
+UNGRIDDED_HEADING_TOLERANCE_PT = 2.0
+
 _HEADER_KEYWORD_RE = re.compile(
     r"(?:wahlberecht|wahlb\.|wähler|ungült|gültig|wahlbezirk|bereich|stimmen|"
     r"wahlbe|teiligung|sperrv|wahlschein|briefwähl|urnenw\.?|"
@@ -317,17 +320,43 @@ def _build_ungridded_columns(
             table_x0 = min(table_x0, band.x0)
             table_x1 = max(table_x1, band.x1)
 
-    boundaries: list[float] = [table_x0]
-    for i in range(len(expanded) - 1):
-        left_end = expanded[i][1]
-        right_start = expanded[i + 1][0]
-        if expanded[i][3]:
-            boundaries.append(right_start - 4.0)
-        elif expanded[i + 1][3]:
-            boundaries.append(left_end + 4.0)
-        else:
-            boundaries.append((left_end + right_start) / 2.0)
-    boundaries.append(table_x1)
+    # Each ungridded column covers its exact heading interval (never midpoint-expanded
+    # into the gap), optionally extended by any unambiguous printed-total cell that
+    # already overlaps that single heading within UNGRIDDED_HEADING_TOLERANCE_PT.
+    spans: list[list[float]] = [[hx0, hx1] for hx0, hx1, _heading, _imp in expanded]
+    first_num_idx = next(
+        (i for i, (_x0, _x1, h, imp) in enumerate(expanded) if not imp and i > 0),
+        1,
+    )
+    first_num_x0 = spans[first_num_idx][0] if first_num_idx < len(spans) else table_x0
+    for line in page.lines:
+        left_txt = " ".join(
+            w.text for w in line.words if table_x0 - 10.0 <= w.x0 and w.x1 <= first_num_x0 + 2.0
+        ).strip()
+        if not _TOTAL_ROW_RE.match(left_txt):
+            continue
+        for w in line.words:
+            if w.x1 <= first_num_x0 + 2.0 or w.x0 > table_x1 + 10.0:
+                continue
+            hits = [
+                i
+                for i, (sx0, sx1) in enumerate(spans)
+                if w.x1 >= sx0 - UNGRIDDED_HEADING_TOLERANCE_PT
+                and w.x0 <= sx1 + UNGRIDDED_HEADING_TOLERANCE_PT
+            ]
+            if len(hits) == 1:
+                hi = hits[0]
+                new_x0 = min(spans[hi][0], w.x0)
+                new_x1 = max(spans[hi][1], w.x1)
+                collides = any(
+                    j != hi
+                    and new_x1 >= spans[j][0] - UNGRIDDED_HEADING_TOLERANCE_PT
+                    and new_x0 <= spans[j][1] + UNGRIDDED_HEADING_TOLERANCE_PT
+                    for j in range(len(spans))
+                )
+                if not collides:
+                    spans[hi][0] = new_x0
+                    spans[hi][1] = new_x1
 
     columns: list[PdfColumn] = []
     seen_valid = False
@@ -347,8 +376,8 @@ def _build_ungridded_columns(
         columns.append(
             PdfColumn(
                 index=c_idx,
-                x0=boundaries[c_idx],
-                x1=boundaries[c_idx + 1],
+                x0=spans[c_idx][0],
+                x1=spans[c_idx][1],
                 heading=heading,
                 code=None,
                 role=role,
@@ -402,19 +431,21 @@ def detect_table_layout(
 def _locate_gridded_col(
     word: PdfWord, vlines: list[float], *, filename: str, page: int, y: float
 ) -> int:
-    """Locate ``word`` in gridded columns, refusing any boundary straddling."""
-    tol = 1.5
-    for boundary in vlines[1:-1]:
-        if word.x0 < boundary - tol and word.x1 > boundary + tol:
-            raise refusal(
-                "ambiguous_column_position",
-                f"{filename}:page {page}:y={y:.1f}",
-                f"cell {word.text!r} straddles column boundary at x={boundary:.1f}",
-            )
-    cx = (word.x0 + word.x1) / 2.0
-    for idx in range(len(vlines) - 1):
-        if vlines[idx] - tol <= cx <= vlines[idx + 1] + tol:
-            return idx
+    """Locate ``word`` in gridded columns by strict span overlap (never nearest center)."""
+    tol = GRID_BOUNDARY_TOLERANCE_PT
+    matches = [
+        idx
+        for idx in range(len(vlines) - 1)
+        if word.x1 > vlines[idx] + tol and word.x0 < vlines[idx + 1] - tol
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise refusal(
+            "ambiguous_column_position",
+            f"{filename}:page {page}:y={y:.1f}",
+            f"cell {word.text!r} straddles column boundary at x={vlines[matches[0] + 1]:.1f}",
+        )
     raise refusal(
         "ambiguous_column_position",
         f"{filename}:page {page}:y={y:.1f}",
@@ -430,9 +461,10 @@ def assign_row_words(
 ) -> tuple[str, dict[int, list[str]], list[str]]:
     """Assign a visual line's words into label text, table column cells, and side text.
 
-    Returns ``(left_label, col_words_by_index, outside_words)``.
-    Raises ``ElectionFileError`` if any cell word straddles or lies ambiguously
-    between two columns.
+    A word must overlap strictly one column interval (heading + printed-total span
+    with ``UNGRIDDED_HEADING_TOLERANCE_PT`` for ungridded tables, or exact vertical
+    rules with ``GRID_BOUNDARY_TOLERANCE_PT`` for gridded tables). Overlapping zero
+    columns (in a gap) or two columns raises ``ElectionFileError``.
     """
     outside: list[str] = []
     inside: list[PdfWord] = []
@@ -451,40 +483,28 @@ def assign_row_words(
 
     cols = layout.columns
     col_map: dict[int, list[str]] = {}
-    tol = 1.5
     for w in inside:
         if is_special_label and w.x1 <= layout.first_numeric_x0 + 2.0:
             continue
-        # Check interior column boundaries for straddling.
-        for c_idx in range(len(cols) - 1):
-            b = cols[c_idx].x1
-            if w.x0 < b - tol and w.x1 > b + tol:
-                raise refusal(
-                    "ambiguous_column_position",
-                    f"{filename}:page {line.page}:y={line.y0:.1f}",
-                    f"cell {w.text!r} straddles boundary between "
-                    f"{cols[c_idx].heading!r} and {cols[c_idx + 1].heading!r} (x={b:.1f})",
-                )
-            if not layout.gridded and cols[c_idx].role not in ("number", "name"):
-                cx = (w.x0 + w.x1) / 2.0
-                if abs(cx - b) <= 2.0:
-                    raise refusal(
-                        "ambiguous_column_position",
-                        f"{filename}:page {line.page}:y={line.y0:.1f}",
-                        f"cell {w.text!r} lies ambiguously between "
-                        f"{cols[c_idx].heading!r} and {cols[c_idx + 1].heading!r}",
-                    )
-        cx = (w.x0 + w.x1) / 2.0
-        assigned: int | None = None
-        for col in cols:
-            if col.x0 - tol <= cx <= col.x1 + tol:
-                assigned = col.index
-                break
-        if assigned is None:
+        if layout.gridded:
+            tol = GRID_BOUNDARY_TOLERANCE_PT
+            matches = [col for col in cols if w.x1 > col.x0 + tol and w.x0 < col.x1 - tol]
+        else:
+            tol = UNGRIDDED_HEADING_TOLERANCE_PT
+            matches = [col for col in cols if w.x1 >= col.x0 - tol and w.x0 <= col.x1 + tol]
+
+        if len(matches) == 0:
             raise refusal(
                 "ambiguous_column_position",
                 f"{filename}:page {line.page}:y={line.y0:.1f}",
-                f"cell {w.text!r} at x=[{w.x0:.1f},{w.x1:.1f}] does not fall in any column",
+                f"cell {w.text!r} at x=[{w.x0:.1f},{w.x1:.1f}] lies between columns",
             )
-        col_map.setdefault(assigned, []).append(w.text)
+        if len(matches) > 1:
+            raise refusal(
+                "ambiguous_column_position",
+                f"{filename}:page {line.page}:y={line.y0:.1f}",
+                f"cell {w.text!r} overlaps multiple columns: "
+                f"{matches[0].heading!r} and {matches[-1].heading!r}",
+            )
+        col_map.setdefault(matches[0].index, []).append(w.text)
     return left_text, col_map, outside

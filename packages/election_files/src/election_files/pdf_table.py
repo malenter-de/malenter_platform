@@ -58,10 +58,16 @@ _TOTAL_LABEL_RE = re.compile(r"^(?:gesamt|gesamtstimmen|insgesamt|summe)\b", re.
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
 _NUMERIC_CELL_RE = re.compile(r"^[\d.,]+%?$")
 _PURE_STATUS_RE = re.compile(
-    r"^(?:vorläufiges\s+endergebnis|vorlaeufiges\s+endergebnis|endergebnis|zwischenergebnis)$",
+    r"^(?:vorläufiges\s+endergebnis|vorlaeufiges\s+endergebnis|endergebnis|"
+    r"endgültiges\s+(?:end)?ergebnis|endgueltiges\s+(?:end)?ergebnis|zwischenergebnis)$",
     re.IGNORECASE,
 )
-_REMARK_HINT_RE = re.compile(r"(?:hinweis|bemerkung|anmerkung|:)", re.IGNORECASE)
+_BARE_TITLE_RE = re.compile(
+    r"^(?:gemeinde|kreis|kreistags|landtags|bundestags|europa|"
+    r"b(?:ü|ue)rgermeister(?:in)?-?|bm-|landrats|landr(?:ä|ae)tin-?)wahl(?:en)?"
+    r"(?:\s+(?:am\s+)?(?:\d{1,2}\.\s*(?:\d{1,2}\.|[A-Za-zÄÖÜäöüß]+)\s*\d{4}|\d{4}))?$",
+    re.IGNORECASE,
+)
 
 
 def _parse_numeric_cells(
@@ -237,9 +243,16 @@ def _extract_rows_from_pages(
             if page.page == 1 and l_idx < first_hdr_idx:
                 preamble.append((ref, line.text))
                 continue
-            if page.page == 1 and l_idx in hdr_set:
-                continue
-            if page.page > 1 and line.text in layout.header_signatures:
+            if (page.page == 1 and l_idx in hdr_set) or (
+                page.page > 1 and line.text in layout.header_signatures
+            ):
+                hdr_outside = [
+                    w.text
+                    for w in line.words
+                    if w.x0 > layout.table_x1 + 10.0 or w.x1 < layout.table_x0 - 10.0
+                ]
+                if hdr_outside:
+                    side_texts.append((ref, " ".join(hdr_outside)))
                 continue
 
             # Free-form prose lines below the total row (containing no numbers in the
@@ -337,17 +350,14 @@ def _extract_rows_from_pages(
     return preamble, data_rows, total_row, side_texts, remarks
 
 
-def _collect_preamble_remarks(
-    preamble: list[tuple[str, str]], *, filename: str
-) -> list[tuple[str, str]]:
-    """Return preamble lines that carry remark text beyond a bare election title or status."""
+def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Return every preamble line that is not strictly a bare title or bare status."""
     out: list[tuple[str, str]] = []
     for ref, text in preamble:
-        stripped = text.strip()
-        if not stripped or _PURE_STATUS_RE.fullmatch(stripped):
+        stripped = " ".join(text.split())
+        if not stripped:
             continue
-        line_kind, _d, _y = infer_election_kind_and_year(stripped, filename=filename)
-        if line_kind is not None and not _REMARK_HINT_RE.search(stripped):
+        if _PURE_STATUS_RE.fullmatch(stripped) or _BARE_TITLE_RE.fullmatch(stripped):
             continue
         out.append((ref, stripped))
     return out
@@ -479,7 +489,7 @@ def read_pdf_table(
                 source_ref=side_texts[0][0],
             )
         )
-    for ref, txt in [*_collect_preamble_remarks(preamble, filename=filename), *remarks]:
+    for ref, txt in [*_collect_preamble_remarks(preamble), *remarks]:
         notes.append(ReadingNote(code="source_remark", message=txt, source_ref=ref))
 
     return Reading(
