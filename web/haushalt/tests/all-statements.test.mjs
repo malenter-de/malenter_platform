@@ -147,6 +147,79 @@ test("hh-all-statements (unit): zero_table formatting, single-disclosure groupin
 	assert.ok(enDisc !== null);
 	assert.match(enDisc.summary, /corrected/i);
 
+	// M1 (review_1 round 3): financial-only short-form change must NEVER emit "headline figure changed"
+	// on result-headline disclosures when anyShortFormChanged is false.
+	const m1Amend = {
+		kind: "amend",
+		unit: {
+			slug: "gesamthaushalt",
+			level: "Gesamthaushalt",
+			key: null,
+			name: "Gesamthaushalt",
+			is_whole_budget: true,
+		},
+		statement: "result",
+		part: 1,
+		page: 85,
+		printed_unit: null,
+		row: 10,
+		item: null,
+		label: "Erträge",
+		column: 6,
+		fiscal_year: 2024,
+		column_kind: "plan",
+		figure_kind: "plan",
+		printed_eur: 27_211_900,
+		corrected_eur: 27_161_900,
+		note: "Zwei Zahlenstände.",
+		note_en: "Two sets of figures.",
+		group_id: "m1-group",
+		block: "ordinary_income",
+		total: true,
+	};
+	for (const [locale, forbiddenHeadlineRe] of [
+		["de", /angezeigte Hauptzahl/i],
+		["en", /headline figure shown/i],
+	]) {
+		const m1Out = collectPageCorrections({
+			locale,
+			caveats: { documents: [], checks: [], plans: [], accounts: [], series: [] },
+			sources: [
+				{
+					doc,
+					corrections: [m1Amend],
+					year: 2024,
+					anyShortFormChanged: false,
+					measures: [
+						{
+							measure: "income",
+							printed_eur: 27_211_900,
+							shown_eur: 27_161_900,
+							diff_eur: -50_000,
+							changes_short_form: false,
+							group_ids: ["m1-group"],
+						},
+						{
+							measure: "operating_in",
+							printed_eur: 26_553_700,
+							shown_eur: 26_503_700,
+							diff_eur: -50_000,
+							changes_short_form: true,
+							group_ids: ["m1-group"],
+						},
+					],
+				},
+			],
+		});
+		assert.equal(m1Out.above, null, `${locale}: M1 financial-only short-form change must stay below`);
+		assert.ok(m1Out.below !== null, `${locale}: M1 expected below disclosure`);
+		assert.doesNotMatch(
+			JSON.stringify(m1Out.below),
+			forbiddenHeadlineRe,
+			`${locale}: M1 notice must not claim headline figure changed when anyShortFormChanged is false`,
+		);
+	}
+
 	// prepareAccountsExplainProps skips an unfilled prior-year actual column.
 	const mockAccounts = {
 		release: { label: "2026-12-25.1", released_at: "2026-12-25T10:00:00Z", licence: "CC-BY-4.0" },
@@ -456,6 +529,105 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 		// Regenerate caveats/series/income/topics/etc. via gen-fixture-income.py.
 		await enrichApiDir(apiDir);
 
+		// M1 (review_1 round 3): inject a 2024-style root correction on plan 2025 whose result
+		// measures keep their short form (any_short_form_changed: false) while a financial measure
+		// (operating_in) changes its short form (changes_short_form: true). Built root, department,
+		// income, and gesamthaushalt pages must NOT say "angezeigte Hauptzahl" / "headline figure shown".
+		const caveatsPathForM1 = path.join(arsDir, "caveats.json");
+		const caveatsForM1 = JSON.parse(await readFile(caveatsPathForM1, "utf8"));
+		const plan2025Doc = skippedDocsPayload.documents.find((d) => d.plan_year === 2025 && d.kind === "budget_plan");
+		if (plan2025Doc) {
+			const m1Corr = {
+				kind: "amend",
+				unit: {
+					slug: "gesamthaushalt",
+					level: "Gesamthaushalt",
+					key: null,
+					name: "Gesamthaushalt",
+					is_whole_budget: true,
+				},
+				statement: "result",
+				part: 1,
+				page: 85,
+				printed_unit: null,
+				row: 10,
+				item: null,
+				label: "Erträge",
+				column: 3,
+				fiscal_year: 2025,
+				column_kind: "plan",
+				figure_kind: "planned",
+				printed_eur: 27_211_900,
+				corrected_eur: 27_161_900,
+				note: "Zwei Zahlenstände im Gesamtplan.",
+				note_en: "Two sets of figures in the overall plan.",
+				group_id: "m1-fin-short-only",
+				block: "ordinary_income",
+				total: true,
+			};
+			const m1DocCav = caveatsForM1.documents.find((d) => d.sha256 === plan2025Doc.sha256);
+			if (m1DocCav) {
+				m1DocCav.groups = [
+					...(m1DocCav.groups ?? []),
+					{
+						id: "m1-fin-short-only",
+						title_de: "Zwei Zahlenstände",
+						title_en: "Two sets of figures",
+						reason_de: "Zwei Zahlenstände im Gesamtplan.",
+						reason_en: "Two sets of figures in the overall plan.",
+						correction_count: 1,
+						corrections: [m1Corr],
+					},
+				];
+			}
+			const m1PlanCav = caveatsForM1.plans.find((p) => p.plan_year === 2025);
+			if (m1PlanCav) {
+				const m1Measures = [
+					{
+						measure: "income",
+						printed_eur: 27_211_900,
+						shown_eur: 27_161_900,
+						diff_eur: -50_000,
+						changes_short_form: false,
+						group_ids: ["m1-fin-short-only"],
+					},
+					{
+						measure: "operating_in",
+						printed_eur: 26_553_700,
+						shown_eur: 26_503_700,
+						diff_eur: -50_000,
+						changes_short_form: true,
+						group_ids: ["m1-fin-short-only"],
+					},
+				];
+				for (const lens of ["task", "department"]) {
+					const rootNode = (m1PlanCav.lenses?.[lens] ?? []).find((n) => n.node_id === "root");
+					const col = rootNode?.columns?.find((c) => c.fiscal_year === 2025 && c.role === "plan");
+					if (col) {
+						col.any_short_form_changed = false;
+						col.direct_corrections = [m1Corr];
+						col.measures = m1Measures;
+					} else if (rootNode) {
+						rootNode.columns.push({
+							fiscal_year: 2025,
+							role: "plan",
+							figure_kind: "planned",
+							any_short_form_changed: false,
+							direct_corrections: [m1Corr],
+							descendant_corrections: [],
+							financial_direct_corrections: [],
+							descendant_unit_slugs: [],
+							held_back_result_tables: [],
+							held_back_financial_tables: [],
+							held_back_confirmed_complete: false,
+							measures: m1Measures,
+						});
+					}
+				}
+			}
+			await writeFile(caveatsPathForM1, `${JSON.stringify(caveatsForM1, null, "\t")}\n`, "utf8");
+		}
+
 		// 2. Build the site into tmpDir/dist.
 		const distDir = path.join(tmpDir, "dist");
 		const buildRes = buildSiteToOutDir(apiDir, distDir, {
@@ -520,15 +692,48 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 			assert.doesNotMatch(html, /data-doc-skipped-pages/, `${rel}: skipped pages belong only on /daten/ and /en/data/`);
 		}
 
-		// 5. Method pages omit #held-back and keep corrections link.
-		for (const route of ["methode/index.html", "en/method/index.html"]) {
+		// 5. Method pages omit #held-back, keep corrections link, and never claim contradicted tables are omitted (M2).
+		for (const [route, forbiddenMethodRe] of [
+			["methode/index.html", /zeigen wir die betroffene Tabelle nicht/i],
+			["en/method/index.html", /do not show the table concerned/i],
+		]) {
 			const html = await readFile(path.join(distDir, route), "utf8");
 			assert.doesNotMatch(
 				html,
 				/data-method-held-back/,
 				`${route}: must omit held-back section when totalHeldBack===0`,
 			);
+			assert.doesNotMatch(
+				html,
+				forbiddenMethodRe,
+				`${route}: M2 — method page must not say tables with contradictions are not shown`,
+			);
 			assert.match(html, /data-method-corrections-link/, `${route}: must keep corrections.toml link`);
+		}
+
+		// 5b. M1 (built): plan 2025 root/department/income pages with financial-only short-form change
+		// must render the notice below and must NOT say the headline figure changed.
+		for (const [route, forbiddenHeadlineRe] of [
+			["2025/index.html", /angezeigte Hauptzahl/i],
+			["2025/amt/index.html", /angezeigte Hauptzahl/i],
+			["2025/einnahmen/index.html", /angezeigte Hauptzahl/i],
+			["en/2025/index.html", /headline figure shown/i],
+			["en/2025/department/index.html", /headline figure shown/i],
+			["en/2025/income/index.html", /headline figure shown/i],
+		]) {
+			const filePath = path.join(distDir, route);
+			let html;
+			try {
+				html = await readFile(filePath, "utf8");
+			} catch {
+				continue;
+			}
+			assert.match(html, /Zwei Zahlenstände|Two sets of figures/, `${route}: M1 fixture notice missing`);
+			assert.doesNotMatch(
+				html,
+				forbiddenHeadlineRe,
+				`${route}: M1 — built page must not say headline figure changed for financial-only short-form change`,
+			);
 		}
 
 		// 6. Unit page with zero_table shows the notice ONCE with printed figures reachable.

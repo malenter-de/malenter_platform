@@ -89,3 +89,82 @@ def test_m3_teilfinanzplan_b_pages_go_to_reading_skipped() -> None:
             f"Teilfinanzplan B page {pg} missing from skipped: {reading.skipped}"
         )
         assert "teilfinanzplan b" in skipped_by_page[pg].lower()
+
+
+def test_l2_teilfinanzplan_b_continuation_pages_counted_and_divider_ends_list(
+    sheet, table_rows
+) -> None:
+    """L2: untitled continuation pages of Teilfinanzplan B are counted, while dividers stop it."""
+    opening = _make_page(
+        245,
+        [
+            "Teilfinanzplan B Investtionsmaßnahmen",
+            "Budgetgruppe 4101 5.3.8. Abwasserbeseitigung",
+            "Investitionsmaßnahme 2022 2023 2024 2025 2026 2027",
+        ],
+    )
+    cont_accounts = _make_page(
+        246,
+        [
+            "Zuweisungen und Zuschüsse für",
+            "Investitionen und",
+            "- Investitionsförderungsmaßnahmen 781*",
+            "- Baumaßnahmen 785* 223.200 0 750.000",
+        ],
+    )
+    cont_measure = _make_page(
+        247,
+        [
+            "Maßnahme Nr. 4031",
+            "Einleitstelle Timmdorf",
+            "Einzahlungen aus Invetitionstätigkeit",
+            "+ Einzahlungen aus Investitionszuwend 681*",
+        ],
+    )
+    cont_threshold = _make_page(
+        251,
+        [
+            "Investitionsmaßnahmen",
+            "unterhalb der festgesetzten",
+            "Wertgrenze",
+            "Summe der investiven",
+            "Auszahlungen 0 0 0 0 0 0",
+        ],
+    )
+    cont_2023_grid = _make_page(
+        299,
+        [
+            "Ergebnis Ansatz Ansatz Planung Planung Planung bisher",
+            "Investitionsmaßnahme 2021 2022 2023 2024 2025 2026",
+            "1 2 3 4 5 6 7 8",
+            "Maßname Nr. 4013",
+        ],
+    )
+    divider = _make_page(
+        288,
+        [
+            "Teilpläne",
+            "Budget 5",
+            "Gemeindeorgane",
+            "286",
+        ],
+    )
+    next_stmt = (
+        sheet("result", 2024, units=(("Budgetgruppe", "4102", "5.4.1", "Gemeindestraßen"),))
+        .rows(table_rows("result"))
+        .page(252)
+    )
+
+    reading = read_tables(
+        [opening, cont_accounts, cont_measure, cont_threshold, cont_2023_grid, divider, next_stmt],
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    skipped_by_page = dict(reading.skipped)
+    for pg in (245, 246, 247, 251, 299):
+        assert pg in skipped_by_page, (
+            f"Teilfinanzplan B page {pg} missing from skipped: {reading.skipped}"
+        )
+        assert "teilfinanzplan b" in skipped_by_page[pg].lower()
+    assert 288 not in skipped_by_page, "section divider must end Teilfinanzplan B continuation"
+    assert len(reading.tables) == 1
+    assert reading.tables[0].pages == [252]
