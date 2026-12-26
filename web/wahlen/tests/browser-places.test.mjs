@@ -207,3 +207,51 @@ test("print media and forced-colors mode work cleanly on place, history, and tur
 	}
 	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 });
+
+test("Decision 5: wrapped text links keep their trailing arrow with the last word", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const width of [320, 375]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/`);
+		const checks = await browser.eval(`(() => {
+			const out = [];
+			for (const link of document.querySelectorAll("a.text-link")) {
+				const arrow = link.querySelector("span[aria-hidden='true']");
+				if (!arrow) continue;
+				const textNode = [...link.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim().length > 0);
+				if (!textNode) continue;
+				const range = document.createRange();
+				range.selectNodeContents(textNode);
+				const textRects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+				const lastRect = textRects.at(-1);
+				const arrowRect = arrow.getBoundingClientRect();
+				out.push({
+					text: link.textContent.trim(),
+					lines: textRects.length,
+					sameLine: Math.abs(arrowRect.top - lastRect.top) < 8 && Math.abs(arrowRect.bottom - lastRect.bottom) < 8,
+					gapPx: arrowRect.left - lastRect.right,
+					arrowDisplay: getComputedStyle(arrow).display,
+				});
+			}
+			return out;
+		})()`);
+
+		assert.ok(checks.length >= 3, `Expected >= 3 arrow links on /, got ${checks.length}`);
+		for (const item of checks) {
+			assert.equal(item.sameLine, true, `@ ${width}px "${item.text}": arrow must stay on same line as last word`);
+			assert.ok(
+				item.gapPx >= -2 && item.gapPx < 16,
+				`@ ${width}px "${item.text}": arrow must sit beside last word, got gap ${item.gapPx}px`,
+			);
+		}
+		const turnoutLink = checks.find((c) => c.text.includes("Wahlbeteiligung und Briefwahl im Verlauf"));
+		assert.ok(turnoutLink, "Expected Wahlbeteiligung und Briefwahl im Verlauf link on /");
+		if (width === 320) {
+			assert.ok(turnoutLink.lines >= 2, "Expected turnout link to wrap at 320px so wrapping behavior is exercised");
+		}
+	}
+});

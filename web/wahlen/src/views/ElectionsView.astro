@@ -90,11 +90,11 @@ const trailItems = filterKind
 		<p class="elections-related-links">
 			{filterKind && publishedKinds.includes(filterKind) && (
 				<a class="text-link" href={historyPath(locale, filterKind)}>
-					{fill(t.footer.links.history, { kind: t.kinds[filterKind] })} <span aria-hidden="true">›</span>
+					{fill(t.footer.links.history, { kind: t.kinds[filterKind] })}&#x2060;<span aria-hidden="true">›</span>
 				</a>
 			)}
 			<a class="text-link" href={turnoutPath(locale)}>
-				{t.history.turnoutLink} <span aria-hidden="true">›</span>
+				{t.history.turnoutLink}&#x2060;<span aria-hidden="true">›</span>
 			</a>
 		</p>
 

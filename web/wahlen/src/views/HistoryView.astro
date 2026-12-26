@@ -43,6 +43,7 @@ const trailItems = [
 	{ label: t.nav.elections, href: electionsPath(locale) },
 	{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
 ];
+const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[history.kind] });
 ---
 
 <section class="section" data-history-view={history.kind}>
@@ -176,10 +177,10 @@ const trailItems = [
 
 			<p class="related-links">
 				<a class="text-link" href={electionsPath(locale, history.kind)}>
-					{fill(t.history.allElectionsOfKindLink, { kind: t.kinds[history.kind] })} <span aria-hidden="true">›</span>
+					{allKindLabel}&#x2060;<span aria-hidden="true">›</span>
 				</a>
 				<a class="text-link" href={turnoutPath(locale)}>
-					{t.history.turnoutLink} <span aria-hidden="true">›</span>
+					{t.history.turnoutLink}&#x2060;<span aria-hidden="true">›</span>
 				</a>
 			</p>
 		</div>

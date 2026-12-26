@@ -97,7 +97,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 						{t.home.placesHeading}
 					</h2>
 					<a class="text-link" href={placesPath(locale)}>
-						{t.home.allPlacesLink} <span aria-hidden="true">›</span>
+						{t.home.allPlacesLink}&#x2060;<span aria-hidden="true">›</span>
 					</a>
 				</div>
 				<p class="home-places-lead">{t.home.placesLead}</p>
@@ -172,7 +172,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 						</p>
 					)}
 					<a class="text-link" href={electionPath(locale, latestRef.slug)} data-full-result-link>
-						{t.home.fullResultLink} <span aria-hidden="true">›</span>
+						{t.home.fullResultLink}&#x2060;<span aria-hidden="true">›</span>
 					</a>
 				</div>
 			</article>
@@ -187,7 +187,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 						{turnoutHeading}
 					</h2>
 					<a class="text-link" href={turnoutPath(locale)} data-home-turnout-link>
-						{t.home.turnoutDetailLink} <span aria-hidden="true">›</span>
+						{t.home.turnoutDetailLink}&#x2060;<span aria-hidden="true">›</span>
 					</a>
 				</div>
 				{turnoutSummary.series.length > 0 && (
@@ -219,7 +219,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 		<div class="section-head">
 			<h2 id="earlier-heading" class="display-lg">{t.home.earlierHeading}</h2>
 			<a class="text-link" href={electionsPath(locale)} data-all-elections-link>
-				{t.home.allElectionsLink} <span aria-hidden="true">›</span>
+				{t.home.allElectionsLink}&#x2060;<span aria-hidden="true">›</span>
 			</a>
 		</div>
 

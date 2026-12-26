@@ -57,14 +57,19 @@
 }
 
 .text-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	min-height: var(--arbo-target);
+	display: inline-block;
+	padding-block: 0.6rem;
+	line-height: 1.35;
 	color: var(--blue);
 	font-weight: 580;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+}
+
+.text-link > span[aria-hidden="true"] {
+	display: inline-block;
+	padding-inline-start: 0.22em;
+	text-decoration: none;
 }
 
 .text-link:hover {
