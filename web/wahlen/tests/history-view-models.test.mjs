@@ -148,3 +148,26 @@ test("R2-F4: omitted turnout note blames missing postal votes only when basis is
 	assert.ok(munNoteEn, "Expected EN omitted turnout note for municipal council");
 	assert.doesNotMatch(munNoteEn, /postal/i, `EN basis 'all' must not blame postal votes: ${munNoteEn}`);
 });
+
+test("R2-F8: history CSV always has a basis column and mixed-basis folded table/CSV label every election", async () => {
+	const { catalogue, federalHistory } = await loadFixture();
+	const single = buildHistoryViewModel(federalHistory, "second_vote", catalogue, "de");
+	const singleCsv = decodeURIComponent(single.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(singleCsv.split("\r\n")[0], /Zählgrundlage/, "Single-basis history CSV must carry a basis column");
+	assert.match(singleCsv, /Urne und Brief/);
+
+	const mixed = structuredClone(federalHistory);
+	mixed.turnout.points[0].turnout.basis = "ballot_box";
+	for (const s of mixed.series) {
+		for (const pt of s.points) {
+			if (pt.election === "bundestagswahl-2017") pt.basis = "ballot_box";
+		}
+	}
+	const mixedModel = buildHistoryViewModel(mixed, "second_vote", catalogue, "de");
+	assert.equal(mixedModel.hasMixedBases, true);
+	assert.deepEqual(mixedModel.foldedTableColumnBases, ["an der Urne gezählt", "Urne und Brief", "Urne und Brief"]);
+	const mixedCsv = decodeURIComponent(mixedModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(mixedCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
+	assert.match(mixedCsv.split("\r\n")[0], /2025 \(Zählgrundlage\)/);
+	assert.match(mixedCsv, /an der Urne gezählt/);
+});

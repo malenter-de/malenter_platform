@@ -197,3 +197,37 @@ test("R2-F5: folded parties get municipality rows in comparison table and CSV wh
 		"Comparison CSV must include municipality row for folded party",
 	);
 });
+
+test("R2-F8: place and comparison CSVs always include a basis column and mixed-basis tables/CSVs label every election", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const single = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(single);
+	const singlePlaceCsv = decodeURIComponent(single.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const singleCompareCsv = decodeURIComponent(single.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(singlePlaceCsv.split("\r\n")[0], /Zählgrundlage/, "Place CSV must always include a basis column");
+	assert.match(singleCompareCsv.split("\r\n")[0], /Zählgrundlage/, "Comparison CSV must always include a basis column");
+
+	const mixed = structuredClone(oberdorf);
+	const fed = mixed.kinds.find((k) => k.kind === "federal");
+	fed.turnout.points[0].turnout.basis = "all";
+	for (const list of [fed.series, fed.municipality_series]) {
+		for (const s of list) {
+			for (const pt of s.points) {
+				if (pt.election === "bundestagswahl-2017") pt.basis = "all";
+			}
+		}
+	}
+	const mixedModel = buildPlaceSeriesModel(mixed, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(mixedModel);
+	assert.equal(mixedModel.hasMixedBases, true);
+	assert.deepEqual(mixedModel.foldedTableColumnBases, ["Urne und Brief", "an der Urne gezählt", "an der Urne gezählt"]);
+	assert.deepEqual(mixedModel.compareTableColumnBases, [
+		"Urne und Brief",
+		"an der Urne gezählt",
+		"an der Urne gezählt",
+	]);
+	const mixedPlaceCsv = decodeURIComponent(mixedModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const mixedCompareCsv = decodeURIComponent(mixedModel.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(mixedPlaceCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
+	assert.match(mixedCompareCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
+});
