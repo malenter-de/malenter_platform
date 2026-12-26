@@ -520,11 +520,14 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
                 c.other_schedule,
                 c.other_document_sha256,
                 c.other_page,
+                c.observed_basis,
+                c.expected_basis,
                 c.note,
                 c.note_en,
             )
             for c in sample_release.schedule_checks
         ],
+        None,  # _load_published_population: no released population row in this unit fixture
     ]
 
     class _FakeCursor:

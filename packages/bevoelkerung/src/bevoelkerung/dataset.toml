@@ -1,7 +1,7 @@
 # Dataset pipeline manifest for the municipal population application.
 # Schema: spec/dataset.schema.json
 id = "bevoelkerung"
-order = 20
+order = 5
 
 [source]
 require_year = false

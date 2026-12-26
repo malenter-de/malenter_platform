@@ -60,8 +60,8 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
 
     registry = datasets.discover_datasets()
     assert registry.ids() == (
-        "haushalt",
         "bevoelkerung",
+        "haushalt",
         "finanzstatistik",
         "termine",
         "wahlen",
@@ -74,9 +74,9 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         assert errors == [], f"{entry.manifest_path} failed schema validation: {errors}"
 
     assert registry.test_archive_env_keys() == (
-        ("BUDGET_PDF_ARCHIVE", ("budget_pdf_archive", "budget")),
         ("POPULATION_ARCHIVE", ("population",)),
         ("POPULATION_HISTORY_ARCHIVE", ("population_history",)),
+        ("BUDGET_PDF_ARCHIVE", ("budget_pdf_archive", "budget")),
         ("FINANZSTATISTIK_ARCHIVE", ("datasets",)),
         ("ELECTION_FILES_FEDERAL_ARCHIVE", ("bundeswahlleiterin",)),
         ("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", ("statistik_nord",)),
@@ -100,8 +100,8 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (
-        Path("packages/haushalt"),
         Path("packages/bevoelkerung"),
+        Path("packages/haushalt"),
         Path("packages/finanzstatistik"),
         Path("packages/termine"),
         Path("packages/wahlen"),
@@ -132,8 +132,8 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
     )
     payload = json.loads(proc.stdout)
     assert payload["ids"] == [
-        "haushalt",
         "bevoelkerung",
+        "haushalt",
         "finanzstatistik",
         "termine",
         "wahlen",

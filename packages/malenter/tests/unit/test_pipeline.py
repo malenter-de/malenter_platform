@@ -385,11 +385,11 @@ def test_pipeline_runs_steps_in_declared_order_with_standin_commands(tmp_path: P
         "load:population_history:series.csv",
         "load:finance_stats:stats_transcription.csv",
         "load:finance_stats:debt_2024.xlsx",
+        "release:bevoelkerung",
+        "freeze:bevoelkerung",
         "release:haushalt",
         "freeze:haushalt",
         "proof:haushalt",
-        "release:bevoelkerung",
-        "freeze:bevoelkerung",
         "release:finanzstatistik",
         "freeze:finanzstatistik",
     ]
@@ -1171,6 +1171,8 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
         "2026-12-23.2",
         "--out",
         str(setup.out_dir / "haushalt" / "2026-12-23.2" / "api"),
+        "--population-api-dir",
+        out,
     )
     assert "--instance" in by_name["freeze:haushalt"].repeat_command
     assert by_name["proof:haushalt"].command[1:] == (
@@ -1889,7 +1891,7 @@ def test_unknown_dataset_is_reported_and_skipped_while_known_datasets_finish_non
     assert rc_run == 1
     assert len(recorded) == 18
     assert [s.name for s in recorded][-3:] == [
-        "freeze:bevoelkerung",
+        "proof:haushalt",
         "release:finanzstatistik",
         "freeze:finanzstatistik",
     ]
@@ -1966,8 +1968,8 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
     """python -m malenter datasets and dataset <id> <step> use the manifest registry."""
     assert malenter_cli.main(["datasets"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "haushalt",
         "bevoelkerung",
+        "haushalt",
         "finanzstatistik",
         "termine",
         "wahlen",
@@ -1977,8 +1979,8 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
     assert malenter_cli.main(["datasets", "--packages"]) == 0
     pkg_lines = capsys.readouterr().out.splitlines()
     assert [Path(line).name for line in pkg_lines] == [
-        "haushalt",
         "bevoelkerung",
+        "haushalt",
         "finanzstatistik",
         "termine",
         "wahlen",
