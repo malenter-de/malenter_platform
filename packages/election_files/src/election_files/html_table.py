@@ -231,6 +231,12 @@ def read_html_table(
                     f"percentage {votes_raw!r} found in votes column for {label!r}",
                 )
             val = parse_german_int(votes_raw, place=ref)
+            if val < 0:
+                raise refusal(
+                    "negative_turnout_count",
+                    ref,
+                    f"turnout count for {label!r} must be >= 0, got {val}",
+                )
             turnout_vals[field] = val
             if share_raw:
                 if field == "voters" and "entitled" in turnout_vals:
@@ -273,6 +279,12 @@ def read_html_table(
                 )
             total_votes = parse_german_int(votes_raw, place=ref)
             total_seats = parse_german_int(seats_raw, place=ref) if seats_raw else None
+            if total_seats is not None and total_seats < 0:
+                raise refusal(
+                    "negative_seat_count",
+                    ref,
+                    f"total seats must be >= 0, got {total_seats}",
+                )
             total_row = (row.line, total_votes, share_raw, total_seats)
             collect_extra_col_notes(
                 row,
@@ -304,6 +316,12 @@ def read_html_table(
             in_options = True
             votes_val = parse_german_int(votes_raw, place=ref) if votes_raw else None
             seats_val = parse_german_int(seats_raw, place=ref) if seats_raw else None
+            if seats_val is not None and seats_val < 0:
+                raise refusal(
+                    "negative_seat_count",
+                    ref,
+                    f"seat count for {label!r} must be >= 0, got {seats_val}",
+                )
             option_rows.append((row.line, label, votes_val, share_raw, seats_val))
             collect_extra_col_notes(
                 row,

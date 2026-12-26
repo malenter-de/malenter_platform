@@ -116,7 +116,14 @@ def _build_unit(
     """Convert one parsed PDF table row into a ``Unit``."""
 
     def get(role: str) -> int | None:
-        return row.ints.get(role_to_col[role]) if role in role_to_col else None
+        val = row.ints.get(role_to_col[role]) if role in role_to_col else None
+        if val is not None and val < 0:
+            raise refusal(
+                "negative_turnout_count",
+                row.source_ref,
+                f"turnout.{role} count must be >= 0, got {val}",
+            )
+        return val
 
     entitled = get("entitled")
     voters = get("voters")
@@ -493,16 +500,25 @@ def read_pdf_table(
     ent_idx = role_to_col.get("entitled")
     has_separate_postal = any(ent_idx is not None and r.ints.get(ent_idx) == 0 for r in data_rows)
 
-    options = tuple(
-        Option(
-            position=idx + 1,
-            kind=classify_local_option_kind(c.option_name or c.heading, election_kind=el_kind),
-            printed_name=(c.option_name or c.heading).strip(),
-            printed_short=(c.option_name or c.heading).strip(),
-            source_column=f"{c.code}: {c.option_name or c.heading}" if c.code else c.heading,
+    option_objs: list[Option] = []
+    for idx, c in enumerate(option_cols):
+        opt_label = (c.option_name or c.heading).strip()
+        if not opt_label:
+            raise refusal(
+                "empty_option_name",
+                f"{filename}:page 1",
+                f"PDF option column {idx + 1} has an empty heading",
+            )
+        option_objs.append(
+            Option(
+                position=idx + 1,
+                kind=classify_local_option_kind(opt_label, election_kind=el_kind),
+                printed_name=opt_label,
+                printed_short=opt_label,
+                source_column=f"{c.code}: {opt_label}" if c.code else c.heading,
+            )
         )
-        for idx, c in enumerate(option_cols)
-    )
+    options = tuple(option_objs)
 
     notes.append(
         ReadingNote(

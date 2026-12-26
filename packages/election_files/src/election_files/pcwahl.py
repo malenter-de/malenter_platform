@@ -129,6 +129,7 @@ def _parse_pcwahl_core(
     has_second = "zwerg" in assigns or "zwpanz" in assigns
     zwpanz = 0
     zwpnamen: list[str] = []
+    zwp_line = 1
     zwerg: list[int] = []
     if has_second:
         zwpanz = req_int_var(assigns, "zwpanz", filename=filename, min_value=1)
@@ -223,29 +224,45 @@ def _parse_pcwahl_core(
         selected = list(range(banz))
 
     first_kind: ContestKind = "first_vote" if has_second else "single"
-    first_options = tuple(
-        Option(
-            position=idx + 1,
-            kind=classify_local_option_kind(pnamen[idx], election_kind=el_kind),
-            printed_name=pnamen[idx].strip(),
-            printed_short=pnamen[idx].strip(),
-            source_column=f"pnamen[{idx}]: {pnamen[idx].strip()}",
-        )
-        for idx in range(panz)
-    )
-    contests: list[Contest] = [Contest(kind=first_kind, position=1, options=first_options)]
-    if has_second:
-        second_options = tuple(
+    first_opt_list: list[Option] = []
+    for idx in range(panz):
+        opt_label = pnamen[idx].strip()
+        if not opt_label:
+            raise refusal(
+                "empty_option_name",
+                f"{filename}:line {pnamen_line}",
+                f"option name at pnamen[{idx}] is empty",
+            )
+        first_opt_list.append(
             Option(
                 position=idx + 1,
-                kind=classify_local_option_kind(zwpnamen[idx], election_kind=el_kind),
-                printed_name=zwpnamen[idx].strip(),
-                printed_short=zwpnamen[idx].strip(),
-                source_column=f"zwpnamen[{idx}]: {zwpnamen[idx].strip()}",
+                kind=classify_local_option_kind(opt_label, election_kind=el_kind),
+                printed_name=opt_label,
+                printed_short=opt_label,
+                source_column=f"pnamen[{idx}]: {opt_label}",
             )
-            for idx in range(zwpanz)
         )
-        contests.append(Contest(kind="second_vote", position=2, options=second_options))
+    contests: list[Contest] = [Contest(kind=first_kind, position=1, options=tuple(first_opt_list))]
+    if has_second:
+        second_opt_list: list[Option] = []
+        for idx in range(zwpanz):
+            opt_label = zwpnamen[idx].strip()
+            if not opt_label:
+                raise refusal(
+                    "empty_option_name",
+                    f"{filename}:line {zwp_line}",
+                    f"option name at zwpnamen[{idx}] is empty",
+                )
+            second_opt_list.append(
+                Option(
+                    position=idx + 1,
+                    kind=classify_local_option_kind(opt_label, election_kind=el_kind),
+                    printed_name=opt_label,
+                    printed_short=opt_label,
+                    source_column=f"zwpnamen[{idx}]: {opt_label}",
+                )
+            )
+        contests.append(Contest(kind="second_vote", position=2, options=tuple(second_opt_list)))
 
     selected_reported = [u for u in selected if u in slot_by_unit]
     postal_by_unit: dict[int, bool] = {
@@ -290,6 +307,12 @@ def _parse_pcwahl_core(
         voters1 = row1[panz]
         entitled1 = row1[panz + 1]
         src_ref = f"{filename}:beznamen[{u_idx + 1}]"
+        if entitled1 < 0 or voters1 < 0:
+            raise refusal(
+                "negative_turnout_count",
+                src_ref,
+                f"turnout counts must be >= 0 (entitled={entitled1}, voters={voters1})",
+            )
 
         raw_number, constituency = extract_unit_code_parts(printed_name)
         kind, number, kind_note = classify_pcwahl_unit_kind(
@@ -343,6 +366,12 @@ def _parse_pcwahl_core(
         ]
         if has_second:
             row2 = zwerg[slot * stride2 : (slot + 1) * stride2]
+            if row2[zwpanz] < 0 or row2[zwpanz + 1] < 0:
+                raise refusal(
+                    "negative_turnout_count",
+                    src_ref,
+                    f"second-vote turnout counts must be >= 0 (entitled={row2[zwpanz + 1]}, voters={row2[zwpanz]})",
+                )
             votes2 = tuple(OptionVote(option_position=j + 1, votes=row2[j]) for j in range(zwpanz))
             check_option_vote_counts(
                 [(zwpnamen[j].strip(), row2[j]) for j in range(zwpanz)],
@@ -407,6 +436,12 @@ def _parse_pcwahl_core(
                 "array_length_mismatch",
                 f"{filename}:line {sitze_line}",
                 f"sitze has {len(sitze)} entries, expected at least panz={panz}",
+            )
+        if any(sitze[j] < 0 for j in range(panz)):
+            raise refusal(
+                "negative_seat_count",
+                f"{filename}:line {sitze_line}",
+                "seat allocation counts must be >= 0",
             )
         seat_opts = tuple(OptionSeat(option_position=j + 1, seats=sitze[j]) for j in range(panz))
         seat_ref = f"{filename}:line {sitze_line}"

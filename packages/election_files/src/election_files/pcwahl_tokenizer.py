@@ -114,7 +114,7 @@ def _decode_js_string(
             if nxt == "u" and i + 6 <= n:
                 hex_part = text[i + 2 : i + 6]
                 try:
-                    buf.append(chr(int(hex_part, 16)))
+                    code = int(hex_part, 16)
                 except ValueError as exc:
                     raise refusal(
                         "invalid_string_escape",
@@ -122,6 +122,31 @@ def _decode_js_string(
                         "invalid \\uXXXX escape in string literal",
                         snippet=text[i : i + 6],
                     ) from exc
+                if 0xD800 <= code <= 0xDBFF:
+                    if i + 12 <= n and text[i + 6 : i + 8] == "\\u":
+                        try:
+                            low = int(text[i + 8 : i + 12], 16)
+                        except ValueError:
+                            low = 0
+                        if 0xDC00 <= low <= 0xDFFF:
+                            scalar = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                            buf.append(chr(scalar))
+                            i += 12
+                            continue
+                    raise refusal(
+                        "invalid_string_escape",
+                        f"{filename}:line {cur_line}",
+                        "unpaired UTF-16 high surrogate escape in string literal",
+                        snippet=text[i : i + 6],
+                    )
+                if 0xDC00 <= code <= 0xDFFF:
+                    raise refusal(
+                        "invalid_string_escape",
+                        f"{filename}:line {cur_line}",
+                        "unpaired UTF-16 low surrogate escape in string literal",
+                        snippet=text[i : i + 6],
+                    )
+                buf.append(chr(code))
                 i += 6
                 continue
             if nxt == "x" and i + 4 <= n:
