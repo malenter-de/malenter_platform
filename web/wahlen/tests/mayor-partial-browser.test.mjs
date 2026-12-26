@@ -30,7 +30,7 @@ function makeTurnout(basis, entitled, voters, valid, invalid) {
 		basis,
 		entitled,
 		voters,
-		turnout_percent: basis === "all" || basis === "unknown" ? pct : null,
+		turnout_percent: basis === "all" ? pct : null,
 		ballot_box_percent: basis === "ballot_box" ? pct : null,
 		with_card: null,
 		with_card_percent: null,
@@ -279,6 +279,12 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"utf8",
 		);
 
+		// Add mayor unknown-basis points to turnout.json (M2 & L3: real API emits turnout_percent: null)
+		const turnoutPath = path.join(apiDir, `v1/elections/${ars}/turnout.json`);
+		const turnoutData = JSON.parse(await readFile(turnoutPath, "utf8"));
+		turnoutData.series.push(mayorHistory.turnout);
+		await writeFile(turnoutPath, JSON.stringify(turnoutData, null, 2), "utf8");
+
 		// Add mayor kind to oberdorf place detail (empty party series, populated turnout)
 		const oberdorfPath = path.join(apiDir, `v1/elections/${ars}/places/oberdorf.json`);
 		const oberdorf = JSON.parse(await readFile(oberdorfPath, "utf8"));
@@ -328,7 +334,32 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 
 		const homeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		assert.match(homeHtml, /Stichwahl/, "latest run-off must show Stichwahl badge on Start");
-		assert.match(homeHtml, /58,0\u00A0% haben gewählt/, "basis=unknown latest election must show turnout % on Start");
+		assert.match(homeHtml, /580 Wählerinnen und Wähler/, "basis=unknown latest election must report counted voters");
+		assert.doesNotMatch(
+			homeHtml,
+			/laut amtlicher Datei nicht ausgewiesen/,
+			"M2: basis=unknown latest election must not claim source omits turnout",
+		);
+
+		const turnoutDeHtml = await readFile(path.join(outDir, "wahlbeteiligung/index.html"), "utf8");
+		assert.doesNotMatch(
+			turnoutDeHtml,
+			/weist die Quelle keine Wahlbeteiligung aus/,
+			"M2 DE: turnout page must not falsely say source states no turnout for mayor",
+		);
+		assert.match(
+			turnoutDeHtml,
+			/Briefwahl.*Bürgermeisterwahl|Bürgermeisterwahl/,
+			"M2 DE: must explain unstated postal basis",
+		);
+
+		const turnoutEnHtml = await readFile(path.join(outDir, "en/turnout/index.html"), "utf8");
+		assert.doesNotMatch(
+			turnoutEnHtml,
+			/The source states no turnout figure/i,
+			"M2 EN: turnout page must not falsely say source states no turnout for mayor",
+		);
+		assert.match(turnoutEnHtml, /does not state whether postal votes/i, "M2 EN: must explain unstated postal basis");
 
 		const histHtml = await readFile(path.join(outDir, "verlauf/buergermeister/index.html"), "utf8");
 		assert.doesNotMatch(histHtml, /gemischt \(Urne \/ gesamt\)/, "mayor history must not falsely say mixed basis");
@@ -348,7 +379,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		const singleHtml = await readFile(path.join(outDir, `wahl/${mayorSingleRef.slug}/index.html`), "utf8");
 		assert.match(singleHtml, /data-checks-partial/, "partial check must render partial list");
 		assert.match(singleHtml, /ohne ungültige Stimmen verglichen/, "partial check must show German reason");
-		assert.match(singleHtml, /62,0\u00A0%/, "basis=unknown place turnout must be shown (310/500 = 62.0%)");
+		assert.match(singleHtml, /310/, "basis=unknown place row must show counted voters (310)");
 
 		// Real headless browser inspection at 320, 390, and 1280 px
 		server = await startStaticServer(outDir);
@@ -364,6 +395,8 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"/wahlen/buergermeister/",
 			"/verlauf/buergermeister/",
 			"/ort/oberdorf/buergermeister/",
+			"/wahlbeteiligung/",
+			"/en/turnout/",
 		];
 
 		for (const width of [320, 390, 1280]) {

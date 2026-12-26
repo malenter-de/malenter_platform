@@ -322,6 +322,16 @@ test("L4 & L5: partial and not_compared checks render bilingual reasons in DE an
 					en: "Compared against the second source at municipality-total level only.",
 				},
 			},
+			{
+				name: "ballots_equal_voters",
+				passed: false,
+				status: "failed",
+				note: "accepted: official rounding discrepancy",
+				reason: {
+					de: "Abweichung geprüft und freigegeben: amtliche Datei weist eine Abweichung aus.",
+					en: "Difference reviewed and accepted: official file reports a discrepancy.",
+				},
+			},
 		];
 		await writeFile(btwPath, JSON.stringify(btw, null, 2), "utf8");
 
@@ -347,12 +357,16 @@ test("L4 & L5: partial and not_compared checks render bilingual reasons in DE an
 		assert.match(btwDeMethod, /teilweise verglichen/, "L4 DE: must label partial comparison");
 		assert.match(btwDeMethod, /data-checks-partial/, "L4 DE: must render partial check list");
 		assert.match(btwDeMethod, /Ebene des Gemeinde-Gesamtergebnisses/, "L4 DE: must show German partial reason");
+		assert.match(btwDeMethod, /data-checks-failed/, "L1 DE: must render accepted failed check list");
+		assert.match(btwDeMethod, /Abweichung geprüft und freigegeben/, "L1 DE: must show German failed check reason");
 
 		const btwEn = await readFile(path.join(outDir, "en/election/bundestagswahl-2025/index.html"), "utf8");
 		const btwEnMethod = btwEn.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.doesNotMatch(btwEnMethod, /all \d+ checks passed/i, "L4 EN: partial check must not say all passed");
 		assert.match(btwEnMethod, /partially compared/i, "L4 EN: must label partial comparison");
 		assert.match(btwEnMethod, /municipality-total level only/, "L4 EN: must show English partial reason");
+		assert.match(btwEnMethod, /data-checks-failed/, "L1 EN: must render accepted failed check list");
+		assert.match(btwEnMethod, /Difference reviewed and accepted/, "L1 EN: must show English failed check reason");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

@@ -7,6 +7,11 @@ test("no licence, an office's own terms and a named licence each get their words
 	for (const [licence, de, en] of [
 		[null, "keine Lizenz angegeben", "no licence stated"],
 		["other-open", "offen nutzbar nach den Bedingungen des Herausgebers", "open to use on the terms of the publisher"],
+		[
+			"other-closed",
+			"keine freie Lizenz (Rechte beim Herausgeber)",
+			"no open licence (rights reserved by the publisher)",
+		],
 	]) {
 		assert.deepEqual(licenceSummary(licence, "de"), { label: de, url: null });
 		assert.deepEqual(licenceSummary(licence, "en"), { label: en, url: null });
