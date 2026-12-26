@@ -5,7 +5,16 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { copy } from "../src/copy/index.ts";
+import { formatIsoDate, isoYear } from "../src/lib/format.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import {
+	parseComingEntries,
+	parseCouncilChanges,
+	parseCouncilMembersTable,
+	parseCouncilSeatsSection,
+	parseEarlierCouncils,
+} from "./helpers/council-dates-html.mjs";
 
 const FIXTURE_ARS = "039990001001";
 const UTF8 = new TextEncoder();
@@ -122,6 +131,109 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 
 	assert.ok(deHtml.includes("28. Februar 2026"));
 	assert.ok(enHtml.includes("28 February 2026"));
+});
+
+test("F2 values: every seats row, CSV row, member row, change, earlier council, and coming entry matches fixture JSON in DE and EN", async () => {
+	const distDir = ensureFixtureDist();
+	const council = JSON.parse(
+		await readFile(path.join(fixtureApiDir, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"),
+	);
+	const coming = JSON.parse(
+		await readFile(path.join(fixtureApiDir, `v1/elections/${FIXTURE_ARS}/coming.json`), "utf8"),
+	);
+
+	const locales = [
+		{ locale: "de", councilRel: "gemeindevertretung/index.html", datesRel: "termine/index.html" },
+		{ locale: "en", councilRel: "en/municipal-council/index.html", datesRel: "en/dates/index.html" },
+	];
+
+	for (const { locale, councilRel, datesRel } of locales) {
+		const t = copy[locale];
+		const councilHtml = await readFile(path.join(distDir, councilRel), "utf8");
+		const datesHtml = await readFile(path.join(distDir, datesRel), "utf8");
+
+		// 1. Seats table and CSV match every group's seats and direct_seats in exact order.
+		const seats = parseCouncilSeatsSection(councilHtml);
+		assert.deepEqual(
+			seats.rows,
+			council.seats.groups.map((g) => ({
+				group: g.name,
+				seats: String(g.seats),
+				directSeats: g.direct_seats === null ? "–" : String(g.direct_seats),
+			})),
+			`${locale}: council seats table values mismatch`,
+		);
+		assert.deepEqual(
+			seats.csvRows,
+			[
+				[t.election.colGroup, t.election.colSeats, t.election.colDirectSeats],
+				...council.seats.groups.map((g) => [
+					g.name,
+					String(g.seats),
+					g.direct_seats === null ? "" : String(g.direct_seats),
+				]),
+			],
+			`${locale}: council seats CSV values mismatch`,
+		);
+
+		// 2. Members table matches every member's name, profile href, group, role, since date & href.
+		const members = parseCouncilMembersTable(councilHtml);
+		assert.deepEqual(
+			members,
+			council.members.map((m) => ({
+				name: m.name,
+				profileHref: m.profile_url,
+				group: m.group,
+				role: m.role ? m.role[locale] : "–",
+				sinceText: m.since ? formatIsoDate(m.since, locale) : "–",
+				sinceIso: m.since,
+				sinceHref: m.since ? m.since_url : null,
+			})),
+			`${locale}: council members table values mismatch`,
+		);
+
+		// 3. Changes list matches every date, group, notice href, and note.
+		const changes = parseCouncilChanges(councilHtml);
+		assert.deepEqual(
+			changes,
+			council.changes.map((ch) => ({
+				dateText: ch.date ? formatIsoDate(ch.date, locale) : t.council.changeUndated,
+				dateIso: ch.date,
+				group: ch.group,
+				sourceHref: ch.source_url,
+				note: ch.note ? ch.note[locale] : null,
+			})),
+			`${locale}: council changes values mismatch`,
+		);
+
+		// 4. Earlier councils match every year, total, group seat count, and source href.
+		const earlier = parseEarlierCouncils(councilHtml);
+		assert.deepEqual(
+			earlier,
+			council.earlier.map((e) => ({
+				year: isoYear(e.date),
+				totalText: t.home.seatsSummary.replace("{total}", String(e.seats.total)),
+				groups: e.seats.groups.map((g) => ({ name: g.name, seats: String(g.seats) })),
+				sourceHref: e.source_url,
+			})),
+			`${locale}: earlier councils values mismatch`,
+		);
+
+		// 5. Coming entries match every certainty, title, when, checked_on date, and source href.
+		const comingEntries = parseComingEntries(datesHtml);
+		assert.deepEqual(
+			comingEntries,
+			coming.coming.map((e) => ({
+				certainty: e.certainty,
+				title: e.title[locale],
+				when: e.when[locale],
+				whenIso: e.certainty === "fixed" ? e.from : null,
+				checkedText: t.dates.checkedOn.replace("{date}", formatIsoDate(e.checked_on, locale)),
+				sourceHref: e.source_url,
+			})),
+			`${locale}: coming entries values mismatch`,
+		);
+	}
 });
 
 test("F2: every built fixture page in both languages links to council in header & footer and dates in footer", async () => {
