@@ -48,7 +48,9 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 	assert.equal(wf.on.schedule.length, 1);
 	assert.match(wf.on.schedule[0].cron, /^\d+\s+\d+\s+\*\s+\*\s+\*$/);
 	const inputs = wf.on.workflow_dispatch.inputs;
-	assert.deepEqual(Object.keys(inputs).sort(), ["full", "smoke"]);
+	assert.deepEqual(Object.keys(inputs).sort(), ["api_dir", "full", "smoke"]);
+	assert.equal(inputs.api_dir.type, "string");
+	assert.equal(inputs.api_dir.required ?? false, false);
 	assert.equal(inputs.full.type, "boolean");
 	assert.equal(inputs.smoke.type, "boolean");
 
@@ -166,6 +168,33 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 		});
 		assert.equal(allSet.status, 0, allSet.stderr);
 		assert.match(await readFile(ghOutOk, "utf8"), /^ready=true$/m);
+
+		// Finding 2: execute fetch step with api_dir set -> uses --from-dir cleanly without network, rejects traversal/multiline.
+		const fetchStep = steps[fetchIdx];
+		assert.match(fetchStep.env?.API_DIR ?? "", /^\$\{\{\s*inputs\.api_dir\s*\}\}$/);
+		const ghEnv = path.join(tmp, "fetch.env");
+		const runnerTmp = path.join(tmp, "runner");
+		const fromDirRun = spawnSync("bash", ["-c", fetchStep.run], {
+			cwd: repoRoot,
+			env: {
+				...process.env,
+				RUNNER_TEMP: runnerTmp,
+				GITHUB_ENV: ghEnv,
+				API_DIR: "web/termine/tests/fixture/api",
+			},
+			encoding: "utf8",
+		});
+		assert.equal(fromDirRun.status, 0, `Fetch step with api_dir failed:\n${fromDirRun.stdout}\n${fromDirRun.stderr}`);
+		assert.match(await readFile(ghEnv, "utf8"), /^DATA_TIME=/m);
+
+		for (const badDir of ["../outside", "/etc", "web/termine/tests/fixture/api\nevil"]) {
+			const badRun = spawnSync("bash", ["-c", fetchStep.run], {
+				cwd: repoRoot,
+				env: { ...process.env, RUNNER_TEMP: runnerTmp, GITHUB_ENV: ghEnv, API_DIR: badDir },
+				encoding: "utf8",
+			});
+			assert.notEqual(badRun.status, 0, `Fetch step must reject unsafe api_dir ${JSON.stringify(badDir)}`);
+		}
 	} finally {
 		await rm(tmp, { recursive: true, force: true });
 	}

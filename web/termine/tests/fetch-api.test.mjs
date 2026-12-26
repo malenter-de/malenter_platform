@@ -109,7 +109,9 @@ test("fetch-api fails without writing output on missing, broken, invalid, or emp
 
 	const srv = await startMockApiServer((req, res) => {
 		if (req.url === "/") {
-			if (mode.prevStatus === 404) return res.writeHead(404).end("Not found");
+			if (mode.prevStatus === 404 || mode.prevStatus === 403) {
+				return res.writeHead(mode.prevStatus).end(mode.prevStatus === 403 ? "Forbidden" : "Not found");
+			}
 			return res
 				.writeHead(200, { "content-type": "text/html" })
 				.end(mode.prevCounts ? `<meta name="data-counts" content="${mode.prevCounts}">` : "<html></html>");
@@ -165,14 +167,16 @@ test("fetch-api fails without writing output on missing, broken, invalid, or emp
 			await assert.rejects(() => readFile(path.join(outDir, "dates.json"), "utf8"), `${label} must not write output`);
 		}
 
-		// First start (live / returns 404): empty dates is NOT blocked by a non-existent previous build.
-		resetMode();
-		mode.prevStatus = 404;
-		mode.emptyKey = "dates";
-		const firstOut = path.join(work, "out-first-start");
-		const firstSummary = await fetchAndValidateCalendarApi({ outDir: firstOut, site: srv.origin, retryPauseMs: 5 });
-		assert.equal(firstSummary.dates, 0);
-		assert.equal(firstSummary.previousCounts, null);
+		// First start (live / returns 404 or 403 without index.htm): valid API files succeed with previousCounts=null.
+		for (const firstStatus of [404, 403]) {
+			resetMode();
+			mode.prevStatus = firstStatus;
+			mode.emptyKey = firstStatus === 404 ? "dates" : "";
+			const firstOut = path.join(work, `out-first-start-${firstStatus}`);
+			const firstSummary = await fetchAndValidateCalendarApi({ outDir: firstOut, site: srv.origin, retryPauseMs: 5 });
+			assert.equal(firstSummary.dates, firstStatus === 404 ? 0 : fx.dates.dates.length);
+			assert.equal(firstSummary.previousCounts, null);
+		}
 
 		// --from-dir with --previous-dir also blocks empty where previous had dates.
 		const prevDir = path.join(work, "prev");
