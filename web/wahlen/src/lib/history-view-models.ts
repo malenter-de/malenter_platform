@@ -109,6 +109,7 @@ export interface TurnoutViewModel {
 	readonly turnoutSeries: readonly ChartSeriesInput[];
 	readonly postalSeries: readonly ChartSeriesInput[];
 	readonly kindsWithoutOverallLabels: readonly string[];
+	readonly omittedTurnoutNotes: readonly string[];
 	readonly rows: readonly TurnoutTableRow[];
 	readonly csvHref: string;
 	readonly csvFileName: string;
@@ -256,10 +257,10 @@ function buildTurnoutChartSeries(
 	seriesList: readonly TurnoutSeries[],
 	mode: "turnout" | "postal",
 	locale: Locale,
-): { active: ChartSeriesInput[]; omittedKinds: ElectionKind[] } {
+): { active: ChartSeriesInput[]; omittedKinds: { kind: ElectionKind; withoutPostal: boolean }[] } {
 	const t = copy[locale];
 	const active: ChartSeriesInput[] = [];
-	const omittedKinds: ElectionKind[] = [];
+	const omittedKinds: { kind: ElectionKind; withoutPostal: boolean }[] = [];
 
 	for (const s of seriesList) {
 		const pts = s.points.map((pt) => {
@@ -275,7 +276,8 @@ function buildTurnoutChartSeries(
 		});
 		const hasAny = pts.some((pt) => pt.value !== null);
 		if (!hasAny) {
-			omittedKinds.push(s.kind);
+			const withoutPostal = s.points.length > 0 && s.points.every((pt) => pt.turnout.basis === "without_postal");
+			omittedKinds.push({ kind: s.kind, withoutPostal });
 			continue;
 		}
 		active.push({
@@ -383,11 +385,22 @@ export function buildTurnoutViewModel(
 		r.rawInvalid,
 	]);
 
+	const withoutPostalLabels = turnoutBuilt.omittedKinds.filter((k) => k.withoutPostal).map((k) => t.kinds[k.kind]);
+	const otherOmittedLabels = turnoutBuilt.omittedKinds.filter((k) => !k.withoutPostal).map((k) => t.kinds[k.kind]);
+	const omittedTurnoutNotes: string[] = [];
+	if (withoutPostalLabels.length > 0) {
+		omittedTurnoutNotes.push(fill(t.turnout.withoutOverallNote, { kinds: withoutPostalLabels.join(", ") }));
+	}
+	if (otherOmittedLabels.length > 0) {
+		omittedTurnoutNotes.push(fill(t.turnout.withoutTurnoutNote, { kinds: otherOmittedLabels.join(", ") }));
+	}
+
 	return {
 		timelineDates,
 		turnoutSeries: turnoutBuilt.active,
 		postalSeries: postalBuilt.active,
-		kindsWithoutOverallLabels: turnoutBuilt.omittedKinds.map((k) => t.kinds[k]),
+		kindsWithoutOverallLabels: turnoutBuilt.omittedKinds.map((k) => t.kinds[k.kind]),
+		omittedTurnoutNotes,
 		rows,
 		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
 		csvFileName: locale === "de" ? "wahlbeteiligung.csv" : "turnout.csv",

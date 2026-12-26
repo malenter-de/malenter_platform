@@ -224,6 +224,7 @@ export const en: Copy = {
 		postalLead: "Share of entitled voters issued a polling card over the years according to the official files.",
 		postalAria: "Share of entitled voters with a polling card in {municipality} by election kind",
 		withoutOverallNote: "Without an overall turnout figure (postal votes omitted in source): {kinds}.",
+		withoutTurnoutNote: "The source states no turnout figure for this election kind: {kinds}.",
 		noPostalSeries: "No polling-card figures are reported in this release.",
 		tableHeading: "All elections at a glance",
 		colElection: "Election",

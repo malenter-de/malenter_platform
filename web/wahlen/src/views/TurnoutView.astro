@@ -53,11 +53,11 @@ const trailItems = [
 			) : (
 				<p class="lead">{t.chart.emptySeries}</p>
 			)}
-			{model.kindsWithoutOverallLabels.length > 0 && (
+			{model.omittedTurnoutNotes.map((note) => (
 				<p class="turnout-omitted-note" data-turnout-omitted>
-					{fill(t.turnout.withoutOverallNote, { kinds: model.kindsWithoutOverallLabels.join(", ") })}
+					{note}
 				</p>
-			)}
+			))}
 		</article>
 
 		<article class="chart-card arbo-surface" data-postal-chart>

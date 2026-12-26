@@ -229,6 +229,7 @@ export const de = {
 		postalLead: "Anteil der Wahlberechtigten mit erteiltem Wahlschein laut amtlicher Datei über die Jahre.",
 		postalAria: "Anteil der Wahlberechtigten mit Wahlschein in {municipality} nach Wahlart",
 		withoutOverallNote: "Ohne ausgewiesene Gesamtbeteiligung (Briefwahl fehlt in der Quelle): {kinds}.",
+		withoutTurnoutNote: "Für diese Wahlart weist die Quelle keine Wahlbeteiligung aus: {kinds}.",
 		noPostalSeries: "Für keine veröffentlichte Wahl liegen Angaben zu Wahlscheinen vor.",
 		tableHeading: "Alle Wahlen im Überblick",
 		colElection: "Wahl",
