@@ -753,7 +753,6 @@ def test_shared_document_loaded_holdings_first_budget_release_cites_budget_sourc
             released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
             corrections=(),
             topics=(),
-            questions=(),
         )
         assert budget_rel.released is True
         assert budget_rel.release_id is not None
