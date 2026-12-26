@@ -106,6 +106,7 @@ class RoundReport:
     upload_report: UploadReport | None
     release_skipped: bool
     upload_skipped: bool
+    dropped_pending_sources: tuple[str, ...] = ()
 
 
 @contextlib.contextmanager
@@ -513,6 +514,8 @@ def build_source_reports(
 def format_round_report(report: RoundReport) -> str:
     """Format the end-of-round report without titles, persons, addresses or secrets."""
     lines: list[str] = []
+    for dropped_sid in report.dropped_pending_sources:
+        lines.append(f"dropped pending record: {dropped_sid}")
     for src in report.sources:
         good = src.last_good_at.astimezone(UTC).isoformat() if src.last_good_at else "-"
         extra = f" left_out={src.left_out_reason}" if src.left_out_reason else ""

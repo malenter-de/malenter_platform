@@ -55,7 +55,7 @@ from termine.catalog import (
 )
 from termine.config import FetchSettings, FtpsSettings, load_fetch_settings
 from termine.feeds import load_feeds, load_termine_portal_site, validate_feeds_against_instance
-from termine.fetch import fetch_sources
+from termine.fetch import fetch_sources, left_out_reason
 from termine.ftps import FtpsUploader
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import match_instance
@@ -121,6 +121,10 @@ def run_round(
     publish_builder: Callable[..., PublishedBundle] | None = None,
 ) -> RoundReport:
     """Run one locked calendar round across all seven steps in strict order."""
+    if dry_run_out is not None and not dry_run:
+        msg = "dry_run_out (--out) requires dry_run (--dry-run)"
+        raise ValueError(msg)
+
     now = (as_of if as_of is not None else datetime.now(UTC)).astimezone(UTC)
     instance = load_instance(instance_dir)
     sources = load_all_calendar_sources(instance_dir)
@@ -176,12 +180,22 @@ def run_round(
             raise RoundStepError("fetch", sanitize_error_detail(exc)) from None
 
         # Step 2: read (sandboxed via malenter.intake + malenter.sandbox)
+        dropped_pending: list[str] = []
         with tempfile.TemporaryDirectory(prefix="termine-read-") as tmp_read_dir:
             read_out_dir = Path(tmp_read_dir)
             try:
-                extra_records = tuple(
-                    Path(p) for p in round_state.pending_fetch_records.values() if p
-                )
+                active_pending: dict[str, str] = {}
+                for sid, rec_path_str in sorted(round_state.pending_fetch_records.items()):
+                    src_decl = sources.get(sid)
+                    if src_decl is None or left_out_reason(src_decl) is not None:
+                        dropped_pending.append(sid)
+                    elif rec_path_str:
+                        active_pending[sid] = rec_path_str
+                if dropped_pending:
+                    round_state = replace(round_state, pending_fetch_records=active_pending)
+                    save_round_state(round_state_path, round_state)
+
+                extra_records = tuple(Path(p) for p in active_pending.values())
                 read_res = read_fetched_folder(
                     fetch_out_dir,
                     read_out_dir,
@@ -209,6 +223,11 @@ def run_round(
                         to_load.append((src, reading, None))
                 to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at))
 
+                had_release_pending = round_state.release_pending
+                if to_load and not had_release_pending:
+                    round_state = replace(round_state, release_pending=True)
+                    save_round_state(round_state_path, round_state)
+
                 load_reports: list[LoadReport] = []
                 for src, reading, http_st in to_load:
                     load_reports.append(
@@ -220,13 +239,15 @@ def run_round(
                             zone=zone,
                         )
                     )
-                if round_state.pending_fetch_records or load_mutated_db(load_reports):
+                final_release_pending = had_release_pending or load_mutated_db(load_reports)
+                if (
+                    round_state.pending_fetch_records
+                    or round_state.release_pending != final_release_pending
+                ):
                     round_state = replace(
                         round_state,
                         pending_fetch_records={},
-                        release_pending=(
-                            round_state.release_pending or load_mutated_db(load_reports)
-                        ),
+                        release_pending=final_release_pending,
                     )
                     save_round_state(round_state_path, round_state)
             except Exception as exc:
@@ -332,6 +353,7 @@ def run_round(
                     upload_report=None,
                     release_skipped=not has_changes,
                     upload_skipped=True,
+                    dropped_pending_sources=tuple(dropped_pending),
                 )
 
             do_build = publish_builder or build_published_files
@@ -382,11 +404,7 @@ def run_round(
         else:
             ftps_settings: FtpsSettings | None = None
             try:
-                has_prior_upload = (
-                    round_state.last_uploaded_release_id is not None
-                    or upload_state_path.is_file()
-                    or bool(effective_prior)
-                )
+                has_prior_upload = round_state.last_uploaded_release_id is not None
                 if first_upload and has_prior_upload:
                     msg = (
                         "--first-upload is only allowed before the first live upload; "
@@ -448,4 +466,5 @@ def run_round(
             upload_report=upload_rep,
             release_skipped=not has_changes,
             upload_skipped=False,
+            dropped_pending_sources=tuple(dropped_pending),
         )

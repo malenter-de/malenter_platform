@@ -334,6 +334,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.command == "round":
+            if args.out is not None and not args.dry_run:
+                msg = "--out requires --dry-run"
+                raise ValueError(msg)
             zone = _validate_zone(args.zone)
             env_defaults = load_round_env_settings()
             inst_dir = args.instance if args.instance is not None else env_defaults.instance
@@ -499,6 +502,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RoundStepError as exc:
         print(f"error [{exc.step}]: {exc.detail}", file=sys.stderr)
         return exc.exit_code
+    except psycopg.OperationalError:
+        print("error: database unreachable (OperationalError)", file=sys.stderr)
+        return 1
     except (
         config.ConfigError,
         ContractValidationError,
