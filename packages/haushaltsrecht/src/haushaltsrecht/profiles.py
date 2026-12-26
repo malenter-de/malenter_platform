@@ -132,14 +132,13 @@ class HoldingsOverviewForm:
     nr14_row_rules: tuple[tuple[str, str, int, str], ...]
     # Title fragments that identify continuation pages without a repeated paragraph heading
     nr14_title_tokens: tuple[str, ...] = ()
+    nr14_row_index_tokens: tuple[str, ...] = ()
+    nr14_header_skip_tokens: tuple[str, ...] = ()
     nr15_title_tokens: tuple[str, ...] = ()
     nr16_title_tokens: tuple[str, ...] = ()
     nr17_title_tokens: tuple[str, ...] = ()
-    # Nr. 17 category-label fragments and statutory row/column indices for municipality-wide debt totals
-    nr17_core_debt_tokens: tuple[str, ...] = ()
-    nr17_cash_debt_tokens: tuple[str, ...] = ()
-    nr17_total_i_tokens: tuple[str, ...] = ()
-    nr17_total_ii_tokens: tuple[str, ...] = ()
+    annex44_year_header_tokens: tuple[str, ...] = ()
+    # Statutory Nr. 17 row/column indices for municipality-wide debt totals
     nr17_horizontal_metrics: tuple[tuple[int, str], ...] = ()
     nr17_horizontal_total_i_cols: tuple[int, ...] = ()
     nr17_horizontal_total_i_col: int | None = None
@@ -154,7 +153,12 @@ class HoldingsOverviewForm:
     toc_markers: tuple[str, ...] = ()
     memo_prefixes: tuple[str, ...] = ()
     footnote_hints: tuple[str, ...] = ()
+    footnote_number_prefixes: tuple[str, ...] = ()
     section_wrap_hints: tuple[str, ...] = ()
+    # Ordered (unit_token, scale_eur) pairs from most specific to least specific
+    unit_scale_tokens: tuple[tuple[str, int], ...] = ()
+    default_table_scale_eur: int = 1
+    default_nr17_scale_eur: int = 1
     unlabelled_actual_lag_years: int | None = None
 
 
@@ -205,13 +209,12 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         ("eine verschuldung ende", "loans", 1, "explicit_year"),
     ),
     nr14_title_tokens=("übersicht über die finanzlage",),
+    nr14_row_index_tokens=("lfd-nr", "lfd. nr"),
+    nr14_header_skip_tokens=("beteiligungen",),
     nr15_title_tokens=("entwicklung der verbindlichkeiten aus krediten",),
     nr16_title_tokens=("auszahlungen für investitionen",),
     nr17_title_tokens=("übersicht über die gesamtverschuldung",),
-    nr17_core_debt_tokens=("kredite nach §", "kredite nach"),
-    nr17_cash_debt_tokens=("kassenkredite",),
-    nr17_total_i_tokens=("gesamt i",),
-    nr17_total_ii_tokens=("gesamt ii",),
+    annex44_year_header_tokens=("jahr",),
     nr17_horizontal_metrics=(
         (2, "total_debt_core"),
         (3, "total_debt_cash"),
@@ -249,6 +252,7 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         "der ",
         "es findet",
     ),
+    footnote_number_prefixes=("jahresergebnis",),
     section_wrap_hints=(
         "§",
         "go",
@@ -264,6 +268,21 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         "verbände",
         "mitglied",
     ),
+    unit_scale_tokens=(
+        ("mio. eur", 1_000_000),
+        ("mio. €", 1_000_000),
+        ("mio eur", 1_000_000),
+        ("mio.", 1_000_000),
+        ("mio", 1_000_000),
+        ("teur", 1_000),
+        ("t€", 1_000),
+        ("in eur", 1),
+        ("in €", 1),
+        ("eur", 1),
+        ("€", 1),
+    ),
+    default_table_scale_eur=1_000,
+    default_nr17_scale_eur=1_000_000,
     unlabelled_actual_lag_years=2,
 )
 

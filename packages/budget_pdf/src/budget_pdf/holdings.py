@@ -39,8 +39,6 @@ _PAGE_FOOTER_RE = re.compile(
     re.IGNORECASE,
 )
 _NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?%?$")
-_TEUR = Decimal("1000")
-_MIO = Decimal("1000000")
 _HUNDRED = Decimal("100")
 
 
@@ -169,7 +167,34 @@ def _is_footnote_line(line: Line, form: HoldingsOverviewForm) -> bool:
     if _FOOTNOTE_LINE_RE.match(text):
         # Distinguish footnote text (`1) Zahlen gem. ...`) from numbered org rows (`1) Musterbetrieb`)
         return any(hint in low for hint in form.footnote_hints)
-    return bool(re.match(r"^\d+\s+jahresergebnis\b", low))
+    return any(
+        bool(re.match(rf"^\d+\s+{re.escape(prefix)}\b", low))
+        for prefix in form.footnote_number_prefixes
+    )
+
+
+def _match_unit_scale_in_text(text: str, form: HoldingsOverviewForm) -> int | None:
+    """Return the euro multiplier printed in ``text`` according to ``form.unit_scale_tokens``."""
+    low = _norm_ws(text).lower()
+    if not low:
+        return None
+    for token, scale_eur in form.unit_scale_tokens:
+        pat = rf"(?:^|[^a-zäöüß]){re.escape(token)}(?:$|[^a-zäöüß])"
+        if re.search(pat, low):
+            return scale_eur
+    return None
+
+
+def _detect_table_scale_eur(
+    lines: Sequence[Line],
+    form: HoldingsOverviewForm,
+    *,
+    default_scale_eur: int,
+) -> int:
+    """Read the printed monetary unit scale from table header ``lines``."""
+    header_text = " ".join(_norm_ws(line.text) for line in lines)
+    detected = _match_unit_scale_in_text(header_text, form)
+    return detected if detected is not None else default_scale_eur
 
 
 def _default_unlabelled_basis(
@@ -265,12 +290,8 @@ def _is_empty_section_placeholder(text: str, form: HoldingsOverviewForm) -> bool
     return _norm_ws(text).lower() in form.empty_markers
 
 
-def _teur_to_eur(val: Decimal) -> Decimal:
-    return (val * _TEUR).normalize()
-
-
-def _mio_to_eur(val: Decimal) -> Decimal:
-    return (val * _MIO).normalize()
+def _scale_to_eur(val: Decimal, scale_eur: int) -> Decimal:
+    return (val * Decimal(scale_eur)).normalize()
 
 
 def _decimal_step_percent(raw_token: str) -> Decimal:
@@ -292,11 +313,12 @@ def _build_share_check(
     share_pct: Decimal,
     raw_share_token: str,
     page_number: int,
+    scale_eur: int,
 ) -> HoldingsSumCheck:
     computed_pct = (holder_capital_eur / capital_eur) * _HUNDRED
-    # Account for both percentage rounding and 1 TEUR rounding on numerator/denominator.
+    # Account for both percentage rounding and half-step table-scale rounding on numerator/denominator.
     pct_step = _decimal_step_percent(raw_share_token)
-    capital_rounding_pct = (Decimal("500") / capital_eur) * _HUNDRED
+    capital_rounding_pct = ((Decimal(scale_eur) / Decimal("2")) / capital_eur) * _HUNDRED
     tol = max(pct_step, capital_rounding_pct).quantize(Decimal("0.0001"))
     diff = abs(share_pct - computed_pct)
     if diff == 0:
@@ -339,6 +361,9 @@ def _parse_nr13_or_annex44(
         return [], []
 
     header_lines = lines[:col_num_idx]
+    scale_eur = _detect_table_scale_eur(
+        header_lines, form, default_scale_eur=form.default_table_scale_eur
+    )
     col_num_words = lines[col_num_idx].words
     col2_x = col_num_words[1].centre
     col3_x = col_num_words[2].centre
@@ -348,12 +373,13 @@ def _parse_nr13_or_annex44(
     year_words: list[tuple[int, Word]] = []
     jahr_col_word: Word | None = None
     result_val_col_word: Word | None = None
+    year_header_tokens = set(form.annex44_year_header_tokens)
     for hline in header_lines:
         clean_words = _filter_superscripts(hline.words)
         for w in clean_words:
             if _EXACT_YEAR_RE.fullmatch(w.text) and w.x0 > col4_x + 5.0:
                 year_words.append((int(w.text), w))
-            elif w.text.lower() == "jahr" and w.x0 > col4_x + 40.0:
+            elif w.text.lower() in year_header_tokens and w.x0 > col4_x + 40.0:
                 jahr_col_word = w
     year_words.sort(key=lambda pair: pair[1].centre)
 
@@ -506,9 +532,9 @@ def _parse_nr13_or_annex44(
                     fiscal_year=document_year,
                     metric="capital",
                     basis=cap_basis,
-                    value=_teur_to_eur(cap_val),
+                    value=_scale_to_eur(cap_val, scale_eur),
                     unit="EUR",
-                    precision_eur=_precision_from_token(cap_raw, scale_eur=1000),
+                    precision_eur=_precision_from_token(cap_raw, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
                 )
@@ -521,9 +547,9 @@ def _parse_nr13_or_annex44(
                     fiscal_year=document_year,
                     metric="holder_capital",
                     basis=cap_basis,
-                    value=_teur_to_eur(hcap_val),
+                    value=_scale_to_eur(hcap_val, scale_eur),
                     unit="EUR",
-                    precision_eur=_precision_from_token(hcap_raw, scale_eur=1000),
+                    precision_eur=_precision_from_token(hcap_raw, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
@@ -552,11 +578,12 @@ def _parse_nr13_or_annex44(
                     overview=overview,
                     printed_name=printed_name,
                     fiscal_year=document_year,
-                    capital_eur=_teur_to_eur(cap_val),
-                    holder_capital_eur=_teur_to_eur(hcap_val),
+                    capital_eur=_scale_to_eur(cap_val, scale_eur),
+                    holder_capital_eur=_scale_to_eur(hcap_val, scale_eur),
                     share_pct=pct_val,
                     raw_share_token=pct_raw,
                     page_number=page.number,
+                    scale_eur=scale_eur,
                 )
             )
 
@@ -577,9 +604,9 @@ def _parse_nr13_or_annex44(
                     fiscal_year=yr,
                     metric="holder_payment",
                     basis=pay_basis,
-                    value=_teur_to_eur(pay_val),
+                    value=_scale_to_eur(pay_val, scale_eur),
                     unit="EUR",
-                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
+                    precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
@@ -599,9 +626,9 @@ def _parse_nr13_or_annex44(
                             fiscal_year=int(raw_res_yr.strip()),
                             metric="result",
                             basis="actual",
-                            value=_teur_to_eur(res_val),
+                            value=_scale_to_eur(res_val, scale_eur),
                             unit="EUR",
-                            precision_eur=_precision_from_token(raw_res_val, scale_eur=1000),
+                            precision_eur=_precision_from_token(raw_res_val, scale_eur=scale_eur),
                             overview=overview,
                             page=page.number,
                         )
@@ -621,7 +648,8 @@ def _parse_nr14(
     lines = page.lines[start_idx:]
     lfd_idx: int | None = None
     for i, line in enumerate(lines):
-        if "lfd-nr" in line.text.lower() or "lfd. nr" in line.text.lower():
+        low = line.text.lower()
+        if any(tok in low for tok in form.nr14_row_index_tokens):
             lfd_idx = i
             break
     if lfd_idx is None:
@@ -629,40 +657,53 @@ def _parse_nr14(
 
     lfd_line = lines[lfd_idx]
     lfd_words = _filter_superscripts(lfd_line.words)
-    # Determine whether this is Layout 1 (single-org page: `in TEUR` on lfd-Nr line)
-    # or Layout 2 (matrix: multiple organisation columns right of `lfd-Nr`).
-    lfd_text_low = lfd_line.text.lower()
-    is_single_org = "teur" in lfd_text_low and len(lfd_words) <= 4
+    scale_eur = _detect_table_scale_eur(
+        lines[: lfd_idx + 1], form, default_scale_eur=form.default_table_scale_eur
+    )
+    # Determine whether this is Layout 1 (single-org page: unit scale on row-index line)
+    # or Layout 2 (matrix: multiple organisation columns right of the row-index column).
+    lfd_unit_scale = _match_unit_scale_in_text(lfd_line.text, form)
+    is_single_org = lfd_unit_scale is not None and len(lfd_words) <= 4
 
     org_anchors: list[_ColAnchor] = []
     if is_single_org:
-        # Find organisation heading above `Übersicht über die Finanzlage`
+        # Find organisation heading above the financial position title
         org_name = ""
         for hline in lines[:lfd_idx]:
             txt = _norm_ws(hline.text)
             low = txt.lower()
-            if not txt or "gemhvo" in low or any(tok in low for tok in form.nr14_title_tokens):
-                continue
-            if "teur" in low or "beteiligungen" in low:
+            if (
+                not txt
+                or any(tok in low for tok in form.statute_heading_tokens)
+                or any(tok in low for tok in form.nr14_title_tokens)
+                or any(tok in low for tok in form.nr14_header_skip_tokens)
+                or _match_unit_scale_in_text(txt, form) is not None
+            ):
                 continue
             org_name = _clean_printed_name([txt])
             break
         if not org_name:
             return []
-        teur_words = [w for w in lfd_words if w.text.lower() in ("in", "teur")]
-        val_x0 = min(w.x0 for w in teur_words) if teur_words else 420.0
-        val_x1 = max(w.x1 for w in teur_words) if teur_words else 490.0
+        unit_words = [
+            w
+            for w in lfd_words
+            if not any(tok in w.text.lower() for tok in form.nr14_row_index_tokens)
+        ]
+        val_x0 = min(w.x0 for w in unit_words) if unit_words else 420.0
+        val_x1 = max(w.x1 for w in unit_words) if unit_words else 490.0
         org_anchors.append(
             _ColAnchor(org_name, val_x0 - 20.0, val_x1 + 20.0, (val_x0 + val_x1) / 2.0)
         )
         body_start = lfd_idx + 1
         label_max_x = val_x0 - 15.0
     else:
-        # Layout 2: collect header band around lfd_idx (from `(in TEUR)` line down to first row `1.`)
+        # Layout 2: collect header band around lfd_idx (from unit line down to first row `1.`)
         header_top = 0
         for i in range(lfd_idx - 1, -1, -1):
             low = lines[i].text.lower()
-            if "teur" in low or any(tok in low for tok in form.nr14_title_tokens):
+            if _match_unit_scale_in_text(lines[i].text, form) is not None or any(
+                tok in low for tok in form.nr14_title_tokens
+            ):
                 header_top = i + 1
                 break
         first_row_idx = lfd_idx + 1
@@ -672,7 +713,11 @@ def _parse_nr14(
                 first_row_idx = i
                 break
         header_band = lines[header_top:first_row_idx]
-        lfd_right = max((w.x1 for w in lfd_words if "lfd" in w.text.lower()), default=120.0)
+        row_idx_parts = {part for tok in form.nr14_row_index_tokens for part in tok.split()}
+        lfd_right = max(
+            (w.x1 for w in lfd_words if any(part in w.text.lower() for part in row_idx_parts)),
+            default=120.0,
+        )
         # Cluster column header words by x-interval overlap (right of label area)
         col_words: list[tuple[int, Word]] = []
         for row_ord, hline in enumerate(header_band):
@@ -833,9 +878,9 @@ def _parse_nr14(
                     fiscal_year=fiscal_year,
                     metric=metric,
                     basis=basis,
-                    value=_teur_to_eur(signed),
+                    value=_scale_to_eur(signed, scale_eur),
                     unit="EUR",
-                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
+                    precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
                     overview="nr14_financial_position",
                     page=page.number,
                 )
@@ -873,6 +918,9 @@ def _parse_nr15_or_nr16_matrix(
         return []
 
     header_lines = lines[:col_num_idx]
+    scale_eur = _detect_table_scale_eur(
+        header_lines, form, default_scale_eur=form.default_table_scale_eur
+    )
     year_words: list[tuple[int, Word]] = []
     basis_words: list[tuple[str, Word]] = []
     for hline in header_lines:
@@ -986,9 +1034,9 @@ def _parse_nr15_or_nr16_matrix(
                     fiscal_year=yr,
                     metric=metric,
                     basis=basis,
-                    value=_teur_to_eur(val),
+                    value=_scale_to_eur(val, scale_eur),
                     unit="EUR",
-                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
+                    precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
                 )
@@ -1028,6 +1076,9 @@ def _parse_nr15_subtables(
                     break
         if not org_name:
             continue
+        scale_eur = _detect_table_scale_eur(
+            lines[prev_bound:col_line_idx], form, default_scale_eur=form.default_table_scale_eur
+        )
 
         col_words = lines[col_line_idx].words
         anchors = [
@@ -1097,22 +1148,22 @@ def _parse_nr15_subtables(
                         fiscal_year=yr,
                         metric=metric_name,
                         basis=basis,
-                        value=_teur_to_eur(val),
+                        value=_scale_to_eur(val, scale_eur),
                         unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=1000),
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
                         overview="nr15_loans",
                         page=page.number,
                     )
                 )
 
             if opening is not None and closing is not None:
-                b_eur = _teur_to_eur(borrowing) if borrowing is not None else Decimal(0)
-                r_eur = _teur_to_eur(repayment) if repayment is not None else Decimal(0)
-                o_eur = _teur_to_eur(opening)
-                c_eur = _teur_to_eur(closing)
+                b_eur = _scale_to_eur(borrowing, scale_eur) if borrowing is not None else Decimal(0)
+                r_eur = _scale_to_eur(repayment, scale_eur) if repayment is not None else Decimal(0)
+                o_eur = _scale_to_eur(opening, scale_eur)
+                c_eur = _scale_to_eur(closing, scale_eur)
                 computed = o_eur + b_eur - r_eur
                 diff = abs(c_eur - computed)
-                tol = Decimal("1000")
+                tol = Decimal(scale_eur)
                 status = "exact" if diff == 0 else ("rounding" if diff <= tol else "failed")
                 checks.append(
                     HoldingsSumCheck(
@@ -1158,6 +1209,9 @@ def _parse_nr16_subtables(
                     break
         if not org_name:
             continue
+        scale_eur = _detect_table_scale_eur(
+            lines[prev_bound:col_line_idx], form, default_scale_eur=form.default_table_scale_eur
+        )
 
         col_words = lines[col_line_idx].words
         anchors = [
@@ -1199,9 +1253,9 @@ def _parse_nr16_subtables(
                         fiscal_year=yr,
                         metric="investments",
                         basis=basis,
-                        value=_teur_to_eur(val),
+                        value=_scale_to_eur(val, scale_eur),
                         unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=1000),
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
                         overview="nr16_investments",
                         page=page.number,
                     )
@@ -1232,17 +1286,19 @@ def _parse_nr17(
     return _parse_nr17_transposed(page, lines=lines, document_year=document_year, form=form)
 
 
-def _sum_check_mio(
+def _sum_check_nr17(
     *,
     check_kind: str,
     fiscal_year: int,
     printed_eur: Decimal,
     terms_eur: Sequence[Decimal],
     page_number: int,
+    scale_eur: int,
 ) -> HoldingsSumCheck:
     computed = sum(terms_eur, Decimal(0))
-    # Each term rounded to 0.01 Mio. EUR can introduce ±5,000 EUR rounding error; plus 5,000 for total
-    tol = Decimal(max(1, len(terms_eur))) * Decimal("5000")
+    # Each term printed to 2 decimal places at `scale_eur` can introduce ±(scale_eur / 200) rounding error
+    step_tol = max(Decimal("1"), Decimal(scale_eur) / Decimal("200"))
+    tol = Decimal(max(1, len(terms_eur))) * step_tol
     diff = abs(printed_eur - computed)
     if diff == 0:
         status = "exact"
@@ -1272,6 +1328,9 @@ def _parse_nr17_horizontal(
     form: HoldingsOverviewForm,
 ) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
     """Parse horizontal Nr. 17 table (years as rows, columns 1..21)."""
+    scale_eur = _detect_table_scale_eur(
+        lines[:col_num_idx], form, default_scale_eur=form.default_nr17_scale_eur
+    )
     col_words = lines[col_num_idx].words
     anchors = [
         _ColAnchor(w.text, w.x0 - 10.0, w.x1 + 18.0, w.centre)
@@ -1320,16 +1379,16 @@ def _parse_nr17_horizontal(
                         fiscal_year=yr,
                         metric=metric_name,
                         basis=basis,
-                        value=_mio_to_eur(val_dec),
+                        value=_scale_to_eur(val_dec, scale_eur),
                         unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=1_000_000),
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
                     )
                 )
         terms_i = [
-            _mio_to_eur(cells[str(c)][0])
+            _scale_to_eur(cells[str(c)][0], scale_eur)
             for c in form.nr17_horizontal_total_i_cols
             if str(c) in cells
         ]
@@ -1340,16 +1399,17 @@ def _parse_nr17_horizontal(
         )
         if tot_i_key is not None and tot_i_key in cells and terms_i:
             checks.append(
-                _sum_check_mio(
+                _sum_check_nr17(
                     check_kind="total_debt_i",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(cells[tot_i_key][0]),
+                    printed_eur=_scale_to_eur(cells[tot_i_key][0], scale_eur),
                     terms_eur=terms_i,
                     page_number=page.number,
+                    scale_eur=scale_eur,
                 )
             )
         terms_ii_extra = [
-            _mio_to_eur(cells[str(c)][0])
+            _scale_to_eur(cells[str(c)][0], scale_eur)
             for c in form.nr17_horizontal_total_ii_extra_cols
             if str(c) in cells
         ]
@@ -1360,12 +1420,13 @@ def _parse_nr17_horizontal(
         )
         if tot_ii_key is not None and tot_ii_key in cells and (terms_i or terms_ii_extra):
             checks.append(
-                _sum_check_mio(
+                _sum_check_nr17(
                     check_kind="total_debt_ii",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(cells[tot_ii_key][0]),
+                    printed_eur=_scale_to_eur(cells[tot_ii_key][0], scale_eur),
                     terms_eur=[*terms_i, *terms_ii_extra],
                     page_number=page.number,
+                    scale_eur=scale_eur,
                 )
             )
     return facts, checks
@@ -1398,9 +1459,10 @@ def _parse_nr17_transposed(
     )
     max_dist = max(22.0, col_spacing * 0.58)
 
-    # Extract numbered rows (1..18) sitting just left of `Mio. EUR` / `EUR/Ew`.
+    # Extract numbered rows (1..18) sitting just left of a unit token from `form.unit_scale_tokens`.
     # Some PDFs put numbers on an adjacent line ±3pt from the row number/label!
     row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
+    row_scales: dict[int, int] = {}
     row_y: dict[int, float] = {}
     orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
 
@@ -1419,13 +1481,15 @@ def _parse_nr17_transposed(
                 if parsed is not None:
                     vals[int(col_key)] = (parsed, w.text)
 
-        # Locate the row number right before `Mio.` or `EUR/Ew`
+        # Locate the row number right before a unit token declared on the state form
         row_no: int | None = None
         for idx_w, w in enumerate(left_words):
             if w.text.isdigit() and 1 <= int(w.text) <= 18 and idx_w + 1 < len(left_words):
-                nxt = left_words[idx_w + 1].text.lower()
-                if nxt.startswith("mio") or nxt.startswith("eur") or nxt.startswith("€"):
+                next_scale = _match_unit_scale_in_text(left_words[idx_w + 1].text, form)
+                if next_scale is not None:
+                    unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 3])
                     row_no = int(w.text)
+                    row_scales[row_no] = _match_unit_scale_in_text(unit_slice, form) or next_scale
                     break
         if row_no is not None:
             row_y[row_no] = line.y0
@@ -1447,11 +1511,13 @@ def _parse_nr17_transposed(
 
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
+    default_scale = form.default_nr17_scale_eur
     for yr, _yw in year_words:
         basis = _default_unlabelled_basis(yr, document_year, form)
         for rno, metric_name in form.nr17_transposed_metrics:
             if yr in row_values.get(rno, {}):
                 val_dec, raw_tok = row_values[rno][yr]
+                r_scale = row_scales.get(rno, default_scale)
                 facts.append(
                     HoldingsFact(
                         printed_name="",
@@ -1459,32 +1525,34 @@ def _parse_nr17_transposed(
                         fiscal_year=yr,
                         metric=metric_name,
                         basis=basis,
-                        value=_mio_to_eur(val_dec),
+                        value=_scale_to_eur(val_dec, r_scale),
                         unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=1_000_000),
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=r_scale),
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
                     )
                 )
         terms_i = [
-            _mio_to_eur(row_values[r][yr][0])
+            _scale_to_eur(row_values[r][yr][0], row_scales.get(r, default_scale))
             for r in form.nr17_transposed_total_i_rows
             if yr in row_values.get(r, {})
         ]
         tot_i_row = form.nr17_transposed_total_i_row
         if tot_i_row is not None and yr in row_values.get(tot_i_row, {}) and terms_i:
+            tot_i_scale = row_scales.get(tot_i_row, default_scale)
             checks.append(
-                _sum_check_mio(
+                _sum_check_nr17(
                     check_kind="total_debt_i",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[tot_i_row][yr][0]),
+                    printed_eur=_scale_to_eur(row_values[tot_i_row][yr][0], tot_i_scale),
                     terms_eur=terms_i,
                     page_number=page.number,
+                    scale_eur=tot_i_scale,
                 )
             )
         terms_ii_extra = [
-            _mio_to_eur(row_values[r][yr][0])
+            _scale_to_eur(row_values[r][yr][0], row_scales.get(r, default_scale))
             for r in form.nr17_transposed_total_ii_extra_rows
             if yr in row_values.get(r, {})
         ]
@@ -1494,13 +1562,15 @@ def _parse_nr17_transposed(
             and yr in row_values.get(tot_ii_row, {})
             and (terms_i or terms_ii_extra)
         ):
+            tot_ii_scale = row_scales.get(tot_ii_row, default_scale)
             checks.append(
-                _sum_check_mio(
+                _sum_check_nr17(
                     check_kind="total_debt_ii",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[tot_ii_row][yr][0]),
+                    printed_eur=_scale_to_eur(row_values[tot_ii_row][yr][0], tot_ii_scale),
                     terms_eur=[*terms_i, *terms_ii_extra],
                     page_number=page.number,
+                    scale_eur=tot_ii_scale,
                 )
             )
     return facts, checks
@@ -1526,6 +1596,9 @@ def read_holdings_pages(
             f"State profile {profile.code!r} declares no holdings_overview_form; "
             "configure HoldingsOverviewForm before reading holdings overviews."
         )
+        raise ValueError(msg)
+    if not form.legal_reference.strip():
+        msg = f"State profile {profile.code!r} holdings_overview_form must set legal_reference."
         raise ValueError(msg)
     page_list = list(pages)
     facts: list[HoldingsFact] = []
@@ -1639,6 +1712,9 @@ def read_holdings_overviews(
             f"State profile {profile.code!r} declares no holdings_overview_form; "
             "configure HoldingsOverviewForm before reading holdings overviews."
         )
+        raise ValueError(msg)
+    if not form.legal_reference.strip():
+        msg = f"State profile {profile.code!r} holdings_overview_form must set legal_reference."
         raise ValueError(msg)
 
     tokens = (
