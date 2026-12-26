@@ -9,9 +9,9 @@ import { fill } from "../shared/text.ts";
 import type { Catalogue, ContestResult, ElectionDetail, ElectionKind } from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
 
-export type ViewKind = "home" | "elections" | "election";
+export type ViewKind = "home" | "elections" | "election" | "council" | "dates";
 export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey;
+export type NavKey = "home" | HeaderNavKey | "dates";
 
 export const KIND_SLUGS: Record<ElectionKind, Record<Locale, string>> = {
 	federal: { de: "bundestag", en: "federal" },
@@ -47,26 +47,51 @@ export interface PageDefinition {
 
 const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
 const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
+const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
+const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
+const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics", en: "/en/dates/elections.ics" };
 
 /** Static top-level route table: only views that exist today are registered here. */
 export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
 	home: HOME_ROUTES,
 	elections: ELECTIONS_ROUTES,
-	// places and council are intentionally absent until built (Requirement 5).
+	council: COUNCIL_ROUTES,
+	dates: DATES_ROUTES,
 };
 
 /** Planned header navigation entries, filtered to pages that actually exist. */
 const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
 
-export function headerNavItems(locale: Locale): Array<{ key: HeaderNavKey; href: string; label: string }> {
+export function headerNavItems(
+	locale: Locale,
+	available?: Readonly<Partial<Record<HeaderNavKey, boolean>>>,
+): Array<{ key: HeaderNavKey; href: string; label: string }> {
 	const t = copy[locale];
 	const items: Array<{ key: HeaderNavKey; href: string; label: string }> = [];
 	for (const key of HEADER_NAV_ORDER) {
+		if (available && available[key] === false) continue;
 		const route = STATIC_ROUTES[key];
 		if (!route) continue;
 		items.push({ key, href: route[locale], label: t.nav[key] });
 	}
 	return items;
+}
+
+export function councilPath(locale: Locale): string {
+	return COUNCIL_ROUTES[locale];
+}
+
+export function datesPath(locale: Locale): string {
+	return DATES_ROUTES[locale];
+}
+
+export function icsPath(locale: Locale): string {
+	return ICS_PATHS[locale];
+}
+
+/** Route param for Astro's `[...calendar].ics.ts` endpoint (without leading slash or `.ics`). */
+export function icsRouteParam(locale: Locale): string {
+	return ICS_PATHS[locale].replace(/^\/+/, "").replace(/\.ics$/, "");
 }
 
 export function homePath(locale: Locale): string {
@@ -155,6 +180,11 @@ export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
 	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
 }
 
+export interface BuildPageListOptions {
+	readonly hasCouncil?: boolean;
+	readonly hasComing?: boolean;
+}
+
 /**
  * Build the complete, single list of pages (German + English per entry) for
  * the active catalogue and its loaded ElectionDetail answers.
@@ -162,6 +192,7 @@ export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
 export function buildPageList(
 	catalogue: Catalogue,
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
+	options: BuildPageListOptions = {},
 ): PageDefinition[] {
 	const municipality = catalogue.area.name;
 	const pages: PageDefinition[] = [
@@ -276,6 +307,40 @@ export function buildPageList(
 				},
 			});
 		}
+	}
+
+	if (options.hasCouncil) {
+		pages.push({
+			id: "council",
+			view: "council",
+			navKey: "council",
+			paths: { de: councilPath("de"), en: councilPath("en") },
+			titles: {
+				de: fill(copy.de.council.heading, { municipality }),
+				en: fill(copy.en.council.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.councilDescription, { municipality }),
+				en: fill(copy.en.meta.councilDescription, { municipality }),
+			},
+		});
+	}
+
+	if (options.hasComing) {
+		pages.push({
+			id: "dates",
+			view: "dates",
+			navKey: "dates",
+			paths: { de: datesPath("de"), en: datesPath("en") },
+			titles: {
+				de: fill(copy.de.dates.heading, { municipality }),
+				en: fill(copy.en.dates.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.datesDescription, { municipality }),
+				en: fill(copy.en.meta.datesDescription, { municipality }),
+			},
+		});
 	}
 
 	return pages;

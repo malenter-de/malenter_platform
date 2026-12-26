@@ -18,8 +18,10 @@ export type Area = components["schemas"]["Area"];
 export type AreaList = components["schemas"]["AreaList"];
 export type Basis = components["schemas"]["Basis"];
 export type Catalogue = components["schemas"]["Catalogue"];
+export type ComingList = components["schemas"]["ComingList"];
 export type Comparison = components["schemas"]["Comparison"];
 export type ContestResult = components["schemas"]["ContestResult"];
+export type Council = components["schemas"]["Council"];
 export type ElectionDetail = components["schemas"]["ElectionDetail"];
 export type ElectionKind = components["schemas"]["ElectionKind"];
 export type ElectionRef = components["schemas"]["ElectionRef"];
@@ -104,6 +106,63 @@ export async function getElection(ars: string, slug: string, expectedReleaseLabe
 			`Frozen wahlen answer "${filePath}" carries election.slug="${data.election.slug}", expected "${slug}".`,
 		);
 	}
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
+	return data;
+}
+
+function isMissingFileError(error: unknown): boolean {
+	if (!(error instanceof Error)) return false;
+	const cause = (error as { cause?: unknown }).cause as { code?: unknown } | undefined;
+	return cause?.code === "ENOENT";
+}
+
+async function loadOptionalValidated<T>(
+	operationPath: string,
+	schemaName: string,
+): Promise<{ data: T; filePath: string } | null> {
+	const apiDir = resolveApiDir();
+	let raw: unknown;
+	try {
+		raw = await readFrozenJsonAt<unknown>(apiDir, operationPath, JSON_OPTS);
+	} catch (error) {
+		if (isMissingFileError(error)) return null;
+		throw error;
+	}
+	const filePath = path.join(apiDir, `${operationPath.replace(/^\/+/, "")}.json`);
+	return { data: assertValidAnswer<T>(schemaName, raw, filePath), filePath };
+}
+
+export async function getOptionalCouncil(ars: string, expectedReleaseLabel?: string): Promise<Council | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<Council>(`v1/elections/${ars}/council`, "Council");
+	if (!loaded) return null;
+	const { data, filePath } = loaded;
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
+	return data;
+}
+
+export async function getOptionalComingElections(
+	ars: string,
+	expectedReleaseLabel?: string,
+): Promise<ComingList | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<ComingList>(`v1/elections/${ars}/coming`, "ComingList");
+	if (!loaded) return null;
+	const { data, filePath } = loaded;
 	if (data.area.ars !== ars) {
 		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
 	}

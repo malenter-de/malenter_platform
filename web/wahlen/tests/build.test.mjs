@@ -69,6 +69,12 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		"en/election/europawahl-2024/index.html",
 		"wahl/bundestagswahl-2021/index.html",
 		"en/election/bundestagswahl-2021/index.html",
+		"gemeindevertretung/index.html",
+		"en/municipal-council/index.html",
+		"termine/index.html",
+		"en/dates/index.html",
+		"termine/wahlen.ics",
+		"en/dates/elections.ics",
 		"404.html",
 	];
 	for (const rel of expectedPages) {
@@ -86,9 +92,9 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
 		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
 
-		// Header must not show unbuilt Orte / Gemeindevertretung links.
+		// Header must not show unbuilt Orte links.
 		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
-		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:orte|places|gemeindevertretung|council)\//i);
+		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:orte|places)\//i);
 
 		// Unique named landmarks.
 		const seenLandmarks = new Set();

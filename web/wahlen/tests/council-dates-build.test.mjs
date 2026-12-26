@@ -1,0 +1,226 @@
+// Built-site verification for the council page, coming elections page, and
+// .ics calendar files (Requirements 1-4 and 6).
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+
+const FIXTURE_ARS = "039990001001";
+const UTF8 = new TextEncoder();
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const ent of entries) {
+		const full = path.join(dir, ent.name);
+		if (ent.isDirectory()) out.push(...(await collectFiles(full, baseDir)));
+		else if (ent.isFile()) out.push(path.relative(baseDir, full).split(path.sep).join("/"));
+	}
+	return out.sort();
+}
+
+test("council page renders decorative hemicycle, seat table, members, changes, earlier councils, 4 elsewhere cards, and as_of", async () => {
+	const distDir = ensureFixtureDist();
+	const deHtml = await readFile(path.join(distDir, "gemeindevertretung/index.html"), "utf8");
+	const enHtml = await readFile(path.join(distDir, "en/municipal-council/index.html"), "utf8");
+
+	for (const [label, html] of [
+		["de", deHtml],
+		["en", enHtml],
+	]) {
+		// Hemicycle figure is strictly decorative for screen readers; table carries the content.
+		assert.match(html, /data-hemicycle-figure[^>]*aria-hidden="true"|aria-hidden="true"[^>]*data-hemicycle-figure/);
+		assert.match(html, /data-council-seats-table/, `${label}: missing council seats table`);
+		assert.match(html, /data-council-as-of/, `${label}: missing last-checked date badge`);
+
+		// 19 seat marks in the wide hemicycle, across 6 distinct shapes.
+		const seatMarks = [...html.matchAll(/data-seat-mark="([^"]+)"/g)].map((m) => m[1]);
+		assert.equal(seatMarks.length, 19, `${label}: expected 19 seat marks, got ${seatMarks.length}`);
+		assert.equal(new Set(seatMarks).size, 6, `${label}: expected 6 distinct seat shapes`);
+
+		// Majority number 10 marked on hemicycle and in seats summary.
+		assert.match(html, /Mehrheit: 10|Majority: 10/, `${label}: majority threshold missing`);
+
+		// All 6 groups including 1-seat FDP and party_key=null Bürgerforum Erlenhagen.
+		for (const group of ["CDU", "SPD", "Bürgerforum Erlenhagen", "UBE", "GRÜNE", "FDP"]) {
+			assert.ok(html.includes(group), `${label}: missing group "${group}"`);
+		}
+
+		// Contact sentence present; no telephone, postal address, or email address in main content.
+		assert.match(html, /data-members-contact-note/, `${label}: missing contact-details sentence`);
+		const mainHtml = html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ?? "";
+		assert.doesNotMatch(mainHtml, /mailto:|tel:|\b(?:Telefon|E-Mail|Anschrift|Wohnort|telephone|phone|email)\b/i);
+
+		// Member with profile_url is a link; member without profile_url (Dirk Engel) is plain text.
+		assert.match(
+			html,
+			/<a\b[^>]*href="https:\/\/rat\.erlenhagen\.example\/personen\/101"[^>]*>\s*Katrin Albrecht\s*<\/a>/,
+		);
+		assert.doesNotMatch(html, /<a\b[^>]*>\s*Dirk Engel\s*<\/a>/);
+		assert.ok(html.includes("Dirk Engel"), `${label}: member without profile_url must still be listed`);
+
+		// Member without `since` (Svenja Brandt) must not show election date 2023-05-14 in its cell.
+		const brandtRow = html.match(/data-council-member="Svenja Brandt"[\s\S]*?<\/tr>/)?.[0] ?? "";
+		assert.ok(brandtRow.length > 0, `${label}: missing Svenja Brandt row`);
+		assert.doesNotMatch(brandtRow, /2023|14\.\s*Mai|14 May/, `${label}: null since must not show a date`);
+
+		// Changes: dated notices + note-only change; no departure reason or former member names.
+		const changesBlock = html.match(/data-council-changes[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(changesBlock.includes("erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf"));
+		assert.match(changesBlock, /Bekanntmachung dazu liegt nicht vor|its notice is not at hand/);
+		assert.doesNotMatch(changesBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
+
+		// Earlier councils: 2018 and 2013 with sources, no SVG/trend line.
+		const earlierBlock = html.match(/data-council-earlier[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(earlierBlock.includes("2018") && earlierBlock.includes("2013"));
+		assert.ok(earlierBlock.includes("erlenhagen.example/wahlen/gw-2018.pdf"));
+		assert.doesNotMatch(earlierBlock, /<svg\b/i, `${label}: earlier councils must not render a trend chart`);
+
+		// Four elsewhere cards that state they leave this portal.
+		const elsewhereLevels = [...html.matchAll(/data-elsewhere-level="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(elsewhereLevels, ["district", "state", "federal", "european"]);
+		const elsewhereBlock = html.match(/data-council-elsewhere[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.match(elsewhereBlock, /Verlässt dieses Portal|Leaves this portal/i);
+	}
+
+	assert.ok(deHtml.includes("28. Februar 2026"));
+	assert.ok(enHtml.includes("28 February 2026"));
+});
+
+test("dates page and .ics calendar files satisfy order, certainty rules, RFC 5545, and byte determinism", async () => {
+	const distDir = ensureFixtureDist();
+	const deHtml = await readFile(path.join(distDir, "termine/index.html"), "utf8");
+	const enHtml = await readFile(path.join(distDir, "en/dates/index.html"), "utf8");
+
+	for (const [label, html] of [
+		["de", deHtml],
+		["en", enHtml],
+	]) {
+		const certainties = [...html.matchAll(/data-certainty="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(certainties, ["fixed", "calculated", "announced", "window"], `${label}: order must match API`);
+		assert.match(html, /data-ics-download/, `${label}: missing ICS download button`);
+		assert.match(html, /data-ics-subscribe-url/, `${label}: missing ICS subscribe URL`);
+	}
+
+	// Calculated never presented as official; spans shown as spans (not single days).
+	assert.match(deHtml, /Berechnet \(nicht amtlich\)/);
+	assert.match(enHtml, /Calculated \(not official\)/);
+	assert.match(deHtml, /1\. November 2027 bis 30\. April 2028/);
+	assert.match(deHtml, /26\. Januar 2029 bis 25\. März 2029/);
+	assert.match(deHtml, /Wahlen ohne festen Tag folgen/);
+	assert.match(enHtml, /follow once their day is fixed/);
+
+	// Verify built .ics files directly.
+	const icsDe = await readFile(path.join(distDir, "termine/wahlen.ics"), "utf8");
+	const icsEn = await readFile(path.join(distDir, "en/dates/elections.ics"), "utf8");
+	for (const ics of [icsDe, icsEn]) {
+		assert.ok(ics.endsWith("\r\n"));
+		assert.equal(ics.replaceAll("\r\n", "").includes("\n"), false);
+		for (const line of ics.split("\r\n").slice(0, -1)) {
+			assert.ok(UTF8.encode(line).length <= 75, `Built ICS line exceeds 75 octets: ${line}`);
+		}
+	}
+
+	// Two independent builds of the same release produce byte-identical .ics files.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpOut = await mkdtemp(path.join(astroCache, "test-ics-det-"));
+	try {
+		const second = runWahlenBuild(fixtureApiDir, tmpOut);
+		assert.equal(second.status, 0, `Second build failed:\n${second.stdout}\n${second.stderr}`);
+		const icsDe2 = await readFile(path.join(tmpOut, "termine/wahlen.ics"));
+		const icsEn2 = await readFile(path.join(tmpOut, "en/dates/elections.ics"));
+		assert.deepEqual(icsDe2, await readFile(path.join(distDir, "termine/wahlen.ics")));
+		assert.deepEqual(icsEn2, await readFile(path.join(distDir, "en/dates/elections.ics")));
+	} finally {
+		await rm(tmpOut, { recursive: true, force: true });
+	}
+});
+
+test("Req 4: instance without council or coming builds cleanly with zero pages, calendars, or links to them", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+
+	const cases = [
+		{ name: "no-council", remove: ["council.json"], expectCouncil: false, expectComing: true },
+		{ name: "no-coming", remove: ["coming.json"], expectCouncil: true, expectComing: false },
+		{ name: "neither", remove: ["council.json", "coming.json"], expectCouncil: false, expectComing: false },
+	];
+
+	for (const c of cases) {
+		const tmpBase = await mkdtemp(path.join(astroCache, `test-opt-${c.name}-`));
+		const apiDir = path.join(tmpBase, "api");
+		const outDir = path.join(tmpBase, "dist");
+		try {
+			await cp(fixtureApiDir, apiDir, { recursive: true });
+			await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+			for (const rel of c.remove) {
+				await rm(path.join(apiDir, `v1/elections/${FIXTURE_ARS}/${rel}`));
+			}
+
+			const res = runWahlenBuild(apiDir, outDir);
+			assert.equal(res.status, 0, `${c.name} build failed:\n${res.stdout}\n${res.stderr}`);
+
+			const files = await collectFiles(outDir);
+			assert.equal(files.includes("gemeindevertretung/index.html"), c.expectCouncil, `${c.name}: DE council page`);
+			assert.equal(files.includes("en/municipal-council/index.html"), c.expectCouncil, `${c.name}: EN council page`);
+			assert.equal(files.includes("termine/index.html"), c.expectComing, `${c.name}: DE dates page`);
+			assert.equal(files.includes("en/dates/index.html"), c.expectComing, `${c.name}: EN dates page`);
+			assert.equal(files.includes("termine/wahlen.ics"), c.expectComing, `${c.name}: DE ics`);
+			assert.equal(files.includes("en/dates/elections.ics"), c.expectComing, `${c.name}: EN ics`);
+
+			for (const rel of files.filter((f) => f.endsWith(".html"))) {
+				const html = await readFile(path.join(outDir, rel), "utf8");
+				if (!c.expectCouncil) {
+					assert.doesNotMatch(
+						html,
+						/href="\/(?:gemeindevertretung|en\/municipal-council)\//,
+						`${c.name} ${rel}: dangling council link`,
+					);
+				}
+				if (!c.expectComing) {
+					assert.doesNotMatch(html, /href="\/(?:termine|en\/dates)\//, `${c.name} ${rel}: dangling dates/ics link`);
+				}
+			}
+		} finally {
+			await rm(tmpBase, { recursive: true, force: true });
+		}
+	}
+});
+
+test("Req 2 & 3: empty coming list states no date is known in one sentence and writes a valid empty calendar", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-empty-coming-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const comingPath = path.join(apiDir, `v1/elections/${FIXTURE_ARS}/coming.json`);
+		const coming = JSON.parse(await readFile(comingPath, "utf8"));
+		coming.coming = [];
+		await writeFile(comingPath, JSON.stringify(coming, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Empty coming build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "termine/index.html"), "utf8");
+		const enHtml = await readFile(path.join(outDir, "en/dates/index.html"), "utf8");
+		const emptyDe = deHtml.match(/data-dates-empty[^>]*>([\s\S]*?)<\/p>/)?.[1]?.trim() ?? "";
+		const emptyEn = enHtml.match(/data-dates-empty[^>]*>([\s\S]*?)<\/p>/)?.[1]?.trim() ?? "";
+		assert.match(emptyDe, /kein kommender Wahltermin bekannt\.$/);
+		assert.match(emptyEn, /No upcoming election date is currently known/);
+		assert.equal(emptyDe.split(".").filter(Boolean).length, 1, "DE empty notice must be one sentence");
+		assert.equal(emptyEn.split(".").filter(Boolean).length, 1, "EN empty notice must be one sentence");
+
+		const icsDe = await readFile(path.join(outDir, "termine/wahlen.ics"), "utf8");
+		assert.match(icsDe, /^BEGIN:VCALENDAR\r\n/);
+		assert.match(icsDe, /\r\nEND:VCALENDAR\r\n$/);
+		assert.doesNotMatch(icsDe, /BEGIN:VEVENT/);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

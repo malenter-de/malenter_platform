@@ -1,0 +1,357 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"election": "gemeindewahl-2023",
+	"as_of": "2026-02-28",
+	"source_url": "https://rat.erlenhagen.example/gremien/gemeinderat",
+	"seats": {
+		"total": 19,
+		"majority": 10,
+		"groups": [
+			{
+				"name": "CDU",
+				"party_key": "cdu",
+				"seats": 6,
+				"direct_seats": 4
+			},
+			{
+				"name": "SPD",
+				"party_key": "spd",
+				"seats": 5,
+				"direct_seats": 3
+			},
+			{
+				"name": "Bürgerforum Erlenhagen",
+				"party_key": null,
+				"seats": 3,
+				"direct_seats": 1
+			},
+			{
+				"name": "UBE",
+				"party_key": "ube",
+				"seats": 2,
+				"direct_seats": 1
+			},
+			{
+				"name": "GRÜNE",
+				"party_key": "gruene",
+				"seats": 2,
+				"direct_seats": 0
+			},
+			{
+				"name": "FDP",
+				"party_key": "fdp",
+				"seats": 1,
+				"direct_seats": 0
+			}
+		]
+	},
+	"members": [
+		{
+			"name": "Katrin Albrecht",
+			"group": "CDU",
+			"role": {
+				"de": "Ratsvorsitzende/r",
+				"en": "Chair of the council"
+			},
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/101"
+		},
+		{
+			"name": "Henrik Baumann",
+			"group": "CDU",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/102"
+		},
+		{
+			"name": "Svenja Brandt",
+			"group": "CDU",
+			"role": null,
+			"since": null,
+			"since_url": null,
+			"profile_url": "https://rat.erlenhagen.example/personen/103"
+		},
+		{
+			"name": "Dirk Engel",
+			"group": "CDU",
+			"role": {
+				"de": "1. stellv. Bürgermeister/in",
+				"en": "First deputy mayor"
+			},
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": null
+		},
+		{
+			"name": "Anke Feldmann",
+			"group": "CDU",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/105"
+		},
+		{
+			"name": "Martin Gärtner",
+			"group": "CDU",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/106"
+		},
+		{
+			"name": "Sabine Hartmann",
+			"group": "SPD",
+			"role": {
+				"de": "Stellv. Ratsvorsitzende/r",
+				"en": "Deputy chair of the council"
+			},
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/201"
+		},
+		{
+			"name": "Lukas Jäger",
+			"group": "SPD",
+			"role": null,
+			"since": "2025-09-12",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/202"
+		},
+		{
+			"name": "Miriam König",
+			"group": "SPD",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/203"
+		},
+		{
+			"name": "Tobias Lindner",
+			"group": "SPD",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/204"
+		},
+		{
+			"name": "Petra Möller",
+			"group": "SPD",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/205"
+		},
+		{
+			"name": "Jörg Neumann",
+			"group": "Bürgerforum Erlenhagen",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/301"
+		},
+		{
+			"name": "Hanna Otto",
+			"group": "Bürgerforum Erlenhagen",
+			"role": null,
+			"since": "2024-11-04",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/nachruecken-2024-11.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/302"
+		},
+		{
+			"name": "Stefan Peters",
+			"group": "Bürgerforum Erlenhagen",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/303"
+		},
+		{
+			"name": "Ulrike Richter",
+			"group": "UBE",
+			"role": {
+				"de": "2. stellv. Bürgermeister/in",
+				"en": "Second deputy mayor"
+			},
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/401"
+		},
+		{
+			"name": "Bernd Schäfer",
+			"group": "UBE",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/402"
+		},
+		{
+			"name": "Clara Sommer",
+			"group": "GRÜNE",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/501"
+		},
+		{
+			"name": "Janek Voigt",
+			"group": "GRÜNE",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/502"
+		},
+		{
+			"name": "Nora Winter",
+			"group": "FDP",
+			"role": null,
+			"since": "2023-05-14",
+			"since_url": "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+			"profile_url": "https://rat.erlenhagen.example/personen/601"
+		}
+	],
+	"changes": [
+		{
+			"date": "2025-09-12",
+			"group": "SPD",
+			"source_url": "https://erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf",
+			"note": null
+		},
+		{
+			"date": "2024-11-04",
+			"group": "Bürgerforum Erlenhagen",
+			"source_url": "https://erlenhagen.example/bekanntmachungen/nachruecken-2024-11.pdf",
+			"note": null
+		},
+		{
+			"date": null,
+			"group": "CDU",
+			"source_url": null,
+			"note": {
+				"de": "Ein Sitz wurde nach der Wahl neu besetzt; die Bekanntmachung dazu liegt nicht vor.",
+				"en": "One seat was filled again after the election; its notice is not at hand."
+			}
+		}
+	],
+	"earlier": [
+		{
+			"election": "gemeindewahl-2018",
+			"date": "2018-05-06",
+			"source_url": "https://erlenhagen.example/wahlen/gw-2018.pdf",
+			"seats": {
+				"total": 19,
+				"majority": 10,
+				"groups": [
+					{
+						"name": "CDU",
+						"party_key": "cdu",
+						"seats": 7,
+						"direct_seats": 5
+					},
+					{
+						"name": "SPD",
+						"party_key": "spd",
+						"seats": 5,
+						"direct_seats": 3
+					},
+					{
+						"name": "UBE",
+						"party_key": "ube",
+						"seats": 4,
+						"direct_seats": 1
+					},
+					{
+						"name": "GRÜNE",
+						"party_key": "gruene",
+						"seats": 2,
+						"direct_seats": 0
+					},
+					{
+						"name": "FDP",
+						"party_key": "fdp",
+						"seats": 1,
+						"direct_seats": 0
+					}
+				]
+			}
+		},
+		{
+			"election": "gemeindewahl-2013",
+			"date": "2013-05-26",
+			"source_url": "https://erlenhagen.example/wahlen/gw-2013.pdf",
+			"seats": {
+				"total": 17,
+				"majority": 9,
+				"groups": [
+					{
+						"name": "CDU",
+						"party_key": "cdu",
+						"seats": 7,
+						"direct_seats": null
+					},
+					{
+						"name": "SPD",
+						"party_key": "spd",
+						"seats": 5,
+						"direct_seats": null
+					},
+					{
+						"name": "Wählergruppen",
+						"party_key": null,
+						"seats": 3,
+						"direct_seats": null
+					},
+					{
+						"name": "GRÜNE",
+						"party_key": "gruene",
+						"seats": 2,
+						"direct_seats": null
+					}
+				]
+			}
+		}
+	],
+	"elsewhere": [
+		{
+			"level": "district",
+			"title": {
+				"de": "Kreistag Landkreis Heidekreis-Beispiel",
+				"en": "Heidekreis-Beispiel county council"
+			},
+			"url": "https://kreis.erlenhagen.example/kreistag/"
+		},
+		{
+			"level": "state",
+			"title": {
+				"de": "Landtag Beispiel-Nord",
+				"en": "State parliament of Beispiel-Nord"
+			},
+			"url": "https://landtag.example.org/fraktionen/"
+		},
+		{
+			"level": "federal",
+			"title": {
+				"de": "Deutscher Bundestag",
+				"en": "German Bundestag"
+			},
+			"url": "https://bundestag.example.org/sitzverteilung/"
+		},
+		{
+			"level": "european",
+			"title": {
+				"de": "Europäisches Parlament",
+				"en": "European Parliament"
+			},
+			"url": "https://europa.example.org/seats/"
+		}
+	]
+}

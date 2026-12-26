@@ -4,13 +4,19 @@
 import Layout from "../layouts/Layout.astro";
 import {
 	type Catalogue,
+	type ComingList,
+	type Council,
 	type ElectionDetail,
 	getElection,
 	getElections,
+	getOptionalComingElections,
+	getOptionalCouncil,
 	resolveMunicipality,
 } from "../lib/api/client.ts";
 import { buildPageList, type PageDefinition, pathToRouteParam } from "../lib/pages.ts";
 import { type Locale, locales } from "../shared/locales.ts";
+import CouncilView from "../views/CouncilView.astro";
+import DatesView from "../views/DatesView.astro";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
 import HomeView from "../views/HomeView.astro";
@@ -20,26 +26,33 @@ interface Props {
 	page: PageDefinition;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	council: Council | null;
+	coming: ComingList | null;
 }
 
 export async function getStaticPaths() {
 	const selected = await resolveMunicipality();
 	const catalogue = await getElections(selected.area.ars, selected.release.label);
-	const details = await Promise.all(
-		catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug, catalogue.release.label)),
-	);
+	const [details, council, coming] = await Promise.all([
+		Promise.all(catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug, catalogue.release.label))),
+		getOptionalCouncil(selected.area.ars, catalogue.release.label),
+		getOptionalComingElections(selected.area.ars, catalogue.release.label),
+	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
-	const pages = buildPageList(catalogue, detailsBySlug);
+	const pages = buildPageList(catalogue, detailsBySlug, {
+		hasCouncil: council !== null,
+		hasComing: coming !== null,
+	});
 
 	return pages.flatMap((page) =>
 		locales.map((locale) => ({
 			params: { route: pathToRouteParam(page.paths[locale]) },
-			props: { locale, page, catalogue, detailsBySlug },
+			props: { locale, page, catalogue, detailsBySlug, council, coming },
 		})),
 	);
 }
 
-const { locale, page, catalogue, detailsBySlug } = Astro.props;
+const { locale, page, catalogue, detailsBySlug, council, coming } = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
 ---
 
@@ -51,6 +64,8 @@ const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : 
 	description={page.descriptions[locale]}
 	municipality={catalogue.area.name}
 	release={catalogue.release}
+	hasCouncil={council !== null}
+	hasComing={coming !== null}
 >
 	{page.view === "home" && <HomeView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />}
 	{page.view === "elections" && (
@@ -65,4 +80,6 @@ const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : 
 			contestIndex={page.contestIndex}
 		/>
 	)}
+	{page.view === "council" && council && <CouncilView locale={locale} catalogue={catalogue} council={council} />}
+	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
 </Layout>
