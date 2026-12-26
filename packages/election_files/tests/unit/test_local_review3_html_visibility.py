@@ -256,6 +256,7 @@ def test_l7_hidden_nested_table_does_not_close_outer_table(tmp_path: Path) -> No
     r_ok = read_html_table(p_ok, key=NEUBURG_ARS)
     assert [o.printed_name for o in r_ok.contests[0].options] == ["ALP", "BVP", "DVP"]
     assert [v.votes for v in r_ok.printed_totals[0].contests[0].votes] == [50, 30, 20]
+    assert any("NOTE" in n.message for n in r_ok.notes)
 
     p_hidden = tmp_path / "nested_hidden.htm"
     p_hidden.write_text(

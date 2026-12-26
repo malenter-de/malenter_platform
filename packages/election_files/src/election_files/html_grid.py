@@ -33,8 +33,47 @@ from election_files.html_checks import (
 )
 from election_files.local_common import LocalReaderLimits, refusal
 
-_IGNORED_ELEMENTS = frozenset({"script", "iframe", "frame", "object", "embed", "noscript"})
-_REFUSED_ELEMENTS = frozenset({"details", "dialog", "template"})
+_IGNORED_ELEMENTS = frozenset({"script", "iframe"})
+_ALLOWED_HTML_ELEMENTS = frozenset(
+    {
+        "b",
+        "body",
+        "br",
+        "caption",
+        "col",
+        "colgroup",
+        "div",
+        "em",
+        "font",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "html",
+        "i",
+        "link",
+        "meta",
+        "p",
+        "small",
+        "span",
+        "strong",
+        "style",
+        "sub",
+        "sup",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "title",
+        "tr",
+        "u",
+    }
+)
 _TABLE_SECTION_TAGS = frozenset({"thead", "tbody", "tfoot"})
 _CELL_TAGS = frozenset({"td", "th"})
 _OUTSIDE_BLOCK_TAGS = frozenset(
@@ -100,7 +139,9 @@ class _HtmlTableExtractor(HTMLParser):
         self._outside_block_chunks: list[str] | None = None
         self._external_stylesheets: list[tuple[int, str]] = []
         self._table_depth = 0
-        self._in_tr = self._in_cell = False
+        self._in_tr = self._in_cell = self._in_caption = False
+        self._nested_table_chunks: list[str] = []
+        self._nested_table_line = 1
         self._spacer_tr_line: int | None = None
         self._cur_row: list[tuple[int, int, str]] = []
         self._cell_colspan = self._cell_rowspan = 1
@@ -181,12 +222,14 @@ class _HtmlTableExtractor(HTMLParser):
         if low in _IGNORED_ELEMENTS:
             self._ignored_depth = 1
             return
-        if low in _REFUSED_ELEMENTS:
+        if low not in _ALLOWED_HTML_ELEMENTS:
             raise style_err(self.filename, line, f"HTML element <{low}> is not supported")
 
         attrs_map = {k.lower(): v for k, v in attrs}
         if "hidden" in attrs_map:
             raise style_err(self.filename, line, "HTML attribute 'hidden' is not supported")
+        if "bgcolor" in attrs_map:
+            raise style_err(self.filename, line, "HTML attribute 'bgcolor' is not supported")
         if (attrs_map.get("aria-hidden") or "").strip().lower() == "true":
             raise style_err(
                 self.filename, line, "HTML attribute 'aria-hidden=\"true\"' is not supported"
@@ -249,7 +292,12 @@ class _HtmlTableExtractor(HTMLParser):
             self._outside_block_chunks, self._outside_block_line = [], line
         if low == "table":
             self._flush_outside_block()
+            if self._table_depth == 1:
+                self._nested_table_chunks, self._nested_table_line = [], line
             self._table_depth += 1
+        elif low == "caption" and self._table_depth == 1:
+            self._flush_outside_block()
+            self._outside_block_chunks, self._outside_block_line, self._in_caption = [], line, True
         elif low == "tr" and self._table_depth == 1:
             self._in_tr, self._tr_line, self._cur_row = True, line, []
             self._spacer_tr_line = line if is_spacer_tr else None
@@ -287,6 +335,9 @@ class _HtmlTableExtractor(HTMLParser):
             return
         if low == "title":
             self._in_title = False
+        if low == "caption" and self._in_caption:
+            self._flush_outside_block()
+            self._in_caption = False
         if self._table_depth == 0 and low in _OUTSIDE_BLOCK_TAGS:
             self._flush_outside_block()
 
@@ -297,9 +348,17 @@ class _HtmlTableExtractor(HTMLParser):
                     self._close_current_cell()
                 elif popped == "tr" and self._table_depth == 1:
                     self._close_current_row()
+                elif popped == "caption" and self._in_caption:
+                    self._flush_outside_block()
+                    self._in_caption = False
                 elif popped == "table":
                     if self._table_depth == 1:
                         self._close_current_row()
+                    elif self._table_depth == 2 and self._nested_table_chunks:
+                        nested = norm_html_ws(" ".join(self._nested_table_chunks))
+                        if nested:
+                            self._outside_text.append((self._nested_table_line, nested))
+                        self._nested_table_chunks = []
                     self._table_depth = max(0, self._table_depth - 1)
                 if popped == low:
                     break
@@ -321,16 +380,19 @@ class _HtmlTableExtractor(HTMLParser):
                     "CSS property 'display' on non-empty <tr> is not supported",
                 )
             return
-        if self._in_cell and self._table_depth == 1:
+        if self._in_caption and self._outside_block_chunks is not None:
+            self._outside_block_chunks.append(data)
+        elif self._table_depth >= 2:
+            self._nested_table_chunks.append(data)
+        elif self._in_cell and self._table_depth == 1:
             self._cell_chunks.append(data)
-        elif self._table_depth == 0:
-            if self._outside_block_chunks is not None:
-                self._outside_block_chunks.append(data)
-            else:
-                cleaned = norm_html_ws(data)
-                if cleaned:
-                    line, _ = self.getpos()
-                    self._outside_text.append((line, cleaned))
+        elif self._outside_block_chunks is not None:
+            self._outside_block_chunks.append(data)
+        else:
+            cleaned = norm_html_ws(data)
+            if cleaned:
+                line, _ = self.getpos()
+                self._outside_text.append((line, cleaned))
 
     def build_grid(self) -> ExtractedHtmlGrid:
         """Expand colspan/rowspan into a rectangular grid enforcing limits."""

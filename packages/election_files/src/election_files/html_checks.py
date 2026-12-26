@@ -191,8 +191,6 @@ def verify_html_totals_and_shares(
 
 _SAFE_STYLE_PROPS = frozenset(
     {
-        "background",
-        "background-color",
         "border",
         "border-bottom",
         "border-collapse",
@@ -216,7 +214,6 @@ _SAFE_STYLE_PROPS = frozenset(
         "size",
         "table-layout",
         "text-align",
-        "text-decoration",
         "vertical-align",
         "white-space",
         "word-wrap",
@@ -285,26 +282,46 @@ def _has_unquoted_backslash(text: str) -> bool:
     return False
 
 
-def validate_ink_color(raw_val: str, *, filename: str, line: int) -> None:
-    """Allow only ``windowtext`` or concrete non-white, non-transparent ink colors."""
-    val = _IMPORTANT_RE.sub("", raw_val).strip().lower()
-    if val in _ALLOWED_INK_NAMES:
-        return
+def _parse_rgb_triplet(val: str) -> tuple[int, int, int] | None:
     m3 = _HEX_3_RE.fullmatch(val)
-    if m3 is not None and min(int(ch * 2, 16) for ch in m3.group(1)) < 235:
-        return
+    if m3 is not None:
+        r, g, b = (int(ch * 2, 16) for ch in m3.group(1))
+        return (r, g, b)
     m6 = _HEX_6_RE.fullmatch(val)
     if m6 is not None:
         h = m6.group(1)
-        if min(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)) < 235:
-            return
+        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
     mrgb = _RGB_COMMA_RE.fullmatch(val)
     if mrgb is not None:
         r, g, b = int(mrgb.group(1)), int(mrgb.group(2)), int(mrgb.group(3))
-        if max(r, g, b) <= 255 and min(r, g, b) < 235:
-            return
+        if max(r, g, b) <= 255:
+            return (r, g, b)
+    return None
+
+
+def validate_ink_color(raw_val: str, *, filename: str, line: int) -> None:
+    """Allow only ``windowtext`` or dark/saturated ink (disjoint from light backgrounds)."""
+    val = _IMPORTANT_RE.sub("", raw_val).strip().lower()
+    if val in _ALLOWED_INK_NAMES:
+        return
+    rgb = _parse_rgb_triplet(val)
+    if rgb is not None and min(rgb) < 160:
+        return
     raise style_err(
         filename, line, f"CSS property 'color' value {raw_val.strip()!r} is not supported"
+    )
+
+
+def _validate_light_bg(prop: str, raw_val: str, *, filename: str, line: int) -> None:
+    """Allow only transparent/white/light-pastel backgrounds (as in GW2008/malente.htm)."""
+    val = _IMPORTANT_RE.sub("", raw_val).strip().lower()
+    if val in {"transparent", "none", "white"}:
+        return
+    rgb = _parse_rgb_triplet(val)
+    if rgb is not None and min(rgb) >= 180:
+        return
+    raise style_err(
+        filename, line, f"CSS property {prop!r} value {raw_val.strip()!r} is not supported"
     )
 
 
@@ -385,6 +402,17 @@ def validate_declarations(
         if prop == "color":
             validate_ink_color(val_raw, filename=filename, line=decl_line)
             continue
+        if prop in {"background", "background-color"}:
+            _validate_light_bg(prop, val_raw, filename=filename, line=decl_line)
+            continue
+        if prop == "text-decoration":
+            if "line-through" not in val:
+                continue
+            raise style_err(
+                filename,
+                decl_line,
+                f"CSS property 'text-decoration' value {val_raw.strip()!r} is not supported",
+            )
         if prop == "font-size":
             if val in _FONT_SIZE_KEYWORDS or _is_positive_length(val):
                 continue
