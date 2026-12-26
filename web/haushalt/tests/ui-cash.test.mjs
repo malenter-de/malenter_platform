@@ -653,6 +653,103 @@ test("decisions_2 M1, R4 & L3 (unit): document-scoped cash breaks, last planned 
 	}
 });
 
+test("third run H1 & H2 (unit): the note blames no document, and a break inside annual accounts is shown", async () => {
+	for (const [cat, wrong] of [
+		[de, /bleiben dort leer/],
+		[en, /stay blank there/],
+	]) {
+		assert.doesNotMatch(cat.cash.noteAccountsDetailMissing, wrong);
+		assert.match(cat.cash.noteAccountsDetailMissing, /44, 46 (und|and) 47/);
+	}
+	const read = async (p) => JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget", p), "utf8"));
+	const [budget, a24, a25] = await Promise.all(
+		["999990000000.json", "999990000000/accounts/2024.json", "999990000000/accounts/2025.json"].map(read),
+	);
+	const col = (column, fiscal_year, opening_eur, closing_eur) => ({
+		column,
+		fiscal_year,
+		role: "actual",
+		opening_eur,
+		closing_eur,
+		comparable: true,
+		basis: "in_force",
+		rolls_forward_from_prev: null,
+	});
+	// The 2025 accounts open the year 300,000 above what they print as the close of 2024.
+	a25.cash_check = {
+		status: "ok",
+		rolls_forward: false,
+		opening_unpopulated: false,
+		columns: [col(1, 2024, 1_800_000, 2_200_000), col(3, 2025, 2_500_000, 2_200_000)],
+		breaks: [
+			{
+				from_year: 2024,
+				to_year: 2025,
+				prev_closing_eur: 2_200_000,
+				next_opening_eur: 2_500_000,
+				diff_eur: 300_000,
+				kind: "roll_forward_mismatch",
+			},
+		],
+	};
+	const model = prepareCashHistoryModel(
+		{
+			budget,
+			accountsByYear: new Map([
+				[2024, a24],
+				[2025, a25],
+			]),
+			plansByYear: new Map(),
+			wholeBudgetUnitsByPlanYear: new Map(),
+		},
+		"de",
+	);
+	assert.equal(model.breaks.length, 1);
+	assert.match(model.breaks[0].text, /Jahresabschluss 2025.*2\.200\.000.*2\.500\.000/);
+	const point = model.chart.series.flatMap((s) => s.points).find((p) => p.year === 2025);
+	assert.equal(point.breakBefore, true, "no line may join 2024 and 2025 across the break");
+});
+
+test("third run L1, L2 & L3 (unit): loans have a group of their own, CSV headings are words, 35a keeps its letter", async () => {
+	const a25 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
+	);
+	const loan = a25.financial.find((r) => r.block === "financing");
+	loan.amounts[a25.columns.findIndex((c) => c.role === "carryover")] = 1_234_567;
+	loan.items = [];
+	const at = a25.financial.indexOf(loan);
+	for (const [i, subrow] of ["35a", "35b", "35c"].entries()) {
+		a25.financial.splice(at + i, 0, {
+			...loan,
+			row: 35,
+			subrow,
+			block: "third_party_funds",
+			label: `Fremde Finanzmittel ${subrow}`,
+			amounts: a25.columns.map((c) => (c.role === "actual" ? 100 + i : null)),
+		});
+	}
+	for (const [locale, group, heading] of [
+		["de", "Kredite", "Ergebnis 2025 (EUR)"],
+		["en", "Loans", " 2025 (EUR)"],
+	]) {
+		const m = prepareCarryoverModel(a25, locale);
+		assert.equal(m.financingEntries.length, 1);
+		assert.equal(m.financingEntries[0].groupLabel, group);
+		assert.ok(!m.investingEntries.some((e) => e.amountEur === 1_234_567));
+
+		const financial = prepareAccountsStatementTables(a25, locale).find((t) => t.statement === "financial");
+		assert.deepEqual(
+			financial.rows.filter((r) => r.row === 35).map((r) => r.rowText),
+			["35a", "35b", "35c"],
+		);
+		const csv = decodeCsvDataUri(financial.csvHref);
+		const head = csv.split("\r\n")[0];
+		assert.doesNotMatch(head, /updated_plan|carryover|\bactual \(|\u00AD/);
+		assert.ok(head.includes(heading), head);
+		assert.match(csv, /\r\n35b,/);
+	}
+});
+
 test("review_2 H3 (unit): operating payments sentence distinguishes accounts, provisional result and plan, and never says equal sums differ", async () => {
 	const gh = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"), "utf8"),
@@ -1948,6 +2045,18 @@ test("review_1 H4 & review_3 R5 (built fixture variant): whole-budget accounts p
 				expectedSuppRe,
 				`${route}: R5 parts supplement notice must name 2025 supplement`,
 			);
+			// The plan's own tables and chart stay on this page, so their changes are told here too.
+			const cat = route.startsWith("/en/") ? en : de;
+			const notice = partsSec.match(/<details\b[^>]*data-supplement-notice[\s\S]*?<\/details>/)?.[0] ?? "";
+			for (const heading of [cat.overallStatements.result, cat.supplements.foldGroupHeadings.unitChart]) {
+				assert.ok(visibleText(notice).includes(heading), `${route}: supplement notice must name "${heading}"`);
+			}
+			// Both documents are named as a source, each once, with the plan's held-back tables.
+			const sources = [...html.matchAll(/<aside\b[^>]*data-source-notice[\s\S]*?<\/aside>/g)].map((m) => m[0]);
+			assert.equal(sources.length, 2, `${route}: accounts and plan are both sources`);
+			assert.match(sources[1], /id="quelle-plan"/);
+			assert.ok(sources[1].includes(plan25Data.document.official_url), `${route}: plan document must be linked`);
+			assert.match(sources[1], /data-source-held-back/, `${route}: the plan's held-back tables must be named`);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
