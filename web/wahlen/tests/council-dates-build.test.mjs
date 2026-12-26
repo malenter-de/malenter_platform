@@ -98,6 +98,42 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 	assert.ok(enHtml.includes("28 February 2026"));
 });
 
+test("F2: every built fixture page in both languages links to council in header & footer and dates in footer", async () => {
+	const distDir = ensureFixtureDist();
+	const htmlFiles = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
+	assert.ok(htmlFiles.length >= 20, `Expected at least 20 built HTML pages, got ${htmlFiles.length}`);
+
+	let deCount = 0;
+	let enCount = 0;
+	for (const rel of htmlFiles) {
+		const isEn = rel.startsWith("en/");
+		if (isEn) enCount++;
+		else deCount++;
+		const expectedCouncilHref = isEn ? "/en/municipal-council/" : "/gemeindevertretung/";
+		const expectedDatesHref = isEn ? "/en/dates/" : "/termine/";
+
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const header = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
+		const footer = html.match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] ?? "";
+		assert.ok(header.length > 0, `${rel}: missing <header>`);
+		assert.ok(footer.length > 0, `${rel}: missing <footer>`);
+
+		assert.ok(
+			header.includes(`href="${expectedCouncilHref}"`),
+			`${rel}: <header> missing council link (${expectedCouncilHref})`,
+		);
+		assert.ok(
+			footer.includes(`href="${expectedCouncilHref}"`),
+			`${rel}: <footer> missing council link (${expectedCouncilHref})`,
+		);
+		assert.ok(
+			footer.includes(`href="${expectedDatesHref}"`),
+			`${rel}: <footer> missing dates link (${expectedDatesHref})`,
+		);
+	}
+	assert.ok(deCount >= 10 && enCount >= 10, `Expected >= 10 pages per language, got de=${deCount}, en=${enCount}`);
+});
+
 test("dates page and .ics calendar files satisfy order, certainty rules, RFC 5545, and byte determinism", async () => {
 	const distDir = ensureFixtureDist();
 	const deHtml = await readFile(path.join(distDir, "termine/index.html"), "utf8");
