@@ -21,6 +21,7 @@ interface Props {
 	selectedDay: string;
 	todayKey: string;
 	dates: readonly CalendarDate[];
+	loading?: boolean;
 	locale: Locale;
 	feeds: readonly Feed[];
 	sourceMap: Readonly<Record<string, Source>>;
@@ -35,6 +36,7 @@ const {
 	selectedDay,
 	todayKey,
 	dates,
+	loading = false,
 	locale,
 	feeds,
 	sourceMap,
@@ -148,7 +150,9 @@ function entryPrefix(d: CalendarDate): string {
 		</div>
 	</div>
 
-	{#if !monthHasAnyDates}
+	{#if loading && !monthHasAnyDates}
+		<p class="cal-notice" data-loading-dates>{t.home.loadingDates}</p>
+	{:else if !monthHasAnyDates}
 		<p class="cal-notice" data-empty-month>{t.month.emptyMonthNote}</p>
 	{/if}
 

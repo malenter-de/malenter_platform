@@ -21,7 +21,10 @@ interface Props {
 const { locale, data, portal, builtEventIds } = Astro.props;
 const entry = PAGE_BY_KEY.home;
 const todayKey = getBerlinDateKey(data.buildNowIso);
-const { initialDates, moreMonths } = selectInitialSsrWindow(data.dates.dates, todayKey);
+const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount } = selectInitialSsrWindow(
+	data.dates.dates,
+	todayKey,
+);
 
 const description = fill(entry.descriptions[locale], { municipality: portal.municipality });
 ---
@@ -35,6 +38,9 @@ const description = fill(entry.descriptions[locale], { municipality: portal.muni
 		initialWrittenAt={data.dates.written_at}
 		initialTodayKey={todayKey}
 		fixedNowIso={data.fixedNowIso}
+		builtDatesUrl={data.builtDatesUrl}
+		{totalUpcomingCount}
+		{remainingUpcomingCount}
 		feeds={data.feeds.feeds}
 		sources={data.sources.sources}
 		{builtEventIds}

@@ -4,6 +4,7 @@
 // spec/draft/termine/termine.openapi.yaml; any missing or invalid file stops
 // the build naming the file.
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -56,6 +57,10 @@ export interface CalendarDataBundle {
 	readonly sources: SourceList;
 	readonly buildNowIso: string;
 	readonly fixedNowIso: string | null;
+	/** Root-relative path of the hashed static built copy of dates.json (F2). */
+	readonly builtDatesUrl: string;
+	/** Serialized JSON bytes for the hashed static built copy of dates.json. */
+	readonly builtDatesJson: string;
 }
 
 type SchemaName = "DateList" | "FeedList" | "SourceList";
@@ -181,7 +186,19 @@ export async function loadCalendarData(
 		readValidatedFile<FeedList>(apiDir, "feeds.json", "FeedList", specPath),
 		readValidatedFile<SourceList>(apiDir, "sources.json", "SourceList", specPath),
 	]);
-	const bundle: CalendarDataBundle = { apiDir, dates, feeds, sources, buildNowIso, fixedNowIso };
+	const builtDatesJson = JSON.stringify(dates);
+	const builtDatesHash = createHash("sha256").update(builtDatesJson).digest("hex").slice(0, 12);
+	const builtDatesUrl = `/_data/dates.${builtDatesHash}.json`;
+	const bundle: CalendarDataBundle = {
+		apiDir,
+		dates,
+		feeds,
+		sources,
+		buildNowIso,
+		fixedNowIso,
+		builtDatesUrl,
+		builtDatesJson,
+	};
 	if (!opts.noCache) {
 		cachedBundleKey = key;
 		cachedBundle = bundle;

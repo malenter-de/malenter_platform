@@ -421,42 +421,56 @@ export function countUpcomingByFeed(allUpcomingDates: readonly CalendarDate[]): 
 	return counts;
 }
 
-/** Return sorted unique YYYY-MM month keys that contain upcoming dates strictly after `cutoffDayKey`. */
-export function getFutureMonthKeysAfter(dates: readonly CalendarDate[], cutoffDayKey: string): string[] {
-	const months = new Set<string>();
-	for (const d of dates) {
-		const endOn = getEffectiveEndOn(d);
-		if (endOn <= cutoffDayKey) continue;
-		const display = d.starts_on <= cutoffDayKey ? addDaysToDateKey(cutoffDayKey, 1) : d.starts_on;
-		months.add(display.slice(0, 7));
-	}
-	return [...months].sort();
+export interface InitialSsrWindow {
+	readonly initialDates: CalendarDate[];
+	readonly moreMonths: string[];
+	readonly totalUpcomingCount: number;
+	readonly remainingUpcomingCount: number;
 }
 
 /**
- * Select the initial SSR window (first `maxDays` days, capped at `maxItems` dates
- * so start HTML stays well under 1 MB) and the sorted later month keys that get
- * static `/monat/<YYYY-MM>/` pages for no-script navigation.
+ * Select the initial SSR window (first `maxDays` days, cutting only at a whole
+ * day boundary up to `maxItems` dates so start HTML stays well under 1 MB and
+ * no date is stranded in hydration props) plus every sorted YYYY-MM month key
+ * that still has upcoming dates not included in `initialDates` (F1, Req 17).
  */
 export function selectInitialSsrWindow(
 	dates: readonly CalendarDate[],
 	todayKey: string,
 	maxDays = 60,
-	maxItems = 200,
-): { initialDates: CalendarDate[]; moreMonths: string[] } {
+	maxItems = 60,
+): InitialSsrWindow {
 	const cutoff = addDaysToDateKey(todayKey, maxDays);
-	const withinWindow = dates.filter((d) => {
-		const day = getDisplayDay(d, todayKey);
-		return day !== null && day <= cutoff;
-	});
-	const initialDates = withinWindow.slice(0, maxItems);
-	const lastIncludedDay =
-		withinWindow.length > maxItems && initialDates.length > 0
-			? (getDisplayDay(initialDates[initialDates.length - 1], todayKey) ?? cutoff)
-			: cutoff;
+	const prepared = prepareDateIndex(dates, todayKey, {});
+	const allGroups = groupPreparedDatesLimited(prepared, todayKey, prepared.length);
+	const totalUpcomingCount = allGroups.reduce((acc, g) => acc + g.dates.length, 0);
+
+	const initialDates: CalendarDate[] = [];
+	let includedGroupCount = 0;
+	for (const group of allGroups) {
+		if (group.dayKey > cutoff) break;
+		if (initialDates.length > 0 && initialDates.length + group.dates.length > maxItems) break;
+		initialDates.push(...group.dates);
+		includedGroupCount += 1;
+	}
+
+	const remainingMonths = new Set<string>();
+	for (let i = includedGroupCount; i < allGroups.length; i += 1) {
+		const group = allGroups[i];
+		remainingMonths.add(group.dayKey.slice(0, 7));
+		for (const d of group.dates) {
+			const endMonth = getEffectiveEndOn(d).slice(0, 7);
+			if (endMonth > group.dayKey.slice(0, 7)) {
+				remainingMonths.add(endMonth);
+			}
+		}
+	}
+
 	return {
 		initialDates,
-		moreMonths: getFutureMonthKeysAfter(dates, lastIncludedDay),
+		moreMonths: [...remainingMonths].sort(),
+		totalUpcomingCount,
+		remainingUpcomingCount: totalUpcomingCount - initialDates.length,
 	};
 }
 

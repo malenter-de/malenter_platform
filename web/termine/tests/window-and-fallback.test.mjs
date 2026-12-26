@@ -118,89 +118,92 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 		if (!chromeBin) return;
 
 		// F2: Live file HTTP 500 -> falls back to built hashed copy, so Sept search, month view & full count work.
-		const srv500 = await startTermineServer(outDir, { liveDatesStatus: 500 });
 		const browser = await launchCdpBrowser(chromeBin);
 		try {
-			await browser.setViewport(1280, 900);
-			await browser.goto(`${srv500.origin}/?q=zeppelin`);
-			const hitAfter500 = await waitForCondition(
-				browser,
-				`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
-			);
-			assert.equal(hitAfter500, "1 Termin");
-			assert.match(
-				await browser.eval("document.querySelector('[data-day-list]')?.textContent ?? ''"),
-				/Zeppelinfest im Herbst/,
-			);
+			const srv500 = await startTermineServer(outDir, { liveDatesStatus: 500 });
+			try {
+				await browser.setViewport(1280, 900);
+				await browser.goto(`${srv500.origin}/?q=zeppelin`);
+				const hitAfter500 = await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
+				);
+				assert.equal(hitAfter500, "1 Termin");
+				assert.match(
+					await browser.eval("document.querySelector('[data-day-list]')?.textContent ?? ''"),
+					/Zeppelinfest im Herbst/,
+				);
 
-			await browser.goto(`${srv500.origin}/?ansicht=monat&monat=2026-09`);
-			const septCount = await waitForCondition(
-				browser,
-				`document.querySelector('[data-cell-date="2026-09-20"] .cal-day-count')?.textContent?.trim() || null`,
-			);
-			assert.equal(septCount, "1");
+				await browser.goto(`${srv500.origin}/?ansicht=monat&monat=2026-09`);
+				const septCount = await waitForCondition(
+					browser,
+					`document.querySelector('[data-cell-date="2026-09-20"] .cal-day-count')?.textContent?.trim() || null`,
+				);
+				assert.equal(septCount, "1");
 
-			await browser.goto(`${srv500.origin}/`);
-			const totalExpected = fx.dates.dates.filter((d) => (d.ends_on ?? d.starts_on) >= "2026-05-15").length;
-			const fullHit = await waitForCondition(
-				browser,
-				`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('${totalExpected}') ? t : null; })()`,
-			);
-			assert.ok(fullHit.includes(String(totalExpected)));
-		} finally {
-			await srv500.close();
-		}
+				await browser.goto(`${srv500.origin}/`);
+				const totalExpected = fx.dates.dates.filter((d) => (d.ends_on ?? d.starts_on) >= "2026-05-15").length;
+				const fullHit = await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('${totalExpected}') ? t : null; })()`,
+				);
+				assert.ok(fullHit.includes(String(totalExpected)));
+			} finally {
+				await srv500.close();
+			}
 
-		// F3: Live file missing further_sources on one date -> refused as a whole, built copy stays & search works.
-		const badLive = structuredClone(fx.dates);
-		delete badLive.dates.find((d) => d.starts_on === "2026-05-15").further_sources;
-		const srvBad = await startTermineServer(outDir, { liveDatesPayload: badLive });
-		try {
-			await browser.goto(`${srvBad.origin}/`);
-			await waitForCondition(
-				browser,
-				`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('142') ? t : null; })()`,
-			);
-			await browser.eval(`(() => {
-				const input = document.getElementById('cal-search');
-				input.value = 'zeppelin';
-				input.dispatchEvent(new Event('input', { bubbles: true }));
-			})()`);
-			const hitBad = await waitForCondition(
-				browser,
-				`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
-			);
-			assert.equal(hitBad, "1 Termin");
-		} finally {
-			await srvBad.close();
-		}
+			// F3: Live file missing further_sources on one date -> refused as a whole, built copy stays & search works.
+			const badLive = structuredClone(fx.dates);
+			delete badLive.dates.find((d) => d.starts_on === "2026-05-15").further_sources;
+			const srvBad = await startTermineServer(outDir, { liveDatesPayload: badLive });
+			try {
+				await browser.goto(`${srvBad.origin}/`);
+				await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('142') ? t : null; })()`,
+				);
+				await browser.eval(`(() => {
+					const input = document.getElementById('cal-search');
+					input.value = 'zeppelin';
+					input.dispatchEvent(new Event('input', { bubbles: true }));
+				})()`);
+				const hitBad = await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
+				);
+				assert.equal(hitBad, "1 Termin");
+			} finally {
+				await srvBad.close();
+			}
 
-		// F2 loading state: while live + built fetch are delayed, page says loading instead of "Keine Termine".
-		const srvSlow = await startTermineServer(outDir, {
-			liveDatesStatus: 500,
-			liveDatesDelayMs: 400,
-			builtDataDelayMs: 400,
-		});
-		try {
-			await browser.goto(`${srvSlow.origin}/?q=zeppelin`);
-			const loadingSeen = await waitForCondition(
-				browser,
-				`(() => {
-					const el = document.querySelector('[data-loading-dates]');
-					const noHits = document.querySelector('[data-no-hits]');
-					const hit = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
-					return el && !noHits && !hit.includes('Keine Termine') ? hit : null;
-				})()`,
-				1500,
-			);
-			assert.ok(loadingSeen, "must show loading indicator instead of Keine Termine before data arrives");
-			await waitForCondition(
-				browser,
-				`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
-			);
+			// F2 loading state: while live + built fetch are delayed, page says loading instead of "Keine Termine".
+			const srvSlow = await startTermineServer(outDir, {
+				liveDatesStatus: 500,
+				liveDatesDelayMs: 400,
+				builtDataDelayMs: 400,
+			});
+			try {
+				await browser.goto(`${srvSlow.origin}/?q=zeppelin`);
+				const loadingSeen = await waitForCondition(
+					browser,
+					`(() => {
+						const el = document.querySelector('[data-loading-dates]');
+						const noHits = document.querySelector('[data-no-hits]');
+						const hit = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
+						return el && !noHits && !hit.includes('Keine Termine') ? hit : null;
+					})()`,
+					1500,
+				);
+				assert.ok(loadingSeen, "must show loading indicator instead of Keine Termine before data arrives");
+				await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
+				);
+			} finally {
+				await srvSlow.close();
+			}
 		} finally {
 			await browser.close();
-			await srvSlow.close();
 		}
 	} finally {
 		await rm(tmp, { recursive: true, force: true });

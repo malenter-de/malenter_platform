@@ -38,6 +38,9 @@ interface Props {
 	initialWrittenAt: string;
 	initialTodayKey: string;
 	fixedNowIso: string | null;
+	builtDatesUrl: string;
+	totalUpcomingCount: number;
+	remainingUpcomingCount: number;
 	feeds: readonly Feed[];
 	sources: readonly Source[];
 	builtEventIds: readonly string[];
@@ -51,6 +54,9 @@ const {
 	initialWrittenAt,
 	initialTodayKey,
 	fixedNowIso,
+	builtDatesUrl,
+	totalUpcomingCount,
+	remainingUpcomingCount,
 	feeds,
 	sources,
 	builtEventIds,
@@ -68,7 +74,8 @@ let allDates = $state<readonly CalendarDate[]>(initialDates);
 let writtenAt = $state<string>(initialWrittenAt);
 // svelte-ignore state_referenced_locally
 let todayKey = $state<string>(initialTodayKey);
-let liveLoaded = $state(false);
+let fullDatasetLoaded = $state(false);
+let loadingFullData = $state(false);
 
 let query = $state("");
 let zeit = $state<TimeFilter>("all");
@@ -79,7 +86,9 @@ let ansicht = $state<ViewMode>("liste");
 // svelte-ignore state_referenced_locally
 let monat = $state<string>(initialTodayKey.slice(0, 7));
 let tag = $state<string>("");
-let visibleLimit = $state(PAGE_BATCH_SIZE);
+// Render every date in the SSR window without hiding any behind script-only pagination (F1).
+// svelte-ignore state_referenced_locally
+let visibleLimit = $state(Math.max(PAGE_BATCH_SIZE, initialDates.length));
 
 const defaultMonth = $derived(todayKey.slice(0, 7));
 const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
@@ -154,13 +163,23 @@ const remainingCount = $derived(Math.max(0, filteredPrepared.length - visibleLim
 
 const hasActiveFilter = $derived(query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "");
 
-const hitCountText = $derived(
-	filteredDates.length === 0
-		? t.home.hitCountZero
-		: filteredDates.length === 1
-			? t.home.hitCountOne
-			: fill(t.home.hitCountMany, { count: filteredDates.length.toLocaleString(locale === "de" ? "de-DE" : "en-GB") }),
+const showLoadingState = $derived(
+	loadingFullData && !fullDatasetLoaded && (filteredDates.length === 0 || ansicht === "monat"),
 );
+
+const hitCountText = $derived.by(() => {
+	const numLocale = locale === "de" ? "de-DE" : "en-GB";
+	if (showLoadingState) return t.home.loadingDates;
+	if (!fullDatasetLoaded && !hasActiveFilter && remainingUpcomingCount > 0) {
+		return fill(t.home.hitCountWindow, {
+			shown: filteredDates.length.toLocaleString(numLocale),
+			total: totalUpcomingCount.toLocaleString(numLocale),
+		});
+	}
+	if (filteredDates.length === 0) return t.home.hitCountZero;
+	if (filteredDates.length === 1) return t.home.hitCountOne;
+	return fill(t.home.hitCountMany, { count: filteredDates.length.toLocaleString(numLocale) });
+});
 
 function syncUrl(push = false) {
 	if (typeof window === "undefined") return;
@@ -228,20 +247,37 @@ onMount(() => {
 	const onPopState = () => applyFromUrl();
 	window.addEventListener("popstate", onPopState);
 
-	// Progressive enhancement (Requirement 8): load newest /api/v1/dates.json if available.
+	// Progressive enhancement (Req 8, F2, F3): load newest /api/v1/dates.json first;
+	// if unavailable or invalid, fall back to the build's hashed static copy so search,
+	// filters, counts, month grid and covering feeds always operate on the whole file.
 	const controller = new AbortController();
-	fetch("/api/v1/dates.json", { signal: controller.signal, headers: { accept: "application/json" } })
-		.then((res) => (res.ok ? res.json() : null))
-		.then((payload: unknown) => {
-			if (isValidLiveDateList(payload)) {
-				allDates = payload.dates;
-				writtenAt = payload.written_at;
-				liveLoaded = true;
+	loadingFullData = true;
+	const fetchValid = async (url: string): Promise<boolean> => {
+		try {
+			const res = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
+			if (!res.ok) return false;
+			const payload: unknown = await res.json();
+			if (!isValidLiveDateList(payload)) return false;
+			allDates = payload.dates;
+			writtenAt = payload.written_at;
+			fullDatasetLoaded = true;
+			return true;
+		} catch {
+			return false;
+		}
+	};
+	void (async () => {
+		try {
+			const okLive = await fetchValid("/api/v1/dates.json");
+			if (!okLive && !controller.signal.aborted && builtDatesUrl) {
+				await fetchValid(builtDatesUrl);
 			}
-		})
-		.catch(() => {
-			// Keep built-in data silently when live file cannot be fetched.
-		});
+		} finally {
+			if (!controller.signal.aborted) {
+				loadingFullData = false;
+			}
+		}
+	})();
 
 	return () => {
 		window.removeEventListener("popstate", onPopState);
@@ -418,6 +454,7 @@ onMount(() => {
 		selectedDay={tag}
 		{todayKey}
 		dates={monthFilteredDates}
+		loading={loadingFullData && !fullDatasetLoaded}
 		{locale}
 		{feeds}
 		{sourceMap}
@@ -433,6 +470,10 @@ onMount(() => {
 			syncUrl(false);
 		}}
 	/>
+{:else if showLoadingState}
+	<section class="arbo-surface cal-empty" data-loading-dates>
+		<p>{t.home.loadingDates}</p>
+	</section>
 {:else if visibleDays.length === 0}
 	<section class="arbo-surface cal-empty" data-no-hits>
 		<h2 class="display-md">{t.home.noHitsHeading}</h2>
@@ -483,10 +524,10 @@ onMount(() => {
 
 <SubscribeBox selectedDates={filteredDates} {allUpcomingDates} {feeds} feedCounts={upcomingFeedCounts} {locale} />
 
-{#if moreMonths.length > 0 && !liveLoaded}
+{#if moreMonths.length > 0 && !fullDatasetLoaded}
 	<nav class="arbo-surface cal-box" aria-label={t.home.moreMonthsNavLabel} data-more-months>
 		<h2 class="display-md">{t.home.moreMonthsHeading}</h2>
-		<p class="cal-meta-line">{t.home.moreMonthsIntro}</p>
+		<p class="cal-meta-line">{fill(t.home.moreMonthsIntro, { remaining: remainingUpcomingCount })}</p>
 		<div class="cal-month-links">
 			{#each moreMonths as monthKey}
 				<a href={monthArchiveRoute(locale, monthKey)}>{formatMonthHeading(monthKey, locale)}</a>
