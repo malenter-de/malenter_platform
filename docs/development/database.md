@@ -63,8 +63,9 @@ is migrated from `main` only.
   `malenter_owner`. Revision `0003` transfers ownership of `core`, `haushalt`,
   `intake` and `published` (and all tables, views and sequences in them) to
   `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
-  to that role; revision `0004` adds `bevoelkerung` and revision `0009` adds
-  `finanzstatistik` the same way. Any later
+  to that role; revision `0004` adds `bevoelkerung`, revision `0009` adds
+  `finanzstatistik`, revision `0028` adds `termine`, and revision `0033` adds
+  `wahlen` the same way. Any later
   revision that creates a table, view or sequence in
   those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
   `RESET ROLE;` inside its `upgrade()`: new objects are owned by
@@ -80,16 +81,16 @@ their rights are pinned table by table in the database test suite:
 
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
-| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`, `published` | Owns every object in the six platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence) and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung` and `finanzstatistik`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the eight platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence), `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`, with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
 The database is meant for the platform alone; do not run `just db-migrate`
-against a database shared with another application. Beyond the six schemas
-`core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` and `published`, a migration makes these changes:
+against a database shared with another application. Beyond the eight schemas
+`core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` and `published`, a migration makes these changes:
 
 - Installs the `postgis` extension in `public` and creates the four
   cluster-wide `NOLOGIN` roles (`malenter_owner`, `malenter_loader`,
