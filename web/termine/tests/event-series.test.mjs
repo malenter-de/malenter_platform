@@ -33,6 +33,7 @@ test("F8 + Item 1: differing series fields render per date, header cancels only 
 		assert.ok(series.length >= 3);
 		const mixedSeriesId = series[0].event;
 		series[0].status = "cancelled";
+		series[0].licence = null;
 		series[1].place = {
 			...series[1].place,
 			name: "Ausweichquartier Alte Meierei",
@@ -43,6 +44,7 @@ test("F8 + Item 1: differing series fields render per date, header cancels only 
 			name: "Kulturkreis Seedorf",
 			url: "https://quellen.seedorf.invalid/kultur/meierei",
 		};
+		series[1].licence = "CC-BY-SA-4.0";
 		series[1].corrected = ["place"];
 
 		// 2. Add a 2-date series where EVERY date is cancelled -> header MUST say Abgesagt.
@@ -124,6 +126,15 @@ test("F8 + Item 1: differing series fields render per date, header cancels only 
 		assert.match(mixedHtml, /data-event-occurrences[\s\S]*?Abgesagt/);
 		assert.match(mixedHtml, /data-event-occurrences[\s\S]*?Meiereiweg 9/);
 		assert.match(mixedHtml, /data-event-occurrences[\s\S]*?korrigiert:\s*Ort/);
+		// M4: per-date differing licence must appear on the 2nd date card, not misrepresented as CC BY 4.0 for all dates.
+		assert.match(mixedHtml, /data-event-occurrences[\s\S]*?CC BY-SA 4\.0/, "M4: 2nd date must show CC BY-SA 4.0");
+		const mixedSourceBox = mixedHtml.match(/<section[^>]*aria-labelledby="event-source-heading"[\s\S]*?<\/section>/);
+		assert.ok(mixedSourceBox);
+		assert.doesNotMatch(
+			mixedSourceBox[0],
+			/CC BY 4\.0/,
+			"M4: source summary must not claim a single CC BY 4.0 licence when occurrences differ",
+		);
 
 		// Check F8 all-cancelled series page.
 		const cancelledHtml = await readFile(path.join(outDir, `termin/${allCancelledId}/index.html`), "utf8");
