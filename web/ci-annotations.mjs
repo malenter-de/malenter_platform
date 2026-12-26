@@ -1,6 +1,6 @@
 // A reporter for `node --test` on GitHub: each failed test becomes an annotation of the
-// run, which anyone can read; the log itself needs a login. scripts/ci-setup.sh switches
-// it on for every portal.
+// run, which anyone can read; the log itself needs a login. local.just switches it
+// on for every portal.
 
 /** Encode a text for a workflow command, where a line break would end it. */
 export function escapeAnnotation(text) {
