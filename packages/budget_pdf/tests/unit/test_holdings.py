@@ -370,3 +370,143 @@ def test_reader_uses_handed_state_form_tokens() -> None:
         ("Musterwerke GmbH", 2023, "loans", "actual"): Decimal("500000"),
         ("Musterwerke GmbH", 2024, "loans", "plan"): Decimal("600000"),
     }
+
+
+def test_l1_custom_form_controls_statute_heading_and_unlabelled_actual_lag() -> None:
+    """LOW-1: statute heading markers, ToC markers and unlabelled actual lag come from the form."""
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.holdings_overview_form,
+        nr13_heading_tokens=("muster 13",),
+        statute_heading_tokens=("art. 88",),
+        toc_markers=("contents",),
+        unlabelled_actual_lag_years=1,
+    )
+    other_state = replace(SCHLESWIG_HOLSTEIN, code="BY", holdings_overview_form=custom_form)
+
+    toc_page = Page(
+        number=1,
+        lines=[
+            _line([_w(70, "Contents", 720)]),
+            _line([_w(70, "Art. 88 Muster 13", 690)]),
+        ],
+    )
+    data_page = Page(
+        number=12,
+        lines=[
+            _line([_w(72, "Art. 88 Muster 13", 720)]),
+            _line([_w(74, "Name", 650), _w(210, "Stammkapital", 650)]),
+            _line([_w(324, "2023", 635), _w(361, "2024", 635), _w(397, "2025", 635)]),
+            _line(
+                [
+                    _w(138, "1", 611),
+                    _w(223, "2", 611),
+                    _w(259, "3", 611),
+                    _w(295, "4", 611),
+                    _w(331, "5", 611),
+                    _w(367, "6", 611),
+                    _w(403, "7", 611),
+                ]
+            ),
+            _line([_w(74, "III.", 598), _w(90, "Gesellschaften", 598)]),
+            _line(
+                [
+                    _w(74, "Musterwerke GmbH", 580),
+                    _w(222, "500", 580),
+                    _w(263, "500", 580),
+                    _w(292, "100,00%", 580),
+                    _w(335, "10", 580),
+                    _w(371, "20", 580),
+                    _w(407, "30", 580),
+                ]
+            ),
+        ],
+    )
+    reading = read_holdings_pages(
+        [toc_page, data_page],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=other_state,
+    )
+    pay_bases = {f.fiscal_year: f.basis for f in reading.facts if f.metric == "holder_payment"}
+    # With unlabelled_actual_lag_years=1 on a 2025 plan, 2023 and 2024 are actual, 2025 is plan.
+    assert pay_bases == {2023: "actual", 2024: "actual", 2025: "plan"}
+
+    # With unlabelled_actual_lag_years=None, unlabelled years stay plan.
+    no_lag_state = replace(
+        other_state,
+        holdings_overview_form=replace(custom_form, unlabelled_actual_lag_years=None),
+    )
+    reading_no_lag = read_holdings_pages(
+        [data_page],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=no_lag_state,
+    )
+    pay_bases_no_lag = {
+        f.fiscal_year: f.basis for f in reading_no_lag.facts if f.metric == "holder_payment"
+    }
+    assert pay_bases_no_lag == {2023: "plan", 2024: "plan", 2025: "plan"}
+
+
+def test_l2_precision_eur_reflects_printed_decimal_places() -> None:
+    """LOW-2: printed decimal precision in TEUR / Mio. EUR tables sets precision_eur accurately."""
+    lines = [
+        _line([_w(72, "4.4", 720), _w(90, "Übersicht über die Sondervermögen", 720)]),
+        _line([_w(74, "Name", 650), _w(210, "Stammkapital", 650), _w(435, "Jahresergebnis1", 650)]),
+        _line([_w(324, "2022", 635), _w(361, "2023", 635), _w(397, "2024", 635)]),
+        _line([_w(434, "Jahr", 629), _w(461, "in", 629), _w(474, "TEUR", 629)]),
+        _line(
+            [
+                _w(138, "1", 611),
+                _w(223, "2", 611),
+                _w(259, "3", 611),
+                _w(295, "4", 611),
+                _w(331, "5", 611),
+                _w(367, "6", 611),
+                _w(403, "7", 611),
+                _w(476, "8", 611),
+            ]
+        ),
+        _line([_w(74, "III.", 598), _w(90, "Gesellschaften", 598)]),
+        _line(
+            [
+                _w(74, "Musterwerke GmbH", 580),
+                _w(222, "350", 580),
+                _w(263, "15,4", 580),
+                _w(292, "4,40%", 580),
+                _w(335, "9,88", 580),
+                _w(371, "0,025", 580),
+                _w(407, "12", 580),
+                _w(440, "2023", 580),
+                _w(475, "1,5", 580),
+            ]
+        ),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=10, lines=lines)],
+        document_kind="annual_accounts",
+        document_year=2024,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    by_metric_year = {(f.metric, f.fiscal_year): f for f in reading.facts if f.unit == "EUR"}
+    assert by_metric_year[("capital", 2024)].precision_eur == 1000
+    assert by_metric_year[("holder_capital", 2024)].precision_eur == 100
+    assert by_metric_year[("holder_payment", 2022)].precision_eur == 10
+    assert by_metric_year[("holder_payment", 2023)].precision_eur == 1
+    assert by_metric_year[("holder_payment", 2024)].precision_eur == 1000
+    assert by_metric_year[("result", 2023)].precision_eur == 100
+    for f in by_metric_year.values():
+        assert f.precision_eur is not None
+        assert int(f.value) % f.precision_eur == 0
+
+
+def test_l4_reader_refuses_state_profile_without_holdings_overview_form() -> None:
+    """LOW-4: reading holdings with a state profile lacking holdings_overview_form raises ValueError."""
+    bare_profile = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=None)
+    with pytest.raises(ValueError, match="holdings_overview_form"):
+        read_holdings_pages(
+            [Page(number=1, lines=[])],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=bare_profile,
+        )

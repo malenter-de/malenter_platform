@@ -278,6 +278,28 @@ def test_neutral_kinds_labeled_differently_by_another_state_profile() -> None:
     assert "Art. 89 GO" in bavaria_profile.organisation_kind_label("public_institution", lang="de")
 
 
+def test_l4_state_profile_defaults_do_not_silently_inherit_sh_labels_or_form() -> None:
+    """LOW-4: StateProfile defaults must be empty/None rather than silently copying SH rules."""
+    from dataclasses import fields
+
+    from haushaltsrecht import StateProfile
+
+    by_name = {f.name: f for f in fields(StateProfile)}
+    assert by_name["organisation_kind_labels_de"].default == MappingProxyType({})
+    assert by_name["organisation_kind_labels_en"].default == MappingProxyType({})
+    assert by_name["holdings_overview_form"].default is None
+
+    unlabelled = dc_replace(
+        SCHLESWIG_HOLSTEIN,
+        code="XX",
+        organisation_kind_labels_de=MappingProxyType({}),
+        organisation_kind_labels_en=MappingProxyType({}),
+        holdings_overview_form=None,
+    )
+    with pytest.raises(ValueError, match="XX"):
+        unlabelled.organisation_kind_label("public_institution", lang="de")
+
+
 def test_holdings_reading_evidence_invariant_and_sandbox_codec_roundtrip() -> None:
     fact = HoldingsFact(
         printed_name="Stadtwerke AöR",

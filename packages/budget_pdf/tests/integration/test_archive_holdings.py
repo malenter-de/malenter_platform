@@ -1,9 +1,10 @@
 """Archive-gated integration test verifying all archived Malente holdings overviews.
 
-Reads the holdings overview pages of all 12 archived Malente PDFs (budget plans
-2020–2026, 1st supplementary budget 2026, and annual accounts 2022–2025) through
-:func:`budget_pdf.holdings.read_holdings_pages`, verifies zero failed printed-sum
-checks and that every single printed organisation name resolves against
+Reads all 12 archived Malente PDFs whole (budget plans 2020–2026, 1st
+supplementary budget 2026, and annual accounts 2022–2025) through
+:func:`budget_pdf.holdings.read_holdings_overviews`, verifies zero failed
+printed-sum checks, verifies ``precision_eur`` divides every EUR value cleanly,
+and verifies every single printed organisation name resolves against
 ``instances/malente/organisations.toml``.
 """
 
@@ -14,8 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.holdings import read_holdings_pages
-from budget_pdf.text import read_pages
+from budget_pdf.holdings import read_holdings_overviews
 from haushaltsrecht import get_state_profile
 from malenter.organisations import load_organisations_config, match_printed_organisation
 
@@ -23,32 +23,31 @@ pytestmark = pytest.mark.integration
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
-# Overview page slices for fast integration execution (bounded well under 10s).
-_ARCHIVE_DOC_PAGES: tuple[tuple[str, str, int, list[int]], ...] = (
-    ("haushaltsplan_2020.pdf", "budget_plan", 2020, list(range(57, 70))),
-    ("Haushaltsplan_2021.pdf", "budget_plan", 2021, list(range(48, 55))),
-    ("Haushaltsplan_2022.pdf", "budget_plan", 2022, list(range(72, 78))),
-    ("Haushaltsplan_2023.pdf", "budget_plan", 2023, list(range(64, 71))),
-    ("Haushaltsplan_2024.pdf", "budget_plan", 2024, list(range(53, 60))),
-    ("Haushaltsplan_2025.pdf", "budget_plan", 2025, list(range(63, 70))),
-    ("Haushaltsplan_2026.pdf", "budget_plan", 2026, list(range(69, 76))),
+# All 12 archived PDFs with readable holdings overviews, read whole (no page slices).
+_ARCHIVE_DOCS: tuple[tuple[str, str, int], ...] = (
+    ("haushaltsplan_2020.pdf", "budget_plan", 2020),
+    ("Haushaltsplan_2021.pdf", "budget_plan", 2021),
+    ("Haushaltsplan_2022.pdf", "budget_plan", 2022),
+    ("Haushaltsplan_2023.pdf", "budget_plan", 2023),
+    ("Haushaltsplan_2024.pdf", "budget_plan", 2024),
+    ("Haushaltsplan_2025.pdf", "budget_plan", 2025),
+    ("Haushaltsplan_2026.pdf", "budget_plan", 2026),
     (
         "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
         "supplementary_budget",
         2026,
-        list(range(18, 23)),
     ),
-    ("Jahresabschluss_2022_ohne_Teilrechnungen.pdf", "annual_accounts", 2022, [53, 54, 55]),
-    ("Jahresabschluss_2023_ohne_Teilrechnungen.pdf", "annual_accounts", 2023, [35, 36, 37]),
-    ("Jahresabschluss_2024_ohne_Teilrechnungen.pdf", "annual_accounts", 2024, [37, 38, 39]),
-    ("Jahresabschluss_2025_ohne_Teilrechnungen.pdf", "annual_accounts", 2025, [34, 35, 36]),
+    ("Jahresabschluss_2022_ohne_Teilrechnungen.pdf", "annual_accounts", 2022),
+    ("Jahresabschluss_2023_ohne_Teilrechnungen.pdf", "annual_accounts", 2023),
+    ("Jahresabschluss_2024_ohne_Teilrechnungen.pdf", "annual_accounts", 2024),
+    ("Jahresabschluss_2025_ohne_Teilrechnungen.pdf", "annual_accounts", 2025),
 )
 
 
 def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     archive: Path,
 ) -> None:
-    """Every archived Malente holdings overview reads cleanly, resolves all names, and passes sums."""
+    """Every archived Malente PDF reads whole, resolves all names, checks precision, and passes sums."""
     malente_dir = REPO_ROOT / "instances" / "malente"
     inst_raw = tomllib.loads((malente_dir / "instance.toml").read_text(encoding="utf-8"))
     profile = get_state_profile(str(inst_raw["state"]))
@@ -60,11 +59,11 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     matched_org_keys: set[str] = set()
     years_seen: set[int] = set()
 
-    for fname, kind, year, page_numbers in _ARCHIVE_DOC_PAGES:
+    for fname, kind, year in _ARCHIVE_DOCS:
         pdf_path = by_name.get(fname)
         assert pdf_path is not None, f"Archived PDF {fname!r} missing under {archive}"
-        reading = read_holdings_pages(
-            read_pages(pdf_path, page_numbers),
+        reading = read_holdings_overviews(
+            pdf_path,
             document_kind=kind,
             document_year=year,
             profile=profile,
@@ -81,6 +80,12 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
 
         for fact in reading.facts:
             years_seen.add(fact.fiscal_year)
+            if fact.unit == "EUR":
+                assert fact.precision_eur is not None and fact.precision_eur >= 1
+                assert int(fact.value) % fact.precision_eur == 0, (
+                    f"{fname} p.{fact.page}: value {fact.value} not divisible by "
+                    f"precision_eur={fact.precision_eur} ({fact.printed_name} {fact.metric})"
+                )
             if fact.is_municipality_total:
                 continue
             entry = match_printed_organisation(
