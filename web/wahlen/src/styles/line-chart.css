@@ -299,6 +299,13 @@
 	text-align: left;
 }
 
+.line-chart-block .folded-table .col-basis-sub {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
 .line-chart-block .cell-party {
 	display: flex;
 	align-items: center;

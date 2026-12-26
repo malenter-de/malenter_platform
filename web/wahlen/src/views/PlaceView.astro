@@ -184,6 +184,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						series={seriesModel.unfoldedSeries}
 						foldedSeries={seriesModel.foldedSeries}
 						foldedTableColumns={seriesModel.foldedTableColumns}
+						foldedTableColumnBases={seriesModel.foldedTableColumnBases}
 						foldedTableRows={seriesModel.foldedTableRows}
 						timelineDates={seriesModel.timelineDates}
 						ariaLabel={fill(t.place.seriesAria, {
@@ -295,9 +296,12 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 								<tr>
 									<th scope="col">{t.history.colParty}</th>
 									<th scope="col">{t.place.compareColLevel}</th>
-									{seriesModel.compareTableColumns.map((year) => (
+									{seriesModel.compareTableColumns.map((year, idx) => (
 										<th scope="col" class="col-num">
 											{year}
+											{seriesModel.compareTableColumnBases[idx] && (
+												<span class="col-basis-sub">{seriesModel.compareTableColumnBases[idx]}</span>
+											)}
 										</th>
 									))}
 								</tr>

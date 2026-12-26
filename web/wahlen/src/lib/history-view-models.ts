@@ -22,6 +22,7 @@ import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatShare
 import { distinctSeriesContests, electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
 import { buildFoldedSeriesTable, partySeriesToChartInput } from "./places-view-models.ts";
+import { buildWideSeriesCsvHref, resolveSeriesBases } from "./series-tables.ts";
 import { gapMissingLabel } from "./view-models.ts";
 
 export interface HistoryElectionColumn {
@@ -39,6 +40,7 @@ export interface HistoryTableCell {
 	readonly votesText: string;
 	readonly rawShare: number | null;
 	readonly rawVotes: number | null;
+	readonly basisLabel: string | null;
 }
 
 export interface HistoryTableRow {
@@ -68,6 +70,7 @@ export interface HistoryViewModel {
 	readonly unfoldedSeries: readonly ChartSeriesInput[];
 	readonly foldedSeries: readonly ChartSeriesInput[];
 	readonly foldedTableColumns: readonly string[];
+	readonly foldedTableColumnBases: readonly string[];
 	readonly foldedTableRows: readonly FoldedTableRow[];
 	readonly columns: readonly HistoryElectionColumn[];
 	readonly rows: readonly HistoryTableRow[];
@@ -174,6 +177,7 @@ export function buildHistoryViewModel(
 		for (const pt of s.points) bases.add(pt.basis);
 	}
 	const { basisLabel, hasMixedBases } = summarizeBasis(bases, locale);
+	const basisSummary = resolveSeriesBases(columns, contestSeries, locale);
 
 	const unfoldedRaw = contestSeries.filter((s) => !s.folded);
 	const foldedRaw = contestSeries.filter((s) => s.folded);
@@ -197,17 +201,19 @@ export function buildHistoryViewModel(
 					votesText: formatCount(pt?.votes, locale),
 					rawShare: pt?.share_percent ?? null,
 					rawVotes: pt?.votes ?? null,
+					basisLabel: pt ? t.basisShort[pt.basis] : null,
 				};
 			}),
 		};
 	});
 
-	const csvHeaders = [
-		t.history.colParty,
-		t.election.csvColPartyKey,
-		...columns.flatMap((c) => [`${c.year} (%)`, `${c.year} (${t.election.votesUnit})`]),
-	];
-	const csvRows = rows.map((r) => [r.fullName, r.partyKey, ...r.cells.flatMap((c) => [c.rawShare, c.rawVotes])]);
+	const csvHref = buildWideSeriesCsvHref({
+		prefixHeaders: [t.history.colParty, t.election.csvColPartyKey],
+		timeline: columns,
+		basisSummary,
+		rows: rows.map((r) => ({ prefixValues: [r.fullName, r.partyKey], cells: r.cells })),
+		locale,
+	});
 	const kindSlug = KIND_SLUGS[history.kind][locale];
 	const contestSuffix = activeContest === "single" ? "" : `-${activeContest}`;
 	const csvFileName =
@@ -226,15 +232,16 @@ export function buildHistoryViewModel(
 		availableContests,
 		timelineDates,
 		basisLabel,
-		hasMixedBases,
+		hasMixedBases: hasMixedBases || basisSummary.hasMixedBases,
 		unfoldedSeries,
 		foldedSeries,
 		foldedTableColumns: foldedTable.columns,
+		foldedTableColumnBases: basisSummary.hasMixedBases ? basisSummary.columnBases : [],
 		foldedTableRows: foldedTable.rows,
 		columns,
 		rows,
 		gaps,
-		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
+		csvHref,
 		csvFileName,
 	};
 }

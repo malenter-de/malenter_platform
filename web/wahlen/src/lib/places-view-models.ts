@@ -19,7 +19,6 @@ import type {
 	TurnoutHistory,
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
-import { csvDataHref, serializeCsv } from "./csv.ts";
 import {
 	formatCount,
 	formatIsoDate,
@@ -30,7 +29,16 @@ import {
 } from "./format.ts";
 import { distinctSeriesContests, electionContestPath, electionPath, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import {
+	buildCompareTableRows,
+	buildWideSeriesCsvHref,
+	type CompareTableRow,
+	resolveSeriesBases,
+	type TimelineElectionInfo,
+} from "./series-tables.ts";
 import type { StrongestEntry } from "./view-models.ts";
+
+export type { CompareTableRow } from "./series-tables.ts";
 
 export interface PlaceOverviewCard {
 	readonly slug: string;
@@ -66,23 +74,6 @@ export interface PairedComparisonModel {
 	readonly ariaLabel: string;
 }
 
-export interface CompareTableRow {
-	readonly id: string;
-	readonly partyKey: string;
-	readonly partyShortName: string;
-	readonly partyFullName: string;
-	readonly colourClass: string;
-	readonly folded: boolean;
-	readonly level: "place" | "municipality";
-	readonly levelLabel: string;
-	readonly cells: readonly {
-		readonly shareText: string;
-		readonly votesText: string;
-		readonly rawShare: number | null;
-		readonly rawVotes: number | null;
-	}[];
-}
-
 export interface PlaceSeriesModel {
 	readonly kind: ElectionKind;
 	readonly contest: PartySeries["contest"];
@@ -90,13 +81,16 @@ export interface PlaceSeriesModel {
 	readonly timelineDates: readonly string[];
 	readonly basisLabel: string;
 	readonly compareBasisLabel: string;
+	readonly hasMixedBases: boolean;
 	readonly usesBallotBox: boolean;
 	readonly unfoldedSeries: readonly ChartSeriesInput[];
 	readonly foldedSeries: readonly ChartSeriesInput[];
 	readonly foldedTableColumns: readonly string[];
+	readonly foldedTableColumnBases: readonly string[];
 	readonly foldedTableRows: readonly FoldedTableRow[];
 	readonly pairedComparisons: readonly PairedComparisonModel[];
 	readonly compareTableColumns: readonly string[];
+	readonly compareTableColumnBases: readonly string[];
 	readonly compareTableRows: readonly CompareTableRow[];
 	readonly compareCsvHref: string;
 	readonly compareCsvFileName: string;
@@ -285,10 +279,11 @@ export function buildPlaceSeriesModel(
 	const muniByPartyKey = new Map(contestMuniSeries.map((s) => [s.party.key, s]));
 	const partyMap = indexParties(parties);
 
-	const timelineElections = kindEntry.turnout.points.map((pt) => ({
+	const timelineElections: TimelineElectionInfo[] = kindEntry.turnout.points.map((pt) => ({
 		slug: pt.election,
 		date: pt.date,
 		year: isoYear(pt.date),
+		basis: pt.turnout.basis,
 	}));
 	const timelineDates = timelineElections.map((e) => e.date);
 
@@ -300,6 +295,8 @@ export function buildPlaceSeriesModel(
 	const foldedTable = buildFoldedSeriesTable(foldedRaw, timelineElections, parties, locale);
 
 	const { basisLabel, compareBasisLabel, usesBallotBox } = summarizeSeriesBasis(contestSeries, locale);
+	const placeBasisSummary = resolveSeriesBases(timelineElections, contestSeries, locale);
+	const compareBasisSummary = resolveSeriesBases(timelineElections, [...contestSeries, ...contestMuniSeries], locale);
 
 	const pairedComparisons: PairedComparisonModel[] = unfoldedRaw.map((placeSeries) => {
 		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
@@ -352,77 +349,48 @@ export function buildPlaceSeriesModel(
 		};
 	});
 
-	const compareTableRows: CompareTableRow[] = [];
-	const buildCompareCells = (series: PartySeries) => {
-		const bySlug = new Map(series.points.map((pt) => [pt.election, pt]));
-		return timelineElections.map((e) => {
-			const pt = bySlug.get(e.slug);
-			return {
-				shareText: formatSharePercent(pt?.share_percent, pt?.votes, locale),
-				votesText: formatCount(pt?.votes, locale),
-				rawShare: pt?.share_percent ?? null,
-				rawVotes: pt?.votes ?? null,
-			};
-		});
-	};
-	for (const placeSeries of [...unfoldedRaw, ...foldedRaw]) {
-		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
-		compareTableRows.push({
-			id: `cmp-place:${placeSeries.party.key}`,
-			partyKey: placeSeries.party.key,
-			partyShortName: placeSeries.party.short_name,
-			partyFullName: placeSeries.party.name,
-			colourClass,
-			folded: placeSeries.folded,
-			level: "place",
-			levelLabel: placeDetail.name,
-			cells: buildCompareCells(placeSeries),
-		});
-		const muniSeries = muniByPartyKey.get(placeSeries.party.key);
-		if (muniSeries) {
-			compareTableRows.push({
-				id: `cmp-muni:${muniSeries.party.key}`,
-				partyKey: muniSeries.party.key,
-				partyShortName: muniSeries.party.short_name,
-				partyFullName: muniSeries.party.name,
-				colourClass: "compare-municipality",
-				folded: placeSeries.folded,
-				level: "municipality",
-				levelLabel: placeDetail.area.name,
-				cells: buildCompareCells(muniSeries),
-			});
-		}
-	}
-
-	const compareCsvHeaders = [
-		t.history.colParty,
-		t.election.csvColPartyKey,
-		t.place.compareColLevel,
-		...timelineElections.flatMap((e) => [`${e.year} (%)`, `${e.year} (${t.election.votesUnit})`]),
-	];
-	const compareCsvRows = compareTableRows.map((r) => [
-		r.partyFullName,
-		r.partyKey,
-		r.levelLabel,
-		...r.cells.flatMap((c) => [c.rawShare, c.rawVotes]),
-	]);
-
-	const csvHeaders = [
-		t.history.colParty,
-		t.election.csvColPartyKey,
-		...timelineElections.flatMap((e) => [`${e.year} (%)`, `${e.year} (${t.election.votesUnit})`]),
-	];
-	const csvRows = contestSeries.map((s) => {
-		const bySlug = new Map(s.points.map((pt) => [pt.election, pt]));
-		return [
-			s.party.name,
-			s.party.key,
-			...timelineElections.flatMap((e) => {
-				const pt = bySlug.get(e.slug);
-				return [pt?.share_percent ?? null, pt?.votes ?? null];
-			}),
-		];
+	const compareTableRows = buildCompareTableRows({
+		orderedPlaceSeries: [...unfoldedRaw, ...foldedRaw],
+		muniByPartyKey,
+		timeline: timelineElections,
+		parties,
+		placeName: placeDetail.name,
+		municipalityName: placeDetail.area.name,
+		locale,
 	});
+
+	const compareCsvHref = buildWideSeriesCsvHref({
+		prefixHeaders: [t.history.colParty, t.election.csvColPartyKey, t.place.compareColLevel],
+		timeline: timelineElections,
+		basisSummary: compareBasisSummary,
+		rows: compareTableRows.map((r) => ({
+			prefixValues: [r.partyFullName, r.partyKey, r.levelLabel],
+			cells: r.cells,
+		})),
+		locale,
+	});
+
+	const placeCsvHref = buildWideSeriesCsvHref({
+		prefixHeaders: [t.history.colParty, t.election.csvColPartyKey],
+		timeline: timelineElections,
+		basisSummary: placeBasisSummary,
+		rows: contestSeries.map((s) => {
+			const bySlug = new Map(s.points.map((pt) => [pt.election, pt]));
+			return {
+				prefixValues: [s.party.name, s.party.key],
+				cells: timelineElections.map((e) => {
+					const pt = bySlug.get(e.slug);
+					return {
+						rawShare: pt?.share_percent ?? null,
+						rawVotes: pt?.votes ?? null,
+						basisLabel: pt ? t.basisShort[pt.basis] : null,
+					};
+				}),
+			};
+		}),
+		locale,
+	});
+
 	const contestSuffix = activeContest === "single" ? "" : `-${activeContest}`;
 	const csvFileName =
 		locale === "de"
@@ -440,17 +408,20 @@ export function buildPlaceSeriesModel(
 		timelineDates,
 		basisLabel,
 		compareBasisLabel,
+		hasMixedBases: placeBasisSummary.hasMixedBases || compareBasisSummary.hasMixedBases,
 		usesBallotBox,
 		unfoldedSeries,
 		foldedSeries,
 		foldedTableColumns: foldedTable.columns,
+		foldedTableColumnBases: placeBasisSummary.hasMixedBases ? placeBasisSummary.columnBases : [],
 		foldedTableRows: foldedTable.rows,
 		pairedComparisons,
 		compareTableColumns: timelineElections.map((e) => e.year),
+		compareTableColumnBases: compareBasisSummary.hasMixedBases ? compareBasisSummary.columnBases : [],
 		compareTableRows,
-		compareCsvHref: csvDataHref(serializeCsv({ headers: compareCsvHeaders, rows: compareCsvRows })),
+		compareCsvHref,
 		compareCsvFileName,
-		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
+		csvHref: placeCsvHref,
 		csvFileName,
 	};
 }

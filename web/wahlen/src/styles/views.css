@@ -380,6 +380,13 @@
 	border-top-style: dashed;
 }
 
+.compare-table .col-basis-sub {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
 .folded-pill {
 	font-size: 0.72rem;
 	font-weight: 540;

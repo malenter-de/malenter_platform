@@ -32,6 +32,7 @@ interface Props {
 	series: readonly ChartSeriesInput[];
 	foldedSeries?: readonly ChartSeriesInput[];
 	foldedTableColumns?: readonly string[];
+	foldedTableColumnBases?: readonly string[];
 	foldedTableRows?: readonly FoldedTableRow[];
 	ariaLabel: string;
 	yUnit?: string;
@@ -54,6 +55,7 @@ const {
 	series,
 	foldedSeries = [],
 	foldedTableColumns = [],
+	foldedTableColumnBases = [],
 	foldedTableRows = [],
 	ariaLabel,
 	yUnit = "%",
@@ -410,8 +412,13 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 							<thead>
 								<tr>
 									<th scope="col" class="col-party">{foldedPartyHeader}</th>
-									{#each foldedTableColumns as col (col)}
-										<th scope="col" class="col-num">{col}</th>
+									{#each foldedTableColumns as col, colIdx (col)}
+										<th scope="col" class="col-num">
+											{col}
+											{#if foldedTableColumnBases[colIdx]}
+												<span class="col-basis-sub">{foldedTableColumnBases[colIdx]}</span>
+											{/if}
+										</th>
 									{/each}
 								</tr>
 							</thead>
