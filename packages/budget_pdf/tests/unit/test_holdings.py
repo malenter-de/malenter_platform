@@ -9,7 +9,7 @@ import pytest
 
 from budget_pdf.holdings import read_holdings_pages
 from budget_pdf.text import Line, Page, Word
-from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, HoldingsOverviewForm
 
 pytestmark = pytest.mark.unit
 
@@ -336,6 +336,7 @@ def test_nr17_transposed_and_raster_skipped_page() -> None:
 
 def test_reader_uses_handed_state_form_tokens() -> None:
     """A custom state profile's HoldingsOverviewForm drives heading and basis detection."""
+    assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
     custom_form = replace(
         SCHLESWIG_HOLSTEIN.holdings_overview_form,
         nr15_heading_tokens=("anlage b-15",),
@@ -374,6 +375,7 @@ def test_reader_uses_handed_state_form_tokens() -> None:
 
 def test_l1_custom_form_controls_statute_heading_and_unlabelled_actual_lag() -> None:
     """LOW-1: statute heading markers, ToC markers and unlabelled actual lag come from the form."""
+    assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
     custom_form = replace(
         SCHLESWIG_HOLSTEIN.holdings_overview_form,
         nr13_heading_tokens=("muster 13",),
@@ -510,3 +512,82 @@ def test_l4_reader_refuses_state_profile_without_holdings_overview_form() -> Non
             document_year=2025,
             profile=bare_profile,
         )
+
+
+def test_r2_l6_minimal_holdings_overview_form_inherits_no_sh_defaults() -> None:
+    """R2 LOW-6: HoldingsOverviewForm constructed from required fields alone carries no SH defaults."""
+    minimal_form = HoldingsOverviewForm(
+        legal_reference="Example State Municipal Budget Code",
+        nr13_heading_tokens=("schedule a",),
+        nr14_heading_tokens=("schedule b",),
+        nr15_heading_tokens=("schedule c",),
+        nr16_heading_tokens=("schedule d",),
+        nr17_heading_tokens=("schedule e",),
+        annex44_heading_tokens=("annex e",),
+        section_prefixes=("I.",),
+        empty_markers=frozenset({"-"}),
+        actual_tokens=frozenset({"actual"}),
+        plan_tokens=frozenset({"plan"}),
+        nr14_row_rules=(),
+    )
+    assert minimal_form.statute_heading_tokens == ()
+    assert minimal_form.toc_markers == ()
+    assert minimal_form.memo_prefixes == ()
+    assert minimal_form.footnote_hints == ()
+    assert minimal_form.section_wrap_hints == ()
+    assert minimal_form.unlabelled_actual_lag_years is None
+    assert minimal_form.nr17_horizontal_metrics == ()
+    assert minimal_form.nr17_transposed_metrics == ()
+    assert minimal_form.nr17_horizontal_total_i_col is None
+    assert minimal_form.nr17_transposed_total_i_row is None
+
+    other_state = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=minimal_form)
+    # Feeding an SH Nr. 17 page with a minimal form must read zero Nr. 17 facts and checks
+    nr17_lines = [
+        _line([_w(52, "§ 6 Abs. 1 Nr. 17 GemHVO", 515)]),
+        _line([_w(140, "Übersicht über die Gesamtverschuldung der Gemeinde", 489)]),
+        _line(
+            [
+                _w(77, "Haushaltsjahre", 456),
+                _w(317, "2024", 456),
+                _w(365, "2025", 456),
+                _w(412, "2026", 456),
+            ]
+        ),
+        _line(
+            [
+                _w(61, "Kredite nach § 85 GO", 442),
+                _w(250, "1", 442),
+                _w(263, "Mio.", 442),
+                _w(317, "10,00", 442),
+            ]
+        ),
+        _line([_w(250, "8", 345), _w(263, "Mio.", 345), _w(317, "10,00", 345)]),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=10, lines=nr17_lines)],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=other_state,
+    )
+    assert reading.facts == ()
+    assert reading.sum_checks == ()
+
+
+def test_r2_l7_scan_only_document_reports_unreadable_pages_in_skipped() -> None:
+    """R2 LOW-7: a document with zero matched overviews still reports raster/undecodable pages in skipped."""
+    pages = [
+        Page(number=1, lines=[_line([_w(70, "Jahresabschluss 2021", 720)])]),
+        Page(number=99, lines=[_line([_w(70, "\ufffd\ufffd\ufffd", 700)])], unknown=25),
+        Page(number=100, lines=[]),
+    ]
+    reading = read_holdings_pages(
+        pages,
+        document_kind="annual_accounts",
+        document_year=2021,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert reading.facts == ()
+    skipped_pages = [pno for pno, _reason in reading.skipped]
+    assert 99 in skipped_pages
+    assert 100 in skipped_pages
