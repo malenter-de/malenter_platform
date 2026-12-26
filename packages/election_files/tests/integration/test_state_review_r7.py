@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file
+from election_files import ElectionFileError, read_election_file
 
 from ._xlsx_helper import write_minimal_xlsx
 
@@ -65,3 +65,17 @@ def test_m1_csv_links_pooled_postal_district_by_verwaltungsgemeinschaft(tmp_path
     assert not any("99077050" in n.message for n in joint_notes)
     assert not any(n.code == "unlinked_postal_district" for n in reading.notes)
     assert not any(n.code == "postal_district_exceeds_cards" for n in reading.notes)
+
+
+def test_l1_damaged_xls_calamine_panic_becomes_election_file_error(tmp_path: Path) -> None:
+    """L1: a damaged .xls that triggers a calamine Rust panic must raise ElectionFileError."""
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "invented_headerless.xls"
+    buf = bytearray(fixture.read_bytes())
+    for offset, value in ((3239, 85), (3808, 203), (4109, 229)):
+        buf[offset] = value
+    damaged = tmp_path / "panic_damaged.xls"
+    damaged.write_bytes(buf)
+
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(damaged)
+    assert "panic_damaged.xls" in str(exc_info.value)
