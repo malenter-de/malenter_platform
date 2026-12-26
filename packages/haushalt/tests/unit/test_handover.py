@@ -2033,3 +2033,76 @@ def test_med1_r3_system_release_tests_find_documents_in_state(tmp_path: Path) ->
                 assert doc.bytes == bytes_node.value
                 checked += 1
     assert checked == 3
+
+
+def test_low2_r3_undecidable_item_marks_table_incomplete_without_refusing_document() -> None:
+    """LOW-2 (r3): an undecidable item number marks only its table incomplete so good tables still load."""
+    cols = [Column(6, "plan", 2026)]
+    good_rows = {
+        1: Row(1, page=2, groups=["40"], words=["Steuern"], amounts={6: 100}),
+        10: Row(10, page=2, words=["Ordentliche Erträge"], amounts={6: 100}),
+        11: Row(11, page=2, groups=["50"], words=["Personal"], amounts={6: 40}),
+        18: Row(18, page=2, words=["Ordentliche Aufwendungen"], amounts={6: 40}),
+        19: Row(19, page=2, words=["Ergebnis lfd."], amounts={6: 60}),
+        20: Row(20, page=2, words=["Finanzerträge"], amounts={6: 0}),
+        21: Row(21, page=2, words=["Zinsen"], amounts={6: 0}),
+        22: Row(22, page=2, words=["Finanzergebnis"], amounts={6: 0}),
+        23: Row(23, page=2, words=["Teilergebnis"], amounts={6: 60}),
+        24: Row(24, page=2, words=["Interne Erträge"], amounts={6: 0}),
+        25: Row(25, page=2, words=["Interne Aufwendungen"], amounts={6: 0}),
+        26: Row(26, page=2, words=["Teilergebnis nach internen"], amounts={6: 60}),
+    }
+    bad_rows = {
+        1: Row(
+            1,
+            page=5,
+            groups=["40"],
+            words=["Steuern"],
+            amounts={6: 100},
+            items=[Item("401200", 1, page=5, words=["Unbekannt"], amounts={6: 100})],
+        ),
+        10: Row(10, page=5, words=["Ordentliche Erträge"], amounts={6: 100}),
+        11: Row(11, page=5, groups=["50"], words=["Personal"], amounts={6: 40}),
+        18: Row(18, page=5, words=["Ordentliche Aufwendungen"], amounts={6: 40}),
+        19: Row(19, page=5, words=["Ergebnis lfd."], amounts={6: 60}),
+        20: Row(20, page=5, words=["Finanzerträge"], amounts={6: 0}),
+        21: Row(21, page=5, words=["Zinsen"], amounts={6: 0}),
+        22: Row(22, page=5, words=["Finanzergebnis"], amounts={6: 0}),
+        23: Row(23, page=5, words=["Teilergebnis"], amounts={6: 60}),
+        24: Row(24, page=5, words=["Interne Erträge"], amounts={6: 0}),
+        25: Row(25, page=5, words=["Interne Aufwendungen"], amounts={6: 0}),
+        26: Row(26, page=5, words=["Teilergebnis nach internen"], amounts={6: 60}),
+    }
+    reading = Reading(
+        pages=10,
+        tables=[
+            Table(
+                statement="result",
+                year=2026,
+                unit=Unit("Produkt", "11100", "1.1.1.00", "Steuerung"),
+                parents=[],
+                columns=cols,
+                rows=good_rows,
+                pages=[2],
+            ),
+            Table(
+                statement="result",
+                year=2026,
+                unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+                parents=[],
+                columns=cols,
+                rows=bad_rows,
+                pages=[5],
+                problems=["page 5: Cannot decide item_kind for item_no='401200'"],
+            ),
+        ],
+    )
+    mapped = map_reading(reading, plan_year=2026, profile=SCHLESWIG_HOLSTEIN)
+    assert len(mapped.tables) == 2
+    assert mapped.tables[0].check_status == "exact"
+    assert mapped.tables[1].check_status == "incomplete"
+    assert "401200" in (mapped.tables[1].check_notes or "")
+    for tbl in mapped.tables:
+        for ln in tbl.lines:
+            if ln.item_no is not None:
+                assert ln.item_kind in ("account", "product", "subrow")
