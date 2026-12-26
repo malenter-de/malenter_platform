@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateLargeFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
-import { patience } from "./helpers/wait.mjs";
+import { patience, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -63,6 +63,7 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 				assert.match(loadedText, /^(?:1\.999|2\.000) Termine$/);
 
 				// Measure typing a letter into #cal-search until DOM hit count updates across all 2,000 dates.
+				await waitForSearch(browser);
 				const timing = await browser.eval(`new Promise((resolve) => {
 					const input = document.getElementById('cal-search');
 					const before = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
