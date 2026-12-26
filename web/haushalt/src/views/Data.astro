@@ -407,9 +407,7 @@ const docsWithDetails = sortedDocuments
 			);
 		}
 		const skippedPagesLine =
-			skippedKindParts.length > 0
-				? fill(t.pages.data.docSkippedLine, { parts: skippedKindParts.join(", ") })
-				: null;
+			skippedKindParts.length > 0 ? fill(t.pages.data.docSkippedLine, { parts: skippedKindParts.join(", ") }) : null;
 		const summaryParts: string[] = [];
 		if (heldBackUnits.length > 0) {
 			summaryParts.push(
@@ -1115,59 +1113,59 @@ if (supplementedPlanYears.length > 0) {
 					</h3>
 					{docsWithDetails.map(
 						({ summaryLabel, heldBackUnits, correctionLines, unreadableTaxOverviews, skippedPagesLine }) => (
-						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold data-print-expand>
-							<summary class="doc-detail-summary">{summaryLabel}</summary>
-							<div class="doc-detail-body">
-								{heldBackUnits.length > 0 && (
-									<div class="doc-held-back" data-doc-held-back>
-										<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
-										<ul class="doc-held-back-list">
-											{heldBackUnits.map((unit) => (
-												<li>
-													{[
-														<span lang={dataLang}>{unit.name}</span>,
-														unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
-														unit.reason ? (
-															<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
-																{unit.reason}
-															</span>
-														) : null,
-													]}
-												</li>
-											))}
-										</ul>
-									</div>
-								)}
-								{unreadableTaxOverviews.length > 0 && (
-									<div class="doc-held-back" data-doc-unreadable-tax>
-										<p class="doc-subhead">{t.pages.data.docUnreadableTaxHeading}</p>
-										<ul class="doc-held-back-list">
-											{unreadableTaxOverviews.map((item) => (
-												<li data-unreadable-tax-page={item.page}>
-													{item.beforeLink}
-													{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
-													<a class="source-doc-link" href={item.pageHref} rel="noopener noreferrer external" aria-label={item.pageAriaLabel}>{item.pageLabel}</a>
-													{item.afterLink}
-												</li>
-											))}
-										</ul>
-									</div>
-								)}
-								{skippedPagesLine !== null && (
-									<p class="doc-skipped-summary" data-doc-skipped-pages>
-										{skippedPagesLine}
-									</p>
-								)}
-								{correctionLines.length > 0 && (
-									<CorrectionNotice
-										items={correctionLines}
-										heading={t.corrections.docCorrectionsListHeading}
-										scope="data-document"
-									/>
-								)}
-							</div>
-						</details>
-					),
+							<details class="doc-detail-fold arbo-surface" data-doc-detail-fold data-print-expand>
+								<summary class="doc-detail-summary">{summaryLabel}</summary>
+								<div class="doc-detail-body">
+									{heldBackUnits.length > 0 && (
+										<div class="doc-held-back" data-doc-held-back>
+											<p class="doc-subhead">{t.corrections.docHeldBackListHeading}</p>
+											<ul class="doc-held-back-list">
+												{heldBackUnits.map((unit) => (
+													<li>
+														{[
+															<span lang={dataLang}>{unit.name}</span>,
+															unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
+															unit.reason ? (
+																<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
+																	{unit.reason}
+																</span>
+															) : null,
+														]}
+													</li>
+												))}
+											</ul>
+										</div>
+									)}
+									{unreadableTaxOverviews.length > 0 && (
+										<div class="doc-held-back" data-doc-unreadable-tax>
+											<p class="doc-subhead">{t.pages.data.docUnreadableTaxHeading}</p>
+											<ul class="doc-held-back-list">
+												{unreadableTaxOverviews.map((item) => (
+													<li data-unreadable-tax-page={item.page}>
+														{item.beforeLink}
+														{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
+														<a class="source-doc-link" href={item.pageHref} rel="noopener noreferrer external" aria-label={item.pageAriaLabel}>{item.pageLabel}</a>
+														{item.afterLink}
+													</li>
+												))}
+											</ul>
+										</div>
+									)}
+									{skippedPagesLine !== null && (
+										<p class="doc-skipped-summary" data-doc-skipped-pages>
+											{skippedPagesLine}
+										</p>
+									)}
+									{correctionLines.length > 0 && (
+										<CorrectionNotice
+											items={correctionLines}
+											heading={t.corrections.docCorrectionsListHeading}
+											scope="data-document"
+										/>
+									)}
+								</div>
+							</details>
+						),
 					)}
 				</div>
 			)}
