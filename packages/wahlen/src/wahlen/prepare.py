@@ -14,6 +14,7 @@ from election_files import ContestKind
 from malenter.freeze import ProblemError
 from malenter.instance import AreaConfig
 from wahlen.checks import AcceptedCheck, CheckResult, run_election_checks
+from wahlen.council import CouncilConfig, validate_council_seats_against_elections
 from wahlen.math_rules import (
     ElectionAnomalies,
     inspect_anomalies,
@@ -39,6 +40,7 @@ from wahlen.places import (
     resolve_election_places,
     validate_no_unexplained_election_gaps,
 )
+from wahlen.records import ComingConfig
 
 CoverageKind = Literal["districts", "municipality", "seats_only", "share_only", "none"]
 
@@ -116,6 +118,8 @@ class PreparedWahlenData:
     party_registry: PartyRegistry
     gaps: tuple[GapDef, ...]
     parties_used: tuple[PartyIdentity, ...]
+    coming: ComingConfig | None = None
+    council: CouncilConfig | None = None
 
     def require_area(self, ars: str) -> AreaConfig:
         """Return ``self.area`` if ``ars`` matches, else raise ``ProblemError``."""
@@ -282,7 +286,7 @@ def _determine_coverage(election: ElectionInput) -> CoverageKind:
         return "districts"
     all_units = (*election.units, *election.printed_totals)
     if not all_units:
-        return "none"
+        return "seats_only" if election.seats is not None else "none"
     if any(v.votes is not None for u in all_units for uc in u.contests for v in uc.votes):
         return "municipality"
     if any(v.printed_share is not None for u in all_units for uc in u.contests for v in uc.votes):
@@ -356,61 +360,33 @@ def _municipality_contests_for_election(
         postal_units = all_postal if any(u.kind == "postal" for u in u_with) else []
         total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
+        def _agg(
+            units: Sequence[UnitRow],
+            basis: Basis,
+            *,
+            _contest: ContestRow = contest,
+            _leads: bool = leads,
+            _active: frozenset[int] = active,
+        ) -> AggContest:
+            return _aggregate_contest(
+                _contest,
+                units,
+                basis=basis,
+                leads=_leads,
+                option_party_map=option_party_map,
+                active_positions=_active,
+            )
+
         if bb_units:
             modes = {u.postal_mode for u in bb_units}
             if modes == {"included"} and not postal_units and not anomalies.has_joint_postal:
-                result_list.append(
-                    _aggregate_contest(
-                        contest,
-                        bb_units,
-                        basis="all",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
+                result_list.append(_agg(bb_units, "all"))
             elif postal_units and not anomalies.has_joint_postal:
-                result_list.append(
-                    _aggregate_contest(
-                        contest,
-                        [*bb_units, *postal_units],
-                        basis="all",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
-                bb_list.append(
-                    _aggregate_contest(
-                        contest,
-                        bb_units,
-                        basis="ballot_box",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
+                result_list.append(_agg([*bb_units, *postal_units], "all"))
+                bb_list.append(_agg(bb_units, "ballot_box"))
             else:
-                result_list.append(
-                    _aggregate_contest(
-                        contest,
-                        bb_units,
-                        basis="without_postal",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
-                bb_list.append(
-                    _aggregate_contest(
-                        contest,
-                        bb_units,
-                        basis="ballot_box",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
+                result_list.append(_agg(bb_units, "without_postal"))
+                bb_list.append(_agg(bb_units, "ballot_box"))
         elif total_units:
             primary_total = total_units[0]
             if (
@@ -418,48 +394,12 @@ def _municipality_contests_for_election(
                 and postal_units
                 and not anomalies.has_joint_postal
             ):
-                result_list.append(
-                    _aggregate_contest(
-                        contest,
-                        [primary_total, *postal_units],
-                        basis="all",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
-                bb_list.append(
-                    _aggregate_contest(
-                        contest,
-                        [primary_total],
-                        basis="ballot_box",
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
+                result_list.append(_agg([primary_total, *postal_units], "all"))
+                bb_list.append(_agg([primary_total], "ballot_box"))
             else:
-                result_list.append(
-                    _aggregate_contest(
-                        contest,
-                        [primary_total],
-                        basis=unit_basis(primary_total),
-                        leads=leads,
-                        option_party_map=option_party_map,
-                        active_positions=active,
-                    )
-                )
+                result_list.append(_agg([primary_total], unit_basis(primary_total)))
         elif postal_units:
-            result_list.append(
-                _aggregate_contest(
-                    contest,
-                    postal_units,
-                    basis="postal",
-                    leads=leads,
-                    option_party_map=option_party_map,
-                    active_positions=active,
-                )
-            )
+            result_list.append(_agg(postal_units, "postal"))
 
     return tuple(result_list), tuple(bb_list), active_by_contest
 
@@ -473,10 +413,14 @@ def prepare_wahlen_data(
     party_registry: PartyRegistry,
     gaps: Sequence[GapDef] = (),
     accepted_checks: Sequence[AcceptedCheck] = (),
+    coming: ComingConfig | None = None,
+    council: CouncilConfig | None = None,
 ) -> PreparedWahlenData:
     """Validate, check and pre-aggregate ``elections`` into ``PreparedWahlenData``."""
     ordered_inputs = sorted(elections, key=lambda e: (e.election_date, e.round, e.slug))
     validate_no_unexplained_election_gaps(ordered_inputs, places_config)
+    if council is not None:
+        validate_council_seats_against_elections(council, ordered_inputs)
 
     prepared_list: list[PreparedElection] = []
     used_party_keys: set[str] = set()
@@ -588,4 +532,6 @@ def prepare_wahlen_data(
         party_registry=party_registry,
         gaps=sorted_gaps,
         parties_used=parties_used,
+        coming=coming,
+        council=council,
     )

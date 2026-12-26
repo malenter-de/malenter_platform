@@ -1,0 +1,292 @@
+# The municipal council: who sits in it, in their public office only. No address,
+# telephone, mail or birth year; `profile_url` leads to the official page.
+# Members and functions: the council's information system, read on 2026-12-25.
+# `since` is the day of the election or of the notice that named a successor;
+# without a notice at hand it is left out.
+
+as_of = 2026-12-25
+election = "gemeindewahl-2023"
+total = 25
+source_url = "https://www.malente.sitzung-online.de/public/gr020?GRLFDNR=1"
+election_notice_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+
+[[group]]
+name = "CDU"
+party = "cdu"
+seats = 11
+direct_seats = 11
+[[group]]
+name = "SPD"
+party = "spd"
+seats = 6
+direct_seats = 1
+[[group]]
+name = "FWM"
+seats = 3
+direct_seats = 0
+[[group]]
+name = "für Malente"
+seats = 3
+direct_seats = 0
+[[group]]
+name = "FDP"
+party = "fdp"
+seats = 2
+direct_seats = 0
+
+[[member]]
+name = "Ronja Abelstedt"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=312"
+
+[[member]]
+name = "Jürgen Baguhl"
+group = "FWM"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=32"
+
+[[member]]
+name = "Lucas Beckmann"
+group = "FDP"
+since = 2026-08-03
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Gemeindewahlleiter.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=337"
+
+[[member]]
+name = "Nils Bernhardt"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=171"
+
+[[member]]
+name = "Karin Bröhl"
+group = "FWM"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=35"
+
+[[member]]
+name = "Felix Bünning"
+group = "SPD"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=321"
+
+[[member]]
+name = "Gudrun Förster"
+group = "CDU"
+role = { de = "1. stellv. Bürgermeister/in", en = "First deputy mayor" }
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+
+[[member]]
+name = "Rainer Geerdts"
+group = "CDU"
+role = { de = "Bürgervorsteher/in", en = "Chair of the council" }
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=10"
+
+[[member]]
+name = "Jürgen Gutzmann"
+group = "CDU"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=249"
+
+[[member]]
+name = "Andreas Hillesheim"
+group = "SPD"
+role = { de = "1. stellv. Bürgervorsteher/in", en = "First deputy chair" }
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=13"
+
+[[member]]
+name = "Christian Kiel"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=178"
+
+[[member]]
+name = "Christine Kleemeyer"
+group = "für Malente"
+since = 2026-08-03
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Gemeindewahlleiter.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=339"
+
+[[member]]
+name = "Anja Kuhlmann"
+group = "FDP"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=44"
+
+[[member]]
+name = "Heino Küster"
+group = "SPD"
+role = { de = "2. stellv. Bürgermeister/in", en = "Second deputy mayor" }
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=3"
+
+[[member]]
+name = "Dagmar Nöh-Schüren"
+group = "für Malente"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=20"
+
+[[member]]
+name = "Hanne Pitzschel"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=196"
+
+[[member]]
+name = "Uwe Potz"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=21"
+
+[[member]]
+name = "Antje Storm"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=179"
+
+[[member]]
+name = "Markus Thiel"
+group = "SPD"
+since = 2026-08-25
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Feststellung_des_Gemeindewahlleiters.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=341"
+
+[[member]]
+name = "Volker Wandhoff"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=29"
+
+[[member]]
+name = "Carmen Weber"
+group = "SPD"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=180"
+
+[[member]]
+name = "Elke Wilkens"
+group = "für Malente"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=181"
+
+[[member]]
+name = "Heiner Woller"
+group = "SPD"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=31"
+
+[[member]]
+name = "Sebastian Zimmer-Abelstedt"
+group = "CDU"
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=291"
+
+[[member]]
+name = "Jutta Zühlke"
+group = "FWM"
+role = { de = "2. stellv. Bürgervorsteher/in", en = "Second deputy chair" }
+since = 2023-05-14
+since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
+profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=65"
+
+[[change]]
+date = 2026-08-25
+group = "SPD"
+source_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Feststellung_des_Gemeindewahlleiters.pdf"
+
+[[change]]
+date = 2026-08-03
+group = "FDP"
+source_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Gemeindewahlleiter.pdf"
+
+[[change]]
+date = 2026-08-03
+group = "für Malente"
+source_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/August/Bekanntmachung_Gemeindewahlleiter.pdf"
+
+[[change]]
+date = 2024-06-19
+group = "für Malente"
+source_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2024/Juni/Bekanntmachung_Feststellung_Gemeindewahl.pdf"
+
+[[change]]
+group = "CDU"
+note = { de = "Ein Sitz wurde nach der Wahl neu besetzt; die Bekanntmachung dazu liegt nicht vor.", en = "One seat was filled again after the election; its notice is not at hand." }
+
+[[earlier]]
+election = "gemeindewahl-2013"
+date = 2013-05-26
+total = 30
+source_url = "https://web.archive.org/web/20191122003241/https://www.malente.de/docs/bekanntmachung_gemeindewahlergebnis.pdf"
+groups = [
+  { name = "CDU", party = "cdu", seats = 12, direct_seats = 12 },
+  { name = "SPD", party = "spd", seats = 7, direct_seats = 0 },
+  { name = "GRÜNE", party = "gruene", seats = 5, direct_seats = 0 },
+  { name = "FWM", seats = 4, direct_seats = 0 },
+  { name = "FDP", party = "fdp", seats = 2, direct_seats = 0 },
+]
+
+[[earlier]]
+election = "gemeindewahl-2008"
+date = 2008-05-25
+total = 27
+source_url = "http://wahlen.kreis-oh.de/wahl/GW2008/malente.htm"
+groups = [
+  { name = "CDU", party = "cdu", seats = 12 },
+  { name = "SPD", party = "spd", seats = 7 },
+  { name = "FDP", party = "fdp", seats = 3 },
+  { name = "GRÜNE", party = "gruene", seats = 2 },
+  { name = "FWM", seats = 2 },
+  { name = "UMB", seats = 1 },
+]
+
+[[earlier]]
+election = "gemeindewahl-2003"
+date = 2003-03-02
+total = 23
+source_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008813/B_VII_3_-_5_2003_T2.pdf"
+groups = [
+  { name = "CDU", party = "cdu", seats = 13 },
+  { name = "SPD", party = "spd", seats = 6 },
+  { name = "FDP", party = "fdp", seats = 2 },
+  { name = "Wählergruppen", seats = 2 },
+]
+
+[[elsewhere]]
+level = "district"
+title = { de = "Kreistag Ostholstein", en = "Ostholstein county council" }
+url = "https://www.kreis-oh.de/B%C3%BCrger-Kreis-Verwaltung/Kreistag-Politik/Kreistag-Gremien/"
+[[elsewhere]]
+level = "state"
+title = { de = "Landtag Schleswig-Holstein", en = "State parliament of Schleswig-Holstein" }
+url = "https://landtag.ltsh.de/abgeordnete/fraktionen.html"
+[[elsewhere]]
+level = "federal"
+title = { de = "Deutscher Bundestag", en = "German Bundestag" }
+url = "https://www.bundestag.de/parlament/plenum/sitzverteilung"
+[[elsewhere]]
+level = "european"
+title = { de = "Europäisches Parlament", en = "European Parliament" }
+url = "https://results.elections.europa.eu/de/sitze-fraktion-land/2024-2029/"
