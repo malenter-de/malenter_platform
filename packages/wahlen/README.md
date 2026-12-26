@@ -13,12 +13,16 @@ without requiring a database.
 - `wahlen.math_rules` — half-up rounding, folding, basis and comparability rules.
 - `wahlen.answers` — pure answer builders for all ten frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`, `getDirectVotes`).
 - `wahlen.records` / `wahlen.council` / `wahlen.votes` — strict readers and checks for optional `coming.toml`, `council.toml` and `votes.toml`, election seat and gap cross-checks, and 120-day/past freshness checks.
-- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`).
-- `wahlen.freeze` / `python -m wahlen freeze` — SHA-256 verification, OpenAPI validation and deterministic JSON export; `python -m wahlen records` checks record freshness and past dates.
+- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
+- `wahlen.reader` — runs every `election_files` reader behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
+- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `freeze` verifies SHA-256, runs checks/OpenAPI validation and exports deterministic JSON (reading up to four files side by side), and `records` checks record freshness and past dates.
 
 ## Usage
 
 ```bash
+uv run --locked python -m wahlen read <file> \
+  [--key <official-key>] [--companion <field-names.xlsx>] [--instance instances/malente]
+
 uv run --locked python -m wahlen freeze \
   --instance instances/malente \
   --archive ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \

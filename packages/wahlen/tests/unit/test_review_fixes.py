@@ -331,7 +331,13 @@ def test_l2_l7_second_source_and_units_equal_total_omit_uncompared_checks(helper
     assert "units_equal_total" not in names
 
 
-def test_l3_every_second_source_is_hashed_opened_and_compared(tmp_path: Path, helpers: Any) -> None:
+@pytest.mark.timeout(30)
+def test_l3_every_second_source_is_hashed_opened_and_compared(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    _ = sandbox_worker_without_bwrap
     h = helpers
     archive = tmp_path / "archive"
     inst = tmp_path / "muni"

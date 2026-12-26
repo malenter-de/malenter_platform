@@ -10,6 +10,7 @@ read-only tool such as ``pdftotext``.
 
 from __future__ import annotations
 
+import gc
 import importlib
 import json
 import os
@@ -71,9 +72,12 @@ def _resolve_target(target: str) -> Any:
 
 
 def _emit_error(exc: BaseException) -> int:
+    message = str(exc)
+    if isinstance(exc, MemoryError) and not message:
+        message = "sandbox memory limit exceeded"
     envelope = {
         "error_class": f"{type(exc).__module__}:{type(exc).__qualname__}",
-        "message": str(exc),
+        "message": message,
     }
     sys.stderr.write(json.dumps(envelope))
     sys.stderr.flush()
@@ -138,15 +142,20 @@ def main() -> int:
     input_path = Path(str(request["input_path"]))
     kwargs = request.get("kwargs") or {}
 
+    result: Any = None
     try:
         reader_fn = _resolve_target(target)
         _forbid_new_processes(limits)
         _run_intake_if_requested(request, input_path)
         result = reader_fn(input_path, **kwargs)
+        encoded = dumps_typed(result)
+        result = None
     except Exception as exc:
+        result = None
+        if isinstance(exc, MemoryError):
+            gc.collect()
         return _emit_error(exc)
 
-    encoded = dumps_typed(result)
     sys.stdout.write(encoded)
     sys.stdout.flush()
     return 0

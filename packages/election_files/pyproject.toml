@@ -16,9 +16,6 @@ dependencies = [
     "python-calamine>=0.11.0",
 ]
 
-[project.scripts]
-election-files = "election_files.cli:main"
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

@@ -159,6 +159,10 @@ def read_state_workbook(
         resolved_prefix=resolved_prefix,
         filename=path.name,
     )
+    if not pidx.raw_data_rows:
+        raise ElectionFileError(
+            f"Workbook {path.name} ({sheet.name}) contains headings but no data rows"
+        )
 
     notes: list[ReadingNote] = [*spec.notes, *extra_sheet_notes(sheets)]
     has_postal_col = "voters_postal" in roles

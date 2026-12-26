@@ -63,6 +63,10 @@ from wahlen.places import (
     place_break_between,
     resolve_election_places,
 )
+from wahlen.reader import (
+    read_election_file_sandboxed,
+    read_federal_zip_sandboxed,
+)
 from wahlen.records import (
     ComingConfig,
     ComingElection,
@@ -153,6 +157,8 @@ __all__ = [
     "parse_votes_config",
     "place_break_between",
     "prepare_wahlen_data",
+    "read_election_file_sandboxed",
+    "read_federal_zip_sandboxed",
     "resolve_election_places",
     "run_election_checks",
     "validate_council_seats_against_elections",

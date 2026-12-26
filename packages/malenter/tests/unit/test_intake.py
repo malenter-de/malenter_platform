@@ -1090,3 +1090,54 @@ def test_l3_pdf_refuses_filespec_with_spoofed_secondary_filename(tmp_path: Path)
     )
     with pytest.raises(IntakeError, match=r"ef_spoof\.pdf.*joboptions.*payload\.exe"):
         check_file(pdf)
+
+
+def test_zip_inspects_embedded_csv_and_pdf_members_and_refuses_duplicates_and_member_flood(
+    tmp_path: Path,
+) -> None:
+    """ZIP intake validates embedded CSV and PDF members, duplicate names and member count."""
+    good = tmp_path / "election_ok.zip"
+    with zipfile.ZipFile(good, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("results.csv", "a;b\n1;2\n".encode("utf-8-sig"))
+        zf.writestr("Hinweise.pdf", _minimal_pdf())
+    assert check_file(good).kind == "zip"
+
+    js_zip = tmp_path / "js_inside.zip"
+    with zipfile.ZipFile(js_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("results.csv", b"a;b\n1;2\n")
+        zf.writestr("Hinweise.pdf", _minimal_pdf(b"4 0 obj << /S /JavaScript >> endobj\n"))
+    with pytest.raises(IntakeError, match=r"js_inside\.zip:Hinweise\.pdf.*JavaScript"):
+        check_file(js_zip)
+
+    bin_csv_zip = tmp_path / "bin_csv_inside.zip"
+    with zipfile.ZipFile(bin_csv_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("results.csv", b"a;b\n1;\x002\n")
+    with pytest.raises(IntakeError, match=r"bin_csv_inside\.zip:results\.csv.*NUL byte"):
+        check_file(bin_csv_zip)
+
+    dup_zip = tmp_path / "dup_member.zip"
+    with zipfile.ZipFile(dup_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Data.csv", b"a;b\n1;2\n")
+        zf.writestr("data.csv", b"a;b\n3;4\n")
+    with pytest.raises(IntakeError, match=r"dup_member\.zip.*duplicate member"):
+        check_file(dup_zip)
+
+    flood_zip = tmp_path / "many_members.zip"
+    with zipfile.ZipFile(flood_zip, "w", compression=zipfile.ZIP_STORED) as zf:
+        for i in range(intake.MAX_ZIP_MEMBERS + 1):
+            zf.writestr(f"f{i}.txt", b"x")
+    with pytest.raises(IntakeError, match=r"many_members\.zip.*exceeding limit"):
+        check_file(flood_zip)
+
+
+def test_l5_csv_refuses_control_bytes_in_utf8_and_utf16(tmp_path: Path) -> None:
+    """L5: CSV intake refuses binary control bytes (e.g. 0x01) in both UTF-8 and UTF-16."""
+    utf8_csv = tmp_path / "ctrl_utf8.csv"
+    utf8_csv.write_bytes(b"a;b\n1;\x012\n")
+    with pytest.raises(IntakeError, match=r"ctrl_utf8\.csv.*0x01"):
+        check_file(utf8_csv)
+
+    utf16_csv = tmp_path / "ctrl_utf16.csv"
+    utf16_csv.write_bytes("a;b\n1;\x012\n".encode("utf-16"))
+    with pytest.raises(IntakeError, match=r"ctrl_utf16\.csv.*0x01"):
+        check_file(utf16_csv)
