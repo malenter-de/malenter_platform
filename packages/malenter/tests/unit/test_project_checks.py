@@ -654,6 +654,18 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
             "row-keyed-kind-map",
             'const SLUGS = new Map([[1, "steuern"]]);\nexport const f = (k: { row: number }) => SLUGS.get(k.row);\n',
         ),
+        (
+            "low7_form_row_enum_newline",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "enum\nFormRow { Taxes = 1, Interest = 21 }\n",
+        ),
+        (
+            "low7_numeric_row_map_newline",
+            "web/haushalt/src/lib/income.ts",
+            "row-keyed-kind-map",
+            'const SLUGS = new\nMap([[1, "steuern"]]);\nexport const f = (k: { row: number }) => SLUGS.get(k.row);\n',
+        ),
     ],
 )
 def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
