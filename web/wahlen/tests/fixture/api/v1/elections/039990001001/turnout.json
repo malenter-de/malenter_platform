@@ -1,0 +1,181 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"series": [
+		{
+			"kind": "federal",
+			"points": [
+				{
+					"election": "bundestagswahl-2017",
+					"date": "2017-09-24",
+					"turnout": {
+						"basis": "all",
+						"entitled": 4900,
+						"voters": 3724,
+						"turnout_percent": 76.0,
+						"ballot_box_percent": null,
+						"with_card": 882,
+						"with_card_percent": 18.0,
+						"invalid": 42,
+						"valid": 3682
+					},
+					"joined": false,
+					"break_reason": null
+				},
+				{
+					"election": "bundestagswahl-2021",
+					"date": "2021-09-26",
+					"turnout": {
+						"basis": "all",
+						"entitled": 4950,
+						"voters": 3861,
+						"turnout_percent": 78.0,
+						"ballot_box_percent": null,
+						"with_card": 1386,
+						"with_card_percent": 28.0,
+						"invalid": 41,
+						"valid": 3820
+					},
+					"joined": true,
+					"break_reason": null
+				},
+				{
+					"election": "bundestagswahl-2025",
+					"date": "2025-02-23",
+					"turnout": {
+						"basis": "all",
+						"entitled": 5000,
+						"voters": 4100,
+						"turnout_percent": 82.0,
+						"ballot_box_percent": null,
+						"with_card": 1200,
+						"with_card_percent": 24.0,
+						"invalid": 40,
+						"valid": 4060
+					},
+					"joined": true,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"kind": "european",
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"turnout": {
+						"basis": "without_postal",
+						"entitled": 5020,
+						"voters": 2300,
+						"turnout_percent": null,
+						"ballot_box_percent": null,
+						"with_card": null,
+						"with_card_percent": null,
+						"invalid": 20,
+						"valid": 2280
+					},
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"kind": "municipal_council",
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"turnout": {
+						"basis": "all",
+						"entitled": 5010,
+						"voters": 2505,
+						"turnout_percent": 50.0,
+						"ballot_box_percent": null,
+						"with_card": 601,
+						"with_card_percent": 12.0,
+						"invalid": 45,
+						"valid": 7380
+					},
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		}
+	],
+	"sources": [
+		{
+			"id": "bwl-btw17",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2017 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw17/erlenhagen-wbz.csv",
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "bwl-btw21",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2021 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw21/erlenhagen-wbz.csv",
+			"sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "gem-gw23",
+			"publisher": "Gemeinde Erlenhagen (Testquelle)",
+			"title": "Endgültiges Ergebnis der Gemeindewahl am 14. Mai 2023",
+			"official_url": "https://wahlen.example.org/gw23/erlenhagen.csv",
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+			"retrieved_on": "2026-02-10",
+			"licence": null,
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "lsn-ew24",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
+			"official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
+			"sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+			"retrieved_on": "2026-02-10",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "bwl-btw25",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2025 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw25/erlenhagen-wbz.csv",
+			"sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "lsn-btw25",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Bundestagswahl 2025 – Zweitquelle Gemeindeergebnis",
+			"official_url": "https://wahlen.example.org/btw25/lsn-erlenhagen.csv",
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+			"retrieved_on": "2026-02-15",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "second_source"
+		}
+	]
+}

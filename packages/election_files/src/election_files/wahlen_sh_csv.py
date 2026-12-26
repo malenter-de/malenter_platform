@@ -10,8 +10,9 @@ file's own columns.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES
 from election_files.federal_assemble import record_duplicate_unit_notes
@@ -47,7 +48,11 @@ from election_files.state_keys import (
     turnout_collects_other_postal_votes,
     unit_election_kind_for_area,
 )
-from election_files.wahlen_sh_companion import read_companion_xlsx
+from election_files.wahlen_sh_companion import (
+    CompanionMap,
+    companion_map_from_dict,
+    read_companion_xlsx,
+)
 from election_files.wahlen_sh_rows import (
     ParsedCsvHeader,
     RowIdentity,
@@ -147,17 +152,18 @@ def read_wahlen_sh_csv(
     path: Path,
     *,
     companion: Path | None = None,
+    companion_map: CompanionMap | Mapping[str, Any] | None = None,
     key: str | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     state_prefix: str | None = None,
 ) -> Reading:
-    """Read a ``wahlen-sh.de`` coded CSV file together with its companion XLSX."""
+    """Read a ``wahlen-sh.de`` coded CSV file together with its companion XLSX or parsed map."""
     if not path.is_file():
         raise ElectionFileError(f"Election CSV file not found: {path}")
     if path.suffix.lower() != ".csv":
         raise ElectionFileError(f"Expected .csv file, got {path.suffix!r} for {path.name}")
-    if companion is None:
+    if companion is None and companion_map is None:
         raise ElectionFileError(
             f"Coded CSV {path.name} requires a companion field-name workbook (--companion)"
         )
@@ -166,7 +172,15 @@ def read_wahlen_sh_csv(
     if not raw_bytes or raw_bytes.startswith(_BINARY_MAGICS):
         raise ElectionFileError(f"File {path.name} is empty or binary, not a valid CSV")
     digest = sha256_file(path)
-    cmap = read_companion_xlsx(companion, max_member_bytes=max_member_bytes)
+    if companion_map is not None:
+        cmap = (
+            companion_map
+            if isinstance(companion_map, CompanionMap)
+            else companion_map_from_dict(companion_map)
+        )
+    else:
+        assert companion is not None
+        cmap = read_companion_xlsx(companion, max_member_bytes=max_member_bytes)
 
     text = decode_text_bytes(raw_bytes, member_name=path.name)
     delimiter = detect_delimiter(text.splitlines())
@@ -190,6 +204,8 @@ def read_wahlen_sh_csv(
         state_prefix=resolved_prefix,
         companion=cmap,
     )
+    if not identities:
+        raise ElectionFileError(f"Election CSV {path.name} contains headings but no data rows")
 
     matched = [
         item
@@ -470,6 +486,7 @@ def read_wahlen_sh_csv(
                 has_cards_col=has_cards_col,
                 source_ref=source_ref,
                 notes=notes,
+                assigned_to_municipality=has_own_postal,
             )
 
         u_kind: UnitKind = "postal" if ident.is_postal else "ballot_box"

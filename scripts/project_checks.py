@@ -3039,6 +3039,8 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/bylaw_reader.py",
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
         "packages/election_files/src/election_files/excel_io.py",
+        "packages/election_files/src/election_files/federal.py",
+        "packages/election_files/src/election_files/zip_io.py",
     }
 )
 
@@ -3077,8 +3079,14 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     ),
     "finanzstatistik.bylaw_reader": frozenset({"read_bylaw_pdf", "read_bylaw_transcription"}),
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
-    # The readers of election_files are not listed yet: its own CLI and the federal freeze
-    # call them directly. The package that moves them behind the sandbox lists them all.
+    "election_files.dispatch": frozenset({"read_election_file"}),
+    "election_files.excel_io": frozenset({"read_workbook_sheets", "verify_spreadsheet_magic"}),
+    "election_files.federal": frozenset({"read_federal_zip"}),
+    "election_files.municipal_table": frozenset({"read_municipal_table"}),
+    "election_files.state_workbook": frozenset({"read_state_workbook"}),
+    "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
+    "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
+    "election_files.xls_formulas": frozenset({"inspect_xls_formulas", "inspect_xls_metadata"}),
 }
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser
@@ -3089,18 +3097,6 @@ ALLOWED_SAFE_INTAKE_EXCEPTIONS: dict[tuple[str, str], str] = {
         "packages/budget_pdf/src/budget_pdf/__main__.py",
         "budget_pdf.text.read_pages",
     ): "Standalone reader-package developer CLI (budget_pdf imports only malenter.reading and malenter.statement_checks, never malenter.sandbox); user-facing 'just budget-pdf' runs sandboxed via 'python -m haushalt read'",
-    (
-        "packages/election_files/src/election_files/zip_io.py",
-        "pdfminer",
-    ): "Reads election ZIP PDF remarks directly until moved behind malenter.intake and malenter.sandbox",
-    (
-        "packages/election_files/src/election_files/zip_io.py",
-        "zipfile",
-    ): "Opens election ZIP archives directly until moved behind malenter.intake and malenter.sandbox",
-    (
-        "packages/election_files/src/election_files/federal.py",
-        "zipfile",
-    ): "Opens election ZIP archives directly until moved behind malenter.intake and malenter.sandbox",
 }
 
 _SUBPROCESS_CALL_NAMES = frozenset(

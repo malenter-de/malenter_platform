@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import zipfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -29,8 +31,26 @@ from wahlen.model import (
     VoteRow,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+PACKAGES_DIR = Path(__file__).resolve().parents[2]
+REPO_ROOT = PACKAGES_DIR.parent
 SPEC_PATH = REPO_ROOT / "spec" / "api" / "wahlen.openapi.yaml"
+
+
+def _load_sibling_conftest(package: str) -> ModuleType:
+    path = PACKAGES_DIR / package / "tests" / "conftest.py"
+    name = f"_shared_{package}_conftest"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        msg = f"Could not load shared test module from {path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_malenter_conftest = _load_sibling_conftest("malenter")
+sandbox_worker_if_no_bwrap = _malenter_conftest.sandbox_worker_if_no_bwrap
+sandbox_worker_without_bwrap = _malenter_conftest.sandbox_worker_without_bwrap
 
 INVENTED_ARS = "031590016016"
 INVENTED_NAME = "Musterhausen"
@@ -64,6 +84,22 @@ def federal_archive() -> Path:
     if not path.is_dir():
         pytest.fail(f"ELECTION_FILES_FEDERAL_ARCHIVE does not exist: {path}")
     return path
+
+
+@pytest.fixture(scope="session")
+def optional_state_archives() -> tuple[Path, Path] | None:
+    """Return ``(statistik_nord_archive, wahlen_sh_archive)`` when both env vars are set."""
+    sn_raw = os.environ.get("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", "").strip()
+    wsh_raw = os.environ.get("ELECTION_FILES_WAHLEN_SH_ARCHIVE", "").strip()
+    if not sn_raw or not wsh_raw:
+        return None
+    sn = Path(sn_raw)
+    wsh = Path(wsh_raw)
+    if not sn.is_dir():
+        pytest.fail(f"ELECTION_FILES_STATISTIK_NORD_ARCHIVE does not exist: {sn}")
+    if not wsh.is_dir():
+        pytest.fail(f"ELECTION_FILES_WAHLEN_SH_ARCHIVE does not exist: {wsh}")
+    return sn, wsh
 
 
 def make_source(

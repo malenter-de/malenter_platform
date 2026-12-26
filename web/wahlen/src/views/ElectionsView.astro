@@ -6,7 +6,17 @@
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
 import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
-import { activeElectionKinds, electionPath, electionsPath, homePath } from "../lib/pages.ts";
+import {
+	activeElectionKinds,
+	directVotesPath,
+	electionPath,
+	electionsPath,
+	historyPath,
+	homePath,
+	isReferendumKind,
+	publishedElectionKinds,
+	turnoutPath,
+} from "../lib/pages.ts";
 import { buildStrongestThree, gapMissingLabel, pickLeadingContest } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -17,13 +27,15 @@ interface Props {
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	filterKind?: ElectionKind;
+	hasDirectVotes?: boolean;
 }
 
-const { locale, catalogue, detailsBySlug, filterKind } = Astro.props;
+const { locale, catalogue, detailsBySlug, filterKind, hasDirectVotes = false } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const kinds = activeElectionKinds(catalogue);
+const publishedKinds = publishedElectionKinds(catalogue);
 const filteredElections = filterKind ? catalogue.elections.filter((e) => e.kind === filterKind) : catalogue.elections;
 const filteredGaps = filterKind ? catalogue.gaps.filter((g) => g.kind === filterKind) : catalogue.gaps;
 
@@ -77,6 +89,22 @@ const trailItems = filterKind
 				</a>
 			))}
 		</nav>
+
+		<p class="elections-related-links">
+			{filterKind && publishedKinds.includes(filterKind) && (
+				<a class="text-link" href={historyPath(locale, filterKind)}>
+					{fill(t.footer.links.history, { kind: t.kinds[filterKind] })}&#x2060;<span aria-hidden="true">›</span>
+				</a>
+			)}
+			<a class="text-link" href={turnoutPath(locale)}>
+				{t.history.turnoutLink}&#x2060;<span aria-hidden="true">›</span>
+			</a>
+			{!filterKind && hasDirectVotes && (
+				<a class="text-link" href={directVotesPath(locale)} data-elections-direct-votes-link>
+					{t.directVotes.linkFromElections}&#x2060;<span aria-hidden="true">›</span>
+				</a>
+			)}
+		</p>
 
 		{electionsByYear.length > 0 ? (
 			<div class="year-groups">
@@ -161,6 +189,13 @@ const trailItems = filterKind
 						</div>
 						<p class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</p>
 						<p class="gap-note">{gap.note[locale]}</p>
+						{isReferendumKind(gap.kind) && hasDirectVotes && (
+							<p class="gap-link-row">
+								<a class="text-link" href={directVotesPath(locale)}>
+									{t.directVotes.navLabel}&#x2060;<span aria-hidden="true">›</span>
+								</a>
+							</p>
+						)}
 					</li>
 				))}
 			</ul>
@@ -178,6 +213,13 @@ const trailItems = filterKind
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.4rem;
+}
+
+.elections-related-links {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1.25rem;
 }
 
 .filter-link {
@@ -341,5 +383,9 @@ const trailItems = filterKind
 	font-size: 0.92rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.gap-link-row {
+	margin: 0;
 }
 </style>

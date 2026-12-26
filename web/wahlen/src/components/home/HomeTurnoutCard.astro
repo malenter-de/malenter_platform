@@ -1,0 +1,97 @@
+---
+// Compact turnout card for the Start page: small multi-kind line chart, latest
+// values in text for every kind, and link to the full turnout page.
+import { copy } from "../../copy/index.ts";
+import type { HomeTurnoutSummary } from "../../lib/history-view-models.ts";
+import { turnoutPath } from "../../lib/pages.ts";
+import type { Locale } from "../../shared/locales.ts";
+import { fill } from "../../shared/text.ts";
+import LineChart from "../LineChart.svelte";
+
+interface Props {
+	locale: Locale;
+	municipality: string;
+	turnoutSummary: HomeTurnoutSummary;
+}
+
+const { locale, municipality, turnoutSummary } = Astro.props;
+const t = copy[locale];
+const turnoutHeading = turnoutSummary.earliestYear
+	? fill(t.home.turnoutHeadingSince, { year: turnoutSummary.earliestYear })
+	: t.home.turnoutHeading;
+---
+
+<section class="home-turnout-card arbo-surface" aria-labelledby="home-turnout-heading" data-home-turnout-card>
+	<div class="home-turnout-head">
+		<h2 id="home-turnout-heading" class="display-md">
+			{turnoutHeading}
+		</h2>
+		<a class="text-link" href={turnoutPath(locale)} data-home-turnout-link>
+			{t.home.turnoutDetailLink}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+	</div>
+
+	{turnoutSummary.series.length > 0 && (
+		<LineChart
+			series={turnoutSummary.series}
+			timelineDates={turnoutSummary.timelineDates}
+			compact={true}
+			forceYMax={100}
+			ariaLabel={fill(t.home.turnoutMiniAria, { municipality })}
+		/>
+	)}
+
+	{turnoutSummary.lastValues.length > 0 && (
+		<ul class="home-turnout-values tnum" data-home-turnout-values>
+			{turnoutSummary.lastValues.map((item) => (
+				<li class="home-turnout-item">
+					<span class={`top-dot ${item.colourClass}`} aria-hidden="true"></span>
+					<span>{item.text}</span>
+				</li>
+			))}
+		</ul>
+	)}
+</section>
+
+<style>
+.home-turnout-card {
+	padding: clamp(0.95rem, 2.5vw, 1.4rem);
+	display: grid;
+	align-content: start;
+	gap: 0.7rem;
+	min-width: 0;
+}
+
+.home-turnout-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.3rem 0.9rem;
+}
+
+.home-turnout-values {
+	margin: 0;
+	padding: 0.6rem 0 0;
+	border-top: 1px solid var(--arbo-hairline);
+	list-style: none;
+	display: grid;
+	gap: 0.3rem;
+}
+
+.home-turnout-item {
+	display: flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	font-size: 0.86rem;
+	color: var(--ink);
+}
+
+.top-dot {
+	flex: none;
+	width: 0.65rem;
+	height: 0.65rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+}
+</style>

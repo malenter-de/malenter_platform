@@ -1,7 +1,7 @@
 """Add line evidence, typed item kinds, form-free checks and two-year budget keys.
 
-Revision ID: 0030
-Revises: 0029
+Revision ID: 0031
+Revises: 0030
 Create Date: 2026-12-26
 """
 
@@ -11,14 +11,14 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0030"
-down_revision: str | Sequence[str] | None = "0029"
+revision: str = "0031"
+down_revision: str | Sequence[str] | None = "0030"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 UPGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
-    # 1. Two-year budgets: guard against reviving pre-0030 superseded wrong-year loads
+    # 1. Two-year budgets: guard against reviving pre-0031 superseded wrong-year loads
     #    before switching haushalt.current_load to latest load per (document_id, plan_year).
     """
     DO $$
@@ -44,7 +44,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         FROM multi_year;
         IF bad_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0030 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
+                'Migration 0031 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0031 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
                 bad_count, sample_file, sample_sha, sample_years;
         END IF;
     END $$
@@ -148,7 +148,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         WHERE item_no IS NOT NULL AND item_kind IS NULL;
         IF bad_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                'Migration 0031 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                 bad_count, sample_val;
         END IF;
     END $$
@@ -252,7 +252,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         WHERE item_no IS NOT NULL AND item_kind IS NULL;
         IF bad_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                 bad_count, sample_val;
         END IF;
     END $$
@@ -373,7 +373,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         WHERE item_kind IS NULL;
         IF bad_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                 bad_count, sample_val;
         END IF;
     END $$
@@ -478,7 +478,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         WHERE plan_year IS NULL;
         IF missing_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
+                'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
                 missing_count;
         END IF;
     END $$
@@ -512,7 +512,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         WHERE plan_year IS NULL;
         IF missing_count > 0 THEN
             RAISE EXCEPTION
-                'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
+                'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
                 missing_count;
         END IF;
     END $$
@@ -704,12 +704,12 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
 
 
 def upgrade() -> None:
-    """Apply migration 0030 under malenter_owner."""
+    """Apply migration 0031 under malenter_owner."""
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
 
 
 def downgrade() -> None:
-    """Revert migration 0030 under malenter_owner."""
+    """Revert migration 0031 under malenter_owner."""
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

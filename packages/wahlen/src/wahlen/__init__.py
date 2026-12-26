@@ -6,6 +6,7 @@ from wahlen.answers import (
     PreparedWahlenData,
     get_coming_elections,
     get_council,
+    get_direct_votes,
     get_election,
     get_elections,
     get_history,
@@ -62,6 +63,10 @@ from wahlen.places import (
     place_break_between,
     resolve_election_places,
 )
+from wahlen.reader import (
+    read_election_file_sandboxed,
+    read_federal_zip_sandboxed,
+)
 from wahlen.records import (
     ComingConfig,
     ComingElection,
@@ -72,6 +77,18 @@ from wahlen.records import (
     is_coming_past,
     load_coming_config,
     parse_coming_config,
+)
+from wahlen.votes import (
+    DirectVote,
+    DirectVoteOption,
+    DirectVotePetition,
+    DirectVoteResult,
+    DirectVoteRule,
+    DirectVotesConfig,
+    load_votes_config,
+    parse_votes_config,
+    validate_votes_against_gaps,
+    validate_votes_dates,
 )
 
 __all__ = [
@@ -84,6 +101,12 @@ __all__ = [
     "CouncilChange",
     "CouncilConfig",
     "CouncilMember",
+    "DirectVote",
+    "DirectVoteOption",
+    "DirectVotePetition",
+    "DirectVoteResult",
+    "DirectVoteRule",
+    "DirectVotesConfig",
     "EarlierCouncil",
     "ElectionPlaceResolution",
     "ElsewhereLink",
@@ -113,6 +136,7 @@ __all__ = [
     "freeze_prepared_data",
     "get_coming_elections",
     "get_council",
+    "get_direct_votes",
     "get_election",
     "get_elections",
     "get_history",
@@ -126,12 +150,18 @@ __all__ = [
     "load_national_parties",
     "load_party_registry",
     "load_places_config",
+    "load_votes_config",
     "parse_coming_config",
     "parse_council_config",
     "parse_places_config",
+    "parse_votes_config",
     "place_break_between",
     "prepare_wahlen_data",
+    "read_election_file_sandboxed",
+    "read_federal_zip_sandboxed",
     "resolve_election_places",
     "run_election_checks",
     "validate_council_seats_against_elections",
+    "validate_votes_against_gaps",
+    "validate_votes_dates",
 ]

@@ -4,11 +4,12 @@
 // budget-specific glossary/supplement props and hardcoded links to /daten/ and /methode/.
 import { copy } from "../copy/index.ts";
 import type { Source } from "../lib/api/client.ts";
-import { formatIsoDate } from "../lib/format.ts";
+import { formatCount, formatIsoDate } from "../lib/format.ts";
 import { urlHost } from "../lib/portal-config.ts";
+import { formatSourceLinkLabel, isArchiveHost } from "../lib/source-links.ts";
 import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
+import { fill, tokenize } from "../shared/text.ts";
 
 interface Props {
 	sources: readonly Source[];
@@ -18,6 +19,18 @@ interface Props {
 const { sources, locale } = Astro.props;
 const t = copy[locale].sources;
 const dataLang = locale === "de" ? undefined : "de";
+const shouldFold = sources.length > 2;
+
+const publishers: string[] = [];
+const seenPublishers = new Set<string>();
+for (const src of sources) {
+	if (!seenPublishers.has(src.publisher)) {
+		seenPublishers.add(src.publisher);
+		publishers.push(src.publisher);
+	}
+}
+const countText = formatCount(sources.length, locale);
+const publishersText = publishers.join(", ");
 
 function licenceSummary(spdxOrRaw: string | null): { label: string; url: string | null } {
 	if (!spdxOrRaw) return { label: t.licenceUnknown, url: null };
@@ -28,17 +41,81 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 		return { label: spdxOrRaw, url: null };
 	}
 }
+
+const renderedSources = sources.map((src) => ({
+	src,
+	host: urlHost(src.official_url),
+	lic: licenceSummary(src.licence),
+	roleLabel: src.role === "second_source" ? t.secondSource : t.primary,
+	channelLabel: t.channels[src.channel] ?? src.channel,
+}));
 ---
 
 <aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={t.heading}>
 	<h2 class="source-heading">{t.heading}</h2>
-	<ul class="source-list">
-		{sources.map((src) => {
-			const host = urlHost(src.official_url);
-			const lic = licenceSummary(src.licence);
-			const roleLabel = src.role === "second_source" ? t.secondSource : t.primary;
-			const channelLabel = t.channels[src.channel] ?? src.channel;
-			return (
+	{shouldFold ? (
+		<details class="sources-fold" data-sources-fold>
+			<summary class="sources-fold-summary">
+				<span class="sources-fold-text">
+					{tokenize(t.foldSummary).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "count" ? (
+							countText
+						) : part.key === "publishers" ? (
+							dataLang ? (
+								<span lang={dataLang}>{publishersText}</span>
+							) : (
+								publishersText
+							)
+						) : null,
+					)}
+				</span>
+			</summary>
+			<ul class="source-list">
+				{renderedSources.map(({ src, host, lic, roleLabel, channelLabel }) => (
+					<li class="source-item">
+						<p class="source-title">
+							<strong lang={dataLang}>{src.title}</strong>
+							{" · "}
+							<span class="source-role">{roleLabel}</span>
+						</p>
+						<p class="source-meta">
+							<span lang={dataLang}>{src.publisher}</span>
+							{" · "}
+							<span>{channelLabel}</span>
+							{" · "}
+							<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
+							{" · "}
+							<span>
+								{t.licencePrefix}{" "}
+								{lic.url ? (
+									<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
+										{lic.label}
+									</a>
+								) : (
+									lic.label
+								)}
+							</span>
+						</p>
+						<p class="source-hash mono">SHA-256: {src.sha256}</p>
+						<p class="source-link-row">
+							<a
+								class="text-link source-ext"
+								href={src.official_url}
+								rel="noopener noreferrer external"
+								aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
+							>
+								{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
+							</a>
+						</p>
+					</li>
+				))}
+			</ul>
+		</details>
+	) : (
+		<ul class="source-list">
+			{renderedSources.map(({ src, host, lic, roleLabel, channelLabel }) => (
 				<li class="source-item">
 					<p class="source-title">
 						<strong lang={dataLang}>{src.title}</strong>
@@ -65,19 +142,27 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 					</p>
 					<p class="source-hash mono">SHA-256: {src.sha256}</p>
 					<p class="source-link-row">
-						<a
-							class="text-link source-ext"
-							href={src.official_url}
-							rel="noopener noreferrer external"
-							aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
-						>
-							{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
-						</a>
+						{(() => {
+							const archived = isArchiveHost(host);
+							const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }));
+							const fileName = fileNameFromUrl(src.official_url);
+							const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
+							return (
+								<a
+									class="text-link source-ext"
+									href={src.official_url}
+									rel="noopener noreferrer external"
+									aria-label={`${visibleLabel}: ${src.title}`}
+								>
+									{visibleLabel}
+								</a>
+							);
+						})()}
 					</p>
 				</li>
-			);
-		})}
-	</ul>
+			))}
+		</ul>
+	)}
 	<p class="source-leaving" data-source-leaving>{t.leavingNotice}</p>
 </aside>
 
@@ -95,6 +180,49 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 	font-size: 1.05rem;
 	font-weight: 620;
 	color: var(--ink);
+}
+
+.sources-fold {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.sources-fold-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: var(--arbo-target);
+	padding: 0.45rem 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-weight: 590;
+	cursor: pointer;
+	list-style: none;
+}
+
+.sources-fold-summary::-webkit-details-marker {
+	display: none;
+}
+
+.sources-fold-summary::before {
+	content: "▸";
+	flex: none;
+	color: var(--area-text);
+	transition: transform 0.15s ease;
+}
+
+.sources-fold[open] > .sources-fold-summary::before {
+	transform: rotate(90deg);
+}
+
+.sources-fold-summary:hover {
+	border-color: var(--area-text);
+}
+
+.sources-fold > .source-list {
+	padding-top: 0.2rem;
 }
 
 .source-list {
@@ -158,6 +286,20 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 }
 
 .source-leaving {
+	margin: 0;
 	font-size: 0.82rem;
+}
+
+@media print {
+	.sources-fold-summary {
+		border: 0;
+		padding: 0;
+		min-height: 0;
+		background: transparent;
+	}
+
+	.sources-fold-summary::before {
+		display: none;
+	}
 }
 </style>

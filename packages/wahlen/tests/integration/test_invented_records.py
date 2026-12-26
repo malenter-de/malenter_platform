@@ -22,7 +22,7 @@ import pytest
 from malenter.freeze import ContractValidator
 from wahlen.cli import main as wahlen_main
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(60)]
 
 _COMING_TOML = """
 [[coming]]
@@ -197,7 +197,9 @@ def test_invented_municipality_with_coming_and_council_records(
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
+    _ = sandbox_worker_if_no_bwrap
     ars = helpers.invented_ars
     inst, archive = build_invented_municipality(tmp_path)
 

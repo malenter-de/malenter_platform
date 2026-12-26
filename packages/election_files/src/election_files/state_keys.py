@@ -24,7 +24,7 @@ from election_files.reading import (
     Unit,
 )
 
-_STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(.+)$")
+_STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(\d{3,}(?:/[^\s/]+|[^\d/\s]\S*)?)$")
 _HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
 _HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -163,8 +163,13 @@ class ParsedStatKey:
 def parse_statistical_key(raw: str, *, source_ref: str) -> ParsedStatKey:
     """Split a statistical district key such as ``77042001`` or ``77044007/2``."""
     text = raw.strip()
-    if text.isdigit() and len(text) < 8:
-        text = text.zfill(8)
+    if text.isascii() and text.isdigit():
+        if len(text) < 7:
+            raise ElectionFileError(
+                f"Damaged short statistical district key {raw!r} ({source_ref})"
+            )
+        if len(text) == 7:
+            text = text.zfill(8)
     match = _STAT_KEY_RE.fullmatch(text)
     if not match:
         raise ElectionFileError(f"Malformed statistical district key {raw!r} ({source_ref})")
@@ -296,30 +301,43 @@ def record_postal_district_card_note(
     has_cards_col: bool,
     source_ref: str,
     notes: list[ReadingNote],
+    assigned_to_municipality: bool = False,
 ) -> None:
     """Record a note when a postal district has no linked municipality or exceeds linked cards."""
     if linked_municipalities == 0:
+        tail = (
+            "kept under this municipality as assigned by the file"
+            if assigned_to_municipality
+            else "treated as a joint postal district"
+        )
         notes.append(
             ReadingNote(
                 code="unlinked_postal_district",
                 message=(
                     f"Postal district {postal_key} records {postal_voters} postal voters "
-                    "and has no municipality linked to it in this file; treated as a joint "
-                    "postal district"
+                    f"and has no municipality linked to it in this file; {tail}"
                 ),
                 source_ref=source_ref,
             )
         )
         return
     if has_cards_col and postal_voters > linked_cards:
+        if assigned_to_municipality:
+            msg = (
+                f"Postal district {postal_key} records {postal_voters} postal voters, "
+                f"exceeding the {linked_cards} polling cards of {postal_key}; "
+                "kept under this municipality as assigned by the file"
+            )
+        else:
+            msg = (
+                f"Postal district {postal_key} records {postal_voters} postal voters, "
+                f"exceeding the {linked_cards} polling cards of linked "
+                "municipalities; treated as a joint postal district"
+            )
         notes.append(
             ReadingNote(
                 code="postal_district_exceeds_cards",
-                message=(
-                    f"Postal district {postal_key} records {postal_voters} postal voters, "
-                    f"exceeding the {linked_cards} polling cards of linked "
-                    "municipalities; treated as a joint postal district"
-                ),
+                message=msg,
                 source_ref=source_ref,
             )
         )

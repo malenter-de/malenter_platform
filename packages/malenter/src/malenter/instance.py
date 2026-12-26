@@ -23,6 +23,7 @@ from malenter.register import DatasetConfig, parse_datasets
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+LOCALITY_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA256_HEX_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 URL_PREFIXES = ("https://", "http://")
@@ -42,6 +43,14 @@ class AreaConfig:
 
 
 @dataclass(frozen=True)
+class LocalityConfig:
+    """One validated ``[[area.localities]]`` entry in ``instance.toml``."""
+
+    slug: str
+    name: str
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
 
@@ -50,6 +59,7 @@ class InstanceConfig:
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
     intake_exceptions: tuple[IntakeException, ...] = ()
+    localities: tuple[LocalityConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -199,6 +209,37 @@ def parse_area(raw: Mapping[str, Any], path: Path) -> AreaConfig:
     return AreaConfig(ars=ars, name=name, level=level)
 
 
+def parse_localities(raw: Mapping[str, Any], path: Path) -> tuple[LocalityConfig, ...]:
+    """Validate optional ``[[area.localities]]`` entries of a parsed ``instance.toml``."""
+    area_raw = raw.get("area")
+    if not isinstance(area_raw, Mapping) or "localities" not in area_raw:
+        return ()
+    entries_raw = area_raw["localities"]
+    if not isinstance(entries_raw, list):
+        raise field_error(path, "area.localities", "must be a list of tables")
+    parsed: list[LocalityConfig] = []
+    seen_slugs: set[str] = set()
+    allowed = frozenset({"slug", "name"})
+    for idx, entry in enumerate(entries_raw):
+        prefix = f"area.localities[{idx}]"
+        if not isinstance(entry, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        reject_unknown_keys(entry, allowed, path, prefix)
+        slug = require_non_empty_str(entry, "slug", path, f"{prefix}.slug")
+        if LOCALITY_SLUG_PATTERN.fullmatch(slug) is None:
+            raise field_error(
+                path,
+                f"{prefix}.slug",
+                f"must be a lowercase slug (^[a-z0-9][a-z0-9-]*$), got {slug!r}",
+            )
+        if slug in seen_slugs:
+            raise field_error(path, f"{prefix}.slug", f"duplicates an earlier locality {slug!r}")
+        seen_slugs.add(slug)
+        name = require_non_empty_str(entry, "name", path, f"{prefix}.name")
+        parsed.append(LocalityConfig(slug=slug, name=name))
+    return tuple(parsed)
+
+
 def parse_project_name(raw: Mapping[str, Any], path: Path) -> str | None:
     """Validate the optional ``[project].name`` setting of a parsed ``instance.toml``."""
     if "project" not in raw:
@@ -273,6 +314,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     path = instance_dir / "instance.toml"
     raw = read_toml(path)
     area = parse_area(raw, path)
+    localities = parse_localities(raw, path)
     project_name = parse_project_name(raw, path)
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
     intake_exceptions = parse_intake_exceptions(raw, path)
@@ -282,6 +324,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         project_name=project_name,
         datasets=datasets,
         intake_exceptions=intake_exceptions,
+        localities=localities,
     )
 
 

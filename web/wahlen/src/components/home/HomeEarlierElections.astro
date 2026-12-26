@@ -1,0 +1,201 @@
+---
+// Earlier-elections section for the Start page: compact list of the next three
+// published elections after the latest, plus link to all elections and gaps.
+import { copy } from "../../copy/index.ts";
+import type { Catalogue, ElectionDetail } from "../../lib/api/client.ts";
+import { formatIsoDate, isoYear } from "../../lib/format.ts";
+import { electionPath, electionsPath } from "../../lib/pages.ts";
+import { buildStrongestThree, pickLeadingContest } from "../../lib/view-models.ts";
+import type { Locale } from "../../shared/locales.ts";
+import { fill } from "../../shared/text.ts";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+}
+
+const { locale, catalogue, detailsBySlug } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
+	const detail = detailsBySlug.get(ref.slug);
+	const leading = detail ? pickLeadingContest(detail) : null;
+	return {
+		ref,
+		href: electionPath(locale, ref.slug),
+		year: isoYear(ref.date),
+		dateLabel: formatIsoDate(ref.date, locale),
+		kindLabel: t.kindsShort[ref.kind],
+		coverageLabel: t.coverage[ref.coverage] ?? ref.coverage,
+		basisLabel: leading ? t.basisShort[leading.turnout.basis] : null,
+		strongest: detail ? buildStrongestThree(detail, catalogue.parties, locale) : [],
+		seatsTotal: detail?.seats?.total ?? null,
+	};
+});
+---
+
+<section class="section rule-top" aria-labelledby="earlier-heading" data-earlier-elections>
+	<div class="wrap section-stack">
+		<h2 id="earlier-heading" class="display-lg">{t.home.earlierHeading}</h2>
+
+		{earlierElections.length > 0 ? (
+			<ul class="earlier-list">
+				{earlierElections.map((item) => (
+					<li class="earlier-row arbo-surface" data-earlier-row={item.ref.slug}>
+						<div class="earlier-main">
+							<span class="earlier-year mono">{item.year}</span>
+							<div class="earlier-info">
+								<a class="earlier-link" href={item.href}>
+									{item.ref.title[locale]}
+								</a>
+								<span class="earlier-meta">
+									{item.dateLabel} · {item.kindLabel} · {item.coverageLabel}
+								</span>
+							</div>
+						</div>
+						<div class="earlier-top tnum">
+							{item.strongest.length > 0 ? (
+								<>
+									{item.strongest.map((top) => (
+										<span class="top-chip">
+											<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
+											<span class="top-name" lang={dataLang}>
+												{top.label}
+											</span>
+											<span class="top-share">{top.shareText}</span>
+											<span class="top-votes">({top.votesText})</span>
+										</span>
+									))}
+									{item.basisLabel && (
+										<span class="summary-basis" data-summary-basis>
+											{item.basisLabel}
+										</span>
+									)}
+								</>
+							) : item.seatsTotal !== null ? (
+								<span class="earlier-meta">{fill(t.home.seatsSummary, { total: item.seatsTotal })}</span>
+							) : null}
+						</div>
+					</li>
+				))}
+			</ul>
+		) : (
+			<p class="lead">{t.home.earlierEmpty}</p>
+		)}
+
+		<p class="earlier-more">
+			<a class="text-link" href={electionsPath(locale)} data-all-elections-link>
+				{t.home.allElectionsLink}&#x2060;<span aria-hidden="true">›</span>
+			</a>
+		</p>
+	</div>
+</section>
+
+<style>
+.earlier-more {
+	margin: 0;
+}
+
+.earlier-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.7rem;
+}
+
+.earlier-row {
+	padding: 0.85rem 1rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem 1.2rem;
+}
+
+.earlier-main {
+	display: flex;
+	align-items: baseline;
+	gap: 0.8rem;
+	min-width: 0;
+}
+
+.earlier-year {
+	font-size: 0.95rem;
+	font-weight: 650;
+	color: var(--area-text);
+	flex: none;
+}
+
+.earlier-info {
+	display: grid;
+	gap: 0.1rem;
+	min-width: 0;
+}
+
+.earlier-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	font-size: 1rem;
+	font-weight: 620;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.earlier-link:hover {
+	color: var(--blue-hover);
+}
+
+.earlier-meta {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.earlier-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.7rem;
+}
+
+.top-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.85rem;
+	color: var(--ink);
+}
+
+.top-dot {
+	flex: none;
+	width: 0.65rem;
+	height: 0.65rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+}
+
+.top-name {
+	font-weight: 580;
+}
+
+.top-share {
+	font-weight: 640;
+}
+
+.top-votes {
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.summary-basis {
+	font-size: 0.78rem;
+	color: var(--muted);
+	padding: 0.05rem 0.45rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
+}
+</style>

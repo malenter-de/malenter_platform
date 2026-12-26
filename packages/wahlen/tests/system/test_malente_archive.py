@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
 
+from election_files import read_election_file, reading_from_json
 from malenter.freeze import ContractValidator
+from wahlen.cli import main as wahlen_main
 from wahlen.freeze import freeze_instance
+from wahlen.reader import read_election_file_sandboxed
 
 pytestmark = pytest.mark.system
 
@@ -67,14 +71,18 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     federal_archive: Path,
     tmp_path: Path,
     wahlen_validator: ContractValidator,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
+    _ = sandbox_worker_if_no_bwrap
     out1 = tmp_path / "run1"
     out2 = tmp_path / "run2"
 
+    started = time.monotonic()
     written1 = freeze_instance(MALENTE_INSTANCE, federal_archive, out1)
+    assert time.monotonic() - started < 120.0
     written2 = freeze_instance(MALENTE_INSTANCE, federal_archive, out2)
 
-    assert len(written1) == 28
+    assert len(written1) == 29
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
@@ -91,6 +99,14 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert council["seats"]["total"] == 25
     assert council["seats"]["majority"] == 13
     assert len(council["members"]) == 25
+
+    direct_votes = json.loads((base / "direct-votes.json").read_text(encoding="utf-8"))
+    wahlen_validator.validate(
+        "getDirectVotes", f"/v1/elections/{MALENTE_ARS}/direct-votes", direct_votes
+    )
+    assert len(direct_votes["votes"]) == 3
+    assert direct_votes["petitions"] == []
+    assert len(direct_votes["rules"]) == 2
 
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
@@ -122,3 +138,89 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert cdu_25["comparison"]["points"] == 5.0
     small_25 = [o for o in lead_25["options"] if (o["share_percent"] or 0.0) < 5.0]
     assert small_25 and all(o["folded"] is True for o in small_25)
+
+
+@pytest.mark.timeout(180)
+def test_malente_archive_sandboxed_readings_equal_direct_readings(
+    federal_archive: Path,
+    optional_state_archives: tuple[Path, Path] | None,
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Req. 4: sandboxed readings equal direct readings across federal and state archives."""
+    _ = sandbox_worker_if_no_bwrap
+    for rel in sorted(federal_archive.rglob("*.zip")):
+        direct = read_election_file(rel, key=MALENTE_ARS)
+        sandboxed = read_election_file_sandboxed(rel, key=MALENTE_ARS)
+        assert sandboxed == direct, str(rel)
+
+    if optional_state_archives is not None:
+        sn, wsh = optional_state_archives
+        state_files: list[tuple[Path, Path | None]] = [
+            (
+                sn
+                / "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
+                None,
+            ),
+            (sn / "landtag-2009/DatenL2009Wb.xls", None),
+            (sn / "landtag-2017/LTW2017_e_Inter_Down_5.xlsx", None),
+            (
+                wsh / "landtag-2022/ergebnis-download.csv",
+                wsh / "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
+            ),
+            (sn / "kommunal-2008/DatenK2008Wb.xls", None),
+            (
+                sn / "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx",
+                None,
+            ),
+            (
+                wsh / "kreiswahl-2023/ergebnis-download-kreiswahl.csv",
+                wsh / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx",
+            ),
+            (
+                sn / "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx",
+                None,
+            ),
+            (
+                wsh / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv",
+                wsh / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx",
+            ),
+            (
+                wsh / "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
+                wsh / "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
+            ),
+            (
+                wsh / "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
+                wsh / "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
+            ),
+            (
+                wsh / "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
+                wsh / "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
+            ),
+        ]
+        for fpath, comp in state_files:
+            argv = ["read", str(fpath), "--key", MALENTE_ARS]
+            if comp is not None:
+                argv.extend(["--companion", str(comp)])
+            rc = wahlen_main(argv)
+            captured = capsys.readouterr()
+            assert rc == 0, f"{fpath.name}: {captured.err}"
+            cli_reading = reading_from_json(captured.out)
+            direct_reading = read_election_file(fpath, key=MALENTE_ARS, companion=comp)
+            assert cli_reading == direct_reading, fpath.name
+
+
+@pytest.mark.timeout(300)
+def test_malente_archive_unkeyed_federal_zips_match_direct_readings(
+    federal_archive: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """M1: reading whole federal ZIPs without --key behind the sandbox equals direct reading."""
+    _ = sandbox_worker_if_no_bwrap
+    by_name = {p.name: p for p in federal_archive.rglob("*.zip")}
+    for zip_name in ("btw25_wbz.zip", "ew24_wbz.zip"):
+        assert zip_name in by_name, f"missing {zip_name} in {federal_archive}"
+        zip_path = by_name[zip_name]
+        direct = read_election_file(zip_path, key=None)
+        sandboxed = read_election_file_sandboxed(zip_path, key=None)
+        assert sandboxed == direct, zip_name

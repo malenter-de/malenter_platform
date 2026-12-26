@@ -2,10 +2,22 @@
 // Bilingual 404 page (single file, noindex).
 import { copy } from "../copy/index.ts";
 import Layout from "../layouts/Layout.astro";
-import { resolveMunicipality } from "../lib/api/client.ts";
+import {
+	getOptionalComingElections,
+	getOptionalCouncil,
+	getOptionalDirectVotes,
+	getOptionalPlaces,
+	resolveMunicipality,
+} from "../lib/api/client.ts";
 import { electionsPath, homePath } from "../lib/pages.ts";
 
 const selected = await resolveMunicipality();
+const [placeList, council, coming, directVotes] = await Promise.all([
+	getOptionalPlaces(selected.area.ars, selected.release.label),
+	getOptionalCouncil(selected.area.ars, selected.release.label),
+	getOptionalComingElections(selected.area.ars, selected.release.label),
+	getOptionalDirectVotes(selected.area.ars, selected.release.label),
+]);
 const de = copy.de;
 const en = copy.en;
 ---
@@ -18,6 +30,10 @@ const en = copy.en;
 	municipality={selected.area.name}
 	release={selected.release}
 	noindex={true}
+	hasPlaces={placeList !== null}
+	hasCouncil={council !== null}
+	hasComing={coming !== null}
+	hasDirectVotes={directVotes !== null}
 >
 	<div class="wrap prose-page">
 		<h1>{de.notFound.heading}</h1>

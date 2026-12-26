@@ -44,10 +44,14 @@ term), the calendar (what is on the next agenda).
 ## How it is read
 
 One request at a time, seconds apart, under the neutral agent of every
-source; it stops at the first refusal. The first run reads everything
-public once and becomes a dataset of the catalogue, pages and PDFs as
-served; after that a small daily run asks for new meetings and for those
-that have no minutes yet. Pages are parsed from the archive, never live, so
+source; it stops at the first refusal. **The system limits how much one
+network may read:** on 2026-12-26 it refused after about a hundred pages in
+27 minutes, with an ordinary page and code 200 that says "Zugriff temporär
+gesperrt". So the whole archive cannot be collected page by page in good
+order; the first full copy has to come from the municipality, as an export
+or with a pace it agrees to. What a reader may do without that is small and
+bounded: a few pages a day, only meetings the calendar lists, and nothing
+more that day once the limit answers. Pages are parsed from the archive, never live, so
 a changed parser needs no second visit.
 
 **It will break.** The pages are made for people and change with the
@@ -120,14 +124,14 @@ republish them.
 | Step | Done when |
 |---|---|
 | 1. Count | every public meeting is listed, with the number of papers and files and their size |
-| 2. Archive | meetings, items, papers and files are one dataset of the catalogue, verified; the bylaws are another |
+| 2. Archive | meetings, items, papers and files are one dataset of the catalogue, verified; the bylaws are another. **Waits for the municipality** ("How it is read") |
 | 3. Read | the readers turn the archive into `organization` to `vote`; attendance, seats and vote totals agree with a sample read by hand |
 | 4. First use | tax rates and fees: bylaw, decision and budget line on one timeline |
 | 5. Infer, if wanted | subjects and links proposed by rules, or by a model as an extra, measured against a sample a person has labelled |
 
 It waits for `core-areas`, `core-datasets` and `core-release`
 ([ROADMAP.md](../../ROADMAP.md), "The elections portal"), which every new
-dataset needs; steps 1 and 2 wait for nothing.
+dataset needs.
 
 ## What Kyell decides
 

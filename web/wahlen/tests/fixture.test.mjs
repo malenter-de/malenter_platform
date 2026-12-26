@@ -20,6 +20,13 @@ const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/elections\.json$/, schema: "AreaList" },
 	{ pattern: /^v1\/elections\/[0-9]{12}\.json$/, schema: "Catalogue" },
 	{ pattern: /^v1\/elections\/[0-9]{12}\/elections\/[a-z0-9-]+?\.json$/, schema: "ElectionDetail" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/places\.json$/, schema: "PlaceList" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/places\/[a-z0-9-]+?\.json$/, schema: "PlaceDetail" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/history\/[a-z_]+?\.json$/, schema: "History" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/turnout\.json$/, schema: "TurnoutHistory" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/coming\.json$/, schema: "ComingList" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/council\.json$/, schema: "Council" },
+	{ pattern: /^v1\/elections\/[0-9]{12}\/direct-votes\.json$/, schema: "DirectVotes" },
 ];
 
 async function collectJsonFiles(dir, baseDir = dir) {
@@ -82,11 +89,18 @@ test("fixture covers all brief Req 11 scenarios and exact vote summation invaria
 	assert.notEqual(name.toLowerCase(), "malente");
 
 	const catalogue = JSON.parse(await readFile(path.join(fixtureRoot, `v1/elections/${ars}.json`), "utf8"));
-	assert.equal(catalogue.parties.length, 12, "Fixture must hold twelve parties");
+	assert.ok(catalogue.parties.length >= 12, "Fixture must hold at least twelve parties");
 	assert.ok(catalogue.gaps.length >= 1, "Fixture must hold at least one gap");
 
 	const federal = catalogue.elections.filter((e) => e.kind === "federal");
-	assert.equal(federal.length, 2, "Fixture must hold two federal elections");
+	assert.ok(federal.length >= 3, "Fixture must hold at least three federal elections for series over time");
+
+	// Last election must hold twelve parties in its leading contest (wa-web-places Req 8).
+	const latestDetail = JSON.parse(
+		await readFile(path.join(fixtureRoot, `v1/elections/${ars}/elections/${catalogue.elections[0].slug}.json`), "utf8"),
+	);
+	const latestLeading = latestDetail.result.find((c) => c.leads) ?? latestDetail.result[0];
+	assert.equal(latestLeading.options.length, 12, "Last election must hold twelve parties");
 
 	let hasPlacesAndTwoPostal = false;
 	let hasMunicipalWithSeats = false;
@@ -144,4 +158,49 @@ test("fixture covers all brief Req 11 scenarios and exact vote summation invaria
 	assert.equal(hasMunicipalWithSeats, true, "Missing municipal election with seats");
 	assert.equal(hasElectionWithoutPlaces, true, "Missing election without places");
 	assert.equal(hasUncomparableShare, true, "Missing share with comparison.reason (must not be compared)");
+
+	// wa-web-places Req 8: listPlaces, getPlace, getHistory, getTurnoutHistory with a break,
+	// a place that begins later, and a party that comes and goes.
+	const placesList = JSON.parse(await readFile(path.join(fixtureRoot, `v1/elections/${ars}/places.json`), "utf8"));
+	assert.equal(placesList.places.length, 3, "Fixture must hold 3 places");
+	const membershipLengths = placesList.places.map((p) => p.membership.length);
+	assert.ok(
+		Math.min(...membershipLengths) < Math.max(...membershipLengths),
+		"Fixture must include a place that begins later",
+	);
+
+	let hasSeriesBreak = false;
+	for (const p of placesList.places) {
+		const placeDetail = JSON.parse(
+			await readFile(path.join(fixtureRoot, `v1/elections/${ars}/places/${p.slug}.json`), "utf8"),
+		);
+		for (const k of placeDetail.kinds) {
+			for (const s of k.series) {
+				if (s.points.some((pt, idx) => idx > 0 && !pt.joined && pt.break_reason !== null)) {
+					hasSeriesBreak = true;
+				}
+			}
+		}
+	}
+	assert.equal(hasSeriesBreak, true, "Fixture must include a comparability break with break_reason");
+
+	const federalHistory = JSON.parse(
+		await readFile(path.join(fixtureRoot, `v1/elections/${ars}/history/federal.json`), "utf8"),
+	);
+	const secondVoteSeries = federalHistory.series.filter((s) => s.contest === "second_vote");
+	const hasPartyOnlyEarlier = secondVoteSeries.some(
+		(s) => s.points.length < federal.length && s.points.at(-1)?.election !== federal[0].slug,
+	);
+	const hasPartyOnlyLater = secondVoteSeries.some(
+		(s) => s.points.length < federal.length && s.points[0]?.election !== federal.at(-1)?.slug,
+	);
+	const hasPartyWithGap = secondVoteSeries.some((s) =>
+		s.points.some((pt, idx) => idx > 0 && !pt.joined && pt.break_reason !== null),
+	);
+	assert.equal(hasPartyOnlyEarlier, true, "Fixture must include a party that disappears before the last election");
+	assert.equal(hasPartyOnlyLater, true, "Fixture must include a party that appears later");
+	assert.equal(hasPartyWithGap, true, "Fixture must include a party that comes, goes, and returns with a break");
+
+	const turnoutHistory = JSON.parse(await readFile(path.join(fixtureRoot, `v1/elections/${ars}/turnout.json`), "utf8"));
+	assert.ok(turnoutHistory.series.length >= 3, "Turnout history must cover all election kinds in fixture");
 });

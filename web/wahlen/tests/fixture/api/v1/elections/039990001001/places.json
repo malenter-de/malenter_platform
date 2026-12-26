@@ -1,0 +1,144 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"places": [
+		{
+			"slug": "oberdorf",
+			"name": "Oberdorf",
+			"entitled": 1000,
+			"entitled_in": "bundestagswahl-2025",
+			"membership": [
+				{
+					"election": "bundestagswahl-2017",
+					"unit_numbers": [
+						"1"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirk 1 umfasste 2017 Oberdorf zusammen mit dem späteren Ortsteil Seefeld (Bekanntmachung der Gemeinde Erlenhagen 2017)."
+				},
+				{
+					"election": "bundestagswahl-2021",
+					"unit_numbers": [
+						"1"
+					],
+					"comparable": false,
+					"break_reason": {
+						"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+						"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+					},
+					"evidence": "Wahlbezirk 1 nach Ausgliederung von Seefeld in Wahlbezirk 2 (Straßenverzeichnis 2021)."
+				},
+				{
+					"election": "gemeindewahl-2023",
+					"unit_numbers": [
+						"1"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirk 1 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023."
+				},
+				{
+					"election": "bundestagswahl-2025",
+					"unit_numbers": [
+						"1"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirk 1 unverändert gegenüber 2021 und 2023 (Straßenverzeichnis 2025)."
+				}
+			]
+		},
+		{
+			"slug": "seefeld",
+			"name": "Seefeld",
+			"entitled": 1200,
+			"entitled_in": "bundestagswahl-2025",
+			"membership": [
+				{
+					"election": "bundestagswahl-2021",
+					"unit_numbers": [
+						"2"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Erstmals eigener Wahlbezirk 2 nach Ausgliederung aus Oberdorf (Straßenverzeichnis 2021)."
+				},
+				{
+					"election": "gemeindewahl-2023",
+					"unit_numbers": [
+						"2"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirk 2 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023."
+				},
+				{
+					"election": "bundestagswahl-2025",
+					"unit_numbers": [
+						"2"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirk 2 unverändert gegenüber 2021 und 2023 (Straßenverzeichnis 2025)."
+				}
+			]
+		},
+		{
+			"slug": "erlenhagen-mitte",
+			"name": "Erlenhagen-Mitte",
+			"entitled": 2800,
+			"entitled_in": "bundestagswahl-2025",
+			"membership": [
+				{
+					"election": "bundestagswahl-2017",
+					"unit_numbers": [
+						"3",
+						"4"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirke 3 (Rathaus) und 4 (Schule am Bach) bilden den Kernort Erlenhagen-Mitte (Bekanntmachung 2017)."
+				},
+				{
+					"election": "bundestagswahl-2021",
+					"unit_numbers": [
+						"3",
+						"4"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
+				},
+				{
+					"election": "gemeindewahl-2023",
+					"unit_numbers": [
+						"3",
+						"4"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
+				},
+				{
+					"election": "bundestagswahl-2025",
+					"unit_numbers": [
+						"3",
+						"4"
+					],
+					"comparable": true,
+					"break_reason": null,
+					"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
+				}
+			]
+		}
+	],
+	"unresolved": []
+}

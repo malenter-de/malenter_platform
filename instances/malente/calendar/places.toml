@@ -1,0 +1,219 @@
+# Venues observed in Malente's calendar sources on 2026-12-25.
+#
+# Rules:
+# - Town/municipality names alone ("Eutin", "Plön", "Malente", "Hutzfeld",
+#   "Tröndel", "Kasseedorf", "Grebin", "Lütjenburg") are no venues and stay out.
+# - Spellings are joined only where one name plainly is another spelling of the
+#   same venue (for example "Tourist Info Malente" and "Tourist Information
+#   Malente"), plus the exact "<name>, <address>" form printed by event_feeds.
+# - `area` or `outside = true` is set only where a document of this repository
+#   states it (cited in a comment) or where the printed address names a village
+#   the core knows ("Timmdorf"); every other place carries `area_open = true`
+#   until verified.
+
+[[place]]
+slug = "hotel-gut-immenhof"
+name = "Hotel Gut Immenhof"
+aliases = ["Hotel Gut Immenhof, Rothensande, 23714 Malente"]
+address = "Rothensande, 23714 Malente"
+# Rothensande is not one of the core locality slugs documented in this repository.
+area_open = true
+
+[[place]]
+slug = "parkplatz-lenter-platz"
+name = "Parkplatz Lenter Platz"
+aliases = ["Parkplatz Lenter Platz, Bahnhofstr. 42, 23714 Malente"]
+address = "Bahnhofstr. 42, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "immenhof-museum"
+name = "Immenhof-Museum e.V."
+aliases = ["Immenhof-Museum e.V., Rothensande 1, 23714 Malente"]
+address = "Rothensande 1, 23714 Malente"
+# Rothensande is not one of the core locality slugs documented in this repository.
+area_open = true
+
+[[place]]
+slug = "kurpark-malente"
+name = "Kurpark Malente"
+aliases = ["Kurpark Malente, Bahnhofstr. 4a, 23714 Malente"]
+address = "Bahnhofstr. 4a, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "haus-des-kurgastes"
+name = "Haus des Kurgastes"
+aliases = ["Haus des Kurgastes, Bahnhofstr. 4a, 23714 Malente"]
+address = "Bahnhofstr. 4a, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "hotel-dieksee"
+name = "Hotel Dieksee I Collection by Ligula"
+aliases = ["Hotel Dieksee I Collection by Ligula, Diekseepromenade 13 - 15, 23714 Malente"]
+address = "Diekseepromenade 13 - 15, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "wildpark-malente"
+name = "Wildpark Malente"
+aliases = ["Wildpark Malente, Elisabethweg (Haupteingang an der K2), 23714 Malente"]
+address = "Elisabethweg (Haupteingang an der K2), 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "maria-magdalenen-kirche"
+name = "Maria-Magdalenen-Kirche"
+aliases = [
+    "Maria-Magdalenen-Kirche, Bahnhofstraße 64, Malente",
+    "Maria-Magdalenen-Kirche, Bahnhofstr. 64, 23714 Malente",
+]
+address = "Bahnhofstraße 64, 23714 Malente"
+# Printed by both kirche and tourismus_hs; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "tourist-info-malente"
+name = "Tourist Information Malente"
+aliases = [
+    "Tourist Info Malente",
+    "Tourist Info Malente, Bahnhofstr. 3, 23714 Malente",
+    "Tourist Information Malente, Bahnhofstr. 3, 23714 Malente",
+]
+address = "Bahnhofstr. 3, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "feuerwehrhaus-timmdorf"
+name = "Feuerwehrhaus / Gerätehaus / Spielplatz"
+aliases = ["Feuerwehrhaus / Gerätehaus / Spielplatz, Trentseeweg 1, Timmdorf"]
+address = "Trentseeweg 1, Timmdorf"
+# Printed address names the known village Timmdorf (instances/malente/elections/places.toml).
+area = "timmdorf"
+
+[[place]]
+slug = "liegehalle-im-kurpark"
+name = "Liegehalle im Kurpark"
+aliases = ["Liegehalle im Kurpark, Bahnhofstraße 4a, 23714 Malente"]
+address = "Bahnhofstraße 4a, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "freikirche-bad-malente"
+name = "Christliche Gemeinschaft - Evangelische Freikirche Bad Malente"
+aliases = [
+    "Christliche Gemeinschaft - Evangelische Freikirche Bad Malente, Königsberger Str. 38, 23714 Malente",
+]
+address = "Königsberger Str. 38, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "st-petri-bosau"
+name = "St. Petri in Bosau"
+aliases = ["St. Petri in Bosau, Gerolddamm, Bosau"]
+address = "Gerolddamm, Bosau"
+# docs/research/calendar-2026-12.md and instances/malente/calendar/sources/kirche.toml:
+# Bosau lies outside the municipality of Malente.
+outside = true
+
+[[place]]
+slug = "haus-der-kirche"
+name = "Haus der Kirche"
+aliases = ["Haus der Kirche, Janusallee 5, Malente"]
+address = "Janusallee 5, Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "ayurvedapur-malente"
+name = "Ayurvedapur - Ayurvedazentrum Malente"
+aliases = ["Ayurvedapur - Ayurvedazentrum Malente, Dorfstr. 33A, 23714 Malente"]
+address = "Dorfstr. 33A, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "landgasthof-kasch"
+name = "Landgasthof Kasch"
+aliases = ["Landgasthof Kasch, Dorfstraße 60, Timmdorf"]
+address = "Dorfstraße 60, Timmdorf"
+# Printed address names the known village Timmdorf (instances/malente/elections/places.toml).
+area = "timmdorf"
+
+[[place]]
+slug = "thomsen-kate"
+name = "Thomsen-Kate"
+aliases = ["Thomsen-Kate, Marktstr. 13, 23714 Malente"]
+address = "Marktstr. 13, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "bahnhof-bad-malente-gremsmuehlen"
+name = "Bahnhof Bad Malente-Gremsmühlen"
+aliases = ["Bahnhof Bad Malente-Gremsmühlen, Bahnhofstr. 2, 23714 Malente"]
+address = "Bahnhofstr. 2, 23714 Malente"
+# Printed address names Malente only; kept open until verified against the village list.
+area_open = true
+
+[[place]]
+slug = "nicolaiblick"
+name = "Nicolaiblick"
+aliases = ["Nicolaiblick, Schulstr. 1, Grömitz, Schulstrasse 1, 23743"]
+address = "Schulstr. 1, Grömitz, Schulstrasse 1, 23743"
+# Grömitz is not stated as outside in repository documents; kept open until verified.
+area_open = true
+
+[[place]]
+slug = "gemeindehaus-scharbeutz"
+name = "Gemeindehaus Scharbeutz"
+aliases = ["Gemeindehaus, Strandallee 111, Scharbeutz, 23683"]
+address = "Strandallee 111, Scharbeutz, 23683"
+# Scharbeutz is not stated as outside in repository documents; kept open until verified.
+area_open = true
+
+[[place]]
+slug = "boots-haus-am-dieksee"
+name = "Boots-Haus am Dieksee"
+aliases = ["Boots-Haus am Dieksee, Diekseepromenade 4, 23714 Malente"]
+address = "Diekseepromenade 4, 23714 Malente"
+# Printed address names Malente only; village not stated in repository documents.
+area_open = true
+
+[[place]]
+slug = "badestelle-bolzplatz-timmdorf"
+name = "Badestelle / Bolzplatz Timmdorf"
+aliases = ["Badestelle / Bolzplatz, Am Behlersee, Timmdorf"]
+address = "Am Behlersee, Timmdorf"
+# Printed address names the known village Timmdorf (instances/malente/elections/places.toml
+# and docs/research/sources-2026-12.md: Behler See Timmdorf).
+area = "timmdorf"
+
+[[place]]
+slug = "radlandsichten"
+name = "Radlandsichten"
+# Printed without address in dorfverein_timmdorf; kept open rather than guessed.
+area_open = true
+
+[[place]]
+slug = "ehrenmal-auf-dem-himberg"
+name = "Ehrenmal auf dem Himberg"
+# Printed without address in dorfverein_timmdorf; kept open rather than guessed.
+area_open = true
+
+[[place]]
+slug = "traenke-timmdorf"
+name = "Tränke Timmdorf"
+aliases = ["Tränke, Dorfstraße 3, Timmdorf-Malente"]
+address = "Dorfstraße 3, Timmdorf-Malente"
+# Printed address names the known village Timmdorf (instances/malente/elections/places.toml).
+area = "timmdorf"

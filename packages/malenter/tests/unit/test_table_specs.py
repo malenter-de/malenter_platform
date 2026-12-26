@@ -549,7 +549,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE item_no IS NOT NULL AND item_kind IS NULL;
             IF bad_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    'Migration 0031 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                     bad_count, sample_val;
             END IF;
         END $$
@@ -565,7 +565,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE item_no IS NOT NULL AND item_kind IS NULL;
             IF bad_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                     bad_count, sample_val;
             END IF;
         END $$
@@ -581,7 +581,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE item_kind IS NULL;
             IF bad_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
                     bad_count, sample_val;
             END IF;
         END $$
@@ -596,7 +596,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE plan_year IS NULL;
             IF missing_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
+                    'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
                     missing_count;
             END IF;
         END $$
@@ -625,7 +625,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             FROM multi_year;
             IF bad_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0030 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
+                    'Migration 0031 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0031 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
                     bad_count, sample_file, sample_sha, sample_years;
             END IF;
         END $$
@@ -640,7 +640,7 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE plan_year IS NULL;
             IF missing_count > 0 THEN
                 RAISE EXCEPTION
-                    'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
+                    'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
                     missing_count;
             END IF;
         END $$
@@ -2390,10 +2390,61 @@ def test_migration_0029_creates_all_statements_checks_and_load_diagnostics(
 
 
 @pytest.mark.unit
-def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
+def test_migration_0030_adds_termine_event_joined_into_and_updates_comments(
     spec_tables_dir: Path,
 ) -> None:
-    """Revision 0030 adds line evidence, item_kind/account/product, form-free statuses, and two-year keys."""
+    """Revision 0030 adds termine.event.joined_into, non-self check and single-source comments."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    event_cols = [c["name"] for c in specs_by_table["termine.event"]["columns"]]
+    assert event_cols[-1] == "joined_into"
+    joined_col = next(
+        c for c in specs_by_table["termine.event"]["columns"] if c["name"] == "joined_into"
+    )
+    assert joined_col["type"] == "integer"
+    assert joined_col["nullable"] is True
+    assert joined_col["references"] == "termine.event.id"
+
+    place_cols = [c["name"] for c in specs_by_table["termine.place"]["columns"]]
+    assert place_cols[-1] == "declared"
+    declared_col = next(
+        c for c in specs_by_table["termine.place"]["columns"] if c["name"] == "declared"
+    )
+    assert declared_col["type"] == "boolean"
+    assert declared_col.get("nullable", False) is False
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert (
+        "ALTER TABLE termine.event ADD COLUMN joined_into integer REFERENCES termine.event (id)"
+        in step_sql
+    )
+    assert "ck_termine_event_joined_into_not_self" in step_sql
+    assert "joined_into IS NULL OR joined_into <> id" in step_sql
+    assert "CREATE INDEX ix_termine_event_joined_into" in step_sql
+    assert "ALTER TABLE termine.place ADD COLUMN declared boolean NOT NULL DEFAULT true" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0029", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "DROP INDEX IF EXISTS termine.ix_termine_event_joined_into" in downgrade_sql
+    assert (
+        "ALTER TABLE termine.event DROP CONSTRAINT IF EXISTS ck_termine_event_joined_into_not_self"
+        in downgrade_sql
+    )
+    assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
+    assert "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0031_adds_evidence_item_kinds_form_free_and_two_year_keys(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0031 adds line evidence, item_kind/account/product, form-free statuses, and two-year keys."""
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
 
     line_cols = {col["name"]: col for col in specs_by_table["haushalt.line"]["columns"]}
@@ -2457,12 +2508,12 @@ def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
 
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
     step_sql = step_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in step_sql
     assert "SELECT DISTINCT ON (document_id, plan_year)" in step_sql
     assert "ADD COLUMN item_kind text" in step_sql
-    assert "Migration 0030 cannot decide item_kind" in step_sql
+    assert "Migration 0031 cannot decide item_kind" in step_sql
     assert "ck_line_evidence_xor" in step_sql
     assert "sums_only" in step_sql
     assert "unchecked" in step_sql
@@ -2471,7 +2522,7 @@ def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
 
     downgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_buf):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0029", sql=True)
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0031:0030", sql=True)
     downgrade_sql = downgrade_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "SELECT DISTINCT ON (document_id)" in downgrade_sql
@@ -2480,16 +2531,16 @@ def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
 
 
 @pytest.mark.unit
-def test_med1_migration_0030_guards_against_preexisting_multi_year_document_loads() -> None:
-    """MED-1: migration 0030 must refuse to silently revive superseded wrong-year loads."""
+def test_med1_migration_0031_guards_against_preexisting_multi_year_document_loads() -> None:
+    """MED-1: migration 0031 must refuse to silently revive superseded wrong-year loads."""
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
     step_sql = step_buf.getvalue()
 
     assert "count(DISTINCT l.plan_year) > 1" in step_sql
-    assert "Migration 0030 cannot switch haushalt.current_load" in step_sql
-    assert step_sql.index("Migration 0030 cannot switch haushalt.current_load") < (
+    assert "Migration 0031 cannot switch haushalt.current_load" in step_sql
+    assert step_sql.index("Migration 0031 cannot switch haushalt.current_load") < (
         step_sql.index("SELECT DISTINCT ON (document_id, plan_year)")
     )
 
@@ -2629,18 +2680,18 @@ def _schema_columns_from_sql(sql_text: str) -> dict[str, dict[str, bool]]:
 
 
 @pytest.mark.unit
-def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> None:
-    """MED-1: every seeding INSERT in the 0030 system tests must match real 0029/0030 table columns."""
+def test_med1_r3_migration_0031_system_test_inserts_match_table_schemas() -> None:
+    """MED-1: every seeding INSERT in the 0031 system tests must match real 0030/0031 table columns."""
     import ast
 
     buf_29 = io.StringIO()
     with contextlib.redirect_stdout(buf_29):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0029", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0030", sql=True)
     schema_29 = _schema_columns_from_sql(buf_29.getvalue())
 
     buf_30 = io.StringIO()
     with contextlib.redirect_stdout(buf_30):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0030", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0031", sql=True)
     schema_30 = _schema_columns_from_sql(buf_30.getvalue())
 
     sys_test_path = (
@@ -2655,9 +2706,9 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
 
     errors: list[str] = []
     target_funcs = {
-        "test_migration_0030_two_year_current_load_and_item_kind_backfill",
-        "test_migration_0030_aborts_on_preexisting_multi_year_document_loads",
-        "test_migration_0030_fails_with_sentence_on_undecidable_item_no",
+        "test_migration_0031_two_year_current_load_and_item_kind_backfill",
+        "test_migration_0031_aborts_on_preexisting_multi_year_document_loads",
+        "test_migration_0031_fails_with_sentence_on_undecidable_item_no",
     }
     found_funcs: set[str] = set()
     for node in tree.body:
@@ -2673,7 +2724,7 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
                 and sub.func.attr == "upgrade"
                 and len(sub.args) >= 2
                 and isinstance(sub.args[1], ast.Constant)
-                and sub.args[1].value == "0030"
+                and sub.args[1].value == "0031"
                 and (upgrade_30_line is None or sub.lineno < upgrade_30_line)
             ):
                 upgrade_30_line = sub.lineno
@@ -2691,7 +2742,7 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
                 else schema_29
             )
             rev_label = (
-                "0030" if (upgrade_30_line is not None and lineno > upgrade_30_line) else "0029"
+                "0031" if (upgrade_30_line is not None and lineno > upgrade_30_line) else "0030"
             )
             if tname not in active_schema:
                 errors.append(f"{node.name}:{lineno}: unknown table {tname} at {rev_label}")
@@ -2711,15 +2762,15 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
                     f"{', '.join(missing_req)}"
                 )
 
-        if node.name == "test_migration_0030_two_year_current_load_and_item_kind_backfill":
-            # Downgrading to 0029 and re-upgrading to 0030 while a two-year document has both
-            # 2026 and 2027 loads would trip the MED-1 pre-0030 multi-year guard.
+        if node.name == "test_migration_0031_two_year_current_load_and_item_kind_backfill":
+            # Downgrading to 0030 and re-upgrading to 0031 while a two-year document has both
+            # 2026 and 2027 loads would trip the MED-1 pre-0031 multi-year guard.
             fn_src = ast.get_source_segment(source, node) or ""
             idx_2yr = fn_src.find("2027")
-            idx_down = fn_src.find('downgrade(database_url, "0029")')
+            idx_down = fn_src.find('downgrade(database_url, "0030")')
             if idx_2yr != -1 and idx_down > idx_2yr and "DELETE FROM haushalt.load" not in fn_src:
                 errors.append(
-                    f"{node.name}: downgrades to 0029 and re-upgrades to 0030 while two-year "
+                    f"{node.name}: downgrades to 0030 and re-upgrades to 0031 while two-year "
                     "document loads still exist (would trip MED-1 multi-year guard)"
                 )
 
@@ -2728,7 +2779,7 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
 
 
 @pytest.mark.unit
-def test_low3_and_low5_r3_migration_0030_evidence_and_document_source_lines(
+def test_low3_and_low5_r3_migration_0031_evidence_and_document_source_lines(
     spec_tables_dir: Path,
 ) -> None:
     """LOW-3 & LOW-5 (r3): core.document stores source_lines; all published evidence tables support source_line."""
@@ -2754,7 +2805,7 @@ def test_low3_and_low5_r3_migration_0030_evidence_and_document_source_lines(
 
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
     step_sql = step_buf.getvalue()
     assert "ALTER TABLE core.document ADD COLUMN source_lines integer" in step_sql
     assert (

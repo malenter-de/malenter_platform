@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Ask every source of every instance (instances/*/sources/*.toml) for new,
 # changed or withdrawn documents — or a due manual check — against the state
-# committed beside it. The election dates and the council an instance keeps by
-# hand are asked too: whether they are due for a look.
+# committed beside it. The election dates, council and direct votes an instance
+# keeps by hand are asked too: whether they are due for a look.
 #
 #   check   print what changed; exit 1 when a discovery failed (`just sources`)
 #   issue   keep one open issue per source that lists it; the weekly workflow
@@ -84,9 +84,13 @@ for toml in "${sources[@]}"; do
   rm -f "$report" "$report.body"
 done
 
-# What a person keeps by hand (an instance's coming elections and council) is
-# reported once it is due: checked too long ago, or its day has passed.
-for file in "$sources_root"/*/elections/coming.toml "$sources_root"/*/elections/council.toml; do
+# What a person keeps by hand (an instance's coming elections, council and
+# direct votes) is reported once it is due: checked too long ago, or its day
+# has passed.
+for file in \
+  "$sources_root"/*/elections/coming.toml \
+  "$sources_root"/*/elections/council.toml \
+  "$sources_root"/*/elections/votes.toml; do
   echo "${file%/elections/*}"
 done | sort -u | while read -r instance; do
   report=$(mktemp)

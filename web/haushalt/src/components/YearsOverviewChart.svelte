@@ -1369,5 +1369,10 @@ const descId = $derived(`${idPrefix}-desc`);
 	.years-chart :global(.years-svg-narrow text) {
 		font-size: 19.5px;
 	}
+
+	/* Eight years stand side by side here, and some devices round each digit up to a whole pixel. */
+	.years-chart :global(.years-svg-narrow .year-tick) {
+		font-size: 18.5px;
+	}
 }
 </style>

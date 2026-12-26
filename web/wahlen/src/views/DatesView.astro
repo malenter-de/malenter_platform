@@ -1,0 +1,279 @@
+---
+// Coming elections view rendered at `/termine/` and `/en/dates/`.
+// Shows every upcoming election in the exact order of the API, states the kind
+// of date statement in plain words (fixed, statutory span, calculated from term
+// end, or announced for a year), links source + check date on each entry, and
+// offers the .ics calendar file for download and subscription.
+import { copy } from "../copy/index.ts";
+import type { ComingList } from "../lib/api/client.ts";
+import { buildComingViewModel } from "../lib/coming-models.ts";
+import { datesPath, homePath } from "../lib/pages.ts";
+import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
+import { formatSourceLinkLabel } from "../lib/source-links.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	coming: ComingList;
+}
+
+const { locale, coming } = Astro.props;
+const t = copy[locale];
+const d = t.dates;
+const dataLang = locale === "de" ? undefined : "de";
+const portal = loadWahlenPortalConfigSync();
+const vm = buildComingViewModel(coming, locale, portal.site);
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: d.navLabel, href: datesPath(locale) },
+];
+---
+
+<section class="section" data-dates-page>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="dates-header">
+			<p class="eyebrow" lang={dataLang}>{vm.municipality}</p>
+			<h1 class="display-xl">{fill(d.heading, { municipality: vm.municipality })}</h1>
+			<p class="lead">{d.lead}</p>
+		</header>
+
+		{vm.entries.length === 0 ? (
+			<p class="lead empty-state" data-dates-empty>
+				{fill(d.emptyList, { municipality: vm.municipality })}
+			</p>
+		) : (
+			<ol class="coming-list" data-coming-list>
+				{vm.entries.map((entry, idx) => (
+					<li class="coming-card arbo-surface" data-coming-entry={idx} data-certainty={entry.certainty}>
+						<div class="coming-top">
+							<span class={`badge ${entry.certainty === "fixed" ? "badge-accent" : ""}`} data-certainty-badge>
+								{entry.certaintyLabel}
+							</span>
+							{!entry.title.toLowerCase().includes(entry.kindLabel.toLowerCase()) && (
+								<span class="coming-kind">{entry.kindLabel}</span>
+							)}
+						</div>
+
+						<h2 class="coming-title">{entry.title}</h2>
+
+						<p class="coming-when">
+							{entry.fixedIsoDate ? <time datetime={entry.fixedIsoDate}>{entry.when}</time> : entry.when}
+						</p>
+
+						{entry.note ? (
+							<p class="coming-note">{entry.note}</p>
+						) : (
+							<p class="coming-certainty-explain">{entry.certaintyExplanation}</p>
+						)}
+
+						<div class="coming-meta">
+							<span class="coming-checked tnum">{fill(d.checkedOn, { date: entry.checkedOnFormatted })}</span>
+							{(() => {
+								const sourceLabel = formatSourceLinkLabel(
+									entry.sourceUrl,
+									locale,
+									fill(d.sourceLink, { host: entry.sourceHost }),
+								);
+								return (
+									<a
+										class="text-link coming-source"
+										href={entry.sourceUrl}
+										rel="noopener noreferrer external"
+										aria-label={fill(d.sourceLinkAria, {
+											label: sourceLabel,
+											title: entry.title,
+											year: entry.year,
+										})}
+									>
+										{sourceLabel}
+									</a>
+								);
+							})()}
+						</div>
+					</li>
+				))}
+			</ol>
+		)}
+
+		{vm.entries.length > 0 && <p class="leaving-note">{t.sources.leavingNotice}</p>}
+
+		<section class="calendar-card arbo-surface" aria-labelledby="calendar-heading" data-ics-box>
+			<div class="calendar-head">
+				<h2 id="calendar-heading" class="display-md">{d.calendarHeading}</h2>
+				<p class="calendar-note">{d.calendarFixedOnlyNote}</p>
+				{vm.fixedCount === 0 && <p class="calendar-empty-note">{d.calendarEmptyNote}</p>}
+			</div>
+
+			<div class="calendar-actions">
+				<a class="calendar-btn" href={vm.icsHref} download={vm.icsFileName} data-ics-download>
+					{d.downloadButton}
+				</a>
+				<div class="subscribe-block">
+					<span class="subscribe-label">{d.subscribeLabel}</span>
+					<code class="subscribe-url mono" data-ics-subscribe-url>{vm.icsSubscribeUrl}</code>
+				</div>
+			</div>
+		</section>
+	</div>
+</section>
+
+<style>
+.dates-header {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.calendar-card {
+	padding: clamp(1rem, 2.6vw, 1.5rem);
+	display: grid;
+	gap: 1rem;
+}
+
+.calendar-head {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.calendar-note,
+.calendar-empty-note {
+	margin: 0;
+	max-width: 70ch;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.calendar-empty-note {
+	color: var(--ink);
+	font-weight: 540;
+}
+
+.calendar-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.85rem 1.35rem;
+}
+
+.calendar-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0.5rem 1.05rem;
+	border: 1px solid var(--area);
+	border-radius: var(--radius);
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-size: 0.92rem;
+	font-weight: 620;
+	text-decoration: none;
+}
+
+.calendar-btn:hover {
+	background: var(--surface-2);
+	color: var(--ink);
+}
+
+.subscribe-block {
+	display: grid;
+	gap: 0.2rem;
+	min-width: 0;
+}
+
+.subscribe-label {
+	font-size: 0.82rem;
+	font-weight: 580;
+	color: var(--muted);
+}
+
+.subscribe-url {
+	font-size: 0.82rem;
+	color: var(--ink);
+	background: var(--surface-2);
+	padding: 0.28rem 0.55rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	overflow-wrap: anywhere;
+}
+
+.empty-state {
+	margin: 0;
+	max-width: 68ch;
+}
+
+.coming-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 1rem;
+}
+
+.coming-card {
+	padding: clamp(1rem, 2.5vw, 1.4rem);
+	display: grid;
+	gap: 0.45rem;
+}
+
+.coming-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 0.75rem;
+}
+
+.coming-kind {
+	font-size: 0.82rem;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.coming-title {
+	margin: 0;
+	font-size: 1.2rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.coming-when {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+	color: var(--area-text);
+}
+
+.coming-certainty-explain,
+.coming-note {
+	margin: 0;
+	max-width: 70ch;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.coming-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 1rem;
+	margin-top: 0.25rem;
+	padding-top: 0.55rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.coming-checked {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.leaving-note {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+</style>

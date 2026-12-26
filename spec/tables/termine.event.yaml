@@ -1,7 +1,8 @@
 table: termine.event
 description: >-
-  One event as the calendar shows it: made from one or more records of
-  sources, or from an accepted proposal.
+  One event as a single source describes it (or from an accepted proposal).
+  When two sources report the same event, each keeps its own row and the
+  subordinate row references the shown event via `joined_into`.
 primary_key: [id]
 unique: [[public_id]]
 columns:
@@ -60,3 +61,11 @@ columns:
   - name: updated_at
     type: timestamptz
     description: Last change a reader can see; `LAST-MODIFIED` in the feed.
+  - name: joined_into
+    type: integer
+    nullable: true
+    description: >-
+      Event shown in this event's place when two sources report the same event;
+      null for a shown event. Never references itself or an event that is itself
+      joined.
+    references: termine.event.id

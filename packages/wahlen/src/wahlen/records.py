@@ -23,6 +23,7 @@ from wahlen.parties import load_party_registry
 
 if TYPE_CHECKING:
     from wahlen.council import CouncilConfig
+    from wahlen.votes import DirectVotesConfig
 
 ComingCertainty = Literal["fixed", "window", "calculated", "announced"]
 COMING_CERTAINTIES = frozenset({"fixed", "window", "calculated", "announced"})
@@ -50,7 +51,7 @@ _MAX_YEAR = 2200
 
 
 class RecordValidationError(InstanceConfigError):
-    """Raised when ``coming.toml`` or ``council.toml`` fails validation."""
+    """Raised when ``coming.toml``, ``council.toml`` or ``votes.toml`` fails validation."""
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,9 @@ class RecordFinding:
     def format_line(self) -> str:
         """Format as a single human-readable status line naming file, entry, reason and URL."""
         reason_text = "; ".join(self.reasons)
-        return f"{self.file}: {self.entry}: {reason_text} — {self.page_url}"
+        if self.page_url:
+            return f"{self.file}: {self.entry}: {reason_text} — {self.page_url}"
+        return f"{self.file}: {self.entry}: {reason_text}"
 
 
 def rec_error(path: Path, entry: str, message: str) -> RecordValidationError:
@@ -391,29 +394,110 @@ def is_coming_past(entry: ComingElection, as_of: date) -> bool:
     return latest_possible_day(entry) < as_of
 
 
+def _age_reason(field: str, value: date, *, today: date, max_age_days: int) -> str | None:
+    age_days = (today - value).days
+    if age_days < 0:
+        return f"{field} {value.isoformat()} is in the future (after {today.isoformat()})"
+    if age_days > max_age_days:
+        return f"{field} {value.isoformat()} is {age_days} days old (limit {max_age_days})"
+    return None
+
+
+def _collect_votes_findings(
+    votes: DirectVotesConfig,
+    *,
+    today: date,
+    max_age_days: int,
+) -> list[RecordFinding]:
+    findings: list[RecordFinding] = []
+    for idx, vote in enumerate(votes.votes):
+        reasons: list[str] = []
+        age_msg = _age_reason("checked_on", vote.checked_on, today=today, max_age_days=max_age_days)
+        if age_msg is not None:
+            reasons.append(age_msg)
+        if vote.vote_date > today:
+            reasons.append(
+                f"date {vote.vote_date.isoformat()} is in the future (after {today.isoformat()})"
+            )
+        if reasons:
+            findings.append(
+                RecordFinding(
+                    file=votes.path,
+                    entry=f"vote[{idx}] ({vote.kind}, {vote.vote_date.isoformat()})",
+                    reasons=tuple(reasons),
+                    page_url=vote.source_url or "",
+                )
+            )
+
+    for idx, petition in enumerate(votes.petitions):
+        reasons = []
+        if petition.checked_on is not None:
+            age_msg = _age_reason(
+                "checked_on", petition.checked_on, today=today, max_age_days=max_age_days
+            )
+            if age_msg is not None:
+                reasons.append(age_msg)
+        if petition.petition_date is not None and petition.petition_date > today:
+            reasons.append(
+                f"date {petition.petition_date.isoformat()} is in the future "
+                f"(after {today.isoformat()})"
+            )
+        elif petition.petition_date is None and petition.year > today.year:
+            reasons.append(f"year {petition.year} is in the future (after {today.year})")
+        if reasons:
+            label = (
+                petition.petition_date.isoformat()
+                if petition.petition_date is not None
+                else str(petition.year)
+            )
+            findings.append(
+                RecordFinding(
+                    file=votes.path,
+                    entry=f"petition[{idx}] ({label}, {petition.title.en})",
+                    reasons=tuple(reasons),
+                    page_url=petition.source_url,
+                )
+            )
+
+    for idx, rule in enumerate(votes.rules):
+        reasons = []
+        age_msg = _age_reason("checked_on", rule.checked_on, today=today, max_age_days=max_age_days)
+        if age_msg is not None:
+            reasons.append(age_msg)
+        if rule.as_of > today:
+            reasons.append(
+                f"as_of {rule.as_of.isoformat()} is in the future (after {today.isoformat()})"
+            )
+        if reasons:
+            findings.append(
+                RecordFinding(
+                    file=votes.path,
+                    entry=f"rule[{idx}] ({rule.level}, {rule.title.en})",
+                    reasons=tuple(reasons),
+                    page_url=rule.source_url,
+                )
+            )
+    return findings
+
+
 def find_stale_or_past_records(
     coming: ComingConfig | None,
     council: CouncilConfig | None,
+    votes: DirectVotesConfig | None = None,
     *,
     today: date,
     max_age_days: int = DEFAULT_MAX_AGE_DAYS,
 ) -> tuple[RecordFinding, ...]:
-    """Return every coming or council record older than ``max_age_days`` or past ``today``."""
+    """Return every coming, council or direct-votes record older than ``max_age_days`` or past."""
     findings: list[RecordFinding] = []
     if coming is not None:
         for idx, item in enumerate(coming.entries):
             reasons: list[str] = []
-            age_days = (today - item.checked_on).days
-            if age_days < 0:
-                reasons.append(
-                    f"checked_on {item.checked_on.isoformat()} is in the future "
-                    f"(after {today.isoformat()})"
-                )
-            elif age_days > max_age_days:
-                reasons.append(
-                    f"checked_on {item.checked_on.isoformat()} is {age_days} days old "
-                    f"(limit {max_age_days})"
-                )
+            age_msg = _age_reason(
+                "checked_on", item.checked_on, today=today, max_age_days=max_age_days
+            )
+            if age_msg is not None:
+                reasons.append(age_msg)
             if is_coming_past(item, today):
                 due_day = latest_possible_day(item)
                 reasons.append(f"past (due by {due_day.isoformat()})")
@@ -428,31 +512,19 @@ def find_stale_or_past_records(
                 )
 
     if council is not None:
-        age_days = (today - council.as_of).days
-        if age_days < 0:
+        age_msg = _age_reason("as_of", council.as_of, today=today, max_age_days=max_age_days)
+        if age_msg is not None:
             findings.append(
                 RecordFinding(
                     file=council.path,
                     entry=f"council ({council.election})",
-                    reasons=(
-                        f"as_of {council.as_of.isoformat()} is in the future "
-                        f"(after {today.isoformat()})",
-                    ),
+                    reasons=(age_msg,),
                     page_url=council.source_url,
                 )
             )
-        elif age_days > max_age_days:
-            findings.append(
-                RecordFinding(
-                    file=council.path,
-                    entry=f"council ({council.election})",
-                    reasons=(
-                        f"as_of {council.as_of.isoformat()} is {age_days} days old "
-                        f"(limit {max_age_days})",
-                    ),
-                    page_url=council.source_url,
-                )
-            )
+
+    if votes is not None:
+        findings.extend(_collect_votes_findings(votes, today=today, max_age_days=max_age_days))
 
     return tuple(findings)
 
@@ -463,12 +535,16 @@ def check_records_freshness(
     today: date,
     max_age_days: int = DEFAULT_MAX_AGE_DAYS,
 ) -> tuple[RecordFinding, ...]:
-    """Load an instance's ``coming.toml`` and ``council.toml`` and check freshness."""
+    """Load an instance's ``coming.toml``, ``council.toml`` and ``votes.toml`` and check freshness."""
     from wahlen.council import load_council_config
+    from wahlen.votes import load_votes_config
 
     elections_dir = instance_dir / "elections"
     parties_path = elections_dir / "parties.toml"
     party_registry = load_party_registry(parties_path if parties_path.is_file() else None)
     coming = load_coming_config(elections_dir / "coming.toml")
     council = load_council_config(elections_dir / "council.toml", party_registry=party_registry)
-    return find_stale_or_past_records(coming, council, today=today, max_age_days=max_age_days)
+    votes = load_votes_config(elections_dir / "votes.toml", check_future=False)
+    return find_stale_or_past_records(
+        coming, council, votes, today=today, max_age_days=max_age_days
+    )

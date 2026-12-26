@@ -125,12 +125,34 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 			JSON.stringify(noneDetail, null, 2),
 			"utf8",
 		);
+		const emptyHistory = (kind) => ({
+			release: cat.release,
+			area: cat.area,
+			kind,
+			series: [],
+			turnout: { kind, points: [] },
+			seats: [],
+			gaps: cat.gaps.filter((g) => g.kind === kind),
+			sources: eu.sources,
+		});
+		await writeFile(
+			path.join(apiDir, "v1/elections/039990001001/history/mayor.json"),
+			JSON.stringify(emptyHistory("mayor"), null, 2),
+			"utf8",
+		);
 
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `M1/M2/M3 build failed:\n${res.stdout}\n${res.stderr}`);
 
-		// M1 assertions: switch has two distinct hrefs, and both questions + vote counts exist in built pages.
+		// M1 assertions: switch has two distinct hrefs, both questions + vote counts exist,
+		// and a referendum links to /abstimmungen/ instead of /verlauf/buergerentscheid/.
 		const q1Html = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
+		assert.match(
+			q1Html,
+			/data-election-nav[\s\S]*href="\/abstimmungen\/"/,
+			"Referendum election page must link to /abstimmungen/",
+		);
+		assert.doesNotMatch(q1Html, /href="\/verlauf\/buergerentscheid\//, "Referendum must not link to /verlauf/");
 		const switchBlock = q1Html.match(/data-contest-switch[\s\S]*?<\/nav>/)?.[0] ?? "";
 		const switchHrefs = [...switchBlock.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 		assert.equal(switchHrefs.length, 2, `Expected 2 contest-switch links, got ${switchHrefs.length}`);

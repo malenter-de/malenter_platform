@@ -1,0 +1,451 @@
+---
+// Municipal council view rendered at `/gemeindevertretung/` and `/en/municipal-council/`.
+// Shows seats as a decorative half circle + semantic table, members (no contact
+// data, links to official pages), changes since the election (no departure reason
+// or former member names), earlier councils (no trend lines), and four official
+// links to county, state, federal and European levels.
+import CouncilHemicycle from "../components/CouncilHemicycle.svelte";
+import CouncilMembersTable from "../components/CouncilMembersTable.astro";
+import GroupShapeSwatch from "../components/GroupShapeSwatch.svelte";
+import { copy } from "../copy/index.ts";
+import type { Catalogue, Council } from "../lib/api/client.ts";
+import { buildCouncilViewModel } from "../lib/council-models.ts";
+import { councilPath, homePath } from "../lib/pages.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	council: Council;
+}
+
+const { locale, catalogue, council } = Astro.props;
+const t = copy[locale];
+const c = t.council;
+const dataLang = locale === "de" ? undefined : "de";
+const vm = buildCouncilViewModel(council, catalogue, locale);
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.council, href: councilPath(locale) },
+];
+---
+
+<section class="section" data-council-page>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="council-header">
+			<p class="eyebrow" lang={dataLang}>{vm.municipality}</p>
+			<h1 class="display-xl">{fill(c.heading, { municipality: vm.municipality })}</h1>
+			<p class="lead">{c.lead}</p>
+			<div class="council-meta">
+				<span class="badge badge-accent" data-council-as-of>
+					{fill(c.checkedOn, { date: vm.asOfFormatted })}
+				</span>
+				{vm.electionTitle && vm.electionHref && (
+					<a class="text-link" href={vm.electionHref}>
+						{fill(c.electionLink, { title: vm.electionTitle })}
+					</a>
+				)}
+			</div>
+		</header>
+
+		<div class="council-card arbo-surface">
+			<CouncilHemicycle
+				layout={vm.hemicycle}
+				seatRows={vm.seatRows}
+				hasDirectSeats={vm.hasDirectSeats}
+				heading={c.seatsHeading}
+				summaryLine={fill(t.election.seatsSummary, {
+					total: vm.seatsTotal,
+					majority: vm.seatsMajority,
+				})}
+				seatsWord={c.seatsWord}
+				majorityBadgeLabel={fill(c.majorityLabel, { majority: vm.seatsMajority })}
+				colGroup={t.election.colGroup}
+				colSeats={t.election.colSeats}
+				colDirectSeats={t.election.colDirectSeats}
+				notReportedLabel={t.election.notReported}
+				csvHref={vm.seatsCsvHref}
+				csvFileName={vm.seatsCsvFileName}
+				csvLabel={t.election.csvDownloadSeats}
+				csvMeta={t.election.csvMeta}
+				dataLang={dataLang}
+			/>
+		</div>
+	</div>
+</section>
+
+<CouncilMembersTable
+	locale={locale}
+	dataLang={dataLang}
+	members={vm.members}
+	contactHost={vm.memberProfileHost ?? vm.sourceHost}
+/>
+
+<section class="section rule-top" aria-labelledby="changes-heading" data-council-changes>
+	<div class="wrap section-stack">
+		<div class="section-head">
+			<h2 id="changes-heading" class="display-md">{c.changesHeading}</h2>
+			<p class="section-note">{c.changesLead}</p>
+		</div>
+
+		{vm.changes.length === 0 ? (
+			<p class="section-note">{c.changesEmpty}</p>
+		) : (
+			<ol class="changes-list">
+				{vm.changes.map((change, idx) => (
+					<li class="change-item arbo-surface" data-council-change={idx}>
+						<div class="change-top">
+							<span class="change-date tnum">
+								{change.dateFormatted && change.dateIso ? (
+									<time datetime={change.dateIso}>{change.dateFormatted}</time>
+								) : (
+									c.changeUndated
+								)}
+							</span>
+							<span class="group-pill">
+								{change.shape && <GroupShapeSwatch shape={change.shape} colourClass={change.colourClass} />}
+								<span lang={dataLang}>{change.group}</span>
+							</span>
+						</div>
+						<div class="change-body">
+							{change.sourceUrl && change.noticeLabel && (
+								<p class="change-notice">
+									<a
+										class="text-link"
+										href={change.sourceUrl}
+										rel="noopener noreferrer external"
+										aria-label={change.noticeAria ?? undefined}
+									>
+										{change.noticeLabel}
+									</a>
+								</p>
+							)}
+							{change.note && <p class="change-note">{change.note}</p>}
+						</div>
+					</li>
+				))}
+			</ol>
+		)}
+		{vm.changes.some((ch) => ch.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}
+	</div>
+</section>
+
+{vm.earlier.length > 0 && (
+	<section class="section rule-top" aria-labelledby="earlier-heading" data-council-earlier>
+		<div class="wrap section-stack">
+			<div class="section-head">
+				<h2 id="earlier-heading" class="display-md">
+					{c.earlierHeading}
+				</h2>
+				<p class="section-note">{c.earlierLead}</p>
+			</div>
+
+			<ol class="earlier-list">
+				{vm.earlier.map((entry) => (
+					<li class="earlier-item arbo-surface" data-earlier-council={entry.year}>
+						<div class="earlier-top">
+							<h3 class="earlier-year tnum">
+								{entry.electionHref ? (
+									<a class="inline-link" href={entry.electionHref}>
+										{entry.year}
+									</a>
+								) : (
+									entry.year
+								)}
+							</h3>
+							<span class="earlier-total tnum">{fill(t.home.seatsSummary, { total: entry.total })}</span>
+						</div>
+
+						<ul class="earlier-groups tnum">
+							{entry.groups.map((grp) => (
+								<li class="earlier-group-chip">
+									<span class={`chip-dot ${grp.colourClass}`} aria-hidden="true"></span>
+									<span lang={dataLang}>{grp.name}</span>
+									<strong>{grp.seats}</strong>
+								</li>
+							))}
+						</ul>
+
+						<p class="earlier-source">
+							<a
+								class="text-link"
+								href={entry.sourceUrl}
+								rel="noopener noreferrer external"
+								aria-label={entry.sourceAria}
+							>
+								{entry.sourceLabel}
+							</a>
+						</p>
+					</li>
+				))}
+			</ol>
+			<p class="leaving-note">{t.sources.leavingNotice}</p>
+		</div>
+	</section>
+)}
+
+{vm.elsewhere.length > 0 && (
+	<section class="section rule-top" aria-labelledby="elsewhere-heading" data-council-elsewhere>
+		<div class="wrap section-stack">
+			<div class="section-head">
+				<h2 id="elsewhere-heading" class="display-md">
+					{c.elsewhereHeading}
+				</h2>
+				<p class="section-note">{c.elsewhereLead}</p>
+			</div>
+
+			<ul class="elsewhere-grid">
+				{vm.elsewhere.map((card) => (
+					<li class="elsewhere-card arbo-surface" data-elsewhere-level={card.level}>
+						<p class="elsewhere-level">{card.levelLabel}</p>
+						<h3 class="elsewhere-title">{card.title}</h3>
+						<p class="elsewhere-leaving">{c.elsewhereLeavesNote}</p>
+						<a
+							class="text-link elsewhere-link"
+							href={card.url}
+							rel="noopener noreferrer external"
+							aria-label={card.openAria}
+						>
+							{card.openLabel}
+						</a>
+					</li>
+				))}
+			</ul>
+		</div>
+	</section>
+)}
+
+<section class="section rule-top" data-council-source>
+	<div class="wrap">
+		<aside id="quelle" class="source-box arbo-surface" aria-labelledby="council-source-heading">
+			<h2 id="council-source-heading" class="source-heading">{t.sources.heading}</h2>
+			<p class="source-line">
+				{fill(c.sourceLine, { date: vm.asOfFormatted })}
+			</p>
+			<p class="source-link-row">
+				<a class="text-link" href={vm.sourceUrl} rel="noopener noreferrer external">
+					{vm.sourceOpenLabel}
+				</a>
+			</p>
+			<p class="leaving-note">{t.sources.leavingNotice}</p>
+		</aside>
+	</div>
+</section>
+
+<style>
+.council-header {
+	display: grid;
+	gap: 0.55rem;
+}
+
+.council-header h1 {
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.council-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+}
+
+.council-card {
+	min-width: 0;
+	padding: clamp(1rem, 2.8vw, 1.65rem);
+}
+
+.section-head {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.section-note {
+	margin: 0;
+	max-width: 70ch;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.inline-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.inline-link:hover {
+	color: var(--blue-hover);
+}
+
+.group-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.changes-list,
+.earlier-list,
+.elsewhere-grid {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.85rem;
+}
+
+.change-item {
+	padding: 0.75rem 1.05rem;
+	display: grid;
+	gap: 0.25rem;
+}
+
+.earlier-item {
+	padding: 1rem 1.2rem;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.change-top,
+.earlier-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.4rem 1rem;
+}
+
+.change-date {
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.change-body {
+	display: grid;
+	gap: 0.3rem;
+}
+
+.change-notice,
+.change-note,
+.earlier-source {
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+.change-note {
+	color: var(--muted);
+	max-width: 70ch;
+}
+
+.earlier-year {
+	margin: 0;
+	font-size: 1.1rem;
+	font-weight: 660;
+	color: var(--ink);
+}
+
+.earlier-total {
+	font-size: 0.88rem;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.earlier-groups {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem 0.65rem;
+}
+
+.earlier-group-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.22rem 0.55rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
+	background: var(--surface-2);
+	font-size: 0.86rem;
+	color: var(--ink);
+}
+
+.chip-dot {
+	width: 0.65rem;
+	height: 0.65rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+	flex: none;
+}
+
+.elsewhere-grid {
+	grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
+}
+
+.elsewhere-card {
+	padding: 1.1rem 1.2rem;
+	display: grid;
+	align-content: start;
+	gap: 0.4rem;
+}
+
+.elsewhere-level {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 640;
+	color: var(--area-text);
+}
+
+.elsewhere-title {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 640;
+	color: var(--ink);
+}
+
+.elsewhere-leaving {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.elsewhere-link {
+	width: fit-content;
+}
+
+.source-box {
+	padding: 1.15rem 1.3rem;
+	display: grid;
+	gap: 0.5rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.source-heading {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.source-line,
+.source-link-row,
+.leaving-note {
+	margin: 0;
+}
+
+.leaving-note {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+</style>

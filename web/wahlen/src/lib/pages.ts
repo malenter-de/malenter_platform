@@ -6,31 +6,40 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { Catalogue, ContestResult, ElectionDetail, ElectionKind } from "./api/client.ts";
+import type {
+	Catalogue,
+	ContestResult,
+	ElectionDetail,
+	ElectionKind,
+	History,
+	PlaceDetail,
+	PlaceList,
+	TurnoutHistory,
+} from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
+import {
+	activeElectionKinds,
+	contestDisplayLabel,
+	councilPath,
+	datesPath,
+	directVotesPath,
+	distinctSeriesContests,
+	electionContestPath,
+	electionPath,
+	electionsPath,
+	historyPath,
+	homePath,
+	isReferendumKind,
+	type NavKey,
+	pickLeadingContestIndex,
+	placePath,
+	placesPath,
+	publishedElectionKinds,
+	turnoutPath,
+	type ViewKind,
+} from "./routes.ts";
 
-export type ViewKind = "home" | "elections" | "election";
-export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey;
-
-export const KIND_SLUGS: Record<ElectionKind, Record<Locale, string>> = {
-	federal: { de: "bundestag", en: "federal" },
-	european: { de: "europa", en: "european" },
-	state: { de: "landtag", en: "state" },
-	district_council: { de: "kreistag", en: "district-council" },
-	municipal_council: { de: "gemeinde", en: "municipal-council" },
-	mayor: { de: "buergermeister", en: "mayor" },
-	district_administrator: { de: "landrat", en: "district-administrator" },
-	state_referendum: { de: "volksentscheid", en: "state-referendum" },
-	municipal_referendum: { de: "buergerentscheid", en: "municipal-referendum" },
-};
-
-export const CONTEST_SLUGS: Record<ContestResult["kind"], Record<Locale, string>> = {
-	first_vote: { de: "erststimme", en: "first-vote" },
-	second_vote: { de: "zweitstimme", en: "second-vote" },
-	single: { de: "ergebnis", en: "result" },
-	question: { de: "frage", en: "question" },
-};
+export * from "./routes.ts";
 
 export interface PageDefinition {
 	readonly id: string;
@@ -41,127 +50,30 @@ export interface PageDefinition {
 	readonly descriptions: Readonly<Record<Locale, string>>;
 	readonly filterKind?: ElectionKind;
 	readonly electionSlug?: string;
+	readonly placeSlug?: string;
+	readonly seriesKind?: ElectionKind;
 	readonly contestKind?: ContestResult["kind"];
 	readonly contestIndex?: number;
 }
 
-const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
-const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
-
-/** Static top-level route table: only views that exist today are registered here. */
-export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
-	home: HOME_ROUTES,
-	elections: ELECTIONS_ROUTES,
-	// places and council are intentionally absent until built (Requirement 5).
-};
-
-/** Planned header navigation entries, filtered to pages that actually exist. */
-const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
-
-export function headerNavItems(locale: Locale): Array<{ key: HeaderNavKey; href: string; label: string }> {
-	const t = copy[locale];
-	const items: Array<{ key: HeaderNavKey; href: string; label: string }> = [];
-	for (const key of HEADER_NAV_ORDER) {
-		const route = STATIC_ROUTES[key];
-		if (!route) continue;
-		items.push({ key, href: route[locale], label: t.nav[key] });
-	}
-	return items;
-}
-
-export function homePath(locale: Locale): string {
-	return HOME_ROUTES[locale];
-}
-
-export function electionsPath(locale: Locale, kind?: ElectionKind): string {
-	const base = ELECTIONS_ROUTES[locale];
-	if (!kind) return base;
-	return `${base}${KIND_SLUGS[kind][locale]}/`;
-}
-
-export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {
-	const idx = contests.findIndex((c) => c.leads);
-	if (idx >= 0) return idx;
-	return 0;
-}
-
-export function contestOrdinalInKind(
-	contests: readonly ContestResult[],
-	targetIndex: number,
-): { ordinal: number; totalOfKind: number } {
-	const target = contests[targetIndex];
-	if (!target) return { ordinal: 1, totalOfKind: 0 };
-	const seen: number[] = [];
-	let ordinal = 1;
-	for (const [idx, c] of contests.entries()) {
-		if (c.kind === target.kind) {
-			const pos = seen.push(idx);
-			if (idx === targetIndex) ordinal = pos;
-		}
-	}
-	return { ordinal, totalOfKind: seen.length };
-}
-
-export function contestDisplayLabel(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
-	const contest = contests[contestIndex];
-	if (!contest) return "";
-	const base = copy[locale].contests[contest.kind] ?? contest.kind;
-	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
-	return totalOfKind > 1 ? `${base} ${ordinal}` : base;
-}
-
-export function contestRouteSlug(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
-	const contest = contests[contestIndex];
-	if (!contest) return "";
-	const base = CONTEST_SLUGS[contest.kind][locale];
-	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
-	return totalOfKind > 1 ? `${base}-${ordinal}` : base;
-}
-
-export function electionPath(
-	locale: Locale,
-	slug: string,
-	contestKind?: ContestResult["kind"],
-	isLeading = true,
-): string {
-	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
-	if (!contestKind || isLeading) return base;
-	return `${base}${CONTEST_SLUGS[contestKind][locale]}/`;
-}
-
-export function electionContestPath(
-	locale: Locale,
-	slug: string,
-	contests: readonly ContestResult[],
-	contestIndex: number,
-): string {
-	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
-	const leadingIndex = pickLeadingContestIndex(contests);
-	if (contestIndex === leadingIndex || !contests[contestIndex]) return base;
-	return `${base}${contestRouteSlug(contests, contestIndex, locale)}/`;
-}
-
-/** Convert a leading/trailing-slashed path into Astro's [...route] param value. */
-export function pathToRouteParam(pathname: string): string | undefined {
-	const trimmed = pathname.replace(/^\/+|\/+$/g, "");
-	return trimmed.length === 0 ? undefined : trimmed;
-}
-
-/** Collect every ElectionKind present in elections or gaps, preserving contract enum order. */
-export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
-	const present = new Set<ElectionKind>();
-	for (const e of catalogue.elections) present.add(e.kind);
-	for (const g of catalogue.gaps) present.add(g.kind);
-	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
+export interface BuildPageListExtras {
+	readonly placeList?: PlaceList | null;
+	readonly placesBySlug?: ReadonlyMap<string, PlaceDetail>;
+	readonly historiesByKind?: ReadonlyMap<ElectionKind, History>;
+	readonly turnoutHistory?: TurnoutHistory;
+	readonly hasCouncil?: boolean;
+	readonly hasComing?: boolean;
+	readonly hasDirectVotes?: boolean;
 }
 
 /**
  * Build the complete, single list of pages (German + English per entry) for
- * the active catalogue and its loaded ElectionDetail answers.
+ * the active catalogue and its loaded frozen read-API answers.
  */
 export function buildPageList(
 	catalogue: Catalogue,
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
+	extras: BuildPageListExtras = {},
 ): PageDefinition[] {
 	const municipality = catalogue.area.name;
 	const pages: PageDefinition[] = [
@@ -276,6 +188,211 @@ export function buildPageList(
 				},
 			});
 		}
+	}
+
+	if (extras.placeList) {
+		pages.push({
+			id: "places",
+			view: "places",
+			navKey: "places",
+			paths: { de: placesPath("de"), en: placesPath("en") },
+			titles: {
+				de: fill(copy.de.places.heading, { municipality }),
+				en: fill(copy.en.places.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.placesDescription, { municipality }),
+				en: fill(copy.en.meta.placesDescription, { municipality }),
+			},
+		});
+
+		for (const entry of extras.placeList.places) {
+			const detail = extras.placesBySlug?.get(entry.slug);
+			const kinds = (detail?.kinds ?? []).filter((k) => !isReferendumKind(k.kind));
+			const defaultKind = kinds[0]?.kind;
+
+			if (kinds.length === 0) {
+				pages.push({
+					id: `place:${entry.slug}`,
+					view: "place",
+					navKey: "places",
+					placeSlug: entry.slug,
+					paths: { de: placePath("de", entry.slug), en: placePath("en", entry.slug) },
+					titles: { de: entry.name, en: entry.name },
+					descriptions: {
+						de: fill(copy.de.meta.placeDescription, { place: entry.name, municipality }),
+						en: fill(copy.en.meta.placeDescription, { place: entry.name, municipality }),
+					},
+				});
+				continue;
+			}
+
+			for (const [kIdx, kindEntry] of kinds.entries()) {
+				const isDefaultKind = kIdx === 0 || kindEntry.kind === defaultKind;
+				const contests = distinctSeriesContests(kindEntry.series);
+				const leadingContest = contests[0];
+
+				pages.push({
+					id: isDefaultKind ? `place:${entry.slug}` : `place:${entry.slug}:${kindEntry.kind}`,
+					view: "place",
+					navKey: "places",
+					placeSlug: entry.slug,
+					seriesKind: kindEntry.kind,
+					contestKind: leadingContest,
+					paths: {
+						de: placePath("de", entry.slug, kindEntry.kind, isDefaultKind),
+						en: placePath("en", entry.slug, kindEntry.kind, isDefaultKind),
+					},
+					titles: {
+						de: isDefaultKind ? entry.name : `${entry.name} – ${copy.de.kinds[kindEntry.kind]}`,
+						en: isDefaultKind ? entry.name : `${entry.name} – ${copy.en.kinds[kindEntry.kind]}`,
+					},
+					descriptions: {
+						de: fill(copy.de.meta.placeDescription, { place: entry.name, municipality }),
+						en: fill(copy.en.meta.placeDescription, { place: entry.name, municipality }),
+					},
+				});
+
+				for (const contest of contests.slice(1)) {
+					pages.push({
+						id: `place:${entry.slug}:${kindEntry.kind}:${contest}`,
+						view: "place",
+						navKey: "places",
+						placeSlug: entry.slug,
+						seriesKind: kindEntry.kind,
+						contestKind: contest,
+						paths: {
+							de: placePath("de", entry.slug, kindEntry.kind, isDefaultKind, contest, false),
+							en: placePath("en", entry.slug, kindEntry.kind, isDefaultKind, contest, false),
+						},
+						titles: {
+							de: `${entry.name} – ${copy.de.kinds[kindEntry.kind]} (${copy.de.contests[contest]})`,
+							en: `${entry.name} – ${copy.en.kinds[kindEntry.kind]} (${copy.en.contests[contest]})`,
+						},
+						descriptions: {
+							de: fill(copy.de.meta.placeDescription, { place: entry.name, municipality }),
+							en: fill(copy.en.meta.placeDescription, { place: entry.name, municipality }),
+						},
+					});
+				}
+			}
+		}
+	}
+
+	if (extras.historiesByKind) {
+		for (const kind of publishedElectionKinds(catalogue)) {
+			const history = extras.historiesByKind.get(kind);
+			if (!history) continue;
+			const contests = distinctSeriesContests(history.series);
+			const leadingContest = contests[0];
+
+			pages.push({
+				id: `history:${kind}`,
+				view: "history",
+				navKey: "elections",
+				seriesKind: kind,
+				contestKind: leadingContest,
+				paths: { de: historyPath("de", kind), en: historyPath("en", kind) },
+				titles: {
+					de: fill(copy.de.history.heading, { kind: copy.de.kinds[kind], municipality }),
+					en: fill(copy.en.history.heading, { kind: copy.en.kinds[kind], municipality }),
+				},
+				descriptions: {
+					de: fill(copy.de.meta.historyDescription, { kind: copy.de.kinds[kind], municipality }),
+					en: fill(copy.en.meta.historyDescription, { kind: copy.en.kinds[kind], municipality }),
+				},
+			});
+
+			for (const contest of contests.slice(1)) {
+				pages.push({
+					id: `history:${kind}:${contest}`,
+					view: "history",
+					navKey: "elections",
+					seriesKind: kind,
+					contestKind: contest,
+					paths: {
+						de: historyPath("de", kind, contest, false),
+						en: historyPath("en", kind, contest, false),
+					},
+					titles: {
+						de: `${fill(copy.de.history.heading, { kind: copy.de.kinds[kind], municipality })} – ${copy.de.contests[contest]}`,
+						en: `${fill(copy.en.history.heading, { kind: copy.en.kinds[kind], municipality })} – ${copy.en.contests[contest]}`,
+					},
+					descriptions: {
+						de: fill(copy.de.meta.historyDescription, { kind: copy.de.kinds[kind], municipality }),
+						en: fill(copy.en.meta.historyDescription, { kind: copy.en.kinds[kind], municipality }),
+					},
+				});
+			}
+		}
+	}
+
+	if (extras.turnoutHistory) {
+		pages.push({
+			id: "turnout",
+			view: "turnout",
+			navKey: "elections",
+			paths: { de: turnoutPath("de"), en: turnoutPath("en") },
+			titles: {
+				de: fill(copy.de.turnout.heading, { municipality }),
+				en: fill(copy.en.turnout.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.turnoutDescription, { municipality }),
+				en: fill(copy.en.meta.turnoutDescription, { municipality }),
+			},
+		});
+	}
+
+	if (extras.hasCouncil) {
+		pages.push({
+			id: "council",
+			view: "council",
+			navKey: "council",
+			paths: { de: councilPath("de"), en: councilPath("en") },
+			titles: {
+				de: fill(copy.de.council.heading, { municipality }),
+				en: fill(copy.en.council.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.councilDescription, { municipality }),
+				en: fill(copy.en.meta.councilDescription, { municipality }),
+			},
+		});
+	}
+
+	if (extras.hasComing) {
+		pages.push({
+			id: "dates",
+			view: "dates",
+			navKey: "dates",
+			paths: { de: datesPath("de"), en: datesPath("en") },
+			titles: {
+				de: fill(copy.de.dates.heading, { municipality }),
+				en: fill(copy.en.dates.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.datesDescription, { municipality }),
+				en: fill(copy.en.meta.datesDescription, { municipality }),
+			},
+		});
+	}
+
+	if (extras.hasDirectVotes) {
+		pages.push({
+			id: "direct-votes",
+			view: "directVotes",
+			navKey: "directVotes",
+			paths: { de: directVotesPath("de"), en: directVotesPath("en") },
+			titles: {
+				de: fill(copy.de.directVotes.heading, { municipality }),
+				en: fill(copy.en.directVotes.heading, { municipality }),
+			},
+			descriptions: {
+				de: fill(copy.de.meta.directVotesDescription, { municipality }),
+				en: fill(copy.en.meta.directVotesDescription, { municipality }),
+			},
+		});
 	}
 
 	return pages;

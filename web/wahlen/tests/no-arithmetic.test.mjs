@@ -5,10 +5,69 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkNoArithmeticInSource, findArithmeticViolations } from "../scripts/check-no-arithmetic.mjs";
+import {
+	ALLOWED_ARITHMETIC_FILES,
+	ALLOWED_GEOMETRY_FILE,
+	checkGeometryFileGuard,
+	checkNoArithmeticInSource,
+	findArithmeticViolations,
+} from "../scripts/check-no-arithmetic.mjs";
 
-test("web/wahlen/src/ passes AST zero-arithmetic check with zero violations", () => {
+test("web/wahlen/src/ passes AST zero-arithmetic check with only the two geometry exceptions", () => {
+	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
+	assert.deepEqual([...ALLOWED_ARITHMETIC_FILES.keys()], ["src/lib/hemicycle-geometry.ts"]);
+	assert.ok((ALLOWED_ARITHMETIC_FILES.get("src/lib/hemicycle-geometry.ts") ?? "").length > 20);
 	assert.deepEqual(findArithmeticViolations(), []);
+});
+
+test("geometry file guard allows SVG position math in chart-layout.ts but refuses API figure fields or client imports", () => {
+	assert.deepEqual(
+		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", ALLOWED_GEOMETRY_FILE),
+		[],
+	);
+	assert.ok(
+		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", "src/lib/other.ts")
+			.length > 0,
+		"Arithmetic must remain forbidden in every file outside chart-layout.ts",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const bad = (p: any) => p.votes + 1;\n").length > 0,
+		"Geometry file must not access .votes",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const bad = (p: any) => p.entitled;\n").length > 0,
+		"Geometry file must not access .entitled",
+	);
+	assert.ok(
+		checkGeometryFileGuard('import type { History } from "./api/client.ts";\nexport const x = 1;\n').length > 0,
+		"Geometry file must not import api/client",
+	);
+	// Places review L2: destructuring reads of API figure fields must also be refused.
+	assert.ok(
+		checkGeometryFileGuard("export const f = ({ votes }: any) => votes + 1;\n").length > 0,
+		"Geometry file must not destructure votes in parameter",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const f = (p: any) => { const { entitled: e } = p; return e; };\n").length > 0,
+		"Geometry file must not destructure renamed entitled",
+	);
+	assert.ok(
+		checkGeometryFileGuard('export const f = (p: any) => { const { ["voters"]: v } = p; return v; };\n').length > 0,
+		"Geometry file must not destructure computed voters",
+	);
+	assert.ok(
+		checkGeometryFileGuard(
+			"export const f = (p: any) => { let share_percent = 0; ({ share_percent } = p); return share_percent; };\n",
+		).length > 0,
+		"Geometry file must not read share_percent via assignment destructuring",
+	);
+	assert.deepEqual(
+		checkGeometryFileGuard(
+			"export const f = ({ value, date }: { value: number; date: string }) => value + date.length;\n",
+		),
+		[],
+		"Geometry file may still destructure allowed chart layout fields",
+	);
 });
 
 const MUST_REFUSE_CASES = [

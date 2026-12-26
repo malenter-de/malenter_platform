@@ -140,7 +140,13 @@ function fillPlace(tpl: string, place: string): string {
 						>
 							<th scope="row" class="cell-place">
 								<span class="place-name-wrap">
-									<span lang={row.kind === "yardstick" ? undefined : dataLang}>{row.label}</span>
+									{#if row.href}
+										<a class="place-row-link" href={row.href} lang={row.kind === "yardstick" ? undefined : dataLang}>
+											{row.label}
+										</a>
+									{:else}
+										<span lang={row.kind === "yardstick" ? undefined : dataLang}>{row.label}</span>
+									{/if}
 									{#if row.kind === "yardstick"}
 										<span class="yardstick-tag">{yardstickBadge}</span>
 									{/if}
@@ -341,6 +347,17 @@ function fillPlace(tpl: string, place: string): string {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.25rem 0.45rem;
+}
+
+.place-row-link {
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.18em;
+}
+
+.place-row-link:hover {
+	color: var(--blue-hover);
 }
 
 .yardstick-tag {

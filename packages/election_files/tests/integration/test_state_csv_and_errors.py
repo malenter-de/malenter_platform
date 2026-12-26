@@ -12,9 +12,7 @@ import pytest
 
 from election_files import (
     ElectionFileError,
-    cli,
     read_election_file,
-    reading_from_json,
 )
 
 from ._xlsx_helper import TARGET_ARS, TWIN_ARS, write_minimal_xlsx
@@ -22,9 +20,7 @@ from ._xlsx_helper import TARGET_ARS, TWIN_ARS, write_minimal_xlsx
 pytestmark = pytest.mark.integration
 
 
-def test_wahlen_sh_csv_all_companion_layouts_and_cli(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_wahlen_sh_csv_all_companion_layouts(tmp_path: Path) -> None:
     # 1. Municipal form: multi-sheet companion, empty vs 0, unmapped empty code vs unmapped with votes, twin exclusion.
     comp_gw = write_minimal_xlsx(
         tmp_path / "gw_comp.xlsx",
@@ -83,9 +79,7 @@ def test_wahlen_sh_csv_all_companion_layouts_and_cli(
         encoding="utf-8-sig",
     )
 
-    rc = cli.main(["read", str(csv_gw), "--key", TARGET_ARS, "--companion", str(comp_gw)])
-    assert rc == 0
-    out_reading = reading_from_json(capsys.readouterr().out)
+    out_reading = read_election_file(csv_gw, key=TARGET_ARS, companion=comp_gw)
     assert out_reading.election.kind == "municipal_council"
     assert len(out_reading.units) == 1
     u0 = out_reading.units[0]

@@ -1,4 +1,4 @@
-"""Answer builders for ``getComingElections`` and ``getCouncil``."""
+"""Answer builders for ``getComingElections``, ``getCouncil`` and ``getDirectVotes``."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 
 from malenter.freeze import ProblemError, area_dict
 from wahlen.council import ELSEWHERE_LEVEL_ORDER
+from wahlen.math_rules import round_percent
 from wahlen.model import ReleaseMeta
 from wahlen.prepare import PreparedWahlenData
 from wahlen.records import (
@@ -16,6 +17,7 @@ from wahlen.records import (
     is_coming_due_by,
     latest_possible_day,
 )
+from wahlen.votes import DirectVote, DirectVotesConfig, validate_votes_against_gaps
 
 
 def release_date_from_meta(release: ReleaseMeta) -> date:
@@ -192,5 +194,118 @@ def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
                 "url": link.url,
             }
             for link in ordered_elsewhere
+        ],
+    }
+
+
+def _serialize_direct_vote(vote: DirectVote) -> dict[str, Any]:
+    results_out: list[dict[str, Any]] = []
+    for res in vote.results:
+        option_results: list[dict[str, Any]] = []
+        for idx, opt in enumerate(vote.options):
+            opt_votes = None if res.votes is None else res.votes[idx]
+            option_results.append(
+                {
+                    "name": opt.name.to_dict(),
+                    "votes": opt_votes,
+                    "share_percent": round_percent(opt_votes, res.valid),
+                    "of_entitled_percent": round_percent(opt_votes, res.entitled),
+                }
+            )
+        results_out.append(
+            {
+                "area_name": res.area_name.to_dict(),
+                "area_level": res.area_level,
+                "entitled": res.entitled,
+                "voters": res.voters,
+                "turnout_percent": round_percent(res.voters, res.entitled),
+                "invalid": res.invalid,
+                "valid": res.valid,
+                "options": option_results,
+                "source_url": res.source_url,
+                "source_title": res.source_title.to_dict(),
+                "source_ref": res.source_ref,
+            }
+        )
+    return {
+        "kind": vote.kind,
+        "date": vote.vote_date.isoformat(),
+        "title": vote.title.to_dict(),
+        "question_note": vote.question_note.to_dict(),
+        "scope": vote.scope,
+        "outcome": vote.outcome,
+        "note": None if vote.note is None else vote.note.to_dict(),
+        "checked_on": vote.checked_on.isoformat(),
+        "source_url": vote.source_url,
+        "source_title": None if vote.source_title is None else vote.source_title.to_dict(),
+        "options": [
+            {"name": opt.name.to_dict(), "text": opt.text.to_dict()} for opt in vote.options
+        ],
+        "results": results_out,
+    }
+
+
+def build_direct_votes(
+    data: PreparedWahlenData,
+    ars: str,
+    votes: DirectVotesConfig | None = None,
+) -> dict[str, Any]:
+    """Build ``getDirectVotes`` (``/v1/elections/{ars}/direct-votes``)."""
+    area = data.require_area(ars)
+    if votes is None:
+        raise ProblemError(
+            code="no_direct_votes",
+            title="No direct votes record",
+            detail=f"No votes.toml record exists for area {ars!r}.",
+        )
+    validate_votes_against_gaps(votes, data.gaps)
+
+    ordered_votes = [
+        item
+        for _, item in sorted(
+            enumerate(votes.votes),
+            key=lambda pair: (-pair[1].vote_date.toordinal(), pair[1].kind, pair[0]),
+        )
+    ]
+    ordered_petitions = [
+        item
+        for _, item in sorted(
+            enumerate(votes.petitions),
+            key=lambda pair: (
+                -pair[1].year,
+                0 if pair[1].petition_date is not None else 1,
+                -(pair[1].petition_date.toordinal() if pair[1].petition_date is not None else 0),
+                pair[0],
+            ),
+        )
+    ]
+
+    return {
+        "release": data.release.to_dict(),
+        "area": area_dict(area.ars, area.name),
+        "votes": [_serialize_direct_vote(v) for v in ordered_votes],
+        "petitions": [
+            {
+                "year": p.year,
+                "date": None if p.petition_date is None else p.petition_date.isoformat(),
+                "title": p.title.to_dict(),
+                "note": p.note.to_dict(),
+                "source_url": p.source_url,
+                "source_title": p.source_title.to_dict(),
+                "checked_on": None if p.checked_on is None else p.checked_on.isoformat(),
+            }
+            for p in ordered_petitions
+        ],
+        "rules": [
+            {
+                "level": r.level,
+                "title": r.title.to_dict(),
+                "steps": [step.to_dict() for step in r.steps],
+                "source_url": r.source_url,
+                "source_title": r.source_title.to_dict(),
+                "as_of": r.as_of.isoformat(),
+                "checked_on": r.checked_on.isoformat(),
+            }
+            for r in votes.rules
         ],
     }

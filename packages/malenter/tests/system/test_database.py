@@ -2658,9 +2658,9 @@ def test_migration_0025_caveat_check_and_group_columns(database_url: str) -> Non
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
-    """Revision 0030 backfills internal and published tables and supports two-year documents."""
-    db.upgrade(database_url, "0029")
+def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
+    """Revision 0031 backfills internal and published tables and supports two-year documents."""
+    db.upgrade(database_url, "0030")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -2737,12 +2737,12 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
                 (pt1[0], 4, 35, "35a", False, False, "Einzahlungen"),
             ],
         )
-        # Seed a full release at 0029 (LOW-2): document, amounts, dropped item,
+        # Seed a full release at 0030 (LOW-2): document, amounts, dropped item,
         # held-back table, correction, cash_check, and caveat_check.
         rel_row = conn.execute(
             """
             INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
-            VALUES ('haushalt', '2026-12-25.1', now(), 'test', 'pre-0030 release')
+            VALUES ('haushalt', '2026-12-25.1', now(), 'test', 'pre-0031 release')
             RETURNING id
             """
         ).fetchone()
@@ -2816,7 +2816,7 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
         )
         conn.commit()
 
-    db.upgrade(database_url, "0030")
+    db.upgrade(database_url, "0031")
     with psycopg.connect(database_url) as conn:
         # 1. Verify internal haushalt.line backfill.
         lines = conn.execute(
@@ -2870,7 +2870,7 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             (rel_id,),
         ).fetchall() == [(2026, "d" * 64)]
 
-        # 5. After 0030, a two-year document keeps both plan years in haushalt.current_load.
+        # 5. After 0031, a two-year document keeps both plan years in haushalt.current_load.
         doc2 = conn.execute(
             """
             INSERT INTO core.document
@@ -2905,20 +2905,20 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             (doc2[0],),
         ).fetchall()
         assert cur_loads == [(2026, l26[0]), (2027, l27[0])]
-        # Remove the post-0030 second-year load before testing the 0029 downgrade + re-upgrade
-        # roundtrip, since 0030's MED-1 guard intentionally refuses pre-0030 multi-year documents.
+        # Remove the post-0031 second-year load before testing the 0030 downgrade + re-upgrade
+        # roundtrip, since 0031's MED-1 guard intentionally refuses pre-0031 multi-year documents.
         conn.execute("DELETE FROM haushalt.load WHERE id = %s", (l27[0],))
         conn.commit()
 
-    db.downgrade(database_url, "0029")
-    db.upgrade(database_url, "0030")
+    db.downgrade(database_url, "0030")
+    db.upgrade(database_url, "0031")
 
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0030_aborts_on_preexisting_multi_year_document_loads(database_url: str) -> None:
-    """MED-1: upgrading 0029->0030 refuses to silently revive a pre-0030 wrong-year load."""
-    db.upgrade(database_url, "0029")
+def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database_url: str) -> None:
+    """MED-1: upgrading 0030->0031 refuses to silently revive a pre-0031 wrong-year load."""
+    db.upgrade(database_url, "0030")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -2963,14 +2963,14 @@ def test_migration_0030_aborts_on_preexisting_multi_year_document_loads(database
         conn.commit()
 
     with pytest.raises(Exception, match="Haushaltsplan_2026\\.pdf"):
-        db.upgrade(database_url, "0030")
+        db.upgrade(database_url, "0031")
 
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0030_fails_with_sentence_on_undecidable_item_no(database_url: str) -> None:
-    """Revision 0030 aborts with a clear sentence if an existing item_no cannot be classified."""
-    db.upgrade(database_url, "0029")
+def test_migration_0031_fails_with_sentence_on_undecidable_item_no(database_url: str) -> None:
+    """Revision 0031 aborts with a clear sentence if an existing item_no cannot be classified."""
+    db.upgrade(database_url, "0030")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -3037,4 +3037,4 @@ def test_migration_0030_fails_with_sentence_on_undecidable_item_no(database_url:
         conn.commit()
 
     with pytest.raises(Exception, match="cannot decide item_kind"):
-        db.upgrade(database_url, "0030")
+        db.upgrade(database_url, "0031")
