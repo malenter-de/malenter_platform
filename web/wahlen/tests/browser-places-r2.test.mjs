@@ -3,8 +3,11 @@
 //       without script in both German and English, updating federal election rows.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startStaticServer, withoutScript } from "./helpers/chrome.mjs";
 
 const chromeBin = findHeadlessChrome();
@@ -209,5 +212,108 @@ test("R2-F7: paired place chart breaks hyphenated place name across two lines in
 		assert.equal(labelInfo.clipped, false, `@ ${width}px: wrapped place label must not clip`);
 		assert.equal(labelInfo.overlaps, 0, `@ ${width}px: paired end labels must not overlap`);
 		assert.doesNotMatch(labelInfo.heading, /\s+:/, `@ ${width}px: chart heading must not put a space before colon`);
+	}
+});
+
+function findPdfOverlaps(pdfPath) {
+	const xml = execFileSync("pdftotext", ["-bbox-layout", pdfPath, "-"], { encoding: "utf8" });
+	const overlaps = [];
+	let pageNum = 0;
+	for (const pageMatch of xml.matchAll(/<page\b[^>]*>([\s\S]*?)<\/page>/g)) {
+		pageNum++;
+		const words = [];
+		for (const w of pageMatch[1].matchAll(
+			/<word\s+xMin="([^"]+)"\s+yMin="([^"]+)"\s+xMax="([^"]+)"\s+yMax="([^"]+)">([^<]*)<\/word>/g,
+		)) {
+			words.push({
+				xMin: Number(w[1]),
+				yMin: Number(w[2]),
+				xMax: Number(w[3]),
+				yMax: Number(w[4]),
+				text: w[5].trim(),
+			});
+		}
+		for (let i = 0; i < words.length; i++) {
+			for (let j = i + 1; j < words.length; j++) {
+				const a = words[i];
+				const b = words[j];
+				const xOverlap = Math.min(a.xMax, b.xMax) - Math.max(a.xMin, b.xMin);
+				const yOverlap = Math.min(a.yMax, b.yMax) - Math.max(a.yMin, b.yMin);
+				if (xOverlap > 1.5 && yOverlap > 2.5) {
+					overlaps.push({ page: pageNum, a: a.text, b: b.text });
+				}
+			}
+		}
+	}
+	return overlaps;
+}
+
+test("H1: printing a place page with a multi-page folded table draws no overlapping text", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+	const tmpBase = path.join(pkgRoot, ".tmp-tests");
+	await mkdir(tmpBase, { recursive: true });
+	const scratch = await mkdtemp(path.join(tmpBase, "h1-print-"));
+	const apiCopy = path.join(scratch, "api");
+	const distOut = path.join(scratch, "dist");
+	let synthServer;
+	try {
+		await cp(fixtureApiDir, apiCopy, { recursive: true });
+		const oberdorfPath = path.join(apiCopy, "v1/elections/039990001001/places/oberdorf.json");
+		const oberdorf = JSON.parse(await readFile(oberdorfPath, "utf8"));
+		const fed = oberdorf.kinds.find((k) => k.kind === "federal");
+		const templatePts = fed.series[0].points;
+		for (let i = 1; i <= 25; i++) {
+			const key = `klein_${String(i).padStart(2, "0")}`;
+			fed.series.push({
+				party: { key, short_name: `KLEIN-${i}`, name: `Kleine Partei ${i}`, kind: "party" },
+				contest: "second_vote",
+				folded: true,
+				points: templatePts.map((pt) => ({
+					...pt,
+					votes: i,
+					share_percent: 0.4,
+					joined: true,
+					break_reason: null,
+				})),
+			});
+		}
+		await writeFile(oberdorfPath, JSON.stringify(oberdorf));
+		const built = runWahlenBuild(apiCopy, distOut, {
+			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(built.status, 0, built.stderr);
+
+		synthServer = await startStaticServer(distOut);
+		await browser.setViewport(1280, 900);
+		await browser.send("Emulation.setEmulatedMedia", {
+			media: "print",
+			features: [{ name: "prefers-color-scheme", value: "light" }],
+		});
+		await browser.goto(`${synthServer.origin}/ort/oberdorf/`);
+		const pdf = await browser.send("Page.printToPDF", {
+			printBackground: true,
+			preferCSSPageSize: false,
+			paperWidth: 8.27,
+			paperHeight: 11.69,
+			marginTop: 0.4,
+			marginBottom: 0.4,
+			marginLeft: 0.4,
+			marginRight: 0.4,
+		});
+		const pdfPath = path.join(scratch, "oberdorf-print.pdf");
+		await writeFile(pdfPath, Buffer.from(pdf.data, "base64"));
+		const overlaps = findPdfOverlaps(pdfPath);
+		assert.deepEqual(
+			overlaps,
+			[],
+			`Printed place PDF has overlapping text across pages: ${JSON.stringify(overlaps.slice(0, 8))}`,
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
+		if (synthServer) await synthServer.close();
+		await rm(scratch, { recursive: true, force: true });
 	}
 });
