@@ -40,8 +40,6 @@ const municipality = selected.area.name;
 
 const briefFiles = await loadAndRenderCompactBriefs(locale, Astro.site);
 const promptText = buildAskAiPrompt(locale, municipality, Astro.site, briefFiles);
-// Without `field-sizing` the rows alone must show the whole prompt: about 30 characters fit a phone's line.
-const promptRows = promptText.split("\n").reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 30)), 0);
 
 const askAiTrail = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -149,13 +147,9 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 
 			<div class="prompt-wrap arbo-surface">
 				<label class="sr-only" for="ask-ai-prompt">{ai.promptLabel}</label>
-				<textarea
-					id="ask-ai-prompt"
-					class="prompt-box"
-					readonly
-					rows={promptRows}
-					data-prompt-box
-				>{promptText}</textarea>
+				<div class="prompt-grow" data-prompt={promptText}>
+					<textarea id="ask-ai-prompt" class="prompt-box" readonly rows={1} data-prompt-box>{promptText}</textarea>
+				</div>
 			</div>
 
 			<noscript>
@@ -412,21 +406,42 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 	overflow: hidden;
 }
 
+/* A hidden copy of the prompt shares the textarea's grid cell, so the box is as
+   tall as its text at every width and font size, without JavaScript or
+   `field-sizing`. Both must wrap alike: keep their text styles in one rule. */
+.prompt-grow {
+	display: grid;
+}
+
+.prompt-grow::after {
+	content: attr(data-prompt) " ";
+	visibility: hidden;
+}
+
+.prompt-grow::after,
 .prompt-box {
-	display: block;
+	grid-area: 1 / 1;
+	min-width: 0;
+	font-family: var(--body);
+	font-size: 0.95rem;
+	font-weight: 400;
+	line-height: 1.58;
+	letter-spacing: normal;
+	word-spacing: normal;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.prompt-box {
+	align-self: stretch;
 	width: 100%;
 	margin: 0;
 	padding: 0;
 	border: 0;
 	background: transparent;
 	resize: none;
-	field-sizing: content;
-	font-family: var(--body);
-	font-size: 0.95rem;
-	line-height: 1.58;
+	overflow: hidden;
 	color: var(--ink);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
 }
 
 .noscript-hint {

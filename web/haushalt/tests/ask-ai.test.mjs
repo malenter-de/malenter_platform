@@ -2572,7 +2572,7 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 					const visibleCopyBtns = [...document.querySelectorAll("[data-copy-prompt-btn], [data-copy-question-btn]")].filter(
 						(b) => { const r = b.getBoundingClientRect(); return r.width > 0 || r.height > 0; },
 					).length;
-					// L5: rows alone must show the whole prompt where field-sizing is unsupported.
+					// L5: the box shows the whole prompt where field-sizing is unsupported.
 					promptBox?.style.setProperty("field-sizing", "fixed");
 					const promptHiddenPx = promptBox ? promptBox.scrollHeight - promptBox.clientHeight : null;
 					return {
