@@ -3,6 +3,7 @@
 @import "../shared/theme.css";
 @import "../shared/global.css";
 @import "./party-colours.css";
+@import "./line-chart.css";
 
 @source not "../../tests";
 @source not "../../scripts";
