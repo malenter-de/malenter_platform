@@ -1,0 +1,270 @@
+---
+// Municipality history over time rendered at `/verlauf/<kind>/`,
+// `/en/history/<kind>/`, and secondary contest routes (e.g. `/erststimme/`).
+// Shows lines over the years, complete share & votes table for every party and
+// election, CSV download, known gaps, and official sources.
+import LineChart from "../components/LineChart.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
+import { copy } from "../copy/index.ts";
+import type { Catalogue, History, PartySeries } from "../lib/api/client.ts";
+import { buildHistoryViewModel } from "../lib/history-view-models.ts";
+import { electionsPath, historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	history: History;
+	activeContest?: PartySeries["contest"];
+}
+
+const { locale, catalogue, history, activeContest } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const model = buildHistoryViewModel(history, activeContest, catalogue, locale);
+const availableKinds = publishedElectionKinds(catalogue);
+const heading = fill(t.history.heading, {
+	kind: t.kinds[history.kind],
+	municipality: catalogue.area.name,
+});
+const narrowExtraCount = model.unfoldedSeries.slice(5).length;
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.elections, href: electionsPath(locale) },
+	{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
+];
+---
+
+<section class="section" data-history-view={history.kind}>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<div class="page-head">
+			<h1 class="display-xl">{heading}</h1>
+			<p class="lead">{t.history.lead}</p>
+		</div>
+
+		{availableKinds.length > 1 && (
+			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-history-kind-switch>
+				{availableKinds.map((kind) => (
+					<a
+						class="switch-pill"
+						href={historyPath(locale, kind)}
+						aria-current={kind === history.kind ? "page" : undefined}
+					>
+						{t.kindsShort[kind]}
+					</a>
+				))}
+			</nav>
+		)}
+
+		{model.availableContests.length > 1 && (
+			<nav class="contest-switch" aria-label={t.history.contestSwitchLabel} data-history-contest-switch>
+				{model.availableContests.map((contest, idx) => (
+					<a
+						class="contest-link"
+						href={historyPath(locale, history.kind, contest, idx === 0)}
+						aria-current={contest === model.contest ? "page" : undefined}
+					>
+						{t.contests[contest] ?? contest}
+					</a>
+				))}
+			</nav>
+		)}
+
+		<div class="chart-card arbo-surface" data-history-chart>
+			<div class="card-head">
+				<h2 class="display-md">
+					{t.contests[model.contest] ?? model.contest}
+				</h2>
+				<span class="badge">{model.basisLabel}</span>
+			</div>
+
+			{model.unfoldedSeries.length > 0 ? (
+				<LineChart
+					series={model.unfoldedSeries}
+					foldedSeries={model.foldedSeries}
+					foldedTableColumns={model.foldedTableColumns}
+					foldedTableRows={model.foldedTableRows}
+					timelineDates={model.timelineDates}
+					ariaLabel={fill(t.history.chartAria, {
+						kind: t.kinds[history.kind],
+						municipality: catalogue.area.name,
+					})}
+					foldedToggleLabel={fill(t.chart.foldedPartiesToggle, { count: model.foldedSeries.length })}
+					foldedAriaLabel={t.chart.foldedPartiesAria}
+					narrowMoreToggleLabel={
+						narrowExtraCount > 0 ? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount }) : ""
+					}
+					breaksHeading={t.chart.breaksHeading}
+					foldedPartyHeader={t.chart.partyColumn}
+					dataLang={dataLang}
+				/>
+			) : (
+				<p class="lead">{t.history.emptySeries}</p>
+			)}
+		</div>
+	</div>
+</section>
+
+{model.rows.length > 0 && (
+	<section class="section rule-top" aria-labelledby="history-table-heading" data-history-table>
+		<div class="wrap section-stack">
+			<div class="section-head-block">
+				<h2 id="history-table-heading" class="display-lg">
+					{t.history.tableHeading}
+				</h2>
+				<p class="lead">{t.history.tableLead}</p>
+			</div>
+
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+			<section class="table-wrap" tabindex="0" aria-label={t.history.tableHeading}>
+				<table class="data-table tnum">
+					<thead>
+						<tr>
+							<th scope="col">{t.history.colParty}</th>
+							{model.columns.map((col) => (
+								<th scope="col" class="col-num">
+									{col.href ? (
+										<a class="inline-link" href={col.href}>
+											{col.year}
+										</a>
+									) : (
+										col.year
+									)}
+									{model.hasMixedBases && <span class="col-basis-sub">{col.basisLabel}</span>}
+								</th>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{model.rows.map((row) => (
+							<tr data-history-party-row={row.partyKey}>
+								<th scope="row" title={row.fullName !== row.shortName ? row.fullName : undefined}>
+									<span class="party-cell">
+										<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+										<span lang={dataLang}>{row.shortName}</span>
+										{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
+									</span>
+								</th>
+								{row.cells.map((cell) => (
+									<td class="cell-num">
+										<span class="cell-share">{cell.shareText}</span>
+										<span class="cell-votes">{cell.votesText}</span>
+									</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+
+			<p class="csv-bar">
+				<a class="text-link" href={model.csvHref} download={model.csvFileName} data-csv-download>
+					{t.history.csvDownload}
+				</a>
+				<span class="csv-meta">{t.election.csvMeta}</span>
+			</p>
+
+			<p class="related-links">
+				<a class="text-link" href={electionsPath(locale, history.kind)}>
+					{fill(t.history.allElectionsOfKindLink, { kind: t.kinds[history.kind] })} <span aria-hidden="true">›</span>
+				</a>
+				<a class="text-link" href={turnoutPath(locale)}>
+					{t.history.turnoutLink} <span aria-hidden="true">›</span>
+				</a>
+			</p>
+		</div>
+	</section>
+)}
+
+{model.gaps.length > 0 && (
+	<section class="section rule-top" aria-labelledby="history-gaps-heading" data-history-gaps>
+		<div class="wrap section-stack">
+			<h2 id="history-gaps-heading" class="display-lg">
+				{t.elections.gapsHeading}
+			</h2>
+			<ul class="gap-list">
+				{model.gaps.map((gap) => (
+					<li class="gap-card arbo-surface" data-gap-row>
+						<div class="card-head">
+							<span class="gap-period mono">{gap.period}</span>
+							<span class="badge">{gap.missingLabel}</span>
+						</div>
+						<p class="gap-note">{gap.note}</p>
+					</li>
+				))}
+			</ul>
+		</div>
+	</section>
+)}
+
+{history.sources.length > 0 && (
+	<section class="section rule-top">
+		<div class="wrap">
+			<SourceNotice sources={history.sources} locale={locale} />
+		</div>
+	</section>
+)}
+
+<style>
+.party-cell {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	white-space: nowrap;
+}
+
+.folded-pill {
+	font-size: 0.72rem;
+	font-weight: 540;
+	color: var(--muted);
+	padding: 0.04rem 0.4rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
+}
+
+.col-basis-sub {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+.related-links {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1.25rem;
+}
+
+.gap-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.gap-card {
+	padding: 0.95rem 1.15rem;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.gap-period {
+	font-weight: 640;
+	color: var(--area-text);
+}
+
+.gap-note {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+</style>

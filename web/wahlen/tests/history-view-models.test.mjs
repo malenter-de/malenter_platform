@@ -1,0 +1,95 @@
+// Unit tests for src/lib/history-view-models.ts (Requirements 3, 4 & 6).
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	buildHistoryViewModel,
+	buildHomeTurnoutSummary,
+	buildTurnoutViewModel,
+} from "../src/lib/history-view-models.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
+
+async function loadFixture() {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const federalHistory = JSON.parse(await readFile(path.join(fixtureApi, "history/federal.json"), "utf8"));
+	const municipalHistory = JSON.parse(await readFile(path.join(fixtureApi, "history/municipal_council.json"), "utf8"));
+	const turnoutHistory = JSON.parse(await readFile(path.join(fixtureApi, "turnout.json"), "utf8"));
+	return { catalogue, federalHistory, municipalHistory, turnoutHistory };
+}
+
+test("buildHistoryViewModel builds lines, full party/election table, and CSV with null preserved as empty", async () => {
+	const { catalogue, federalHistory, municipalHistory } = await loadFixture();
+	const model = buildHistoryViewModel(federalHistory, "second_vote", catalogue, "de");
+
+	assert.equal(model.columns.length, 3);
+	assert.deepEqual(
+		model.columns.map((c) => c.year),
+		["2017", "2021", "2025"],
+	);
+	// Every party across 2017-2025 (including BSW, PIRATEN, ÖDP) is in the table.
+	assert.ok(model.rows.length >= 13);
+	assert.ok(model.unfoldedSeries.length >= 5);
+	assert.ok(model.foldedSeries.length >= 6);
+
+	// Party that comes (BSW) has dashes in 2017 & 2021 and exact values in 2025.
+	const bswRow = model.rows.find((r) => r.partyKey === "bsw");
+	assert.ok(bswRow);
+	assert.equal(bswRow.cells[0].shareText, "–");
+	assert.equal(bswRow.cells[1].shareText, "–");
+	assert.equal(bswRow.cells[2].shareText, "4,2\u00A0%");
+
+	// Party that comes, leaves, and returns (ÖDP) keeps its break reason in folded series.
+	const oedpSeries = model.foldedSeries.find((s) => s.label === "ÖDP");
+	assert.ok(oedpSeries);
+	assert.equal(oedpSeries.points[1].joined, false);
+	assert.ok(oedpSeries.points[1].breakReason);
+
+	// CSV decodes cleanly with party names, shares, and votes.
+	const csv = decodeURIComponent(model.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csv, /Christlich Demokratische Union Deutschlands,cdu/);
+	assert.match(csv, /Bündnis Sahra Wagenknecht,bsw,,,,,4\.2,170/);
+
+	// Municipal history includes its named gap.
+	const munModel = buildHistoryViewModel(municipalHistory, undefined, catalogue, "de");
+	assert.equal(munModel.gaps.length, 1);
+	assert.match(munModel.gaps[0].note, /2013 bis 2018/);
+});
+
+test("buildTurnoutViewModel separates kinds without overall turnout, builds postal chart, table and CSV", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de");
+
+	// Federal & municipal_council have turnout_percent; european (without_postal) is omitted from chart and named.
+	assert.equal(model.turnoutSeries.length, 2);
+	assert.deepEqual(model.kindsWithoutOverallLabels, ["Europawahl"]);
+	assert.equal(model.postalSeries.length, 2);
+	assert.equal(model.rows.length, 5);
+	assert.equal(model.rows[0].slug, "bundestagswahl-2025");
+	assert.equal(model.rows[0].turnoutPercentText, "82,0\u00A0%");
+	assert.equal(model.rows[0].withCardPercentText, "24,0\u00A0%");
+
+	const euRow = model.rows.find((r) => r.slug === "europawahl-2024");
+	assert.equal(euRow?.turnoutPercentText, "–");
+	assert.equal(euRow?.withCardPercentText, "–");
+
+	const csv = decodeURIComponent(model.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csv, /Bundestagswahl 2025,2025-02-23/);
+	assert.match(csv, /Europawahl 2024,2024-06-09/);
+});
+
+test("buildHomeTurnoutSummary finds earliest year and formats last values for every kind", async () => {
+	const { turnoutHistory } = await loadFixture();
+	const summary = buildHomeTurnoutSummary(turnoutHistory, "de");
+	assert.equal(summary.earliestYear, "2017");
+	assert.equal(summary.series.length, 2);
+	assert.equal(summary.lastValues.length, 3);
+	assert.match(summary.lastValues[0].text, /82,0/);
+	assert.match(summary.lastValues[1].text, /ohne Briefwahl/);
+});

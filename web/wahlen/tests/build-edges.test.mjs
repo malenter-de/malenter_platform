@@ -125,6 +125,26 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 			JSON.stringify(noneDetail, null, 2),
 			"utf8",
 		);
+		const emptyHistory = (kind) => ({
+			release: cat.release,
+			area: cat.area,
+			kind,
+			series: [],
+			turnout: { kind, points: [] },
+			seats: [],
+			gaps: cat.gaps.filter((g) => g.kind === kind),
+			sources: eu.sources,
+		});
+		await writeFile(
+			path.join(apiDir, "v1/elections/039990001001/history/municipal_referendum.json"),
+			JSON.stringify(emptyHistory("municipal_referendum"), null, 2),
+			"utf8",
+		);
+		await writeFile(
+			path.join(apiDir, "v1/elections/039990001001/history/mayor.json"),
+			JSON.stringify(emptyHistory("mayor"), null, 2),
+			"utf8",
+		);
 
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `M1/M2/M3 build failed:\n${res.stdout}\n${res.stderr}`);

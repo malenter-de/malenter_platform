@@ -5,23 +5,28 @@ import Layout from "../layouts/Layout.astro";
 import {
 	type Catalogue,
 	type ElectionDetail,
+	type ElectionKind,
 	getElection,
 	getElections,
+	getHistory,
 	getPlace,
 	getTurnoutHistory,
+	type History,
 	listPlaces,
 	type PlaceDetail,
 	type PlaceList,
 	resolveMunicipality,
 	type TurnoutHistory,
 } from "../lib/api/client.ts";
-import { buildPageList, type PageDefinition, pathToRouteParam } from "../lib/pages.ts";
+import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
 import { type Locale, locales } from "../shared/locales.ts";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
+import HistoryView from "../views/HistoryView.astro";
 import HomeView from "../views/HomeView.astro";
 import PlacesView from "../views/PlacesView.astro";
 import PlaceView from "../views/PlaceView.astro";
+import TurnoutView from "../views/TurnoutView.astro";
 
 interface Props {
 	locale: Locale;
@@ -30,6 +35,7 @@ interface Props {
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	placeList: PlaceList;
 	placesBySlug: ReadonlyMap<string, PlaceDetail>;
+	historiesByKind: ReadonlyMap<ElectionKind, History>;
 	turnoutHistory: TurnoutHistory;
 }
 
@@ -42,29 +48,49 @@ export async function getStaticPaths() {
 		listPlaces(ars, releaseLabel),
 		getTurnoutHistory(ars, releaseLabel),
 	]);
-	const [details, placeDetails] = await Promise.all([
+	const kinds = publishedElectionKinds(catalogue);
+	const [details, placeDetails, histories] = await Promise.all([
 		Promise.all(catalogue.elections.map((ref) => getElection(ars, ref.slug, catalogue.release.label))),
 		Promise.all(placeList.places.map((entry) => getPlace(ars, entry.slug, catalogue.release.label))),
+		Promise.all(kinds.map((kind) => getHistory(ars, kind, catalogue.release.label))),
 	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
 	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
-	const pages = buildPageList(catalogue, detailsBySlug, { placeList, placesBySlug });
+	const historiesByKind = new Map(histories.map((history) => [history.kind, history]));
+	const pages = buildPageList(catalogue, detailsBySlug, {
+		placeList,
+		placesBySlug,
+		historiesByKind,
+		turnoutHistory,
+	});
 
 	return pages.flatMap((page) =>
 		locales.map((locale) => ({
 			params: { route: pathToRouteParam(page.paths[locale]) },
-			props: { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, turnoutHistory },
+			props: {
+				locale,
+				page,
+				catalogue,
+				detailsBySlug,
+				placeList,
+				placesBySlug,
+				historiesByKind,
+				turnoutHistory,
+			},
 		})),
 	);
 }
 
-const { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, turnoutHistory } = Astro.props;
+const { locale, page, catalogue, detailsBySlug, placeList, placesBySlug, historiesByKind, turnoutHistory } =
+	Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
 const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
+const activeHistory = page.seriesKind ? historiesByKind.get(page.seriesKind) : undefined;
 const activeSeriesContest =
 	page.contestKind === "first_vote" || page.contestKind === "second_vote" || page.contestKind === "single"
 		? page.contestKind
 		: undefined;
+const footerKinds = publishedElectionKinds(catalogue);
 ---
 
 <Layout
@@ -75,6 +101,7 @@ const activeSeriesContest =
 	description={page.descriptions[locale]}
 	municipality={catalogue.area.name}
 	release={catalogue.release}
+	historyKinds={footerKinds}
 >
 	{page.view === "home" && <HomeView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />}
 	{page.view === "elections" && (
@@ -102,4 +129,8 @@ const activeSeriesContest =
 			activeContest={activeSeriesContest}
 		/>
 	)}
+	{page.view === "history" && activeHistory && (
+		<HistoryView locale={locale} catalogue={catalogue} history={activeHistory} activeContest={activeSeriesContest} />
+	)}
+	{page.view === "turnout" && <TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} />}
 </Layout>
