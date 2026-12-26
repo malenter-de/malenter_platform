@@ -40,7 +40,8 @@ class WorkbookPostalIndex:
         notes: list[ReadingNote],
     ) -> None:
         """Record unlinked or card-exceeding postal district notes via shared rule."""
-        if ags[5:8] >= "900":
+        assigned_to_municipality = ags[5:8] < "900"
+        if not assigned_to_municipality:
             key_amt = amt_norm or str(int(ags[5:8]) - 900)
             linked_munis = self.amt_to_munis.get((county, key_amt), set())
             group_pv = self.postal_voters_by_county_amt.get((county, key_amt), 0)
@@ -57,6 +58,7 @@ class WorkbookPostalIndex:
             has_cards_col=self.has_cards_col,
             source_ref=source_ref,
             notes=notes,
+            assigned_to_municipality=assigned_to_municipality,
         )
 
 

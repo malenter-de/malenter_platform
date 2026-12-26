@@ -472,6 +472,7 @@ def read_wahlen_sh_csv(
                 has_cards_col=has_cards_col,
                 source_ref=source_ref,
                 notes=notes,
+                assigned_to_municipality=has_own_postal,
             )
 
         u_kind: UnitKind = "postal" if ident.is_postal else "ballot_box"
