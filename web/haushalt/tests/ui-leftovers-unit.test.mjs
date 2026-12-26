@@ -2153,3 +2153,309 @@ test("Session S1 (unit): duplicate full names show printed product number in lis
 		assert.equal(Boolean(seg.shortLabel?.includes("11201") || seg.shortLabel?.includes("12101")), false);
 	}
 });
+
+test("Review 1 (r3) F1, F2, F4 (unit): colliding names keep clearance check active, 3-way long names keep telling words, and print keeps small shortened list numbers", async (t) => {
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
+	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
+		"d3-scale": import.meta.resolve("d3-scale"),
+		"./Term.svelte": termUrl,
+	});
+	const levelExplorerUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), {
+		"d3-shape": import.meta.resolve("d3-shape"),
+		"./BarRow.svelte": barRowUrl,
+		"./PerResidentAmount.svelte": perResUrl,
+		"./Term.svelte": termUrl,
+	});
+	const LevelExplorer = (await import(levelExplorerUrl)).default;
+
+	const release = { label: "2026-01-15", released_at: "2026-01-15", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+
+	const buildRingViaProductionPath = (entries, totalExpenses) => {
+		const idx = indexLensTree({
+			release,
+			area,
+			plan_year: 2026,
+			lens: "task",
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: totalExpenses, result: -totalExpenses }],
+				},
+				...entries.map((entry, i) => ({
+					id: `area-${i + 1}`,
+					parent: "root",
+					kind: "area",
+					label: entry.name,
+					code: String(i + 1),
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: entry.amount, result: -entry.amount }],
+				})),
+			],
+		});
+		const prepared = prepareLevelExplorer(idx, idx.root, "de", 2026, "task", {
+			fiscalYear: 2026,
+			role: "plan",
+		});
+		const { body } = render(LevelExplorer, {
+			props: {
+				pictureSwitchLegend: "Darstellung",
+				pictureRingLabel: "Kreis",
+				pictureBarsLabel: "Balken",
+				centreAmountShort: "10,0 Mio. €",
+				centreAmountExact: "10.000.000 €",
+				centreLabel: "Ausgaben",
+				sumSummaryPrefix: "Summe:",
+				sumSummaryAmount: "10,0 Mio. €",
+				sumSummaryDetail: "(10.000.000 €)",
+				rows: prepared.rows,
+				segments: prepared.segments,
+			},
+		});
+		return { prepared, body };
+	};
+
+	const parseDesktopSvgGeometry = (html) => {
+		const svg = html.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+		const vbMatch = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+		const w = vbMatch ? Number(vbMatch[1]) : 960;
+		const h = vbMatch ? Number(vbMatch[2]) : 440;
+		const cx = w / 2;
+		const cy = h / 2;
+		const outerR = Number(svg.match(/data-outer-r="([\d.]+)"/)?.[1] ?? "190");
+
+		const leaders = [...svg.matchAll(/<polyline\b[^>]*class="ring-leader[^"]*"[^>]*points="([^"]+)"/g)].map((m) => {
+			const pts = m[1]
+				.trim()
+				.split(/\s+/)
+				.map((p) => p.split(",").map(Number));
+			const segs = [];
+			for (let i = 0; i + 1 < pts.length; i += 1) segs.push([pts[i], pts[i + 1]]);
+			return segs;
+		});
+
+		const estPx = (txt, px) => {
+			let u = 0;
+			for (const ch of txt) {
+				if (ch === " " || ch === "\u00A0") u += 0.28;
+				else if (/[iljtfrI1.,:;!|'()[\]]/.test(ch)) u += 0.36;
+				else if (/[MWmwÄÖÜG%–—…€↑]/.test(ch)) u += 0.8;
+				else if (/[A-ZÄÖÜ]/.test(ch)) u += 0.68;
+				else u += 0.56;
+			}
+			return u * px * 1.1;
+		};
+
+		const labels = [
+			...svg.matchAll(
+				/<text\b[^>]*class="ring-label[^"]*"[^>]*x="([\d.]+)"[^>]*y="([\d.]+)"[^>]*text-anchor="(start|end)"[^>]*data-ring-label="(full|number)"[^>]*>([\s\S]*?)<\/text>/g,
+			),
+		].map((m) => {
+			const x = Number(m[1]);
+			const y = Number(m[2]);
+			const anchor = m[3];
+			const kind = m[4];
+			const inner = m[5];
+			const pctText = (inner.match(/<tspan\b[^>]*class="ring-label-pct[^"]*"[^>]*>([\s\S]*?)<\/tspan>/)?.[1] ?? "")
+				.replace(/<[^>]+>/g, "")
+				.replace(/\s+/g, " ")
+				.trim();
+			const nameLines = [];
+			const nameStarts = [...inner.matchAll(/<tspan\b[^>]*class="ring-label-name[^"]*"[^>]*>/g)];
+			for (let k = 0; k < nameStarts.length; k += 1) {
+				const start = nameStarts[k].index + nameStarts[k][0].length;
+				const end = k + 1 < nameStarts.length ? nameStarts[k + 1].index : inner.length;
+				const chunk = inner
+					.slice(start, end)
+					.replace(/<[^>]+>/g, "")
+					.replace(/\s+/g, " ")
+					.trim();
+				if (chunk) nameLines.push(chunk);
+			}
+			const lines =
+				kind === "number"
+					? [
+							inner
+								.replace(/<[^>]+>/g, "")
+								.replace(/\s+/g, " ")
+								.trim(),
+						]
+					: [pctText, ...nameLines].filter(Boolean);
+			const boxH = kind === "number" ? 20 : 24 + nameLines.length * 19;
+			const maxW = kind === "number" ? 18 : Math.max(...lines.map((line, i) => estPx(line, i === 0 ? 15.5 : 15)));
+			const left = anchor === "start" ? x - 1 : x - maxW - 1;
+			const right = anchor === "start" ? x + maxW + 1 : x + 1;
+			return {
+				kind,
+				x,
+				y,
+				text: lines.join(" "),
+				box: { left, right, top: y - boxH / 2 - 1, bottom: y + boxH / 2 + 1 },
+			};
+		});
+
+		const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+		const segsCross = (a, b, c, d) => {
+			const o1 = orient(a, b, c);
+			const o2 = orient(a, b, d);
+			const o3 = orient(c, d, a);
+			const o4 = orient(c, d, b);
+			return ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0));
+		};
+		const ptInBox = (p, b) => p[0] >= b.left && p[0] <= b.right && p[1] >= b.top && p[1] <= b.bottom;
+		const segHitsBox = (a, b, box) => {
+			if (ptInBox(a, box) || ptInBox(b, box)) return true;
+			const corners = [
+				[box.left, box.top],
+				[box.right, box.top],
+				[box.right, box.bottom],
+				[box.left, box.bottom],
+			];
+			return (
+				segsCross(a, b, corners[0], corners[1]) ||
+				segsCross(a, b, corners[1], corners[2]) ||
+				segsCross(a, b, corners[2], corners[3]) ||
+				segsCross(a, b, corners[3], corners[0])
+			);
+		};
+		const segCutsRing = (a, b) => {
+			const dx = b[0] - a[0];
+			const dy = b[1] - a[1];
+			const lenSq = dx * dx + dy * dy;
+			if (lenSq < 1e-6) return false;
+			const t = Math.max(0.02, Math.min(0.98, ((cx - a[0]) * dx + (cy - a[1]) * dy) / lenSq));
+			const px = a[0] + t * dx;
+			const py = a[1] + t * dy;
+			return Math.hypot(px - cx, py - cy) < outerR - 3;
+		};
+
+		const issues = [];
+		for (let i = 0; i < labels.length; i += 1) {
+			const b = labels[i].box;
+			if (b.left < 0 || b.right > w || b.top < 0 || b.bottom > h) {
+				issues.push(`bounds(${i}:${labels[i].text})`);
+			}
+			for (const [s1, s2] of leaders[i] ?? []) {
+				if (segCutsRing(s1, s2)) issues.push(`ring-cut(${i}:${labels[i].text})`);
+			}
+			for (let j = i + 1; j < labels.length; j += 1) {
+				const bj = labels[j].box;
+				if (b.left < bj.right && bj.left < b.right && b.top < bj.bottom && bj.top < b.bottom) {
+					issues.push(`label-overlap(${i},${j})`);
+				}
+				for (const [a1, a2] of leaders[i] ?? []) {
+					if (segHitsBox(a1, a2, bj)) issues.push(`leader-hits-label(${i}->${j})`);
+					for (const [b1, b2] of leaders[j] ?? []) {
+						if (segsCross(a1, a2, b1, b2)) issues.push(`leader-cross(${i},${j})`);
+					}
+				}
+				for (const [b1, b2] of leaders[j] ?? []) {
+					if (segHitsBox(b1, b2, b)) issues.push(`leader-hits-label(${j}->${i})`);
+				}
+			}
+		}
+		return { svg, labels, leaders, issues };
+	};
+
+	await t.test("F1: 6-slice ring with two colliding long names still runs S2 clearance check", () => {
+		const f1 = buildRingViaProductionPath(
+			[
+				{
+					name: "Unterhaltung und Erneuerung kommunaler Gemeindestraßen und Wege einschließlich Brücken im Ortsteil Malkwitz",
+					amount: 3_700_000,
+				},
+				{
+					name: "Unterhaltung und Erneuerung kommunaler Gemeindestraßen und Wege einschließlich Brücken im Ortsteil Kreuzfeld",
+					amount: 2_100_000,
+				},
+				{ name: "Allgemeine Finanzwirtschaft und Steuern", amount: 800_000 },
+				{ name: "Schule, Bildung und Kindertagesstätten", amount: 400_000 },
+				{ name: "Kultur, Freizeit und Sportanlagen", amount: 400_000 },
+				{ name: "Feuerwehr, Brandschutz und Rettungswesen", amount: 300_000 },
+			],
+			7_700_000,
+		);
+		const f1Geom = parseDesktopSvgGeometry(f1.body);
+		assert.equal(f1Geom.leaders.length, 6, `F1: expected 6 parsed leaders, got ${f1Geom.leaders.length}`);
+		assert.equal(f1Geom.labels.length, 6, `F1: expected 6 parsed labels, got ${f1Geom.labels.length}`);
+		assert.deepEqual(
+			f1Geom.issues,
+			[],
+			`F1: colliding long names must not disable S2 leader/label clearance check: ${JSON.stringify(f1Geom.issues)}`,
+		);
+	});
+
+	await t.test("F2: 3 long names where two share a middle block keep all three telling words", () => {
+		const f2 = buildRingViaProductionPath(
+			[
+				{
+					name: "Unterhaltung und Erneuerung kommunaler Gemeindestraßen und öffentlicher Verkehrsflächen im Bereich Nord mit allen zugehörigen Brücken, Durchlässen, Gehwegen, Radwegen, Entwässerung und Beleuchtung Abschnitt Ost",
+					amount: 4_000_000,
+				},
+				{
+					name: "Unterhaltung und Erneuerung kommunaler Gemeindestraßen und öffentlicher Verkehrsflächen im Bereich Nord mit allen zugehörigen Brücken, Durchlässen, Gehwegen, Radwegen, Entwässerung und Beleuchtung Abschnitt West",
+					amount: 3_500_000,
+				},
+				{
+					name: "Unterhaltung und Erneuerung kommunaler Gemeindestraßen und öffentlicher Verkehrsflächen im Bereich Süd mit allen zugehörigen Brücken, Durchlässen, Gehwegen, Radwegen, Entwässerung und Beleuchtung Abschnitt Mitte",
+					amount: 2_500_000,
+				},
+			],
+			10_000_000,
+		);
+		const f2Geom = parseDesktopSvgGeometry(f2.body);
+		const f2Texts = f2Geom.labels.filter((l) => l.kind === "full").map((l) => l.text);
+		assert.equal(f2Texts.length, 3, `F2: expected 3 full desktop labels, got ${JSON.stringify(f2Texts)}`);
+		assert.ok(
+			f2Texts.some((txt) => txt.includes("Ost")),
+			`F2: must keep "Ost", got ${JSON.stringify(f2Texts)}`,
+		);
+		assert.ok(
+			f2Texts.some((txt) => txt.includes("West")),
+			`F2: must keep "West", got ${JSON.stringify(f2Texts)}`,
+		);
+		assert.ok(
+			f2Texts.some((txt) => txt.includes("Süd")),
+			`F2: must keep "Süd", got ${JSON.stringify(f2Texts)}`,
+		);
+		assert.deepEqual(f2Geom.issues, [], `F2: zero geometry issues expected, got ${JSON.stringify(f2Geom.issues)}`);
+	});
+
+	await t.test("F4: shortened < 5.6 % slice keeps its matching list number visible in print", () => {
+		const f4 = buildRingViaProductionPath(
+			[
+				{ name: "Allgemeine Verwaltung", amount: 5_000_000 },
+				{ name: "Schulen und Kitas", amount: 4_600_000 },
+				{
+					name: "Sehr ausführliche kommunale Straßenunterhaltung, Brückenbauwerke, Entwässerung, Beleuchtung, Winterdienst und Verkehrszeichen im gesamten Gemeindegebiet",
+					amount: 400_000,
+				},
+			],
+			10_000_000,
+		);
+		const f4Svg = f4.body.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+		assert.match(
+			f4Svg,
+			/class="ring-label-print-num[^"]*">3\./,
+			"F4 test setup: expected 4 % shortened slice to print '3.' on the desktop ring",
+		);
+		const f4Rows = [...f4.body.matchAll(/<div\b[^>]*class="bar-row[\s\S]*?<\/div>\s*<\/div>/g)].map((m) => m[0]);
+		const thirdRowHtml = f4Rows[2] ?? f4.body;
+		assert.match(
+			thirdRowHtml,
+			/data-bar-num-print/,
+			"F4: shortened < 5.6 % slice must render a print-visible list badge (data-bar-num-print) matching '3.' on the printed ring",
+		);
+		assert.doesNotMatch(
+			thirdRowHtml,
+			/class="bar-num bar-num-narrow-only\b/,
+			"F4: shortened < 5.6 % slice must not use bar-num-narrow-only (which hides the badge in @media print)",
+		);
+	});
+});
