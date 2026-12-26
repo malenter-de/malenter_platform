@@ -270,3 +270,9 @@ test-int-local:
 [positional-arguments]
 wahlen-preview folder *args:
     node web/wahlen/scripts/preview.mjs "$@"
+
+# Pack frozen election answers into a deterministic wahlen-release.tar.gz and print the release tag (uploads nothing)
+[group('data')]
+[positional-arguments]
+wahlen-release folder *args:
+    node web/wahlen/scripts/release-archive.mjs pack "$@"
