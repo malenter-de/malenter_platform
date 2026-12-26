@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from wahlen.math_rules import inspect_anomalies, unit_basis
-from wahlen.model import Basis, ContestRow, ElectionInput, UnitRow
+from wahlen.model import Basis, ContestRow, ElectionInput, UnitContestRow, UnitRow
 from wahlen.parties import PartyMappingError, PartyRegistry
 from wahlen.places import PlaceAssignmentError, PlacesConfig, resolve_election_places
 
@@ -134,27 +134,42 @@ def _check_voters_within_entitled(election: ElectionInput) -> CheckResult | None
     return CheckResult(name="voters_within_entitled", passed=True, note=None)
 
 
+def _strict_sum_opt(values: Sequence[int | None]) -> int | None:
+    if not values or any(v is None for v in values):
+        return None
+    return sum(v for v in values if v is not None)
+
+
 def _contest_unit_sums(
     units: Sequence[UnitRow],
     contest: ContestRow,
-) -> tuple[int, int, int, dict[int, int]]:
-    entitled = 0
-    voters = 0
-    valid = 0
-    by_opt: dict[int, int] = {}
-    for unit in units:
-        for uc in unit.contests:
-            if (uc.contest_kind, uc.contest_position) != (contest.kind, contest.position):
+) -> tuple[int | None, int | None, int | None, dict[int, int | None]]:
+    ckey = (contest.kind, contest.position)
+    matched: list[tuple[UnitRow, UnitContestRow | None]] = [
+        (
+            unit,
+            next(
+                (uc for uc in unit.contests if (uc.contest_kind, uc.contest_position) == ckey), None
+            ),
+        )
+        for unit in units
+    ]
+    non_postal = [(u, uc) for u, uc in matched if u.kind != "postal"]
+    entitled = _strict_sum_opt(
+        [None if uc is None else uc.turnout.entitled for _, uc in non_postal]
+    )
+    voters = _strict_sum_opt([None if uc is None else uc.turnout.voters for _, uc in matched])
+    valid = _strict_sum_opt([None if uc is None else uc.turnout.valid for _, uc in matched])
+    by_opt: dict[int, int | None] = {}
+    for opt in contest.options:
+        opt_vals: list[int | None] = []
+        for _, uc in matched:
+            if uc is None:
+                opt_vals.append(None)
                 continue
-            if unit.kind != "postal" and uc.turnout.entitled is not None:
-                entitled += uc.turnout.entitled
-            if uc.turnout.voters is not None:
-                voters += uc.turnout.voters
-            if uc.turnout.valid is not None:
-                valid += uc.turnout.valid
-            for vote in uc.votes:
-                if vote.votes is not None:
-                    by_opt[vote.option_position] = by_opt.get(vote.option_position, 0) + vote.votes
+            found = next((v.votes for v in uc.votes if v.option_position == opt.position), None)
+            opt_vals.append(found)
+        by_opt[opt.position] = _strict_sum_opt(opt_vals)
     return entitled, voters, valid, by_opt
 
 
@@ -189,27 +204,35 @@ def _check_units_equal_total(election: ElectionInput) -> CheckResult | None:
             else:
                 continue
 
-            compared_any = True
             contest = next(c for c in election.contests if (c.kind, c.position) == contest_key)
             sum_ent, sum_vot, sum_val, sum_opts = _contest_unit_sums(subset, contest)
-            if total_uc.turnout.entitled is not None and sum_ent != total_uc.turnout.entitled:
-                mismatches.append(
-                    f"{total_uc.contest_kind} entitled: units {sum_ent} != total {total_uc.turnout.entitled}"
-                )
-            if total_uc.turnout.voters is not None and sum_vot != total_uc.turnout.voters:
-                mismatches.append(
-                    f"{total_uc.contest_kind} voters: units {sum_vot} != total {total_uc.turnout.voters}"
-                )
-            if total_uc.turnout.valid is not None and sum_val != total_uc.turnout.valid:
-                mismatches.append(
-                    f"{total_uc.contest_kind} valid: units {sum_val} != total {total_uc.turnout.valid}"
-                )
-            for vote in total_uc.votes:
-                if vote.votes is not None and sum_opts.get(vote.option_position, 0) != vote.votes:
+            if total_uc.turnout.entitled is not None and sum_ent is not None:
+                compared_any = True
+                if sum_ent != total_uc.turnout.entitled:
                     mismatches.append(
-                        f"{total_uc.contest_kind} option {vote.option_position}: "
-                        f"units {sum_opts.get(vote.option_position, 0)} != total {vote.votes}"
+                        f"{total_uc.contest_kind} entitled: units {sum_ent} != total {total_uc.turnout.entitled}"
                     )
+            if total_uc.turnout.voters is not None and sum_vot is not None:
+                compared_any = True
+                if sum_vot != total_uc.turnout.voters:
+                    mismatches.append(
+                        f"{total_uc.contest_kind} voters: units {sum_vot} != total {total_uc.turnout.voters}"
+                    )
+            if total_uc.turnout.valid is not None and sum_val is not None:
+                compared_any = True
+                if sum_val != total_uc.turnout.valid:
+                    mismatches.append(
+                        f"{total_uc.contest_kind} valid: units {sum_val} != total {total_uc.turnout.valid}"
+                    )
+            for vote in total_uc.votes:
+                unit_opt_sum = sum_opts.get(vote.option_position)
+                if vote.votes is not None and unit_opt_sum is not None:
+                    compared_any = True
+                    if unit_opt_sum != vote.votes:
+                        mismatches.append(
+                            f"{total_uc.contest_kind} option {vote.option_position}: "
+                            f"units {unit_opt_sum} != total {vote.votes}"
+                        )
 
     if not compared_any:
         return None
@@ -269,38 +292,45 @@ def _effective_contest_summary(
         else:
             continue
 
-        entitled = 0
-        voters = 0
-        valid = 0
-        has_ent = has_vot = has_val = False
-        opt_lookup = {o.position: o for o in contest.options}
+        matched = [
+            (
+                u,
+                next(
+                    (uc for uc in u.contests if (uc.contest_kind, uc.contest_position) == ckey),
+                    None,
+                ),
+            )
+            for u in source_units
+        ]
+        non_postal = [(u, uc) for u, uc in matched if u.kind != "postal"]
+        entitled = _strict_sum_opt(
+            [None if uc is None else uc.turnout.entitled for _, uc in non_postal]
+        )
+        voters = _strict_sum_opt([None if uc is None else uc.turnout.voters for _, uc in matched])
+        valid = _strict_sum_opt([None if uc is None else uc.turnout.valid for _, uc in matched])
+
         votes_by_party: dict[str, int] = {}
-        for unit in source_units:
-            for uc in unit.contests:
-                if (uc.contest_kind, uc.contest_position) != ckey:
+        for opt in contest.options:
+            opt_vals: list[int | None] = []
+            for _, uc in matched:
+                if uc is None:
+                    opt_vals.append(None)
                     continue
-                if unit.kind != "postal" and uc.turnout.entitled is not None:
-                    entitled += uc.turnout.entitled
-                    has_ent = True
-                if uc.turnout.voters is not None:
-                    voters += uc.turnout.voters
-                    has_vot = True
-                if uc.turnout.valid is not None:
-                    valid += uc.turnout.valid
-                    has_val = True
-                for vote in uc.votes:
-                    if vote.votes is None:
-                        continue
-                    opt = opt_lookup[vote.option_position]
-                    pkey = registry.lookup(opt) or f"__unmapped__:{opt.printed_name}"
-                    votes_by_party[pkey] = votes_by_party.get(pkey, 0) + vote.votes
+                found = next((v.votes for v in uc.votes if v.option_position == opt.position), None)
+                opt_vals.append(found)
+            opt_sum = _strict_sum_opt(opt_vals)
+            if opt_sum is None:
+                continue
+            pkey = registry.lookup(opt) or f"__unmapped__:{opt.printed_name}"
+            votes_by_party[pkey] = votes_by_party.get(pkey, 0) + opt_sum
+
         summary[contest.kind] = (
             basis,
             anomalies.has_joint_postal,
-            entitled if has_ent else None,
-            voters if has_vot else None,
-            valid if has_val else None,
-            {k: v for k, v in votes_by_party.items() if v != 0},
+            entitled,
+            voters,
+            valid,
+            votes_by_party,
         )
     return summary
 
@@ -328,7 +358,8 @@ def _check_second_sources(
             has_ent_cmp = p_ent is not None and s_ent is not None
             has_vot_cmp = p_vot is not None and s_vot is not None
             has_val_cmp = p_val is not None and s_val is not None
-            has_votes_cmp = bool(p_votes or s_votes)
+            shared_keys = sorted(set(p_votes) & set(s_votes))
+            has_votes_cmp = bool(shared_keys)
             if not (has_ent_cmp or has_vot_cmp or has_val_cmp or has_votes_cmp):
                 continue
             compared_any = True
@@ -338,11 +369,12 @@ def _check_second_sources(
                 mismatches.append(f"{label} {c_kind} voters: primary {p_vot} != second {s_vot}")
             if has_val_cmp and p_val != s_val:
                 mismatches.append(f"{label} {c_kind} valid: primary {p_val} != second {s_val}")
-            if has_votes_cmp and p_votes != s_votes:
-                diff_keys = sorted(
-                    k for k in set(p_votes) | set(s_votes) if p_votes.get(k) != s_votes.get(k)
-                )
-                mismatches.append(f"{label} {c_kind} votes differ for {', '.join(diff_keys[:5])}")
+            if has_votes_cmp:
+                diff_keys = [k for k in shared_keys if p_votes[k] != s_votes[k]]
+                if diff_keys:
+                    mismatches.append(
+                        f"{label} {c_kind} votes differ for {', '.join(diff_keys[:5])}"
+                    )
 
     if not compared_any:
         return None

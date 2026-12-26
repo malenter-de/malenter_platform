@@ -121,20 +121,23 @@ KNOWN_NOTE_CODES: frozenset[str] = KNOWN_INFO_NOTE_CODES | frozenset(
     {NOTE_CODE_MERGED_BALLOT_BOX, NOTE_CODE_JOINT_POSTAL_DISTRICT}
 )
 
-_PARTNER_TOKEN_RE = re.compile(
-    r"(?:(?:with|and|und|,)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?)\s+"
-    r"|(?:mit|in|und|,)\s+(?:Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+"
-    r"|partner\s*[=:]\s*)['\"]?([A-Za-z0-9]+)['\"]?",
-    re.IGNORECASE,
+_FEDERAL_MERGED_PARTNER_RE = re.compile(
+    r"^Ballot box \S+ \(code \S+\) was counted in ([A-Za-z0-9]+) \((\d{8,14})\)$"
 )
-_PARTNER_LIST_RE = re.compile(
-    r"(?:(?:with|mit|in)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?|"
-    r"Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+)"
-    r"(['\"]?[A-Za-z0-9]+['\"]?"
-    r"(?:\s*(?:,|and|und)\s*(?:(?:ballot\s+box|polling\s+district|district|unit|box|"
-    r"Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+)?['\"]?[A-Za-z0-9]+['\"]?)+)",
-    re.IGNORECASE,
+_WAHLEN_SH_MERGED_PARTNER_RE = re.compile(
+    r"^Polling district \S+ \(\d{8,14}\) was counted in ([A-Za-z0-9]+)(?: / (\d{8,14}))?$"
 )
+
+
+def _area_key_ags(key: str) -> str:
+    digits = key.strip()
+    if len(digits) == 12:
+        return digits[:5] + digits[9:12]
+    if len(digits) == 14:
+        return digits[:5] + digits[9:12]
+    if len(digits) == 11:
+        return digits[:5] + digits[8:11]
+    return digits[:8]
 
 
 class UnknownNoteCodeError(ValueError):
@@ -270,14 +273,22 @@ def _find_partner_ballot_box(
     ballot_boxes: Sequence[UnitRow],
     source_unit: UnitRow,
 ) -> UnitRow | None:
-    if _PARTNER_LIST_RE.search(message) is not None:
+    text = message.strip()
+    match = _FEDERAL_MERGED_PARTNER_RE.fullmatch(text) or _WAHLEN_SH_MERGED_PARTNER_RE.fullmatch(
+        text
+    )
+    if match is None:
         return None
-    matches = _PARTNER_TOKEN_RE.findall(message)
-    distinct_tokens = {canonical_unit_number(tok) for tok in matches}
-    distinct_tokens.discard(canonical_unit_number(source_unit.number))
-    if len(distinct_tokens) != 1:
+    partner_tok, partner_area = match.group(1), match.group(2)
+    if partner_tok.lower() == "elsewhere":
         return None
-    token_canon = next(iter(distinct_tokens))
+    if partner_area is not None and _area_key_ags(partner_area) != _area_key_ags(
+        source_unit.area_key
+    ):
+        return None
+    token_canon = canonical_unit_number(partner_tok)
+    if token_canon == canonical_unit_number(source_unit.number):
+        return None
     candidates = [
         u
         for u in ballot_boxes

@@ -309,7 +309,11 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                 comparison_refusal_reason(
                     prev_kind=prev_el.election.kind,
                     curr_kind=pe.election.kind,
-                    prev_basis=prev_bb[agg.contest.kind].basis,
+                    prev_basis=(
+                        prev_bb[agg.contest.kind].basis
+                        if agg.contest.kind in prev_bb
+                        else prev_res[agg.contest.kind].basis
+                    ),
                     curr_basis=agg.basis,
                     prev_counted_with_other=prev_el.anomalies.counted_with_other_global,
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
@@ -318,7 +322,8 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     curr_date=pe.election.election_date,
                     place_level=True,
                 )
-                if prev_el is not None and agg.contest.kind in prev_bb
+                if prev_el is not None
+                and (agg.contest.kind in prev_bb or agg.contest.kind in prev_res)
                 else None
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
@@ -337,8 +342,10 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                 pp.period_index,
                 prev_period=prev_pp.period,
                 curr_period=pp.period,
+                prev_date=prev_el.election.election_date,
+                curr_date=pe.election.election_date,
             )
-            if prev_pp is not None
+            if prev_pp is not None and prev_el is not None
             else None
         )
         if prev_el is None:
@@ -372,6 +379,13 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 place_break=p_break,
                                 prev_counted_with_other=prev_pp.counted_with_other,
                                 curr_counted_with_other=pp.counted_with_other,
+                                prev_joint_postal=(
+                                    prev_pp_c[agg.contest.kind].basis != "ballot_box"
+                                    and prev_el.anomalies.has_joint_postal
+                                ),
+                                curr_joint_postal=(
+                                    agg.basis != "ballot_box" and pe.anomalies.has_joint_postal
+                                ),
                                 gaps=data.gaps,
                                 prev_date=prev_el.election.election_date,
                                 curr_date=pe.election.election_date,

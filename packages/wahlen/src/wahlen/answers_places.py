@@ -21,23 +21,26 @@ from wahlen.prepare import AggContest, PreparedElection, PreparedPlace, Prepared
 
 def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str, Any]]:
     """Build ``PlaceMembership[]`` for ``place``, oldest election first."""
-    last_by_kind: dict[ElectionKind, PreparedPlace] = {}
+    last_by_kind: dict[ElectionKind, tuple[PreparedElection, PreparedPlace]] = {}
     membership: list[dict[str, Any]] = []
     for pe in data.elections:
         matched = next((p for p in pe.places if p.place.slug == place.slug), None)
         if matched is None:
             continue
-        prev_for_kind = last_by_kind.get(pe.election.kind)
+        prev_pair = last_by_kind.get(pe.election.kind)
         if matched.counted_with_other:
             comparable = False
             break_reason: BilingualText | None = REASON_COUNTED_WITH_OTHER
-        elif prev_for_kind is not None:
+        elif prev_pair is not None:
+            prev_pe, prev_for_kind = prev_pair
             p_break = place_break_between(
                 place,
                 prev_for_kind.period_index,
                 matched.period_index,
                 prev_period=prev_for_kind.period,
                 curr_period=matched.period,
+                prev_date=prev_pe.election.election_date,
+                curr_date=pe.election.election_date,
             )
             if p_break is not None:
                 comparable = False
@@ -61,7 +64,7 @@ def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str
                 "evidence": matched.evidence,
             }
         )
-        last_by_kind[pe.election.kind] = matched
+        last_by_kind[pe.election.kind] = (pe, matched)
     return membership
 
 
@@ -155,14 +158,14 @@ def build_get_place(
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
-        period_by_slug: dict[str, tuple[int, PreparedPlace]] = {}
+        period_by_slug: dict[str, tuple[int, PreparedPlace, PreparedElection]] = {}
 
         for pe in of_kind:
             matched = next((p for p in pe.places if p.place.slug == place_slug), None)
             if matched is None:
                 continue
             contributing.append(pe)
-            period_by_slug[pe.election.slug] = (matched.period_index, matched)
+            period_by_slug[pe.election.slug] = (matched.period_index, matched, pe)
             place_slices.append(
                 to_slice(
                     pe,
@@ -170,6 +173,7 @@ def build_get_place(
                     basis=matched.basis,
                     place_period_index=matched.period_index,
                     counted_with_other=matched.counted_with_other,
+                    joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
                 )
             )
             muni_contests: Sequence[AggContest]
@@ -193,14 +197,16 @@ def build_get_place(
         slugs = [sl.slug for sl in place_slices]
         for i in range(len(slugs)):
             for j in range(i + 1, len(slugs)):
-                p_idx_i, pp_i = period_by_slug[slugs[i]]
-                p_idx_j, pp_j = period_by_slug[slugs[j]]
+                p_idx_i, pp_i, pe_i = period_by_slug[slugs[i]]
+                p_idx_j, pp_j, pe_j = period_by_slug[slugs[j]]
                 break_lookup[(slugs[i], slugs[j])] = place_break_between(
                     place,
                     p_idx_i,
                     p_idx_j,
                     prev_period=pp_i.period,
                     curr_period=pp_j.period,
+                    prev_date=pe_i.election.election_date,
+                    curr_date=pe_j.election.election_date,
                 )
 
         kinds_out.append(

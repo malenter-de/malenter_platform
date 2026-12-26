@@ -161,7 +161,13 @@ def test_m2_merged_ballot_box_with_partner_refuses_both_places_only(helpers: Any
         "w2",
         date(2021, 9, 26),
         (_u("1", 0, "f:2"), _u("2", 160, "f:3"), _u("3", 96, "f:4")),
-        notes=(NoteRow("merged_ballot_box", "Ballot box 1 was counted with district 2.", "f:2"),),
+        notes=(
+            NoteRow(
+                "merged_ballot_box",
+                f"Ballot box 1 (code 0001) was counted in 2 ({h.invented_ars})",
+                "f:2",
+            ),
+        ),
     )
     det = get_election(_prep(h, (e1, e2), pl), h.invented_ars, "w2")
     by_slug = {p["slug"]: p for p in det["places"]}
