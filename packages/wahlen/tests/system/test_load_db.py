@@ -426,14 +426,16 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
     arch_dir = tmp_path / "arch"
     zip_path = arch_dir / "bundestag-2025" / "btw25_wbz.zip"
     csv_text = (
-        "Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Wahlbezirk;Bezirksart;"
-        "Wahlberechtigte (A);Wahlberechtigte ohne Wahlschein (A1);Wahlberechtigte mit Wahlschein (A2);"
-        "Wahlberechtigte nicht im Wählerverzeichnis (A3);Wählende (B);Wählende mit Wahlschein (B1);"
-        "Ungültige Erststimmen;Gültige Erststimmen;CDU_1;SPD_1;"
-        "Ungültige Zweitstimmen;Gültige Zweitstimmen;CDU_2;SPD_2\n"
-        "03;1;59;0016;016;001;0;200;160;40;0;120;5;1;119;60;59;2;118;65;53\n"
-        "03;1;59;0016;016;002;0;150;120;30;0;90;4;0;90;45;45;1;89;49;40\n"
-        "03;1;59;0016;016;901;5;0;0;0;0;65;65;1;64;32;32;1;64;34;30\n"
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;"
+        "Wahlbezirk;Bezirksart;"
+        "Wahlberechtigte (A);Wahlberechtigte ohne Sperrvermerk (A1);"
+        "Wahlberechtigte mit Sperrvermerk (A2);Wahlberechtigte nach § 25 Abs. 2 BWO (A3);"
+        "Wählende (B);Wählende mit Wahlschein (B1);"
+        "Ungültige - Erststimmen;Gültige - Erststimmen;CDU - Erststimmen;SPD - Erststimmen;"
+        "Ungültige - Zweitstimmen;Gültige - Zweitstimmen;CDU - Zweitstimmen;SPD - Zweitstimmen\n"
+        "53;03;1;59;0016;016;001;0;200;160;40;0;120;5;1;119;60;59;2;118;65;53\n"
+        "53;03;1;59;0016;016;002;0;150;120;30;0;90;4;0;90;45;45;1;89;49;40\n"
+        "53;03;1;59;0016;016;901;5;0;0;0;0;65;65;1;64;32;32;1;64;34;30\n"
     )
     digest = helpers.write_federal_zip(
         zip_path, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text

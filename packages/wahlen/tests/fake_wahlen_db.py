@@ -19,26 +19,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VOTE_SPEC_PATH = REPO_ROOT / "spec" / "tables" / "wahlen.vote.yaml"
-_STATE_ATTRS = (
-    "_seq",
-    "areas",
-    "area_relations",
-    "sources",
-    "documents",
-    "elections",
-    "parties",
-    "loads",
-    "notes",
-    "contests",
-    "options",
-    "units",
-    "turnouts",
-    "votes",
-    "seats",
-    "places",
-    "place_units",
-    "checks",
-)
 
 
 def _vote_share_scale() -> int | None:
@@ -100,12 +80,12 @@ class FakeWahlenConn:
     @contextmanager
     def transaction(self) -> Generator[None]:
         """Snapshot state on entry and restore completely if the block raises."""
-        snap = {attr: copy.deepcopy(getattr(self, attr)) for attr in _STATE_ATTRS}
+        snap = copy.deepcopy(self.__dict__)
         try:
             yield
         except BaseException:
-            for attr, val in snap.items():
-                setattr(self, attr, val)
+            self.__dict__.clear()
+            self.__dict__.update(snap)
             raise
 
     def cursor(self) -> Any:
@@ -290,7 +270,11 @@ class FakeWahlenConn:
             for ld in self.loads:
                 if ld["election_id"] != params[0] or not ld["is_current"]:
                     continue
-                if ld["source_key"] == params[1] or (
+                if "NOT (source_key = ANY(%s))" in q:
+                    if ld["source_key"] not in set(params[1]):
+                        ld["is_current"] = False
+                        out_ids.append((ld["id"],))
+                elif ld["source_key"] == params[1] or (
                     "OR role = 'primary'" in q and ld["role"] == "primary"
                 ):
                     ld["is_current"] = False
@@ -444,6 +428,13 @@ class FakeWahlenConn:
                     )
                 ):
                     raise RuntimeError("wahlen.unit unique violation")
+            uk, pm = rec["kind"], rec["postal_mode"]
+            if not (
+                (uk == "ballot_box" and pm in (None, "included", "separate"))
+                or (uk == "postal" and pm is None)
+                or (uk == "total" and pm in (None, "included", "excluded"))
+            ):
+                raise RuntimeError("ck_wahlen_unit_kind_postal_mode violation")
             self.units.append(rec)
             return _FakeResult([(uid,)])
         if (
@@ -471,6 +462,8 @@ class FakeWahlenConn:
             pk = (params[0], params[1])
             if pk in self.turnouts:
                 raise RuntimeError("wahlen.turnout pk violation")
+            if any(v is not None and v < 0 for v in params[2:]):
+                raise RuntimeError("ck_wahlen_turnout_non_negative violation")
             self.turnouts[pk] = params[2:]
             return _FakeResult([])
         if "FROM wahlen.turnout WHERE unit_id = ANY(%s)" in q:
