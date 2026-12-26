@@ -1,0 +1,89 @@
+{
+	"written_at": "2026-05-15T10:00:00+02:00",
+	"sources": [
+		{
+			"id": "gemeinde",
+			"name": "Gemeinde Seedorf",
+			"homepage": "https://quellen.seedorf.invalid/gemeinde/",
+			"kind": "calendar",
+			"licence": null,
+			"terms": {
+				"de": "Öffentlicher Sitzungskalender der Gemeinde; Terminangaben frei zugänglich.",
+				"en": "Public municipal meeting calendar; date facts openly accessible."
+			},
+			"last_good_reading": "2026-05-15T08:30:00+02:00",
+			"stale": false,
+			"ahead": 10
+		},
+		{
+			"id": "kreis",
+			"name": "Kreistag Nordkreis",
+			"homepage": "https://quellen.seedorf.invalid/kreis/",
+			"kind": "calendar",
+			"licence": null,
+			"terms": {
+				"de": "Öffentlicher Sitzungskalender des Kreises; Angaben mit Quellenlink.",
+				"en": "Public district council calendar; facts linked to the source."
+			},
+			"last_good_reading": "2026-05-15T08:30:00+02:00",
+			"stale": false,
+			"ahead": 2
+		},
+		{
+			"id": "kultur",
+			"name": "Kulturverein Seedorf",
+			"homepage": "https://quellen.seedorf.invalid/kultur/",
+			"kind": "calendar",
+			"licence": "CC-BY-SA-4.0",
+			"terms": {
+				"de": "Veröffentlicht unter CC BY-SA 4.0 mit Nennung des Kulturvereins Seedorf.",
+				"en": "Published under CC BY-SA 4.0 with attribution to Kulturverein Seedorf."
+			},
+			"last_good_reading": "2026-05-15T08:30:00+02:00",
+			"stale": false,
+			"ahead": 8
+		},
+		{
+			"id": "kirche",
+			"name": "Kirchengemeinde Seedorf",
+			"homepage": "https://quellen.seedorf.invalid/kirche/",
+			"kind": "calendar",
+			"licence": null,
+			"terms": {
+				"de": "Öffentlicher iCalendar-Feed der Kirchengemeinde.",
+				"en": "Public iCalendar feed of the parish."
+			},
+			"last_good_reading": "2026-05-15T08:30:00+02:00",
+			"stale": false,
+			"ahead": 8
+		},
+		{
+			"id": "sport",
+			"name": "Sportverein Nordbach",
+			"homepage": "https://quellen.seedorf.invalid/sport/",
+			"kind": "page",
+			"licence": null,
+			"terms": {
+				"de": "Termine aus der öffentlichen Vereinsseite gelesen und redaktionell freigegeben.",
+				"en": "Dates read from the public club page and released after review."
+			},
+			"last_good_reading": "2026-05-11T07:15:00+02:00",
+			"stale": true,
+			"ahead": 5
+		},
+		{
+			"id": "buergerforum",
+			"name": "Bürgerforum Waldhausen",
+			"homepage": "https://quellen.seedorf.invalid/forum/",
+			"kind": "submission",
+			"licence": null,
+			"terms": {
+				"de": "Vom Verein eingereichte Termine, geprüft und freigegeben.",
+				"en": "Dates submitted by the association, checked and released."
+			},
+			"last_good_reading": "2026-05-15T08:30:00+02:00",
+			"stale": false,
+			"ahead": 8
+		}
+	]
+}

@@ -1,0 +1,10 @@
+---
+// Gateway wrapper for the shared Trail breadcrumb from web/haushalt/src/components/.
+import type { ComponentProps } from "astro/types";
+import HaushaltTrail from "../../../haushalt/src/components/Trail.astro";
+
+type Props = ComponentProps<typeof HaushaltTrail>;
+const props = Astro.props;
+---
+
+<HaushaltTrail {...props} />

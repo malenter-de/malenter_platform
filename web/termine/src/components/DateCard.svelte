@@ -1,0 +1,172 @@
+<script lang="ts">
+import { copy } from "../copy/index.ts";
+import { eventIcsRoute, eventRoute } from "../i18n/pages.ts";
+import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
+import { getEffectiveEndOn, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import {
+	describeChange,
+	formatCategoryLabel,
+	formatDateTimeBerlin,
+	formatDateTimeRange,
+	formatMultiDayUntil,
+	formatVillageLabel,
+} from "../lib/format.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+interface Props {
+	date: CalendarDate;
+	locale: Locale;
+	feeds: readonly Feed[];
+	sourceMap: Readonly<Record<string, Source>>;
+	villageLabels: Readonly<Record<string, string>>;
+	builtEventSet: ReadonlySet<string>;
+	referenceYear: number;
+	todayKey: string;
+}
+
+const { date, locale, feeds, sourceMap, villageLabels, builtEventSet, referenceYear, todayKey }: Props = $props();
+
+const t = $derived(copy[locale]);
+const isStruck = $derived(date.status === "cancelled" || date.status === "withdrawn");
+const isBuilt = $derived(builtEventSet.has(date.event));
+const isPast = $derived(todayKey !== "" && getEffectiveEndOn(date) < todayKey);
+const timeLabel = $derived(formatDateTimeRange(date, locale));
+const multiDayLabel = $derived(formatMultiDayUntil(date, locale, referenceYear));
+const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds));
+const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLabels));
+const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
+const sourceInfo = $derived(sourceMap[date.source.id]);
+const changeItems = $derived(date.change ? describeChange(date, date.change, locale) : []);
+const statusLabel = $derived(
+	date.status === "cancelled"
+		? t.home.statusCancelled
+		: date.status === "withdrawn"
+			? t.home.statusWithdrawn
+			: date.status === "tentative"
+				? t.home.statusTentative
+				: null,
+);
+const staleText = $derived(
+	sourceInfo?.stale
+		? sourceInfo.last_good_reading
+			? fill(t.home.staleDateNote, { time: formatDateTimeBerlin(sourceInfo.last_good_reading, locale) })
+			: t.home.staleDateUnknown
+		: null,
+);
+</script>
+
+<li
+	class="cal-card"
+	class:is-cancelled={date.status === "cancelled"}
+	class:is-withdrawn={date.status === "withdrawn"}
+	class:is-changed={Boolean(date.change)}
+	data-event-id={date.event}
+	data-status={date.status}
+>
+	<div class="cal-time-col">
+		<span class="cal-time" class:is-untimed={!date.starts_at}>{timeLabel}</span>
+		{#if multiDayLabel}
+			<span class="cal-multiday">{multiDayLabel}</span>
+		{/if}
+	</div>
+
+	<div class="cal-card-body">
+		<div class="cal-card-header">
+			<h3 class="cal-title">
+				{#if isBuilt}
+					<a href={eventRoute(locale, date.event)}>
+						{#if isStruck}
+							<s>{date.title}</s>
+						{:else}
+							{date.title}
+						{/if}
+					</a>
+				{:else if isStruck}
+					<s>{date.title}</s>
+				{:else}
+					{date.title}
+				{/if}
+			</h3>
+
+			<div class="cal-badges">
+				<span class="cal-badge cal-badge-category">{categoryLabel}</span>
+				{#if statusLabel}
+					<span
+						class="cal-badge"
+						class:cal-badge-danger={isStruck}
+						class:cal-badge-warning={date.status === "tentative"}
+					>
+						{statusLabel}
+					</span>
+				{/if}
+				{#if date.change}
+					<span class="cal-badge cal-badge-info">{t.home.changedBadge}</span>
+				{/if}
+			</div>
+		</div>
+
+		{#if date.place}
+			<p class="cal-meta-row">
+				<span>{date.place.name}</span>
+				{#if villageLabel}
+					<span aria-hidden="true">·</span>
+					<span>{villageLabel}</span>
+				{:else if date.place.outside}
+					<span aria-hidden="true">·</span>
+					<span>{t.home.outsideMunicipality}</span>
+				{/if}
+			</p>
+		{/if}
+
+		<p class="cal-meta-row">
+			<span>{t.home.sourcePrefix}</span>
+			{#if safeSourceUrl}
+				<a class="cal-source-link" href={safeSourceUrl} rel="noopener noreferrer external">
+					{date.source.name} ({urlHost(safeSourceUrl)})
+				</a>
+			{:else}
+				<span>{date.source.name}</span>
+			{/if}
+		</p>
+
+		{#if staleText}
+			<p class="cal-stale-inline" data-stale-source>{staleText}</p>
+		{/if}
+
+		{#if !isBuilt && !isPast}
+			<details class="cal-inline-details" data-new-since-build>
+				<summary>{t.home.newSinceBuildDetails}</summary>
+				<div class="cal-inline-details-body">
+					<p>{t.home.newSinceBuildNote}</p>
+					{#if date.summary}
+						<p>{date.summary}</p>
+					{/if}
+					{#if date.place?.address}
+						<p>{date.place.name}, {date.place.address}</p>
+					{/if}
+					{#if date.organiser}
+						<p>{t.home.organiserPrefix} {date.organiser}</p>
+					{/if}
+					{#if changeItems.length > 0}
+						{#each changeItems as item}
+							<p>
+								{item.label}: {t.event.changePreviously} <s>{item.oldValue}</s>, {t.event.changeNow} {item.newValue}
+							</p>
+						{/each}
+					{/if}
+					{#if safeSourceUrl}
+						<p>
+							<a class="cal-source-link" href={safeSourceUrl} rel="noopener noreferrer external">
+								{fill(t.event.sourceLink, { name: date.source.name, host: urlHost(safeSourceUrl) })}
+							</a>
+						</p>
+					{/if}
+					<p>
+						<a class="cal-source-link" href={eventIcsRoute(date.event)}>{t.home.icsDownload}</a>
+					</p>
+				</div>
+			</details>
+		{/if}
+	</div>
+</li>

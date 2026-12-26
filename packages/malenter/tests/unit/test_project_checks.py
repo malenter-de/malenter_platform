@@ -2755,3 +2755,103 @@ def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
     assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
     assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
     assert not any("migrations" in v for v in violations)
+
+
+def test_termine_shared_boundary_stage_passes_on_repository_and_refuses_bypass(
+    tmp_path: Path,
+) -> None:
+    """web/termine uses the strict parameterized shared-import finder (Item 4)."""
+    mod = _load_project_checks()
+    assert not hasattr(mod, "find_termine_shared_boundary_violations")
+    assert mod.find_portal_shared_import_violations("termine", REPO_ROOT) == []
+    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Termine Shared Boundary" in stage_names
+    assert "Termine Shared Boundary" in mod.STAGE_INPUTS
+    assert "web/termine/**" in mod.STAGE_INPUTS["Termine Shared Boundary"]
+
+    shared_ok = tmp_path / "web/termine/src/shared/ok.ts"
+    shared_ok.parent.mkdir(parents=True)
+    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
+    shared_ok.write_text(
+        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
+        encoding="utf-8",
+    )
+    browser_helper = tmp_path / "web/termine/tests/helpers/chrome.mjs"
+    browser_helper.parent.mkdir(parents=True)
+    browser_helper.write_text(
+        'export { findHeadlessChrome } from "../../../haushalt/tests/helpers/chrome.mjs";\n',
+        encoding="utf-8",
+    )
+    assert mod.find_portal_shared_import_violations("termine", tmp_path) == []
+
+    for rel_path, snippet in [
+        (
+            "web/termine/src/views/bad.astro",
+            '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        ),
+        (
+            "web/termine/astro.config.mjs",
+            'export default { alias: { "@budget": "../haushalt/src" } };\n',
+        ),
+        (
+            "web/termine/scripts/helper.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "web/termine/src/lib/pkg.ts",
+            'import { fill } from "haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "web/termine/tests/other.test.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+    ]:
+        bad_root = tmp_path / rel_path.replace("/", "_")
+        target = bad_root / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(snippet, encoding="utf-8")
+        violations = mod.find_portal_shared_import_violations("termine", bad_root)
+        assert any(rel_path in v for v in violations), (
+            f"expected shared-import violation for {rel_path}, got {violations}"
+        )
+
+
+def test_form_rows_and_unit_heuristics_do_not_skip_web_termine(tmp_path: Path) -> None:
+    """F9: Form Rows (except calendar .feeds) and Unit Heuristics scan web/termine/src/."""
+    mod = _load_project_checks()
+    clean_feeds = tmp_path / "web/termine/src/lib/feeds.ts"
+    clean_feeds.parent.mkdir(parents=True)
+    clean_feeds.write_text(
+        "export function listSlugs(d: { feeds: string[] }): string[] { return d.feeds; }\n",
+        encoding="utf-8",
+    )
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={}) == []
+
+    bad_row = tmp_path / "web/termine/src/lib/bad_row.ts"
+    bad_row.write_text(
+        'export function pick(row: number): string { return row === 12 ? "x" : "y"; }\n',
+        encoding="utf-8",
+    )
+    form_violations = mod.find_form_row_violations(
+        tmp_path, allowed_files={}, allowed_web_exceptions={}
+    )
+    assert any("web/termine/src/lib/bad_row.ts" in v for v in form_violations), form_violations
+
+    bad_unit = tmp_path / "web/termine/src/lib/bad_unit.ts"
+    bad_unit.write_text(
+        "export const isWhole = (label: string) => /gesamtbudget/i.test(label);\n",
+        encoding="utf-8",
+    )
+    unit_violations = mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={})
+    assert any("web/termine/src/lib/bad_unit.ts" in v for v in unit_violations), unit_violations
+
+
+def test_file_length_stage_covers_web_termine_files(tmp_path: Path) -> None:
+    """Any web/termine source or test file above 600 lines fails File Length."""
+    mod = _load_project_checks()
+    too_long = tmp_path / "web/termine/src/lib/huge.ts"
+    too_long.parent.mkdir(parents=True)
+    too_long.write_text("// line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("web/termine/src/lib/huge.ts" in v and "601" in v for v in violations)

@@ -1,0 +1,28 @@
+---
+import { copy } from "../copy/index.ts";
+import { PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import { loadCalendarData, loadCalendarPortalConfigSync } from "../lib/api/index.ts";
+
+const data = await loadCalendarData();
+const portal = loadCalendarPortalConfigSync({ apiDir: data.apiDir });
+const t = copy.de;
+---
+
+<Layout
+	locale="de"
+	{portal}
+	alternates={PAGE_BY_KEY.home.paths}
+	title={t.notFound.title}
+	description={t.notFound.body}
+	licenceId={data.dates.licence}
+	noindex={true}
+>
+	<section class="arbo-surface cal-empty">
+		<h1 class="display-lg">{t.notFound.heading}</h1>
+		<p>{t.notFound.body}</p>
+		<p>
+			<a class="cal-btn cal-btn-primary" href={PAGE_BY_KEY.home.paths.de}>{t.notFound.backHome}</a>
+		</p>
+	</section>
+</Layout>
