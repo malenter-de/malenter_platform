@@ -256,7 +256,7 @@ def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_munici
             (muni_id,)
         ]
 
-    db.upgrade(database_url, "head")
+    db.upgrade(database_url, "0027")
     with psycopg.connect(database_url) as conn:
         assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0027",)
         assert conn.execute(

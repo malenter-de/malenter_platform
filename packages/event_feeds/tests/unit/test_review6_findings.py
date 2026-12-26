@@ -139,15 +139,15 @@ def test_paper_number_after_tel_is_a_phone() -> None:
 @pytest.mark.parametrize("unit", ["1./", "0", "0 ", "030 ", "+4", "(0", "0-", "1 030 23125123 "])
 def test_contact_lookup_is_fast_on_the_longest_text(unit: str) -> None:
     text = (unit * 2000)[:2000]
-    begin = time.perf_counter()
+    begin = time.process_time()
     strip_contacts(text)
-    assert time.perf_counter() - begin < 2
+    assert time.process_time() - begin < 2
 
 
 def test_overlong_link_is_dropped_without_a_search() -> None:
-    begin = time.perf_counter()
+    begin = time.process_time()
     reading = _rd(_tribe(url="https://neubach.example/?a=" + "1./" * 13_300), "tribe")
-    assert time.perf_counter() - begin < 2
+    assert time.process_time() - begin < 2
     assert reading.records[0].url is None
     assert reading.notes == (Note(code="invalid_url", record=0, field="url"),)
 
