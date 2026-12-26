@@ -69,7 +69,8 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 						{(() => {
 							const archived = isArchiveHost(host);
 							const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }));
-							const visibleLabel = archived ? baseLabel : `${baseLabel} (${fileNameFromUrl(src.official_url)})`;
+							const fileName = fileNameFromUrl(src.official_url);
+							const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
 							return (
 								<a
 									class="text-link source-ext"

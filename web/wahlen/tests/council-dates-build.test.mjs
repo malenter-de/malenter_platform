@@ -134,6 +134,24 @@ test("F2: every built fixture page in both languages links to council in header 
 	assert.ok(deCount >= 10 && enCount >= 10, `Expected >= 10 pages per language, got de=${deCount}, en=${enCount}`);
 });
 
+test("F5: election page with two archived sources keeps the archive wording followed by each distinct file name", async () => {
+	const distDir = ensureFixtureDist();
+	const cases = [
+		["de", "wahl/europawahl-2024/index.html", "Archivierte amtliche Seite (web.archive.org)"],
+		["en", "en/election/europawahl-2024/index.html", "Archived official page (web.archive.org)"],
+	];
+	for (const [label, rel, prefix] of cases) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const notice = html.match(/data-source-notice[\s\S]*?<\/aside>/)?.[0] ?? "";
+		assert.ok(notice.length > 0, `${label}: missing SourceNotice`);
+		const linkTexts = [...notice.matchAll(/<a[^>]*class="text-link source-ext"[^>]*>([\s\S]*?)<\/a>/g)].map((m) =>
+			m[1].trim(),
+		);
+		assert.deepEqual(linkTexts, [`${prefix} – erlenhagen-ew24-haupt.csv`, `${prefix} – erlenhagen-ew24-abgleich.csv`]);
+		assert.notEqual(linkTexts[0], linkTexts[1], `${label}: two archived sources must have distinct visible labels`);
+	}
+});
+
 test("dates page and .ics calendar files satisfy order, certainty rules, RFC 5545, and byte determinism", async () => {
 	const distDir = ensureFixtureDist();
 	const deHtml = await readFile(path.join(distDir, "termine/index.html"), "utf8");
