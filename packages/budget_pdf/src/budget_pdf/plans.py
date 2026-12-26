@@ -1636,8 +1636,10 @@ def read_tables(
     row 1 begins a table of its own, as a detailed plan does after its
     summary. A page whose title names a statement (partial, overall or annual
     accounts) and is not classified as a non-statement page (divider, table of
-    contents, memo annex or footnote sheet) but whose unit or columns cannot be
-    found is listed in `skipped` with the reason, never dropped silently.
+    contents or footnote sheet) but whose unit or columns cannot be found is
+    listed in `skipped` with the reason, never dropped silently; so are memo
+    pages and project lists, which are left out on purpose
+    (`INTENTIONAL_SKIP_REASONS`).
     Outlined pages (`Page.outlined`) are collected by number in
     `Reading.outlined`.
     """

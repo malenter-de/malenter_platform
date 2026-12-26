@@ -1626,9 +1626,9 @@ def prove_and_zero_table(
     """Prove both halves of a ``[[zero_table]]`` correction and return zeroed lines.
 
     Both halves must hold before the release accepts the correction:
-    1. Every mapped row and shared column of the printed table equals the
-       overall plan (accounting for whole-only balance sub-rows on the
-       financial balance row).
+    1. Every mapped row of the printed table equals the overall plan in every
+       column the overall plan prints (accounting for whole-only balance
+       sub-rows on the financial balance row).
     2. The parent unit minus its other non-zeroed children equals 0 in every
        row and plan/commitment column; any historical ``result`` column not
        proven by the parent sum requires ``overview_pages`` in the entry.
@@ -1671,6 +1671,20 @@ def prove_and_zero_table(
         msg = (
             f"zero_table proof failed ({entry.describe()}): printed table shares no columns "
             f"with the overall {entry.statement} plan"
+        )
+        raise CorrectionsError(msg)
+
+    # A year the overall plan prints and the table lacks would otherwise go uncompared.
+    lacking = sorted(
+        {ck for row_map in overall_rows.values() for ck, value in row_map.items() if value != 0}
+        - target_col_keys,
+        key=lambda ck: (ck[1] is None, ck[1] or 0, ck[0]),
+    )
+    if lacking:
+        columns = ", ".join(f"{kind} {fiscal_year}" for kind, fiscal_year in lacking)
+        msg = (
+            f"zero_table proof failed ({entry.describe()}): the printed table lacks the "
+            f"overall {entry.statement} plan's columns {columns}"
         )
         raise CorrectionsError(msg)
 

@@ -2651,9 +2651,9 @@ note_en = "The plan prints no task code for the fire brigade budget, so we assig
 # Plan 2025 (pp. 37-38, 92) the fire brigade's vehicle and equipment investments
 # carry product code 1.2.6.00 Brandschutz (while fire-station building
 # investments stand separately under Sachbereich 4 / 1.1.1.82 Gebaeude
-# Feuerwehren). Budgetgruppen 3103 (1.2.6) and 3104 (1.2.8) are held back above
-# because Plan 2025 erroneously printed whole-budget totals under them while
-# their real figures are 0; all fire-brigade operating and equipment spending
+# Feuerwehren). Budgetgruppen 3103 (1.2.6) and 3104 (1.2.8) are shown as 0
+# (the zero_table entries of plan 2025) because the plan erroneously printed
+# whole-budget totals under them; all fire-brigade operating and equipment spending
 # stands here in Budgetgruppe 8101. Verified against the archived PDFs on
 # 2026-12-18.
 [[assign]]
@@ -2662,7 +2662,7 @@ slug = "budgetgruppe-8101"
 level = "Budgetgruppe"
 key = "8101"
 code = "1.2.6.00"
-reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2025's 2024 column (63,700 / 910,400 / -859,600 EUR) matches Plan 2024's Budget 8 (99.85% 1.2.6.00 Brandschutz, 0.15% 1.2.8.10 Katastrophenschutz), Plan 2024 p. 305 heads 8101 as '1.2.6. Brandschutz', Plan 2025 pp. 37-38 and 92 code fire-brigade vehicle and equipment investments under 1.2.6.00 (buildings sit separately under 1.1.1.82), and 3103/3104 are held back above with real figures of 0"
+reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2025's 2024 column (63,700 / 910,400 / -859,600 EUR) matches Plan 2024's Budget 8 (99.85% 1.2.6.00 Brandschutz, 0.15% 1.2.8.10 Katastrophenschutz), Plan 2024 p. 305 heads 8101 as '1.2.6. Brandschutz', Plan 2025 pp. 37-38 and 92 code fire-brigade vehicle and equipment investments under 1.2.6.00 (buildings sit separately under 1.1.1.82), and 3103/3104 are shown as 0 by their zero_table entries"
 note_en = "The plan prints no task code for the fire brigade budget group 8101, so we assigned 1.2.6.00 (fire protection). Its 2024 figures (PDF page 375) are those of the 2024 fire brigade budget, which is almost entirely fire protection."
 
 # Plan 2026 (Haushaltsplan_2026.pdf): Produktbudget 810101 "Brandschutz und

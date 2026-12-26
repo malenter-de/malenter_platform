@@ -301,14 +301,13 @@ function resolveCorrectionNote(correction: Correction, locale: Locale): { note: 
 	return { note: correction.note.trim(), noteLang: undefined };
 }
 
-function formatZeroTablePrintedSummary(entry: Correction, doc: Document, locale: Locale): string {
+function formatZeroTablePrintedSummary(entry: Correction, year: number, locale: Locale): string {
 	const c = copy[locale].corrections;
 	const totals = entry.printed_totals;
 	if (!totals || totals.length === 0) return c.zeroTablePrintedWhole;
-	const planTotal =
-		totals.find((t) => t.fiscal_year === doc.plan_year && t.kind === "plan") ??
-		totals.find((t) => t.kind === "plan") ??
-		totals[0];
+	// Only the totals of the year the page shows: those of another year would mislead.
+	const ofYear = totals.filter((t) => t.fiscal_year === year && t.kind !== "commitment");
+	const planTotal = ofYear.find((t) => t.kind === "plan") ?? ofYear[0];
 	if (!planTotal) return c.zeroTablePrintedWhole;
 	const parts: string[] = [];
 	if (entry.statement === "result") {
@@ -768,6 +767,7 @@ function formatCorrectionTableRow(
 	locale: Locale,
 	unitNodes?: Iterable<Node>,
 	tell: { year: boolean; unit: boolean } = { year: false, unit: false },
+	pageYear: number = doc.plan_year,
 ): CorrectionTableRow {
 	const t = copy[locale];
 	const c = t.corrections;
@@ -790,7 +790,7 @@ function formatCorrectionTableRow(
 			kind: "zero_table",
 			rowLabel,
 			rowLabelLang,
-			printedText: formatZeroTablePrintedSummary(entry, doc, locale),
+			printedText: formatZeroTablePrintedSummary(entry, pageYear, locale),
 			shownText: formatCorrectionEuro(0, locale),
 			pageLabel,
 			pageHref,
@@ -919,11 +919,13 @@ function buildImpactSuffix(
 		if (anyShortFormChanged) return c.foldHeadlineChanged;
 		return hasCaveats ? c.foldShortFormUnchanged : null;
 	}
-	const relevant = measures.filter((m) => m.group_ids.includes(groupId));
+	// Placement (`anyShortFormChanged`) says nothing about the sentence: a notice below the
+	// content, for another year, can still be about a figure whose rounded value changed.
+	const relevant = (selectResultHeadlineMeasures(measures) ?? []).filter((m) => m.group_ids.includes(groupId));
 	if (relevant.length === 0) {
 		return !anyShortFormChanged && hasCaveats ? c.foldShortFormUnchanged : null;
 	}
-	if (anyShortFormChanged && relevant.some((m) => m.changes_short_form)) {
+	if (relevant.some((m) => m.changes_short_form)) {
 		return c.foldHeadlineChanged;
 	}
 	return c.foldShortFormUnchanged;
@@ -1123,7 +1125,8 @@ export function buildFoldableCorrectionDisclosure(params: {
 			year: new Set(amends.map((corr) => corr.fiscal_year)).size > 1,
 			unit: new Set(amends.map((corr) => corr.unit.slug)).size > 1,
 		};
-		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg, tell));
+		const pageYear = bucket.years.size === 1 ? [...bucket.years][0] : undefined;
+		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg, tell, pageYear));
 		const unitLinks = bucket.unitLinks.filter((link) => linkBelongsToCause(link, groupCorrs));
 		const sortedYears = [...bucket.years].sort((a, b) => a - b);
 		const domKey = (gidDocCounts.get(gid) ?? 1) > 1 ? `${doc.sha256.slice(0, 8)}:${gid}` : gid;

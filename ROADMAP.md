@@ -286,8 +286,8 @@ as a question about what the plans print:
    but for named corrections; every released unit figure is printed on its
    page but for one row of plan 2022; the sums of the units differ from the
    overall plans, statutes and overviews only where the documents contradict
-   themselves, or through that row. No overall financial plan is released for
-   2021 and 2023 to 2026: there the printed one was compared with the units.
+   themselves, or through that row. The overall financial plans of 2021 and 2023 to 2026
+   were not in that release; they came later, and the proof covers them.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a

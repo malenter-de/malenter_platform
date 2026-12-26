@@ -485,3 +485,11 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
             ).read_text(encoding="utf-8")
         )
         assert orig_lens == base_lens
+
+    # So does the original plan's cash check: one basis, as if no supplement existed.
+    plans_with = freeze_with / "v1" / "budget" / ars / "plans"
+    plans_without = freeze_without / "v1" / "budget" / ars / "plans"
+    original = json.loads((plans_with / "2025" / "original.json").read_text(encoding="utf-8"))
+    unsupplemented = json.loads((plans_without / "2025.json").read_text(encoding="utf-8"))
+    assert original["cash_check"] == unsupplemented["cash_check"]
+    assert original["columns"] == unsupplemented["columns"]

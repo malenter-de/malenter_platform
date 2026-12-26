@@ -48,7 +48,7 @@ columns:
     description: "JSON array of `{page, reason}` entries where a preliminary-report tax overview heading had no readable table text."
   - name: skipped_pages
     type: jsonb
-    description: "JSON array of `{page, reason}` entries for statement-titled pages the reader could not parse."
+    description: "JSON array of `{page, reason}` entries for pages not read as a table: left out on purpose (memo pages, project lists of Teilfinanzplan B) or because their unit or columns could not be read."
   - name: outlined_pages
     type: integer[]
     description: "Page numbers (1-based) whose text is drawn as vector outlines without a decoded statement."

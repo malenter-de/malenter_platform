@@ -146,6 +146,22 @@ def test_l1_zero_table_refuses_missing_nonzero_result_row() -> None:
         )
 
 
+def test_zero_table_refuses_a_printed_table_that_lacks_a_whole_year() -> None:
+    """A year the overall plan prints and the table does not is a gap, never "the overall plan"."""
+    next_col = (7, "plan", 2026)
+    overall = tuple(_make_line(r, {_COL: 2000, next_col: 9999}) for r in (1, 9, 17))
+    zero = tuple(_make_line(r, {_COL: 0, next_col: 0}) for r in (1, 9, 17))
+    with pytest.raises(CorrectionsError, match="2026"):
+        prove_and_zero_table(
+            entry=_sample_zero_entry("financial"),
+            target_lines=tuple(_make_line(r, {_COL: 2000}) for r in (1, 9, 17)),
+            overall_lines=overall,
+            parent_lines=zero,
+            sibling_lines_list=(zero,),
+            profile=SH,
+        )
+
+
 def test_l3_migration_0029_and_specs_cite_0029_not_0028() -> None:
     """L3: migration 0029 SQL comments, docstrings and specs must cite migration 0029, not 0028."""
     mig = importlib.import_module(

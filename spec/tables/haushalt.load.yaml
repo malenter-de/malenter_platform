@@ -40,7 +40,7 @@ columns:
   - name: skipped_pages
     type: jsonb
     nullable: true
-    description: "JSON array of `{page, reason}` entries reported in `Reading.skipped` (statement-titled pages whose unit or columns could not be read); null for loads written before migration 0029."
+    description: "JSON array of `{page, reason}` entries reported in `Reading.skipped`: pages not read as a table, left out on purpose (memo pages, project lists of Teilfinanzplan B) or because their unit or columns could not be read; null for loads written before migration 0029."
   - name: outlined_pages
     type: integer[]
     nullable: true

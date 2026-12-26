@@ -524,7 +524,7 @@ export interface components {
 			source_date?: string | null;
 			/** @description Preliminary-report tax overview pages detected on load whose table text could not be read (for example raster scans); included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			tax_overview_unreadable?: components["schemas"]["UnreadablePage"][];
-			/** @description Statement-titled pages skipped by the reader on load with their reason; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
+			/** @description Pages not read as a table with their reason: left out on purpose (memo pages, project lists of `Teilfinanzplan B`) or because their unit or columns could not be read; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			skipped_pages?: components["schemas"]["UnreadablePage"][];
 			/** @description 1-based PDF page numbers recorded on load as vector-outlined pages without a decoded statement; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			outlined_pages?: number[];

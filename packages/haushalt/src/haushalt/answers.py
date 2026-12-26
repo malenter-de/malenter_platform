@@ -36,6 +36,7 @@ from haushalt.statement_checks import (
     AccountsColumnCheckRow,
     CashCheckRow,
     cash_check_basis_by_key,
+    compute_cash_checks,
 )
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
@@ -4584,6 +4585,24 @@ def _original_release_view(
                 )
             )
 
+    supplement_overall = tuple(row for row in data.supplement_overall if row.plan_year != plan_year)
+    # The stored check judges the figures in force; the plan as first decided gets its own.
+    # A release without stored checks stays without one.
+    cash_checks = (
+        compute_cash_checks(
+            documents=[
+                doc
+                for doc in filtered_docs
+                if doc.plan_year == plan_year and doc.kind == "budget_plan"
+            ],
+            units=data.units,
+            amounts=reverted_amounts,
+            supplement_overall=supplement_overall,
+            profile=data.profile,
+        )
+        if data.cash_checks
+        else ()
+    )
     return PublishedRelease(
         release=data.release,
         documents=filtered_docs,
@@ -4592,9 +4611,8 @@ def _original_release_view(
         profile=data.profile,
         accounts_checks=data.accounts_checks,
         lens_unit_checks=data.lens_unit_checks,
-        supplement_overall=tuple(
-            row for row in data.supplement_overall if row.plan_year != plan_year
-        ),
+        supplement_overall=supplement_overall,
+        cash_checks=cash_checks,
     )
 
 
@@ -4607,7 +4625,9 @@ def get_original_plan(
     profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getOriginalPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}/original``)."""
-    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
+    data = _resolve_release(
+        source, release, profile=profile, plan_year=plan_year, include_cash_checks=True
+    )
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
     return get_plan(_original_release_view(data, plan_year), ars, plan_year)

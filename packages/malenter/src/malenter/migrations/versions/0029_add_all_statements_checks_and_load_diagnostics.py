@@ -27,8 +27,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN haushalt.load.skipped_pages IS "
-        "'JSON array of `{page, reason}` entries reported in `Reading.skipped` "
-        "(statement-titled pages whose unit or columns could not be read); "
+        "'JSON array of `{page, reason}` entries reported in `Reading.skipped`: "
+        "pages not read as a table, left out on purpose (memo pages, project lists "
+        "of Teilfinanzplan B) or because their unit or columns could not be read; "
         "null for loads written before migration 0029.'"
     ),
     (
@@ -76,8 +77,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_document.skipped_pages IS "
-        "'JSON array of `{page, reason}` entries for statement-titled pages "
-        "the reader could not parse.'"
+        "'JSON array of `{page, reason}` entries for pages not read as a "
+        "table: left out on purpose (memo pages, project lists of Teilfinanzplan B) "
+        "or because their unit or columns could not be read.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_document.outlined_pages IS "

@@ -220,6 +220,58 @@ test("hh-all-statements (unit): zero_table formatting, single-disclosure groupin
 		);
 	}
 
+	// A notice below the content (the year is not the page's own) still says that its
+	// rounded result figure changed, never the opposite.
+	for (const [locale, changedRe, unchangedRe] of [
+		["de", /angezeigte Hauptzahl/i, /ändert sich nicht/i],
+		["en", /headline figure shown/i, /does not change/i],
+	]) {
+		const out = collectPageCorrections({
+			locale,
+			caveats: { documents: [], checks: [], plans: [], accounts: [], series: [] },
+			sources: [
+				{
+					doc,
+					corrections: [m1Amend],
+					year: 2022,
+					anyShortFormChanged: false,
+					measures: [
+						{
+							measure: "expenses",
+							printed_eur: 3_000_000,
+							shown_eur: 1_000_000,
+							diff_eur: -2_000_000,
+							changes_short_form: true,
+							group_ids: ["m1-group"],
+						},
+					],
+				},
+			],
+		});
+		assert.equal(out.above, null, `${locale}: another year's correction stays below`);
+		assert.match(JSON.stringify(out.below), changedRe);
+		assert.doesNotMatch(JSON.stringify(out.below), unchangedRe);
+	}
+
+	// The printed totals of a zeroed table are those of the page's year, not of the plan's own.
+	const olderTotals = {
+		...zeroRes,
+		printed_totals: [
+			{ column: 4, kind: "result", fiscal_year: 2023, income_eur: 26_276_236, expenses_eur: 25_701_045 },
+			...zeroRes.printed_totals,
+		],
+	};
+	for (const [year, printed, foreign] of [
+		[2023, "26.276.236", "29.735.450"],
+		[2025, "29.735.450", "26.276.236"],
+	]) {
+		const text = JSON.stringify(
+			collectPageCorrections({ locale: "de", sources: [{ doc, corrections: [olderTotals], year }] }),
+		);
+		assert.ok(text.includes(printed), `${year}: expected its own printed total ${printed}`);
+		assert.ok(!text.includes(foreign), `${year}: must not show the total of another year`);
+	}
+
 	// prepareAccountsExplainProps skips an unfilled prior-year actual column.
 	const mockAccounts = {
 		release: { label: "2026-12-25.1", released_at: "2026-12-25T10:00:00Z", licence: "CC-BY-4.0" },
@@ -716,23 +768,16 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 			assert.match(html, /data-method-corrections-link/, `${route}: must keep corrections.toml link`);
 		}
 
-		// 5b. M1 (built): plan 2025 root/department/income pages with financial-only short-form change
+		// 5b. M1 (built): plan 2025 root/department pages with financial-only short-form change
 		// must render the notice below and must NOT say the headline figure changed.
 		for (const [route, forbiddenHeadlineRe] of [
 			["2025/index.html", /angezeigte Hauptzahl/i],
 			["2025/amt/index.html", /angezeigte Hauptzahl/i],
-			["2025/einnahmen/index.html", /angezeigte Hauptzahl/i],
 			["en/2025/index.html", /headline figure shown/i],
 			["en/2025/department/index.html", /headline figure shown/i],
-			["en/2025/income/index.html", /headline figure shown/i],
 		]) {
 			const filePath = path.join(distDir, route);
-			let html;
-			try {
-				html = await readFile(filePath, "utf8");
-			} catch {
-				continue;
-			}
+			const html = await readFile(filePath, "utf8");
 			assert.match(html, /Zwei Zahlenstände|Two sets of figures/, `${route}: M1 fixture notice missing`);
 			assert.doesNotMatch(
 				html,

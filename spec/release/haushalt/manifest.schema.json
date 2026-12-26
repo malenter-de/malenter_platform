@@ -622,7 +622,7 @@
     },
     "skipped_pages": {
       "type": "array",
-      "description": "Statement-titled pages skipped by the reader on load with their reason.",
+      "description": "Pages not read as a table with their reason: left out on purpose (memo pages, project lists of Teilfinanzplan B) or because their unit or columns could not be read.",
       "items": {
         "type": "object",
         "additionalProperties": false,

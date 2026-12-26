@@ -3085,8 +3085,8 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
         ),
         "datapackage.json": (
-            17642,
-            "a3c4c1c88ad099e786ff9544b3253213929a745e12f151c67b221586231809c7",
+            17738,
+            "f555fe1fbf15b89a511d370d02e411ae59d6feebc2caa25f7f87a25f5bdc9b5f",
         ),
         "documents.csv": (
             593,

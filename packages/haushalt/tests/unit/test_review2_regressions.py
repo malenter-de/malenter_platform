@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -14,6 +15,7 @@ from haushalt.answers import (
     SupplementOverallRow,
     UnitRow,
     get_lens,
+    get_original_plan,
     get_plan,
 )
 from haushalt.caveats import build_caveats_answer
@@ -228,6 +230,15 @@ def test_h1_plan_2025_marks_2026_to_2028_original_plan_when_cash_rows_unchanged(
     assert basis_by_yr[2027] == "original_plan"
     assert basis_by_yr[2028] == "original_plan"
     assert all(c["comparable"] is True for c in cc.columns)
+
+    # The plan as first decided has a cash check of its own: one basis, no year marked.
+    with_checks = replace(rel, cash_checks=checks)
+    original = get_original_plan(with_checks, ARS, 2025)
+    assert original["cash_check"]["status"] == "ok"
+    assert {c["basis"] for c in original["cash_check"]["columns"]} == {"in_force"}
+    assert get_plan(with_checks, ARS, 2025)["cash_check"]["status"] == "partial_original_basis"
+    # A release from before the stored checks stays without one.
+    assert "cash_check" not in get_original_plan(rel, ARS, 2025)
 
 
 def test_m2_plan_headline_flag_ignores_financial_only_short_form_change() -> None:
