@@ -1,7 +1,7 @@
 """Map parsed budget readings to table rows and load them transactionally.
 
 The pure mapping layer (:func:`map_reading`, :func:`assign_slugs`) converts
-``budget_pdf.plans.Reading`` dataclasses into validated rows matching
+core :class:`malenter.reading.Reading` dataclasses into validated rows matching
 ``spec/tables/haushalt.*.yaml`` without touching a database.
 :func:`load_reading` writes the mapped reading into PostgreSQL in a single
 all-or-nothing transaction using only the privileges of ``malenter_loader``.
@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from importlib import metadata
@@ -21,8 +21,6 @@ from typing import Any
 
 import psycopg
 
-from budget_pdf.checks import Verdict, check
-from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.instance import InstanceConfig, SourceConfig
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
 from haushaltsrecht import StateProfile
@@ -36,12 +34,61 @@ from malenter.load import (
     parse_fetched_at,
     sha256_file,
 )
+from malenter.reading import (
+    SUBROW,
+    Item,
+    Reading,
+    Row,
+    SubRow,
+    Table,
+    Unit,
+    validate_evidence,
+)
 from malenter.sandbox import SandboxError, run_reader_in_sandbox
+from malenter.statement_checks import Verdict, check
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
 ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
 ALLOWED_SUPPLEMENT_PARTS = frozenset({"previous", "more", "less", "new", "change"})
-CHECK_STATUSES = ("exact", "rounding", "failed", "incomplete")
+CHECK_STATUSES = ("exact", "rounding", "sums_only", "unchecked", "failed", "incomplete")
+
+
+@dataclass(frozen=True)
+class ReaderSpec:
+    """Sandbox dispatch specification for one declared budget format reader."""
+
+    name: str
+    entry_point: str
+    intake_kind: str
+    distribution: str
+    passes_state: bool = True
+
+
+READER_SPECS: Mapping[str, ReaderSpec] = {
+    "budget_pdf": ReaderSpec(
+        name="budget_pdf",
+        entry_point="budget_pdf.plans:read_document",
+        intake_kind="pdf",
+        distribution="budget_pdf",
+        passes_state=True,
+    ),
+}
+
+
+def resolve_reader(reader: str) -> ReaderSpec:
+    """Resolve a declared source ``[load].reader`` name to its :class:`ReaderSpec`.
+
+    Raises:
+        LoadError: If ``reader`` is not in :data:`READER_SPECS`.
+    """
+    spec = READER_SPECS.get(reader)
+    if spec is None:
+        supported = ", ".join(sorted(READER_SPECS))
+        msg = f"Unknown budget reader {reader!r}; supported readers are: {supported}"
+        raise LoadError(msg)
+    return spec
+
+
 # German statutory label for the single overall unit of an annual accounts document
 # (avoids colliding with plan unit slugs such as `gesamtbudget` in published tables).
 ACCOUNTS_UNIT = Unit("Jahresabschluss", None, None, "Jahresabschluss")
@@ -62,24 +109,30 @@ def resolve_document_title(
     year: int | None,
     filename: str,
     supplement: int | None = None,
+    years: Sequence[int] = (),
 ) -> str:
     """Resolve the document title recorded in ``core.document``.
 
     Uses the publisher's title when non-empty; otherwise falls back to
-    ``"Haushaltsplan {year}"`` for ``budget_plan``, ``"Jahresabschluss {year}"``
-    for ``annual_accounts``, or ``"{supplement}. Nachtragshaushalt {year}"`` for
+    ``"Haushaltsplan {year}"`` (or ``"Haushaltsplan {y1}/{y2}"`` for a multi-year
+    budget) for ``budget_plan``, ``"Jahresabschluss {year}"`` for
+    ``annual_accounts``, or ``"{supplement}. Nachtragshaushalt {year}"`` for
     ``supplementary_budget`` when ``year`` (and ``supplement``) is known, and
     finally to the filename stem with underscores replaced by spaces.
     """
     cleaned = state_title.strip()
     if cleaned:
         return cleaned
-    if kind == "supplementary_budget" and supplement is not None and year is not None:
+    distinct_years = sorted(set(years))
+    year_label: int | str | None = (
+        "/".join(str(y) for y in distinct_years) if len(distinct_years) > 1 else year
+    )
+    if kind == "supplementary_budget" and supplement is not None and year_label is not None:
         # German statutory fallback title for supplementary budgets.
-        return f"{supplement}. Nachtragshaushalt {year}"
+        return f"{supplement}. Nachtragshaushalt {year_label}"
     template = _DEFAULT_DOCUMENT_TITLES.get(kind)
-    if template is not None and year is not None:
-        return template.format(year=year)
+    if template is not None and year_label is not None:
+        return template.format(year=year_label)
     return Path(filename).stem.replace("_", " ")
 
 
@@ -122,14 +175,18 @@ class MappedLine:
     """One row for ``haushalt.line`` together with its amounts."""
 
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str | None
     breakdown: bool | None
     is_total: bool
     account_groups: tuple[str, ...]
     label: str
-    page: int
+    page: int | None
     amounts: tuple[MappedAmount, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +201,8 @@ class MappedTable:
     check_status: str
     check_notes: str | None
     lines: tuple[MappedLine, ...]
+    source_lines: tuple[int, ...] = ()
+    form_free: bool = False
 
 
 @dataclass(frozen=True)
@@ -157,6 +216,7 @@ class MappedReading:
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
+    other_plan_years: tuple[int, ...] = ()
 
     @property
     def line_count(self) -> int:
@@ -194,11 +254,18 @@ class LoadResult:
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
+    other_plan_years: tuple[int, ...] = ()
 
 
 def budget_pdf_version() -> str:
     """Return the installed distribution version of ``budget_pdf``."""
     return metadata.version("budget_pdf")
+
+
+def reader_version(reader: str) -> str:
+    """Return the installed distribution version of a declared reader."""
+    spec = resolve_reader(reader)
+    return metadata.version(spec.distribution)
 
 
 def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> int | None:
@@ -225,56 +292,66 @@ def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> 
     return only
 
 
+def read_document(
+    path: Path,
+    *,
+    reader: str,
+    profile: StateProfile,
+    intake_exceptions: Sequence[IntakeException] = (),
+) -> tuple[Reading, str, int, str, str]:
+    """Read a budget document using the configured sandboxed reader.
+
+    Dispatches by ``reader`` (declared in the source's ``[load].reader``),
+    hashes ``path`` in the parent, and runs structural intake checks and parsing
+    inside :func:`malenter.sandbox.run_reader_in_sandbox`.
+
+    Returns:
+        ``(reading, sha256, file_bytes, parser_name, parser_version)``.
+    """
+    spec = resolve_reader(reader)
+    if not path.is_file():
+        msg = f"Document file not found: {path}"
+        raise LoadError(msg)
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    kwargs: dict[str, Any] = {"state": profile.code} if spec.passes_state else {}
+    try:
+        reading = run_reader_in_sandbox(
+            path,
+            spec.entry_point,
+            Reading,
+            kind=spec.intake_kind,
+            kwargs=kwargs,
+            exceptions=intake_exceptions,
+        )
+    except IntakeError, SandboxError:
+        raise
+    except Exception as exc:
+        msg = f"Failed to read {path} with reader {spec.name!r}: {exc}"
+        raise LoadError(msg) from exc
+    if not reading.tables:
+        msg = (
+            f"{path}: reader {spec.name!r} read no tables "
+            f"({reading.pages} pages, {reading.source_lines} lines); refusing to load"
+        )
+        raise LoadError(msg)
+    resolve_reading_supplement(reading, label=str(path))
+    return reading, digest, file_bytes, spec.name, metadata.version(spec.distribution)
+
+
 def read_pdf(
     path: Path,
     *,
     profile: StateProfile,
     intake_exceptions: Sequence[IntakeException] = (),
 ) -> tuple[Reading, str, int]:
-    """Read a budget PDF in a sandboxed ``budget_pdf`` process and return ``(reading, sha256, bytes)``.
-
-    The parent process only hashes ``path``; structural intake checks and PDF
-    parsing run through :func:`malenter.sandbox.run_reader_in_sandbox`.
-
-    Args:
-        path: Path to the PDF file on disk.
-        profile: Statutory state budget profile to pass to the reader.
-        intake_exceptions: Optional reviewed SHA-256 intake exceptions from
-            ``instance.toml``.
-
-    Returns:
-        A tuple of the parsed :class:`Reading`, the file's lower-case SHA-256,
-        and its size in bytes.
-
-    Raises:
-        IntakeError: If ``path`` fails the pre-read structural intake check.
-        SandboxError: If ``bwrap`` is unavailable or the sandboxed reader fails.
-        LoadError: If ``path`` does not exist, carries no tables, or mixes
-            supplement numbers.
-    """
-    if not path.is_file():
-        msg = f"PDF file not found: {path}"
-        raise LoadError(msg)
-    file_bytes = path.stat().st_size
-    digest = sha256_file(path)
-    try:
-        reading = run_reader_in_sandbox(
-            path,
-            "budget_pdf.plans:read_document",
-            Reading,
-            kind="pdf",
-            kwargs={"state": profile.code},
-            exceptions=intake_exceptions,
-        )
-    except IntakeError, SandboxError:
-        raise
-    except Exception as exc:
-        msg = f"Failed to read PDF {path}: {exc}"
-        raise LoadError(msg) from exc
-    if not reading.tables:
-        msg = f"{path}: reader read no tables ({reading.pages} pages); refusing to load"
-        raise LoadError(msg)
-    resolve_reading_supplement(reading, label=str(path))
+    """Read a budget PDF in a sandboxed ``budget_pdf`` process and return ``(reading, sha256, bytes)``."""
+    reading, digest, file_bytes, _parser, _version = read_document(
+        path,
+        reader="budget_pdf",
+        profile=profile,
+        intake_exceptions=intake_exceptions,
+    )
     return reading, digest, file_bytes
 
 
@@ -382,6 +459,7 @@ def format_check_notes(
     parts: list[str] = [*table.problems, *table.notes]
     parts.extend(extra_notes)
     parts.extend(verdict.missing)
+    parts.extend(verdict.notes)
     parts.extend(
         f"row {finding.row} column {finding.column}: "
         f"printed {finding.printed}, computed {finding.computed} ({finding.source})"
@@ -390,30 +468,59 @@ def format_check_notes(
     return "; ".join(parts) if parts else None
 
 
+def _resolve_item_fields(
+    item: Item,
+    *,
+    profile: StateProfile,
+) -> tuple[str, str | None, str | None]:
+    """Return ``(item_kind, account, product)`` for one :class:`Item`.
+
+    Trusts the reader's explicit ``item_kind``/``account``/``product`` when set;
+    falls back to ``profile.classify_item_no`` only when a reader omitted them.
+    Raises ``ValueError`` when neither the reader nor the state profile can
+    classify ``item.number``.
+    """
+    if item.item_kind is not None:
+        return (item.item_kind, item.account, item.product)
+    return profile.classify_item_no(item.number)
+
+
 def _map_table_lines(
     table: Table,
     *,
     profile: StateProfile,
-) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
+) -> tuple[tuple[MappedLine, ...], tuple[int, ...], tuple[str, ...]]:
     if table.statement not in ALLOWED_STATEMENTS:
         allowed = ", ".join(sorted(ALLOWED_STATEMENTS))
         msg = f"Unsupported table statement {table.statement!r}; expected one of ({allowed})"
         raise LoadError(msg)
 
-    form_totals = profile.totals(
-        table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
+    form_totals = (
+        frozenset()
+        if table.form_free
+        else profile.totals(
+            table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
+        )
     )
     lines: list[MappedLine] = []
     unknown_kind_columns: set[int] = set()
+    unclassified_items: list[str] = []
 
     def build_line(
         entry: Row | Item | SubRow,
         *,
-        row_no: int,
+        row_no: int | None,
         item_no: str | None,
+        item_kind: str | None,
+        account: str | None,
+        product: str | None,
         breakdown: bool | None,
         is_total: bool,
     ) -> MappedLine:
+        try:
+            validate_evidence(entry.page, entry.source_line, context=f"line {item_no or row_no}")
+        except ValueError as exc:
+            raise LoadError(str(exc)) from exc
         amounts: list[MappedAmount] = []
         for column in table.columns:
             if column.number not in entry.amounts:
@@ -461,13 +568,46 @@ def _map_table_lines(
             position=len(lines) + 1,
             row_no=row_no,
             item_no=item_no,
+            item_kind=item_kind,
+            account=account,
+            product=product,
             breakdown=breakdown,
             is_total=is_total,
             account_groups=tuple(entry.groups),
             label=entry.label,
             page=entry.page,
+            source_line=entry.source_line,
             amounts=tuple(amounts),
         )
+
+    def append_item_line(
+        item: Item,
+        *,
+        row_no: int | None,
+        breakdown: bool | None,
+    ) -> None:
+        try:
+            kind, acct, prod = _resolve_item_fields(item, profile=profile)
+        except ValueError as exc:
+            unclassified_items.append(str(exc))
+            return
+        lines.append(
+            build_line(
+                item,
+                row_no=row_no,
+                item_no=item.number,
+                item_kind=kind,
+                account=acct,
+                product=prod,
+                breakdown=breakdown,
+                is_total=False,
+            )
+        )
+
+    if table.form_free:
+        for item in table.items:
+            append_item_line(item, row_no=item.row, breakdown=None)
+        return tuple(lines), tuple(sorted(unknown_kind_columns)), tuple(unclassified_items)
 
     subrows_by_row: dict[int, list[SubRow]] = {}
     for code in sorted(table.subrows):
@@ -483,6 +623,9 @@ def _map_table_lines(
                     subrow,
                     row_no=parent_no,
                     item_no=subrow.code,
+                    item_kind="subrow",
+                    account=None,
+                    product=None,
                     breakdown=False,
                     is_total=profile.is_total_subrow(table.statement, subrow.code)
                     or subrow.operator == "=",
@@ -497,56 +640,67 @@ def _map_table_lines(
                 row,
                 row_no=row.number,
                 item_no=None,
+                item_kind=None,
+                account=None,
+                product=None,
                 breakdown=None,
                 is_total=row.number in form_totals,
             )
         )
         for item in row.items:
-            lines.append(
-                build_line(
-                    item,
-                    row_no=row.number,
-                    item_no=item.number,
-                    breakdown=True,
-                    is_total=False,
-                )
-            )
+            append_item_line(item, row_no=row.number, breakdown=True)
         if row.number in subrows_by_row:
             append_subrows(row.number, subrows_by_row.pop(row.number))
     for parent_no in sorted(subrows_by_row):
         append_subrows(parent_no, subrows_by_row[parent_no])
     for item in table.extra:
-        lines.append(
-            build_line(
-                item,
-                row_no=item.row,
-                item_no=item.number,
-                breakdown=False,
-                is_total=False,
-            )
-        )
-    return tuple(lines), tuple(sorted(unknown_kind_columns))
+        append_item_line(item, row_no=item.row, breakdown=False)
+    return tuple(lines), tuple(sorted(unknown_kind_columns)), tuple(unclassified_items)
 
 
 def map_reading(
     reading: Reading,
     *,
     profile: StateProfile,
+    plan_year: int | None = None,
 ) -> MappedReading:
-    """Convert a ``budget_pdf`` :class:`Reading` into database-ready rows.
+    """Convert a core :class:`malenter.reading.Reading` into database-ready rows.
 
     Registers every unit and parent chain, assigns unique slugs, numbers
-    multiple tables of the same unit and statement in page order, checks each
-    table with :func:`budget_pdf.checks.check`, and maps every row, item and
-    amount in the order of :func:`budget_pdf.export.amount_lines`.
-
-    Args:
-        reading: Parsed document reading from ``budget_pdf``.
-
-    Returns:
-        A :class:`MappedReading` ready to be inserted into ``haushalt.*``.
+    multiple tables of the same unit and statement in evidence order, checks
+    each table with :func:`malenter.statement_checks.check`, and maps every
+    row, item and amount. When a two-year budget reading carries tables for
+    multiple plan years and ``plan_year`` is given, selects only that year's
+    tables.
     """
-    supplement = resolve_reading_supplement(reading)
+    if plan_year is not None and reading.years:
+        selected_tables = [t for t in reading.tables if t.year == plan_year]
+        if not selected_tables:
+            years_desc = ", ".join(str(y) for y in reading.years)
+            msg = (
+                f"Reading carries plan year(s) ({years_desc}), none matching plan_year={plan_year}"
+            )
+            raise LoadError(msg)
+        other_plan_years = tuple(y for y in reading.years if y != plan_year)
+    else:
+        selected_tables = list(reading.tables)
+        other_plan_years = ()
+
+    filtered_reading = (
+        Reading(
+            tables=selected_tables,
+            skipped=reading.skipped,
+            outlined=reading.outlined,
+            tax_overviews=reading.tax_overviews,
+            tax_overview_unreadable=reading.tax_overview_unreadable,
+            pages=reading.pages,
+            source_lines=reading.source_lines,
+        )
+        if len(selected_tables) != len(reading.tables)
+        else reading
+    )
+
+    supplement = resolve_reading_supplement(filtered_reading)
     unit_paths: list[tuple[Unit, ...]] = []
     unit_index_by_path: dict[tuple[Unit, ...], int] = {}
 
@@ -557,7 +711,7 @@ def map_reading(
             return (OVERALL_PLAN_UNIT,)
         return (*table.parents, table.unit)
 
-    for table in reading.tables:
+    for table in selected_tables:
         chain = _unit_chain(table)
         for length in range(1, len(chain) + 1):
             prefix = chain[:length]
@@ -578,9 +732,9 @@ def map_reading(
         for path in unit_paths
     )
 
-    # Number each unit's tables of a given statement in page order.
+    # Number each unit's tables of a given statement in page/line order.
     tables_by_key: dict[tuple[int, str], list[int]] = defaultdict(list)
-    for table_idx, table in enumerate(reading.tables):
+    for table_idx, table in enumerate(selected_tables):
         unit_idx = unit_index_by_path[_unit_chain(table)]
         tables_by_key[(unit_idx, table.statement)].append(table_idx)
 
@@ -589,7 +743,13 @@ def map_reading(
         ordered = sorted(
             indices,
             key=lambda idx: (
-                min(reading.tables[idx].pages) if reading.tables[idx].pages else 0,
+                min(selected_tables[idx].pages)
+                if selected_tables[idx].pages
+                else (
+                    min(selected_tables[idx].source_lines)
+                    if selected_tables[idx].source_lines
+                    else 0
+                ),
                 idx,
             ),
         )
@@ -597,15 +757,21 @@ def map_reading(
             part_by_table_idx[idx] = part
 
     mapped_tables: list[MappedTable] = []
-    for table_idx, table in enumerate(reading.tables):
+    for table_idx, table in enumerate(selected_tables):
         unit_idx = unit_index_by_path[_unit_chain(table)]
         # Check exact cent arithmetic BEFORE rounding to whole euros in _map_table_lines.
         verdict = check(table, profile=profile)
-        lines, unknown_kind_columns = _map_table_lines(table, profile=profile)
+        lines, unknown_kind_columns, unclassified_items = _map_table_lines(table, profile=profile)
         extra_notes = [
             f"column {col_no}: unknown kind (amounts skipped)" for col_no in unknown_kind_columns
         ]
-        check_status = "incomplete" if unknown_kind_columns else verdict.status
+        existing_problems = "; ".join(table.problems)
+        for reason in unclassified_items:
+            if reason not in existing_problems:
+                extra_notes.append(f"{reason} (item skipped)")
+        check_status = (
+            "incomplete" if (unknown_kind_columns or unclassified_items) else verdict.status
+        )
         mapped_tables.append(
             MappedTable(
                 unit_index=unit_idx,
@@ -613,21 +779,24 @@ def map_reading(
                 part=part_by_table_idx[table_idx],
                 detailed=table.detailed,
                 pages=tuple(table.pages),
+                source_lines=tuple(table.source_lines),
+                form_free=table.form_free,
                 check_status=check_status,
                 check_notes=format_check_notes(table, verdict, extra_notes=extra_notes),
                 lines=lines,
             )
         )
 
-    mapped_tax_overviews = map_tax_overviews(reading, profile=profile)
+    mapped_tax_overviews = map_tax_overviews(filtered_reading, profile=profile)
     return MappedReading(
         units=mapped_units,
         tables=tuple(mapped_tables),
         supplement=supplement,
         tax_overviews=mapped_tax_overviews,
-        tax_overview_unreadable=tuple(reading.tax_overview_unreadable),
-        skipped_pages=tuple(reading.skipped),
-        outlined_pages=tuple(reading.outlined),
+        tax_overview_unreadable=tuple(filtered_reading.tax_overview_unreadable),
+        skipped_pages=tuple(filtered_reading.skipped),
+        outlined_pages=tuple(filtered_reading.outlined),
+        other_plan_years=other_plan_years,
     )
 
 
@@ -684,8 +853,9 @@ def _insert_plan_tables(
         row = cur.execute(
             """
             INSERT INTO haushalt.plan_table
-                (load_id, unit_id, statement, part, detailed, pages, check_status, check_notes)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (load_id, unit_id, statement, part, detailed, pages, source_lines, form_free,
+                 check_status, check_notes)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -695,6 +865,8 @@ def _insert_plan_tables(
                 table.part,
                 table.detailed,
                 list(table.pages),
+                list(table.source_lines),
+                table.form_free,
                 table.check_status,
                 table.check_notes,
             ),
@@ -721,11 +893,15 @@ def _insert_lines(
                     line.position,
                     line.row_no,
                     line.item_no,
+                    line.item_kind,
+                    line.account,
+                    line.product,
                     line.breakdown,
                     line.is_total,
                     list(line.account_groups),
                     line.label,
                     line.page,
+                    line.source_line,
                 )
             )
             ordered_lines.append(line)
@@ -736,8 +912,9 @@ def _insert_lines(
     cur.executemany(
         """
         INSERT INTO haushalt.line
-            (table_id, position, row_no, item_no, breakdown, is_total, account_groups, label, page)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (table_id, position, row_no, item_no, item_kind, account, product,
+             breakdown, is_total, account_groups, label, page, source_line)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         line_params,
@@ -868,17 +1045,17 @@ def load_reading(
 
     Args:
         connection: Open ``psycopg`` connection (with ``malenter_loader`` rights).
-        reading: Parsed reading from ``budget_pdf``.
+        reading: Core :class:`malenter.reading.Reading` returned by a budget reader.
         instance: Validated instance configuration.
         source: Validated source declaration and state file.
         plan_year: Budget year the document plans.
-        filename: Original PDF filename (matched against the source state).
+        filename: Original document filename (matched against the source state).
         sha256: Lower-case 64-character hex SHA-256 of the file.
         file_bytes: Size of the file in bytes.
         fetched_at: When the file was fetched (ISO date/time, ``date``, or ``datetime``).
-        parser: Parser package name (default ``"budget_pdf"``).
-        parser_version: Parser version string; defaults to the installed
-            ``budget_pdf`` distribution version.
+        parser: Declared reader name (default ``"budget_pdf"``).
+        parser_version: Reader version string; defaults to the installed
+            distribution version of ``parser`` when it is a declared reader.
 
     Returns:
         A :class:`LoadResult` with the new load id and counts.
@@ -924,8 +1101,19 @@ def load_reading(
             f"{reading.document_kind!r}"
         )
         raise LoadError(msg)
-    version = budget_pdf_version() if parser_version is None else parser_version
-    mapped = map_reading(reading, profile=instance.profile)
+    if parser_version is None:
+        if parser in READER_SPECS:
+            version = reader_version(parser)
+        else:
+            known = ", ".join(sorted(READER_SPECS))
+            msg = (
+                f"Unknown reader {parser!r}: pass parser_version explicitly or use a "
+                f"declared reader ({known})"
+            )
+            raise LoadError(msg)
+    else:
+        version = parser_version
+    mapped = map_reading(reading, profile=instance.profile, plan_year=plan_year)
     if mapped.supplement is not None and state_doc.kind == "annual_accounts":
         msg = (
             f"{filename} reads as supplementary budget {mapped.supplement}, "
@@ -986,14 +1174,16 @@ def load_reading(
                 year=state_doc.year if state_doc.year is not None else plan_year,
                 filename=filename,
                 supplement=mapped.supplement,
+                years=reading.years,
             ),
             official_url=state_doc.url,
             filename=filename,
             sha256=sha256,
             file_bytes=file_bytes,
-            pages=reading.pages,
+            pages=reading.pages if reading.pages > 0 else None,
             fetched_at=fetched_dt,
             source_date=state_doc.source_date,
+            source_lines=reading.source_lines if reading.source_lines > 0 else None,
             update_title=True,
         )
         load_row = cur.execute(
@@ -1046,4 +1236,5 @@ def load_reading(
         tax_overview_unreadable=mapped.tax_overview_unreadable,
         skipped_pages=mapped.skipped_pages,
         outlined_pages=mapped.outlined_pages,
+        other_plan_years=mapped.other_plan_years,
     )

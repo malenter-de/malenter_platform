@@ -501,6 +501,10 @@ def _without_corrections(value: Any) -> Any:
                 "figure_kind",
                 "parts_figure_kind",
                 "unit_agreement_check",
+                "item_kind",
+                "account",
+                "product",
+                "source_line",
             )
             and not (is_kind and k == "total")
         }
@@ -609,6 +613,7 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
             elif "FROM published.haushalt_held_back" in q:
                 self._rows = [
                     (
+                        d.plan_year,
                         f"{d.sha256} ",
                         h.unit_slug,
                         h.level,
@@ -909,7 +914,14 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
 
     mapped_23 = map_reading(r2023, profile=SCHLESWIG_HOLSTEIN)
     assert [t.statement for t in mapped_23.tables] == ["result", "financial"]
-    assert mapped_23.status_counts == {"exact": 2, "rounding": 0, "failed": 0, "incomplete": 0}
+    assert mapped_23.status_counts == {
+        "exact": 2,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 0,
+    }
     res_23 = mapped_23.tables[0]
     res_23_items = [
         (line.row_no, line.item_no)
@@ -1208,6 +1220,7 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
             "cash_effect_code": None,
             "chart_source": None,
             "page": 74,
+            "source_line": None,
             "amounts": [600, 700, 650, 0],
         },
         {
@@ -1219,6 +1232,7 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
             "cash_effect_code": None,
             "chart_source": None,
             "page": 74,
+            "source_line": None,
             "amounts": [350, 400, 400, 0],
         },
     ]
@@ -1238,6 +1252,7 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
             "cash_effect_code": None,
             "chart_source": None,
             "page": 83,
+            "source_line": None,
             "amounts": [20, 25, 15, None],
         },
         {
@@ -1249,6 +1264,7 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
             "cash_effect_code": None,
             "chart_source": None,
             "page": 83,
+            "source_line": None,
             "amounts": [30, 35, 30, 0],
         },
     ]

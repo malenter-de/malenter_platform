@@ -1482,7 +1482,7 @@ test("prepareExplainProps renders direction words and signed percentages for ris
 			node: makeCaseNode(1_000_000, 999_500),
 			deMust: ["bleiben die geplanten Ausgaben", "\u2212500"],
 			deMustNot: ["steigen die geplanten Ausgaben", "sinken die geplanten Ausgaben"],
-			enMust: ["stay nearly unchanged", "\u2212€500"],
+			enMust: ["stay nearly unchanged", "\u2212\u2060€500"],
 			enMustNot: ["rise by", "fall by"],
 		},
 	];

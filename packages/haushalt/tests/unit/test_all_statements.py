@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.plans import Reading
 from haushalt.__main__ import format_summary
 from haushalt.answers import (
     AmountRow,
@@ -65,6 +64,7 @@ from haushalt.supplement import (
 )
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ProblemError, ReleaseRow
+from malenter.reading import Reading
 
 pytestmark = pytest.mark.unit
 

@@ -111,6 +111,7 @@ def test_column_role_mapping() -> None:
 def _held_back_tuples(release: PublishedRelease) -> list[tuple[Any, ...]]:
     return [
         (
+            d.plan_year,
             d.sha256,
             h.unit_slug,
             h.level,

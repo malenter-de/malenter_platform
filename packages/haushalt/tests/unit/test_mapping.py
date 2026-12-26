@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime
 import pytest
 
 from budget_pdf.export import amount_lines
-from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.load import (
     LoadError,
     assign_slugs,
@@ -18,6 +17,7 @@ from haushalt.load import (
 )
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
+from malenter.reading import Column, Item, Reading, Row, SubRow, Table, Unit
 
 pytestmark = pytest.mark.unit
 
@@ -252,7 +252,14 @@ def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
     assert mt_failed.check_status == "failed"
     assert mt_failed.check_notes is not None
     assert "row 10 column 6" in mt_failed.check_notes
-    assert mapped.status_counts == {"exact": 2, "rounding": 0, "failed": 1, "incomplete": 1}
+    assert mapped.status_counts == {
+        "exact": 2,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 1,
+        "incomplete": 1,
+    }
 
     # Detailed table lines: row 1 followed by its 2 breakdown items, then rows 2..26, then extra item.
     result_totals = SCHLESWIG_HOLSTEIN.totals("result")
@@ -509,7 +516,14 @@ def test_map_reading_preserves_supplement_number_and_supplement_part() -> None:
     )
     mapped = map_reading(Reading(tables=[tbl], pages=10), profile=SCHLESWIG_HOLSTEIN)
     assert mapped.supplement == 1
-    assert mapped.status_counts == {"exact": 1, "rounding": 0, "failed": 0, "incomplete": 0}
+    assert mapped.status_counts == {
+        "exact": 1,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 0,
+    }
     parts_seen = {amt.supplement_part for line in mapped.tables[0].lines for amt in line.amounts}
     assert parts_seen == {"previous", "more", "new"}
 

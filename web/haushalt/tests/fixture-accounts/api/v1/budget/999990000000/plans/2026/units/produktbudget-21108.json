@@ -38,7 +38,7 @@
 		"level": "Produktbudget",
 		"key": "21108",
 		"code": "2.1.8",
-		"name": "Heimatmuseum"
+		"name": "Bücherei"
 	},
 	"trails": {
 		"task": [
@@ -60,7 +60,7 @@
 			{
 				"id": "unit-produktbudget-21108",
 				"kind": "unit",
-				"label": "Heimatmuseum"
+				"label": "Bücherei"
 			}
 		],
 		"department": [
@@ -72,7 +72,7 @@
 			{
 				"id": "unit-produktbudget-21108",
 				"kind": "unit",
-				"label": "Heimatmuseum"
+				"label": "Bücherei"
 			}
 		]
 	},
@@ -176,6 +176,16 @@
 					"chart_source": null
 				}
 			]
+		}
+	],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
 		}
 	]
 }

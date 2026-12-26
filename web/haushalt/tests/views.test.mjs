@@ -1432,6 +1432,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				umlage: /\bSteuern und Umlagen\b|\bUmlage-Posten\b/,
 				"schulden-kredite":
 					/\bSchulden und Kredite\b|\bKreditaufnahmen und Tilgungen\b|\bSchulden laut amtlicher Statistik\b/i,
+				kassenbestand: /\bKassenbestand(?:s|es)?\b|\bFinanzmittelbestand(?:s|es)?\b/i,
+				kassenkredit: /\bKassenkredit(?:e|en|s)?\b|\bLiquiditätskredit(?:e|en|s)?\b/i,
+				"uebertragene-ermaechtigungen": /\bübertragene[rn]?\s+Ermächtigung(?:en)?\b|\bHaushaltsrest(?:e|en)?\b/i,
 				investition: /\bInvestitionen, Kreditaufnahmen\b|\bInvestitionen – zum Beispiel Gebäude\b/i,
 				zuweisung: /\bSchlüsselzuweisungen\b|\bSteuern und Zuweisungen\b/,
 				doppik: /\bDoppik\b/i,
@@ -1463,6 +1466,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				umlage: /\btaxes and levies\b|\bdistrict and state levies\b/i,
 				"schulden-kredite":
 					/\bdebt and loans\b|\binvestments, new borrowing and repayments\b|\bdebt according to official statistics\b/i,
+				kassenbestand: /\bcash balance(?:s)?\b|\bclosing cash\b/i,
+				kassenkredit: /\bcash[- ]advance credit(?:s)?\b|\bliquidity credit(?:s)?\b/i,
+				"uebertragene-ermaechtigungen": /\bcarried[- ]over authorisations?\b|\bcarryovers?\b/i,
 				investition: /\binvestments, new borrowing and repayments\b|\bPayments for investments\b/i,
 				zuweisung: /\btaxes or grants\b|\bkey grants\b/i,
 				doppik: /\bDoppik\b/i,

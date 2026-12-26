@@ -129,8 +129,8 @@ test("computePerCapitaAmount rounds to whole euros and preserves exact cents quo
 
 	const enResNeg = computePerCapitaAmount(-500_000, denom, "en", true);
 	assert.ok(enResNeg);
-	assert.equal(enResNeg.roundedFormatted, "\u2212€49");
-	assert.equal(enResNeg.exactFormatted, "\u2212€48.54");
+	assert.equal(enResNeg.roundedFormatted, "\u2212\u2060€49");
+	assert.equal(enResNeg.exactFormatted, "\u2212\u2060€48.54");
 
 	// Below MIN_PER_CAPITA_EUR (1 EUR/resident), including 0 EUR, returns null.
 	assert.equal(computePerCapitaAmount(0, denom, "de", true), null);
@@ -176,7 +176,7 @@ test("format helpers format resident counts, euro cents, and ISO calendar dates"
 	assert.equal(formatEuroCents(1941.7475, "de"), `1.941,75${NBSP}€`);
 	assert.equal(formatEuroCents(1941.7475, "en"), "€1,941.75");
 	assert.equal(formatSignedEuroCents(48.5436, "de"), `+48,54${NBSP}€`);
-	assert.equal(formatSignedEuroCents(-48.5436, "en"), "\u2212€48.54");
+	assert.equal(formatSignedEuroCents(-48.5436, "en"), "\u2212\u2060€48.54");
 	assert.equal(formatDate("2025-12-31", "de"), "31. Dezember 2025");
 	assert.equal(formatDate("2025-12-31", "en"), "31 December 2025");
 });

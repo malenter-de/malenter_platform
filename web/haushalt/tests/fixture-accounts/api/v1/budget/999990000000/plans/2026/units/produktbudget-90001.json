@@ -172,5 +172,15 @@
 				}
 			]
 		}
+	],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
+		}
 	]
 }

@@ -1,9 +1,20 @@
 # The nine places of Malente and their polling districts over time.
-# Source: docs/research/elections-2026-12.md ("Places over time").
+# Source: docs/research/elections-2026-12.md ("Places over time") and the
+# printed polling-district names in the official state/county files of 2005,
+# 2008 and 2009 (STATISTIK_NORD/WAHLEN_SH).
+#
 # Assignments from 2012 onward are verified against the municipal street lists
-# of 2012, 2013, 2016, 2017 and 2023. Assignments reaching before 2012 are
-# plausible from district names (2005-2009) and register sizes (1983-2009), not
-# proven, because the oldest available municipal street list is from 2012.
+# of 2012, 2013, 2016, 2017 and 2023. Assignments before 2012 are plausible
+# from the polling venues printed in 2005-2009 and register sizes, not proven,
+# because the oldest available municipal street list is from 2012.
+#
+# Note on older Bundestag files (review L7): the 1983-2009 periods below match
+# the 1994, 1998 and 2002-2009 numbering (1-17). Earlier federal files use
+# different unit-number formats — 1983 prints "000010", "000020", ... and 1987
+# prints "100000", "200000", ... (with duplicate "100000" for districts 1 and
+# 10) — so adding 1983 or 1987 requires per-election overrides and duplicate
+# handling. Also note that "DIE GRAUEN" in 1990 was the earlier Graue Panther,
+# not the 2009 Generationspartei.
 #
 # Order: the centre first, then the villages by name; the portal keeps it.
 
@@ -12,135 +23,144 @@ slug = "bad-malente-gremsmuehlen"
 name = "Bad Malente-Gremsmühlen und Neversfelde"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["7", "10", "11", "12", "13", "14", "15", "16", "17"]
-evidence = "District 7 (Neversfelde, ~200 entitled) plus centre districts 10-17 (10-16 in 1983; combined entitled 5,854-6,156 in 2002-2009). Internal borders changed before 2012; grouping before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 7 (2005–2009 als Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde geführt) zusammen mit den Ortskern-Wahlbezirken 10 bis 17 (5.854–6.259 Wahlberechtigte 2002–2009). Vor 2012 gab es innere Zuschnittsänderungen; die Zuordnung ist nach Wahllokalen und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 7 (printed 2005-2009 as Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde) plus centre districts 10-17 (5,854-6,259 entitled in 2002-2009). Internal borders changed before 2012; grouping before 2012 is plausible from polling venues and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
-evidence = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 6,062-6,401)."
+evidence = { de = "Wahlbezirke 9 bis 16 (Bad Malente-Gremsmühlen mit Neversfelde) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (6.062–6.464 Wahlberechtigte).", en = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (6,062-6,464 entitled)." }
 
 [[place]]
 slug = "benz"
 name = "Benz"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["2"]
-evidence = "District 2 in 1983-2009 (entitled 297-334; named Benz in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 2 (2005, 2008 und 2009 in den amtlichen Dateien als Hotel \"Benzer Hof\" geführt; 297–350 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 2 (printed in the 2005, 2008 and 2009 official files as Hotel \"Benzer Hof\"; 297-350 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["2"]
-evidence = "District 2 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 307-337)."
+evidence = { de = "Wahlbezirk 2 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (307–343 Wahlberechtigte).", en = "District 2 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (307-343 entitled)." }
 
 [[place]]
 slug = "kreuzfeld"
 name = "Kreuzfeld"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["9"]
-evidence = "District 9 in 1983-2009 (entitled 291-319; renumbered to 8 from 2012). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 9 (2005, 2008 und 2009 als Dorfgemeinschaftshaus Kreuzfeld geführt; ab 2012 Nummer 8; 291–334 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 9 (printed in 2005, 2008 and 2009 as Dorfgemeinschaftshaus Kreuzfeld; renumbered to 8 from 2012; 291-334 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["8"]
-evidence = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 288-313)."
+evidence = { de = "Wahlbezirk 8 (Kreuzfeld mit Drögendiek) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (288–315 Wahlberechtigte).", en = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (288-315 entitled)." }
 
 [[place]]
 slug = "krummsee"
 name = "Krummsee"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["4"]
-evidence = "District 4 in 1983-2009 (entitled 288-356; named Krummsee in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 4 (in den amtlichen Dateien 2005 und 2009 als Hotel u. Restaurant Bruhn's Koppel, 2008 als Berghotel Bruhnskoppel in Krummsee geführt; 288–356 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 4 (printed in 2005 and 2009 as Hotel u. Restaurant Bruhn's Koppel and in 2008 as Berghotel Bruhnskoppel, located in Krummsee; 288-356 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["4"]
-evidence = "District 4 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 304-332)."
+evidence = { de = "Wahlbezirk 4 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (304–332 Wahlberechtigte).", en = "District 4 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (304-332 entitled)." }
 
 [[place]]
 slug = "malkwitz-soehren"
 name = "Malkwitz und Söhren"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["3"]
-evidence = "District 3 in 1983-2009 (entitled 362-400; named Malkwitz/Söhren in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 3 (2005, 2008 und 2009 in den amtlichen Dateien als Feuerwehrgerätehaus Malkwitz geführt; Söhren wird im Namen des Wahllokals nicht eigens genannt; 361–400 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 3 (printed in the 2005, 2008 and 2009 official files as Feuerwehrgerätehaus Malkwitz, without naming Söhren in the venue label; 361-400 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["3"]
-evidence = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 332-353)."
+evidence = { de = "Wahlbezirk 3 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (332–356 Wahlberechtigte).", en = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (332-356 entitled)." }
 
 [[place]]
 slug = "neukirchen"
 name = "Neukirchen"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["6"]
-evidence = "District 6 in 1983-2009 (entitled 310-351; named Neukirchen in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 6 (2005, 2008 und 2009 als Neukirchener Hof bzw. Hotel \"Neukirchener Hof\" geführt; 310–364 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 6 (printed in 2005, 2008 and 2009 as Neukirchener Hof / Hotel \"Neukirchener Hof\"; 310-364 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["6"]
-evidence = "District 6 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 328-340)."
+evidence = { de = "Wahlbezirk 6 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (328–359 Wahlberechtigte).", en = "District 6 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (328-359 entitled)." }
 
 [[place]]
 slug = "nuechel"
 name = "Nüchel"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["1"]
-evidence = "District 1 in 1983-2009 (entitled 245-357; named Nüchel in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 1 (2005, 2008 und 2009 als Gasthof Nüchel geführt; 245–363 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 1 (printed in 2005, 2008 and 2009 as Gasthof Nüchel; 245-363 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["1"]
-evidence = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 373-436)."
+evidence = { de = "Wahlbezirk 1 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (373–436 Wahlberechtigte).", en = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (373-436 entitled)." }
 
 [[place]]
 slug = "sieversdorf"
 name = "Sieversdorf"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["5"]
-evidence = "District 5 in 1983-2009 (entitled 238-341; named Sieversdorf in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 5 (2005, 2008 und 2009 als Feuerwehrgerätehaus Sieversdorf geführt; 238–341 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 5 (printed in 2005, 2008 and 2009 as Feuerwehrgerätehaus Sieversdorf; 238-341 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["5"]
-evidence = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 329-362)."
+evidence = { de = "Wahlbezirk 5 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (329–384 Wahlberechtigte).", en = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (329-384 entitled)." }
 
 [[place]]
 slug = "timmdorf"
 name = "Timmdorf"
 
 [[place.units]]
+# 1983/1987 numbering differs (see file header note); verified for 1994, 1998 and 2002-2009.
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["8"]
-evidence = "District 8 in 1983-2009 (entitled 401-424; renumbered to 7 from 2012). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+evidence = { de = "Wahlbezirk 8 (2005 als Landgasthaus Kasch, Timmdorf sowie 2008 und 2009 als Feuerwehrgerätehaus Timmdorf geführt; ab 2012 Nummer 7; 398–424 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 8 (printed in 2005 as Landgasthaus Kasch, Timmdorf and in 2008 and 2009 as Feuerwehrgerätehaus Timmdorf; renumbered to 7 from 2012; 398-424 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["7"]
-evidence = "District 7 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 388-401)."
+evidence = { de = "Wahlbezirk 7 laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (388–413 Wahlberechtigte).", en = "District 7 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (388-413 entitled)." }
 
 [[unresolved]]
 election = "bundestagswahl-1990"

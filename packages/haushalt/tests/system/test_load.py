@@ -134,7 +134,14 @@ def test_load_reading_end_to_end_under_loader_role_and_roundtrip_exact(
 
     assert result.tables == len(reading.tables) == 4
     assert result.units == 5
-    assert result.statuses == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 1}
+    assert result.statuses == {
+        "exact": 3,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 1,
+    }
 
     with psycopg.connect(database_url) as conn:
         # core.area, core.source, core.document
@@ -568,9 +575,9 @@ def test_load_supplementary_budget_requires_base_plan_and_stores_supplement_colu
     from dataclasses import replace
     from datetime import date
 
-    from budget_pdf.plans import Column, Reading, Row, Table, Unit
     from haushalt.instance import StateDocument
     from haushaltsrecht.forms import RULES
+    from malenter.reading import Column, Reading, Row, Table, Unit
 
     db.upgrade(database_url, "head")
     instance = load_instance(musterstadt_dir)

@@ -102,7 +102,8 @@ def test_cli_load_command_reads_pdf_loads_db_and_prints_summary(
     lines = run.stdout.strip().splitlines()
     assert len(lines) == 1
     assert lines[0].startswith(
-        "load 1: 1 units, 1 tables (1 exact, 0 rounding, 0 failed, 0 incomplete), "
+        "load 1: 1 units, 1 tables "
+        "(1 exact, 0 rounding, 0 sums_only, 0 unchecked, 0 failed, 0 incomplete), "
     )
 
     with psycopg.connect(database_url) as conn:

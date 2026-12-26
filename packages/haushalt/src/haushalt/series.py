@@ -4080,7 +4080,7 @@ def build_series_answer(
         for doc in data.documents
         if doc.kind == "budget_plan"
         for corr in doc.corrections
-        if corr.kind == "refile" and corr.printed_unit_slug is not None
+        if corr.kind == "refile" and corr.printed_unit_slug is not None and corr.page is not None
     }
     return build_series_answer_from_loaders(
         release=_release_dict(data.release),

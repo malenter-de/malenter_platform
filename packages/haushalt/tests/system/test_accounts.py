@@ -15,13 +15,13 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import release
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
+from malenter.reading import Column, Item, Reading, Row, SubRow, Table, Unit
 
 pytestmark = pytest.mark.system
 

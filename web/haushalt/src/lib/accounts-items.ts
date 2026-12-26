@@ -52,7 +52,7 @@ export interface AccountsBreakdownItem {
 	actual: number | null;
 	updatedPlan: number | null;
 	diff: number | null;
-	page: number;
+	page: number | null;
 }
 
 export interface AccountsNettedBreakdownItem extends AccountsBreakdownItem {
@@ -100,7 +100,7 @@ export interface AccountsItemsTableRowView {
 	updatedPlanExact: string | null;
 	diffExact: string | null;
 	pageText: string;
-	pageNumber: number;
+	pageNumber: number | null;
 	notReportedLabel: string;
 }
 
@@ -260,7 +260,7 @@ export function extractAccountsKindBreakdown(
 			actual,
 			updatedPlan,
 			diff,
-			page: it.page,
+			page: it.page ?? null,
 		};
 	});
 
@@ -308,7 +308,7 @@ export function extractAccountsKindBreakdown(
 			actual: entry.amount_eur,
 			updatedPlan: matched?.updatedPlan ?? null,
 			diff: matched?.diff ?? null,
-			page: matched?.page ?? 0,
+			page: matched?.page ?? null,
 			mergedItems: [...entry.merged_items],
 		};
 	});
@@ -320,7 +320,9 @@ export function extractAccountsKindBreakdown(
 	const selectedPreview = selectTopAccountsPreview(previewCandidates, 3);
 	const topPreviewLine = formatTopAccountsPreview(selectedPreview, locale, 3);
 	const hasTruncatedTopPreview = selectedPreview.some((it) => it.isTruncatedInPlan);
-	const pages = [...new Set(items.map((it) => it.page).filter((p) => p > 0))].sort((a, b) => a - b);
+	const pages = [...new Set(items.map((it) => it.page).filter((p): p is number => p !== null && p > 0))].sort(
+		(a, b) => a - b,
+	);
 
 	return {
 		side,
@@ -374,7 +376,7 @@ export function prepareAccountsItemsTableModel(
 		actualExact: formatAmt(it.actual),
 		updatedPlanExact: formatAmt(it.updatedPlan),
 		diffExact: formatSigned(it.diff),
-		pageText: fill(ai.pagePrefix, { page: it.page }),
+		pageText: it.page !== null ? fill(ai.pagePrefix, { page: it.page }) : "",
 		pageNumber: it.page,
 		notReportedLabel: notReported,
 	}));
@@ -423,7 +425,7 @@ export function prepareAccountsItemsTableModel(
 			...(breakdown.hasUpdatedPlan
 				? [it.updatedPlan === null ? "" : String(it.updatedPlan), it.diff === null ? "" : String(it.diff)]
 				: []),
-			String(it.page),
+			it.page !== null ? String(it.page) : "",
 		];
 		csvLines.push(rowCells.map(escapeCsvCell).join(","));
 	}
@@ -542,8 +544,8 @@ export function prepareAccountsKindExplorer(params: {
 		}
 		const itemCodeDisplay = it.mergedItems.length > 1 ? it.mergedItems.join(" + ") : it.item;
 		const acctPrefix = fill(t.income.accountSubLabel, { item: itemCodeDisplay });
-		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
-		const subLabel = `${acctPrefix} · ${pageSuffix}`;
+		const pageSuffix = it.page !== null ? fill(t.accountsItems.pagePrefix, { page: it.page }) : null;
+		const subLabel = pageSuffix ? `${acctPrefix} · ${pageSuffix}` : acctPrefix;
 
 		const noteParts = [it.cashEffectNote].filter((part): part is string => Boolean(part));
 

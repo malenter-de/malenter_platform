@@ -27,7 +27,26 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   built from these files and a client of the running API gets the same
   bytes, so the OpenAPI document is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
-- Only tables whose check is `exact` or `rounding` are in a release.
+- Only tables whose check is `exact`, `rounding`, `sums_only` or `unchecked`
+  are in a release (`exact` and `rounding` for state model-form tables;
+  `sums_only` when a form-free reading passed its printed column sums;
+  `unchecked` when a form-free reading carried no printed totals to prove —
+  nothing without a checked model form is ever released as `exact`).
+- **Evidence (`page` or `source_line`) and typed items (`item_kind`, `account`,
+  `product`):** every released row in `amounts.csv`, `amounts.parquet`, and
+  the API answers carries both `page` (1-based PDF page) and `source_line`
+  (1-based line number in a line-based source file such as CSV or a
+  spreadsheet); exactly one of them is set for every direct reading (both are
+  empty only for derived upper-unit or overall-attribution supplement sums).
+  Every item row carries `item_kind` (`account`, `product`, or `subrow`),
+  `account` (when `item_kind = account`), and `product` (when
+  `item_kind = product` or when a form-free row carries a product beside an
+  account); `item_no` stays for backward compatibility and is marked
+  deprecated.
+- **Two-year budgets:** one document (`sha256`) may be loaded and released for
+  two plan years side by side (`haushalt.current_load` keeps the latest load
+  per `(document_id, plan_year)`, and `published.haushalt_document` keys on
+  `(release_id, plan_year, sha256)`).
 - **`manifest.json`** follows [`manifest.schema.json`](manifest.schema.json):
   it lists every file with its byte size and SHA-256, `held_back` (every table
   left out because its check did not pass or a reviewed `[[hold_back]]` entry

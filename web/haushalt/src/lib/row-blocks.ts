@@ -76,6 +76,13 @@ export const KIND_SLUG_STAFF = "staff";
 export const KIND_SLUG_TRANSFERS = "transfers";
 export const KIND_SLUG_OTHER_INCOME = "other-income";
 
+/** Semantic English slugs delivered by the API for cash-balance block rows. */
+export const CASH_SLUG_CHANGE = "change-in-cash";
+export const CASH_SLUG_OPENING = "opening-cash";
+export const CASH_SLUG_OTHER_OUT = "other-non-budgetary-outflows";
+export const CASH_SLUG_OTHER_IN = "other-non-budgetary-inflows";
+export const CASH_SLUG_CLOSING = "closing-cash";
+
 const REFREEZE_HINT =
 	"This data release was frozen without row block metadata. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 

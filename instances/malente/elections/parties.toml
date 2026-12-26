@@ -1,0 +1,33 @@
+# Local voter groups standing in municipal or county elections in Malente.
+# Each group with its own printed name gets its own identity; groups with
+# different names are never joined without a written, cited reason.
+
+[[party]]
+key = "fwm"
+short_name = "FWM"
+name = "Freie Wählergemeinschaft Malente"
+kind = "voter_group"
+aliases = ["FWM", "Freie Wählergemeinschaft Malente"]
+
+[[party]]
+key = "buerger-innen-fuer-malente"
+short_name = "Bürger-innen für Malente"
+name = "Bürger-innen für Malente"
+kind = "voter_group"
+aliases = ["Bürger-innen für Malente"]
+
+[[party]]
+key = "fuer-malente"
+short_name = "für Malente"
+name = "für Malente"
+kind = "voter_group"
+aliases = ["\"für Malente\"", "für Malente"]
+
+# Printed as "Freie Wählergemeinschaft" in SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx
+# and as "Freie Wählergemeinschaft (FWG)" in KW_2018_Endgueltiger_Bericht_Korrektur3.pdf (Statistikamt Nord).
+[[party]]
+key = "fwg-ostholstein"
+short_name = "FWG"
+name = "Freie Wählergemeinschaft"
+kind = "voter_group"
+aliases = ["Freie Wählergemeinschaft"]

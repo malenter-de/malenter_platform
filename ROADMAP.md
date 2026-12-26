@@ -118,7 +118,7 @@ own commits, not before.)*
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
 `hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
-on 2026-12-26: `hh-ui-years`.
+on 2026-12-26: `hh-ui-years`, `hh-core-handover` and `hh-ui-cash`.
 The portal's lane:
 
 | Step | Package | What a resident gets |
@@ -129,9 +129,8 @@ The platform's lane:
 
 | Step | Package | What changes |
 |---|---|---|
-| 1 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
+| 1 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 2 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right), both done:
@@ -143,12 +142,10 @@ be shown, and the corrections must be right), both done:
 
 The first cut of the second is done (the overall financial plans of 2021 and
 2023 to 2026, the four tables of 2025 that print the whole budget, and what
-could not be read, by name). The rest follows in this order, behind
-`hh-core-handover`:
+could not be read, by name). The rest follows in this order:
 
 | Package | Holds |
 |---|---|
-| `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
 | `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
@@ -449,8 +446,9 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 ## The elections portal
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
-(`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
-(`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
+(`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
+and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
+`wa-votes` (`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
 `wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
 `scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
 `sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'

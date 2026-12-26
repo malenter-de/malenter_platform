@@ -13,7 +13,6 @@ requires-python = ">=3.15"
 # license-files cannot reach; the SPDX id is the declaration.
 license = "MIT"
 dependencies = [
-    "budget_pdf",
     "haushaltsrecht",
     "malenter_platform",
     "psycopg[binary]>=3.2",
@@ -30,7 +29,6 @@ build-backend = "hatchling.build"
 packages = ["src/haushalt"]
 
 [tool.uv.sources]
-budget_pdf = { workspace = true }
 haushaltsrecht = { workspace = true }
 malenter_platform = { workspace = true }
 

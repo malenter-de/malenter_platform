@@ -531,7 +531,11 @@ export function buildPlaceMembershipRows(
 		const unitsKey = normalizedUnitsKey(m.unit_numbers);
 		const prev = runs.at(-1);
 		const canMerge =
-			prev?.first.comparable && m.comparable && prev.unitsKey === unitsKey && prev.first.evidence === m.evidence;
+			prev?.first.comparable &&
+			m.comparable &&
+			prev.unitsKey === unitsKey &&
+			prev.first.evidence.de === m.evidence.de &&
+			prev.first.evidence.en === m.evidence.en;
 		if (canMerge) {
 			prev.last = m;
 		} else {
@@ -554,7 +558,7 @@ export function buildPlaceMembershipRows(
 			districtsText: formatDistrictNumbers(last.unit_numbers, locale),
 			comparable: first.comparable,
 			breakReason: first.break_reason ? first.break_reason[locale] : null,
-			evidence: first.evidence,
+			evidence: first.evidence[locale],
 		};
 	});
 }

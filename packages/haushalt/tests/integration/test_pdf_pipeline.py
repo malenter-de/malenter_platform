@@ -126,7 +126,14 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
         "1204-produktgruppe-551",
         "produktbudget-120101",
     }
-    assert mapped.status_counts == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 1}
+    assert mapped.status_counts == {
+        "exact": 3,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 1,
+    }
     assert [t.part for t in mapped.tables[:2]] == [1, 2]
     assert mapped.tables[1].detailed is True
 
@@ -199,7 +206,14 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
     )
     reading, digest, _ = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
-    assert mapped.status_counts == {"exact": 7, "rounding": 0, "failed": 0, "incomplete": 0}
+    assert mapped.status_counts == {
+        "exact": 7,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 0,
+    }
 
     ars = "999990000000"
     unit_rows = tuple(

@@ -22,6 +22,8 @@ interface SupplementSourceItem {
 }
 
 interface Props {
+	/** Only a second source block on the same page needs its own. */
+	id?: string;
 	heading?: string;
 	ariaLabel?: string;
 	specialistsLabel?: string;
@@ -56,6 +58,7 @@ interface Props {
 }
 
 const {
+	id = "quelle",
 	heading,
 	ariaLabel,
 	specialistsLabel,
@@ -100,7 +103,7 @@ const latestSupplementShortTag = latestSupplementItem
 const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 ---
 
-<aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
+<aside id={id} class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
 	<p class="source-line" data-source-line>
 		<span class="source-prefix">{sourcePrefix}</span>{" "}
 		<strong lang={documentTitleLang}>{documentTitle}</strong>

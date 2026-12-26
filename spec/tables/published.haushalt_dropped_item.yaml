@@ -33,7 +33,7 @@ columns:
     description: "The parent row's number in the model form that this item stood below."
   - name: item_no
     type: text
-    description: "The item's number as printed in the plan."
+    description: "Deprecated: use `item_kind`, `account` and `product` instead. The item's number as printed in the plan."
   - name: breakdown
     type: boolean
     nullable: true
@@ -65,13 +65,14 @@ columns:
   - name: check_status
     type: text
     description: "What recomputing the plan table's totals found."
-    codes: [exact, rounding]
+    codes: [exact, rounding, sums_only, unchecked]
   - name: document_sha256
     type: char(64)
     description: "SHA-256 of the plan document as first decided."
   - name: page
     type: integer
-    description: "The page of the plan document as first decided where the item stood."
+    nullable: true
+    description: "The 1-based PDF page of the plan document as first decided where the item stood; null for line-based files (where `source_line` is set)."
   - name: supplement
     type: smallint
     description: "Supplement number whose reprinted parent row dropped this item cell (1, 2, ...)."
@@ -81,4 +82,24 @@ columns:
   - name: supplement_page
     type: integer
     nullable: true
-    description: "Page in the supplementary budget where the parent row was reprinted; null for computed upper-unit sums."
+    description: "Page in the supplementary budget where the parent row was reprinted; null for computed upper-unit sums or line-based files."
+  - name: item_kind
+    type: text
+    codes: [account, product, subrow]
+    description: "What `item_no` identifies: `account`, `product`, or `subrow`."
+  - name: account
+    type: text
+    nullable: true
+    description: "Account number when `item_kind = 'account'`; null otherwise."
+  - name: product
+    type: text
+    nullable: true
+    description: "Product number when `item_kind = 'product'`; null otherwise."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based plan document as first decided where the item stood; null for PDF documents."
+  - name: supplement_source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based supplementary budget where the parent row was reprinted; null for PDF documents or computed upper-unit sums."

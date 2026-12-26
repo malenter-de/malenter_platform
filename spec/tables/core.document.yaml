@@ -42,3 +42,7 @@ columns:
     type: date
     nullable: true
     description: "Date listed by the source for the document (for example from HTTP Last-Modified); null when unknown."
+  - name: source_lines
+    type: integer
+    nullable: true
+    description: "Number of lines in a line-based source file; null for PDFs."

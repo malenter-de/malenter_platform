@@ -321,6 +321,7 @@ components:
       properties:
         total: {type: integer}
         majority: {type: integer, description: "Computed here as floor(total / 2) + 1, never in the page."}
+        regular: {type: [integer, "null"], description: "Regular council seats by statute as printed, or null when unstated."}
         groups:
           type: array
           items:
@@ -332,6 +333,8 @@ components:
               party_key: {type: [string, "null"]}
               seats: {type: integer}
               direct_seats: {type: [integer, "null"]}
+              women: {type: [integer, "null"], description: "Elected women as printed in the official seat table; null when unstated."}
+              men: {type: [integer, "null"], description: "Elected men as printed in the official seat table; null when unstated."}
     AreaList:
       type: object
       additionalProperties: false
@@ -372,13 +375,29 @@ components:
         places: {type: array, items: {$ref: "#/components/schemas/PlaceResult"}}
         units: {type: array, description: Postal districts included., items: {$ref: "#/components/schemas/UnitResult"}}
         seats: {oneOf: [{$ref: "#/components/schemas/Seats"}, {type: "null"}]}
+        notes:
+          type: array
+          description: >-
+            Optional reader-facing notes in both languages explaining scope,
+            statutory rules (such as votes per voter) or source caveats that
+            affect how figures are read. Omitted when empty.
+          items: {$ref: "#/components/schemas/Text"}
         checks:
           type: array
           items:
             type: object
             additionalProperties: false
             required: [name, passed, note]
-            properties: {name: {type: string}, passed: {type: boolean}, note: {type: [string, "null"]}}
+            properties:
+              name: {type: string}
+              passed:
+                type: [boolean, "null"]
+                description: "True when passed, false when failed (accepted), or null when not compared (with status 'not_compared' and reason in note)."
+              status:
+                type: string
+                enum: [passed, failed, not_compared]
+                description: "Explicit check outcome; present when a check could not be compared."
+              note: {type: [string, "null"]}
         sources: {type: array, minItems: 1, items: {$ref: "#/components/schemas/Source"}}
     SeriesPoint:
       type: object
@@ -390,6 +409,12 @@ components:
         basis: {$ref: "#/components/schemas/Basis"}
         votes: {type: [integer, "null"]}
         share_percent: {type: [number, "null"]}
+        printed_name:
+          type: [string, "null"]
+          description: >-
+            Name printed on the ballot in this election when it differs from
+            the party identity's `short_name` and `name`; null when it equals
+            the series name.
         joined: {type: boolean, description: Whether a line may join it to the point before.}
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     PartySeries:
@@ -457,7 +482,7 @@ components:
         unit_numbers: {type: array, items: {type: string}}
         comparable: {type: boolean}
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
-        evidence: {type: string}
+        evidence: {$ref: "#/components/schemas/Text"}
     PlaceList:
       type: object
       additionalProperties: false

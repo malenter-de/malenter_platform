@@ -98,5 +98,62 @@
 			"figure_kind": "financial_planning"
 		}
 	],
-	"lenses": ["task", "department"]
+	"lenses": ["task", "department"],
+	"cash_check": {
+		"status": "not_comparable",
+		"rolls_forward": false,
+		"opening_unpopulated": true,
+		"columns": [
+			{
+				"column": 1,
+				"fiscal_year": 2023,
+				"role": "actual",
+				"opening_eur": 0,
+				"closing_eur": 460000,
+				"comparable": false,
+				"basis": "unpopulated",
+				"rolls_forward_from_prev": null
+			},
+			{
+				"column": 2,
+				"fiscal_year": 2024,
+				"role": "previous_plan",
+				"opening_eur": 0,
+				"closing_eur": 400000,
+				"comparable": false,
+				"basis": "unpopulated",
+				"rolls_forward_from_prev": false
+			},
+			{
+				"column": 3,
+				"fiscal_year": 2025,
+				"role": "plan",
+				"opening_eur": 0,
+				"closing_eur": -450000,
+				"comparable": false,
+				"basis": "unpopulated",
+				"rolls_forward_from_prev": false
+			},
+			{
+				"column": 4,
+				"fiscal_year": 2026,
+				"role": "planning",
+				"opening_eur": 0,
+				"closing_eur": -900000,
+				"comparable": false,
+				"basis": "unpopulated",
+				"rolls_forward_from_prev": false
+			}
+		],
+		"breaks": [
+			{
+				"from_year": 2025,
+				"to_year": 2026,
+				"prev_closing_eur": -450000,
+				"next_opening_eur": 0,
+				"diff_eur": 450000,
+				"kind": "unpopulated_opening"
+			}
+		]
+	}
 }

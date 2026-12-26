@@ -145,6 +145,8 @@ def _verify_answer_blocks(
             for table in payload.get("tables") or ():
                 stmt = table.get("statement")
                 for line in table.get("lines") or ():
+                    if line.get("row") is None:
+                        continue
                     _require_valid_block(
                         line.get("block"),
                         address=address,

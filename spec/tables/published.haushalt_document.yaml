@@ -2,7 +2,7 @@ table: published.haushalt_document
 description: >-
   The documents the released amounts were read from. The platform does not
   hand out the files; `official_url` is the publisher's own address.
-primary_key: [release_id, sha256]
+primary_key: [release_id, plan_year, sha256]
 columns:
   - name: release_id
     type: integer
@@ -25,7 +25,7 @@ columns:
     description: SHA-256 of the file that was read.
   - name: pages
     type: integer
-    description: Its number of pages.
+    description: "Its number of pages (`0` for line-based files without pages)."
   - name: fetched_at
     type: timestamptz
     description: When the file was fetched.
@@ -52,3 +52,7 @@ columns:
   - name: outlined_pages
     type: integer[]
     description: "Page numbers (1-based) whose text is drawn as vector outlines without a decoded statement."
+  - name: source_lines
+    type: integer
+    nullable: true
+    description: "Number of lines in a line-based source file (CSV, spreadsheet); null for PDF documents."

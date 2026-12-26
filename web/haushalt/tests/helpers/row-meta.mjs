@@ -53,8 +53,23 @@ function inferMeta(row, { statement = "result", overall = false, extended = fals
 		throw new Error(`Unknown financial row ${row} (item=${String(item)}) not in row-meta.json`);
 	}
 	if (overall) {
-		const table = extended ? OVERALL_RESULT_CLOSING_META : OVERALL_RESULT_META;
-		if (table[row]) return table[row];
+		if (OVERALL_RESULT_META[row]) return OVERALL_RESULT_META[row];
+		const closingKey = extended
+			? row === 23
+				? "global_expense_reduction"
+				: row === 24
+					? "reserve_drawdown"
+					: row === 25
+						? "result_after_reserve"
+						: null
+			: row === 23
+				? "reserve_drawdown"
+				: row === 24
+					? "result_after_reserve"
+					: null;
+		if (closingKey && OVERALL_RESULT_CLOSING_META[closingKey]) {
+			return OVERALL_RESULT_CLOSING_META[closingKey];
+		}
 		throw new Error(`Unknown overall result row ${row} (extended=${extended}) not in row-meta.json`);
 	}
 	const table = extended ? PARTIAL_RESULT_27_META : PARTIAL_RESULT_META;

@@ -291,6 +291,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         [
             (
+                d.plan_year,
                 f"{d.sha256} ",
                 h.unit_slug,
                 h.level,
@@ -917,6 +918,10 @@ def _strip_unit_relation_keys(value: object) -> object:
                 "figure_kind",
                 "parts_figure_kind",
                 "unit_agreement_check",
+                "item_kind",
+                "account",
+                "product",
+                "source_line",
             )
             and not ((is_kind or is_corr) and k == "total")
         }

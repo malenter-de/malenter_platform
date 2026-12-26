@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.checks import check
 from budget_pdf.export import write
 from budget_pdf.plans import read_tables
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.unit
 

@@ -282,7 +282,8 @@ and `[[load.documents]]` entries in `budget_bylaw_tax_rates.toml`.
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
-`malenter_loader` rights) and the schema migrated, load a budget PDF with:
+`malenter_loader` rights) and the schema migrated, load an archived budget
+document with:
 
 ```sh
 just budget-load \
@@ -293,13 +294,52 @@ just budget-load \
   path/to/Haushaltsplan_<year>.pdf
 ```
 
-This runs `python -m haushalt load ...`, parses the PDF with
-`budget_pdf`, matches the file against `instances/<name>/sources/<id>.state.json`,
-and writes the reading in one transaction. Loading the same document again
-creates a new `haushalt.load` row while leaving earlier loads untouched;
-`haushalt.current_load` advances to the new load. Every parsed table is stored
-regardless of its check status (`exact`, `rounding`, `failed`, `incomplete`);
-the release decides what is published.
+This runs `python -m haushalt load ...`, dispatches the file to the sandboxed
+reader configured under `[load].reader` in `instances/<name>/sources/<id>.toml`
+(default `budget_pdf`) to produce the core neutral reading format
+([`spec/readings/budget_reading.md`](../../spec/readings/budget_reading.md)),
+matches the file against `instances/<name>/sources/<id>.state.json`, checks that
+`--plan-year` matches a year carried by the reading (refusing a mismatched year
+before writing anything), and writes the reading in one transaction. Loading the
+same document again under the same `--plan-year` creates a new `haushalt.load`
+row while leaving earlier loads untouched; `haushalt.current_load` keeps the
+newest load per `(document_id, plan_year)`. For a two-year budget document
+(*Doppelhaushalt*) carrying two plan years in one file, run `budget-load` once
+for each `--plan-year` (the load summary notes the remaining plan year(s) in the
+document); both loads then stand side by side in `haushalt.current_load` and in
+every released `published.haushalt_*` table. Every table is stored regardless of
+its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
+`incomplete`); form-free readings receive `sums_only` or `unchecked` (never
+`exact`), and the release decides what is published.
+
+If upgrading from revision `0031` to `0032` aborts because an existing
+`core.document` carries pre-`0032` `haushalt.load` rows under more than one
+`plan_year` (a superseded wrong-year load from before two-year budgets), inspect
+its loads as the database owner (`SELECT id, plan_year, loaded_at FROM
+haushalt.load WHERE document_id = <id> ORDER BY loaded_at, id`) and delete the
+superseded wrong-year load. The foreign keys do not cascade, so its rows go from
+the innermost table outwards, in one transaction:
+
+<!-- wrong-year-load:begin -->
+```sql
+BEGIN;
+DELETE FROM haushalt.amount WHERE line_id IN (
+    SELECT l.id FROM haushalt.line l
+    JOIN haushalt.plan_table t ON t.id = l.table_id
+    WHERE t.load_id = :load_id);
+DELETE FROM haushalt.line WHERE table_id IN (
+    SELECT id FROM haushalt.plan_table WHERE load_id = :load_id);
+DELETE FROM haushalt.plan_table WHERE load_id = :load_id;
+DELETE FROM haushalt.unit WHERE load_id = :load_id;
+DELETE FROM haushalt.load WHERE id = :load_id;
+COMMIT;
+```
+<!-- wrong-year-load:end -->
+
+A foreign-key error on the last statement means that a supplementary budget was
+loaded on top of this load (`amends_load_id`); that load goes first, the same
+way. The current load and `published.*` stay untouched. Then re-run
+`just db-migrate`.
 
 ## Releasing budget plans
 
