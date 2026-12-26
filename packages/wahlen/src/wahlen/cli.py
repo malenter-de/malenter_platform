@@ -180,8 +180,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--election-source",
         default=None,
         help=(
-            "Optional source id from elections/sources.toml when one file serves "
-            "multiple election declarations."
+            "Optional source id from elections/sources.toml to select one declaration "
+            "(two declarations sharing one file SHA-256 are not supported yet)."
         ),
     )
     load_p.add_argument(
@@ -189,32 +189,6 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=Path,
         help="One or more archived election files (.zip, .csv, .xls, or .xlsx).",
-    )
-
-    release_p = sub.add_parser(
-        "release",
-        help="Release loaded elections into published (implemented in wa-release).",
-    )
-    release_p.add_argument(
-        "--instance",
-        required=True,
-        help="Instance directory path or bare instance name under instances/.",
-    )
-    release_p.add_argument(
-        "--out",
-        type=Path,
-        required=True,
-        help="Output root directory for released dataset files.",
-    )
-    release_p.add_argument(
-        "--released-by",
-        required=True,
-        help="Name of the person releasing the dataset version.",
-    )
-    release_p.add_argument(
-        "--note",
-        default=None,
-        help="Optional release note.",
     )
     return parser
 
@@ -306,12 +280,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{res.action} load_id={res.load_id} version={res.version}"
                 )
             return 0
-        if args.command == "release":
-            print(
-                "wahlen error: release into published.* is not implemented yet (planned in wa-release)",
-                file=sys.stderr,
-            )
-            return 1
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
             today = args.today if args.today is not None else datetime.now(UTC).date()

@@ -20,22 +20,6 @@ args = [
   "{file}",
 ]
 
-[commands.release]
-module = "wahlen"
-subcommand = ["release"]
-args = [
-  "--instance",
-  "{instance}",
-  "--out",
-  "{out}",
-  "--released-by",
-  "{released_by}",
-]
-note_args = ["--note", "{note}"]
-
-[compare]
-required = ["elections.csv"]
-
 [[test_archives]]
 env = "ELECTION_FILES_FEDERAL_ARCHIVE"
 archive_keys = ["bundeswahlleiterin"]

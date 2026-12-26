@@ -997,6 +997,8 @@ def build_steps(
 
     for dataset_id in active_datasets:
         entry = reg.require(dataset_id)
+        if entry.release is None:
+            continue
         rel_values: dict[str, str] = {
             "instance": inst_str,
             "out": out_str,
@@ -1111,6 +1113,8 @@ def _resolve_baseline_dir_for_dataset(
     exclude_dir: Path | None = None,
 ) -> Path | None:
     """Resolve the baseline release folder for ``entry`` inside ``compare_root``."""
+    if entry.compare is None:
+        return None
     required_files = entry.compare.required
     if all((compare_root / fname).is_file() for fname in required_files):
         return compare_root
@@ -1143,7 +1147,8 @@ def _matching_single_dataset(folder: Path, registry: DatasetRegistry) -> Dataset
     matched = [
         entry.id
         for entry in registry.entries
-        if all((folder / fname).is_file() for fname in entry.compare.required)
+        if entry.compare is not None
+        and all((folder / fname).is_file() for fname in entry.compare.required)
     ]
     if len(matched) == 1:
         return matched[0]
@@ -1195,6 +1200,9 @@ def resolve_compare_targets(
             msg = f"Comparison baseline folder for {ds_key!r} does not exist: {path}"
             raise CompareError(msg)
         entry = reg.require(ds_key)
+        if entry.compare is None:
+            msg = f"Comparison baseline given for {ds_key!r}, which declares no compare files"
+            raise CompareError(msg)
         for fname in entry.compare.required:
             if not (path / fname).is_file():
                 msg = (
@@ -1310,6 +1318,8 @@ def compare_releases(
         dataset = entry.id
         if dataset not in baseline_dirs or dataset not in current_dirs:
             continue
+        if entry.compare is None:
+            continue
         base_dir = baseline_dirs[dataset]
         curr_dir = current_dirs[dataset]
         filenames: list[str] = list(entry.compare.required)
@@ -1408,6 +1418,7 @@ def format_plan(
     *,
     compare_targets: Mapping[DatasetId, Path] | None = None,
     skipped_datasets: Sequence[SkippedDatasetSource] = (),
+    unreleased_datasets: Sequence[DatasetId] = (),
 ) -> str:
     """Render the human-readable ``--plan`` output without changing any state."""
     lines: list[str] = []
@@ -1429,6 +1440,9 @@ def format_plan(
         lines.append("Compare byte by byte against:")
         for dataset, path in compare_targets.items():
             lines.append(f"  - {dataset}: {path}")
+    if unreleased_datasets:
+        lines.append("")
+        lines.append(f"No release step declared (load only): {', '.join(unreleased_datasets)}")
     return "\n".join(lines)
 
 
@@ -1510,6 +1524,12 @@ def run_pipeline(
     active_datasets = tuple(
         step.dataset for step in steps if step.kind == "release" and step.dataset is not None
     )
+    loaded_datasets = tuple(
+        dict.fromkeys(
+            step.dataset for step in steps if step.kind == "load" and step.dataset is not None
+        )
+    )
+    unreleased_datasets = tuple(ds for ds in loaded_datasets if reg.require(ds).release is None)
 
     compare_targets: dict[DatasetId, Path] = {}
     if compare_items:
@@ -1522,6 +1542,7 @@ def run_pipeline(
                 sources,
                 compare_targets=compare_targets or None,
                 skipped_datasets=skipped_datasets,
+                unreleased_datasets=unreleased_datasets,
             ),
             file=out,
             flush=True,

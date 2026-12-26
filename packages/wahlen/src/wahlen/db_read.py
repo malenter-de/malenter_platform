@@ -79,7 +79,20 @@ def read_election_inputs_from_db(
         if area is None:
             return ()
 
-        if election_slugs is not None:
+        effective_slugs: tuple[str, ...] | None = (
+            tuple(election_slugs) if election_slugs is not None else None
+        )
+        if source_order is not None:
+            if not source_order:
+                return ()
+            if effective_slugs is None:
+                effective_slugs = tuple(source_order)
+            else:
+                effective_slugs = tuple(s for s in effective_slugs if s in source_order)
+                if not effective_slugs:
+                    return ()
+
+        if effective_slugs is not None:
             elec_rows = cur.execute(
                 """
                 SELECT id, slug, kind, election_date, round,
@@ -88,7 +101,7 @@ def read_election_inputs_from_db(
                 WHERE area_id = %s AND slug = ANY(%s)
                 ORDER BY election_date ASC, round ASC, slug ASC
                 """,
-                (area.id, list(election_slugs)),
+                (area.id, list(effective_slugs)),
             ).fetchall()
         else:
             elec_rows = cur.execute(

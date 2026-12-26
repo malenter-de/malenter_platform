@@ -491,6 +491,18 @@ def refresh_unchanged_load_annotations(
             )
 
 
+def same_reading_payload(stored: ElectionInput, incoming: ElectionInput) -> bool:
+    """Return whether stored and incoming readings match in every stored payload field."""
+    return (
+        stored.result_status == incoming.result_status
+        and stored.contests == incoming.contests
+        and stored.units == incoming.units
+        and stored.printed_totals == incoming.printed_totals
+        and stored.notes == incoming.notes
+        and stored.seats == incoming.seats
+    )
+
+
 def write_checks_to_db(
     cur: psycopg.Cursor[Any],
     *,
@@ -498,8 +510,19 @@ def write_checks_to_db(
     checks: Sequence[CheckResult],
     accepted_checks: Sequence[AcceptedCheck],
     election_slug: str,
+    prune_missing: bool = False,
 ) -> None:
     """Upsert check results for ``load_id`` into ``wahlen.check``."""
+    if prune_missing:
+        keep_names = [chk.name for chk in checks]
+        if keep_names:
+            cur.execute(
+                "DELETE FROM wahlen.check WHERE load_id = %s AND NOT (name = ANY(%s))",
+                (load_id, keep_names),
+            )
+        else:
+            cur.execute("DELETE FROM wahlen.check WHERE load_id = %s", (load_id,))
+
     reasons_by_check: dict[str, list[str]] = {}
     for acc in accepted_checks:
         if acc.election == election_slug and acc.reason.strip():

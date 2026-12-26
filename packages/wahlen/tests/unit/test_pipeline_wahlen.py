@@ -164,6 +164,8 @@ def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
 
     wahlen_load_steps = [s for s in res_with.steps if s.kind == "load" and s.dataset == "wahlen"]
     assert len(wahlen_load_steps) == 23
+    assert all(not (s.kind == "release" and s.dataset == "wahlen") for s in res_with.steps)
+    assert "No release step declared (load only): wahlen" in buf_with.getvalue()
 
     # Verify ordering: bundeswahlleiterin (11) -> statistik_nord (6) -> wahlen_sh (6).
     wahlen_sources = [s.name.split(":")[1] for s in wahlen_load_steps]
@@ -188,6 +190,7 @@ def test_pipeline_plan_adds_23_wahlen_loads_and_leaves_other_datasets_unchanged(
         plan_only=True,
         stream=buf_without,
     )
+    assert "No release step declared" not in buf_without.getvalue()
     non_wahlen_with = [
         (s.name, s.command, s.repeat_command) for s in res_with.steps if s.dataset != "wahlen"
     ]

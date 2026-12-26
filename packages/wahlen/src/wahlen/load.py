@@ -29,6 +29,7 @@ from malenter.load import (
 from wahlen._load_db import (
     refresh_place_unit_comparability,
     refresh_unchanged_load_annotations,
+    same_reading_payload,
     write_checks_to_db,
     write_load_payload,
 )
@@ -312,6 +313,10 @@ def load_election_input(
             and str(current_same[4]) == sha256
             and str(current_same[2]) == reader_label
             and str(current_same[7]) == role
+            and same_reading_payload(
+                read_load_as_election_input(cur, load_id=int(current_same[0])),
+                election_input,
+            )
         )
 
         # Run every check before writing or refreshing any rows; a red unaccepted check rolls back.
@@ -373,6 +378,7 @@ def load_election_input(
                 checks=checks,
                 accepted_checks=cfg.accepted_checks,
                 election_slug=election_input.slug,
+                prune_missing=True,
             )
             for peer_id, sec_check in peer_updates:
                 write_checks_to_db(
