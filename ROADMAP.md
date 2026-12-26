@@ -449,10 +449,11 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 ## The elections portal
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
-(`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
-(`packages/wahlen`), `wa-web-base` with the pages of the elections, and
-`wa-web-council` (`web/wahlen`) are built; the counties' pages, the database
-loader and the other views are still to do. What it is:
+(`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
+and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
+`wa-votes` (`packages/wahlen`), `wa-web-base` with the pages of the elections,
+and `wa-web-council` (`web/wahlen`) are built; the counties' pages, the
+database loader and the other views are still to do. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
 

@@ -34,6 +34,6 @@ uv run --locked python -m wahlen freeze \
 uv run --locked python -m wahlen records --instance instances/malente
 ```
 
-Or via `just elections-freeze --instance instances/malente --archive <folder> --out <folder>`.
+Or via `just elections-freeze --instance instances/malente --archive bundeswahlleiterin=<folder> --archive statistik_nord=<folder> --archive wahlen_sh=<folder> --out <folder>` (for instances without named archive roots, a single `--archive <folder>` still works).
 Operator guide for maintaining `coming.toml`, `council.toml` and `votes.toml`:
 [docs/development/elections-records.md](../../docs/development/elections-records.md).
