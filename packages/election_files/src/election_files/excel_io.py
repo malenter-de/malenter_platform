@@ -67,6 +67,7 @@ class SheetData:
     rows: tuple[tuple[Any, ...], ...]
     merges: tuple[MergeRange, ...] = ()
     formulas_by_row: dict[int, tuple[FormulaCell, ...]] | None = None
+    errors_by_row: dict[int, tuple[tuple[str, str], ...]] | None = None
     drawing_texts: tuple[str, ...] = ()
 
 
@@ -143,8 +144,12 @@ def _stream_sheet_xml(
     *,
     filename: str,
     max_bytes: int,
-) -> tuple[tuple[MergeRange, ...], dict[int, tuple[FormulaCell, ...]]]:
-    """Stream-parse one worksheet XML for ``<mergeCell>`` and ``<f>`` formula elements."""
+) -> tuple[
+    tuple[MergeRange, ...],
+    dict[int, tuple[FormulaCell, ...]],
+    dict[int, tuple[tuple[str, str], ...]],
+]:
+    """Stream-parse one worksheet XML for ``<mergeCell>``, ``<f>`` and ``t='e'`` error cells."""
     info = zf.getinfo(member)
     if info.file_size > max_bytes:
         raise ZipLimitError(
@@ -152,9 +157,11 @@ def _stream_sheet_xml(
         )
     merges: list[MergeRange] = []
     formulas_by_row: dict[int, list[FormulaCell]] = {}
+    errors_by_row: dict[int, list[tuple[str, str]]] = {}
     tag_merge = f"{{{_SPREADSHEET_NS}}}mergeCell"
     tag_c = f"{{{_SPREADSHEET_NS}}}c"
     tag_f = f"{{{_SPREADSHEET_NS}}}f"
+    tag_v = f"{{{_SPREADSHEET_NS}}}v"
     tag_row = f"{{{_SPREADSHEET_NS}}}row"
 
     class _BoundedStream:
@@ -187,9 +194,20 @@ def _stream_sheet_xml(
                         merges.append(MergeRange(r1, c1, r1, c1, ref))
                     elem.clear()
                 elif elem.tag == tag_c:
+                    ref = elem.attrib.get("r", "").strip()
+                    if elem.attrib.get("t") == "e":
+                        v_el = elem.find(tag_v)
+                        err_text = (v_el.text or "").strip() if v_el is not None else ""
+                        err_text = err_text or "#ERROR"
+                        if not ref:
+                            raise ElectionFileError(
+                                f"Excel error value {err_text!r} in cell without reference "
+                                f"attribute in {filename} ({member})"
+                            )
+                        row_no, _col_idx = parse_cell_ref(ref)
+                        errors_by_row.setdefault(row_no, []).append((ref, err_text))
                     f_el = elem.find(tag_f)
                     if f_el is not None:
-                        ref = elem.attrib.get("r", "").strip()
                         formula_text = (f_el.text or "").strip()
                         if not ref:
                             raise ElectionFileError(
@@ -212,7 +230,11 @@ def _stream_sheet_xml(
         raise
     except (ET.ParseError, LookupError, ValueError, *ZIP_CORRUPT_ERRORS) as exc:
         raise ElectionFileError(f"Damaged worksheet XML {member!r} in {filename}: {exc}") from exc
-    return tuple(merges), {r: tuple(items) for r, items in formulas_by_row.items()}
+    return (
+        tuple(merges),
+        {r: tuple(items) for r, items in formulas_by_row.items()},
+        {r: tuple(items) for r, items in errors_by_row.items()},
+    )
 
 
 def _verify_xlsx_member_limits(
@@ -260,10 +282,24 @@ def _inspect_xlsx_xml(
     *,
     max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     max_members: int = DEFAULT_MAX_ZIP_MEMBERS,
-) -> dict[str, tuple[tuple[MergeRange, ...], dict[int, tuple[FormulaCell, ...]], tuple[str, ...]]]:
-    """Read merged cell ranges, formula cells and drawing texts from an ``.xlsx`` archive."""
+) -> dict[
+    str,
+    tuple[
+        tuple[MergeRange, ...],
+        dict[int, tuple[FormulaCell, ...]],
+        dict[int, tuple[tuple[str, str], ...]],
+        tuple[str, ...],
+    ],
+]:
+    """Read merged cell ranges, formulas, error cells and drawing texts from an ``.xlsx``."""
     result: dict[
-        str, tuple[tuple[MergeRange, ...], dict[int, tuple[FormulaCell, ...]], tuple[str, ...]]
+        str,
+        tuple[
+            tuple[MergeRange, ...],
+            dict[int, tuple[FormulaCell, ...]],
+            dict[int, tuple[tuple[str, str], ...]],
+            tuple[str, ...],
+        ],
     ] = {}
     try:
         zf_ctx = zipfile.ZipFile(path, "r")
@@ -307,13 +343,13 @@ def _inspect_xlsx_xml(
             member = rel_targets[rid]
             if member not in names:
                 continue
-            merges, formulas_by_row = _stream_sheet_xml(
+            merges, formulas_by_row, errors_by_row = _stream_sheet_xml(
                 zf, member, filename=path.name, max_bytes=max_member_bytes
             )
             drawing_texts = _extract_sheet_drawing_texts(
                 zf, names, member, max_member_bytes=max_member_bytes
             )
-            result[sheet_name] = (merges, formulas_by_row, drawing_texts)
+            result[sheet_name] = (merges, formulas_by_row, errors_by_row, drawing_texts)
     return result
 
 
@@ -370,7 +406,9 @@ def read_workbook_sheets(
         if suffix == ".xlsx"
         else {}
     )
-    xls_formulas, xls_merges = inspect_xls_metadata(path) if suffix == ".xls" else ({}, {})
+    xls_formulas, xls_merges, xls_errors = (
+        inspect_xls_metadata(path) if suffix == ".xls" else ({}, {}, {})
+    )
     try:
         wb = CalamineWorkbook.from_path(str(path))
         sheets: list[SheetData] = []
@@ -378,7 +416,9 @@ def read_workbook_sheets(
             raw_rows = wb.get_sheet_by_name(sname).to_python(skip_empty_area=False)
             trimmed = tuple(_trim_row(r) for r in raw_rows)
             if suffix == ".xlsx":
-                merges, formulas_by_row, drawing_texts = xml_meta.get(sname, ((), {}, ()))
+                merges, formulas_by_row, errors_by_row, drawing_texts = xml_meta.get(
+                    sname, ((), {}, {}, ())
+                )
             else:
                 merges = tuple(
                     MergeRange(min_row=r1, min_col=c1, max_row=r2, max_col=c2, ref=ref)
@@ -393,12 +433,16 @@ def read_workbook_sheets(
                     )
                     for rno, items in raw_xls_f.items()
                 }
+                errors_by_row = {
+                    rno: tuple(items) for rno, items in xls_errors.get(sname, {}).items()
+                }
             sheets.append(
                 SheetData(
                     name=sname,
                     rows=trimmed,
                     merges=merges,
                     formulas_by_row=formulas_by_row,
+                    errors_by_row=errors_by_row,
                     drawing_texts=drawing_texts,
                 )
             )
@@ -442,7 +486,10 @@ def assert_row_has_no_formulas(
     *,
     filename: str,
 ) -> None:
-    """Raise ``ElectionFileError`` if ``row_no`` (1-based) contains any Excel formula."""
+    """Raise ``ElectionFileError`` if ``row_no`` (1-based) contains any formula or error cell."""
+    if sheet.errors_by_row and (errs := sheet.errors_by_row.get(row_no)):
+        ref, err_val = errs[0]
+        raise ElectionFileError(f"Excel error value {err_val!r} in {filename} ({sheet.name}:{ref})")
     if not sheet.formulas_by_row:
         return
     formulas = sheet.formulas_by_row.get(row_no)

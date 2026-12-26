@@ -21,8 +21,18 @@ _ENDOFCHAIN = 0xFFFFFFFE
 _FREESECT = 0xFFFFFFFF
 
 _FORMULA_OPCODES: frozenset[int] = frozenset({0x0006, 0x0406, 0x0021})
+_BOOLERR_OPCODE = 0x0205
 _MERGEDCELLS_OPCODE = 0x00E5
 _BOF_OPCODES: frozenset[int] = frozenset({0x0809, 0x0409, 0x0209, 0x0009})
+_BIFF_ERROR_CODES: dict[int, str] = {
+    0x00: "#NULL!",
+    0x07: "#DIV/0!",
+    0x0F: "#VALUE!",
+    0x17: "#REF!",
+    0x1D: "#NAME?",
+    0x24: "#NUM!",
+    0x2A: "#N/A",
+}
 
 
 def _col_to_letters(col_idx: int) -> str:
@@ -183,11 +193,13 @@ def inspect_xls_metadata(
 ) -> tuple[
     dict[str, dict[int, list[tuple[int, int, str, str]]]],
     dict[str, list[tuple[int, int, int, int, str]]],
+    dict[str, dict[int, list[tuple[str, str]]]],
 ]:
-    """Return ``(formulas_by_sheet, merges_by_sheet)`` for a legacy ``.xls`` workbook.
+    """Return ``(formulas_by_sheet, merges_by_sheet, errors_by_sheet)`` for ``.xls``.
 
     - ``formulas_by_sheet``: ``{sheet: {row_1based: [(row_1based, col_0based, ref, label)]}}``
     - ``merges_by_sheet``: ``{sheet: [(min_row_1b, min_col_0b, max_row_1b, max_col_0b, ref)]}``
+    - ``errors_by_sheet``: ``{sheet: {row_1based: [(ref, error_text)]}}``
     """
     try:
         data = path.read_bytes()
@@ -196,7 +208,7 @@ def inspect_xls_metadata(
 
     stream = _extract_workbook_stream(data, filename=path.name)
     if not stream:
-        return {}, {}
+        return {}, {}, {}
 
     biff_version = 0x0600
     boundsheets: list[tuple[int, str]] = []
@@ -220,8 +232,10 @@ def inspect_xls_metadata(
 
     formulas_result: dict[str, dict[int, list[tuple[int, int, str, str]]]] = {}
     merges_result: dict[str, list[tuple[int, int, int, int, str]]] = {}
+    errors_result: dict[str, dict[int, list[tuple[str, str]]]] = {}
     for sheet_offset, sheet_name in boundsheets:
         by_row: dict[int, list[tuple[int, int, str, str]]] = {}
+        err_by_row: dict[int, list[tuple[str, str]]] = {}
         sheet_merges: list[tuple[int, int, int, int, str]] = []
         cur = sheet_offset
         depth = 0
@@ -240,6 +254,13 @@ def inspect_xls_metadata(
                 row_no = r0 + 1
                 ref = f"{_col_to_letters(c0)}{row_no}"
                 by_row.setdefault(row_no, []).append((row_no, c0, ref, "<BIFF formula>"))
+            elif depth == 1 and opcode == _BOOLERR_OPCODE and len(payload) >= 8:
+                r0, c0, _xf, b_val, f_err = struct.unpack_from("<HHHBB", payload, 0)
+                if f_err == 1:
+                    row_no = r0 + 1
+                    ref = f"{_col_to_letters(c0)}{row_no}"
+                    err_str = _BIFF_ERROR_CODES.get(b_val, f"#ERR(0x{b_val:02X})")
+                    err_by_row.setdefault(row_no, []).append((ref, err_str))
             elif depth == 1 and opcode == _MERGEDCELLS_OPCODE and len(payload) >= 2:
                 count = struct.unpack_from("<H", payload, 0)[0]
                 max_count = (len(payload) - 2) // 8
@@ -254,12 +275,14 @@ def inspect_xls_metadata(
             formulas_result[sheet_name] = by_row
         if sheet_merges:
             merges_result[sheet_name] = sheet_merges
-    return formulas_result, merges_result
+        if err_by_row:
+            errors_result[sheet_name] = err_by_row
+    return formulas_result, merges_result, errors_result
 
 
 def inspect_xls_formulas(
     path: Path,
 ) -> dict[str, dict[int, list[tuple[int, int, str, str]]]]:
     """Return ``{sheet_name: {row_1based: [(row_1based, col_0based, ref, label)]}}`` for ``.xls``."""
-    formulas, _merges = inspect_xls_metadata(path)
+    formulas, _merges, _errors = inspect_xls_metadata(path)
     return formulas
