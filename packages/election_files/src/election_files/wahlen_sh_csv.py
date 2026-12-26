@@ -32,7 +32,6 @@ from election_files.reading import (
     OptionVote,
     Reading,
     ReadingNote,
-    Turnout,
     Unit,
     UnitContestResult,
     UnitKind,
@@ -40,6 +39,7 @@ from election_files.reading import (
 from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
+    make_turnout,
     record_postal_district_card_note,
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
@@ -210,7 +210,9 @@ def read_wahlen_sh_csv(
 
         inv1_role = "first_invalid" if has_second else "single_invalid"
         val1_role = "first_valid" if has_second else "single_valid"
-        t1 = Turnout(
+        t1 = make_turnout(
+            filename=path.name,
+            source_ref=source_ref,
             entitled=_int_role("entitled"),
             entitled_without_card=_int_role("entitled_without_card"),
             entitled_with_card=_int_role("entitled_with_card"),
@@ -232,7 +234,9 @@ def read_wahlen_sh_csv(
             )
         ]
         if has_second and f_votes is not None:
-            t2 = Turnout(
+            t2 = make_turnout(
+                filename=path.name,
+                source_ref=source_ref,
                 entitled=t1.entitled,
                 entitled_without_card=t1.entitled_without_card,
                 entitled_with_card=t1.entitled_with_card,

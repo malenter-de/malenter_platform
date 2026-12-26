@@ -34,7 +34,6 @@ from election_files.reading import (
     OptionVote,
     Reading,
     ReadingNote,
-    Turnout,
     Unit,
     UnitContestResult,
     UnitKind,
@@ -42,6 +41,7 @@ from election_files.reading import (
 from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
+    make_turnout,
     normalize_stat_association_key,
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
@@ -255,7 +255,9 @@ def read_state_workbook(
                 row_no=row_no,
                 col_name="valid",
             )
-            turnout = Turnout(
+            turnout = make_turnout(
+                filename=path.name,
+                source_ref=source_ref,
                 entitled=entitled,
                 entitled_without_card=_int_role("entitled_without_card"),
                 entitled_with_card=_int_role("entitled_with_card"),

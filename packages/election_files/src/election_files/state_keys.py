@@ -19,6 +19,7 @@ from election_files.reading import (
     ElectionKind,
     PostalMode,
     ReadingNote,
+    ReadingValidationError,
     Turnout,
     Unit,
 )
@@ -314,6 +315,41 @@ def record_postal_district_card_note(
                 source_ref=source_ref,
             )
         )
+
+
+def make_turnout(
+    *,
+    filename: str,
+    source_ref: str,
+    entitled: int | None = None,
+    entitled_without_card: int | None = None,
+    entitled_with_card: int | None = None,
+    entitled_added: int | None = None,
+    voters: int | None = None,
+    voters_without_card: int | None = None,
+    voters_with_card: int | None = None,
+    voters_ballot_box_with_card: int | None = None,
+    voters_postal: int | None = None,
+    invalid: int | None = None,
+    valid: int | None = None,
+) -> Turnout:
+    """Build ``Turnout``, wrapping validation failures with file and row provenance."""
+    try:
+        return Turnout(
+            entitled=entitled,
+            entitled_without_card=entitled_without_card,
+            entitled_with_card=entitled_with_card,
+            entitled_added=entitled_added,
+            voters=voters,
+            voters_without_card=voters_without_card,
+            voters_with_card=voters_with_card,
+            voters_ballot_box_with_card=voters_ballot_box_with_card,
+            voters_postal=voters_postal,
+            invalid=invalid,
+            valid=valid,
+        )
+    except ReadingValidationError as exc:
+        raise ElectionFileError(f"{exc} in {filename} ({source_ref})") from exc
 
 
 def turnout_collects_other_postal_votes(turnout: Turnout) -> bool:

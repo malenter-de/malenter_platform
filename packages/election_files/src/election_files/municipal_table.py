@@ -39,9 +39,9 @@ from election_files.reading import (
     PostalMode,
     Reading,
     ReadingNote,
+    ReadingValidationError,
     ResultStatus,
     SeatAllocation,
-    Turnout,
     Unit,
     UnitContestResult,
     UnknownColumnError,
@@ -50,6 +50,7 @@ from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
     clean_wrapped_heading,
+    make_turnout,
     normalize_stat_association_key,
 )
 from election_files.zip_io import sha256_file
@@ -394,7 +395,9 @@ def read_municipal_table(
                 col_name=role_name,
             )
 
-        turnout = Turnout(
+        turnout = make_turnout(
+            filename=path.name,
+            source_ref=source_ref,
             entitled=_int_role("entitled"),
             voters=_int_role("voters"),
             voters_postal=_int_role("voters_postal"),
@@ -428,17 +431,23 @@ def read_municipal_table(
                 col_name=f"{blk.option.printed_name} Mandate Männer",
             )
             if w_int is not None or m_int is not None:
-                raw_seats.append(
-                    OptionSeat(option_position=blk.option.position, women=w_int, men=m_int)
-                )
+                try:
+                    raw_seats.append(
+                        OptionSeat(option_position=blk.option.position, women=w_int, men=m_int)
+                    )
+                except ReadingValidationError as exc:
+                    raise ElectionFileError(f"{exc} in {path.name} ({source_ref})") from exc
 
         reg_seats = _int_role("seats_regular")
         aw_seats = _int_role("seats_awarded")
-        seat_alloc = (
-            SeatAllocation(regular=reg_seats, awarded=aw_seats, options=tuple(raw_seats))
-            if (reg_seats is not None or aw_seats is not None or raw_seats)
-            else None
-        )
+        try:
+            seat_alloc = (
+                SeatAllocation(regular=reg_seats, awarded=aw_seats, options=tuple(raw_seats))
+                if (reg_seats is not None or aw_seats is not None or raw_seats)
+                else None
+            )
+        except ReadingValidationError as exc:
+            raise ElectionFileError(f"{exc} in {path.name} ({source_ref})") from exc
         uc = UnitContestResult(
             contest_kind="single",
             contest_position=1,
