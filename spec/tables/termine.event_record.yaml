@@ -1,5 +1,5 @@
 table: termine.event_record
-description: Which records of which sources stand behind an event.
+description: Which records of the event's own source stand behind it (for example master and moved-date override records).
 primary_key: [event_id, record_id]
 unique: [[record_id]]
 columns:
@@ -13,10 +13,11 @@ columns:
     references: termine.source_record.id
   - name: leads
     type: boolean
-    description: True for the one record whose values are shown.
+    description: True for the one record of the event's source whose values populate the event.
   - name: matched_by
     type: text
     description: >-
-      `founder`: the event was made from it. `rule`: same start, same place,
-      same normalised title. `person`: joined in the console.
+      How this record was linked to its event within one source: `founder` (the
+      record that founded the event), `rule` (linked by a rule within the
+      source), `person` (linked in the console).
     codes: [founder, rule, person]

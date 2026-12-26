@@ -1,0 +1,32 @@
+# Calendar categories for Malente.
+#
+# Holds only the six categories stated in docs/ideas/calendar.md ("What people
+# can subscribe to") and declared as default_category across
+# instances/malente/calendar/sources/*.toml.
+#
+# Ordered [[rule]] entries mapping raw source `categories_text` values to one
+# of these slugs are added once live source category vocabularies are verified.
+
+[[category]]
+slug = "rathaus"
+name = { de = "Rathaus und Politik", en = "Town hall and politics" }
+
+[[category]]
+slug = "kreistag"
+name = { de = "Kreistag", en = "County council" }
+
+[[category]]
+slug = "veranstaltungen"
+name = { de = "Veranstaltungen", en = "Events" }
+
+[[category]]
+slug = "kirche"
+name = { de = "Kirche", en = "Church" }
+
+[[category]]
+slug = "vereine"
+name = { de = "Vereine", en = "Clubs and associations" }
+
+[[category]]
+slug = "parteien"
+name = { de = "Parteien und Wählergruppen", en = "Parties and voter groups" }
