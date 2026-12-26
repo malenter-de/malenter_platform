@@ -298,6 +298,21 @@ export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
 	if ((hasRootManifest || hasDatenDir) && !hasApiV1) {
 		throw new Error(`Release folder "${resolvedSource}" with open data files must place frozen answers under api/v1/.`);
 	}
+	if (!hasRootManifest && !hasDatenDir) {
+		const orphanOpenData = (await readdir(resolvedSource, { withFileTypes: true }))
+			.filter(
+				(entry) =>
+					!entry.isDirectory() &&
+					(/\.(?:csv|parquet)$/i.test(entry.name) || entry.name === "datapackage.json" || entry.name === "LICENSE.txt"),
+			)
+			.map((entry) => entry.name)
+			.sort(byCodePoint);
+		if (orphanOpenData.length > 0) {
+			throw new Error(
+				`Release folder "${resolvedSource}" contains open data files (${orphanOpenData.join(", ")}) but is missing required ${MANIFEST_FILENAME}.`,
+			);
+		}
+	}
 
 	const datenEntries = hasRootManifest
 		? await collectAndValidateOpenDataFiles(resolvedSource, {
