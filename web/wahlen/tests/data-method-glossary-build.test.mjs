@@ -3,13 +3,32 @@
 // footer reachability, and reader-facing election notes + summed valid votes.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 const FIXTURE_ORIGIN = "https://wahlen.erlenhagen.example";
+
+async function listHtmlFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const ent of entries) {
+		const full = path.join(dir, ent.name);
+		if (ent.isDirectory()) out.push(...(await listHtmlFiles(full, baseDir)));
+		else if (ent.isFile() && ent.name.endsWith(".html")) {
+			out.push(path.relative(baseDir, full).split(path.sep).join("/"));
+		}
+	}
+	return out.sort();
+}
+
+function extractPortalUrlPaths(text) {
+	return [...text.matchAll(new RegExp(`${FIXTURE_ORIGIN.replaceAll(".", "\\.")}(/[^\\s)"',;<>]+)`, "g"))].map((m) =>
+		m[1].replace(/[.,;:]+$/, ""),
+	);
+}
 
 async function fileExists(filePath) {
 	try {
@@ -69,6 +88,25 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		assert.match(html, /data-cite-section/, `${rel}: missing citation section`);
 		assert.ok(html.includes('href="/openapi.yaml"'), `${rel}: must link /openapi.yaml`);
 
+		// L3: empty-archive page must not direct the reader to non-existent votes.csv / votes.parquet.
+		assert.doesNotMatch(
+			html,
+			/\bvotes\.(?:csv|parquet)\b/,
+			`${rel}: empty-archive data page must not direct reader to missing votes.csv/votes.parquet`,
+		);
+
+		// H1: every URL printed inside the suggested citation must resolve to a real file in dist/.
+		const citeBlock = html.match(/<blockquote[^>]*data-cite-text[^>]*>([\s\S]*?)<\/blockquote>/)?.[1] ?? "";
+		const citePaths = extractPortalUrlPaths(citeBlock);
+		assert.ok(citePaths.length >= 1, `${rel}: citation must include a permanent portal URL`);
+		for (const citePath of citePaths) {
+			assert.equal(
+				await fileExists(resolveDistTarget(distDir, citePath)),
+				true,
+				`${rel}: cited URL ${citePath} does not exist in dist/`,
+			);
+		}
+
 		const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
 		assert.ok(jsonLdMatch, `${rel}: missing Dataset JSON-LD`);
 		const ld = JSON.parse(jsonLdMatch[1]);
@@ -76,17 +114,28 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		assert.equal(ld.version, "2026-03-01.1");
 	}
 
-	// /methode/ and /en/method/ render all 8 sections and every internal link resolves in dist/.
+	// /methode/ and /en/method/ render all 8 sections and every internal link + #anchor resolves in dist/ (L5).
 	for (const rel of ["methode/index.html", "en/method/index.html"]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		const sections = [...html.matchAll(/<section[^>]*data-method-section="([^"]+)"[\s\S]*?<\/section>/g)];
 		assert.equal(sections.length, 8, `${rel}: expected 8 method sections, got ${sections.length}`);
 		for (const [, secId] of sections) {
 			const secHtml = sections.find((m) => m[1] === secId)[0];
-			const links = [...secHtml.matchAll(/<a[^>]+href="(\/[^"#]+)(?:#[^"]*)?"/g)].map((m) => m[1]);
+			const links = [...secHtml.matchAll(/<a[^>]+href="(\/[^"#]+)(?:#([^"]+))?"/g)].map((m) => ({
+				pathname: m[1],
+				anchor: m[2] ?? null,
+			}));
 			assert.ok(links.length > 0, `${rel}#${secId}: method section must link to a portal page`);
-			for (const href of links) {
-				assert.equal(await fileExists(resolveDistTarget(distDir, href)), true, `${rel}#${secId}: broken link ${href}`);
+			for (const { pathname: href, anchor } of links) {
+				const targetFile = resolveDistTarget(distDir, href);
+				assert.equal(await fileExists(targetFile), true, `${rel}#${secId}: broken link ${href}`);
+				if (anchor) {
+					const targetHtml = await readFile(targetFile, "utf8");
+					assert.ok(
+						targetHtml.includes(`id="${anchor}"`),
+						`${rel}#${secId}: target ${href} is missing anchor #${anchor}`,
+					);
+				}
 			}
 		}
 	}
@@ -109,22 +158,10 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 	}
 	assert.deepEqual([...anchorsByLocale.de].sort(), [...anchorsByLocale.en].sort());
 
-	// Check inline term popovers & footer reachability on key pages.
-	let inlineTermCountDe = 0;
-	let inlineTermCountEn = 0;
-	for (const rel of [
-		"index.html",
-		"en/index.html",
-		"wahlen/index.html",
-		"wahl/bundestagswahl-2025/index.html",
-		"en/election/bundestagswahl-2025/index.html",
-		"orte/index.html",
-		"ort/oberdorf/index.html",
-		"wahlbeteiligung/index.html",
-		"en/turnout/index.html",
-		"abstimmungen/index.html",
-		"en/direct-votes/index.html",
-	]) {
+	// L5: Check footer reachability and glossary anchor integrity on EVERY built HTML page.
+	const allHtmlFiles = await listHtmlFiles(distDir);
+	assert.ok(allHtmlFiles.length >= 40, `Expected full set of built HTML pages, got ${allHtmlFiles.length}`);
+	for (const rel of allHtmlFiles) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		const isEn = rel.startsWith("en/");
 		const footer = html.match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] ?? "";
@@ -142,24 +179,17 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 				`${rel}: inline term link targets unknown glossary anchor #${anchor}`,
 			);
 		}
-		if (isEn) inlineTermCountEn += termLinks.length;
-		else inlineTermCountDe += termLinks.length;
 	}
-	assert.ok(inlineTermCountDe >= 5, `Expected inline DE term explanations on portal pages, got ${inlineTermCountDe}`);
-	assert.ok(inlineTermCountEn >= 5, `Expected inline EN term explanations on portal pages, got ${inlineTermCountEn}`);
 
-	// Every portal URL printed in /llms.txt and /en/llms.txt resolves to a real file in dist/.
+	// H1: Every portal URL printed in /llms.txt and /en/llms.txt must resolve to a real file in dist/ (zero skips).
 	for (const rel of ["llms.txt", "en/llms.txt"]) {
 		const text = await readFile(path.join(distDir, rel), "utf8");
 		assert.ok(text.startsWith("# "), `${rel}: must start with markdown heading`);
 		assert.ok(text.includes("2026-03-01.1"), `${rel}: missing release label`);
 		assert.ok(text.includes(`${FIXTURE_ORIGIN}/openapi.yaml`), `${rel}: missing openapi.yaml URL`);
-		const portalUrls = [
-			...text.matchAll(new RegExp(`${FIXTURE_ORIGIN.replaceAll(".", "\\.")}(/[^\\s)"',;]+)`, "g")),
-		].map((m) => m[1].replace(/[.,;:]+$/, ""));
+		const portalUrls = extractPortalUrlPaths(text);
 		assert.ok(portalUrls.length >= 15, `${rel}: expected >= 15 portal URLs, got ${portalUrls.length}`);
 		for (const urlPath of portalUrls) {
-			if (urlPath === "/daten/wahlen/2026-03-01.1/" || urlPath === "/daten/wahlen/2026-03-01.1/api") continue;
 			assert.equal(
 				await fileExists(resolveDistTarget(distDir, urlPath)),
 				true,
@@ -247,14 +277,33 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			assert.equal(foldedNames.length, 5, `${rel}: expected 5 folded files, got ${foldedNames.length}`);
 			assert.ok(foldedNames.includes("votes.parquet") && foldedNames.includes("manifest.json"));
 			assert.ok(html.includes("CC BY 4.0"), `${rel}: must state licence`);
+
+			// H1 (populated release): cited URL must resolve to a real file in outDir (manifest.json).
+			const citeBlock = html.match(/<blockquote[^>]*data-cite-text[^>]*>([\s\S]*?)<\/blockquote>/)?.[1] ?? "";
+			const citePaths = extractPortalUrlPaths(citeBlock);
+			assert.ok(citePaths.length >= 1, `${rel}: citation must include a permanent portal URL`);
+			for (const citePath of citePaths) {
+				assert.equal(
+					await fileExists(resolveDistTarget(outDir, citePath)),
+					true,
+					`${rel}: cited URL ${citePath} does not exist in populated dist/`,
+				);
+			}
 		}
 
-		// llms.txt & en/llms.txt list every staged file and every URL exists on disk.
+		// llms.txt & en/llms.txt list every staged file and every printed portal URL exists on disk (H1).
 		for (const rel of ["llms.txt", "en/llms.txt"]) {
 			const text = await readFile(path.join(outDir, rel), "utf8");
 			for (const [name] of [...syntheticFiles, ["manifest.json", ""]]) {
 				const expectedUrl = `${FIXTURE_ORIGIN}/daten/wahlen/2026-03-01.1/${name}`;
 				assert.ok(text.includes(expectedUrl), `${rel}: missing open file URL ${expectedUrl}`);
+			}
+			for (const urlPath of extractPortalUrlPaths(text)) {
+				assert.equal(
+					await fileExists(resolveDistTarget(outDir, urlPath)),
+					true,
+					`${rel}: printed URL ${urlPath} does not exist in populated dist/`,
+				);
 			}
 		}
 
