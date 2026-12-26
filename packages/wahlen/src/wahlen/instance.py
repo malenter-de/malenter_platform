@@ -1,8 +1,8 @@
 """Instance configuration readers for ``instances/<name>/elections/``.
 
 Reads ``sources.toml``, ``places.toml``, ``gaps.toml`` and optional
-``parties.toml`` and ``checks.toml`` beside an instance's ``instance.toml``.
-Knows no municipality.
+``parties.toml``, ``checks.toml``, ``coming.toml`` and ``council.toml`` beside
+an instance's ``instance.toml``. Knows no municipality.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from malenter.instance import (
     validate_url,
 )
 from wahlen.checks import AcceptedCheck
+from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import (
     BilingualText,
     GapDef,
@@ -37,6 +38,7 @@ from wahlen.model import (
 )
 from wahlen.parties import PartyRegistry, load_party_registry
 from wahlen.places import PlacesConfig, load_places_config
+from wahlen.records import ComingConfig, load_coming_config
 
 SourceFormat = Literal["federal_zip"]
 _SOURCE_FORMATS = frozenset({"federal_zip"})
@@ -80,6 +82,8 @@ class ElectionsInstanceConfig:
     parties: PartyRegistry
     gaps: tuple[GapDef, ...]
     accepted_checks: tuple[AcceptedCheck, ...]
+    coming: ComingConfig | None = None
+    council: CouncilConfig | None = None
 
 
 def _parse_iso_date(raw: Any, path: Path, field: str) -> date:
@@ -318,6 +322,8 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
     parties = load_party_registry(parties_path if parties_path.is_file() else None)
     gaps = _parse_gaps_toml(elections_dir / "gaps.toml")
     accepted_checks = _parse_checks_toml(elections_dir / "checks.toml")
+    coming = load_coming_config(elections_dir / "coming.toml")
+    council = load_council_config(elections_dir / "council.toml", party_registry=parties)
 
     return ElectionsInstanceConfig(
         root=instance_dir,
@@ -328,4 +334,6 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
         parties=parties,
         gaps=gaps,
         accepted_checks=accepted_checks,
+        coming=coming,
+        council=council,
     )

@@ -1,0 +1,15 @@
+---
+// Single boundary importing the shared breadcrumb trail component from web/haushalt.
+import SharedTrail from "../../../haushalt/src/components/Trail.astro";
+import type { TrailStep } from "./trail.ts";
+
+interface Props {
+	items: TrailStep[];
+	ariaLabel: string;
+	prefixLabel?: string;
+}
+
+const props = Astro.props;
+---
+
+<SharedTrail {...props} />

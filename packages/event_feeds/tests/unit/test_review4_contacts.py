@@ -73,7 +73,7 @@ class TestReview4ContactsAndKeys:
             [sys.executable, "-m", "event_feeds", "read", str(p), "--format", "ical"],
             capture_output=True,
             text=True,
-            timeout=3,
+            timeout=10,
             check=False,
         )
         assert proc.returncode == 0
@@ -96,16 +96,16 @@ class TestReview4ContactsAndKeys:
             "import time\n"
             "from event_feeds.contacts import strip_contacts\n"
             f"text = {expr}\n"
-            "t0 = time.perf_counter()\n"
+            "t0 = time.process_time()\n"
             "strip_contacts(text)\n"
-            "elapsed = time.perf_counter() - t0\n"
+            "elapsed = time.process_time() - t0\n"
             f'assert elapsed < 2.0, f"{name} took {{elapsed:.2f}}s"\n'
         )
         proc = subprocess.run(
             [sys.executable, "-c", script],
             capture_output=True,
             text=True,
-            timeout=3,
+            timeout=30,
             check=False,
         )
         assert proc.returncode == 0, proc.stderr

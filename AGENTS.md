@@ -30,15 +30,18 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   official federal polling-district ZIP archives into the neutral JSON
   reading);
   [`event_feeds`](packages/event_feeds/README.md) (pure reader for calendars
-  and event lists into the neutral JSON reading; nothing fetches or stores
-  events yet);
+  and event lists into the neutral JSON reading);
+  [`termine`](packages/termine/README.md) (calendar schema, source declarations,
+  transactional reading loader, series unfolding, single-date checks,
+  corrections and source status);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
   [`election_files`](packages/election_files/README.md) (federal polling-district
   reader) and [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
   answers and freeze without a database); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
-  answers); and the deploy workflow `.github/workflows/haushalt.yml`. A running
+  answers); the elections portal frame and first views `web/wahlen/` (against
+  `spec/api/wahlen.openapi.yaml`); and the deploy workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it
   is Kyell's, and the commit that changes one changes the document with

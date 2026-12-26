@@ -39,7 +39,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
-| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`; later `rat`, `termine`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
+| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
 | one per kind of document (`budget_pdf`) | A reader: documents in, tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
@@ -62,6 +62,7 @@ functions, and static dynamic imports):
 | `haushalt` | `malenter`, `haushaltsrecht` |
 | `bevoelkerung` | `malenter` |
 | `finanzstatistik` | `malenter` |
+| `termine` | `malenter`, `event_feeds` |
 | `wahlen` | `malenter`, `election_files` |
 
 `wahlen` reads through `election_files`, whose neutral reading is its input
@@ -456,15 +457,15 @@ gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
 migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
-`finanzstatistik`, `intake`, `published`) default privileges;
+`finanzstatistik`, `termine`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`) as well as
+the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
 `core.source` and `core.document`, and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, plus `public` for PostGIS) and writes
+domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
 `core.release` and `published` (including `published.source`,
 `published.bevoelkerung_population` and `published.finanzstatistik_indicator`);
 and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables

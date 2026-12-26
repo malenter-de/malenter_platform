@@ -1,0 +1,39 @@
+---
+// Bilingual 404 page (single file, noindex).
+import { copy } from "../copy/index.ts";
+import Layout from "../layouts/Layout.astro";
+import { resolveMunicipality } from "../lib/api/client.ts";
+import { electionsPath, homePath } from "../lib/pages.ts";
+
+const selected = await resolveMunicipality();
+const de = copy.de;
+const en = copy.en;
+---
+
+<Layout
+	locale="de"
+	alternates={{ de: "/", en: "/en/" }}
+	title={de.meta.notFoundTitle}
+	description={de.meta.notFoundDescription}
+	municipality={selected.area.name}
+	release={selected.release}
+	noindex={true}
+>
+	<div class="wrap prose-page">
+		<h1>{de.notFound.heading}</h1>
+		<p>{de.notFound.body}</p>
+		<p>
+			<a href={homePath("de")}>{de.notFound.backHome}</a> ·{" "}
+			<a href={electionsPath("de")}>{de.notFound.allElections}</a>
+		</p>
+		<hr>
+		<div lang="en">
+			<h2>{en.notFound.heading}</h2>
+			<p>{en.notFound.body}</p>
+			<p>
+				<a href={homePath("en")}>{en.notFound.backHome}</a> ·{" "}
+				<a href={electionsPath("en")}>{en.notFound.allElections}</a>
+			</p>
+		</div>
+	</div>
+</Layout>

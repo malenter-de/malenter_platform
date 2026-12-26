@@ -257,6 +257,41 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "termine.event": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.event_record": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.occurrence": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.organiser": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.place": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.run": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.source_record": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     sequences={
         "bevoelkerung.population_id_seq": {
@@ -309,6 +344,36 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
+        "termine.event_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.occurrence_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.organiser_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.place_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.run_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.source_record_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
     },
     schemas={
         "bevoelkerung": {
@@ -346,6 +411,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _SCHEMA_USE,
             "malenter_api": _NONE,
         },
+        "termine": {
+            "malenter_loader": _SCHEMA_USE,
+            "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
     },
     default_tables={
         ("malenter_owner", "bevoelkerung"): {
@@ -378,6 +448,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        ("malenter_owner", "termine"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     default_sequences={
         ("malenter_owner", "bevoelkerung"): {
@@ -403,6 +478,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         ("malenter_owner", "published"): {
             "malenter_loader": _NONE,
             "malenter_release": _SEQ_USE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "termine"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
     },

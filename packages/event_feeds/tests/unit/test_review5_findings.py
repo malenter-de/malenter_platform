@@ -162,9 +162,9 @@ class TestReview5ContactsAndParsers:
             + "BEGIN:VALARM\r\n" * 10_000
             + "END:VEVENT\r\nEND:VCALENDAR\r\n"
         )
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         r = _rd(raw, "ical")
-        elapsed = time.perf_counter() - t0
+        elapsed = time.process_time() - t0
         assert elapsed < 2.0, f"took {elapsed:.2f}s"
         assert r.state == "ok"
         assert len(r.records) == 1

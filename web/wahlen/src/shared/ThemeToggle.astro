@@ -1,0 +1,15 @@
+---
+// Single boundary importing the shared light/dark theme switch from web/haushalt.
+import SharedThemeToggle from "../../../haushalt/src/components/ThemeToggle.astro";
+
+interface Props {
+	label: string;
+	labelDark: string;
+	labelLight: string;
+	size?: number;
+}
+
+const props = Astro.props;
+---
+
+<SharedThemeToggle {...props} />

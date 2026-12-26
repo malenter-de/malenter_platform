@@ -1,0 +1,38 @@
+{
+	"name": "wahlen",
+	"private": true,
+	"type": "module",
+	"version": "0.0.1",
+	"license": "MIT",
+	"scripts": {
+		"dev": "astro dev",
+		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+		"gen:api": "node scripts/gen-api.mjs",
+		"gen:api:check": "node scripts/gen-api.mjs --check",
+		"check:no-arithmetic": "node scripts/check-no-arithmetic.mjs",
+		"check": "biome check && pnpm run gen:api:check && pnpm run check:no-arithmetic && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json && ASTRO_TELEMETRY_DISABLED=1 WAHLEN_API_DIR=tests/fixture/api astro build",
+		"fix": "biome check --write",
+		"test:unit": "node scripts/run-tests.mjs unit",
+		"test:built": "node scripts/run-tests.mjs built"
+	},
+	"dependencies": {
+		"@astrojs/svelte": "^9.1.6",
+		"astro": "^7.4.2",
+		"sharp": "^0.35.5",
+		"smol-toml": "^1.9.1",
+		"svelte": "^5.60.2"
+	},
+	"devDependencies": {
+		"@astrojs/check": "^0.9.12",
+		"@biomejs/biome": "2.6.10",
+		"@tailwindcss/vite": "^4.3.5",
+		"ajv": "^8.20.0",
+		"ajv-formats": "^3.0.1",
+		"axe-core": "^4.14.1",
+		"openapi-typescript": "^7.13.0",
+		"svelte-check": "^4.7.9",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.3",
+		"yaml": "^2.9.1"
+	}
+}

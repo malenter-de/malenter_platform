@@ -1,0 +1,43 @@
+# Synthetic test fixture instance configuration for Erlenhagen
+# (ARS 039990001001, invented municipality in Lower Saxony).
+# Mirrors real instance.toml structure: [portal] holds shared links and the
+# budget portal's origin, while [portals.wahlen] holds the elections portal's
+# own origin and feedback anchors.
+
+[area]
+ars = "039990001001"
+name = "Erlenhagen"
+level = "municipality"
+
+[portal]
+languages = ["de", "en"]
+site = "https://haushalt.erlenhagen.example"
+project_name = "Erlenhagen Offen"
+source_code = "https://github.com/example/erlenhagen_platform"
+
+[portal.project]
+de = "https://erlenhagen.example/"
+en = "https://erlenhagen.example/en/"
+
+[portal.imprint]
+de = "https://erlenhagen.example/impressum/"
+en = "https://erlenhagen.example/en/legal-notice/"
+
+[portal.privacy]
+de = "https://erlenhagen.example/datenschutz/"
+en = "https://erlenhagen.example/en/privacy/"
+
+[portal.accessibility]
+de = "https://erlenhagen.example/barrierefreiheit/"
+en = "https://erlenhagen.example/en/accessibility/"
+
+[portal.feedback]
+de = "https://erlenhagen.example/#haushalt"
+en = "https://erlenhagen.example/en/#budget"
+
+[portals.wahlen]
+site = "https://wahlen.erlenhagen.example"
+
+[portals.wahlen.feedback]
+de = "https://erlenhagen.example/#wahlen"
+en = "https://erlenhagen.example/en/#elections"

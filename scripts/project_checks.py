@@ -329,11 +329,14 @@ _PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
 _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
     "web/haushalt/src",
     "web/haushalt/scripts",
+    "web/wahlen/src",
+    "web/wahlen/scripts",
     "packages",
     ".github/workflows",
 )
 _PORTAL_DOMAIN_SCAN_FILES: tuple[str, ...] = (
     "web/haushalt/astro.config.mjs",
+    "web/wahlen/astro.config.mjs",
     "scripts/check-live.sh",
 )
 _PORTAL_DOMAIN_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
@@ -1982,6 +1985,111 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_WAHLEN_SHARED_IMPORT_RE = re.compile(
+    r"""(?:"""
+    r"""\bfrom\s+["']([^"']+)["']"""
+    r"""|\bimport\s+["']([^"']+)["']"""
+    r"""|\bimport\s*\(\s*["'`]([^"'`]+)["'`]"""
+    r"""|\bnew\s+URL\s*\(\s*["'`]([^"'`]+)["'`]"""
+    r"""|@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?"""
+    r"""|\burl\(\s*["']?([^"')\s]+)["']?\s*\)"""
+    r"""|///\s*<reference\s+path=["']([^"']+)["']"""
+    r""")"""
+)
+_WAHLEN_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
+_QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
+# A path into the budget portal in any string, such as a bundler's alias.
+_WAHLEN_HAUSHALT_PATH_RE = re.compile(r"""["'`]((?:\.{1,2}/)+haushalt(?:/[^"'`]*)?)["'`]""")
+_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+# Tests may read the budget portal's sources to compare with them, and one
+# helper drives its headless browser and axe-core: test tools, never shipped.
+_WAHLEN_TEST_BROWSER_HELPER = "web/wahlen/tests/helpers/chrome.mjs"
+_WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_WAHLEN_HAUSHALT_PKG_RE = re.compile(r"^(?:@[^/]+/)?haushalt(?:/|$)")
+
+
+def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
+    """Return (lineno, specifier) for every static, dynamic, glob, URL or CSS import."""
+    hits: list[tuple[int, str]] = []
+    for match in _WAHLEN_SHARED_IMPORT_RE.finditer(text):
+        spec = next(g for g in match.groups() if g is not None)
+        lineno = text.count("\n", 0, match.start()) + 1
+        hits.append((lineno, spec))
+    for glob_match in _WAHLEN_IMPORT_META_GLOB_RE.finditer(text):
+        base_offset = glob_match.start(1)
+        for str_match in _QUOTED_STRING_RE.finditer(glob_match.group(1)):
+            lineno = text.count("\n", 0, base_offset + str_match.start()) + 1
+            hits.append((lineno, str_match.group(1)))
+    return hits
+
+
+def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
+    violations: list[str] = []
+    wahlen_dir = root / "web/wahlen"
+    if not wahlen_dir.is_dir():
+        return violations
+    wahlen_root = wahlen_dir.resolve()
+    haushalt_src = (root / "web/haushalt/src").resolve()
+    shared_dir = (wahlen_dir / "src/shared").resolve()
+
+    for file_path in sorted(wahlen_dir.rglob("*")):
+        if not file_path.is_file() or file_path.suffix not in _WAHLEN_CODE_SUFFIXES:
+            continue
+        rel_wahlen = file_path.relative_to(wahlen_dir)
+        if any(part in _WAHLEN_SKIP_DIRS for part in rel_wahlen.parts):
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        if rel_path == _WAHLEN_TEST_BROWSER_HELPER:
+            continue
+        in_tests = rel_wahlen.parts[0] == "tests"
+        in_shared = shared_dir in file_path.resolve().parents
+        try:
+            text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError:
+            continue
+        specs = _iter_wahlen_import_specs(text)
+        if not in_shared and not in_tests:
+            found = set(specs)
+            for path_match in _WAHLEN_HAUSHALT_PATH_RE.finditer(text):
+                hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
+                if hit not in found:
+                    violations.append(
+                        f"{rel_path}:{hit[0]}: path {hit[1]!r} into the budget portal must go through "
+                        "web/wahlen/src/shared/"
+                    )
+        for lineno, spec in specs:
+            if _WAHLEN_HAUSHALT_PKG_RE.match(spec):
+                if not in_shared:
+                    violations.append(
+                        f"{rel_path}:{lineno}: package import {spec!r} must go through web/wahlen/src/shared/"
+                    )
+                continue
+            if not spec.startswith("."):
+                continue
+            probe = spec.split("*", 1)[0] or spec
+            resolved = (file_path.parent / probe).resolve()
+            inside_wahlen = resolved == wahlen_root or wahlen_root in resolved.parents
+            if inside_wahlen:
+                continue
+            if not in_shared:
+                violations.append(
+                    f"{rel_path}:{lineno}: cross-package import {spec!r} must go through web/wahlen/src/shared/"
+                )
+            elif not (resolved == haushalt_src or haushalt_src in resolved.parents):
+                violations.append(
+                    f"{rel_path}:{lineno}: shared boundary import {spec!r} must target web/haushalt/src/"
+                )
+    return violations
+
+
+def check_wahlen_shared_imports() -> None:
+    """Gate stage refusing imports from web/haushalt outside web/wahlen/src/shared/."""
+    violations = find_wahlen_shared_import_violations(PROJECT_ROOT)
+    if violations:
+        print("shared-boundary violations in web/wahlen/:")
+
+
 _MAX_LINES_PACKAGES = ("election_files", "wahlen")
 _MAX_FILE_LINES = 600
 
@@ -2025,6 +2133,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
+    "termine": frozenset({"malenter", "event_feeds"}),
     "wahlen": frozenset({"malenter", "election_files"}),
 }
 
@@ -3081,6 +3190,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Safe Intake", check_safe_intake),
     ("Core Dataset Names", check_core_dataset_names),
     ("File Length", check_file_length),
+    ("Wahlen Shared Imports", check_wahlen_shared_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -3091,6 +3201,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Safe Intake": "repo",
     "Core Dataset Names": "repo",
     "File Length": "repo",
+    "Wahlen Shared Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -3103,6 +3214,9 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "web/haushalt/src/**",
         "web/haushalt/scripts/**",
         "web/haushalt/astro.config.mjs",
+        "web/wahlen/src/**",
+        "web/wahlen/scripts/**",
+        "web/wahlen/astro.config.mjs",
         "packages/**",
         "scripts/check-live.sh",
         ".github/workflows/**",
@@ -3140,6 +3254,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/election_files/**/*.py",
         "packages/wahlen/**/*.py",
+    ],
+    "Wahlen Shared Imports": [
+        "scripts/project_checks.py",
+        "web/wahlen/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

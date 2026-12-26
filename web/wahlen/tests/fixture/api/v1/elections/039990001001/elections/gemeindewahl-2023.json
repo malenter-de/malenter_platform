@@ -1,0 +1,247 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": { "ars": "039990001001", "name": "Erlenhagen" },
+	"election": {
+		"slug": "gemeindewahl-2023",
+		"kind": "municipal_council",
+		"date": "2023-05-14",
+		"round": 1,
+		"title": { "de": "Gemeindewahl 2023", "en": "Municipal council election 2023" },
+		"result_status": "final",
+		"coverage": "districts"
+	},
+	"previous": null,
+	"next": null,
+	"result": [
+		{
+			"kind": "single",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 3,
+			"turnout": {
+				"basis": "all",
+				"entitled": 5010,
+				"voters": 2505,
+				"turnout_percent": 50.0,
+				"ballot_box_percent": null,
+				"with_card": 601,
+				"with_card_percent": 12.0,
+				"invalid": 45,
+				"valid": 7380
+			},
+			"options": [
+				{
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"kind": "list",
+					"party_key": "cdu",
+					"votes": 2214,
+					"share_percent": 30.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.", "en": "No vote counts are available for the 2018 municipal election." } },
+					"folded": false
+				},
+				{
+					"printed_name": "Sozialdemokratische Partei Deutschlands",
+					"printed_short": "SPD",
+					"kind": "list",
+					"party_key": "spd",
+					"votes": 1771,
+					"share_percent": 24.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.", "en": "No vote counts are available for the 2018 municipal election." } },
+					"folded": false
+				},
+				{
+					"printed_name": "Unabhängige Bürger Erlenhagen",
+					"printed_short": "UBE",
+					"kind": "list",
+					"party_key": "ube",
+					"votes": 1476,
+					"share_percent": 20.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.", "en": "No vote counts are available for the 2018 municipal election." } },
+					"folded": false
+				},
+				{
+					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
+					"printed_short": "GRÜNE",
+					"kind": "list",
+					"party_key": "gruene",
+					"votes": 886,
+					"share_percent": 12.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.", "en": "No vote counts are available for the 2018 municipal election." } },
+					"folded": false
+				},
+				{
+					"printed_name": "Zukunft für Erlenhagen",
+					"printed_short": "ZfE",
+					"kind": "list",
+					"party_key": "zukunft_erlen",
+					"votes": 738,
+					"share_percent": 10.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Erstmals angetreten – kein Vorwert vorhanden.", "en": "Stood for the first time – no previous result exists." } },
+					"folded": false
+				},
+				{
+					"printed_name": "Freie Demokratische Partei",
+					"printed_short": "FDP",
+					"kind": "list",
+					"party_key": "fdp",
+					"votes": 295,
+					"share_percent": 4.0,
+					"comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.", "en": "No vote counts are available for the 2018 municipal election." } },
+					"folded": true
+				}
+			]
+		}
+	],
+	"ballot_box_result": [],
+	"places": [
+		{
+			"slug": "oberdorf",
+			"name": "Oberdorf",
+			"basis": "all",
+			"unit_numbers": ["1"],
+			"contests": [
+				{
+					"kind": "single",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 3,
+					"turnout": { "basis": "all", "entitled": 1010, "voters": 545, "turnout_percent": 54.0, "ballot_box_percent": null, "with_card": 121, "with_card_percent": 12.0, "invalid": 10, "valid": 1605 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 546, "share_percent": 34.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Unabhängige Bürger Erlenhagen", "printed_short": "UBE", "kind": "list", "party_key": "ube", "votes": 385, "share_percent": 24.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 321, "share_percent": 20.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 161, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Zukunft für Erlenhagen", "printed_short": "ZfE", "kind": "list", "party_key": "zukunft_erlen", "votes": 128, "share_percent": 8.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 64, "share_percent": 4.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "seefeld",
+			"name": "Seefeld",
+			"basis": "all",
+			"unit_numbers": ["2"],
+			"contests": [
+				{
+					"kind": "single",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 3,
+					"turnout": { "basis": "all", "entitled": 1200, "voters": 610, "turnout_percent": 50.8, "ballot_box_percent": null, "with_card": 144, "with_card_percent": 12.0, "invalid": 10, "valid": 1800 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 540, "share_percent": 30.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 450, "share_percent": 25.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Unabhängige Bürger Erlenhagen", "printed_short": "UBE", "kind": "list", "party_key": "ube", "votes": 360, "share_percent": 20.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 198, "share_percent": 11.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Zukunft für Erlenhagen", "printed_short": "ZfE", "kind": "list", "party_key": "zukunft_erlen", "votes": 180, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 72, "share_percent": 4.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "erlenhagen-mitte",
+			"name": "Erlenhagen-Mitte",
+			"basis": "all",
+			"unit_numbers": ["3", "4"],
+			"contests": [
+				{
+					"kind": "single",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 3,
+					"turnout": { "basis": "all", "entitled": 2800, "voters": 1350, "turnout_percent": 48.2, "ballot_box_percent": null, "with_card": 336, "with_card_percent": 12.0, "invalid": 25, "valid": 3975 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 1128, "share_percent": 28.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 1000, "share_percent": 25.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Unabhängige Bürger Erlenhagen", "printed_short": "UBE", "kind": "list", "party_key": "ube", "votes": 731, "share_percent": 18.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 527, "share_percent": 13.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Zukunft für Erlenhagen", "printed_short": "ZfE", "kind": "list", "party_key": "zukunft_erlen", "votes": 430, "share_percent": 10.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 159, "share_percent": 4.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"units": [
+		{
+			"number": "3",
+			"printed_name": "Rathaus",
+			"basis": "all",
+			"contests": [
+				{
+					"kind": "single",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 3,
+					"turnout": { "basis": "all", "entitled": 1500, "voters": 720, "turnout_percent": 48.0, "ballot_box_percent": null, "with_card": 180, "with_card_percent": 12.0, "invalid": 13, "valid": 2121 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 608, "share_percent": 28.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 530, "share_percent": 25.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Unabhängige Bürger Erlenhagen", "printed_short": "UBE", "kind": "list", "party_key": "ube", "votes": 389, "share_percent": 18.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 280, "share_percent": 13.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Zukunft für Erlenhagen", "printed_short": "ZfE", "kind": "list", "party_key": "zukunft_erlen", "votes": 230, "share_percent": 10.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 84, "share_percent": 4.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"number": "4",
+			"printed_name": "Schule am Bach",
+			"basis": "all",
+			"contests": [
+				{
+					"kind": "single",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 3,
+					"turnout": { "basis": "all", "entitled": 1300, "voters": 630, "turnout_percent": 48.5, "ballot_box_percent": null, "with_card": 156, "with_card_percent": 12.0, "invalid": 12, "valid": 1854 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 520, "share_percent": 28.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 470, "share_percent": 25.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Unabhängige Bürger Erlenhagen", "printed_short": "UBE", "kind": "list", "party_key": "ube", "votes": 342, "share_percent": 18.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 247, "share_percent": 13.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Zukunft für Erlenhagen", "printed_short": "ZfE", "kind": "list", "party_key": "zukunft_erlen", "votes": 200, "share_percent": 10.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 75, "share_percent": 4.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"seats": {
+		"total": 19,
+		"majority": 10,
+		"groups": [
+			{ "name": "CDU", "party_key": "cdu", "seats": 6, "direct_seats": 4 },
+			{ "name": "SPD", "party_key": "spd", "seats": 5, "direct_seats": 3 },
+			{ "name": "UBE", "party_key": "ube", "seats": 4, "direct_seats": 2 },
+			{ "name": "GRÜNE", "party_key": "gruene", "seats": 2, "direct_seats": 0 },
+			{ "name": "ZfE", "party_key": "zukunft_erlen", "seats": 2, "direct_seats": 0 }
+		]
+	},
+	"checks": [
+		{ "name": "votes_equal_valid", "passed": true, "note": null },
+		{ "name": "ballots_equal_voters", "passed": true, "note": null },
+		{ "name": "units_equal_total", "passed": true, "note": null }
+	],
+	"sources": [
+		{
+			"id": "gem-gw23",
+			"publisher": "Gemeinde Erlenhagen (Testquelle)",
+			"title": "Endgültiges Ergebnis der Gemeindewahl am 14. Mai 2023",
+			"official_url": "https://wahlen.example.org/gw23/erlenhagen.csv",
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+			"retrieved_on": "2026-02-10",
+			"licence": null,
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}

@@ -1,0 +1,3 @@
+/* Single boundary for shared design tokens, fonts and semantic aliases from web/haushalt.
+   web-shared later redirects this folder to a shared workspace package. */
+@import "../../../haushalt/src/styles/theme.css";

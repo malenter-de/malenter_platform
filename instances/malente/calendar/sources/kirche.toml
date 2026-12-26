@@ -1,0 +1,33 @@
+# Protestant parish Malente (The Events Calendar iCalendar export).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "kirche"
+name = "Ev.-Luth. Kirchengemeinde Malente"
+homepage = "https://kirche-malente.de/"
+format = "ical"
+address = "https://kirche-malente.de/events/?ical=1"
+lane = "direct"
+every = "6h"
+rank = 1
+feeds = ["alles", "kirche"]
+default_category = "kirche"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public parish calendar feed; facts only, no descriptions or contacts copied. Some services have DTEND equal to DTSTART (dropped by single-date checks) and some take place in Bosau."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []

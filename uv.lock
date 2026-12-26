@@ -16,6 +16,7 @@ members = [
     "haushalt",
     "haushaltsrecht",
     "malenter-platform",
+    "termine",
     "wahlen",
 ]
 
@@ -1851,6 +1852,25 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/80/1f/d0c49992ee34a211110ff0e1b3fbfbea52dac0a43774bf54690375fdf102/terminado-0.19.0.tar.gz", hash = "sha256:735bfd8122589505f79e3a4f4145b980bbcc2217fe8355afb07f157507e549a4", size = 46854, upload-time = "2026-12-09T19:03:55.263Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/5a/4f/feeca4e73d7b4493f8ba7dad936d0a7f66b6c818320aaa4b4bd66b2b5748/terminado-0.19.0-py3-none-any.whl", hash = "sha256:ffaf84487b91737eb0a5e761786b6fdfba1d8f24f7b659c9a1d56bd31050882a", size = 21570, upload-time = "2026-12-09T19:03:52.917Z" },
+]
+
+[[package]]
+name = "termine"
+version = "0.1.0"
+source = { editable = "packages/termine" }
+dependencies = [
+    { name = "event-feeds" },
+    { name = "malenter-platform" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "python-dateutil" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "event-feeds", editable = "packages/event_feeds" },
+    { name = "malenter-platform", editable = "packages/malenter" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "python-dateutil", specifier = ">=2.9" },
 ]
 
 [[package]]
