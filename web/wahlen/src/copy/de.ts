@@ -487,6 +487,7 @@ export const de = {
 		icsDescMunicipality: "Wahltermin für {municipality}",
 		icsDescPage: "Übersicht: {url}",
 		icsDescSource: "Amtliche Quelle: {url}",
+		icsDescArchivedSource: "Archivierte amtliche Seite: {url}",
 	},
 };
 

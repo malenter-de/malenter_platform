@@ -480,5 +480,6 @@ export const en: Copy = {
 		icsDescMunicipality: "Election date for {municipality}",
 		icsDescPage: "Overview: {url}",
 		icsDescSource: "Official source: {url}",
+		icsDescArchivedSource: "Archived official page: {url}",
 	},
 };
