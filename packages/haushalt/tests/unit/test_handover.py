@@ -1777,3 +1777,44 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
     assert dropped.source_line == 31
     assert dropped.supplement_page is None
     assert dropped.supplement_source_line == 50
+
+
+def test_low5_map_reading_surfaces_unproven_columns_in_check_notes() -> None:
+    """LOW-5: map_reading carries unproven-column notes from form-free checks into check_notes."""
+    reading = Reading(
+        tables=[
+            Table(
+                statement="result",
+                year=2026,
+                unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+                parents=[],
+                columns=[
+                    Column(1, "plan", 2025),
+                    Column(2, "plan", 2026),
+                    Column(3, "plan", 2027),
+                ],
+                source_lines=[2],
+                form_free=True,
+                items=[
+                    Item(
+                        "4012000",
+                        None,
+                        source_line=2,
+                        words=["Grundsteuer B"],
+                        amounts={1: 100, 2: 120, 3: 130},
+                        item_kind="account",
+                        account="4012000",
+                        product="11120",
+                    )
+                ],
+                printed_totals={1: 100},
+            )
+        ],
+        source_lines=2,
+    )
+    mapped = map_reading(reading, plan_year=2026, profile=SCHLESWIG_HOLSTEIN)
+    assert mapped.tables[0].check_status == "sums_only"
+    notes = mapped.tables[0].check_notes or ""
+    assert "unproven" in notes.lower()
+    assert "2" in notes
+    assert "3" in notes

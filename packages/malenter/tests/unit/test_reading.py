@@ -258,3 +258,93 @@ def test_reading_roundtrips_through_sandbox_codec_with_line_evidence_and_two_yea
     assert Unit("", None, None, "") == OVERALL_UNIT
     # Verify StateProfile satisfies StatementFormProfile structurally.
     assert check(decoded.tables[0], profile=SCHLESWIG_HOLSTEIN).status == "sums_only"
+
+
+def test_low5_form_free_partial_printed_totals_names_unproven_columns() -> None:
+    """LOW-5: a form-free table with only some printed totals names unproven columns in verdict.notes."""
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+        parents=[],
+        columns=[
+            Column(1, "plan", 2025),
+            Column(2, "plan", 2026),
+            Column(3, "plan", 2027),
+        ],
+        source_lines=[2, 3],
+        form_free=True,
+        items=[
+            Item(
+                "4012000",
+                None,
+                source_line=2,
+                words=["Grundsteuer B"],
+                amounts={1: 100, 2: 120, 3: 130},
+                item_kind="account",
+                account="4012000",
+                product="11120",
+            ),
+            Item(
+                "4013000",
+                None,
+                source_line=3,
+                words=["Gewerbesteuer"],
+                amounts={1: 200, 2: 240, 3: 260},
+                item_kind="account",
+                account="4013000",
+                product="11120",
+            ),
+        ],
+        printed_totals={1: 300},
+    )
+    verdict = check(table)
+    assert verdict.status == "sums_only"
+    joined = "; ".join(verdict.notes)
+    assert "unproven" in joined.lower()
+    assert "2" in joined
+    assert "3" in joined
+    assert "1" not in joined
+
+
+def test_low5_form_free_rounding_diff_reports_rounding_note() -> None:
+    """LOW-5: a form-free table matching within rounding tolerance reports rounding in verdict.notes."""
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+        parents=[],
+        columns=[Column(1, "plan", 2026)],
+        source_lines=[2, 3],
+        form_free=True,
+        items=[
+            Item(
+                "4012000",
+                None,
+                source_line=2,
+                words=["Grundsteuer B"],
+                amounts={1: 100},
+                item_kind="account",
+                account="4012000",
+                product="11120",
+            ),
+            Item(
+                "4013000",
+                None,
+                source_line=3,
+                words=["Gewerbesteuer"],
+                amounts={1: 200},
+                item_kind="account",
+                account="4013000",
+                product="11120",
+            ),
+        ],
+        printed_totals={1: 301},
+    )
+    verdict = check(table)
+    assert verdict.status == "sums_only"
+    assert len(verdict.findings) == 1
+    assert verdict.findings[0].rounding
+    joined = "; ".join(verdict.notes)
+    assert "rounding" in joined.lower()
+    assert "1" in joined
