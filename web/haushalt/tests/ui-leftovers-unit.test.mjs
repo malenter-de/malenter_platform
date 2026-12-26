@@ -93,8 +93,12 @@ test("Brief 3 (unit): annotateTextWithTerms binds adjacent brackets and sentence
 	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
 	const Term = (await import(termUrl)).default;
 	const { body } = render(Term, { props: { data: termSeg.term } });
-	assert.match(body, /class="term-inline[^"]*has-punct/, "Term with punctuation must mark .term-inline.has-punct");
-	assert.match(body, /<span class="term-punct[^"]*">\)\.<\/span>/, "trailing punctuation renders inside .term-inline");
+	assert.match(body, /class="term-punct-wrap/, "Term with punctuation must render .term-punct-wrap");
+	assert.match(
+		body,
+		/<span class="term-punct[^"]*">\)\.<\/span>/,
+		"trailing punctuation renders inside .term-punct-wrap",
+	);
 	assert.match(body, />vorläufiges Ergebnis<\/button>/, "button text stays clean without whitespace or punctuation");
 });
 
@@ -1240,4 +1244,20 @@ test("hh-web-latest F1 & F2 (unit): alternate /aktuell/ spellings get max-age=30
 	});
 	assert.equal(h404["cache-control"], "no-cache", "F2: ErrorDocument 404 /404.html must carry Cache-Control: no-cache");
 	assert.equal(h404["access-control-allow-origin"], undefined, "F2: ErrorDocument 404 must not leak CORS");
+});
+
+test("Brief 3 (guard): no file in src/ drops bound punctuation by post-filtering Term segments to seg.term.label", async () => {
+	const { readdir } = await import("node:fs/promises");
+	const srcRoot = path.join(pkgRoot, "src");
+	const entries = await readdir(srcRoot, { recursive: true, withFileTypes: true });
+	for (const ent of entries) {
+		if (!ent.isFile() || !/\.(ts|astro|svelte)$/.test(ent.name)) continue;
+		const full = path.join(ent.parentPath ?? srcRoot, ent.name);
+		const text = await readFile(full, "utf8");
+		assert.doesNotMatch(
+			text,
+			/value:\s*seg\.term\.label\b/,
+			`${path.relative(pkgRoot, full)} must pass allowedTermIds to annotateTextWithTerms instead of dropping bound punctuation via seg.term.label`,
+		);
+	}
 });

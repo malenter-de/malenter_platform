@@ -1224,13 +1224,9 @@ export function prepareLevelExplorer(
 		// Review 4 L1: explain the first visible "vorläufig" / "provisional" in list comparison sub-lines.
 		let subLabelSegments: ReturnType<typeof annotateTextWithTerms> | undefined;
 		if (subLabel && !subLabelProvTracker.seen.has("vorlaeufiges-ergebnis")) {
-			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker);
-			if (rawSegs.some((seg) => seg.kind === "term" && seg.term.termId === "vorlaeufiges-ergebnis")) {
-				subLabelSegments = rawSegs.map((seg) =>
-					seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
-						? { kind: "text" as const, value: seg.term.label }
-						: seg,
-				);
+			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker, new Set(["vorlaeufiges-ergebnis"]));
+			if (rawSegs.some((seg) => seg.kind === "term")) {
+				subLabelSegments = rawSegs;
 			}
 		}
 		const disp = displayNodeLabel(item.node, locale, index, areasEn);

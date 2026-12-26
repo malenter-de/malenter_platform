@@ -109,18 +109,10 @@ const dataLang = locale === "de" ? undefined : "de";
 const dataFilesNachtragTracker = createSectionTermTracker(locale, "data-files-nachtrag");
 const dataYearsProvTracker = createSectionTermTracker(locale, "data-years-prov");
 function annotateNachtragOnly(text: string) {
-	return annotateTextWithTerms(text, dataFilesNachtragTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, dataFilesNachtragTracker, new Set(["nachtragshaushalt"]));
 }
 function annotateProvisionalOnly(text: string) {
-	return annotateTextWithTerms(text, dataYearsProvTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, dataYearsProvTracker, new Set(["vorlaeufiges-ergebnis"]));
 }
 
 const selected = await resolveMunicipality();

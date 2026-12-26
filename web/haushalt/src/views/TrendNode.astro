@@ -133,20 +133,12 @@ const trendSuppTracker = createSectionTermTracker(locale, `trend-supp-${meta.id}
 function splitSourceSupplementLabel(label: string) {
 	const match = label.match(/^(.+?)\s+(\([^)]*(?:Nachtrag|supplement)[^)]*\))$/i);
 	if (!match) return null;
-	const segments = annotateTextWithTerms(match[2], trendSuppTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	const segments = annotateTextWithTerms(match[2], trendSuppTracker, new Set(["nachtragshaushalt"]));
 	return { base: match[1], parenSegments: segments };
 }
 
 function annotateTrendSupplementOnly(text: string) {
-	return annotateTextWithTerms(text, trendSuppTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, trendSuppTracker, new Set(["nachtragshaushalt"]));
 }
 
 const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);

@@ -79,11 +79,7 @@ const t = copy[locale];
 const dirCopy = t.directory;
 const dirNachtragTracker = createSectionTermTracker(locale, "dir-hints-nachtrag");
 function annotateNachtragOnly(text: string) {
-	return annotateTextWithTerms(text, dirNachtragTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" && seg.term.termId !== "vorlaeufiges-ergebnis"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, dirNachtragTracker, new Set(["nachtragshaushalt", "vorlaeufiges-ergebnis"]));
 }
 
 const selected = await resolveMunicipality();
@@ -192,11 +188,7 @@ const questionShortcuts = buildDirectoryQuestionShortcuts(questionsModel, locale
 const { planHeader, basisControl } = buildDirectoryContext(budget, ctx, locale);
 const dirProvTracker = createSectionTermTracker(locale, `dir-prov-${fiscalYear}`);
 function annotateProvisionalOnly(text: string) {
-	return annotateTextWithTerms(text, dirProvTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, dirProvTracker, new Set(["vorlaeufiges-ergebnis"]));
 }
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 const rawStatusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
