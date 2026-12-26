@@ -2222,10 +2222,10 @@ en = "https://malenter.de/en/#budget"
 		);
 		assert.equal(extractRingCentreExact(exp13De), 4_900_000);
 
-		// 3. Req 7: glossary entries + 2019 switchover note on / and /verlauf/aufgabe/ (DE & EN).
+		// 3. Req 7: glossary entries + 2019 switchover note on / and /verlauf/ (DE & EN).
 		for (const [glRoute, homeRoute, trendRoute] of [
-			["/glossar/", "/", "/verlauf/aufgabe/"],
-			["/en/glossary/", "/en/", "/en/trend/task/"],
+			["/glossar/", "/", "/verlauf/"],
+			["/en/glossary/", "/en/", "/en/trend/"],
 		]) {
 			const glHtml = await readFile(routeToFile(distDir, glRoute), "utf8");
 			assert.ok(

@@ -18,12 +18,12 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	financeStatsLatestFrozenApiUrl,
 	type GlossaryTermId,
 	routes,
 	statisticsAlternates,
 	statisticsRoute,
+	trendRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getFinanceStats, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
@@ -74,7 +74,7 @@ const ratesHeadingSegments = annotateTextWithTerms(ratesHeadingText, ratesTermTr
 
 const statsTermIds: GlossaryTermId[] = ["kernhaushalt", "hebesatz", "einwohner-amtlich", "bruch-zeitreihe"];
 const termNotes = buildTermNotes(statsTermIds, locale);
-const devHref = developmentRoute(locale);
+const devHref = trendRoute(locale);
 const description = fill(t.meta.statisticsDescription, {
 	municipality: stats.area.name,
 	firstYear: model.firstYear,
@@ -347,15 +347,23 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 												<tr data-debt-row-year={row.fiscalYear}>
 													<th scope="row">{row.fiscalYear}</th>
 													{model.debtChart?.colWegweiserLabel && (
-														<td class={`num${row.wegweiserPerResident ? "" : " muted-cell"}`}>
+														<td
+															class={row.wegweiserPerResident ? undefined : "m"}
+															title={
+																row.wegweiserPerResident &&
+																row.wegweiserPerResident.display !== row.wegweiserPerResident.exact
+																	? row.wegweiserPerResident.exact
+																	: undefined
+															}
+														>
 															{row.wegweiserPerResident ? (
 																row.wegweiserPerResident.display === row.wegweiserPerResident.exact ? (
 																	row.wegweiserPerResident.display
 																) : (
-																	<span title={row.wegweiserPerResident.exact}>
+																	<>
 																		<span aria-hidden="true">{row.wegweiserPerResident.display}</span>
 																		<span class="sr-only">{row.wegweiserPerResident.exact}</span>
-																	</span>
+																	</>
 																)
 															) : (
 																<>
@@ -366,15 +374,23 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 														</td>
 													)}
 													{model.debtChart?.colStatOfficePerResidentLabel && (
-														<td class={`num${row.statOfficePerResident ? "" : " muted-cell"}`}>
+														<td
+															class={row.statOfficePerResident ? undefined : "m"}
+															title={
+																row.statOfficePerResident &&
+																row.statOfficePerResident.display !== row.statOfficePerResident.exact
+																	? row.statOfficePerResident.exact
+																	: undefined
+															}
+														>
 															{row.statOfficePerResident ? (
 																row.statOfficePerResident.display === row.statOfficePerResident.exact ? (
 																	row.statOfficePerResident.display
 																) : (
-																	<span title={row.statOfficePerResident.exact}>
+																	<>
 																		<span aria-hidden="true">{row.statOfficePerResident.display}</span>
 																		<span class="sr-only">{row.statOfficePerResident.exact}</span>
-																	</span>
+																	</>
 																)
 															) : (
 																<>
@@ -385,13 +401,17 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 														</td>
 													)}
 													{model.debtChart?.colTotalEurLabel && (
-														<td class={`num${row.totalEur ? "" : " muted-cell"}`} data-debt-total-cell>
+														<td
+															class={row.totalEur ? undefined : "m"}
+															title={
+																row.totalEur && row.totalEur.display !== row.totalEur.exact
+																	? row.totalEur.exact
+																	: undefined
+															}
+															data-debt-total-cell
+														>
 															{row.totalEur ? (
-																row.totalEur.display === row.totalEur.exact ? (
-																	row.totalEur.display
-																) : (
-																	<span title={row.totalEur.exact}>{row.totalEur.display}</span>
-																)
+																row.totalEur.display
 															) : (
 																<>
 																	<span aria-hidden="true">–</span>
@@ -401,13 +421,17 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 														</td>
 													)}
 													{model.debtChart?.colNonPublicEurLabel && (
-														<td class={`num${row.nonPublicEur ? "" : " muted-cell"}`} data-debt-non-public-cell>
+														<td
+															class={row.nonPublicEur ? undefined : "m"}
+															title={
+																row.nonPublicEur && row.nonPublicEur.display !== row.nonPublicEur.exact
+																	? row.nonPublicEur.exact
+																	: undefined
+															}
+															data-debt-non-public-cell
+														>
 															{row.nonPublicEur ? (
-																row.nonPublicEur.display === row.nonPublicEur.exact ? (
-																	row.nonPublicEur.display
-																) : (
-																	<span title={row.nonPublicEur.exact}>{row.nonPublicEur.display}</span>
-																)
+																row.nonPublicEur.display
 															) : (
 																<>
 																	<span aria-hidden="true">–</span>
@@ -547,13 +571,12 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 												<tr data-tax-rate-year={row.year} data-tax-rate-source={row.sourceKind}>
 													<th scope="row">{row.year}</th>
 													{row.values.map((val) => (
-														<td class={`num${val ? "" : " muted-cell"}`}>
+														<td
+															class={val ? undefined : "m"}
+															title={val && val.display !== val.exact ? val.exact : undefined}
+														>
 															{val ? (
-																val.display === val.exact ? (
-																	val.display
-																) : (
-																	<span title={val.exact}>{val.display}</span>
-																)
+																val.display
 															) : (
 																<>
 																	<span aria-hidden="true">–</span>
@@ -603,11 +626,14 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 						<p class="table-caption" data-table-caption aria-hidden="true">
 							{fs.allTableCaption}
 						</p>
+						<p class="table-caption" data-missing-dash-legend>
+							{fs.allTableMissingLegend}
+						</p>
 						<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for wide multi-year table (WCAG 2.1.1) -->
 						<section class="stats-table-wrap" tabindex="0" aria-label={fs.allTableRegionLabel}>
 							<table class="stats-table stats-all-table tnum" data-stats-all-table>
 								<caption class="sr-only">
-									{fs.allTableCaption}
+									{`${fs.allTableCaption} ${fs.allTableMissingLegend}`}
 								</caption>
 								<thead>
 									<tr>
@@ -625,55 +651,50 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 								<tbody>
 									{model.allTable.rows.map((row) => (
 										<tr data-indicator-row={row.code}>
-											<th scope="row" class="ind-col">
-												{row.label}
-											</th>
-											<td class="unit-col">{row.unitLabel}</td>
-											<td class="source-col" lang={dataLang}>
-												{row.sourcePublisher}
-											</td>
+											<th scope="row">{row.label}</th>
+											<td>{row.unitLabel}</td>
+											<td lang={dataLang}>{row.sourcePublisher}</td>
 											{row.cells.map((cell, cIdx) => {
 												const cellBreak = row.cellBreaks[cIdx] ?? null;
-												return (
-													<td
-														class={`num${cell ? "" : " muted-cell"}`}
-														data-break={cell && cellBreak ? "true" : undefined}
-													>
-														{cell ? (
-															cell.display === cell.exact ? (
-																cellBreak ? (
-																	<span title={`${cell.exact} — ${cellBreak}`}>
-																		{cell.display}
-																		<span class="cell-break-mark" aria-hidden="true">
-																			†
-																		</span>
-																		<span class="sr-only">{` (${fs.breakShortMark}: ${cellBreak})`}</span>
+												const cellTitle = cell
+													? cellBreak
+														? `${cell.exact} — ${cellBreak}`
+														: cell.display !== cell.exact
+															? cell.exact
+															: undefined
+													: undefined;
+												return cell ? (
+													<td title={cellTitle} data-break={cellBreak ? "true" : undefined}>
+														{cell.display === cell.exact ? (
+															cellBreak ? (
+																<>
+																	{cell.display}
+																	<span class="cell-break-mark" aria-hidden="true">
+																		†
 																	</span>
-																) : (
-																	cell.display
-																)
+																	<span class="sr-only">{` (${fs.breakShortMark}: ${cellBreak})`}</span>
+																</>
 															) : (
-																<span title={cellBreak ? `${cell.exact} — ${cellBreak}` : cell.exact}>
-																	<span aria-hidden="true">
-																		{cell.display}
-																		{cellBreak && <span class="cell-break-mark">†</span>}
-																	</span>
-																	<span class="sr-only">
-																		{cellBreak ? `${cell.exact} (${fs.breakShortMark}: ${cellBreak})` : cell.exact}
-																	</span>
-																</span>
+																cell.display
 															)
 														) : (
 															<>
-																<span aria-hidden="true">–</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
+																<span aria-hidden="true">
+																	{cell.display}
+																	{cellBreak && <span class="cell-break-mark">†</span>}
+																</span>
+																<span class="sr-only">
+																	{cellBreak ? `${cell.exact} (${fs.breakShortMark}: ${cellBreak})` : cell.exact}
+																</span>
 															</>
 														)}
 													</td>
+												) : (
+													<td class="m">–</td>
 												);
 											})}
 											{model.allTable.hasAnyBreaks && (
-												<td class={`break-col${row.breaksText ? "" : " muted-cell"}`}>
+												<td class={`break-col${row.breaksText ? "" : " m"}`}>
 													{row.breaksText ? (
 														row.breaksText
 													) : (
@@ -761,13 +782,6 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 	line-height: 1.5;
 	color: var(--ink);
 	max-width: 72ch;
-}
-
-[data-stats-page] .lead-break-callout {
-	padding: 0.65rem 0.9rem;
-	border-left: 3px solid var(--arbo-border-strong);
-	background: var(--surface-2);
-	border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 [data-stats-page] .break-pill {
@@ -876,11 +890,28 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 [data-stats-page] .source-files-summary {
 	display: inline-flex;
 	align-items: center;
+	gap: 0.4rem;
 	min-height: var(--arbo-target);
 	font-size: 0.84rem;
 	font-weight: 600;
 	color: var(--blue);
 	cursor: pointer;
+	list-style: none;
+}
+
+[data-stats-page] .source-files-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-stats-page] .source-files-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-stats-page] .source-files-details[open] > .source-files-summary::before {
+	transform: rotate(90deg);
 }
 
 [data-stats-page] .source-files-summary:hover {
@@ -1070,6 +1101,30 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 	font-weight: 600;
 	color: var(--ink);
 	cursor: pointer;
+	list-style: none;
+}
+
+[data-stats-page] .stats-table-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-stats-page] .stats-table-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-stats-page] .stats-table-details[open] > .stats-table-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	[data-stats-page] .stats-table-summary::before,
+	[data-stats-page] .source-files-summary::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 [data-stats-page] .stats-table-body {
@@ -1119,25 +1174,29 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 	background: var(--surface-2);
 }
 
-[data-stats-page] .stats-table .num {
+[data-stats-page] .stats-table .num,
+[data-stats-page] .stats-table[data-debt-table] tbody td:not(.break-col),
+[data-stats-page] .stats-table[data-tax-rates-table] tbody td:not(.source-col):not(.break-col),
+[data-stats-page] .stats-all-table tbody td:nth-child(n + 4):not(.break-col) {
 	text-align: right;
 	white-space: nowrap;
 }
 
-[data-stats-page] .stats-all-table .ind-col {
+[data-stats-page] .stats-all-table tbody th {
 	min-width: 14rem;
 	font-weight: 560;
 	color: var(--ink);
 }
 
-[data-stats-page] .stats-all-table .unit-col,
-[data-stats-page] .stats-all-table .source-col {
+[data-stats-page] .stats-all-table tbody td:nth-child(2),
+[data-stats-page] .stats-all-table tbody td:nth-child(3) {
 	min-width: 8rem;
 	font-size: 0.82rem;
 	color: var(--muted);
 }
 
-[data-stats-page] .muted-cell {
+[data-stats-page] .muted-cell,
+[data-stats-page] .m {
 	color: var(--muted);
 }
 

@@ -657,8 +657,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 
 		// Review 5 L2: trend years section heading or table caption carries "inkl. 1. Nachtrag" / "incl. 1st supplement".
 		for (const [route, expectedTag] of [
-			["/verlauf/aufgabe/", /inkl\.\s+1\.\s+Nachtrag/i],
-			["/en/trend/task/", /incl\.\s+1st\s+supplement/i],
+			["/verlauf/", /inkl\.\s+1\.\s+Nachtrag/i],
+			["/en/trend/", /incl\.\s+1st\s+supplement/i],
 			["/verlauf/aufgabe/area-1/", /inkl\.\s+1\.\s+Nachtrag/i],
 			["/en/trend/task/area-1/", /incl\.\s+1st\s+supplement/i],
 		]) {
@@ -764,7 +764,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			["/2026/aufgabe/group-2-1/", ["5.275.000", "3.820.000", "1.050.000"]],
 			["/2026/einheit/produktbudget-11101/", ["2.100.000", "700.000", "450.000"]],
 			["/2024/einheit/produktbudget-11101/", ["2.100.000", "700.000", "450.000"]],
-			["/verlauf/aufgabe/", ["20.400.000", "450.000", "350.000"]],
+			["/verlauf/", ["20.400.000", "450.000", "350.000"]],
 		];
 		for (const [route, originals] of expectedSupplementOriginals) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
@@ -842,8 +842,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			}
 		}
 
-		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
-		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {
+		// 2. Verify /verlauf/ has no spurious spacing around punctuation or brackets in raw HTML.
+		for (const route of ["/verlauf/", "/en/trend/"]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
 			const leadRaw = mainHtml.match(/<p\b[^>]*data-trend-lead[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
@@ -907,8 +907,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					`/2026/einnahmen/: expected <= 1 supplement notice, got ${incomeMetrics.suppCount}`,
 				);
 
-				// 3a2. /verlauf/aufgabe/ visible innerText has no spurious " ." or "( " around amounts or terms.
-				await browser.goto(`${server.origin}/verlauf/aufgabe/`);
+				// 3a2. /verlauf/ visible innerText has no spurious " ." or "( " around amounts or terms.
+				await browser.goto(`${server.origin}/verlauf/`);
 				await browser.waitForFonts();
 				const trendText = await browser.eval(`(() => {
 					const visibleText = (root) => {
@@ -1067,7 +1067,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 						"/2026/einheit/produktbudget-11101/",
 						"/2026/einnahmen/",
 						"/2026/investitionen/",
-						"/verlauf/aufgabe/",
+						"/verlauf/",
 					]) {
 						await browser.goto(`${server.origin}${route}`);
 						await browser.waitForFonts();
@@ -1200,7 +1200,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				// 3a-iv. Review 2 L3: at 320 px with WCAG 1.4.12 text spacing, every link inside opened
 				// [data-source-specialists] ("Für Fachleute") on / and /verlauf/aufgabe/ must be >= 44 px tall.
 				await browser.setViewport(320, 900);
-				for (const route of ["/", "/en/", "/verlauf/aufgabe/", "/en/trend/task/"]) {
+				for (const route of ["/", "/en/", "/verlauf/", "/en/trend/"]) {
 					await browser.goto(`${server.origin}${route}`);
 					await browser.waitForFonts();
 					const badSpecLinks = await browser.eval(`(() => {
@@ -1417,7 +1417,7 @@ test("Review 2 H1 & M3 (built fixture copy): shared cause across two tables and 
 		}
 
 		// Trend root: shared-trend-cause appears ONCE (not twice for 2024 & 2026), placed ABOVE chart (M3).
-		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {
+		for (const route of ["/verlauf/", "/en/trend/"]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
 			const groups = [...html.matchAll(new RegExp(`data-correction-group="${sharedTrendGid}"`, "g"))];
 			assert.equal(groups.length, 1, `${route}: H1 — shared multi-year cause must appear once on trend page`);

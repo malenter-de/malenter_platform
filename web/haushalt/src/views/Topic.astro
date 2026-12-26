@@ -28,7 +28,6 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeKindRoute,
@@ -37,6 +36,7 @@ import {
 	routes,
 	topicAlternates,
 	topicRoute,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	yearRoute,
@@ -60,6 +60,7 @@ import {
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
+import { hasFinanceStatsDistrictSection, hasFinanceStatsTaxesSection } from "../lib/finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -700,14 +701,37 @@ const showBestBasisCol =
 				</p>
 			)}
 
-			{financeStats && financeStatsFirstYear !== null && topic.link_development === true && (
-				<p class="topic-hero-note" data-topic-development-link>
-					{fill(t.development.crossLinkFromTopic, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="topic-cross-link" href={developmentRoute(locale)}>
-						{t.nav.development}
-					</a>
-				</p>
-			)}
+			{financeStats &&
+				financeStatsFirstYear !== null &&
+				topic.link_development === true &&
+				(() => {
+					const isExpenseLevyTopic = topic.measure === "expenses";
+					const hasDistrict = hasFinanceStatsDistrictSection(financeStats);
+					const hasTaxes = hasFinanceStatsTaxesSection(financeStats);
+					const linkHref = isExpenseLevyTopic
+						? hasDistrict
+							? `${trendRoute(locale)}#kreis-und-land`
+							: trendRoute(locale)
+						: hasTaxes
+							? `${trendRoute(locale)}#steuern`
+							: trendRoute(locale);
+					const linkLabel = isExpenseLevyTopic
+						? hasDistrict
+							? t.trend.districtJumpLinkLabel
+							: t.nav.trend
+						: hasTaxes
+							? t.trend.taxesJumpLinkLabel
+							: t.nav.trend;
+					const introTpl = isExpenseLevyTopic ? t.development.crossLinkFromLevyTopic : t.development.crossLinkFromTopic;
+					return (
+						<p class="topic-hero-note" data-topic-development-link>
+							{fill(introTpl, { firstYear: financeStatsFirstYear })}{" "}
+							<a class="topic-cross-link" href={linkHref}>
+								{linkLabel}
+							</a>
+						</p>
+					);
+				})()}
 
 			{(controlBarGroups.length > 0 || controlBarNote) && (
 				<ControlBar

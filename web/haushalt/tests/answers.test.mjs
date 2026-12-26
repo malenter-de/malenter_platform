@@ -937,10 +937,10 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
-		// ---- Verify Req 1: /verlauf/aufgabe/ (DE & EN) & / plan card ----
+		// ---- Verify Req 1: /verlauf/ (DE & EN) & / plan card ----
 		for (const [locale, trendPath, homePath] of [
-			["de", "/verlauf/aufgabe/", "/"],
-			["en", "/en/trend/task/", "/en/"],
+			["de", "/verlauf/", "/"],
+			["en", "/en/trend/", "/en/"],
 		]) {
 			const htmlTrend = await readFile(routeToDistFile(distDir, trendPath), "utf8");
 			const summaryMatch = htmlTrend.match(/<p\b[^>]*data-trend-planning-summary[^>]*>([\s\S]*?)<\/p>/i);
@@ -1108,24 +1108,24 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			"/: 2025 confirmed-complete plan total must keep percentage on actual card",
 		);
 
-		const trendDe = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
+		const trendDe = await readFile(routeToDistFile(distDir, "/verlauf/"), "utf8");
 		const trend2025Row = trendDe.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 		assert.doesNotMatch(
 			trend2025Row,
 			/data-held-back-mark/,
-			"/verlauf/aufgabe/: confirmed-complete 2025 whole-budget row must NOT carry held-back mark",
+			"/verlauf/: confirmed-complete 2025 whole-budget row must NOT carry held-back mark",
 		);
 		assert.match(
 			trend2025Row,
 			/class="diff-pct"/,
-			"/verlauf/aufgabe/: confirmed-complete 2025 whole-budget row must keep percentage",
+			"/verlauf/: confirmed-complete 2025 whole-budget row must keep percentage",
 		);
-		// hh-ui-notices Req 3: /verlauf/aufgabe/ must not show whole-document correction counts ("2 Korrekturen");
+		// hh-ui-notices Req 3: /verlauf/ must not show whole-document correction counts ("2 Korrekturen");
 		// full document counts stay on /daten/.
 		assert.doesNotMatch(
 			trendDe,
 			/Haushaltsplan 2025: 2 Korrekturen/,
-			"/verlauf/aufgabe/: must not show whole-document correction count",
+			"/verlauf/: must not show whole-document correction count",
 		);
 
 		// Dependent area-1 in 2025 plan STILL carries held-back mark and suppresses %!
@@ -1271,7 +1271,7 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 							"/2026/",
 							"/2026/investitionen/",
 							"/2026/einnahmen/",
-							"/verlauf/aufgabe/",
+							"/verlauf/",
 							"/daten/",
 							"/glossar/",
 						]) {
@@ -1537,7 +1537,7 @@ test("Review 2 L1 (built): held-back wording is uniform across /daten/, /methode
 		// Collect every "Haushaltsplan YYYY: … zurückgehalten" mention across all DE pages on committed fixture-taxes
 		// and verify each plan year has at most one distinct wording.
 		const wordingsByYear = new Map();
-		for (const route of ["/", "/verlauf/aufgabe/", "/daten/", "/methode/", "/2025/", "/2026/"]) {
+		for (const route of ["/", "/verlauf/", "/daten/", "/methode/", "/2025/", "/2026/"]) {
 			const text = stripTags(await readFile(routeToDistFile(distTaxes, route), "utf8"));
 			for (const m of text.matchAll(/Haushaltsplan (\d{4}):\s*([^.,;()]+?zurückgehalten)/g)) {
 				const yr = m[1];

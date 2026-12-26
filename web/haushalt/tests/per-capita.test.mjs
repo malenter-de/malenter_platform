@@ -64,16 +64,7 @@ test("Req 1: build without BEVOELKERUNG_API_DIR shows no per-resident figures, a
 		const resWithout = runAstroBuild(fixtureApiRoot, distWithout, undefined);
 		assert.equal(resWithout.status, 0, `build without population failed:\n${resWithout.stdout}\n${resWithout.stderr}`);
 
-		for (const route of [
-			"/",
-			"/en/",
-			"/2026/",
-			"/en/2026/",
-			"/verlauf/aufgabe/",
-			"/en/trend/task/",
-			"/daten/",
-			"/en/data/",
-		]) {
+		for (const route of ["/", "/en/", "/2026/", "/en/2026/", "/verlauf/", "/en/trend/", "/daten/", "/en/data/"]) {
 			const html = await readFile(routeToDistFile(distWithout, route), "utf8");
 			assert.doesNotMatch(html, /data-per-capita/, `${route}: must have no per-capita elements when unset`);
 			assert.doesNotMatch(
@@ -271,8 +262,8 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 
 		// 4. Trend pages (/verlauf/aufgabe/ and /en/trend/task/ and nested area): per-resident column + attribution sentence.
 		for (const [locale, route, colHeading, expected2026, expected2024] of [
-			["de", "/verlauf/aufgabe/", "je Einwohnerin und Einwohner", `1.942${NBSP}€`, `1.840${NBSP}€`],
-			["en", "/en/trend/task/", "per resident", "€1,942", "€1,840"],
+			["de", "/verlauf/", "je Einwohnerin und Einwohner", `1.942${NBSP}€`, `1.840${NBSP}€`],
+			["en", "/en/trend/", "per resident", "€1,942", "€1,840"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const tableHtml = html.match(/<table\b[^>]*data-trend-years-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
@@ -749,8 +740,8 @@ test("hh-web-order Req 9: multi-year per-resident views state the census break w
 		for (const [locale, route] of [
 			["de", "/"],
 			["en", "/en/"],
-			["de", "/verlauf/aufgabe/"],
-			["en", "/en/trend/task/"],
+			["de", "/verlauf/"],
+			["en", "/en/trend/"],
 			["de", "/daten/"],
 			["en", "/en/data/"],
 		]) {

@@ -923,7 +923,7 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		const homeHtml = await readFile(routeToDistFile(tmpOut, "/"), "utf8");
 		assert.match(homeHtml, /<figure\b[^>]*class="years-chart slot-neutral\b/);
 
-		const trendRootHtml = await readFile(routeToDistFile(tmpOut, "/verlauf/aufgabe/"), "utf8");
+		const trendRootHtml = await readFile(routeToDistFile(tmpOut, "/verlauf/"), "utf8");
 		assert.match(trendRootHtml, /<figure\b[^>]*class="years-chart slot-neutral\b/);
 		assert.match(trendRootHtml, /<li\b[^>]*class="[^"]*\bslot-1\b[^"]*"[^>]*data-trend-part="area-1"/);
 		assert.match(trendRootHtml, /<li\b[^>]*class="[^"]*\bslot-2\b[^"]*"[^>]*data-trend-part="area-2"/);

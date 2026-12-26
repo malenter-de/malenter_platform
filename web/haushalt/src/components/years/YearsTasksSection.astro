@@ -1,0 +1,179 @@
+---
+import type { Locale } from "../../i18n/locales.ts";
+import { directoryRoute, routes, trendTasksCsvFileName, urlHost } from "../../i18n/routes.ts";
+import type { Document } from "../../lib/api/index.ts";
+import type { PreparedTrendPage } from "../../lib/compare.ts";
+import type { TermTextSegment } from "../../lib/terms.ts";
+import { fill, tokenize } from "../../lib/text.ts";
+import { buildTasksCsvHref, type YearsCopy } from "../../lib/years-overview.ts";
+import DirectoryLink from "../DirectoryLink.astro";
+import TermText from "../TermText.astro";
+import TrendPartsList from "../TrendPartsList.svelte";
+
+interface Props {
+	locale: Locale;
+	t: YearsCopy;
+	trend: PreparedTrendPage;
+	budgetSourcesText: string;
+	newestPlanDoc: Document | null;
+	whyNotSegments?: TermTextSegment[];
+}
+
+const { locale, t, trend, budgetSourcesText, newestPlanDoc, whyNotSegments } = Astro.props;
+const ov = t.overview;
+const tr = t.trend;
+const topTaskPart = trend.parts[0] ?? null;
+const topActualStatus = topTaskPart?.actualIsProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual;
+const tasksSentenceTemplate =
+	topTaskPart?.actualYear && topTaskPart.actualShort && topTaskPart.plannedYear && topTaskPart.plannedShort
+		? tr.tasksSentenceBoth
+		: topTaskPart?.plannedYear && topTaskPart.plannedShort
+			? tr.tasksSentencePlanOnly
+			: topTaskPart?.actualYear && topTaskPart.actualShort
+				? tr.tasksSentenceActualOnly
+				: null;
+const tasksCsvHref = buildTasksCsvHref(trend.parts, locale);
+const tasksCsvFileName = trendTasksCsvFileName(locale);
+---
+
+<section id="aufgaben" class="section rule-top" aria-labelledby="trend-parts-heading" data-years-section="tasks">
+	<div class="wrap section-stack">
+		<h2 id="trend-parts-heading" class="display-md">
+			{tr.tasksHeading}
+		</h2>
+		<p class="question-sentence" data-question-sentence="tasks">
+			{tasksSentenceTemplate && topTaskPart
+				? tokenize(tasksSentenceTemplate).map((part) => {
+						if (part.kind === "text") return part.value;
+						if (part.key === "topName") return topTaskPart.label;
+						if (part.key === "actualYear" && topTaskPart.actualYear) return topTaskPart.actualYear;
+						if (part.key === "actualStatus") return topActualStatus;
+						if (part.key === "actualAmount" && topTaskPart.actualShort) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<span class="tnum" title={topTaskPart.actualExact ?? undefined}><span aria-hidden="true">{topTaskPart.actualShort}</span><span class="sr-only">{topTaskPart.actualExact ?? topTaskPart.actualShort}</span></span>, topTaskPart.actualHeldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {topTaskPart.heldBackShortAlt}</span></span> : null];
+						}
+						if (part.key === "planYear" && topTaskPart.plannedYear) return topTaskPart.plannedYear;
+						if (part.key === "planAmount" && topTaskPart.plannedShort) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<span class="tnum" title={topTaskPart.plannedExact ?? undefined}><span aria-hidden="true">{topTaskPart.plannedShort}</span><span class="sr-only">{topTaskPart.plannedExact ?? topTaskPart.plannedShort}</span></span>, topTaskPart.plannedHeldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {topTaskPart.heldBackShortAlt}</span></span> : null];
+						}
+						return null;
+					})
+				: tr.tasksSentenceFallback}
+		</p>
+
+		{whyNotSegments && (
+			<p id="warum-nicht-weiter" class="planning-note" data-dev-why-not-further data-accounting-switch-note>
+				<TermText segments={whyNotSegments} />
+			</p>
+		)}
+
+		{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-root`} parts={trend.parts} />}
+
+		<p class="section-source-line" data-section-source="tasks">
+			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			{budgetSourcesText}
+			{newestPlanDoc && (
+				<>
+					{" · "}
+					<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+						{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+					</a>{" "}
+					<span>{`(${t.source.leavingNotice})`}</span>
+				</>
+			)}
+			{" · "}
+			<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
+		</p>
+
+		{trend.parts.length > 0 && (
+			<details class="dev-table-details arbo-surface" data-print-expand data-years-table="tasks">
+				<summary class="dev-table-summary">{tr.tasksTableSummary}</summary>
+				<div class="dev-table-body">
+					<p class="table-caption" aria-hidden="true">
+						{tr.tasksTableCaption}
+					</p>
+					{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+					<section class="dev-table-wrap" tabindex="0" aria-label={tr.tasksTableRegionLabel}>
+						<table class="dev-table tnum" data-years-tasks-table>
+							<caption class="sr-only">{tr.tasksTableCaption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{tr.tasksColArea}</th>
+									<th scope="col" class="num">
+										{trend.actualColHeader}
+									</th>
+									<th scope="col" class="num">
+										{ov.tableColPlanned}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								{trend.parts.map((part) => (
+									<tr>
+										<th scope="row">
+											<a class="source-link" href={part.href} lang={part.labelLang}>
+												{part.label}
+											</a>
+										</th>
+										<td class="num">
+											{part.actualShort && part.actualExact ? (
+												<>
+													{part.actualYear && <span class="cell-year">{part.actualYear}: </span>}
+													<span title={part.actualExact}>
+														<span aria-hidden="true">{part.actualShort}</span>
+														<span class="sr-only">{part.actualExact}</span>
+													</span>
+													{part.actualHeldBack && (
+														<span class="held-back-mark" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {part.heldBackShortAlt}</span>
+														</span>
+													)}
+												</>
+											) : (
+												<span class="dash">–</span>
+											)}
+										</td>
+										<td class="num">
+											{part.plannedShort && part.plannedExact ? (
+												<>
+													{part.plannedYear && <span class="cell-year">{part.plannedYear}: </span>}
+													<span title={part.plannedExact}>
+														<span aria-hidden="true">{part.plannedShort}</span>
+														<span class="sr-only">{part.plannedExact}</span>
+													</span>
+													{part.plannedHeldBack && (
+														<span class="held-back-mark" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {part.heldBackShortAlt}</span>
+														</span>
+													)}
+												</>
+											) : (
+												<span class="dash">–</span>
+											)}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+					<p class="csv-row">
+						<a class="csv-link" href={tasksCsvHref} download={tasksCsvFileName} data-years-csv="tasks">
+							{tr.tasksCsvLabel}
+						</a>
+					</p>
+				</div>
+			</details>
+		)}
+
+		<DirectoryLink
+			prompt={t.directory.prompt}
+			label={t.directory.linkLabel}
+			href={directoryRoute(locale, trend.newestLevelYear)}
+		/>
+	</div>
+</section>

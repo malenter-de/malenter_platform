@@ -448,7 +448,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: Req 1 — plan card must have exactly two navigation links (year + trend planning)`,
 			);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
-			assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/");
+			assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/" : "/en/trend/");
 			// Overview L7 & Review 1 L2: plan 2026 has 1 financial table held back in getCaveats, matching /daten/ and /methode/.
 			assert.match(planCard[1], /data-held-back-mark/, `${route}: L7 — plan card must carry held-back mark`);
 			assert.ok(
@@ -556,7 +556,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.equal(trendAnchors.length, 1, `${route}: hh-web-home Req 2 — trend link under year chart`);
 			assert.equal(
 				trendAnchors[0].href,
-				locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/",
+				locale === "de" ? "/verlauf/" : "/en/trend/",
 				`${route}: hh-web-home Req 2 — trend link targets Over the years`,
 			);
 			assert.equal(
@@ -672,9 +672,17 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const anchors = parseAnchors(html);
 			assert.equal(anchors.length, 1, `${redir}: Req 8 — redirect page must hold strictly one link`);
 			assert.equal(anchors[0].href, target, `${redir}: Req 8 — redirect link must target ${target}`);
+			const hashPreservingRedirects = new Set([
+				"/entwicklung/",
+				"/en/development/",
+				"/verlauf/aufgabe/",
+				"/en/trend/task/",
+			]);
 			assert.doesNotMatch(
 				html,
-				/<(?:header|footer|nav|main|script|h1)\b/i,
+				hashPreservingRedirects.has(redir)
+					? /<(?:header|footer|nav|main|h1)\b/i
+					: /<(?:header|footer|nav|main|script|h1)\b/i,
 				`${redir}: Req 8 — redirect page must hold nothing else`,
 			);
 		}

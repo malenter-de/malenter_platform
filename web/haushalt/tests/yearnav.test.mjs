@@ -349,7 +349,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			'"Über die Jahre" must stand as a link at the picture caption',
 		);
 
-		const deTrendHtml = await readFile(routeToDistFile(distAccounts, "/verlauf/aufgabe/"), "utf8");
+		const deTrendHtml = await readFile(routeToDistFile(distAccounts, "/verlauf/"), "utf8");
 		assert.doesNotMatch(deTrendHtml, /data-view-switch/, "ViewSwitch must be removed from trend pages");
 		assert.match(
 			deTrendHtml,
@@ -412,10 +412,10 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		assert.match(workflow, /404\.html/, "deploy workflow must check/serve 404.html");
 		assert.match(workflow, /\.htaccess/, "deploy workflow must check .htaccess");
 
-		const verlaufRedirect = await readFile(routeToDistFile(distFixture, "/verlauf/"), "utf8");
-		assert.match(verlaufRedirect, /http-equiv="refresh"[^>]*url=\/verlauf\/aufgabe\//i);
-		const enTrendRedirect = await readFile(routeToDistFile(distFixture, "/en/trend/"), "utf8");
-		assert.match(enTrendRedirect, /http-equiv="refresh"[^>]*url=\/en\/trend\/task\//i);
+		const verlaufRedirect = await readFile(routeToDistFile(distFixture, "/verlauf/aufgabe/"), "utf8");
+		assert.match(verlaufRedirect, /http-equiv="refresh"[^>]*url=\/verlauf\//i);
+		const enTrendRedirect = await readFile(routeToDistFile(distFixture, "/en/trend/task/"), "utf8");
+		assert.match(enTrendRedirect, /http-equiv="refresh"[^>]*url=\/en\/trend\//i);
 
 		const glossarHtml = await readFile(routeToDistFile(distFixture, "/glossar/"), "utf8");
 		const glossarTrail = glossarHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
@@ -511,7 +511,7 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			"/2025/plan/",
 			"/2026/",
 			"/2026/einheit/produktbudget-11101/",
-			"/verlauf/aufgabe/",
+			"/verlauf/",
 			"/glossar/",
 			"/daten/",
 			"/404.html",

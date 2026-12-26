@@ -1,0 +1,353 @@
+---
+import type { PreparedTrendPage } from "../../lib/compare.ts";
+import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
+import { tokenize } from "../../lib/text.ts";
+import { annotateTrendSupplementOnly, splitSourceSupplementLabel, type YearsCopy } from "../../lib/years-overview.ts";
+import TermText from "../TermText.astro";
+
+interface Props {
+	t: YearsCopy;
+	trend: PreparedTrendPage;
+	displayNodeName: string;
+	tableRegionLabel: string;
+	yearsTermTracker: SectionTermTracker;
+	trendSuppTracker: SectionTermTracker;
+	planningPopLegendSegments?: TermTextSegment[];
+}
+
+const { t, trend, displayNodeName, tableRegionLabel, yearsTermTracker, trendSuppTracker, planningPopLegendSegments } =
+	Astro.props;
+const ov = t.overview;
+const tr = t.trend;
+---
+
+{trend.rows.length > 0 ? (
+	<details class="dev-table-details arbo-surface" data-print-expand data-years-table="result">
+		<summary class="dev-table-summary">{tr.resultTableSummary}</summary>
+		<div class="dev-table-body">
+			<p id="trend-years-table-caption" class="table-caption" data-table-caption>
+				{tokenize(
+					trend.showIncomeAndResult
+						? trend.actualColHeader === ov.tableColProvisional
+							? tr.tableCaptionRootWithResultProvisional
+							: trend.actualColHeader === ov.tableColActualMixed
+								? tr.tableCaptionRootWithResultMixed
+								: tr.tableCaptionRootWithResult
+						: trend.actualColHeader === ov.tableColProvisional
+							? tr.tableCaptionProvisional
+							: trend.actualColHeader === ov.tableColActualMixed
+								? tr.tableCaptionMixed
+								: tr.tableCaption,
+				).map((part) =>
+					part.kind === "text" ? (
+						<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
+					) : part.key === "nodeName" ? (
+						displayNodeName
+					) : null,
+				)}
+			</p>
+			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+			<section class="years-table-wrap" tabindex="0" aria-label={tableRegionLabel}>
+				<table class="years-table tnum" data-trend-years-table aria-labelledby="trend-years-table-caption">
+					<thead>
+						<tr>
+							<th scope="col">{ov.tableColYear}</th>
+							{trend.showIncomeAndResult && (
+								<th scope="col" class="num">
+									{tr.tableColIncome}
+								</th>
+							)}
+							<th scope="col" class="num">
+								{trend.actualColHeader}
+							</th>
+							<th scope="col" class="num">
+								{ov.tableColPlanned}
+							</th>
+							{trend.hasAnyPlanning && (
+								<th scope="col" class="num">
+									{tr.tableColPlanning}
+								</th>
+							)}
+							{trend.showIncomeAndResult && (
+								<th scope="col" class="num">
+									{tr.tableColResult}
+								</th>
+							)}
+							<th scope="col" class="num">
+								{ov.tableColDiff}
+							</th>
+							{trend.hasPerCapita && (
+								<th scope="col" class="num">
+									{t.perCapita.tableColPerCapita}
+								</th>
+							)}
+							<th scope="col">{ov.tableColSources}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{trend.rows.map((row) => (
+							<tr
+								id={`jahr-${row.year}`}
+								data-trend-year={row.year}
+								data-trend-planning={row.isPlanning ? "true" : undefined}
+								data-held-back={row.hasHeldBack ? "true" : undefined}
+								data-corrected={row.hasCorrected ? "true" : undefined}
+							>
+								<th scope="row">
+									{row.href ? (
+										<a class="year-link" href={row.href}>
+											{row.year}
+										</a>
+									) : (
+										<span class="year-plain" data-trend-planning-year={row.year}>
+											{row.year}
+											{row.planningTag && <span class="planning-row-tag"> ({row.planningTag})</span>}
+										</span>
+									)}
+								</th>
+								{trend.showIncomeAndResult && (
+									<td class="num" data-trend-income-cell>
+										{row.bestIncomeShort && row.bestIncomeExact ? (
+											<span title={row.bestIncomeExact}>
+												<span aria-hidden="true">{row.bestIncomeShort}</span>
+												<span class="sr-only">{row.bestIncomeExact}</span>
+											</span>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+									</td>
+								)}
+								<td class="num">
+									{row.actualShort && row.actualExact ? (
+										<>
+											<span title={row.actualExact}>
+												<span aria-hidden="true">{row.actualShort}</span>
+												<span class="sr-only">{row.actualExact}</span>
+											</span>
+											{row.actualIsProvisional && trend.actualColHeader === ov.tableColActualMixed && (
+												<span class="per-capita-tag" data-provisional-tag>
+													{" "}
+													({ov.tableCellProvisionalTag})
+												</span>
+											)}
+										</>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+									{row.actualHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								<td class="num">
+									{row.plannedShort && row.plannedExact ? (
+										<span title={row.plannedExact}>
+											<span aria-hidden="true">{row.plannedShort}</span>
+											<span class="sr-only">{row.plannedExact}</span>
+										</span>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+									{row.plannedHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</td>
+								{trend.hasAnyPlanning && (
+									<td class="num" data-trend-planning-cell>
+										{row.planningShort && row.planningExact ? (
+											<span title={row.planningExact}>
+												<span aria-hidden="true">{row.planningShort}</span>
+												<span class="sr-only">{row.planningExact}</span>
+											</span>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+										{row.planningHeldBack && (
+											<span class="held-back-mark" data-held-back-mark>
+												{" "}
+												<span aria-hidden="true">⚠</span>
+												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											</span>
+										)}
+									</td>
+								)}
+								{trend.showIncomeAndResult && (
+									<td class="num" data-trend-result-cell>
+										{row.bestResultShort && row.bestResultExact ? (
+											<>
+												<span title={row.bestResultExact}>
+													<span aria-hidden="true">{row.bestResultShort}</span>
+													<span class="sr-only">{row.bestResultExact}</span>
+												</span>
+												{row.hasHeldBack && (
+													<span class="held-back-mark" data-held-back-mark>
+														{" "}
+														<span aria-hidden="true">⚠</span>
+														<span class="sr-only"> {ov.heldBackShortAlt}</span>
+													</span>
+												)}
+											</>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{t.lensView.notReported}</span>
+											</>
+										)}
+									</td>
+								)}
+								<td class="num" data-trend-diff>
+									{row.diffShort ? (
+										<>
+											{row.diffExact ? (
+												<span title={row.diffExact}>
+													<span aria-hidden="true">{row.diffShort}</span>
+													<span class="sr-only">{row.diffExact}</span>
+												</span>
+											) : (
+												<span>{row.diffShort}</span>
+											)}
+											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+											{row.diffHeldBack && (
+												<span class="held-back-mark" data-held-back-mark>
+													{" "}
+													<span aria-hidden="true">⚠</span>
+													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+												</span>
+											)}
+										</>
+									) : (
+										<>
+											<span class="dash" aria-hidden="true">
+												–
+											</span>
+											<span class="sr-only">{t.lensView.notReported}</span>
+										</>
+									)}
+								</td>
+								{trend.hasPerCapita && (
+									<td class="num" data-trend-per-capita>
+										{row.perCapitaShort && row.perCapitaTitle ? (
+											<>
+												<span title={row.perCapitaTitle}>
+													<span aria-hidden="true">{row.perCapitaShort}</span>
+													<span class="sr-only">{row.perCapitaTitle}</span>
+												</span>
+												{row.perCapitaIsPlanned && (
+													<span class="per-capita-tag"> ({t.perCapita.trendCellPlannedTag})</span>
+												)}
+												{row.perCapitaIsPlanning && row.perCapitaPlanningAlt && (
+													<span class="planning-pop-mark" data-planning-pop-mark>
+														<span aria-hidden="true">*</span>
+														<span class="sr-only"> {row.perCapitaPlanningAlt}</span>
+													</span>
+												)}
+												{row.perCapitaHeldBack && (
+													<span class="held-back-mark" data-held-back-mark>
+														{" "}
+														<span aria-hidden="true">⚠</span>
+														<span class="sr-only"> {ov.heldBackShortAlt}</span>
+													</span>
+												)}
+												{row.perCapitaFallbackDate && (
+													<span class="per-capita-tag" data-fallback-date-note>
+														{" "}
+														({row.perCapitaFallbackDate})
+													</span>
+												)}
+											</>
+										) : (
+											<>
+												<span class="dash" aria-hidden="true">
+													–
+												</span>
+												<span class="sr-only">{row.perCapitaAbsentLabel ?? t.lensView.notReported}</span>
+											</>
+										)}
+									</td>
+								)}
+								<td class="sources-cell">
+									{row.sources.map((src, sIdx) => {
+										const splitSupp = splitSourceSupplementLabel(src.label, trendSuppTracker);
+										return (
+											<>
+												{sIdx > 0 && " · "}
+												<span class="source-item">
+													{src.href ? (
+														splitSupp ? (
+															<>
+																<a class="source-doc-link" href={src.href}>
+																	{splitSupp.base}
+																</a>{" "}
+																<TermText segments={splitSupp.parenSegments} />
+															</>
+														) : (
+															<a class="source-doc-link" href={src.href}>
+																{src.label}
+															</a>
+														)
+													) : (
+														<TermText segments={annotateTrendSupplementOnly(src.label, trendSuppTracker)} />
+													)}
+													{src.heldBackDetail && (
+														<span class="held-back-detail" data-held-back-mark>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+														</span>
+													)}
+												</span>
+											</>
+										);
+									})}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+			{trend.planningPopLegend && (
+				<p class="planning-pop-legend" data-planning-pop-legend>
+					{planningPopLegendSegments ? <TermText segments={planningPopLegendSegments} /> : trend.planningPopLegend}
+				</p>
+			)}
+			<p class="csv-row">
+				<a class="csv-link" href={trend.csvHref} download={trend.csvFileName} data-years-csv="result">
+					{ov.sourceLineCsvLink}
+				</a>
+			</p>
+		</div>
+	</details>
+) : (
+	<p class="trend-missing-note" data-trend-missing>
+		{t.lensView.notReported}
+	</p>
+)}

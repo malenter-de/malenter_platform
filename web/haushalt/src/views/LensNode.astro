@@ -35,7 +35,6 @@ import {
 	latestFrozenApiUrl,
 	lensAlternates,
 	routes,
-	statisticsRoute,
 	trendRoute,
 	unitRoute,
 	urlHost,
@@ -758,7 +757,12 @@ const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNod
 const movedRefilesHero =
 	!hasColFigures && currentNodeCaveat
 		? currentNodeCaveat.moved_away_refiles.map((entry) =>
-				formatMovedRefileLine(entry, plan.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+				formatMovedRefileLine(
+					entry,
+					plan.document,
+					locale,
+					unitRoute(locale, fiscalYear, entry.unit.slug, ctx.subpageView),
+				),
 			)
 		: [];
 const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?.descendant_unit_slugs);
@@ -767,7 +771,7 @@ const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?
 const planDescendantCorrections = currentNodeCaveatCol?.descendant_corrections ?? [];
 const ancestorSummaryLinks =
 	planDescendantCorrections.length > 0
-		? buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
+		? buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.subpageView, {
 				deptRedirect,
 			})
 		: [];
@@ -783,7 +787,7 @@ const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	locale,
 	fiscalYear,
 	lens,
-	ctx.view,
+	ctx.subpageView,
 	{ deptRedirect },
 );
 const heroAllRawCorrections = useAccountsAtHero
@@ -1409,7 +1413,7 @@ const primaryApiPath =
 						<span class="sr-only">{yearDebtStats.exactWithUnit}</span>
 					</span>{" "}
 					·{" "}
-					<a class="investments-line-link" href={statisticsRoute(locale)}>
+					<a class="investments-line-link" href={`${trendRoute(locale)}#schulden`}>
 						{fill(t.financeStats.yearRootLineLink, {
 							firstYear: yearDebtStats.firstYear,
 							lastYear: yearDebtStats.lastYear,

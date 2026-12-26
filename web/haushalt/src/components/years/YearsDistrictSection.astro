@@ -1,0 +1,311 @@
+---
+import type { Locale } from "../../i18n/locales.ts";
+import type { DistrictStateSection } from "../../lib/development.ts";
+import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
+import { fill } from "../../lib/text.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
+import HistoryChart from "../HistoryChart.svelte";
+
+interface Props {
+	locale: Locale;
+	t: YearsCopy;
+	districtState: DistrictStateSection;
+	chartWidth: number;
+	chartPadLeft: number;
+	chartPadRight: number;
+	sources: readonly FinanceStatsSourceCard[];
+	statsHref: string;
+}
+
+const { locale, t, districtState, chartWidth, chartPadLeft, chartPadRight, sources, statsHref } = Astro.props;
+const tr = t.trend;
+const dev = t.development;
+const fs = t.financeStats;
+const dataLang = locale === "de" ? undefined : "de";
+---
+
+<section
+	id="kreis-und-land"
+	class="section rule-top"
+	aria-labelledby="dev-district-heading"
+	data-dev-section="district-state"
+>
+	<div class="wrap section-stack">
+		<h2 id="dev-district-heading" class="display-md">
+			{districtState.heading}
+		</h2>
+		{districtState.sentence && (
+			<p class="question-sentence" data-question-sentence="district-state">
+				{districtState.sentence}
+			</p>
+		)}
+
+		<div class="dev-chart-frame">
+			<HistoryChart
+				idPrefix={`dev-district-${locale}`}
+				model={districtState.chart}
+				fixedWidth={chartWidth}
+				fixedPadLeft={chartPadLeft}
+				fixedPadRight={chartPadRight}
+				breakLegendLabel={dev.breakLegend}
+				planLegendLabel={dev.planLegend}
+				accountsLegendLabel={dev.accountsLegend}
+				accountsPlanLegendLabel={dev.accountsPlanLegend}
+				accountsShortLabel={dev.accountsShortLabel}
+				planShortLabel={dev.planShortLabel}
+				missingGapWord={dev.missingGapWord}
+			/>
+		</div>
+
+		{districtState.incomeLeviesHref && districtState.incomeLinkYear && (
+			<p class="cross-link-row" data-dev-district-income-link>
+				{dev.q4IncomeLinkIntro}{" "}
+				<a class="source-link" href={districtState.incomeLeviesHref}>
+					{fill(dev.q4IncomeLinkLabel, { year: districtState.incomeLinkYear })}
+				</a>
+			</p>
+		)}
+
+		<p class="section-source-line" data-section-source="district-state">
+			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			{[
+				...sources.flatMap((src, idx) => [
+					idx > 0 ? ", " : null,
+					dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+				]),
+				...(districtState.hasOverviewEur || districtState.hasAccountsEur
+					? [sources.length > 0 ? ", " : null, `${dev.kindAccounts} / ${dev.kindPlan}`]
+					: []),
+			]}
+			{" · "}
+			{tr.sectionSourceStatsAppendix}{" "}
+			<a class="source-link" href={statsHref}>
+				{t.nav.statistics}
+			</a>
+		</p>
+
+		<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="district-state">
+			<summary class="dev-table-summary">
+				{fill(dev.tableSummary, { title: districtState.tableTitle })}
+			</summary>
+			<div class="dev-table-body">
+				<p class="table-caption" aria-hidden="true">
+					{districtState.tableCaption}
+				</p>
+				{districtState.sharedYearDiffNote && (
+					<p class="series-diff-note" data-shared-year-diff="district-state">
+						{districtState.sharedYearDiffNote}
+					</p>
+				)}
+				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+				<section class="dev-table-wrap" tabindex="0" aria-label={districtState.tableRegionLabel}>
+					<table class="dev-table tnum">
+						<caption class="sr-only">
+							{districtState.tableCaption}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">{dev.colYear}</th>
+								{districtState.hasPerResident && (
+									<>
+										<th scope="col" class="num">
+											{dev.q4ColKeyGrantsPerRes}
+										</th>
+										<th scope="col" class="num">
+											{dev.q4ColLevyPerRes}
+										</th>
+									</>
+								)}
+								{districtState.hasOverviewEur && (
+									<>
+										<th scope="col" class="num">
+											{dev.q4ColKeyGrantsOverview}
+										</th>
+										<th scope="col" class="num">
+											{dev.q4ColDistrictLevyOverview}
+										</th>
+										<th scope="col" class="num">
+											{dev.q4ColTradeLevyOverview}
+										</th>
+										<th scope="col">{dev.colKind}</th>
+									</>
+								)}
+								{districtState.hasAccountsEur && (
+									<>
+										<th scope="col" class="num">
+											{dev.q4ColKeyGrantsAccounts}
+										</th>
+										<th scope="col" class="num">
+											{dev.q4ColDistrictLevyAccounts}
+										</th>
+									</>
+								)}
+								{districtState.hasAnyBreaks && <th scope="col">{dev.colBreak}</th>}
+							</tr>
+						</thead>
+						<tbody>
+							{districtState.tableRows.map((row) => (
+								<tr data-dev-district-year={row.year}>
+									<th scope="row">{row.year}</th>
+									{districtState.hasPerResident && (
+										<>
+											<td class={`num${row.keyGrantsPerRes.state === "value" ? "" : " muted-cell"}`}>
+												{row.keyGrantsPerRes.state === "value" ? (
+													<span title={row.keyGrantsPerRes.formatted.exact}>
+														{row.keyGrantsPerRes.formatted.display}
+													</span>
+												) : row.keyGrantsPerRes.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+											<td class={`num${row.levyPerRes.state === "value" ? "" : " muted-cell"}`}>
+												{row.levyPerRes.state === "value" ? (
+													<span title={row.levyPerRes.formatted.exact}>{row.levyPerRes.formatted.display}</span>
+												) : row.levyPerRes.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+										</>
+									)}
+									{districtState.hasOverviewEur && (
+										<>
+											<td class={`num${row.keyGrantsOverview.state === "value" ? "" : " muted-cell"}`}>
+												{row.keyGrantsOverview.state === "value" ? (
+													<span title={row.keyGrantsOverview.formatted.exact}>
+														{row.keyGrantsOverview.formatted.display}
+													</span>
+												) : row.keyGrantsOverview.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+											<td class={`num${row.districtLevyOverview.state === "value" ? "" : " muted-cell"}`}>
+												{row.districtLevyOverview.state === "value" ? (
+													<span title={row.districtLevyOverview.formatted.exact}>
+														{row.districtLevyOverview.formatted.display}
+													</span>
+												) : row.districtLevyOverview.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+											<td class={`num${row.tradeLevyOverview.state === "value" ? "" : " muted-cell"}`}>
+												{row.tradeLevyOverview.state === "value" ? (
+													<span title={row.tradeLevyOverview.formatted.exact}>
+														{row.tradeLevyOverview.formatted.display}
+													</span>
+												) : row.tradeLevyOverview.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+											<td class={`kind-col${row.overviewKindLabel ? "" : " muted-cell"}`}>
+												{row.overviewKindLabel ?? (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+										</>
+									)}
+									{districtState.hasAccountsEur && (
+										<>
+											<td class={`num${row.keyGrantsAccounts.state === "value" ? "" : " muted-cell"}`}>
+												{row.keyGrantsAccounts.state === "value" ? (
+													<span title={row.keyGrantsAccounts.formatted.exact}>
+														{row.keyGrantsAccounts.formatted.display}
+													</span>
+												) : row.keyGrantsAccounts.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+											<td class={`num${row.districtLevyAccounts.state === "value" ? "" : " muted-cell"}`}>
+												{row.districtLevyAccounts.state === "value" ? (
+													<span title={row.districtLevyAccounts.formatted.exact}>
+														{row.districtLevyAccounts.formatted.display}
+													</span>
+												) : row.districtLevyAccounts.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{dev.missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{dev.notCollectedWord}</span>
+														<span class="sr-only">{dev.notCollectedAlt}</span>
+													</>
+												)}
+											</td>
+										</>
+									)}
+									{districtState.hasAnyBreaks && (
+										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
+											{row.breakNotes.length > 0 ? (
+												row.breakNotes.join(" · ")
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.noBreakAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+				<p class="csv-row">
+					<a
+						class="csv-link"
+						href={districtState.csvHref}
+						download={districtState.csvFileName}
+						data-dev-csv="district-state"
+					>
+						{fill(dev.csvDownloadLabel, { title: districtState.tableTitle })}
+					</a>
+					<span class="csv-meta">{fs.csvMeta}</span>
+				</p>
+			</div>
+		</details>
+	</div>
+</section>
