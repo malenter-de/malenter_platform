@@ -272,6 +272,48 @@ test("every upload mode (first, interrupted+resumed, incremental no-op, incremen
 	}
 });
 
+test("Finding 1: first start over feeds-only folder succeeds when lftp cls -1 prefixes subdir entries (./dir/file or dir/file)", async () => {
+	for (const clsSubdirPrefix of ["dot", "rel", ""]) {
+		const work = await mkdtemp(path.join(tmpdir(), `termine-cls-prefix-${clsSubdirPrefix || "bare"}-`));
+		try {
+			const binDir = path.join(work, "bin");
+			const remoteDir = path.join(work, "remote");
+			const distDir = path.join(work, "dist");
+			const stateFile = path.join(work, "state.json");
+			const pageFiles = makePageDistFiles({ version: "v1" });
+			await writeTree(distDir, pageFiles);
+			await writeTree(remoteDir, FEED_FILES);
+			await writeFile(stateFile, JSON.stringify({ list_dotfiles: false, cls_subdir_prefix: clsSubdirPrefix }), "utf8");
+			await createStatefulFakeLftp(binDir, remoteDir, stateFile);
+
+			const res = runUpload(
+				[
+					"--dist",
+					distDir,
+					"--work-dir",
+					path.join(work, "w"),
+					"--secret-prefix",
+					"KALENDER_FTP",
+					"--portal-id",
+					"termine",
+					...FOREIGN_CLI_ARGS,
+				],
+				binDir,
+			);
+			assert.equal(
+				res.status,
+				0,
+				`cls_subdir_prefix=${JSON.stringify(clsSubdirPrefix)} must allow first start over feeds:\n${res.stdout}\n${res.stderr}`,
+			);
+			const snap = await snapshotTree(remoteDir);
+			delete snap[".deploy-manifest.json"];
+			assert.deepEqual(snap, { ...FEED_FILES, ...pageFiles });
+		} finally {
+			await rm(work, { recursive: true, force: true });
+		}
+	}
+});
+
 test("target-folder guard refuses any unknown file beside feeds (at root, under api/, under termin/, or wrong .portal-id)", async () => {
 	const work = await mkdtemp(path.join(tmpdir(), "termine-guard-"));
 	try {

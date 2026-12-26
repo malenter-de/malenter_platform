@@ -25,13 +25,21 @@ def run_cmd(line):
         return
     if line == "cls -1" or line.startswith("cls -1 "):
         parts = shlex.split(line)
-        sub = parts[2].lstrip("./").rstrip("/") if len(parts) >= 3 else ""
+        raw_arg = parts[2] if len(parts) >= 3 else ""
+        sub = raw_arg.lstrip("./").rstrip("/")
         target_dir = remote_dir / sub if sub else remote_dir
         if not target_dir.is_dir():
             sys.exit(1)
+        prefix_mode = cfg.get("cls_subdir_prefix", "")
         for p in sorted(target_dir.iterdir(), key=lambda x: x.name):
             if cfg.get("list_dotfiles") or not p.name.startswith("."):
-                print(p.name + ("/" if p.is_dir() else ""))
+                item = p.name + ("/" if p.is_dir() else "")
+                if sub and prefix_mode == "dot":
+                    print(f"./{sub}/{item}")
+                elif sub and prefix_mode == "rel":
+                    print(f"{sub}/{item}")
+                else:
+                    print(item)
         return
     if line == "cls -1a" or line.startswith("cls -1a "):
         parts = shlex.split(line)
