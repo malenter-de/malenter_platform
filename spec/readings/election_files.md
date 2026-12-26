@@ -10,7 +10,7 @@ validated against those types.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`2`) | Version of the neutral reading JSON contract (v2 adds `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`) |
+| `schema_version` | `int` (`3`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 adds `unit.area_key_source` and `UnitKind` `municipality_part`) |
 | `document` | `DocumentMeta` | `sha256` (64-char lowercase hex), `filename` (basename), `publisher_url` (nullable string) |
 | `election` | `ElectionMeta` | `kind`, `election_date` (ISO 8601 `YYYY-MM-DD` or null), `year` (integer or null), `round` (positive integer or null), as far as the file states them; the source declaration fills the rest and a contradiction is an error |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated`, as the file states it (a repeat in another area leaves a municipality's status `unstated` with a note) |
@@ -44,10 +44,11 @@ Each entry is a `Unit`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), or a higher-level area key (such as a 2-digit state code or 5-digit county code) for a higher-level summary row in `printed_totals[]` |
-| `number` | `str` | District number as printed; `""` for a municipality-level row in `printed_totals[]` |
-| `printed_name` | `str \| null` | District name as printed (from the file or its companion name file), or `null` when absent |
-| `kind` | `UnitKind` | `ballot_box`, `postal`, or `total` |
+| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), a higher-level area key (such as a 2-digit state code or 5-digit county code) for a higher-level summary row in `printed_totals[]`, or the caller-supplied regional key when the source file carries none (indicated by `area_key_source = "supplied"`) |
+| `area_key_source` | `AreaKeySource` | `"read"` when `area_key` was read from the file's own key columns, or `"supplied"` when the file carries no regional key and the caller handed in the area key (accompanied by an `area_key_supplied` note in `notes[]`) |
+| `number` | `str` | District number as printed; `""` for a municipality-level row in `printed_totals[]`, a `municipality_part` unit, or a district whose source file prints no district number |
+| `printed_name` | `str \| null` | District or unit name as printed (from the file or its companion name file), or `null` when absent |
+| `kind` | `UnitKind` | `ballot_box`, `postal`, `municipality_part`, or `total` |
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
 | `election_kind` | `ElectionKind \| null` | Election kind for this unit when a file mixes election kinds by area (such as independent cities holding `municipal_council` inside a county file holding `district_council`), or `null` when identical to `election.kind` |
 | `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` for CSV (1-based physical starting line number, accounting for quoted line breaks) or `<sheet>:row <n>` for workbooks |
@@ -70,6 +71,10 @@ at construction and JSON validation):
 | `ballot_box` | `separate` | Polling district, ballot box only; postal votes are in `postal` units (where a source row still prints `voters_postal > 0` alongside separate postal district(s) for the same area, `postal_mode` stays `separate` and a `postal_voters_in_ballot_box_with_separate_postal` note names the figure) |
 | `ballot_box` | `null` | Polling district whose postal-vote coverage cannot be decided from the file's columns (accompanied by a `postal_mode_unstated` note with the unit's `source_ref`; where exactly one collecting district stands in the same municipality, the note names it), or whose own columns contradict "with its postal votes" (`voters_postal > entitled_with_card + entitled_added` or `voters > entitled`, accompanied by a `collects_other_postal_votes` note with the unit's `source_ref` naming the figures; nothing is redistributed) |
 | `postal` | `null` | Postal district (in `units[]`) or municipality-level postal total (in `printed_totals[]`, `number = ""`); no one is entitled in it |
+| `municipality_part` | `included` | Combined polling districts forming part of a municipality (such as county-election sub-units `"<Municipality> GW WK 1 bis 4"`) proven to include their postal votes; never labelled `ballot_box` and never summed by the reader |
+| `municipality_part` | `separate` | Combined polling districts forming part of a municipality, ballot boxes only, with postal votes in separate `postal` unit(s) |
+| `municipality_part` | `excluded` | Combined polling districts forming part of a municipality proven to exclude postal votes |
+| `municipality_part` | `null` | Combined polling districts forming part of a municipality whose postal-vote coverage cannot be decided from the file's columns (accompanied by a `postal_mode_unstated` or `collects_other_postal_votes` note with the unit's `source_ref`) |
 | `total` | `included` | Municipality total proven to include postal votes (equals ballot boxes plus postal rows, or carries a printed postal sub-count) |
 | `total` | `excluded` | Municipality total proven to exclude postal votes (either equals the municipality's ballot boxes alone with postal votes elsewhere, or stands beside a separate municipality-level postal row when the file has no ballot-box rows) |
 | `total` | `null` | Municipality total whose postal-vote coverage is not stated by the file (accompanied by a `postal_mode_unstated` note with the unit's `source_ref`) |
@@ -268,3 +273,98 @@ at construction and JSON validation):
   a PDF names an external CMap (cleared by the sandbox's empty environment).
 - **It never executes what it reads.** Result pages with JavaScript are read as
   text; scans are transcribed twice into CSV and compared rather than OCR'd.
+
+## Local result pages and municipal tables
+
+County result pages (JavaScript data files and HTML pages embedding the same
+arrays), spreadsheet-exported HTML tables, and PDF election tables carry no
+regional key and follow these additional rules:
+
+- **Format selection by content, never by filename.** A reader is chosen from
+  what the file contains (PDF header, HTML table structure, or PC-Wahl script
+  arrays), never from its filename, a year, or a municipality name.
+- **Caller-supplied regional keys.** Because these formats carry no official
+  regional key, the caller passes the area's official key (`key`, plus
+  `area_name` when selecting one municipality from a multi-municipality county
+  page). Omitting `key` (or passing a municipality key without `area_name` on a
+  multi-municipality page) stops the reading with `ElectionFileError`. Every
+  unit read from a keyless file carries `area_key_source = "supplied"` and the
+  reading carries an `area_key_supplied` note.
+- **State of the result.** `Vorläufiges Endergebnis` (or `vorläufig`) maps to
+  `preliminary`, `Endergebnis` / `Endgültiges Ergebnis` (without `vorläufig`)
+  maps to `final`, `Berichtigt` / `Korrektur` maps to `corrected`, and nothing
+  stated maps to `unstated`. Where a page carries both a heading (`zw` /
+  `origzw`) and a boolean or status flag (`vorl`, `about` `Status:`), both must
+  agree; any disagreement leaves `result_status = "unstated"` and records a
+  `result_status_conflict` note naming both values.
+- **Shares are never read as votes; column sums must equal printed totals.**
+  Every printed percentage share (whether in a paired `in %` row, an inline
+  turnout/share column, or a summary `wbges`/`grwbet` field) is recomputed from
+  the read vote counts and rounded with commercial half-up rounding to the
+  file's own decimal precision; any difference records a `share_mismatch` note
+  naming both the printed and recomputed figures. Where a table prints a total
+  row (`Gesamt` / `Gesamtstimmen`), every numeric column's sum across its data
+  rows must equal the printed total or the reading stops with
+  `ElectionFileError`.
+- **PC-Wahl JavaScript and embedded-HTML array layout.** No script is ever
+  executed; a literal-only tokenizer accepts only numbers, strings,
+  `true`/`false`, and `new Array(...)` of those in needed assignments, refusing
+  any other expression (such as a function call or operator) by variable name
+  and 1-based line number. The layout of the PC-Wahl arrays was verified
+  directly from the shared rendering scripts `wahlen.js` (PC-Wahl-Internetmodul
+  v1.0.15, 137 lines) and `pcwahl.js` (PC-Wahl HTML-Modul v3, 1 line):
+  - **Row stride and column order:** `wahlen.js` line 39 (`function f73`:
+    `k=h*(f56()+2); for(h=0;h<f56()+2;h++) akterg[h]+=f55(h+k)`) and
+    `pcwahl.js` line 1 (offset 6973, `function fnc27`:
+    `bezdif=(beznr-1)*(fnc12()+2)`). Each of the `banz` units occupies
+    `panz + 2` integers in `erg` (with an optional trailing sentinel `0`
+    ignored by `1..banz`): slots `0 .. panz - 1` hold the option vote counts in
+    the exact order of `pnamen[0 .. panz - 1]`, slot `panz` holds `voters`
+    (`Wähler/innen`; `wahlen.js` line 94 `y=akterg[f56()]`, `pcwahl.js` line 1
+    offset 14437 `akterg[fnc12()]`), and slot `panz + 1` holds `entitled`
+    (`Wahlberechtigte`; `wahlen.js` line 94 `v=akterg[f56()+1]`, `pcwahl.js`
+    line 1 offset 14437 `akterg[fnc12()+1]`). Valid and invalid votes are not
+    stored in `erg` (`wahlen.js` line 43 and `pcwahl.js` line 1 offset 8850
+    compute valid votes via `sum()`), so `turnout.valid` and `turnout.invalid`
+    stay `null` (readers add up nothing).
+  - **First and second votes:** `wahlen.js` line 34 (`f55`/`f56`: `_C9 ? zwerg :
+    erg`, `_C9 ? zwpanz : panz`) and line 115 (`male`), and `pcwahl.js` line 1
+    (offsets 4017, 4094, 26357): when `zwerg` and `zwpanz` are present, `erg` /
+    `pnamen` / `panz` carries `first_vote` (`position = 1`) and `zwerg` /
+    `zwpnamen` / `zwpanz` carries `second_vote` (`position = 2`); otherwise
+    `erg` carries `single` (`position = 1`).
+  - **Postal units and reporting mask:** `wahlen.js` line 54 and `pcwahl.js`
+    line 1 (offset 15320) identify postal districts by `entitled == 0`
+    (`akterg[panz+1] == 0`); such rows become `kind = "postal"`,
+    `postal_mode = null`. When `erf` is non-empty (`wahlen.js` line 39 &
+    line 100 `f155`), `"0"` marks an unreported district (omitted) and `"1"`
+    advances the packed row index in `erg`/`zwerg`.
+  - **Groups and seats:** `wahlen.js` line 41 (`f77`) and `pcwahl.js` line 1
+    (offset 7916, `fnc31`) map 1-based group `g` to 1-based unit indices
+    `gdata[gidx[g-1] .. gidx[g] - 1]`, with group labels from `befnamen` /
+    `befnr` (JS data files) or `<select><option value=g>` (embedded HTML
+    pages). When `mitsitz == true` and `sitze` is present (`wahlen.js` line 37
+    `f66`, `pcwahl.js` line 1 offset 5670 `fnc22`), `sitze[0 .. panz - 1]`
+    holds the whole-election seat allocation per option (emitted as a
+    seats-only `printed_totals` row when reading the whole file, never
+    synthesizing vote sums).
+- **Spreadsheet-exported HTML tables.** Parsed strictly with Python's standard
+  library `html.parser` without following any URL or evaluating any script,
+  style, or frame. Elements hidden via `hidden`, `aria-hidden="true"`, inline
+  CSS (`display:none`, `visibility:hidden`, `opacity:0`, `font-size:0`), or
+  static CSS classes declaring `display:none`/`visibility:hidden` are excluded
+  and never read as results.
+- **PDF election tables.** Read with `pdfminer.six` at character-position
+  level, skipping invisible/white/clipped/covered text. Column assignment is
+  strictly geometric (vertical grid lines where present, otherwise header
+  column x-intervals bounded by the main table's extent): any cell that
+  straddles two columns or falls ambiguously between columns ends the reading
+  with `ElectionFileError`. Side charts or summary boxes outside the main
+  table's horizontal extent (repeating totals in another order) are never read
+  as data rows; all non-table remarks and side-box text are preserved as notes
+  so no text on a page is lost silently.
+- **Pre-parse limits and refusal formatting.** Every HTML, JavaScript, and PDF
+  reader enforces explicit limits on file size, line length, token count, row
+  count, column count, and nesting depth before/during parsing. Every refusal
+  names the violated rule and its location in the file and never repeats more
+  than 80 characters of the file's content.
