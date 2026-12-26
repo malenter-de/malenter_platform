@@ -538,6 +538,21 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("haushalt.line", "item_kind"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.line "
+                    "(table_id, position, row_no, item_no, item_kind, account, product, "
+                    "is_total, account_groups, label, page) "
+                    "VALUES (%s, 99, 1, '4012000', %s, %s, %s, false, ARRAY[]::text[], 'Item', 1)",
+                    (
+                        plan_table_id[0],
+                        val,
+                        "4012000" if val == "account" else None,
+                        "11120" if val == "product" else None,
+                    ),
+                ),
+                None,
+            )[1],
             ("haushalt.amount", "kind"): lambda c, val: (
                 c.execute(
                     "INSERT INTO haushalt.amount (line_id, column_no, kind, amount_eur) "
@@ -623,18 +638,43 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_amount", "item_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_amount (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, item_kind, account, product, is_total,
+                        account_groups, label, column_no, kind,
+                        amount_eur, check_status, document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 99,
+                        1, '4012000', %s, %s, %s, false,
+                        ARRAY['40']::text[], 'Item', 1, 'plan',
+                        100, 'exact', %s, 1
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        val,
+                        "4012000" if val == "account" else None,
+                        "11120" if val == "product" else None,
+                        "0" * 64,
+                    ),
+                ),
+                None,
+            )[1],
             ("published.haushalt_dropped_item", "statement"): lambda c, val: (
                 c.execute(
                     """
                     INSERT INTO published.haushalt_dropped_item (
                         release_id, ars, plan_year, statement, unit_slug, part, position,
-                        row_no, item_no, breakdown, is_total, account_groups, label,
-                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        row_no, item_no, item_kind, account, breakdown, is_total, account_groups,
+                        label, column_no, kind, amount_eur, check_status, document_sha256, page,
                         supplement, supplement_document_sha256, supplement_page
                     ) VALUES (
                         %s, '999990000001', 2026, %s, 'unit-1', 1, 2,
-                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
-                        6, 'plan', 100, 'exact', %s, 10,
+                        1, '4012000', 'account', '4012000', true, false, ARRAY['40']::text[],
+                        'Item', 6, 'plan', 100, 'exact', %s, 10,
                         1, %s, 4
                     )
                     """,
@@ -647,13 +687,13 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     """
                     INSERT INTO published.haushalt_dropped_item (
                         release_id, ars, plan_year, statement, unit_slug, part, position,
-                        row_no, item_no, breakdown, is_total, account_groups, label,
-                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        row_no, item_no, item_kind, account, breakdown, is_total, account_groups,
+                        label, column_no, kind, amount_eur, check_status, document_sha256, page,
                         supplement, supplement_document_sha256, supplement_page
                     ) VALUES (
                         %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
-                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
-                        6, %s, 100, 'exact', %s, 10,
+                        1, '4012000', 'account', '4012000', true, false, ARRAY['40']::text[],
+                        'Item', 6, %s, 100, 'exact', %s, 10,
                         1, %s, 4
                     )
                     """,
@@ -666,17 +706,44 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     """
                     INSERT INTO published.haushalt_dropped_item (
                         release_id, ars, plan_year, statement, unit_slug, part, position,
-                        row_no, item_no, breakdown, is_total, account_groups, label,
-                        column_no, kind, amount_eur, check_status, document_sha256, page,
+                        row_no, item_no, item_kind, account, breakdown, is_total, account_groups,
+                        label, column_no, kind, amount_eur, check_status, document_sha256, page,
                         supplement, supplement_document_sha256, supplement_page
                     ) VALUES (
                         %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
-                        1, '4012000', true, false, ARRAY['40']::text[], 'Item',
-                        6, 'plan', 100, %s, %s, 10,
+                        1, '4012000', 'account', '4012000', true, false, ARRAY['40']::text[],
+                        'Item', 6, 'plan', 100, %s, %s, 10,
                         1, %s, 4
                     )
                     """,
                     (release_id[0], val, "0" * 64, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_dropped_item", "item_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_dropped_item (
+                        release_id, ars, plan_year, statement, unit_slug, part, position,
+                        row_no, item_no, item_kind, account, product, breakdown, is_total,
+                        account_groups, label, column_no, kind, amount_eur, check_status,
+                        document_sha256, page, supplement, supplement_document_sha256,
+                        supplement_page
+                    ) VALUES (
+                        %s, '999990000001', 2026, 'result', 'unit-1', 1, 2,
+                        1, '4012000', %s, %s, %s, true, false,
+                        ARRAY['40']::text[], 'Item', 6, 'plan', 100, 'exact',
+                        %s, 10, 1, %s, 4
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        val,
+                        "4012000" if val == "account" else None,
+                        "11120" if val == "product" else None,
+                        "0" * 64,
+                        "1" * 64,
+                    ),
                 ),
                 None,
             )[1],
@@ -1208,10 +1275,10 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_correction (
-                        release_id, sha256, position, kind,
+                        release_id, plan_year, sha256, position, kind,
                         unit_slug, unit_level, unit_name, statement, part, page, note
                     ) VALUES (
-                        %s, %s, 1, %s,
+                        %s, 2026, %s, 1, %s,
                         'unit-1', 'Produktgruppe', 'Unit 1', 'result', 1, 10, 'Hinweis'
                     )
                     """,
@@ -1223,10 +1290,10 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_correction (
-                        release_id, sha256, position, kind,
+                        release_id, plan_year, sha256, position, kind,
                         unit_slug, unit_level, unit_name, statement, part, page, note
                     ) VALUES (
-                        %s, %s, 1, 'refile',
+                        %s, 2026, %s, 1, 'refile',
                         'unit-1', 'Produktgruppe', 'Unit 1', %s, 1, 10, 'Hinweis'
                     )
                     """,
@@ -1238,11 +1305,11 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_correction (
-                        release_id, sha256, position, kind,
+                        release_id, plan_year, sha256, position, kind,
                         unit_slug, unit_level, unit_name, statement, part, page,
                         row_no, label, column_no, column_kind, corrected_eur, note
                     ) VALUES (
-                        %s, %s, 1, 'amend',
+                        %s, 2026, %s, 1, 'amend',
                         'unit-1', 'Produktgruppe', 'Unit 1', 'result', 1, 10,
                         1, 'Zeile 1', 6, %s, 100, 'Hinweis'
                     )
@@ -2587,3 +2654,186 @@ def test_migration_0025_caveat_check_and_group_columns(database_url: str) -> Non
             (rel_id,),
         ).fetchone()
         assert row == (2025, confirmed)
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
+    """Revision 0030 keeps two plan years of one document in current_load and classifies item_no."""
+    db.upgrade(database_url, "0029")
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            """
+            INSERT INTO core.area (level, ars, name, valid_from)
+            VALUES ('municipality', '999990000001', 'Teststadt', '2020-01-01')
+            RETURNING id
+            """
+        ).fetchone()
+        assert area_row is not None
+        area_id = int(area_row[0])
+        conn.execute(
+            """
+            INSERT INTO core.source (id, title, publisher, address)
+            VALUES ('s1', 'Budget', 'Teststadt', 'https://example.invalid/budget')
+            """
+        )
+        doc_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
+            VALUES
+                ('s1', 'budget_plan', 'Doppelhaushalt 2026/2027', 'https://example.invalid/d.pdf',
+                 'd.pdf', %s, 100, 10, now())
+            RETURNING id
+            """,
+            ("d" * 64,),
+        ).fetchone()
+        assert doc_row is not None
+        doc_id = int(doc_row[0])
+        l1 = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc_id, area_id),
+        ).fetchone()
+        l2 = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2027, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc_id, area_id),
+        ).fetchone()
+        assert l1 is not None and l2 is not None
+        u1 = conn.execute(
+            """
+            INSERT INTO haushalt.unit (load_id, slug, level, key, code, name)
+            VALUES (%s, 'produkt-11120', 'Produkt', '11120', '1.1.1.20', 'Hauptamt')
+            RETURNING id
+            """,
+            (l1[0],),
+        ).fetchone()
+        assert u1 is not None
+        pt1 = conn.execute(
+            """
+            INSERT INTO haushalt.plan_table
+                (load_id, unit_id, statement, part, detailed, pages, check_status)
+            VALUES (%s, %s, 'result', 1, true, ARRAY[1], 'exact')
+            RETURNING id
+            """,
+            (l1[0], u1[0]),
+        ).fetchone()
+        assert pt1 is not None
+        conn.executemany(
+            """
+            INSERT INTO haushalt.line
+                (table_id, position, row_no, item_no, breakdown, is_total, account_groups, label, page)
+            VALUES (%s, %s, %s, %s, %s, %s, ARRAY[]::text[], %s, 1)
+            """,
+            [
+                (pt1[0], 1, 1, None, None, False, "Steuern"),
+                (pt1[0], 2, 1, "4012000", True, False, "Grundsteuer B"),
+                (pt1[0], 3, 1, "11120", True, False, "Hauptamt"),
+                (pt1[0], 4, 35, "35a", False, False, "Einzahlungen"),
+            ],
+        )
+        conn.commit()
+
+    db.upgrade(database_url, "0030")
+    with psycopg.connect(database_url) as conn:
+        cur_loads = conn.execute(
+            "SELECT plan_year, id FROM haushalt.current_load WHERE document_id = %s ORDER BY plan_year",
+            (doc_id,),
+        ).fetchall()
+        assert cur_loads == [(2026, l1[0]), (2027, l2[0])]
+        lines = conn.execute(
+            """
+            SELECT position, item_no, item_kind, account, product
+            FROM haushalt.line
+            WHERE table_id = %s
+            ORDER BY position
+            """,
+            (pt1[0],),
+        ).fetchall()
+        assert lines == [
+            (1, None, None, None, None),
+            (2, "4012000", "account", "4012000", None),
+            (3, "11120", "product", None, "11120"),
+            (4, "35a", "subrow", None, None),
+        ]
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0030_fails_with_sentence_on_undecidable_item_no(database_url: str) -> None:
+    """Revision 0030 aborts with a clear sentence if an existing item_no cannot be classified."""
+    db.upgrade(database_url, "0029")
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            """
+            INSERT INTO core.area (level, ars, name, valid_from)
+            VALUES ('municipality', '999990000002', 'Teststadt', '2020-01-01')
+            RETURNING id
+            """
+        ).fetchone()
+        assert area_row is not None
+        conn.execute(
+            """
+            INSERT INTO core.source (id, title, publisher, address)
+            VALUES ('s2', 'Budget', 'Teststadt', 'https://example.invalid/budget2')
+            """
+        )
+        doc_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
+            VALUES
+                ('s2', 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                 'p.pdf', %s, 100, 10, now())
+            RETURNING id
+            """,
+            ("e" * 64,),
+        ).fetchone()
+        assert doc_row is not None
+        l1 = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc_row[0], area_row[0]),
+        ).fetchone()
+        assert l1 is not None
+        u1 = conn.execute(
+            """
+            INSERT INTO haushalt.unit (load_id, slug, level, key, code, name)
+            VALUES (%s, 'produkt-11120', 'Produkt', '11120', '1.1.1.20', 'Hauptamt')
+            RETURNING id
+            """,
+            (l1[0],),
+        ).fetchone()
+        assert u1 is not None
+        pt1 = conn.execute(
+            """
+            INSERT INTO haushalt.plan_table
+                (load_id, unit_id, statement, part, detailed, pages, check_status)
+            VALUES (%s, %s, 'result', 1, true, ARRAY[1], 'exact')
+            RETURNING id
+            """,
+            (l1[0], u1[0]),
+        ).fetchone()
+        assert pt1 is not None
+        conn.execute(
+            """
+            INSERT INTO haushalt.line
+                (table_id, position, row_no, item_no, breakdown, is_total, account_groups, label, page)
+            VALUES (%s, 1, 1, '123456', true, false, ARRAY[]::text[], 'Mystery', 1)
+            """,
+            (pt1[0],),
+        )
+        conn.commit()
+
+    with pytest.raises(Exception, match="cannot decide item_kind"):
+        db.upgrade(database_url, "0030")

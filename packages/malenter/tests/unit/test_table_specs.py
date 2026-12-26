@@ -538,6 +538,84 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
         END
         $$
         """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM haushalt.line
+            WHERE item_no IS NOT NULL AND item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM published.haushalt_amount
+            WHERE item_no IS NOT NULL AND item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM published.haushalt_dropped_item
+            WHERE item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            missing_count integer;
+        BEGIN
+            SELECT count(*) INTO missing_count
+            FROM published.haushalt_held_back
+            WHERE plan_year IS NULL;
+            IF missing_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
+                    missing_count;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            missing_count integer;
+        BEGIN
+            SELECT count(*) INTO missing_count
+            FROM published.haushalt_correction
+            WHERE plan_year IS NULL;
+            IF missing_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
+                    missing_count;
+            END IF;
+        END $$
+        """,
     )
 )
 
@@ -2279,4 +2357,94 @@ def test_migration_0029_creates_all_statements_checks_and_load_diagnostics(
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_accounts_column_check" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_cash_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0030 adds line evidence, item_kind/account/product, form-free statuses, and two-year keys."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    line_cols = {col["name"]: col for col in specs_by_table["haushalt.line"]["columns"]}
+    assert line_cols["row_no"].get("nullable") is True
+    assert line_cols["page"].get("nullable") is True
+    assert line_cols["source_line"]["type"] == "integer"
+    assert line_cols["item_kind"]["codes"] == ["account", "product", "subrow"]
+    assert line_cols["account"]["type"] == "text"
+    assert line_cols["product"]["type"] == "text"
+
+    pt_cols = {col["name"]: col for col in specs_by_table["haushalt.plan_table"]["columns"]}
+    assert pt_cols["source_lines"]["type"] == "integer[]"
+    assert pt_cols["form_free"]["type"] == "boolean"
+    assert set(pt_cols["check_status"]["codes"]) == {
+        "exact",
+        "rounding",
+        "sums_only",
+        "unchecked",
+        "failed",
+        "incomplete",
+    }
+
+    amt_cols = {col["name"]: col for col in specs_by_table["published.haushalt_amount"]["columns"]}
+    assert amt_cols["row_no"].get("nullable") is True
+    assert amt_cols["item_kind"]["codes"] == ["account", "product", "subrow"]
+    assert amt_cols["source_line"]["type"] == "integer"
+    assert amt_cols["replaced_source_line"]["type"] == "integer"
+    assert set(amt_cols["check_status"]["codes"]) == {"exact", "rounding", "sums_only", "unchecked"}
+
+    assert specs_by_table["published.haushalt_document"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_cash_check"]["primary_key"] == [
+        "release_id",
+        "ars",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_caveat_check"]["primary_key"] == [
+        "release_id",
+        "ars",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_held_back"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+        "unit_slug",
+        "statement",
+        "part",
+    ]
+    assert specs_by_table["published.haushalt_correction"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+        "position",
+    ]
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "SELECT DISTINCT ON (document_id, plan_year)" in step_sql
+    assert "ADD COLUMN item_kind text" in step_sql
+    assert "Migration 0030 cannot decide item_kind" in step_sql
+    assert "ck_line_evidence_xor" in step_sql
+    assert "sums_only" in step_sql
+    assert "unchecked" in step_sql
+    assert "ADD PRIMARY KEY (release_id, plan_year, sha256)" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0029", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "SELECT DISTINCT ON (document_id)" in downgrade_sql
+    assert "DROP COLUMN IF EXISTS item_kind" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
