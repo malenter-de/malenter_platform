@@ -9,7 +9,7 @@ without requiring a database.
 - `wahlen.model` — plain frozen row types and reading adapter (`reading_to_election_input`).
 - `wahlen.places` — `places.toml` parser (date-range `elections = { from, to }` periods and single-election `election = "<slug>"` overrides with comparability/break rules), unit-to-place assignment, break and unresolved rules.
 - `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
-- `wahlen.checks` / `wahlen.checks_second` — arithmetic, completeness, mapping and unit-by-unit/party-by-party `second_source` checks with explicit accepted overrides (requiring `[[accepted.difference]]` entries for `second_source`) and `not_compared` / partial-comparison reporting.
+- `wahlen.checks` / `wahlen.checks_second` / `wahlen.checks_second_units` / `wahlen.checks_reasons` — arithmetic, completeness, mapping and unit-by-unit/party-by-party `second_source` checks with explicit accepted overrides (requiring `[[accepted.difference]]` entries for `second_source`) and `not_compared` / `partial` reporting with bilingual `reason` text.
 - `wahlen.math_rules` / `wahlen.anomalies` — half-up rounding, folding, shared postal-basis resolution (`resolve_postal_basis`), comparability and reading anomaly-note rules.
 - `wahlen.seats` — official municipal seat extraction (regular, awarded, direct seats, women and men) without ever computing seats from votes.
 - `wahlen.answers` — pure answer builders for all ten frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`, `getDirectVotes`).
@@ -34,9 +34,11 @@ Every municipality instance declares its election metadata and overrides under
   - `[[election.source]]` — one or more files per election (exactly one with
     `role = "primary"`, any number with `role = "second_source"`):
     - `id` (unique across the instance), `format` (`"federal_zip"`,
-      `"state_workbook"`, `"municipal_table"` or `"wahlen_sh_csv"`),
+      `"state_workbook"`, `"municipal_table"`, `"wahlen_sh_csv"`,
+      `"pcwahl_js"`, `"pcwahl_html"`, `"html_table"` or `"pdf_table"`),
       optional `archive` (named publisher root passed via
       `--archive <name>=<dir>`), `file` (relative path under the archive root).
+    - Optional `area_name` (area name passed to multi-area local readers; defaults to the instance's `[area].name`).
     - Optional `companion` and `companion_sha256` (64 lowercase hex digits;
       `companion` is required for `format = "wahlen_sh_csv"`, and both keys
       must be set together).
@@ -80,13 +82,16 @@ Every municipality instance declares its election metadata and overrides under
 
 ```bash
 uv run --locked python -m wahlen read <file> \
-  [--key <official-key>] [--companion <field-names.xlsx>] [--instance instances/malente]
+  [--key <official-key>] [--area-name <area-name>] [--companion <field-names.xlsx>] [--instance instances/malente]
 
 uv run --locked python -m wahlen freeze \
   --instance instances/malente \
   --archive bundeswahlleiterin=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   --archive statistik_nord=~/datasets/STATISTIK_NORD/WAHLEN_SH \
   --archive wahlen_sh=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
+  --archive kreis_oh=~/datasets/KREIS_OH/WAHLEN \
+  --archive kreis_ploen=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
+  --archive malente_de=~/datasets/MALENTE_DE/WAHLEN \
   --out _workspace/wahlen_api
 
 uv run --locked python -m wahlen records --instance instances/malente
