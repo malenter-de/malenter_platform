@@ -2145,7 +2145,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// =========================================================================
 	const sinceYear = accountingSwitch?.doppikSinceYear ?? budgetFirstYear;
 	const switchSource = accountingSwitch
-		? (locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn).trim()
+		? ((locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn)?.trim() ?? "")
 		: "";
 	const whyNotBody = accountingSwitch?.doppikSince
 		? switchSource
