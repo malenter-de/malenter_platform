@@ -140,6 +140,45 @@ test("hemicycle gives way to the seats table at 320 px, shows compact SVG at 375
 	assert.deepEqual(at1280, { wideVisible: true, labelCount: 6, overlaps: [], clipped: [] });
 });
 
+test("council members table does not overflow or clip Since dates on phones (320 and 375 px)", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const width of [320, 375]) {
+		await browser.setViewport(width, 900);
+		for (const route of ["/gemeindevertretung/", "/en/municipal-council/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			const check = await browser.eval(`(() => {
+				const wrap = document.querySelector("[data-council-members] .table-wrap");
+				const table = wrap.querySelector("table");
+				const wrapRect = wrap.getBoundingClientRect();
+				const clippedTimes = [...wrap.querySelectorAll("time")]
+					.map((el) => {
+						const r = el.getBoundingClientRect();
+						return { text: el.textContent.trim(), left: r.left, right: r.right };
+					})
+					.filter((r) => r.left < wrapRect.left - 1 || r.right > wrapRect.right + 1);
+				return {
+					tableScrollWidth: table.scrollWidth,
+					wrapClientWidth: wrap.clientWidth,
+					clippedTimes,
+				};
+			})()`);
+			assert.ok(
+				check.tableScrollWidth <= check.wrapClientWidth + 1,
+				`${route} @ ${width}px: members table overflows wrapper (${check.tableScrollWidth} > ${check.wrapClientWidth})`,
+			);
+			assert.deepEqual(
+				check.clippedTimes,
+				[],
+				`${route} @ ${width}px: Since dates clipped inside .table-wrap: ${JSON.stringify(check.clippedTimes)}`,
+			);
+		}
+	}
+});
+
 test("council and dates pages work without JavaScript, in print media, and in forced-colors mode", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
