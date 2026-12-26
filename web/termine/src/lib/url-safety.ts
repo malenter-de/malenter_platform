@@ -208,28 +208,30 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 }
 
 /**
- * Fetch and runtime-validate a DateList JSON URL with an optional abort timeout
- * so a hanging live endpoint falls back cleanly to the built copy (L3).
+ * Fetch and runtime-validate a DateList JSON URL. `answerTimeoutMs` limits the wait
+ * for the answer, so a silent live endpoint falls back to the built copy (L3); it does
+ * not limit the download, or a slow mobile connection would always get the older copy.
  */
 export async function fetchValidDateList(
 	url: string,
 	parentSignal: AbortSignal,
-	timeoutMs?: number,
+	answerTimeoutMs?: number,
 ): Promise<DateList | null> {
 	const reqController = new AbortController();
 	const onParentAbort = () => reqController.abort();
 	if (parentSignal.aborted) return null;
 	parentSignal.addEventListener("abort", onParentAbort, { once: true });
-	const timer = timeoutMs !== undefined ? setTimeout(() => reqController.abort(), timeoutMs) : null;
+	const timer = answerTimeoutMs !== undefined ? setTimeout(() => reqController.abort(), answerTimeoutMs) : undefined;
 	try {
 		const res = await fetch(url, { signal: reqController.signal, headers: { accept: "application/json" } });
+		clearTimeout(timer);
 		if (!res.ok) return null;
 		const payload: unknown = await res.json();
 		return isValidLiveDateList(payload) ? payload : null;
 	} catch {
 		return null;
 	} finally {
-		if (timer !== null) clearTimeout(timer);
+		clearTimeout(timer);
 		parentSignal.removeEventListener("abort", onParentAbort);
 	}
 }

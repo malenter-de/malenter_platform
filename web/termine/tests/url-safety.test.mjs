@@ -2,8 +2,11 @@
 // and strict runtime validation of live /api/v1/dates.json payloads (F3, Req 15).
 
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import {
+	fetchValidDateList,
 	googleCalendarUrl,
 	isValidLiveDateList,
 	outlookCalendarUrl,
@@ -195,4 +198,25 @@ test("URL safety rejects javascript:/data:, URL state round-trips, and invalid m
 	const badUrl = parseFilterStateFromUrl("?ansicht=monat&monat=2026-13&tag=2026-02-30", "2026-05");
 	assert.equal(badUrl.monat, "2026-05");
 	assert.equal(badUrl.tag, "");
+});
+
+test("fetchValidDateList: the time limit covers the wait for an answer, not a slow download", async () => {
+	const body = JSON.stringify(generateFixture(FIXTURE_NOW).dates);
+	const server = createServer((req, res) => {
+		if (req.url === "/silent") return; // Accepts the request and never answers.
+		res.writeHead(200, { "content-type": "application/json" });
+		res.write(body.slice(0, 100));
+		setTimeout(() => res.end(body.slice(100)), 900);
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const origin = `http://127.0.0.1:${server.address().port}`;
+	try {
+		const { signal } = new AbortController();
+		assert.ok(await fetchValidDateList(`${origin}/slow`, signal, 300), "a slow download must be read to its end");
+		assert.equal(await fetchValidDateList(`${origin}/silent`, signal, 300), null);
+	} finally {
+		server.closeAllConnections();
+		server.close();
+	}
 });
