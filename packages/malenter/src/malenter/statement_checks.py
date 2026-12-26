@@ -351,12 +351,17 @@ def _check_comparison(
             )
 
 
+ALLOWED_FORM_FREE_COLUMN_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
+
+
 def _check_form_free(table: Table) -> Verdict:
     """Check a form-free reading (product × account × amount) on the sums it can prove.
 
     Never returns ``exact`` or ``rounding`` because no state model form was checked:
     - ``incomplete`` when ``table.problems`` is non-empty, ``table.items`` or
-      ``table.columns`` is empty, or ``printed_totals`` references an unknown column;
+      ``table.columns`` is empty, any column has an unknown kind, any item or
+      ``printed_totals`` references an undeclared column, or model-form
+      ``rows``/``subrows`` are attached;
     - ``failed`` when any supplied printed column total disagrees with the sum of
       items beyond rounding tolerance;
     - ``sums_only`` when at least one printed column total was verified and none failed;
@@ -368,11 +373,25 @@ def _check_form_free(table: Table) -> Verdict:
         missing.append("no columns in form-free table")
     if not table.items:
         missing.append("no items in form-free table")
+    if table.rows:
+        missing.append(f"form-free table carries {len(table.rows)} model-form row(s)")
+    if table.subrows:
+        missing.append(f"form-free table carries {len(table.subrows)} model-form sub-row(s)")
 
     known_col_nos = {col.number for col in table.columns}
+    for col in table.columns:
+        if col.kind not in ALLOWED_FORM_FREE_COLUMN_KINDS:
+            missing.append(f"column {col.number}: unknown kind {col.kind!r}")
     for col_no in sorted(table.printed_totals):
         if col_no not in known_col_nos:
             missing.append(f"printed total for unknown column {col_no}")
+    undeclared_item_cols = sorted(
+        {col_no for item in table.items for col_no in item.amounts if col_no not in known_col_nos}
+    )
+    if undeclared_item_cols:
+        cols_desc = ", ".join(str(c) for c in undeclared_item_cols)
+        noun = "column" if len(undeclared_item_cols) == 1 else "columns"
+        missing.append(f"item amounts for undeclared {noun}: {cols_desc}")
 
     if missing or table.problems:
         return Verdict("incomplete", findings, list(dict.fromkeys(missing)))
