@@ -284,3 +284,77 @@ def test_req6_freeze_reads_at_most_four_files_concurrently(
     loaded = wahlen_freeze.load_election_inputs_from_archive(cfg, tmp_path)
     assert [e.slug for e in loaded] == [d.slug for d in decls]
     assert 2 <= peak <= 4
+
+
+def test_m1_unkeyed_federal_zip_raises_sandbox_limits_while_keyed_keeps_default(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """M1: unkeyed federal ZIPs need whole-archive sandbox limits; keyed reads keep DEFAULT_LIMITS."""
+    import wahlen.reader as reader_mod
+    from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits
+
+    zip_path = tmp_path / "btw25_wbz.zip"
+    zip_path.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+
+    seen_limits: list[SandboxLimits] = []
+
+    def _capture(*_args: Any, **kwargs: Any) -> Any:
+        seen_limits.append(kwargs["limits"])
+        return object()
+
+    monkeypatch.setattr(reader_mod, "run_reader_in_sandbox", _capture)
+
+    read_election_file_sandboxed(zip_path)
+    read_federal_zip_sandboxed(zip_path, key="990770042042")
+    custom = SandboxLimits(memory_bytes=512 * 1024 * 1024, max_output_bytes=4 * 1024 * 1024)
+    read_federal_zip_sandboxed(zip_path, key=None, limits=custom)
+
+    unkeyed_limits, keyed_limits, explicit_limits = seen_limits
+    assert unkeyed_limits.memory_bytes >= 6 * 1024 * 1024 * 1024
+    assert unkeyed_limits.max_output_bytes >= 768 * 1024 * 1024
+    assert keyed_limits == DEFAULT_LIMITS
+    assert explicit_limits == custom
+
+
+def test_m1_worker_memory_error_during_encoding_emits_clean_envelope(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """M1: MemoryError while encoding worker output emits a clean JSON error, not a traceback."""
+    import io
+    import json
+
+    from malenter import _sandbox_worker
+
+    sample = tmp_path / "sample.txt"
+    sample.write_text("ok", encoding="utf-8")
+
+    request = {
+        "mode": "reader",
+        "target": "pathlib:Path",
+        "input_path": str(sample),
+        "skip_intake": True,
+        "limits": {},
+    }
+    monkeypatch.setattr(_sandbox_worker, "_apply_limits", lambda _limits: None)
+    monkeypatch.setattr(_sandbox_worker, "_forbid_new_processes", lambda _limits: None)
+    monkeypatch.setattr(_sandbox_worker, "_resolve_target", lambda _target: lambda _p: {"ok": 1})
+
+    def _oom(_obj: Any) -> str:
+        raise MemoryError
+
+    monkeypatch.setattr(_sandbox_worker, "dumps_typed", _oom)
+    monkeypatch.setattr(_sandbox_worker.sys, "stdin", io.StringIO(json.dumps(request)))
+    err_buf = io.StringIO()
+    out_buf = io.StringIO()
+    monkeypatch.setattr(_sandbox_worker.sys, "stderr", err_buf)
+    monkeypatch.setattr(_sandbox_worker.sys, "stdout", out_buf)
+
+    rc = _sandbox_worker.main()
+    assert rc == _sandbox_worker.READER_ERROR_EXIT_CODE
+    assert out_buf.getvalue() == ""
+    assert "Traceback" not in err_buf.getvalue()
+    envelope = json.loads(err_buf.getvalue())
+    assert envelope["error_class"] == "builtins:MemoryError"
+    assert "memory limit" in envelope["message"].lower()
