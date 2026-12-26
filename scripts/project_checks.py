@@ -329,11 +329,14 @@ _PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
 _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
     "web/haushalt/src",
     "web/haushalt/scripts",
+    "web/termine/src",
+    "web/termine/scripts",
     "packages",
     ".github/workflows",
 )
 _PORTAL_DOMAIN_SCAN_FILES: tuple[str, ...] = (
     "web/haushalt/astro.config.mjs",
+    "web/termine/astro.config.mjs",
     "scripts/check-live.sh",
 )
 _PORTAL_DOMAIN_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
@@ -777,11 +780,15 @@ def _scan_web_form_row_violations(
     """Scan ``web/*/src/**`` for hardcoded model-form row numbers, feeds and label regexes."""
     violations: list[str] = []
     for file_path in _iter_web_unit_source_files(root):
+        rel_path = file_path.relative_to(root).as_posix()
+        # Budget model-form row checks apply to budget portals only; the calendar
+        # portal's OpenAPI contract uses `.feeds` for iCalendar subscriptions.
+        if rel_path.startswith("web/termine/"):
+            continue
         try:
             raw_text = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_explain_copy_file = "/src/copy/explain-" in rel_path
 
@@ -1718,11 +1725,15 @@ def find_unit_heuristics_violations(
 
     matched_allowlist: set[tuple[str, str]] = set()
     for file_path in _iter_web_unit_source_files(root):
+        rel_path = file_path.relative_to(root).as_posix()
+        # Budget model-form row checks apply to budget portals only; the calendar
+        # portal's OpenAPI contract uses `.feeds` for iCalendar subscriptions.
+        if rel_path.startswith("web/termine/"):
+            continue
         try:
             raw_text = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
@@ -1983,6 +1994,9 @@ def check_unit_heuristics() -> None:
 
 
 _MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_LINES_WEB_PACKAGES = ("termine",)
+_MAX_LINES_WEB_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_MAX_LINES_WEB_SKIP_DIRS = frozenset({"node_modules", "dist", ".astro"})
 _MAX_FILE_LINES = 600
 
 
@@ -2000,7 +2014,58 @@ def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
             if line_count > _MAX_FILE_LINES:
                 rel = path.relative_to(root).as_posix()
                 violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    for web_pkg in _MAX_LINES_WEB_PACKAGES:
+        web_dir = root / "web" / web_pkg
+        if not web_dir.is_dir():
+            continue
+        for path in sorted(web_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in _MAX_LINES_WEB_SUFFIXES:
+                continue
+            rel_parts = path.relative_to(web_dir).parts
+            if any(part in _MAX_LINES_WEB_SKIP_DIRS for part in rel_parts):
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
     return violations
+
+
+_TERMINE_HAUSHALT_IMPORT_RE = re.compile(
+    r"""(?:from\s+["'][^"']*haushalt[^"']*["']|import\s+["'][^"']*haushalt[^"']*["']|@import\s+["'][^"']*haushalt[^"']*["']|import\s*\(\s*["'][^"']*haushalt[^"']*["']\s*\)|url\(\s*["']?[^)"']*haushalt[^)"']*["']?\s*\))"""
+)
+
+
+def find_termine_shared_boundary_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse imports from ``web/haushalt`` inside ``web/termine/src/`` outside ``src/shared/``."""
+    src_root = root / "web" / "termine" / "src"
+    if not src_root.is_dir():
+        return []
+    shared_dir = src_root / "shared"
+    violations: list[str] = []
+    for path in sorted(src_root.rglob("*")):
+        if not path.is_file() or path.suffix not in _MAX_LINES_WEB_SUFFIXES:
+            continue
+        if path == shared_dir or shared_dir in path.parents:
+            continue
+        rel = path.relative_to(root).as_posix()
+        text = _strip_js_comments_preserving_lines(path.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if _TERMINE_HAUSHALT_IMPORT_RE.search(line) is not None:
+                violations.append(
+                    f"{rel}:{lineno}: imports from web/haushalt outside web/termine/src/shared/"
+                )
+    return violations
+
+
+def check_termine_shared_boundary() -> None:
+    """Gate stage enforcing the single shared-import boundary for ``web/termine``."""
+    violations = find_termine_shared_boundary_violations(PROJECT_ROOT)
+    if violations:
+        print("web/termine imports from web/haushalt outside web/termine/src/shared/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
 
 
 def check_file_length() -> None:
@@ -3081,6 +3146,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Safe Intake", check_safe_intake),
     ("Core Dataset Names", check_core_dataset_names),
     ("File Length", check_file_length),
+    ("Termine Shared Boundary", check_termine_shared_boundary),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -3091,6 +3157,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Safe Intake": "repo",
     "Core Dataset Names": "repo",
     "File Length": "repo",
+    "Termine Shared Boundary": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -3103,6 +3170,9 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "web/haushalt/src/**",
         "web/haushalt/scripts/**",
         "web/haushalt/astro.config.mjs",
+        "web/termine/src/**",
+        "web/termine/scripts/**",
+        "web/termine/astro.config.mjs",
         "packages/**",
         "scripts/check-live.sh",
         ".github/workflows/**",
@@ -3140,6 +3210,13 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/election_files/**/*.py",
         "packages/wahlen/**/*.py",
+        "web/termine/src/**",
+        "web/termine/scripts/**",
+        "web/termine/tests/**",
+    ],
+    "Termine Shared Boundary": [
+        "scripts/project_checks.py",
+        "web/termine/src/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

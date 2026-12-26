@@ -2642,3 +2642,41 @@ def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
     assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
     assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
     assert not any("migrations" in v for v in violations)
+
+
+def test_termine_shared_boundary_stage_passes_on_repository_and_refuses_bypass(
+    tmp_path: Path,
+) -> None:
+    """web/termine may only import from web/haushalt via web/termine/src/shared/."""
+    mod = _load_project_checks()
+    assert mod.find_termine_shared_boundary_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Termine Shared Boundary" in stage_names
+    assert "Termine Shared Boundary" in mod.STAGE_INPUTS
+
+    shared_ok = tmp_path / "web/termine/src/shared/ok.ts"
+    shared_ok.parent.mkdir(parents=True)
+    shared_ok.write_text(
+        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
+        encoding="utf-8",
+    )
+    assert mod.find_termine_shared_boundary_violations(tmp_path) == []
+
+    bypass = tmp_path / "web/termine/src/views/bad.astro"
+    bypass.parent.mkdir(parents=True)
+    bypass.write_text(
+        '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_termine_shared_boundary_violations(tmp_path)
+    assert any("views/bad.astro:2" in v for v in violations)
+
+
+def test_file_length_stage_covers_web_termine_files(tmp_path: Path) -> None:
+    """Any web/termine source or test file above 600 lines fails File Length."""
+    mod = _load_project_checks()
+    too_long = tmp_path / "web/termine/src/lib/huge.ts"
+    too_long.parent.mkdir(parents=True)
+    too_long.write_text("// line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("web/termine/src/lib/huge.ts" in v and "601" in v for v in violations)
