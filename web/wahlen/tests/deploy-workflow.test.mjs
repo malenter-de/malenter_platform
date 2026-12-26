@@ -104,6 +104,28 @@ test("wahlen.yml enforces workflow_dispatch-only, main-only, contents:read, conc
 	assert.match(steps[buildIdx].run, /test -f web\/wahlen\/dist\/\.portal-id/);
 	assert.match(steps[uploadIdx].run, /--portal-id wahlen/);
 
+	// M1: Deploy summary for a broken upload states that the folder may hold a part of it.
+	const summaryStep = steps.find((s) => s.name === "Write deploy summary");
+	assert.ok(summaryStep && typeof summaryStep.run === "string");
+	const brokenSummary = spawnSync("bash", ["-c", summaryStep.run], {
+		cwd: repoRoot,
+		env: {
+			...process.env,
+			GITHUB_STEP_SUMMARY: "/dev/null",
+			JOB_STATUS: "failure",
+			UPLOAD_OUTCOME: "failure",
+			UPLOAD_STARTED: "true",
+			UPLOAD_MODE: "full",
+			UPLOAD_COUNTS: "10 sent, 0 kept, deletions via mirror --delete",
+			SMOKE_OUTCOME: "skipped",
+			RELEASE_TAG: "wahlen-data-2026-03-01.1",
+			FORCE_FULL: "false",
+		},
+		encoding: "utf8",
+	});
+	assert.equal(brokenSummary.status, 0, brokenSummary.stderr);
+	assert.match(brokenSummary.stdout, /may hold a part of/i);
+
 	// L1: Execute the actual guard step shell to prove multi-line tags are rejected.
 	const runGuard = (tag) =>
 		spawnSync("bash", ["-c", steps[guardIdx].run], {
