@@ -234,7 +234,7 @@ flowchart LR
 |---|---|---|
 | `packages/election_files` | One module per format: the federal CSV, `wahlen-sh.de`, the statistical office's sheets, the counties' result pages, a municipality's table, a checked transcription. Each returns the same reading | the database, a municipality's name, a guess |
 | `packages/wahlen` | Loader, places, checks, release, answers | reading a file format; another application |
-| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `dates.toml`, `council.toml`, `links.toml`, `gaps.toml` | figures of a result |
+| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `coming.toml`, `council.toml`, `gaps.toml` | figures of a result |
 | `web/_shared` | Tokens, theme, header, footer, languages, terms, source notice, download, client for frozen answers, test tools | anything about budgets or elections |
 | `web/wahlen` | Pages and pictures | arithmetic: no share, no change, no comparison is computed there |
 
