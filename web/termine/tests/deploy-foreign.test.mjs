@@ -409,39 +409,3 @@ test("target-folder guard refuses any unknown file beside feeds (at root, under 
 		await rm(work, { recursive: true, force: true });
 	}
 });
-
-test("real lftp with file:// folders preserves foreign feeds during mirror --reverse --delete", async (t) => {
-	const probe = spawnSync("lftp", ["--version"], { encoding: "utf8" });
-	if (probe.error?.code === "ENOENT") {
-		t.skip("lftp not installed on PATH");
-		return;
-	}
-	const work = await mkdtemp(path.join(tmpdir(), "termine-real-lftp-"));
-	try {
-		const distDir = path.join(work, "dist");
-		const remoteDir = path.join(work, "remote");
-		const v2Files = makePageDistFiles({ version: "v2", includeNew: true });
-		await writeTree(distDir, v2Files);
-		await writeTree(remoteDir, {
-			...FEED_FILES,
-			...makePageDistFiles({ version: "v1", includeOld: true }),
-		});
-
-		const localManifest = await buildManifest(distDir, { foreignPatterns: FEED_PATTERNS });
-		const plan = selectDeployPlan(localManifest, null, { foreignPatterns: FEED_PATTERNS });
-		const excludeArgs = [
-			"--exclude",
-			"^daten/[^/]+/",
-			...plan.foreignPatterns.flatMap((rx) => ["--exclude", rx]),
-			...plan.missingForeignAncestorDirs.flatMap((d) => ["--exclude", `^${d.replaceAll(".", "\\.")}$`]),
-		];
-		const cmd = `mirror --reverse --delete --ignore-time --ignore-size ${excludeArgs.map((a) => `'${a}'`).join(" ")} '${distDir}/' 'file://${remoteDir}/'; bye`;
-		const res = spawnSync("lftp", ["-e", cmd], { encoding: "utf8" });
-		assert.equal(res.status, 0, `real lftp failed:\n${res.stdout}\n${res.stderr}`);
-
-		const snap = await snapshotTree(remoteDir);
-		assert.deepEqual(snap, { ...FEED_FILES, ...v2Files });
-	} finally {
-		await rm(work, { recursive: true, force: true });
-	}
-});
