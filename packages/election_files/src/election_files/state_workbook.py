@@ -8,7 +8,7 @@ historical headerless workbooks registered by SHA-256 in
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,7 @@ from election_files.reading import (
     DocumentMeta,
     ElectionFileError,
     ElectionMeta,
+    Option,
     OptionVote,
     Reading,
     ReadingNote,
@@ -49,12 +50,66 @@ from election_files.state_keys import (
     unit_election_kind_for_area,
 )
 from election_files.state_workbook_headers import (
+    ContestSpec,
     find_code_row,
     parse_headed_spec,
     spec_from_headerless,
 )
 from election_files.state_workbook_postal import index_workbook_postal_rows
 from election_files.zip_io import sha256_file
+
+
+def _check_workbook_offenders_on_full_file(
+    raw_rows: Sequence[tuple[int, tuple[Any, ...]]],
+    cspec: ContestSpec,
+    *,
+    filename: str,
+    sheet_name: str,
+    candidates: Sequence[Option],
+) -> tuple[list[Option], bool]:
+    """Judge candidate non-option columns and valid-row presence across the whole sheet."""
+    col_by_heading = {oc.option.source_column: oc.col_idx for oc in cspec.options}
+    remaining = list(candidates)
+    has_valid_row = False
+    for row_no, row in raw_rows:
+        if not remaining and has_valid_row:
+            break
+        valid_val = parse_excel_int(
+            cell_at(row, cspec.valid_col),
+            filename=filename,
+            sheet=sheet_name,
+            row_no=row_no,
+            col_name="valid",
+        )
+        if valid_val is None:
+            continue
+        row_sum = 0
+        vals_by_col: dict[int, int] = {}
+        for oc in cspec.options:
+            val = parse_excel_int(
+                cell_at(row, oc.col_idx),
+                filename=filename,
+                sheet=sheet_name,
+                row_no=row_no,
+                col_name=oc.option.source_column,
+            )
+            if val is not None:
+                row_sum += val
+                vals_by_col[oc.col_idx] = val
+        if row_sum == valid_val:
+            has_valid_row = True
+            remaining = [
+                opt
+                for opt in remaining
+                if vals_by_col.get(col_by_heading[opt.source_column], 0) == 0
+            ]
+        else:
+            remaining = [
+                opt
+                for opt in remaining
+                if (row_sum - vals_by_col.get(col_by_heading[opt.source_column], 0)) == valid_val
+            ]
+    return remaining, has_valid_row
 
 
 def read_state_workbook(
@@ -277,7 +332,22 @@ def read_state_workbook(
 
     raw_contests = tuple(c.to_contest() for c in spec.contests)
     checked_contests, checked_ucs, val_notes = validate_contest_options(
-        raw_contests, check_inputs, member_name=f"{path.name}:{sheet.name}"
+        raw_contests,
+        check_inputs,
+        member_name=f"{path.name}:{sheet.name}",
+        full_file_check=(
+            None
+            if query_key is None
+            else (
+                lambda c_idx, cands: _check_workbook_offenders_on_full_file(
+                    pidx.raw_data_rows,
+                    spec.contests[c_idx],
+                    filename=path.name,
+                    sheet_name=sheet.name,
+                    candidates=cands,
+                )
+            )
+        ),
     )
     notes.extend(val_notes)
 

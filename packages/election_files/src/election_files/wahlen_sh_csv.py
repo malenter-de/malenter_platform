@@ -10,6 +10,7 @@ file's own columns.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 
 from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES
@@ -27,6 +28,7 @@ from election_files.reading import (
     DocumentMeta,
     ElectionFileError,
     ElectionMeta,
+    Option,
     OptionVote,
     Reading,
     ReadingNote,
@@ -46,6 +48,8 @@ from election_files.state_keys import (
 )
 from election_files.wahlen_sh_companion import read_companion_xlsx
 from election_files.wahlen_sh_rows import (
+    ParsedCsvHeader,
+    RowIdentity,
     csv_cell,
     infer_csv_kind,
     parse_csv_header,
@@ -60,6 +64,59 @@ from election_files.zip_io import (
 )
 
 _BINARY_MAGICS = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"%PDF-")
+
+
+def _check_csv_offenders_on_full_file(
+    identities: Sequence[tuple[int, list[str], RowIdentity]],
+    header: ParsedCsvHeader,
+    *,
+    filename: str,
+    has_second: bool,
+    contest_index: int,
+    candidates: Sequence[Option],
+) -> tuple[list[Option], bool]:
+    """Judge candidate non-option columns and valid-row presence across the full CSV."""
+    code_cols = header.d_cols if contest_index == 0 else header.f_cols
+    valid_role = (
+        ("first_valid" if has_second else "single_valid") if contest_index == 0 else "second_valid"
+    )
+    valid_col = header.roles.get(valid_role)
+    if valid_col is None:
+        return list(candidates), False
+    col_by_code = {code: idx for idx, code in code_cols}
+    remaining = list(candidates)
+    has_valid_row = False
+    for line_no, row, _ident in identities:
+        if not remaining and has_valid_row:
+            break
+        source_ref = f"{filename}:line {line_no}"
+        valid_val = parse_optional_int(
+            row[valid_col], column=header.headings[valid_col], source_ref=source_ref
+        )
+        if valid_val is None:
+            continue
+        row_sum = 0
+        vals_by_col: dict[int, int] = {}
+        for col_idx, code in code_cols:
+            raw = row[col_idx].strip()
+            if not raw:
+                continue
+            val = parse_optional_int(raw, column=code, source_ref=source_ref)
+            if val is not None:
+                row_sum += val
+                vals_by_col[col_idx] = val
+        if row_sum == valid_val:
+            has_valid_row = True
+            remaining = [
+                opt for opt in remaining if vals_by_col.get(col_by_code[opt.source_column], 0) == 0
+            ]
+        else:
+            remaining = [
+                opt
+                for opt in remaining
+                if (row_sum - vals_by_col.get(col_by_code[opt.source_column], 0)) == valid_val
+            ]
+    return remaining, has_valid_row
 
 
 def read_wahlen_sh_csv(
@@ -198,7 +255,23 @@ def read_wahlen_sh_csv(
         check_inputs.append(RowCheckInput(source_ref=source_ref, contest_results=tuple(ucs)))
 
     checked_contests, checked_ucs, val_notes = validate_contest_options(
-        tuple(contests_raw), check_inputs, member_name=path.name
+        tuple(contests_raw),
+        check_inputs,
+        member_name=path.name,
+        full_file_check=(
+            None
+            if query_key is None
+            else (
+                lambda c_idx, cands: _check_csv_offenders_on_full_file(
+                    identities,
+                    header,
+                    filename=path.name,
+                    has_second=has_second,
+                    contest_index=c_idx,
+                    candidates=cands,
+                )
+            )
+        ),
     )
     notes.extend(val_notes)
 

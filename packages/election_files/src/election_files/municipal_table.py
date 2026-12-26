@@ -9,6 +9,7 @@ office's final municipal-election table.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -250,6 +251,60 @@ def _infer_title_meta(
     return el_date, year, status
 
 
+def _check_municipal_offenders_on_full_file(
+    all_rows: Sequence[tuple[int, tuple[Any, ...]]],
+    blocks: tuple[_MunicipalOptionBlock, ...],
+    valid_col: int,
+    *,
+    filename: str,
+    sheet_name: str,
+    candidates: Sequence[Option],
+) -> tuple[list[Option], bool]:
+    """Judge candidate non-option columns and valid-row presence across all municipality rows."""
+    col_by_heading = {b.option.source_column: b.votes_col for b in blocks}
+    remaining = list(candidates)
+    has_valid_row = False
+    for row_no, row in all_rows:
+        if not remaining and has_valid_row:
+            break
+        valid_val = parse_excel_int(
+            cell_at(row, valid_col),
+            filename=filename,
+            sheet=sheet_name,
+            row_no=row_no,
+            col_name="valid",
+        )
+        if valid_val is None:
+            continue
+        row_sum = 0
+        vals_by_col: dict[int, int] = {}
+        for blk in blocks:
+            val = parse_excel_int(
+                cell_at(row, blk.votes_col),
+                filename=filename,
+                sheet=sheet_name,
+                row_no=row_no,
+                col_name=f"{blk.option.printed_name} Stimmen",
+            )
+            if val is not None:
+                row_sum += val
+                vals_by_col[blk.votes_col] = val
+        if row_sum == valid_val:
+            has_valid_row = True
+            remaining = [
+                opt
+                for opt in remaining
+                if vals_by_col.get(col_by_heading[opt.source_column], 0) == 0
+            ]
+        else:
+            remaining = [
+                opt
+                for opt in remaining
+                if (row_sum - vals_by_col.get(col_by_heading[opt.source_column], 0)) == valid_val
+            ]
+    return remaining, has_valid_row
+
+
 def read_municipal_table(
     path: Path,
     *,
@@ -273,6 +328,7 @@ def read_municipal_table(
 
     key_col = roles["municipality_key"]
     notes: list[ReadingNote] = extra_sheet_notes(sheets)
+    all_muni_rows: list[tuple[int, tuple[Any, ...]]] = []
     matched_rows: list[tuple[str, str, tuple[Any, ...], int]] = []
     check_inputs: list[RowCheckInput] = []
 
@@ -317,6 +373,7 @@ def read_municipal_table(
                 f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} ({sheet.name}:row {row_no})"
             )
         ags = raw_key.zfill(8)
+        all_muni_rows.append((row_no, row))
         if query_key is not None and not ags_matches_query(query_key, ags):
             continue
 
@@ -400,7 +457,23 @@ def read_municipal_table(
         votes_per_voter=None,
     )
     checked_contests, checked_ucs, val_notes = validate_contest_options(
-        (initial_contest,), check_inputs, member_name=f"{path.name}:{sheet.name}"
+        (initial_contest,),
+        check_inputs,
+        member_name=f"{path.name}:{sheet.name}",
+        full_file_check=(
+            None
+            if query_key is None
+            else (
+                lambda _c_idx, cands: _check_municipal_offenders_on_full_file(
+                    all_muni_rows,
+                    blocks,
+                    roles["valid"],
+                    filename=path.name,
+                    sheet_name=sheet.name,
+                    candidates=cands,
+                )
+            )
+        ),
     )
     notes.extend(val_notes)
 
