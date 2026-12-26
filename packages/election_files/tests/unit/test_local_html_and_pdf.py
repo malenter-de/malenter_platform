@@ -348,20 +348,101 @@ def test_pdf_mayor_ignores_side_box_as_rows_and_dispatches_by_content(tmp_path: 
 
 
 def test_pdf_enforces_all_safety_limits(tmp_path: Path) -> None:
-    """Requirement 13: PDF reader enforces size, line, token, row, column, and nesting limits."""
+    """Requirement 13: PDF reader enforces exact limit (passes) vs exact-1 (refused) for all 6."""
+    from election_files.pdf_columns import detect_table_layout
+    from election_files.pdf_extract import extract_pdf_geometry
+
     raw = _build_gridded_pdf()
     p = tmp_path / "limits.pdf"
     p.write_bytes(raw)
 
+    extracted = extract_pdf_geometry(p)
+    layout = detect_table_layout(extracted.pages[0], filename=p.name, limits=LocalReaderLimits())
+    exact_line_chars = max(len(ln.text) for pg in extracted.pages for ln in pg.lines)
+    exact_rows = sum(len(pg.lines) for pg in extracted.pages)
+    exact_cols = len(layout.columns)
+    exact_nesting = 2  # root clip state + single q..Q graphics state in _build_gridded_pdf
+
+    # Find exact PDF token count by binary search, then verify exact passes and exact-1 refuses.
+    lo, hi = 1, 2000
+    while lo < hi:
+        mid = (lo + hi) // 2
+        try:
+            read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=mid))
+            hi = mid
+        except ElectionFileError:
+            lo = mid + 1
+    exact_tokens = lo
+    assert exact_tokens > 50
+
+    # 1. max_file_bytes
+    assert (
+        len(
+            read_pdf_table(
+                p, key=INVENTED_ARS, limits=LocalReaderLimits(max_file_bytes=len(raw))
+            ).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="file_size_limit"):
         read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_file_bytes=len(raw) - 1))
+
+    # 2. max_line_chars
+    assert (
+        len(
+            read_pdf_table(
+                p, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=exact_line_chars)
+            ).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="line_length_limit"):
-        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=10))
+        read_pdf_table(
+            p, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=exact_line_chars - 1)
+        )
+
+    # 3. max_tokens
+    assert (
+        len(
+            read_pdf_table(
+                p, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_tokens)
+            ).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="token_limit"):
-        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=15))
+        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_tokens - 1))
+
+    # 4. max_rows
+    assert (
+        len(
+            read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_rows=exact_rows)).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="row_limit"):
-        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_rows=3))
+        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_rows=exact_rows - 1))
+
+    # 5. max_columns
+    assert (
+        len(
+            read_pdf_table(
+                p, key=INVENTED_ARS, limits=LocalReaderLimits(max_columns=exact_cols)
+            ).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="column_limit"):
-        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_columns=5))
+        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_columns=exact_cols - 1))
+
+    # 6. max_nesting
+    assert (
+        len(
+            read_pdf_table(
+                p, key=INVENTED_ARS, limits=LocalReaderLimits(max_nesting=exact_nesting)
+            ).units
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="nesting_limit"):
-        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_nesting=1))
+        read_pdf_table(p, key=INVENTED_ARS, limits=LocalReaderLimits(max_nesting=exact_nesting - 1))

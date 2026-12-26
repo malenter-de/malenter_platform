@@ -17,6 +17,7 @@ from election_files import (
 )
 from election_files.local_common import MAX_REFUSAL_SNIPPET_CHARS
 from election_files.pcwahl_extract import PcWahlHtmlExtractor, is_pcwahl_js
+from election_files.pcwahl_tokenizer import tokenize_js
 
 from .._pdf_builder import PdfPageSpec, build_pdf_bytes
 
@@ -227,20 +228,29 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
             p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=max_ln - 1)
         )
 
-    # 3. max_tokens (HTML events)
+    # 3. max_tokens (exact HTML/JS token bound: exact passes, exact - 1 refuses)
     ext = PcWahlHtmlExtractor(filename=p_pc.name, limits=LocalReaderLimits())
     ext.feed(html_src)
     ext.close()
+    js_token_count = sum(
+        len(
+            tokenize_js(body, filename=p_pc.name, line_offset=start - 1, limits=LocalReaderLimits())
+        )
+        for start, body in ext.scripts
+    )
+    exact_pc_tokens = max(ext._events, js_token_count)
     assert (
         len(
             read_pcwahl_html(
-                p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=1000)
+                p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_pc_tokens)
             ).units
         )
         == 1
     )
     with pytest.raises(ElectionFileError, match="token_limit"):
-        read_pcwahl_html(p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=5))
+        read_pcwahl_html(
+            p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_pc_tokens - 1)
+        )
 
     # 4. max_rows
     assert (
@@ -316,8 +326,28 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
             p_tbl, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=tbl_max_ln - 1)
         )
 
+    lo_t, hi_t = 1, 500
+    while lo_t < hi_t:
+        mid_t = (lo_t + hi_t) // 2
+        try:
+            read_html_table(p_tbl, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=mid_t))
+            hi_t = mid_t
+        except ElectionFileError:
+            lo_t = mid_t + 1
+    exact_tbl_tokens = lo_t
+    assert exact_tbl_tokens > 15
+    assert (
+        len(
+            read_html_table(
+                p_tbl, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_tbl_tokens)
+            ).printed_totals
+        )
+        == 1
+    )
     with pytest.raises(ElectionFileError, match="token_limit"):
-        read_html_table(p_tbl, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=10))
+        read_html_table(
+            p_tbl, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_tbl_tokens - 1)
+        )
 
 
 def test_l5_zw_and_origzw_disagreement_leaves_unstated_with_note(tmp_path: Path) -> None:

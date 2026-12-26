@@ -120,7 +120,7 @@ def test_form2_pcwahl_html_municipality_parts_and_county_seats(tmp_path: Path) -
         'zw = "Endergebnis";\n'
         "banz = 3; panz = 3;\n"
         'beznamen = new Array("Neuburg am See GW WK 5 bis 8", "Neuburg am See GW WK 1 bis 4", "Altdorf");\n'
-        'pnamen = new Array("ALP", "BVP", "Grantz, C.");\n'
+        'pnamen = new Array("ALP", "BVP", "Sommer, K.");\n'
         "gidx = new Array(0, 1, 3);\n"
         "gdata = new Array(1, 2, 3);\n"
         "erg = new Array(\n"
