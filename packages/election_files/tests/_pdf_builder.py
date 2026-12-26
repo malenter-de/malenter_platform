@@ -18,6 +18,8 @@ class PdfPageSpec:
     width: float = 842.0
     height: float = 595.0
     ops: list[str] = field(default_factory=list)
+    extra_resources: dict[str, str] = field(default_factory=dict)
+    extra_objects: dict[str, bytes] = field(default_factory=dict)
 
     def add_text(
         self,
@@ -78,6 +80,16 @@ def build_pdf_bytes(pages: list[PdfPageSpec]) -> bytes:
 
     page_ids: list[int] = []
     for spec in pages:
+        extra_refs: dict[str, str] = {}
+        for placeholder, obj_body in spec.extra_objects.items():
+            oid = add_obj(obj_body)
+            extra_refs[placeholder] = f"{oid} 0 R"
+        res_parts = [f"/Font << /F1 {font_id} 0 R >>"]
+        for res_key, res_val in spec.extra_resources.items():
+            resolved = res_val
+            for ph, ref in extra_refs.items():
+                resolved = resolved.replace(ph, ref)
+            res_parts.append(f"/{res_key} {resolved}")
         stream_bytes = ("\n".join(spec.ops) + "\n").encode("ascii")
         content_id = add_obj(
             f"<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
@@ -87,7 +99,7 @@ def build_pdf_bytes(pages: list[PdfPageSpec]) -> bytes:
         page_dict = (
             f"<< /Type /Page /Parent {pages_id} 0 R "
             f"/MediaBox [0 0 {spec.width:.1f} {spec.height:.1f}] "
-            f"/Resources << /Font << /F1 {font_id} 0 R >> >> "
+            f"/Resources << {' '.join(res_parts)} >> "
             f"/Contents {content_id} 0 R >>"
         ).encode("ascii")
         page_ids.append(add_obj(page_dict))
