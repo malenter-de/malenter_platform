@@ -2659,18 +2659,17 @@ def test_documents_csv_jsonb_columns_parse_as_json(
     assert rows_by_year[2026]["outlined_pages"] == ""
 
 
+@pytest.mark.system
+@pytest.mark.timeout(60)
 def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
     database_url: str,
+    cli_database_env: dict[str, str],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """L2: ``python -m haushalt.release`` exits 1 naming the unfit code and unit,
     and succeeds writing the repaired code when ``[[assign]]`` is present in
     ``corrections.toml`` (including on a container unit with children below it).
     """
-    from haushalt.release import main as release_main
-
     instance_dir = _create_test_instance(tmp_path / "inst")
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
@@ -2732,24 +2731,28 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
             fetched_at="2026-12-26T10:00:00Z",
         )
 
-    monkeypatch.setenv("MALENTER_DATABASE_URL", database_url)
-
     # 1. Without [[assign]]: CLI exits 1 naming both the unfit code and the unit, nothing published.
     out_bad = tmp_path / "out_bad"
-    rc_bad = release_main(
+    run_bad = subprocess.run(
         [
+            sys.executable,
+            "-m",
+            "haushalt.release",
             "--instance",
             str(instance_dir),
             "--out",
             str(out_bad),
             "--released-by",
             "system-test",
-        ]
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    captured_bad = capsys.readouterr()
-    assert rc_bad == 1
-    assert "9.9.9" in captured_bad.err or "999" in captured_bad.err
-    assert "produktgruppe-999" in captured_bad.err
+    assert run_bad.returncode == 1
+    assert run_bad.stdout == ""
+    assert "Framework code '999' for unit 'produktgruppe-999' does not fit" in run_bad.stderr
     with psycopg.connect(database_url) as conn:
         assert conn.execute("SELECT count(*) FROM published.release").fetchone() == (0,)
 
@@ -2764,17 +2767,25 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
         encoding="utf-8",
     )
     out_ok = tmp_path / "out_ok"
-    rc_ok = release_main(
+    run_ok = subprocess.run(
         [
+            sys.executable,
+            "-m",
+            "haushalt.release",
             "--instance",
             str(instance_dir),
             "--out",
             str(out_ok),
             "--released-by",
             "system-test",
-        ]
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert rc_ok == 0
+    assert run_ok.returncode == 0, run_ok.stderr
+    assert run_ok.stderr == ""
     with psycopg.connect(database_url) as conn:
         code_row = conn.execute(
             """
@@ -2785,6 +2796,7 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
     assert code_row == ("1.1.1",)
 
 
+@pytest.mark.system
 def test_two_year_budget_loads_and_releases_both_plan_years_from_one_document(
     database_url: str,
     tmp_path: Path,
