@@ -21,12 +21,14 @@ set -euo pipefail
 CHECK_SECRETS_ONLY=0
 DIST_DIR=""
 LOCAL_MANIFEST=""
+EXPLICIT_LOCAL_MANIFEST=0
 STAGE_DIR=""
 WORK_DIR=""
 PLANNER="web/haushalt/scripts/deploy-sync.mjs"
 GITHUB_OUT=""
 SECRET_PREFIX="FTP"
 TARGET_MARKER='_astro/\?'
+PORTAL_ID=""
 FORCE_FULL_FLAG="${FORCE_FULL:-false}"
 
 usage() {
@@ -35,7 +37,7 @@ Usage: scripts/deploy-upload.sh --check-secrets [--secret-prefix <PREFIX>]
        scripts/deploy-upload.sh --dist <dir> --work-dir <dir> [--local-manifest <file>]
                                 [--stage-dir <dir>] [--planner <path>]
                                 [--github-output <file>] [--secret-prefix <PREFIX>]
-                                [--marker <regex>] [--full]
+                                [--marker <regex>] [--portal-id <id>] [--full]
 EOF
 	exit 2
 }
@@ -54,6 +56,7 @@ while [ "$#" -gt 0 ]; do
 		--local-manifest)
 			[ "$#" -ge 2 ] || usage
 			LOCAL_MANIFEST="$2"
+			EXPLICIT_LOCAL_MANIFEST=1
 			shift 2
 			;;
 		--stage-dir)
@@ -84,6 +87,11 @@ while [ "$#" -gt 0 ]; do
 		--marker)
 			[ "$#" -ge 2 ] || usage
 			TARGET_MARKER="$2"
+			shift 2
+			;;
+		--portal-id)
+			[ "$#" -ge 2 ] || usage
+			PORTAL_ID="$2"
 			shift 2
 			;;
 		--full)
@@ -121,9 +129,9 @@ check_required_secrets() {
 	if [ "$missing" -ne 0 ]; then
 		exit 1
 	fi
-	# Refuse anything other than a bare host name before it reaches lftp.
-	if ! grep -qxE '[A-Za-z0-9.-]+' <<<"${FTP_HOST}"; then
-		echo "${host_secret} is not a bare host name (no ftp://, no path, no spaces)." >&2
+	# Refuse anything other than a single-line bare host name before it reaches lftp.
+	if [[ ! "${FTP_HOST}" =~ ^[A-Za-z0-9.-]+$ ]]; then
+		echo "${host_secret} is not a bare host name (no ftp://, no path, no spaces, no newlines)." >&2
 		exit 1
 	fi
 }
@@ -160,13 +168,28 @@ if ! getent hosts "$host" >/dev/null; then
 fi
 
 mkdir -p "$WORK_DIR"
+if [ -n "$PORTAL_ID" ]; then
+	if [[ ! "$PORTAL_ID" =~ ^[a-z0-9-]+$ ]]; then
+		echo "Invalid --portal-id (expected [a-z0-9-]+): $PORTAL_ID" >&2
+		exit 1
+	fi
+	if [ ! -f "${DIST_DIR}/.portal-id" ]; then
+		echo "Built dist directory is missing .portal-id required for --portal-id ${PORTAL_ID}: ${DIST_DIR}" >&2
+		exit 1
+	fi
+	local_portal_id="$(tr -d '\r\n' < "${DIST_DIR}/.portal-id")"
+	if [ "$local_portal_id" != "$PORTAL_ID" ]; then
+		echo "Built ${DIST_DIR}/.portal-id (${local_portal_id}) does not match --portal-id (${PORTAL_ID})." >&2
+		exit 1
+	fi
+fi
 if [ -z "$LOCAL_MANIFEST" ]; then
 	LOCAL_MANIFEST="${WORK_DIR}/deploy-manifest.json"
 fi
 if [ -z "$STAGE_DIR" ]; then
 	STAGE_DIR="${WORK_DIR}/upload-stage"
 fi
-if [ ! -f "$LOCAL_MANIFEST" ]; then
+if [ "$EXPLICIT_LOCAL_MANIFEST" -eq 0 ] || [ ! -f "$LOCAL_MANIFEST" ]; then
 	node "$PLANNER" manifest "$DIST_DIR" "$LOCAL_MANIFEST"
 fi
 
@@ -189,6 +212,20 @@ if [ -n "$listing" ] && ! grep -qx "$TARGET_MARKER" <<<"$listing"; then
 	echo "The target folder is not empty and holds no expected portal marker (${TARGET_MARKER}): refusing to mirror over it." >&2
 	printf '%s\n' "$listing" | head -20 >&2
 	exit 1
+fi
+if [ -n "$listing" ] && [ -n "$PORTAL_ID" ]; then
+	remote_portal_file="${WORK_DIR}/remote-portal-id"
+	rm -f "$remote_portal_file"
+	if ! ftp "get ./.portal-id -o '$remote_portal_file'" >/dev/null 2>&1 || [ ! -f "$remote_portal_file" ]; then
+		echo "The target folder is not empty and holds no ./.portal-id matching portal '${PORTAL_ID}': refusing to overwrite another portal's webspace." >&2
+		exit 1
+	fi
+	remote_portal_id="$(tr -d '\r\n' < "$remote_portal_file")"
+	rm -f "$remote_portal_file"
+	if [ "$remote_portal_id" != "$PORTAL_ID" ]; then
+		echo "The target folder belongs to portal '${remote_portal_id}', not '${PORTAL_ID}': refusing to mirror over it." >&2
+		exit 1
+	fi
 fi
 
 remote_manifest="${WORK_DIR}/remote-deploy-manifest.json"

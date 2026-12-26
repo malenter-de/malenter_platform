@@ -3,7 +3,7 @@ ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
 	RewriteEngine On
-	RewriteRule ^\.deploy-manifest\.json$ - [F,L]
+	RewriteRule ^\.(?:deploy-manifest\.json|portal-id)$ - [F,L]
 
 	# HTTPS_REDIRECT_START
 	RewriteCond %{SERVER_PORT} !=443

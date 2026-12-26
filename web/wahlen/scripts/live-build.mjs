@@ -322,6 +322,7 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 	const scriptHashes = [...hashSet].sort(byCodePoint);
 	const renderedHtaccess = renderWahlenHtaccess({ template: htaccessTemplate, host, scriptHashes });
 	await writeFile(htaccessPath, renderedHtaccess, "utf8");
+	await writeFile(path.join(outDir, ".portal-id"), "wahlen\n", "utf8");
 
 	return {
 		host,
