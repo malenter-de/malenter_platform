@@ -1,4 +1,4 @@
-"""Query and format the current ingestion status of all declared calendar sources."""
+"""Query and format the current ingestion and matching status of declared calendar sources."""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psycopg
 
+from termine._match_store import load_db_state, load_place_lookup, occurrence_location_texts
+from termine.normalize import normalize_place
 from termine.sources import CalendarSource
 from termine.unfold import is_coming_occurrence
 
@@ -34,6 +37,86 @@ class SourceStatus:
     ahead: int
     withdrawn: int
     cancelled: int
+    shown_events: int = 0
+    joined_events: int = 0
+    places_not_found: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarStatusSummary:
+    """Overall shown/joined event counts and unmatched-place count across the calendar."""
+
+    shown_events: int
+    joined_events: int
+    places_not_found: int
+
+
+def _count_unmatched_places(
+    cur: psycopg.Cursor[Any],
+    *,
+    ref_time: datetime,
+    zone: str,
+    source_id: str | None = None,
+) -> int:
+    """Count distinct normalised printed places without a resolved place on coming shown dates."""
+    tz = ZoneInfo(zone)
+    place_lookup = load_place_lookup(cur)
+    db_events, records_by_event, occs_by_event = load_db_state(cur)
+
+    missing_norms: set[str] = set()
+    for ev in db_events:
+        if ev.joined_into is not None:
+            continue
+        recs = records_by_event.get(ev.id, [])
+        if not recs:
+            continue
+        leading_rec = next((r for r in recs if r.leads), recs[0])
+        if source_id is not None and leading_rec.source_id != source_id:
+            continue
+        occs = occs_by_event.get(ev.id, [])
+        loc_map = occurrence_location_texts(recs, occs, tz=tz)
+        for occ in occs:
+            if occ.status == "withdrawn":
+                continue
+            if not is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=ref_time, zone=zone):
+                continue
+            printed = loc_map.get(occ.id)
+            if not printed:
+                continue
+            norm = normalize_place(printed)
+            if not norm:
+                continue
+            if occ.place_id is not None:
+                continue
+            if ev.place_id is not None and (
+                "place_id" in ev.corrected or norm in place_lookup or not place_lookup
+            ):
+                continue
+            missing_norms.add(norm)
+    return len(missing_norms)
+
+
+def get_calendar_summary(
+    conn: psycopg.Connection[Any],
+    *,
+    as_of: datetime | None = None,
+    zone: str = "Europe/Berlin",
+) -> CalendarStatusSummary:
+    """Return total shown events, joined events and distinct places not found."""
+    ref_time = as_of if as_of is not None else datetime.now(UTC)
+    with conn.cursor() as cur:
+        shown_row = cur.execute(
+            "SELECT count(*) FROM termine.event WHERE joined_into IS NULL"
+        ).fetchone()
+        joined_row = cur.execute(
+            "SELECT count(*) FROM termine.event WHERE joined_into IS NOT NULL"
+        ).fetchone()
+        places_missing = _count_unmatched_places(cur, ref_time=ref_time, zone=zone)
+    return CalendarStatusSummary(
+        shown_events=int(shown_row[0]) if shown_row is not None else 0,
+        joined_events=int(joined_row[0]) if joined_row is not None else 0,
+        places_not_found=places_missing,
+    )
 
 
 def get_sources_status(
@@ -43,7 +126,7 @@ def get_sources_status(
     as_of: datetime | None = None,
     zone: str = "Europe/Berlin",
 ) -> tuple[SourceStatus, ...]:
-    """Read the latest run, last good run and coming-date counts for each source."""
+    """Read the latest run, last good run, coming-date and match counts for each source."""
     ref_time = as_of if as_of is not None else datetime.now(UTC)
     stale_limit = timedelta(hours=STALE_AFTER_HOURS)
     results: list[SourceStatus] = []
@@ -78,6 +161,22 @@ def get_sources_status(
                 (source_id,),
             ).fetchone()
             records = int(rec_count_row[0]) if rec_count_row is not None else 0
+
+            ev_rows = cur.execute(
+                """
+                SELECT DISTINCT e.id, e.joined_into
+                FROM termine.event e
+                JOIN termine.event_record er ON er.event_id = e.id
+                JOIN termine.source_record sr ON sr.id = er.record_id
+                WHERE sr.source_id = %s
+                """,
+                (source_id,),
+            ).fetchall()
+            shown_events = sum(1 for row in ev_rows if row[1] is None)
+            joined_events = sum(1 for row in ev_rows if row[1] is not None)
+            places_not_found = _count_unmatched_places(
+                cur, ref_time=ref_time, zone=zone, source_id=source_id
+            )
 
             occ_rows = cur.execute(
                 """
@@ -127,16 +226,23 @@ def get_sources_status(
                     ahead=ahead,
                     withdrawn=withdrawn,
                     cancelled=cancelled,
+                    shown_events=shown_events,
+                    joined_events=joined_events,
+                    places_not_found=places_not_found,
                 )
             )
     return tuple(results)
 
 
-def format_sources_status(statuses: Sequence[SourceStatus]) -> str:
-    """Render ``statuses`` as a concise operator-readable table."""
+def format_sources_status(
+    statuses: Sequence[SourceStatus],
+    *,
+    summary: CalendarStatusSummary | None = None,
+) -> str:
+    """Render ``statuses`` (and optional calendar totals) as an operator-readable table."""
     lines = [
         f"{'SOURCE':<26} {'STATE':<15} {'HELD':<5} {'STALE':<5} "
-        f"{'RECS':>5} {'AHEAD':>5} {'WITHDR':>6} {'LAST GOOD'}"
+        f"{'RECS':>5} {'AHEAD':>5} {'WITHDR':>6} {'SHOWN':>5} {'JOINED':>6} {'LAST GOOD'}"
     ]
     for st in statuses:
         state_str = st.last_state or "never"
@@ -146,7 +252,20 @@ def format_sources_status(statuses: Sequence[SourceStatus]) -> str:
         suffix = f" ({st.last_held_reason})" if st.last_held and st.last_held_reason else ""
         lines.append(
             f"{st.source_id:<26} {state_str:<15} {held_str:<5} {stale_str:<5} "
-            f"{st.records:>5} {st.ahead:>5} {st.withdrawn:>6} {good_str}{suffix}"
+            f"{st.records:>5} {st.ahead:>5} {st.withdrawn:>6} "
+            f"{st.shown_events:>5} {st.joined_events:>6} {good_str}{suffix}"
+        )
+    if summary is not None:
+        lines.append(
+            f"total: shown={summary.shown_events} joined={summary.joined_events} "
+            f"places_not_found={summary.places_not_found}"
+        )
+    else:
+        shown_total = sum(st.shown_events for st in statuses)
+        joined_total = sum(st.joined_events for st in statuses)
+        places_total = sum(st.places_not_found for st in statuses)
+        lines.append(
+            f"total: shown={shown_total} joined={joined_total} places_not_found={places_total}"
         )
     return "\n".join(lines)
 
@@ -169,6 +288,9 @@ def statuses_to_json(statuses: Sequence[SourceStatus]) -> str:
             "ahead": st.ahead,
             "withdrawn": st.withdrawn,
             "cancelled": st.cancelled,
+            "shown_events": st.shown_events,
+            "joined_events": st.joined_events,
+            "places_not_found": st.places_not_found,
         }
         for st in statuses
     ]

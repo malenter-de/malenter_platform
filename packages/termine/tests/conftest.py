@@ -55,6 +55,7 @@ _DT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 _TABLE_RENAMES: tuple[tuple[str, str], ...] = (
+    ("core.area", "core_area"),
     ("core.source", "core_source"),
     ("termine.source_record", "termine_source_record"),
     ("termine.event_record", "termine_event_record"),
@@ -129,6 +130,17 @@ class SqliteTermineDB:
         self.sql_log: list[str] = []
         self._conn.executescript(
             """
+            CREATE TABLE core_area (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                level TEXT NOT NULL,
+                key_scheme TEXT NOT NULL,
+                key TEXT NOT NULL,
+                ars TEXT,
+                name TEXT NOT NULL,
+                valid_from TEXT,
+                valid_to TEXT,
+                geom TEXT
+            );
             CREATE TABLE core_source (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -208,7 +220,9 @@ class SqliteTermineDB:
                 council_meeting TEXT,
                 corrected TEXT NOT NULL,
                 licence TEXT,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                joined_into INTEGER REFERENCES termine_event(id),
+                CHECK (joined_into IS NULL OR joined_into <> id)
             );
             CREATE TABLE termine_occurrence (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -259,10 +273,33 @@ class SqliteTermineDB:
         else:
             self._conn.execute(f"RELEASE SAVEPOINT {sp}")
 
+    def seed_area(
+        self,
+        *,
+        level: str,
+        key_scheme: str,
+        key: str,
+        name: str,
+        ars: str | None = None,
+    ) -> int:
+        """Insert a row into ``core_area`` and return its generated id."""
+        cur = self._conn.execute(
+            """
+            INSERT INTO core_area (level, key_scheme, key, ars, name)
+            VALUES (?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            (level, key_scheme, key, ars, name),
+        )
+        row = cur.fetchone()
+        assert row is not None
+        return int(row[0])
+
     def snapshot_tables(self) -> dict[str, list[tuple[Any, ...]]]:
         """Return raw rows of every ``termine_*`` table (excluding ``termine_run``)."""
         out: dict[str, list[tuple[Any, ...]]] = {}
         for tbl in (
+            "termine_place",
             "termine_source_record",
             "termine_event",
             "termine_occurrence",
@@ -353,6 +390,7 @@ def make_source(
     name: str = "Gemeinde Neubach – Sitzungskalender",
     fmt: str = "ical",
     lane: str = "direct",
+    rank: int = 2,
     default_category: str = "rathaus",
     public_original: bool = False,
     toml_path: Path | None = None,
@@ -366,7 +404,7 @@ def make_source(
         address=f"https://neubach.example/feeds/{source_id}",
         lane=lane,  # type: ignore[arg-type]
         every="6h",
-        rank=2,
+        rank=rank,
         feeds=("alles", default_category),
         default_category=default_category,
         terms_info=SourceTerms(
