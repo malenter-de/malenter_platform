@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -22,6 +23,11 @@ from event_feeds import ReadingValidationError
 from malenter import config, db
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.load import LoadError, parse_fetched_at
+from termine.catalog import (
+    load_optional_categories,
+    load_optional_places,
+    validate_source_categories,
+)
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import format_match_report, match_instance
 from termine.rules import JoinInvariantError
@@ -174,12 +180,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         sources = load_all_calendar_sources(args.instance)
 
         if args.command == "load":
-            # Validate every reading file before opening a database connection.
+            # Validate every reading and instance file before opening a database connection.
             discovered = discover_reading_files(
                 args.readings,
                 sources,
                 source_filter=args.source,
             )
+            places = categories = None
+            if not args.no_match:
+                places = load_optional_places(instance.root)
+                categories = load_optional_categories(instance.root)
+                validate_source_categories(sources, categories)
             url = config.database_url()
             conninfo = db.psycopg_url(url)
             with psycopg.connect(conninfo) as conn:
@@ -203,6 +214,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         conn,
                         instance=instance,
                         sources=sources,
+                        places=places,
+                        categories=categories,
                         as_of=match_as_of,
                         zone=zone,
                     )
@@ -217,6 +230,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     instance=instance,
                     sources=sources,
                     as_of=as_of,
+                    updated_at=datetime.now(UTC),
                     zone=zone,
                     dry_run=args.dry_run,
                 )

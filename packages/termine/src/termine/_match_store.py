@@ -205,7 +205,8 @@ def sync_places(
 
     Returns ``(spelling_to_place_id, place_id_to_slug, visibly_changed_place_ids, places_changed)``.
     """
-    validate_instance_areas(cur, instance)
+    if places_catalog is not None:
+        validate_instance_areas(cur, instance)
     existing_rows = cur.execute(
         """
         SELECT id, slug, name, aliases, address, area_id, outside, declared

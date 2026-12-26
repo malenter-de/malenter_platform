@@ -153,7 +153,9 @@ def match_instance(
             place_corrected = "place_id" in ev.corrected
 
             # Item 2 & 3: places via the shared resolve_occurrence_place rule.
-            if places_catalog is None and not place_lookup:
+            # An event without a source record (from a proposal) prints no place
+            # that could replace the one it was released with.
+            if not recs or (places_catalog is None and not place_lookup):
                 ev_place = ev.place_id
                 new_event_place[ev.id] = ev_place
                 for occ in occs:
@@ -188,8 +190,11 @@ def match_instance(
                         visible_changed_events.add(ev.id)
             else:
                 leading_place = resolve_place_text(leading_text, place_lookup)
+                # A date that prints no place is at the event's place, so it has no say in it.
                 resolved_per_occ = [
-                    resolve_place_text(loc_map.get(occ.id), place_lookup) for occ in occs
+                    resolve_place_text(text, place_lookup)
+                    for text in (loc_map.get(occ.id) for occ in occs)
+                    if normalize_place(text or "")
                 ]
                 ev_place = choose_event_place(
                     resolved_per_occ,

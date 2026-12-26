@@ -144,7 +144,7 @@ Validation refuses any unknown key, duplicate `slug`, spelling colliding
 between two places after normalising, invalid `area`/`outside`/`area_open`
 combination (must be exactly one of `area`, `outside = true`, or
 `area_open = true`), or an `area` not known in `core.area`, naming both the
-file and the entry. Before checking `core.area`, `match` validates that `[area]` and any localities
+file and the entry. Where the file exists, `match` first validates that `[area]` and any localities
 declared under `[[area.localities]]` in `instance.toml` do not conflict with
 existing `core.area` rows (on both live runs and `--dry-run`, naming
 `instance.toml` and the entry on conflict) and seeds missing localities into
@@ -168,7 +168,8 @@ by `match`'s report, `status`, and `termine.get_occurrence_places`:
 - anything else is `not_found` (`place_id = NULL`, keeps its `printed_text`, no
   village, and is reported with its count of coming dates).
 
-An event receives the place shared by most of its dates (`event.place_id`); a
+An event receives the place shared by most of its dates that print one
+(`event.place_id`); an event without a source record keeps the place it has. A
 single date at another declared place carries its own `occurrence.place_id`.
 Because a single date at an unmatched venue also stores
 `occurrence.place_id = NULL`, `termine.get_occurrence_places` returns per
@@ -214,9 +215,15 @@ brackets.
   `original_*` slot, whatever the date's status; two date-only occurrences on
   the same day match, timed vs date-only do not). A new join requires at least
   one coming date.
-- **Never joined:** two events of the same source, or two council meetings
-  (`council_meeting` set or keys of the form `ALLRIS-Sitzung-<n>`), whether
-  directly or under a shared third-party leader.
+- **Never joined:** an event into another of the same source, or two council
+  meetings (`council_meeting` set or keys of the form `ALLRIS-Sitzung-<n>`),
+  whether directly or under a shared third-party leader. Two events of one
+  source may join the same leader: single dates of a series that another source
+  lists as one.
+- **A single date elsewhere:** the place compared is the event's. Where the
+  leader holds one date of a series at another venue, a source that still lists
+  the usual one joins all the same, as it does when the leader moved the time;
+  shown is what the leader says.
 - **Who leads:** lowest `rank`, then `source_id`, then `event_key`. An event
   whose coming dates are all `withdrawn` does not lead while another could; an
   event cancelled by its source does. Candidates are compared with leaders
@@ -240,7 +247,8 @@ brackets.
   alone stay unlisted.
 - **Commands and `updated_at`:** `python -m termine match --instance <path>`
   runs place sync, place/category assignment and cross-source matching in one
-  transaction (`--dry-run` changes nothing and prints the same report).
+  transaction (`--dry-run` changes nothing and prints the same report;
+  `--as-of` only judges which dates are coming, `updated_at` gets the real time).
   `python -m termine load` runs `match` at its end unless `--no-match` is
   passed, using the newest `fetched_at` among applied readings (ignoring held
   readings). Repeating `match` changes nothing, `updated_at` included; only a
