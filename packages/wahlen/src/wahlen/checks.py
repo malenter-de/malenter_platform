@@ -39,8 +39,8 @@ class AcceptedDifference:
     unit: str
     contest: str
     field: str
-    primary: int
-    second: int
+    primary: int | str
+    second: int | str
     source: str | None = None
     reason: str | None = None
 

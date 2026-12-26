@@ -82,6 +82,9 @@ def test_l1_second_source_turnout_only_without_votes_passes(helpers: Any) -> Non
     checks = run_election_checks(el, places_config=pl, party_registry=REG)
     sec_chk = next(c for c in checks if c.name == "second_source")
     assert sec_chk.passed is True
+    assert sec_chk.note is not None
+    assert "cdu" in sec_chk.note and "spd" in sec_chk.note
+    assert "total" in sec_chk.note.lower() and "district" in sec_chk.note.lower()
 
 
 def test_l1_second_source_missing_one_option_passes(helpers: Any) -> None:
@@ -111,6 +114,9 @@ def test_l1_second_source_missing_one_option_passes(helpers: Any) -> None:
     checks = run_election_checks(el, places_config=pl, party_registry=REG)
     sec_chk = next(c for c in checks if c.name == "second_source")
     assert sec_chk.passed is True
+    assert sec_chk.note is not None
+    assert "spd" in sec_chk.note
+    assert "total" in sec_chk.note.lower() and "district" in sec_chk.note.lower()
 
 
 def test_l1_units_without_entitled_against_total_with_entitled_passes(helpers: Any) -> None:

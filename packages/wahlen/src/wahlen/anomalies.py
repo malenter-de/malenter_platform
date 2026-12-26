@@ -104,6 +104,18 @@ READER_NOTE_AREA_KEY_MISMATCH = BilingualText(
         "source file; comparisons for affected places are withheld."
     ),
 )
+READER_NOTE_UNSTATED_POSTAL_MODE = BilingualText(
+    de=(
+        "Bei mindestens einem Wahlbezirk gibt die amtliche Quelldatei nicht an, ob "
+        "Briefwahlstimmen enthalten sind. Wahlbeteiligung, ein gesondertes Urnenergebnis "
+        "und Vergleiche mit anderen Wahlen werden daher nicht ausgewiesen."
+    ),
+    en=(
+        "For at least one polling district the official source file does not state whether "
+        "postal votes are included. Overall turnout, a separate ballot-box result, and "
+        "comparisons with other elections are therefore withheld."
+    ),
+)
 
 # Informational note codes emitted by packages/election_files that do not
 # invalidate district comparability on their own.
@@ -206,6 +218,7 @@ class ElectionAnomalies:
     postal_in_ballot_box_all: bool = False
     area_key_mismatch_refs: frozenset[str] = frozenset()
     area_key_mismatch_all: bool = False
+    has_unstated_postal_mode: bool = False
 
     @property
     def has_other_municipality_postal(self) -> bool:
@@ -307,6 +320,8 @@ class ElectionAnomalies:
             notes.append(READER_NOTE_POSTAL_IN_BALLOT_BOX)
         if self.has_area_key_mismatch:
             notes.append(READER_NOTE_AREA_KEY_MISMATCH)
+        if self.has_unstated_postal_mode:
+            notes.append(READER_NOTE_UNSTATED_POSTAL_MODE)
         return tuple(notes)
 
 
@@ -403,6 +418,11 @@ def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> Ele
             else:
                 area_mismatch_all = True
 
+    has_unstated_postal_mode = any(
+        u.postal_mode is None and not (collects_other_all or u.source_ref in collects_other_refs)
+        for u in ballot_boxes
+    )
+
     return ElectionAnomalies(
         counted_with_other_refs=frozenset(counted_refs),
         counted_with_other_all_ballot_boxes=counted_all_bb,
@@ -417,6 +437,7 @@ def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> Ele
         postal_in_ballot_box_all=postal_in_bb_all,
         area_key_mismatch_refs=frozenset(area_mismatch_refs),
         area_key_mismatch_all=area_mismatch_all,
+        has_unstated_postal_mode=has_unstated_postal_mode,
     )
 
 
@@ -436,6 +457,7 @@ __all__ = [
     "READER_NOTE_MIXED_ELECTION_KINDS",
     "READER_NOTE_OTHER_MUNICIPALITY_POSTAL",
     "READER_NOTE_POSTAL_IN_BALLOT_BOX",
+    "READER_NOTE_UNSTATED_POSTAL_MODE",
     "REASON_AREA_KEY_MISMATCH",
     "REASON_OTHER_MUNICIPALITY_POSTAL",
     "REASON_POSTAL_IN_BALLOT_BOX",

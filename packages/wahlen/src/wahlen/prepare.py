@@ -21,7 +21,7 @@ from wahlen.aggregate import (
 )
 from wahlen.checks import AcceptedCheck, CheckResult, run_election_checks
 from wahlen.council import CouncilConfig, validate_council_seats_against_elections
-from wahlen.math_rules import ElectionAnomalies, inspect_anomalies, unit_basis
+from wahlen.math_rules import ElectionAnomalies, inspect_anomalies, resolve_postal_basis
 from wahlen.model import (
     Basis,
     BilingualText,
@@ -187,45 +187,15 @@ def _municipality_contests_for_election(
                 suppress_percentages=suppress_pct,
             )
 
-        if anomalies.has_collects_other_postal:
-            src_units = bb_units or (total_units[:1] if total_units else postal_units)
-            if src_units:
-                result_list.append(_agg(src_units, "unknown", suppress_pct=True))
-            continue
-
-        if anomalies.has_other_municipality_postal:
-            if bb_units:
-                result_list.append(_agg(bb_units, "without_postal", suppress_pct=True))
-                bb_list.append(_agg(bb_units, "ballot_box"))
-            elif total_units:
-                result_list.append(_agg([total_units[0]], "unknown", suppress_pct=True))
-            elif postal_units:
-                result_list.append(_agg(postal_units, "unknown", suppress_pct=True))
-            continue
-
-        if bb_units:
-            modes = {u.postal_mode for u in bb_units}
-            if modes == {"included"} and not postal_units and not anomalies.has_joint_postal:
-                result_list.append(_agg(bb_units, "all"))
-            elif postal_units and not anomalies.has_joint_postal:
-                result_list.append(_agg([*bb_units, *postal_units], "all"))
-                bb_list.append(_agg(bb_units, "ballot_box"))
-            else:
-                result_list.append(_agg(bb_units, "without_postal"))
-                bb_list.append(_agg(bb_units, "ballot_box"))
-        elif total_units:
-            primary_total = total_units[0]
-            if (
-                primary_total.postal_mode == "excluded"
-                and postal_units
-                and not anomalies.has_joint_postal
-            ):
-                result_list.append(_agg([primary_total, *postal_units], "all"))
-                bb_list.append(_agg([primary_total], "ballot_box"))
-            else:
-                result_list.append(_agg([primary_total], unit_basis(primary_total)))
-        elif postal_units:
-            result_list.append(_agg(postal_units, "postal"))
+        res = resolve_postal_basis(
+            (*bb_units, *postal_units, *total_units),
+            anomalies,
+            municipality=True,
+        )
+        if res.units:
+            result_list.append(_agg(res.units, res.basis, suppress_pct=res.suppress_percentages))
+        if res.ballot_box_units:
+            bb_list.append(_agg(res.ballot_box_units, "ballot_box"))
 
     return tuple(result_list), tuple(bb_list)
 
@@ -281,12 +251,9 @@ def prepare_wahlen_data(
 
         prep_places: list[PreparedPlace] = []
         for rp in resolution.places:
-            p_suppress = anomalies.place_collects_other_postal(rp.units)
-            if p_suppress:
-                p_basis: Basis = "unknown"
-            else:
-                p_bases = {unit_basis(u) for u in rp.units}
-                p_basis = next(iter(p_bases)) if len(p_bases) == 1 else "unknown"
+            p_res = resolve_postal_basis(rp.units, anomalies, municipality=False)
+            p_basis = p_res.basis
+            p_suppress = p_res.suppress_percentages
             p_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -324,8 +291,9 @@ def prepare_wahlen_data(
 
         prep_units: list[tuple[UnitRow, Basis, tuple[AggContest, ...]]] = []
         for unit in election.units:
-            u_suppress = anomalies.unit_collects_other_postal(unit.source_ref)
-            ub: Basis = "unknown" if u_suppress else unit_basis(unit)
+            u_res = resolve_postal_basis((unit,), anomalies, municipality=False)
+            ub = u_res.basis
+            u_suppress = u_res.suppress_percentages
             u_contests = tuple(
                 aggregate_contest(
                     contest,

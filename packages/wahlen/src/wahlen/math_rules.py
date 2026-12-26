@@ -13,6 +13,7 @@ Every rule about what may be compared with what lives here (and in
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
@@ -34,6 +35,7 @@ from wahlen.anomalies import (
     READER_NOTE_MIXED_ELECTION_KINDS,
     READER_NOTE_OTHER_MUNICIPALITY_POSTAL,
     READER_NOTE_POSTAL_IN_BALLOT_BOX,
+    READER_NOTE_UNSTATED_POSTAL_MODE,
     REASON_AREA_KEY_MISMATCH,
     REASON_OTHER_MUNICIPALITY_POSTAL,
     REASON_POSTAL_IN_BALLOT_BOX,
@@ -175,21 +177,155 @@ def is_series_folded(shares: Sequence[float | None]) -> bool:
     return not any(share is not None and share >= FOLD_THRESHOLD_PERCENT for share in shares)
 
 
-def unit_basis(unit: UnitRow) -> Basis:
-    """Map a unit's ``(kind, postal_mode)`` to its OpenAPI ``Basis``."""
-    if unit.kind == "postal":
-        return "postal"
-    if unit.kind == "ballot_box":
-        if unit.postal_mode == "included":
-            return "all"
-        if unit.postal_mode == "separate":
-            return "ballot_box"
-        return "unknown"
-    if unit.postal_mode == "included":
-        return "all"
-    if unit.postal_mode == "excluded":
-        return "without_postal"
-    return "unknown"
+@dataclass(frozen=True)
+class PostalBasisResolution:
+    """Resolved counting basis and unit selection for any set of districts."""
+
+    basis: Basis
+    units: tuple[UnitRow, ...]
+    ballot_box_units: tuple[UnitRow, ...] = ()
+    suppress_percentages: bool = False
+
+
+def resolve_postal_basis(
+    units: Sequence[UnitRow],
+    anomalies: ElectionAnomalies | None = None,
+    *,
+    municipality: bool = False,
+) -> PostalBasisResolution:
+    """Resolve the counting ``Basis`` and unit subset for any set of districts.
+
+    Used uniformly for municipality totals, places, individual units and
+    ``second_source`` comparisons. Any ballot-box district whose ``postal_mode``
+    is unstated (``None``) resolves to ``basis="unknown"`` with no ballot-box
+    result. The ``collects_other_postal_votes`` exception resolves to
+    ``basis="unknown"`` with percentages suppressed.
+    """
+    bb_units = tuple(u for u in units if u.kind == "ballot_box")
+    postal_units = tuple(u for u in units if u.kind == "postal")
+    total_units = tuple(u for u in units if u.kind == "total")
+
+    collects_other = (
+        False
+        if anomalies is None
+        else (
+            anomalies.has_collects_other_postal
+            if municipality
+            else anomalies.place_collects_other_postal(units)
+        )
+    )
+    if collects_other:
+        src = bb_units or (total_units[:1] if total_units else postal_units)
+        return PostalBasisResolution(
+            basis="unknown",
+            units=src,
+            ballot_box_units=(),
+            suppress_percentages=True,
+        )
+
+    other_muni_postal = bool(
+        municipality and anomalies is not None and anomalies.has_other_municipality_postal
+    )
+    joint_postal = bool(municipality and anomalies is not None and anomalies.has_joint_postal)
+
+    if bb_units:
+        modes = {u.postal_mode for u in bb_units}
+        if not municipality:
+            if postal_units or total_units:
+                return PostalBasisResolution(basis="unknown", units=tuple(units))
+            if modes == {"included"}:
+                return PostalBasisResolution(basis="all", units=bb_units)
+            if modes == {"separate"}:
+                return PostalBasisResolution(
+                    basis="ballot_box",
+                    units=bb_units,
+                    ballot_box_units=bb_units,
+                )
+            return PostalBasisResolution(basis="unknown", units=bb_units)
+
+        if None in modes:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=bb_units,
+                ballot_box_units=(),
+                suppress_percentages=other_muni_postal,
+            )
+        if other_muni_postal:
+            if modes == {"separate"}:
+                return PostalBasisResolution(
+                    basis="without_postal",
+                    units=bb_units,
+                    ballot_box_units=bb_units,
+                    suppress_percentages=True,
+                )
+            return PostalBasisResolution(
+                basis="unknown",
+                units=bb_units,
+                ballot_box_units=(),
+                suppress_percentages=True,
+            )
+        if modes == {"included"}:
+            if not postal_units and not joint_postal:
+                return PostalBasisResolution(basis="all", units=bb_units)
+            return PostalBasisResolution(basis="unknown", units=bb_units)
+        if modes == {"separate"}:
+            if postal_units and not joint_postal:
+                return PostalBasisResolution(
+                    basis="all",
+                    units=(*bb_units, *postal_units),
+                    ballot_box_units=bb_units,
+                )
+            return PostalBasisResolution(
+                basis="without_postal",
+                units=bb_units,
+                ballot_box_units=bb_units,
+            )
+        if modes == {"included", "separate"} and postal_units and not joint_postal:
+            return PostalBasisResolution(
+                basis="all",
+                units=(*bb_units, *postal_units),
+                ballot_box_units=(),
+            )
+        return PostalBasisResolution(basis="unknown", units=bb_units)
+
+    if total_units:
+        primary_total = total_units[0]
+        if other_muni_postal:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=(primary_total,),
+                suppress_percentages=True,
+            )
+        if (
+            municipality
+            and primary_total.postal_mode == "excluded"
+            and postal_units
+            and not joint_postal
+        ):
+            return PostalBasisResolution(
+                basis="all",
+                units=(primary_total, *postal_units),
+                ballot_box_units=(primary_total,),
+            )
+        t_basis: Basis = (
+            "all"
+            if primary_total.postal_mode == "included"
+            else "without_postal"
+            if primary_total.postal_mode == "excluded"
+            else "unknown"
+        )
+        return PostalBasisResolution(basis=t_basis, units=(primary_total,))
+
+    if postal_units:
+        if other_muni_postal:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=postal_units,
+                suppress_percentages=True,
+            )
+        return PostalBasisResolution(basis="postal", units=postal_units)
+
+    return PostalBasisResolution(basis="unknown", units=())
 
 
 def gap_between(
@@ -276,6 +412,7 @@ __all__ = [
     "READER_NOTE_MIXED_ELECTION_KINDS",
     "READER_NOTE_OTHER_MUNICIPALITY_POSTAL",
     "READER_NOTE_POSTAL_IN_BALLOT_BOX",
+    "READER_NOTE_UNSTATED_POSTAL_MODE",
     "REASON_AREA_KEY_MISMATCH",
     "REASON_COUNTED_WITH_OTHER",
     "REASON_DIFFERENT_BASIS",
@@ -293,6 +430,7 @@ __all__ = [
     "REASON_UNIT_NOT_COMPARED",
     "REASON_UNKNOWN_BASIS",
     "ElectionAnomalies",
+    "PostalBasisResolution",
     "UnknownNoteCodeError",
     "comparison_refusal_reason",
     "gap_between",
@@ -300,8 +438,8 @@ __all__ = [
     "is_option_folded",
     "is_series_folded",
     "reason_zero_or_not_on_ballot",
+    "resolve_postal_basis",
     "round_decimal_str",
     "round_diff_percent",
     "round_percent",
-    "unit_basis",
 ]

@@ -331,6 +331,16 @@ def _parse_gaps_toml(path: Path) -> tuple[GapDef, ...]:
     return tuple(gaps)
 
 
+def _parse_diff_value(raw: Any, path: Path, field: str) -> int | str:
+    if isinstance(raw, bool):
+        raise field_error(path, field, "must be an integer or non-empty string")
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    raise field_error(path, field, "must be an integer or non-empty string")
+
+
 def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
     if not path.is_file():
         return ()
@@ -351,12 +361,8 @@ def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
             dp = f"{prefix}.difference[{d_idx}]"
             if not isinstance(d_raw, Mapping):
                 raise field_error(path, dp, "must be a table")
-            p_val = d_raw.get("primary")
-            s_val = d_raw.get("second")
-            if isinstance(p_val, bool) or not isinstance(p_val, int):
-                raise field_error(path, f"{dp}.primary", "must be an integer")
-            if isinstance(s_val, bool) or not isinstance(s_val, int):
-                raise field_error(path, f"{dp}.second", "must be an integer")
+            p_val = _parse_diff_value(d_raw.get("primary"), path, f"{dp}.primary")
+            s_val = _parse_diff_value(d_raw.get("second"), path, f"{dp}.second")
             parsed_diffs.append(
                 AcceptedDifference(
                     unit=require_non_empty_str(d_raw, "unit", path, f"{dp}.unit"),
