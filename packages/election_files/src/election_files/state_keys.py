@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
 
 from election_files.federal_columns import QueryKey
 from election_files.reading import (
@@ -27,6 +28,24 @@ _HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
 _HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
 _WHITESPACE_RE = re.compile(r"\s+")
 _WK_LABEL_RE = re.compile(r"^\s*(\d+)\s*[-–]\s*(.+?)\s*$")
+_GERMAN_DATE_RE = re.compile(
+    r"\b(\d{1,2})\.\s*(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+_MONTHS_DE: dict[str, int] = {
+    "januar": 1,
+    "februar": 2,
+    "märz": 3,
+    "april": 4,
+    "mai": 5,
+    "juni": 6,
+    "juli": 7,
+    "august": 8,
+    "september": 9,
+    "oktober": 10,
+    "november": 11,
+    "dezember": 12,
+}
 # German states without Regierungsbezirke whose 3-digit AGS prefix (SS0) is fixed.
 # Includes the official portal companion spelling "Schleswig-Holstien".
 _FIXED_STATE_PREFIXES: tuple[tuple[str, str], ...] = (
@@ -42,6 +61,19 @@ _FIXED_STATE_PREFIXES: tuple[tuple[str, str], ...] = (
     ("thüringen", "160"),
     ("thueringen", "160"),
 )
+
+
+def parse_german_date(text: str, *, filename: str, sheet_name: str) -> date | None:
+    """Parse the first German long date (``DD. Monat YYYY``) in ``text``, refusing invalid dates."""
+    dm = _GERMAN_DATE_RE.search(text)
+    if not dm:
+        return None
+    try:
+        return date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+    except ValueError as exc:
+        raise ElectionFileError(
+            f"Invalid election date {dm.group(0)!r} in {filename} ({sheet_name}): {exc}"
+        ) from exc
 
 
 def infer_state_prefix_from_text(text: str) -> str | None:

@@ -19,29 +19,15 @@ from election_files.reading import (
     ResultStatus,
     UnknownColumnError,
 )
-from election_files.state_keys import clean_wrapped_heading, infer_state_prefix_from_text
+from election_files.state_keys import (
+    clean_wrapped_heading,
+    infer_state_prefix_from_text,
+    parse_german_date,
+)
 
 _CODE_D_RE = re.compile(r"^D(\d+)$")
 _CODE_F_RE = re.compile(r"^F(\d+)$")
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
-_GERMAN_DATE_RE = re.compile(
-    r"\b(\d{1,2})\.\s*(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})\b",
-    re.IGNORECASE,
-)
-_MONTHS_DE: dict[str, int] = {
-    "januar": 1,
-    "februar": 2,
-    "märz": 3,
-    "april": 4,
-    "mai": 5,
-    "juni": 6,
-    "juli": 7,
-    "august": 8,
-    "september": 9,
-    "oktober": 10,
-    "november": 11,
-    "dezember": 12,
-}
 
 _META_HEADING_ROLES: dict[str, str] = {
     "statistische kennziffer": "statistical_key",
@@ -289,21 +275,10 @@ def _infer_meta_from_title(
         el_kind = "district_council"
         mixed = True
 
-    el_date: date | None = None
-    year: int | None = None
-    dm = _GERMAN_DATE_RE.search(joined)
-    if dm:
-        try:
-            el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
-        except ValueError as exc:
-            raise ElectionFileError(
-                f"Invalid election date {dm.group(0)!r} in {filename} ({sheet_name}): {exc}"
-            ) from exc
-        year = el_date.year
-    else:
-        ym = _YEAR_RE.search(joined)
-        if ym:
-            year = int(ym.group(1))
+    el_date = parse_german_date(joined, filename=filename, sheet_name=sheet_name)
+    year: int | None = el_date.year if el_date is not None else None
+    if year is None and (ym := _YEAR_RE.search(joined)):
+        year = int(ym.group(1))
 
     if "berichtig" in low or "korrektur" in low:
         status: ResultStatus = "corrected"
@@ -316,6 +291,77 @@ def _infer_meta_from_title(
 
     state_prefix = infer_state_prefix_from_text(joined)
     return el_kind, mixed, el_date, year, status, state_prefix
+
+
+def _multi_option_merge_cells(
+    sheet: SheetData,
+    code_row_idx: int,
+    codes: list[str],
+) -> set[tuple[int, int]]:
+    """Return 0-based ``(row, col)`` header cells covered by merges spanning multiple options."""
+    covered: set[tuple[int, int]] = set()
+    width = len(codes)
+    for m in sheet.merges:
+        if m.min_row > code_row_idx or m.min_col == m.max_col:
+            continue
+        opt_cols = sum(
+            1
+            for c in range(m.min_col, min(m.max_col + 1, width))
+            if _CODE_D_RE.fullmatch(codes[c]) or _CODE_F_RE.fullmatch(codes[c])
+        )
+        if opt_cols < 2:
+            continue
+        for r in range(m.min_row - 1, min(m.max_row, code_row_idx)):
+            for c in range(m.min_col, min(m.max_col + 1, width)):
+                covered.add((r, c))
+    return covered
+
+
+def _is_option_group_banner(text: str) -> bool:
+    low = text.strip().lower()
+    return low.startswith("von den gültigen stimmen") or low in {
+        "erststimmen",
+        "zweitstimmen",
+        "stimmen",
+        "gültige stimmen",
+    }
+
+
+def _resolve_option_heading(
+    grid: list[list[str]],
+    *,
+    header_start: int,
+    code_row_idx: int,
+    col_idx: int,
+    code: str,
+    contest_kind: ContestKind,
+    multi_opt_cells: set[tuple[int, int]],
+    seen_names: dict[str, str],
+    filename: str,
+    sheet_name: str,
+) -> str:
+    """Resolve one option column's own heading, refusing multi-option merges and duplicates."""
+    opt_texts: list[str] = []
+    for r in range(header_start, code_row_idx):
+        if (r, col_idx) in multi_opt_cells:
+            continue
+        t = grid[r][col_idx]
+        if t and not _is_option_group_banner(t) and (not opt_texts or opt_texts[-1] != t):
+            opt_texts.append(t)
+    opt_name = _strip_vote_suffix(opt_texts[-1] if opt_texts else "", contest_kind)
+    if not opt_name:
+        raise ElectionFileError(
+            f"Option code {code!r} at column {col_idx + 1} has no heading in "
+            f"{filename} ({sheet_name})"
+        )
+    norm_name = opt_name.casefold()
+    if norm_name in seen_names:
+        raise ElectionFileError(
+            f"Duplicate option heading {opt_name!r} for codes {seen_names[norm_name]!r} "
+            f"and {code!r} in {filename} ({sheet_name})"
+        )
+    seen_names[norm_name] = code
+    return opt_name
 
 
 def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> WorkbookSpec:
@@ -338,8 +384,11 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             break
 
     grid = _propagate_merged_grid(sheet, code_row_idx, width)
+    multi_opt_cells = _multi_option_merge_cells(sheet, code_row_idx, codes)
     roles: dict[str, int] = {}
     seen_codes: set[str] = set()
+    seen_d_names: dict[str, str] = {}
+    seen_f_names: dict[str, str] = {}
     has_second = "F" in codes
     d_inv = d_val = f_inv = f_val = None
     d_opts: list[OptionCol] = []
@@ -395,12 +444,18 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             else:
                 f_val = c
         elif _CODE_D_RE.fullmatch(code):
-            opt_name = _strip_vote_suffix(dedup_texts[-1] if dedup_texts else "", first_kind)
-            if not opt_name:
-                raise ElectionFileError(
-                    f"Option code {code!r} at column {c + 1} has no heading in "
-                    f"{filename} ({sheet.name})"
-                )
+            opt_name = _resolve_option_heading(
+                grid,
+                header_start=header_start,
+                code_row_idx=code_row_idx,
+                col_idx=c,
+                code=code,
+                contest_kind=first_kind,
+                multi_opt_cells=multi_opt_cells,
+                seen_names=seen_d_names,
+                filename=filename,
+                sheet_name=sheet.name,
+            )
             opt = Option(
                 len(d_opts) + 1,
                 _classify_option(opt_name, first_kind, None),
@@ -410,12 +465,18 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             )
             d_opts.append(OptionCol(c, opt))
         elif _CODE_F_RE.fullmatch(code):
-            opt_name = _strip_vote_suffix(dedup_texts[-1] if dedup_texts else "", "second_vote")
-            if not opt_name:
-                raise ElectionFileError(
-                    f"Option code {code!r} at column {c + 1} has no heading in "
-                    f"{filename} ({sheet.name})"
-                )
+            opt_name = _resolve_option_heading(
+                grid,
+                header_start=header_start,
+                code_row_idx=code_row_idx,
+                col_idx=c,
+                code=code,
+                contest_kind="second_vote",
+                multi_opt_cells=multi_opt_cells,
+                seen_names=seen_f_names,
+                filename=filename,
+                sheet_name=sheet.name,
+            )
             opt = Option(
                 len(f_opts) + 1,
                 _classify_option(opt_name, "second_vote", None),
@@ -466,47 +527,35 @@ def spec_from_headerless(layout: HeaderlessLayout, *, filename: str) -> Workbook
     second_opts: list[OptionCol] = []
     single_opts: list[OptionCol] = []
 
+    opt_targets: dict[str, tuple[ContestKind, list[OptionCol]]] = {
+        "first_option": ("first_vote", first_opts),
+        "second_option": ("second_vote", second_opts),
+        "single_option": ("single", single_opts),
+    }
     for idx, col in enumerate(layout.columns):
         role = col.role
         if role == "first_invalid":
             first_inv = idx
         elif role == "first_valid":
             first_val = idx
-        elif role == "first_option":
-            opt = Option(
-                len(first_opts) + 1,
-                _classify_option(col.heading, "first_vote", col.option_kind),
-                col.heading,
-                col.heading,
-                col.code,
-            )
-            first_opts.append(OptionCol(idx, opt))
         elif role == "second_invalid":
             second_inv = idx
         elif role == "second_valid":
             second_val = idx
-        elif role == "second_option":
-            opt = Option(
-                len(second_opts) + 1,
-                _classify_option(col.heading, "second_vote", col.option_kind),
-                col.heading,
-                col.heading,
-                col.code,
-            )
-            second_opts.append(OptionCol(idx, opt))
         elif role == "single_invalid":
             single_inv = idx
         elif role == "single_valid":
             single_val = idx
-        elif role == "single_option":
+        elif role in opt_targets:
+            ck, bucket = opt_targets[role]
             opt = Option(
-                len(single_opts) + 1,
-                _classify_option(col.heading, "single", col.option_kind),
+                len(bucket) + 1,
+                _classify_option(col.heading, ck, col.option_kind),
                 col.heading,
                 col.heading,
                 col.code,
             )
-            single_opts.append(OptionCol(idx, opt))
+            bucket.append(OptionCol(idx, opt))
         else:
             roles[role] = idx
 
