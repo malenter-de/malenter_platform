@@ -726,3 +726,222 @@ def test_freeze_refuses_pre_migration_release_without_release_summary_check(
     assert exc.value.code == "missing_schedule_check"
     assert "budget-release" in exc.value.detail
     assert not (tmp_path / "pre_0037_api").exists()
+
+
+def test_cross_document_stock_compares_closing_against_next_accounts_opening() -> None:
+    """Finding 4: same-date closing_stock in JA N must be compared against opening_stock in JA N+1."""
+    profile = get_state_profile("SH")
+    sha23 = "1" * 64
+    sha24 = "2" * 64
+    loaded = [
+        LoadedScheduleTable(
+            schedule="liabilities_maturity",
+            legal_reference=profile.schedule_form("liabilities_maturity").legal_reference,
+            title="Verbindlichkeitenspiegel 2023",
+            pages=(34,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            source_kind="annual_accounts",
+            source_plan_year=2023,
+            source_supplement=None,
+            document_sha256=sha23,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="cash_loans",
+                    printed_label="4.3 Verbindlichkeiten aus Kassenkrediten",
+                    section=None,
+                    is_total=False,
+                    page=34,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=2023,
+                            as_of_date=date(2023, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("0"),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=34,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+        LoadedScheduleTable(
+            schedule="liabilities_maturity",
+            legal_reference=profile.schedule_form("liabilities_maturity").legal_reference,
+            title="Verbindlichkeitenspiegel 2024",
+            pages=(36,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            source_kind="annual_accounts",
+            source_plan_year=2024,
+            source_supplement=None,
+            document_sha256=sha24,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="cash_loans",
+                    printed_label="4.3 Verbindlichkeiten aus Kassenkrediten",
+                    section=None,
+                    is_total=False,
+                    page=36,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="opening_stock",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=2023,
+                            as_of_date=date(2023, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("1500000"),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=36,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+    ]
+    rec = reconcile_schedules(loaded, profile=profile)
+    cross = [
+        c
+        for c in rec.checks
+        if c.schedule == "liabilities_maturity" and c.check_kind == "cross_document_stock"
+    ]
+    assert len(cross) == 1
+    assert cross[0].status == "diff"
+    assert cross[0].diff_amount == Decimal("1500000")
+    assert getattr(cross[0], "observed_basis", None) == "actual"
+    assert getattr(cross[0], "expected_basis", None) == "actual"
+
+
+def test_cross_document_stock_distinguishes_plan_vs_actual_from_contradiction() -> None:
+    """Finding 10: a planned stock differing from an actual stock must carry status plan_vs_actual."""
+    profile = get_state_profile("SH")
+    sha24 = "3" * 64
+    sha26 = "4" * 64
+    loaded = [
+        LoadedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+            title="Kredite 2024",
+            pages=(14,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            source_kind="budget_plan",
+            source_plan_year=2024,
+            source_supplement=None,
+            document_sha256=sha24,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="loans_closing",
+                    printed_label="Plan - 2024",
+                    section=None,
+                    is_total=False,
+                    page=14,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=2024,
+                            as_of_date=date(2024, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("20000000"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=14,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+        LoadedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+            title="Kredite 2026",
+            pages=(14,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            source_kind="budget_plan",
+            source_plan_year=2026,
+            source_supplement=None,
+            document_sha256=sha26,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="loans_closing",
+                    printed_label="Ist - 2024",
+                    section=None,
+                    is_total=False,
+                    page=14,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=2024,
+                            as_of_date=date(2024, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("18159000"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=14,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+    ]
+    rec = reconcile_schedules(loaded, profile=profile)
+    cross = [c for c in rec.checks if c.check_kind == "cross_document_stock"]
+    assert len(cross) == 1
+    assert cross[0].status == "plan_vs_actual"
+    assert getattr(cross[0], "observed_basis", None) == "plan"
+    assert getattr(cross[0], "expected_basis", None) == "actual"
