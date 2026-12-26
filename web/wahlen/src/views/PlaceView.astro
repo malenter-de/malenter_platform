@@ -16,6 +16,7 @@ import type {
 	PlaceList,
 	TurnoutHistory,
 } from "../lib/api/client.ts";
+import { findSharedChartBreaks } from "../lib/chart-layout.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
 import { homePath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
 import {
@@ -82,6 +83,12 @@ const trailItems = [
 ];
 
 const isDefaultActiveKind = resolvedKind === defaultKind;
+const sharedCompareBreaks = seriesModel
+	? findSharedChartBreaks(
+			seriesModel.pairedComparisons.map((p) => p.series),
+			seriesModel.timelineDates,
+		)
+	: { breaks: [], signature: "" };
 const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(6).length : 0;
 const narrowMoreLabel =
 	narrowExtraCount === 1
@@ -228,6 +235,27 @@ const narrowMoreLabel =
 				<p class="lead">{t.place.compareLead}</p>
 			</div>
 
+			{sharedCompareBreaks.breaks.length > 0 && (
+				<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
+					<p class="breaks-heading">{t.chart.breaksHeading}</p>
+					<ol class="breaks-list">
+						{sharedCompareBreaks.breaks.map((brk) => (
+							<li class="break-item">
+								<span class="break-num mono" aria-hidden="true">
+									{brk.number}
+								</span>
+								<span class="break-text">
+									<strong class="tnum">
+										{brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}
+									</strong>
+									: {brk.reason}
+								</span>
+							</li>
+						))}
+					</ol>
+				</div>
+			)}
+
 			<div class="compare-grid">
 				{seriesModel.pairedComparisons.map((pair) => (
 					<article class="compare-card arbo-surface" data-compare-party={pair.partyKey}>
@@ -240,7 +268,9 @@ const narrowMoreLabel =
 						<LineChart
 							series={pair.series}
 							paired={true}
-							hideBreaksPanel={true}
+							breaksId={`compare-breaks-${pair.partyKey}`}
+							sharedBreaksId={sharedCompareBreaks.signature ? "compare-breaks" : undefined}
+							sharedBreakSignature={sharedCompareBreaks.signature || undefined}
 							timelineDates={seriesModel.timelineDates}
 							ariaLabel={pair.ariaLabel}
 							breaksHeading={t.chart.breaksHeading}

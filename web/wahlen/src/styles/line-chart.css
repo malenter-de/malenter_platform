@@ -142,7 +142,7 @@
 	fill: var(--muted);
 }
 
-.line-chart-block .breaks-panel {
+.breaks-panel {
 	display: grid;
 	gap: 0.35rem;
 	padding: 0.65rem 0.85rem;
@@ -151,14 +151,14 @@
 	background: var(--surface-2);
 }
 
-.line-chart-block .breaks-heading {
+.breaks-heading {
 	margin: 0;
 	font-size: 0.8rem;
 	font-weight: 640;
 	color: var(--ink);
 }
 
-.line-chart-block .breaks-list {
+.breaks-list {
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -166,11 +166,11 @@
 	gap: 0.35rem;
 }
 
-.line-chart-block .breaks-list-folded {
+.breaks-list-folded {
 	margin-top: 0.5rem;
 }
 
-.line-chart-block .break-item {
+.break-item {
 	display: flex;
 	align-items: baseline;
 	gap: 0.5rem;
@@ -179,7 +179,7 @@
 	line-height: 1.4;
 }
 
-.line-chart-block .break-num {
+.break-num {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
@@ -194,7 +194,7 @@
 	font-weight: 680;
 }
 
-.line-chart-block .break-text strong {
+.break-text strong {
 	color: var(--ink);
 }
 

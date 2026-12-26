@@ -542,3 +542,45 @@ export function computeLineChartLayout(
 		breaks,
 	};
 }
+
+/** Deterministic key for a chart's ordered break list (used to match a shared panel). */
+export function chartBreakSignature(breaks: readonly LayoutBreak[]): string {
+	return breaks.map((b) => `${b.number}|${b.fromDate}|${b.toDate}|${b.reason}`).join("||");
+}
+
+/** Find a non-empty break list shared identically by at least two charts in a group. */
+export function findSharedChartBreaks(
+	seriesLists: readonly (readonly ChartSeriesInput[])[],
+	timelineDates?: readonly string[],
+): { readonly breaks: readonly LayoutBreak[]; readonly signature: string } {
+	if (seriesLists.length < 2) return { breaks: [], signature: "" };
+	const opts: ChartLayoutOptions = {
+		width: 460,
+		height: 190,
+		padLeft: 34,
+		padRight: 172,
+		padTop: 24,
+		padBottom: 28,
+		minLabelGap: 17,
+		minTickGap: 36,
+		timelineDates,
+	};
+	const counts = new Map<string, { breaks: readonly LayoutBreak[]; count: number }>();
+	for (const list of seriesLists) {
+		const breaks = computeLineChartLayout(list, opts).breaks;
+		if (breaks.length === 0) continue;
+		const sig = chartBreakSignature(breaks);
+		const hit = counts.get(sig);
+		if (hit) hit.count++;
+		else counts.set(sig, { breaks, count: 1 });
+	}
+	let bestSig = "";
+	let best: { breaks: readonly LayoutBreak[]; count: number } | null = null;
+	for (const [sig, entry] of counts) {
+		if (entry.count >= 2 && (!best || entry.count > best.count)) {
+			bestSig = sig;
+			best = entry;
+		}
+	}
+	return best ? { breaks: best.breaks, signature: bestSig } : { breaks: [], signature: "" };
+}

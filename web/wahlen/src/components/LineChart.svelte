@@ -13,6 +13,7 @@
 import {
 	type ChartLayout,
 	type ChartSeriesInput,
+	chartBreakSignature,
 	computeLineChartLayout,
 	type MarkerShape,
 	markerPolygonPoints,
@@ -36,7 +37,9 @@ interface Props {
 	yUnit?: string;
 	compact?: boolean;
 	paired?: boolean;
-	hideBreaksPanel?: boolean;
+	breaksId?: string;
+	sharedBreaksId?: string;
+	sharedBreakSignature?: string;
 	forceYMax?: number;
 	timelineDates?: readonly string[];
 	foldedToggleLabel?: string;
@@ -56,7 +59,9 @@ const {
 	yUnit = "%",
 	compact = false,
 	paired = false,
-	hideBreaksPanel = false,
+	breaksId,
+	sharedBreaksId,
+	sharedBreakSignature,
 	forceYMax,
 	timelineDates,
 	foldedToggleLabel = "",
@@ -103,6 +108,30 @@ const NARROW_OPTS = $derived({
 
 const wideLayout = $derived(computeLineChartLayout(series, WIDE_OPTS));
 const narrowLayout = $derived(computeLineChartLayout(narrowPrimarySeries, NARROW_OPTS));
+
+function safeIdSlug(raw: string): string {
+	return (
+		raw
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "") || "chart"
+	);
+}
+
+const ownBreaksId = $derived(breaksId || `chart-breaks-${safeIdSlug(series[0]?.id ?? ariaLabel)}`);
+const ownBreakSignature = $derived(chartBreakSignature(wideLayout.breaks));
+const usesSharedBreaks = $derived(
+	Boolean(
+		sharedBreaksId &&
+			sharedBreakSignature &&
+			ownBreakSignature.length > 0 &&
+			ownBreakSignature === sharedBreakSignature,
+	),
+);
+const activeBreaksId = $derived(
+	wideLayout.breaks.length > 0 ? (usesSharedBreaks ? sharedBreaksId : ownBreaksId) : undefined,
+);
+const foldedBreaksId = $derived(`${ownBreaksId}-folded`);
 
 const showFoldedChart = $derived(!compact && foldedSeries.length > 0 && foldedSeries.length <= 8);
 const foldedWideLayout = $derived(
@@ -198,12 +227,20 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 	{/if}
 {/snippet}
 
-{#snippet renderSvg(layout: ChartLayout, cssClass: string, markerR: number, endMarkerR: number, labelAria: string)}
+{#snippet renderSvg(
+	layout: ChartLayout,
+	cssClass: string,
+	markerR: number,
+	endMarkerR: number,
+	labelAria: string,
+	describedBy?: string,
+)}
 	<svg
 		class={`line-chart-svg ${cssClass}`}
 		viewBox={`0 0 ${layout.width} ${layout.height}`}
 		role="img"
 		aria-label={labelAria}
+		aria-describedby={describedBy}
 	>
 		<g class="chart-grid" aria-hidden="true">
 			{#each layout.yTicks as tick (tick.value)}
@@ -272,8 +309,8 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 {/snippet}
 
 <div class="line-chart-block" class:is-compact={compact} class:is-paired={paired} data-line-chart>
-	{@render renderSvg(wideLayout, "chart-svg-wide", paired ? 3.5 : 3.6, 3.1, ariaLabel)}
-	{@render renderSvg(narrowLayout, "chart-svg-narrow", 3.2, 2.7, ariaLabel)}
+	{@render renderSvg(wideLayout, "chart-svg-wide", paired ? 3.5 : 3.6, 3.1, ariaLabel, activeBreaksId)}
+	{@render renderSvg(narrowLayout, "chart-svg-narrow", 3.2, 2.7, ariaLabel, activeBreaksId)}
 
 	{#if narrowExtraLayout && narrowMoreToggleLabel}
 		<details class="narrow-extra-box" data-narrow-extra-series>
@@ -281,13 +318,20 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 				<span>{narrowMoreToggleLabel}</span>
 			</summary>
 			<div class="folded-inner">
-				{@render renderSvg(narrowExtraLayout, "chart-svg-narrow-extra", 3.2, 2.7, narrowMoreToggleLabel)}
+				{@render renderSvg(
+					narrowExtraLayout,
+					"chart-svg-narrow-extra",
+					3.2,
+					2.7,
+					narrowMoreToggleLabel,
+					activeBreaksId,
+				)}
 			</div>
 		</details>
 	{/if}
 
-	{#if !hideBreaksPanel && wideLayout.breaks.length > 0}
-		<div class="breaks-panel" data-chart-breaks>
+	{#if !usesSharedBreaks && wideLayout.breaks.length > 0}
+		<div class="breaks-panel" id={ownBreaksId} data-chart-breaks>
 			{#if breaksHeading}
 				<p class="breaks-heading">{breaksHeading}</p>
 			{/if}
@@ -315,10 +359,24 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 			</summary>
 			<div class="folded-inner">
 				{#if showFoldedChart && foldedWideLayout && foldedNarrowLayout}
-					{@render renderSvg(foldedWideLayout, "chart-svg-wide", 3.2, 2.8, foldedAriaLabel || foldedToggleLabel)}
-					{@render renderSvg(foldedNarrowLayout, "chart-svg-narrow", 3.0, 2.6, foldedAriaLabel || foldedToggleLabel)}
+					{@render renderSvg(
+						foldedWideLayout,
+						"chart-svg-wide",
+						3.2,
+						2.8,
+						foldedAriaLabel || foldedToggleLabel,
+						foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined,
+					)}
+					{@render renderSvg(
+						foldedNarrowLayout,
+						"chart-svg-narrow",
+						3.0,
+						2.6,
+						foldedAriaLabel || foldedToggleLabel,
+						foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined,
+					)}
 					{#if foldedWideLayout.breaks.length > 0}
-						<ol class="breaks-list breaks-list-folded" data-folded-breaks>
+						<ol class="breaks-list breaks-list-folded" id={foldedBreaksId} data-folded-breaks>
 							{#each foldedWideLayout.breaks as brk (brk.number)}
 								<li class="break-item">
 									<span class="break-num mono" aria-hidden="true">{brk.number}</span>
