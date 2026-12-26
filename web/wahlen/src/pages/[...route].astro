@@ -135,6 +135,7 @@ const hasDirectVotes = directVotes !== null;
 	description={page.descriptions[locale]}
 	municipality={catalogue.area.name}
 	release={catalogue.release}
+	includeReleaseMeta={page.view === "home"}
 	historyKinds={footerKinds}
 	hasPlaces={hasPlaces}
 	hasCouncil={council !== null}

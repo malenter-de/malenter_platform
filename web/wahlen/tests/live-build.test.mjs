@@ -1,0 +1,215 @@
+// Built-site tests for server rules (.htaccess), sitemap.xml, robots.txt,
+// release metadata placement, and mandatory imprint/privacy footer links.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { parse as parseToml } from "smol-toml";
+import { buildRobotsTxt, buildSitemapXml, extractInlineScriptHashes, inspectPageHead } from "../scripts/live-build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+
+async function listDistFiles(dir, base = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const ent of entries) {
+		const full = path.join(dir, ent.name);
+		if (ent.isDirectory()) out.push(...(await listDistFiles(full, base)));
+		else if (ent.isFile()) out.push(path.relative(base, full).split(path.sep).join("/"));
+	}
+	return out.sort();
+}
+
+test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics MIME, cache, security headers, and CSP hashes", async () => {
+	const distDir = ensureFixtureDist();
+	const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	const inst = parseToml(await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8"));
+	const siteUrl = new URL(String(inst.portals.wahlen.site));
+
+	assert.match(htaccess, /^Options -Indexes$/m);
+	assert.match(htaccess, /^ErrorDocument 404 \/404\.html$/m);
+	assert.match(htaccess, /RewriteRule \^\\\.\(\?:deploy-manifest\\\.json\|portal-id\)\$ - \[F,L\]/);
+	const portalId = await readFile(path.join(distDir, ".portal-id"), "utf8");
+	assert.equal(portalId, "wahlen\n", "dist/.portal-id must identify the elections portal");
+	assert.match(htaccess, /RewriteCond %\{SERVER_PORT\} !=443 \[OR\]/);
+	assert.ok(
+		htaccess.includes(`RewriteCond %{HTTP_HOST} !^${siteUrl.host.replaceAll(".", "\\.")}$ [NC]`),
+		"Missing canonical HTTP_HOST RewriteCond from instance",
+	);
+	assert.ok(
+		htaccess.includes(`RewriteRule ^(.*)$ https://${siteUrl.host}/$1 [R=301,L]`),
+		"Missing 301 HTTPS RewriteRule keeping path and query",
+	);
+
+	// MIME and cache rules.
+	assert.match(htaccess, /AddDefaultCharset utf-8/i);
+	assert.match(htaccess, /AddType "text\/calendar; charset=utf-8" \.ics/);
+	assert.match(htaccess, /<FilesMatch "\\\.\(html\|xml\|txt\|ics\)\$">[\s\S]*?Header set Cache-Control "no-cache"/);
+	assert.match(
+		htaccess,
+		/<If "%\{REQUEST_URI\} =~ m#\^\/_astro\/#">[\s\S]*?Header set Cache-Control "public, max-age=31536000, immutable"/,
+	);
+
+	// Security headers matching budget portal.
+	assert.match(htaccess, /Header always set Strict-Transport-Security "max-age=31536000"/);
+	assert.doesNotMatch(htaccess, /includeSubDomains|preload/i);
+	assert.match(htaccess, /Header always set X-Content-Type-Options "nosniff"/);
+	assert.match(htaccess, /Header always set Referrer-Policy "strict-origin-when-cross-origin"/);
+	assert.match(htaccess, /Header always set Permissions-Policy "camera=\(\), geolocation=\(\), microphone=\(\)"/);
+
+	// Tight CSP with exact SHA-256 hashes of all built executable inline scripts.
+	const csp = htaccess.match(/Header always set Content-Security-Policy "([^"]+)"/)?.[1] ?? "";
+	assert.ok(csp.length > 0, "Missing Content-Security-Policy header");
+	const htmlFiles = (await listDistFiles(distDir)).filter((f) => f.endsWith(".html"));
+	const expectedHashes = new Set();
+	for (const rel of htmlFiles) {
+		for (const h of extractInlineScriptHashes(await readFile(path.join(distDir, rel), "utf8"))) {
+			expectedHashes.add(h);
+		}
+	}
+	assert.ok(expectedHashes.size >= 1, "Expected at least one inline script hash (ThemeScript)");
+	const sortedHashes = [...expectedHashes].sort();
+	assert.ok(csp.includes("default-src 'self'"));
+	assert.ok(csp.includes(`script-src 'self' ${sortedHashes.join(" ")}`), `CSP script-src mismatch: ${csp}`);
+	assert.ok(!csp.includes("script-src 'self' 'unsafe-inline'"));
+	assert.ok(csp.includes("connect-src 'none'"));
+	assert.ok(csp.includes("object-src 'none'"));
+	assert.ok(csp.includes("form-action 'none'"));
+	assert.ok(csp.includes("frame-ancestors 'none'"));
+});
+
+test("dist/sitemap.xml and dist/robots.txt list every DE/EN page with counterparts from instance origin", async () => {
+	const distDir = ensureFixtureDist();
+	const inst = parseToml(await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8"));
+	const siteOrigin = new URL(String(inst.portals.wahlen.site)).origin;
+
+	const robots = await readFile(path.join(distDir, "robots.txt"), "utf8");
+	assert.match(robots, /^User-agent: \*$/m);
+	assert.match(robots, /^Allow: \/$/m);
+	assert.match(robots, new RegExp(`^Sitemap: ${siteOrigin.replaceAll(".", "\\.")}/sitemap\\.xml$`, "m"));
+
+	const sitemap = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+	assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+	const urlBlocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]);
+	assert.ok(urlBlocks.length >= 20, `Expected >= 20 sitemap entries, got ${urlBlocks.length}`);
+
+	const byLoc = new Map();
+	const locs = [];
+	for (const block of urlBlocks) {
+		const loc = block.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? "";
+		const lastmod = block.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? "";
+		assert.ok(loc.startsWith(`${siteOrigin}/`), `Unexpected sitemap origin: ${loc}`);
+		assert.equal(lastmod, "2026-03-01", `${loc}: lastmod must match release date`);
+		const alts = new Map(
+			[...block.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)" \/>/g)].map((m) => [
+				m[1],
+				m[2],
+			]),
+		);
+		assert.ok(alts.has("de") && alts.has("en") && alts.has("x-default"), `${loc}: missing hreflang alternates`);
+		locs.push(loc);
+		byLoc.set(loc, alts);
+	}
+	assert.deepEqual(locs, [...locs].sort(), "sitemap.xml URLs must be sorted deterministically");
+	assert.equal(byLoc.has(`${siteOrigin}/404.html`), false, "404.html must stay out of sitemap.xml");
+
+	// Every DE page's EN counterpart exists in sitemap.xml and vice versa.
+	for (const [loc, alts] of byLoc.entries()) {
+		const deUrl = alts.get("de");
+		const enUrl = alts.get("en");
+		assert.ok(byLoc.has(deUrl), `${loc}: DE counterpart ${deUrl} missing from sitemap.xml`);
+		assert.ok(byLoc.has(enUrl), `${loc}: EN counterpart ${enUrl} missing from sitemap.xml`);
+	}
+
+	// Only start pages (`/` and `/en/`) carry <meta name="data-release">, and sitemap matches all indexable HTML pages 1-to-1.
+	const htmlFiles = (await listDistFiles(distDir)).filter((f) => f.endsWith(".html"));
+	const indexableHtmlFiles = htmlFiles.filter((f) => f !== "404.html");
+	assert.equal(
+		byLoc.size,
+		indexableHtmlFiles.length,
+		`sitemap.xml URL count (${byLoc.size}) must equal built indexable HTML pages (${indexableHtmlFiles.length})`,
+	);
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const hasMeta = /<meta name="data-release" content="2026-03-01\.1"/.test(html);
+		if (rel === "index.html" || rel === "en/index.html") {
+			assert.equal(hasMeta, true, `${rel} must carry <meta name="data-release" content="2026-03-01.1">`);
+		} else {
+			assert.equal(hasMeta, false, `${rel} must not embed data-release meta`);
+		}
+	}
+
+	// Unit limits check on sitemap/robots helpers.
+	assert.throws(
+		() =>
+			buildSitemapXml(
+				[
+					{ loc: "https://a.example/", alternates: [] },
+					{ loc: "https://a.example/b/", alternates: [] },
+				],
+				"2026-03-01",
+				{ maxUrls: 1 },
+			),
+		/exceeds limit/,
+	);
+	assert.throws(
+		() => buildSitemapXml([{ loc: "https://a.example/", alternates: [] }], "2026-03-01", { maxBytes: 40 }),
+		/exceeds limit/,
+	);
+	assert.equal(
+		inspectPageHead(
+			'<html><head><meta name="robots" content="noindex"><link rel="canonical" href="https://a.example/"></head></html>',
+			"https://a.example/",
+		).indexable,
+		false,
+	);
+	assert.equal(
+		buildRobotsTxt("User-agent: *\nAllow: /\n", "https://portal.example"),
+		"User-agent: *\nAllow: /\nSitemap: https://portal.example/sitemap.xml\n",
+	);
+});
+
+test("footer links to instance imprint & privacy on every page in both languages, and build fails when either is missing", async () => {
+	const distDir = ensureFixtureDist();
+	const instRaw = await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+	const inst = parseToml(instRaw);
+	const htmlFiles = (await listDistFiles(distDir)).filter((f) => f.endsWith(".html"));
+
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const footer = html.match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] ?? "";
+		const lang = rel.startsWith("en/") ? "en" : "de";
+		const wantImprint = String(inst.portal.imprint[lang]);
+		const wantPrivacy = String(inst.portal.privacy[lang]);
+		assert.ok(footer.includes(`href="${wantImprint}"`), `${rel}: footer missing ${lang} imprint ${wantImprint}`);
+		assert.ok(footer.includes(`href="${wantPrivacy}"`), `${rel}: footer missing ${lang} privacy ${wantPrivacy}`);
+	}
+
+	// Removing any imprint or privacy URL from instance.toml must stop the build loudly.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const missingCases = [
+		["imprint.de", (s) => s.replace(/(\[portal\.imprint\][\s\S]*?)de = "[^"]+"\n/, "$1"), /portal\.imprint\.de/],
+		["imprint.en", (s) => s.replace(/(\[portal\.imprint\][\s\S]*?)en = "[^"]+"\n/, "$1"), /portal\.imprint\.en/],
+		["privacy.de", (s) => s.replace(/(\[portal\.privacy\][\s\S]*?)de = "[^"]+"\n/, "$1"), /portal\.privacy\.de/],
+		["privacy.en", (s) => s.replace(/(\[portal\.privacy\][\s\S]*?)en = "[^"]+"\n/, "$1"), /portal\.privacy\.en/],
+	];
+
+	for (const [label, mutate, expectedErr] of missingCases) {
+		const tmpBase = await mkdtemp(path.join(astroCache, `test-legal-${label}-`));
+		const apiDir = path.join(tmpBase, "api");
+		const outDir = path.join(tmpBase, "dist");
+		const instFile = path.join(tmpBase, "instance.toml");
+		try {
+			await cp(fixtureApiDir, apiDir, { recursive: true });
+			const mutated = mutate(instRaw);
+			assert.notEqual(mutated, instRaw, `Mutation for ${label} did not change instance.toml`);
+			await writeFile(instFile, mutated, "utf8");
+			const res = runWahlenBuild(apiDir, outDir, { WAHLEN_INSTANCE_FILE: instFile });
+			assert.notEqual(res.status, 0, `Build must fail when ${label} is missing`);
+			assert.match(`${res.stdout}\n${res.stderr}`, expectedErr, `Failure for missing ${label} must name the field`);
+		} finally {
+			await rm(tmpBase, { recursive: true, force: true });
+		}
+	}
+});
