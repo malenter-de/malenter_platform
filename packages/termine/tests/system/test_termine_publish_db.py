@@ -439,7 +439,7 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         cli_database_env,
     )
     redirect_ics = parse_with_icalendar((webroot / f"termin/{t1_pub}.ics").read_bytes())
-    assert [ev.uid for ev in redirect_ics] == [f"{c1_pub}@kalender.neubach.example"]
+    assert [ev.uid for ev in redirect_ics] == [f"{c1_pub}-20270208T180000@kalender.neubach.example"]
     ver_after_rejoin = {
         ev.uid: ev
         for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
