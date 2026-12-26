@@ -9,6 +9,7 @@ own rounding and verifies every column sum against its printed total.
 from __future__ import annotations
 
 import re
+from functools import partial
 from pathlib import Path
 
 from election_files.html_checks import (
@@ -158,9 +159,9 @@ def read_html_table(
         rows[:hdr_idx], area_name=area_name, filename=filename
     )
     hdr_row = rows[hdr_idx]
-    for c_idx in range(votes_col):
-        cell_txt = hdr_row.cells[c_idx].strip()
-        if not cell_txt:
+    for c_idx, cell in enumerate(hdr_row.cells):
+        cell_txt = cell.strip()
+        if not cell_txt or c_idx in (votes_col, share_col, seats_col):
             continue
         preamble_texts.append(cell_txt)
         if pure_status_from_text(cell_txt) == "unstated":
@@ -188,6 +189,15 @@ def read_html_table(
                     found_sitze = True
                     break
             if found_sitze and not _label_in_row(row, votes_col):
+                notes.extend(
+                    ReadingNote(
+                        code="source_remark",
+                        message=f"Text beside the seats heading: {cell.strip()!r}",
+                        source_ref=f"{filename}:line {row.line}",
+                    )
+                    for c_idx, cell in enumerate(row.cells)
+                    if cell.strip() and c_idx != seats_col
+                )
                 continue
 
         label = _label_in_row(row, votes_col)
@@ -205,7 +215,18 @@ def read_html_table(
 
         low_label = label.rstrip(":").strip().lower()
         ref = f"{filename}:line {row.line}"
+        note_extra_cells = partial(
+            collect_extra_col_notes,
+            row,
+            votes_col=votes_col,
+            share_col=share_col,
+            seats_col=seats_col,
+            header_cells=hdr_row.cells,
+            ref=ref,
+            notes=notes,
+        )
         if low_label in _TURNOUT_SHARE_LABELS and share_raw and not votes_raw:
+            note_extra_cells(row_label=label)
             if "voters" in turnout_vals and "entitled" in turnout_vals:
                 turnout_shares.append(
                     (label, share_raw, turnout_vals["voters"], turnout_vals["entitled"], ref)
@@ -265,16 +286,7 @@ def read_html_table(
                     )
             if field == "valid":
                 in_options = True
-            collect_extra_col_notes(
-                row,
-                votes_col=votes_col,
-                share_col=share_col,
-                seats_col=seats_col,
-                header_cells=rows[hdr_idx].cells,
-                row_label=label,
-                ref=ref,
-                notes=notes,
-            )
+            note_extra_cells(row_label=label)
             continue
 
         if is_total_row_label(label):
@@ -300,16 +312,7 @@ def read_html_table(
                 )
             total_row = (row.line, total_votes, share_raw, total_seats)
             total_row_label = label
-            collect_extra_col_notes(
-                row,
-                votes_col=votes_col,
-                share_col=share_col,
-                seats_col=seats_col,
-                header_cells=rows[hdr_idx].cells,
-                row_label=label,
-                ref=ref,
-                notes=notes,
-            )
+            note_extra_cells(row_label=label)
             continue
 
         if not label and (votes_raw or seats_raw):
@@ -348,16 +351,7 @@ def read_html_table(
                     f"seat count for {label!r} must be >= 0, got {seats_val}",
                 )
             option_rows.append((row.line, label, votes_val, share_raw, seats_val))
-            collect_extra_col_notes(
-                row,
-                votes_col=votes_col,
-                share_col=share_col,
-                seats_col=seats_col,
-                header_cells=rows[hdr_idx].cells,
-                row_label=label,
-                ref=ref,
-                notes=notes,
-            )
+            note_extra_cells(row_label=label)
         else:
             if share_raw:
                 notes.append(
@@ -372,16 +366,7 @@ def read_html_table(
                 )
             elif label:
                 trailing_remarks.append((row.line, label))
-            collect_extra_col_notes(
-                row,
-                votes_col=votes_col,
-                share_col=share_col,
-                seats_col=seats_col,
-                header_cells=rows[hdr_idx].cells,
-                row_label=label or f"row {row.line}",
-                ref=ref,
-                notes=notes,
-            )
+            note_extra_cells(row_label=label or f"row {row.line}")
 
     if not option_rows:
         raise refusal("no_options_found", filename, "no option vote rows found in HTML table")

@@ -446,12 +446,11 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-reader-local`, `wa-load` | `wa-answers-local`, `wa-release`, `wa-api`, `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local` (read, not yet on the pages), `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-answers-local`, `wa-load` | `wa-release`, `wa-api`, `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
 
 What a visitor still misses: the municipal election of 2008 and the districts
 of 2018, the county election of 2013, the state election of 2012 and the
-mayors' elections of 2016 and 2022 (`wa-reader-local`, then
-`wa-answers-local`); a page to download the data, the method and a glossary
+mayors' elections of 2016 and 2022 (`wa-answers-local`); a page to download the data, the method and a glossary
 (`wa-web-data`). The municipal elections of 2003 and 2013 have no
 machine-readable source; they are asked for by letter.
 

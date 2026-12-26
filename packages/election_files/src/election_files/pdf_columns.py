@@ -164,6 +164,14 @@ def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
     return block
 
 
+def _entitled_by_card(low: str) -> str | None:
+    """Whether a heading counts only the entitled without ("ohne") or with ("mit") a card."""
+    match = re.search(r"\b(ohne|mit)\s+sperrv", low) or (
+        re.search(r"\b(ohne|mit)\s+wahlschein", low) if "wahlb" in low else None
+    )
+    return match.group(1) if match else None
+
+
 def _classify_column(heading: str, code: str | None, *, seen_valid: bool) -> tuple[str, str | None]:
     """Classify a PDF table column from its code and printed heading."""
     code_up = (code or "").strip().upper()
@@ -179,9 +187,9 @@ def _classify_column(heading: str, code: str | None, *, seen_valid: bool) -> tup
             return "turnout_or_total_after_valid", None
         opt_name = heading.strip() or code_up
         return "option", opt_name
-    if code_up == "A1" or "ohne sperrv" in low:
+    if code_up == "A1" or _entitled_by_card(low) == "ohne":
         return "entitled_without_card", None
-    if code_up == "A2" or "mit sperrv" in low:
+    if code_up == "A2" or _entitled_by_card(low) == "mit":
         return "entitled_with_card", None
     if code_up == "A3":
         return "entitled_added", None
