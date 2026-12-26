@@ -144,3 +144,20 @@ test("Decision 3: consecutive identical membership runs render as one row naming
 	const mitteEn = await readFile(path.join(distDir, "en/place/erlenhagen-mitte/index.html"), "utf8");
 	assert.match(mitteEn, /Federal election 2021[\s\S]*to[\s\S]*Federal election 2025/);
 });
+
+test("Decision 4: English-only membership evidence carries lang='en' on German pages", async () => {
+	const distDir = ensureFixtureDist();
+	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
+	const deCells = [...oberdorfDe.matchAll(/<td class="evidence-cell"([^>]*)>/g)];
+	assert.ok(deCells.length > 0, "Expected evidence cells on DE place page");
+	for (const match of deCells) {
+		assert.match(match[1], /\blang="en"/, `DE evidence cell must carry lang="en": ${match[0]}`);
+	}
+
+	const oberdorfEn = await readFile(path.join(distDir, "en/place/oberdorf/index.html"), "utf8");
+	const enCells = [...oberdorfEn.matchAll(/<td class="evidence-cell"([^>]*)>/g)];
+	assert.ok(enCells.length > 0, "Expected evidence cells on EN place page");
+	for (const match of enCells) {
+		assert.doesNotMatch(match[1], /\blang=/, `EN evidence cell needs no redundant lang attribute: ${match[0]}`);
+	}
+});
