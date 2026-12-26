@@ -261,6 +261,7 @@ def _extract_prior_state(
             organiser=d.organiser,
             source_url=d.source_url,
             licence=d.licence,
+            further_sources=d.further_sources,
         )
         prior_dates[(d.event_public_id, d.slot_key)] = PriorDateState(
             event_public_id=d.event_public_id,

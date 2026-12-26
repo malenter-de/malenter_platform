@@ -164,8 +164,13 @@ def date_fingerprint(
     organiser: str | None,
     source_url: str,
     licence: str | None,
+    further_sources: Sequence[Mapping[str, str]] = (),
 ) -> tuple[Any, ...]:
     """Compute a comparable tuple of reader-visible fields that bump ``SEQUENCE`` on change."""
+    further_key = tuple(
+        (str(fs.get("id", "")), str(fs.get("name", "")), str(fs.get("url", "")))
+        for fs in further_sources
+    )
     return (
         title,
         summary,
@@ -185,6 +190,7 @@ def date_fingerprint(
         organiser,
         source_url,
         licence,
+        further_key,
     )
 
 
@@ -293,7 +299,6 @@ def compute_published_rows(
 
     date_rows: list[tuple[Any, ...]] = []
     prior_event_pubs: frozenset[str] = frozenset(pub for pub, _slot in prior_dates)
-    published_shown_pubs: set[str] = set()
     # Map (shown_pub, feed_slug) -> set of start keys for suppressing duplicate join cancellations.
     shown_starts_in_feed: dict[tuple[str, str], set[tuple[date, datetime | None]]] = defaultdict(
         set
@@ -367,6 +372,7 @@ def compute_published_rows(
                 organiser=ev.organiser,
                 source_url=source_url,
                 licence=row_licence,
+                further_sources=further_list,
             )
             key = (pub_str, slot_key)
             prev_active = prior_dates.get(key)
@@ -386,30 +392,26 @@ def compute_published_rows(
                 seq = 0
 
             if prev_active is not None:
-                if prev_active.fingerprint == fp and prev_active.updated_at is not None:
-                    # Untouched occurrence keeps its prior updated_at so RSS stays quiet for siblings.
+                entered_new_feed = not set(matched_feeds).issubset(prev_active.feeds)
+                if (
+                    prev_active.fingerprint == fp
+                    and not entered_new_feed
+                    and prev_active.updated_at is not None
+                ):
                     eff_updated = prev_active.updated_at
                 else:
-                    eff_updated = ev.updated_at
-                    if occ.changed_at is not None and occ.changed_at > eff_updated:
-                        eff_updated = occ.changed_at
+                    eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
                     if prev_active.updated_at is not None and eff_updated <= prev_active.updated_at:
                         eff_updated = as_of
             elif pub_str in prior_event_pubs:
-                # Newly added/unfolded occurrence of an already-published event.
-                eff_updated = ev.updated_at
-                if occ.changed_at is not None and occ.changed_at > eff_updated:
-                    eff_updated = occ.changed_at
+                eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
+            elif occ.changed_at is not None:
+                eff_updated = occ.changed_at
+            elif ev.first_seen_at is not None and sibling_triggered_bump:
+                eff_updated = ev.first_seen_at
             else:
-                # First publication of this event: avoid attributing a sibling's change to untouched dates.
-                if occ.changed_at is not None:
-                    eff_updated = occ.changed_at
-                elif ev.first_seen_at is not None and sibling_triggered_bump:
-                    eff_updated = ev.first_seen_at
-                else:
-                    eff_updated = ev.updated_at
+                eff_updated = max(ev.updated_at, as_of)
 
-            published_shown_pubs.add(pub_str)
             sk = _start_key(occ.starts_on, occ.starts_at)
             for f_slug in matched_feeds:
                 shown_starts_in_feed[(pub_str, f_slug)].add(sk)
@@ -475,8 +477,6 @@ def compute_published_rows(
         leader = released_by_id[ev.joined_into]
         leader_pub = str(leader.public_id)
         joined_pub = str(ev.public_id)
-        if leader_pub not in published_shown_pubs:
-            continue
         redirect_rows.append((ars, joined_pub, leader_pub, ev.source_id))
 
         j_src = released_sources[ev.source_id]

@@ -415,10 +415,13 @@ def load_prior_release_state(
         "SELECT event_public_id, slot_key, feeds, sequence, series, title, summary, "
         "starts_on, starts_at, ends_at, ends_on, status, place_name, place_address, "
         "place_village, place_outside, place_lat, place_lon, category, organiser, "
-        "source_url, licence, updated_at FROM published.termine_date WHERE release_id = %s",
+        "source_url, licence, updated_at, further_sources "
+        "FROM published.termine_date WHERE release_id = %s",
         (prev_release_id,),
     ).fetchall():
         key = (str(r[0]), str(r[1]))
+        raw_fs = r[23] if len(r) > 23 else ()
+        fs_list = json.loads(raw_fs) if isinstance(raw_fs, str) else (raw_fs or ())
         fp = date_fingerprint(
             title=str(r[5]),
             summary=None if r[6] is None else str(r[6]),
@@ -438,6 +441,7 @@ def load_prior_release_state(
             organiser=None if r[19] is None else str(r[19]),
             source_url=str(r[20]),
             licence=None if r[21] is None else str(r[21]),
+            further_sources=fs_list,
         )
         prior_dates[key] = PriorDateState(
             event_public_id=key[0],
