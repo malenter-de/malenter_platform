@@ -129,6 +129,17 @@ def collect_publisher_sources(
         if not core_title or not publisher:
             raise ReleaseError(f"Publisher source {core_id!r} has empty title or publisher.")
 
+        if file_licence == "other-open" and core_terms is None:
+            raise ReleaseError(
+                f"Source {source_key!r} (publisher {core_id!r}) states licence='other-open' "
+                "without declared terms on core.source; declare explicit terms before releasing."
+            )
+        if file_licence is None and core_licence is None and core_terms is None:
+            raise ReleaseError(
+                f"Source {source_key!r} (publisher {core_id!r}) has neither a declared licence "
+                "nor declared terms; declare licence or terms before releasing."
+            )
+
         entry = (core_title, publisher, core_address, core_licence, core_terms)
         existing = meta_by_core_id.get(core_id)
         if existing is not None and existing != entry:
@@ -204,19 +215,21 @@ def _describe_licence_terms(summary: PublisherLicenseSummary) -> str:
             seen_lics.append(lic)
 
     for lic in seen_lics:
+        if lic == "other-open":
+            continue
         if lic == "DL-DE-BY-2.0":
             parts.append("DL-DE-BY-2.0 (Datenlizenz Deutschland – Namensnennung 2.0)")
-        elif lic == "other-open":
-            parts.append("other-open (publisher open reuse terms, source attribution required)")
-        elif lic in ("CC0-1.0", "CC-PDM-1.0"):
-            parts.append(f"{lic} (public domain, named for provenance)")
+        elif lic == "CC-BY-4.0":
+            parts.append("CC-BY-4.0 (Creative Commons Attribution 4.0 International)")
         else:
-            parts.append(f"{lic} (attribution required)")
-    if summary.has_unstated_file_licence and not summary.core_licence:
-        parts.append("publisher terms (reproduce with source attribution; no SPDX stated)")
+            parts.append(lic)
     if summary.terms:
         parts.append(summary.terms)
-    return "; ".join(parts) if parts else "source attribution required"
+    if not parts:
+        raise ReleaseError(
+            f"Publisher source {summary.source_id!r} has neither declared licence nor terms."
+        )
+    return "; ".join(parts)
 
 
 def render_wahlen_license(

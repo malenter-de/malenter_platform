@@ -197,7 +197,7 @@ def _load_full_musterhausen(bundle: Any, conn: Any) -> tuple[Any, tuple[Any, ...
         'id = "ni-btw-2025"\narchive = "federal"\nformat = "federal_zip"\n'
         'file = "bundestag-2025/btw25_wbz.zip"\npublisher = "Die Bundeswahlleiterin"\n',
         1,
-    )
+    ).replace('licence = "DL-DE-BY-2.0"\n', "", 1)
     assert updated != raw_sources
     sources_toml.write_text(updated, encoding="utf-8")
     cfg = load_elections_instance(bundle.instance_dir)

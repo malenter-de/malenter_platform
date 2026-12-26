@@ -132,7 +132,7 @@ checked_on = 2026-12-25
             'id = "ni-btw-2025"\narchive = "federal"\nformat = "federal_zip"\n'
             'file = "bundestag-2025/btw25_wbz.zip"\npublisher = "Die Bundeswahlleiterin"\n',
             1,
-        ),
+        ).replace('licence = "DL-DE-BY-2.0"\n', "", 1),
         encoding="utf-8",
     )
     (bundle.instance_dir / "sources" / "wahlen_bund_test.toml").write_text(
