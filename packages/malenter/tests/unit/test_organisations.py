@@ -350,3 +350,169 @@ def test_holdings_reading_evidence_invariant_and_sandbox_codec_roundtrip() -> No
             page=1,
             source_line=1,
         )
+
+
+def test_r4_l2_unknown_keys_in_organisations_toml_are_refused(tmp_path: Path) -> None:
+    """R4 LOW-2: unknown keys at top level, [[organisations]], or [[relations]] raise OrganisationError."""
+    bad_org_key = tmp_path / "bad_org.toml"
+    bad_org_key.write_text(
+        """
+[[organisations]]
+key = "stadt-a"
+kind = "municipality"
+name = "Gemeinde A"
+purpose_de = "Selbstverwaltung."
+purpose_en = "Self-government."
+area_ars = "991620000001"
+vaild_to = "2023-12-31"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(OrganisationError, match=r"unknown key.*vaild_to"):
+        load_organisations_config(bad_org_key)
+
+    bad_rel_key = tmp_path / "bad_rel.toml"
+    bad_rel_key.write_text(
+        """
+[[organisations]]
+key = "stadt-a"
+kind = "municipality"
+name = "Gemeinde A"
+purpose_de = "Selbstverwaltung."
+purpose_en = "Self-government."
+area_ars = "991620000001"
+
+[[organisations]]
+key = "werke-gmbh"
+kind = "company"
+name = "Werke GmbH"
+purpose_de = "Energie."
+purpose_en = "Energy."
+
+[[relations]]
+holder = "stadt-a"
+held = "werke-gmbh"
+kind = "share"
+share = 150
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(OrganisationError, match=r"unknown key.*share"):
+        load_organisations_config(bad_rel_key)
+
+
+def test_r4_l2_relation_outside_party_periods_negative_capital_and_successor_cycle() -> None:
+    """R4 LOW-2: relation outside periods, negative capital, successor cycle, and missing held are refused."""
+    cfg_outside = OrganisationsConfig(
+        organisations=(
+            _base_muni("stadt-a", "991620000001"),
+            _base_co("old-holding", valid_to=date(2020, 12, 31)),
+            _base_co("sub-gmbh"),
+        ),
+        relations=(
+            OrganisationRelationEntry(
+                holder="old-holding",
+                held="sub-gmbh",
+                kind="share",
+                share_pct=Decimal("100"),
+                valid_from=date(2021, 1, 1),
+            ),
+        ),
+    )
+    with pytest.raises(OrganisationError, match=r"period|validity|outside"):
+        validate_organisations_config(cfg_outside)
+
+    cfg_neg_cap = OrganisationsConfig(
+        organisations=(_base_muni(), _base_co()),
+        relations=(
+            OrganisationRelationEntry(
+                holder="stadt-a",
+                held="werke-gmbh",
+                kind="share",
+                share_pct=Decimal("100"),
+                capital_eur=-1000,
+            ),
+        ),
+    )
+    with pytest.raises(OrganisationError, match=r"capital_eur.*negative|>= 0"):
+        validate_organisations_config(cfg_neg_cap)
+
+    cfg_cycle = OrganisationsConfig(
+        organisations=(
+            _base_muni(),
+            _base_co("org-a", valid_to=date(2022, 12, 31)),
+            _base_co("org-b", valid_from=date(2023, 1, 1)),
+        ),
+        relations=(
+            OrganisationRelationEntry(
+                holder="org-a", held="org-b", kind="successor", valid_from=date(2023, 1, 1)
+            ),
+            OrganisationRelationEntry(
+                holder="org-b", held="org-a", kind="successor", valid_from=date(2022, 1, 1)
+            ),
+        ),
+    )
+    with pytest.raises(OrganisationError, match=r"successor.*cycle|cycle"):
+        validate_organisations_config(cfg_cycle)
+
+    cfg_missing_held = OrganisationsConfig(
+        organisations=(_base_muni(),),
+        relations=(
+            OrganisationRelationEntry(
+                holder="stadt-a", held="does-not-exist", kind="share", share_pct=Decimal("50")
+            ),
+        ),
+    )
+    with pytest.raises(
+        OrganisationError, match=r"held organisation 'does-not-exist'.*does not exist"
+    ):
+        validate_organisations_config(cfg_missing_held)
+
+
+def test_r4_l2_three_equal_rounded_third_shares_are_accepted() -> None:
+    """R4 LOW-2: three shares of 33.3334% (sum 100.0002%) are accepted within rounding tolerance."""
+    cfg = OrganisationsConfig(
+        organisations=(
+            _base_muni("stadt-a", "991620000001"),
+            _base_muni("stadt-b", "991620000002"),
+            _base_muni("stadt-c", "991620000003"),
+            _base_co("shared-gmbh"),
+        ),
+        relations=(
+            OrganisationRelationEntry(
+                holder="stadt-a", held="shared-gmbh", kind="share", share_pct=Decimal("33.3334")
+            ),
+            OrganisationRelationEntry(
+                holder="stadt-b", held="shared-gmbh", kind="share", share_pct=Decimal("33.3334")
+            ),
+            OrganisationRelationEntry(
+                holder="stadt-c", held="shared-gmbh", kind="share", share_pct=Decimal("33.3334")
+            ),
+        ),
+    )
+    validated = validate_organisations_config(cfg)
+    assert len(validated.relations) == 3
+
+
+def test_r4_m3_validity_period_disambiguates_printed_name_across_conversion() -> None:
+    """R4 MED-3 (m2a): fiscal_year resolves an alias claimed by predecessor and successor in adjacent periods."""
+    cfg = OrganisationsConfig(
+        organisations=(
+            _base_muni(),
+            _base_co(
+                "stadtwerke-eb",
+                kind="municipal_enterprise",
+                valid_to=date(2023, 12, 31),
+                aliases=("Stadtwerke",),
+            ),
+            _base_co(
+                "stadtwerke-aoer",
+                kind="public_institution",
+                valid_from=date(2024, 1, 1),
+                aliases=("Stadtwerke",),
+            ),
+        )
+    )
+    validate_organisations_config(cfg)
+    assert match_printed_organisation(cfg, "Stadtwerke", fiscal_year=2023).key == "stadtwerke-eb"
+    assert match_printed_organisation(cfg, "Stadtwerke", fiscal_year=2024).key == "stadtwerke-aoer"

@@ -34,6 +34,7 @@ from haushaltsrecht import profiles as hr_profiles
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
 from malenter.load import LoadError
 from malenter.organisations import OrganisationError, load_organisations_config, periods_overlap
+from malenter.release import ReleaseError
 
 pytestmark = pytest.mark.unit
 
@@ -704,6 +705,11 @@ class _FakeCursor:
             cnt = sum(1 for f in self._db.holding_facts.values() if f["document_id"] == doc_id)
             return _FakeResult([(cnt,)])
 
+        if "select count(*) from beteiligungen.sum_check" in low:
+            doc_id = p[0]
+            cnt = sum(1 for c in self._db.sum_checks.values() if c["document_id"] == doc_id)
+            return _FakeResult([(cnt,)])
+
         if low.startswith("delete from beteiligungen.holding_fact"):
             doc_id = p[0]
             self._db.holding_facts = {
@@ -960,8 +966,17 @@ class _FakeCursor:
             if missing:
                 msg = f"NOT NULL violation on beteiligungen.sum_check: missing {sorted(missing)}"
                 raise RuntimeError(msg)
+            existing_keys = {
+                (c["document_id"], c["overview"], c["check_kind"], c["subject"])
+                for c in self._db.sum_checks.values()
+            }
             for row in rows:
                 rec = dict(zip(cols, row, strict=True))
+                ukey = (rec["document_id"], rec["overview"], rec["check_kind"], rec["subject"])
+                if ukey in existing_keys:
+                    msg = f"UNIQUE violation on uq_sum_check_natural: {ukey!r}"
+                    raise RuntimeError(msg)
+                existing_keys.add(ukey)
                 cid = self._db._next_id()
                 rec["id"] = cid
                 self._db.sum_checks[cid] = rec
@@ -2892,3 +2907,364 @@ def test_r4_l4_printed_basis_beats_inferred_basis_and_flows_into_answer(tmp_path
         conn, tmp_path / "api_l4_basis", release=rel.label, spec_path=SPEC_API_PATH
     )
     assert len(written) == 10
+
+
+def test_r4_l1_release_refuses_when_config_differs_from_core_tables(tmp_path: Path) -> None:
+    """R4 LOW-1: releasing after editing organisations.toml without reloading raises ReleaseError."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+
+    # Case A: rename a key in organisations.toml without reloading -> facts reference old key
+    renamed_toml = _TRANSFER_ORGS_TOML.replace("verbundwerk-gmbh", "verbundwerk-neu-gmbh")
+    inst_renamed, _cfg_r, _src_r = _setup_transfer_instance(tmp_path, orgs_toml=renamed_toml)
+    with pytest.raises(ReleaseError, match=r"load"):
+        release(
+            conn,
+            inst_renamed,
+            released_by="tester",
+            out_dir=tmp_path / "rel_stale_key",
+            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        )
+
+    # Case B: edit valid_from on an org in organisations.toml without reloading
+    edited_period_toml = _TRANSFER_ORGS_TOML.replace(
+        'key = "holding-gmbh"\nkind = "company"',
+        'key = "holding-gmbh"\nkind = "company"\nvalid_from = "2018-01-01"',
+    )
+    inst_period, _cfg_p, _src_p = _setup_transfer_instance(tmp_path, orgs_toml=edited_period_toml)
+    with pytest.raises(ReleaseError, match=r"load"):
+        release(
+            conn,
+            inst_period,
+            released_by="tester",
+            out_dir=tmp_path / "rel_stale_period",
+            released_at=datetime(2026, 12, 26, 12, 5, tzinfo=UTC),
+        )
+
+
+def test_r4_l8_reloading_checks_only_document_does_not_hit_unique_key(tmp_path: Path) -> None:
+    """R4 LOW-8: reloading a document that has sum checks but zero facts clears prior sum_check rows."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    checks_only = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(),
+        sum_checks=(
+            HoldingsSumCheck(
+                overview="nr17_total_debt",
+                check_kind="total_debt_i",
+                subject="total_debt_i:2025",
+                fiscal_year=2025,
+                printed_value=Decimal("4000000"),
+                computed_value=Decimal("4000000"),
+                tolerance=Decimal("10000"),
+                status="exact",
+                page=33,
+            ),
+        ),
+    )
+    first = load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=checks_only,
+        filename="checks_only_2025.pdf",
+        sha256="8" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/checks_only_2025.pdf",
+        document_title="Checks Only 2025",
+    )
+    assert first.action == "loaded"
+    second = load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=checks_only,
+        filename="checks_only_2025.pdf",
+        sha256="8" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/checks_only_2025.pdf",
+        document_title="Checks Only 2025",
+    )
+    assert second.action == "reloaded"
+    assert len(db.sum_checks) == 1
+
+
+def test_r4_m3_req4_behaviours_actual_vs_plan_evidence_rollforward_holder_and_nr17(
+    tmp_path: Path,
+) -> None:
+    """R4 MED-3: kills mutants m12, m21, m11, m7, m18 and m19 for Req 4."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+
+    plan_2026 = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2026,
+        pages=50,
+        facts=(
+            # m12: plan reading for 2025 result
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="result",
+                basis="plan",
+                value=Decimal("200000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=21,
+            ),
+            # m18: holder-specific payment with page evidence (m21)
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="holder_payment",
+                basis="plan",
+                value=Decimal("50000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+                holder_specific=True,
+            ),
+            # m11: loan roll-forward terms (1000 + 250 - 100 = 1150, NOT 9999!)
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section=None,
+                fiscal_year=2025,
+                metric="loans_opening",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=22,
+            ),
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section=None,
+                fiscal_year=2025,
+                metric="loans_borrowing",
+                basis="plan",
+                value=Decimal("250000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=22,
+            ),
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section=None,
+                fiscal_year=2025,
+                metric="loans_repayment",
+                basis="plan",
+                value=Decimal("100000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=22,
+            ),
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section=None,
+                fiscal_year=2025,
+                metric="loans",
+                basis="plan",
+                value=Decimal("9999000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr15_loans",
+                page=22,
+            ),
+            # m19: municipality-wide Nr. 17 total
+            HoldingsFact(
+                printed_name="",
+                section=None,
+                fiscal_year=2025,
+                metric="total_debt_i",
+                basis="plan",
+                value=Decimal("4200000"),
+                unit="EUR",
+                precision_eur=10_000,
+                overview="nr17_total_debt",
+                page=25,
+                is_municipality_total=True,
+            ),
+        ),
+        sum_checks=(
+            # Tampered loan_rollforward check claiming exact on 9,999,000 (true sum is 1,150,000!)
+            HoldingsSumCheck(
+                overview="nr15_loans",
+                check_kind="loan_rollforward",
+                subject="Verbundwerk GmbH:2025",
+                fiscal_year=2025,
+                printed_value=Decimal("9999000"),
+                computed_value=Decimal("9999000"),
+                tolerance=Decimal("1000"),
+                status="exact",
+                page=22,
+            ),
+        ),
+    )
+    supp_2026 = HoldingsReading(
+        document_kind="supplementary_budget",
+        document_year=2026,
+        pages=20,
+        facts=(
+            # m7: supplementary budget 2026 beats budget_plan 2026 for basis="plan"
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="result",
+                basis="plan",
+                value=Decimal("240000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=14,
+            ),
+        ),
+    )
+    accounts_2025 = HoldingsReading(
+        document_kind="annual_accounts",
+        document_year=2025,
+        pages=0,
+        source_lines=100,
+        facts=(
+            # m12: actual reading for same year/metric stays separate from plan; m21: source_line preserved!
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="result",
+                basis="actual",
+                value=Decimal("180000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                source_line=42,
+            ),
+        ),
+    )
+
+    for rdg, fn, sha, url, title in (
+        (
+            plan_2026,
+            "plan_2026.pdf",
+            "1" * 64,
+            "https://nord.example.invalid/plan_2026.pdf",
+            "Plan 2026",
+        ),
+        (
+            supp_2026,
+            "supp_2026.pdf",
+            "2" * 64,
+            "https://nord.example.invalid/supp_2026.pdf",
+            "Supp 2026",
+        ),
+        (
+            accounts_2025,
+            "ja_2025.csv",
+            "3" * 64,
+            "https://nord.example.invalid/ja_2025.csv",
+            "JA 2025",
+        ),
+    ):
+        load_holdings_reading(
+            conn,
+            instance=instance,
+            org_config=org_config,
+            source=source,
+            reading=rdg,
+            filename=fn,
+            sha256=sha,
+            file_bytes=1024,
+            fetched_at="2026-12-26",
+            official_url=url,
+            document_title=title,
+        )
+
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_m3",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+
+    verbund = get_organisation(conn, "991620000001", "verbundwerk-gmbh", release=rel.label)
+    facts_by_key = {(f["fiscal_year"], f["metric"], f["basis"]): f for f in verbund["facts"]}
+
+    # m12: actual and plan remain two separate entries (never merged)
+    assert (2025, "result", "actual") in facts_by_key
+    assert (2025, "result", "plan") in facts_by_key
+    assert facts_by_key[(2025, "result", "actual")]["value"] == "180000"
+    assert facts_by_key[(2025, "result", "actual")]["conflict_status"] == "single"
+
+    # m7: supplementary budget 2026 (240,000) beats original plan 2026 (200,000)
+    assert facts_by_key[(2025, "result", "plan")]["value"] == "240000"
+    assert facts_by_key[(2025, "result", "plan")]["conflict_status"] == "differs"
+
+    # m18: holder_key preserved on holder_specific fact
+    pay_fact = facts_by_key[(2025, "holder_payment", "plan")]
+    assert pay_fact["holder_key"] == "stadt-nord"
+
+    # m21: page and source_line preserved through published table into API answer
+    assert pay_fact["selected"]["page"] == 20
+    assert pay_fact["selected"]["source_line"] is None
+    assert facts_by_key[(2025, "result", "actual")]["selected"]["page"] is None
+    assert facts_by_key[(2025, "result", "actual")]["selected"]["source_line"] == 42
+
+    # m11: loan_rollforward recomputed from stored facts -> tampered verdict flipped to failed!
+    roll_chk = next(c for c in verbund["checks"] if c["check_kind"] == "loan_rollforward")
+    assert roll_chk["computed_value"] == "1150000"
+    assert roll_chk["status"] == "failed"
+
+    # m19: Nr. 17 municipality total loaded, released and returned on reporting municipality
+    muni = get_organisation(conn, "991620000001", "stadt-nord", release=rel.label)
+    muni_facts = {(f["fiscal_year"], f["metric"], f["basis"]): f for f in muni["facts"]}
+    assert muni_facts[(2025, "total_debt_i", "plan")]["value"] == "4200000"
