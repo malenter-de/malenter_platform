@@ -419,6 +419,25 @@ def test_malente_real_records_valid_and_cli_records(
     assert len(council_payload["members"]) == 25
     assert len(council_payload["earlier"]) == 3
 
+    # German public office names name the office rather than using slash forms (AGENTS.md).
+    roles_de = {m["role"]["de"] for m in council_payload["members"] if m["role"] is not None}
+    assert all("/" not in role for role in roles_de), f"Slash form in German roles: {roles_de}"
+    assert roles_de == {
+        "1. Stellvertretung im Bürgermeisteramt",
+        "2. Stellvertretung im Bürgermeisteramt",
+        "Vorsitz der Gemeindevertretung",
+        "1. Stellvertretung im Vorsitz der Gemeindevertretung",
+        "2. Stellvertretung im Vorsitz der Gemeindevertretung",
+    }
+    roles_en = {m["role"]["en"] for m in council_payload["members"] if m["role"] is not None}
+    assert roles_en == {
+        "First deputy mayor",
+        "Second deputy mayor",
+        "Chair of the council",
+        "First deputy chair",
+        "Second deputy chair",
+    }
+
     capsys.readouterr()
     assert wahlen_main(["records", "--instance", str(malente_dir), "--today", "2026-12-25"]) == 0
     assert "current as of 2026-12-25" in capsys.readouterr().out

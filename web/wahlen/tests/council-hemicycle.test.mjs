@@ -381,6 +381,13 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful and m
 	assert.ok(noProfile);
 	assert.equal(noProfile.profileUrl, null);
 
+	// German public office names in fixture name the office rather than using slash forms.
+	for (const member of vmDe.members) {
+		if (member.role !== null) {
+			assert.equal(member.role.includes("/"), false, `German office name must not use slash form: ${member.role}`);
+		}
+	}
+
 	// Note-only change keeps date/sourceUrl null and carries localised note.
 	const noteOnly = vmDe.changes.find((c) => c.sourceUrl === null);
 	assert.ok(noteOnly);
