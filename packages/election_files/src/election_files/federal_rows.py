@@ -278,6 +278,7 @@ def parse_result_csv(
     )
 
     parsed_rows: list[ParsedRow] = []
+    saw_data_row = False
     bb_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
     postal_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
     has_postal_scopes: set[tuple[str, str | None]] = set()
@@ -290,6 +291,7 @@ def parse_result_csv(
     for line_no, row in numbered_rows:
         if not row or not any(c.strip() for c in row):
             continue
+        saw_data_row = True
         source_ref = f"{member_name}:line {line_no}"
         if len(row) != expected_width:
             raise ElectionFileError(
@@ -435,6 +437,9 @@ def parse_result_csv(
                 notes=tuple(row_notes),
             )
         )
+
+    if not saw_data_row:
+        raise ElectionFileError(f"Result CSV {member_name!r} contains headings but no data rows")
 
     # Attach M2 merged_ballot_box notes on zeroed giving ballot boxes.
     enriched_rows: list[ParsedRow] = []
