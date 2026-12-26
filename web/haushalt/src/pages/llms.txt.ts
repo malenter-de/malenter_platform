@@ -443,6 +443,15 @@ export const GET: APIRoute = async ({ site }) => {
 		)
 		.join(", ");
 
+	const carryoverDeUrl =
+		sampleAccountsYear !== null
+			? `${abs(investmentsRoute("de", sampleAccountsYear, "default"))}#${copy.de.carryover.sectionId}`
+			: null;
+	const carryoverEnUrl =
+		sampleAccountsYear !== null
+			? `${abs(investmentsRoute("en", sampleAccountsYear, "default"))}#${copy.en.carryover.sectionId}`
+			: null;
+
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
@@ -491,10 +500,10 @@ export const GET: APIRoute = async ({ site }) => {
 		...(hasCashSection
 			? [`- ${t.cashDeLabel}: ${abs(trendCashRoute("de"))}`, `- ${t.cashEnLabel}: ${abs(trendCashRoute("en"))}`]
 			: []),
-		...(sampleAccountsYear !== null
+		...(sampleAccountsYear !== null && carryoverDeUrl && carryoverEnUrl
 			? [
-					`- ${fill(t.carryoverDeLabel, { year: sampleAccountsYear })}: ${abs(`${investmentsRoute("de", sampleAccountsYear, "default")}#${copy.de.carryover.sectionId}`)}`,
-					`- ${fill(t.carryoverEnLabel, { year: sampleAccountsYear })}: ${abs(`${investmentsRoute("en", sampleAccountsYear, "default")}#${copy.en.carryover.sectionId}`)}`,
+					`- ${fill(t.carryoverDeLabel, { year: sampleAccountsYear })}: ${carryoverDeUrl}`,
+					`- ${fill(t.carryoverEnLabel, { year: sampleAccountsYear })}: ${carryoverEnUrl}`,
 				]
 			: []),
 		...(newestNavYear !== null && wholeBudgetSlug
