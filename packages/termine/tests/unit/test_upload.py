@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,9 +27,6 @@ UUID_B = "20000000-0000-5000-8000-000000000002"
 def _make_ics(uid_uuid: str, title: str, dtstamp: datetime) -> bytes:
     spec = IcsEventSpec(
         uid=f"{uid_uuid}@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 3, 1),
-        original_start_time=time(18, 0),
         starts_on=date(2027, 3, 1),
         starts_at=datetime(2027, 3, 1, 18, 0, tzinfo=BERLIN),
         ends_at=None,

@@ -388,40 +388,31 @@ def load_previously_published_paths(
     ars: str,
     current_release_id: int,
 ) -> frozenset[str]:
-    """Return contract-owned paths produced by the immediately preceding release of ``ars``.
+    """Return the contract-owned paths of every other release of ``ars``.
 
-    Reads exclusively from ``published.release`` and ``published.termine_*`` under
-    ``malenter_api`` rights so ``termine publish`` can delete retracted events and
-    removed feeds without a local state file, while keeping the deletion probe set
-    bounded to one prior release rather than every historical release ever made.
+    Every release, not the last one alone: a release whose publish run was skipped or
+    aborted leaves the files of the release before it on the target. The caller asks this
+    only for a target without a state file, which knows what the target holds.
     """
+    params = (ars, current_release_id)
+    paths: set[str] = set()
     with connection.cursor() as cur:
-        prev_row = cur.execute(
-            "SELECT release_id FROM published.release "
-            "WHERE dataset_id = %s AND ars = %s AND release_id <> %s "
-            "ORDER BY released_at DESC, release_id DESC LIMIT 1",
-            (DATASET_ID, ars, current_release_id),
-        ).fetchone()
-        if prev_row is None:
-            return frozenset()
-        prev_release_id = int(prev_row[0])
-
-        paths: set[str] = set()
         for (slug,) in cur.execute(
-            "SELECT DISTINCT slug FROM published.termine_feed WHERE release_id = %s",
-            (prev_release_id,),
+            "SELECT DISTINCT slug FROM published.termine_feed WHERE ars = %s AND release_id <> %s",
+            params,
         ).fetchall():
             paths.add(f"abo/{slug}.ics")
             paths.add(f"abo/{slug}.xml")
         for (pub_id,) in cur.execute(
-            "SELECT DISTINCT event_public_id FROM published.termine_date WHERE release_id = %s",
-            (prev_release_id,),
+            "SELECT DISTINCT event_public_id FROM published.termine_date "
+            "WHERE ars = %s AND release_id <> %s",
+            params,
         ).fetchall():
             paths.add(f"termin/{pub_id}.ics")
         for (joined_id,) in cur.execute(
             "SELECT DISTINCT joined_public_id FROM published.termine_redirect "
-            "WHERE release_id = %s",
-            (prev_release_id,),
+            "WHERE ars = %s AND release_id <> %s",
+            params,
         ).fetchall():
             paths.add(f"termin/{joined_id}.ics")
     return frozenset(paths)

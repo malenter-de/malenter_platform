@@ -231,6 +231,10 @@ def sync_published_files(
     skipped: list[str] = []
     deleted: list[str] = []
 
+    if state_path is not None:
+        # Before the first write: a run that breaks off must still know what it may have written.
+        save_upload_state(state_path, prior_set | set(normalized_files))
+
     for rel_path in sorted(normalized_files):
         candidate = normalized_files[rel_path]
         existing = uploader.read(rel_path)

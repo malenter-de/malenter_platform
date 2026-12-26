@@ -36,6 +36,7 @@ from termine.ics import (
     IcsEventSpec,
     SourceAttribution,
     build_event_description,
+    date_uid,
     ical_status_for_occurrence,
     render_ics_calendar,
 )
@@ -91,10 +92,9 @@ def _date_row_to_ics_spec(
         portal_event_url=portal_event_url,
     )
     return IcsEventSpec(
-        uid=f"{row.event_public_id}@{portal_domain}",
-        series=row.series,
-        original_starts_on=row.original_starts_on,
-        original_start_time=row.original_start_time,
+        uid=date_uid(
+            row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
+        ),
         starts_on=row.starts_on,
         starts_at=row.starts_at,
         ends_at=row.ends_at,
@@ -126,10 +126,9 @@ def _tombstone_to_ics_spec(
         merged_into_url=shown_url,
     )
     return IcsEventSpec(
-        uid=f"{row.event_public_id}@{portal_domain}",
-        series=row.series,
-        original_starts_on=row.original_starts_on,
-        original_start_time=row.original_start_time,
+        uid=date_uid(
+            row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
+        ),
         starts_on=row.starts_on,
         starts_at=row.starts_at,
         ends_at=row.ends_at,
@@ -255,7 +254,6 @@ def build_published_files(
                 s.starts_on,
                 s.starts_at.astimezone(UTC) if s.starts_at else datetime.min.replace(tzinfo=UTC),
                 s.uid,
-                s.original_starts_on,
             )
         )
         ics_path = f"abo/{feed.slug}.ics"
@@ -300,7 +298,7 @@ def build_published_files(
             key=lambda s: (
                 s.starts_on,
                 s.starts_at.astimezone(UTC) if s.starts_at else datetime.min.replace(tzinfo=UTC),
-                s.original_starts_on,
+                s.uid,
             )
         )
         ev_bytes = render_ics_calendar(
@@ -322,7 +320,7 @@ def build_published_files(
             continue
         shown_bytes, shown_specs, shown_rows = shown_entry
         red_path = f"termin/{red.joined_public_id}.ics"
-        # Joined event's public_id serves the shown event under the shown event's UID.
+        # The joined event's address serves the shown event's dates under their own UIDs.
         ics_to_verify.append((red_path, shown_bytes, shown_specs, shown_rows, []))
         files[red_path] = shown_bytes
         redirect_count += 1
@@ -365,10 +363,10 @@ def publish_release(
     When reading from a database connection, pass ``ars`` (for example via
     ``--instance`` on the CLI) in shared multi-municipality databases so the
     release for that municipality is selected rather than whichever municipality
-    released last. Previously published paths for ``ars`` are derived
-    automatically from earlier ``published.termine_*`` releases (under
-    ``malenter_api`` read rights) and unioned with any explicit
-    ``previously_managed`` or ``state_path`` set.
+    released last. What this program wrote before, and may therefore delete, is
+    what the file at ``state_path`` names; without one it is derived from every
+    other ``published.termine_*`` release of ``ars``. An explicit
+    ``previously_managed`` set is added to either.
     """
     data = resolve_published_release(
         source_data,
@@ -379,7 +377,8 @@ def publish_release(
     effective_prior: set[str] | None = (
         set(previously_managed) if previously_managed is not None else None
     )
-    if not isinstance(source_data, PublishedTermineRelease):
+    state_known = state_path is not None and state_path.is_file()
+    if not isinstance(source_data, PublishedTermineRelease) and not state_known:
         db_prior = load_previously_published_paths(
             source_data,
             ars=data.release.ars,

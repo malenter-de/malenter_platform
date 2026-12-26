@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -36,9 +36,6 @@ BERLIN = ZoneInfo("Europe/Berlin")
 def _sample_spec(**overrides: object) -> IcsEventSpec:
     defaults: dict[str, object] = {
         "uid": "10000000-0000-5000-8000-000000000001@kalender.neubach.example",
-        "series": False,
-        "original_starts_on": date(2027, 2, 7),
-        "original_start_time": time(10, 0),
         "starts_on": date(2027, 2, 7),
         "starts_at": datetime(2027, 2, 7, 10, 0, tzinfo=BERLIN),
         "ends_at": datetime(2027, 2, 7, 11, 30, tzinfo=BERLIN),
@@ -107,12 +104,9 @@ def test_long_lines_fold_by_utf8_bytes_not_characters_and_survive_both_parsers()
         assert parsed.location == tricky_loc
 
 
-def test_header_fields_recurrence_id_withdrawn_sequence_and_dtstamp_strip() -> None:
-    """Req 3, 4, 6: VTIMEZONE, TTL, UID/RECURRENCE-ID, withdrawn CANCELLED, DTSTAMP-free diff."""
+def test_header_fields_withdrawn_sequence_and_dtstamp_strip() -> None:
+    """Req 3, 4, 6: VTIMEZONE, TTL, withdrawn CANCELLED, DTSTAMP-free diff."""
     series_moved = _sample_spec(
-        series=True,
-        original_starts_on=date(2027, 2, 14),
-        original_start_time=time(10, 0),
         starts_on=date(2027, 2, 14),
         starts_at=datetime(2027, 2, 14, 11, 0, tzinfo=BERLIN),
         ends_at=None,
@@ -120,7 +114,6 @@ def test_header_fields_recurrence_id_withdrawn_sequence_and_dtstamp_strip() -> N
     )
     withdrawn = _sample_spec(
         uid="20000000-0000-5000-8000-000000000002@kalender.neubach.example",
-        series=False,
         starts_on=date(2027, 2, 20),
         starts_at=None,
         ends_at=None,
@@ -153,7 +146,7 @@ def test_header_fields_recurrence_id_withdrawn_sequence_and_dtstamp_strip() -> N
     assert "X-WR-CALNAME:Veranstaltungen\r\n" in text
     assert "REFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n" in text
     assert "X-PUBLISHED-TTL:PT1H\r\n" in text
-    assert "RECURRENCE-ID;TZID=Europe/Berlin:20270214T100000\r\n" in text
+    assert "RECURRENCE-ID" not in text
     assert "STATUS:CANCELLED\r\n" in text
     assert "SEQUENCE:2\r\n" in text
     assert "DTSTART;VALUE=DATE:20270220\r\n" in text

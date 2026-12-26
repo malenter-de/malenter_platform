@@ -182,7 +182,7 @@ def test_joined_event_emits_cancellation_and_redirect_even_if_leader_has_no_wind
     assert dates2.get("redirects") == [{"from": str(pub_tourism), "to": str(pub_parish)}]
     ver_events = parse_with_icalendar(bundle2.files["abo/veranstaltungen.ics"])
     assert len(ver_events) == 1
-    assert ver_events[0].uid == f"{pub_tourism}@{DOMAIN}"
+    assert ver_events[0].uid == f"{pub_tourism}-20270207T100000@{DOMAIN}"
     assert ver_events[0].status == "CANCELLED"
     assert ver_events[0].sequence == 1
 

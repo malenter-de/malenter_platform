@@ -53,20 +53,14 @@ class ParsedIcsEvent:
 
 def _normalize_temporal(value: date | datetime, tz: ZoneInfo) -> tuple[str, str]:
     if isinstance(value, datetime):
-        aware = value.replace(tzinfo=tz) if value.tzinfo is None else value
+        # iCalendar knows whole seconds only; a source may list a fraction of one.
+        whole = value.replace(microsecond=0)
+        aware = whole.replace(tzinfo=tz) if whole.tzinfo is None else whole
         return ("datetime", aware.astimezone(UTC).isoformat())
     return ("date", value.isoformat())
 
 
 def _expected_to_parsed(ev: IcsEventSpec, tz: ZoneInfo) -> ParsedIcsEvent:
-    rec_id: tuple[str, str] | None = None
-    if ev.series:
-        if ev.original_start_time is not None:
-            orig_dt = datetime.combine(ev.original_starts_on, ev.original_start_time, tzinfo=tz)
-            rec_id = _normalize_temporal(orig_dt, tz)
-        else:
-            rec_id = ("date", ev.original_starts_on.isoformat())
-
     if ev.starts_at is not None:
         start = _normalize_temporal(ev.starts_at, tz)
         end = _normalize_temporal(ev.ends_at, tz) if ev.ends_at is not None else None
@@ -79,7 +73,7 @@ def _expected_to_parsed(ev: IcsEventSpec, tz: ZoneInfo) -> ParsedIcsEvent:
 
     return ParsedIcsEvent(
         uid=ev.uid,
-        recurrence_id=rec_id,
+        recurrence_id=None,
         start=start,
         end=end,
         status=ev.status.upper(),
@@ -221,26 +215,24 @@ class _RowExpectedEvent:
     location: str | None
 
 
+def _row_uid(
+    public_id: str, original_starts_on: date, original_start_time: time | None, domain: str
+) -> str:
+    # Written out again on purpose: a defect in termine.ics.date_uid must show here.
+    slot = original_starts_on.isoformat().replace("-", "")
+    if original_start_time is not None:
+        slot = f"{slot}T{original_start_time.isoformat('seconds').replace(':', '')}"
+    return f"{public_id}-{slot}@{domain}"
+
+
 def _row_temporal_fields(
     *,
-    series: bool,
-    original_starts_on: date,
-    original_start_time: time | None,
     starts_on: date,
     starts_at: datetime | None,
     ends_at: datetime | None,
     ends_on: date | None,
     tz: ZoneInfo,
-) -> tuple[tuple[str, str] | None, tuple[str, str], tuple[str, str] | None]:
-    rec_id: tuple[str, str] | None = None
-    if series:
-        if original_start_time is not None:
-            rec_id = _normalize_temporal(
-                datetime.combine(original_starts_on, original_start_time, tzinfo=tz), tz
-            )
-        else:
-            rec_id = ("date", original_starts_on.isoformat())
-
+) -> tuple[tuple[str, str], tuple[str, str] | None]:
     if starts_at is not None:
         start = _normalize_temporal(starts_at, tz)
         end = _normalize_temporal(ends_at, tz) if ends_at is not None else None
@@ -250,7 +242,7 @@ def _row_temporal_fields(
             end = ("date", (ends_on + timedelta(days=1)).isoformat())
         else:
             end = None
-    return (rec_id, start, end)
+    return (start, end)
 
 
 def _published_date_to_expected(
@@ -264,10 +256,7 @@ def _published_date_to_expected(
     if ical_status is None:
         msg = f"{path_label}: unknown published status {row.status!r} for {row.event_public_id!r}"
         raise IcsVerificationError(msg)
-    rec_id, start, end = _row_temporal_fields(
-        series=row.series,
-        original_starts_on=row.original_starts_on,
-        original_start_time=row.original_start_time,
+    start, end = _row_temporal_fields(
         starts_on=row.starts_on,
         starts_at=row.starts_at,
         ends_at=row.ends_at,
@@ -281,8 +270,10 @@ def _published_date_to_expected(
         ).strip()
         location = normalize_ical_text(raw_loc) if raw_loc else None
     return _RowExpectedEvent(
-        uid=f"{row.event_public_id}@{portal_domain}",
-        recurrence_id=rec_id,
+        uid=_row_uid(
+            row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
+        ),
+        recurrence_id=None,
         start=start,
         end=end,
         status=ical_status,
@@ -298,10 +289,7 @@ def _published_tombstone_to_expected(
     portal_domain: str,
     tz: ZoneInfo,
 ) -> _RowExpectedEvent:
-    rec_id, start, end = _row_temporal_fields(
-        series=row.series,
-        original_starts_on=row.original_starts_on,
-        original_start_time=row.original_start_time,
+    start, end = _row_temporal_fields(
         starts_on=row.starts_on,
         starts_at=row.starts_at,
         ends_at=row.ends_at,
@@ -309,8 +297,10 @@ def _published_tombstone_to_expected(
         tz=tz,
     )
     return _RowExpectedEvent(
-        uid=f"{row.event_public_id}@{portal_domain}",
-        recurrence_id=rec_id,
+        uid=_row_uid(
+            row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
+        ),
+        recurrence_id=None,
         start=start,
         end=end,
         status="CANCELLED",

@@ -236,8 +236,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help=(
-            "Optional local state file unioned with prior published.termine_* releases "
-            "for stale-file removal."
+            "Optional local file naming what the target holds, for stale-file removal; one per "
+            "target. Without it, every other published.termine_* release is consulted."
         ),
     )
     publish_parser.add_argument(

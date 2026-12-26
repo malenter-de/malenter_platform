@@ -36,7 +36,7 @@ TERMINE_TESTS_ROOT = Path(__file__).resolve().parents[1]
 SYSTEM_TESTS_DIR = TERMINE_TESTS_ROOT / "system"
 
 
-def test_termine_system_tests_collect_cleanly_and_publish_fixture_validates(
+def test_termine_system_test_modules_import_and_publish_fixture_validates(
     tmp_path: Path,
 ) -> None:
     """H1: every system test module under packages/termine/tests/system imports cleanly."""
@@ -317,14 +317,13 @@ def test_rss_only_includes_newly_unfolded_date_not_existing_series_dates(tmp_pat
     assert "2027-03-01" in (rss_items[0].findtext("title") or "")
 
 
-def test_rss_first_release_excludes_untouched_siblings_when_first_seen_is_old(
+def test_rss_lists_every_date_of_a_series_published_for_the_first_time(
     tmp_path: Path,
 ) -> None:
-    """M1: on a first release, a series read 90d ago with 1 moved date emits only that 1 date in RSS."""
+    """A first release is new to every subscriber, also the dates the source never changed."""
     feeds_cat = make_test_feeds_catalog(tmp_path)
     src = make_test_source("club", "Kulturverein Neubach", default_category="vereine")
     pub_id = uuid.UUID("71000000-0000-5000-8000-000000000003")
-    t_old = T0 - timedelta(days=90)
     t_change = T0 - timedelta(days=1)
 
     ev = RawEventRow(
@@ -343,7 +342,6 @@ def test_rss_first_release_excludes_untouched_siblings_when_first_seen_is_old(
         None,
         "club",
         "https://club.neubach.example/orchester",
-        first_seen_at=t_old,
     )
     days = [date(2027, 2, 1), date(2027, 2, 8), date(2027, 2, 15), date(2027, 2, 22)]
     occs = [
@@ -383,5 +381,4 @@ def test_rss_first_release_excludes_untouched_siblings_when_first_seen_is_old(
     pub = computed_to_published(comp, label="2026-12-26.1", released_at=T0, release_id=1)
     bundle = build_published_files(pub, dtstamp=T0, as_of=T0)
     rss_items = ET.fromstring(bundle.files["abo/vereine.xml"]).findall("./channel/item")
-    assert len(rss_items) == 1
-    assert "2027-02-08" in (rss_items[0].findtext("title") or "")
+    assert len(rss_items) == len(days)

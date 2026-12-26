@@ -272,11 +272,7 @@ def test_cli_publish_with_instance_selects_that_municipality_release(
 
         def execute(self, query: str, params: tuple[Any, ...] = ()) -> _MultiArsPubCursor:
             q = " ".join(query.split())
-            if "FROM published.release" in q and "release_id <> %s" in q:
-                req_ars, cur_rel = str(params[1]), int(params[2])
-                older = [r for r in releases if r[3] == req_ars and r[0] != cur_rel]
-                self._rows = [(older[-1][0],)] if older else []
-            elif "FROM published.release" in q and "ORDER BY released_at DESC" in q:
+            if "FROM published.release" in q and "ORDER BY released_at DESC" in q:
                 if "ars = %s" in q:
                     req_ars = str(params[1])
                     matched = [r for r in releases if r[3] == req_ars]
@@ -287,8 +283,6 @@ def test_cli_publish_with_instance_selects_that_municipality_release(
                     self._rows = [(rid, "termine", lbl, at, "CC-BY-4.0", r_ars, area, None)]
                 else:
                     self._rows = []
-            elif "SELECT DISTINCT" in q:
-                self._rows = []
             elif "FROM published.termine_date" in q and "WHERE release_id = %s" in q:
                 self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).dates)
             elif "FROM published.termine_feed_tombstone" in q and "WHERE release_id = %s" in q:
@@ -299,6 +293,8 @@ def test_cli_publish_with_instance_selects_that_municipality_release(
                 self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).sources)
             elif "FROM published.termine_redirect" in q and "WHERE release_id = %s" in q:
                 self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).redirects)
+            elif "SELECT DISTINCT" in q:
+                self._rows = []
             else:
                 msg = f"Unexpected SQL: {q}"
                 raise AssertionError(msg)

@@ -282,11 +282,10 @@ def load_internal_state(
     ev_rows = cur.execute(
         "SELECT DISTINCT ON (e.id) e.id, e.public_id, e.title, e.summary, e.category, "
         "org.name, e.origin, e.read_by_model, e.council_meeting, e.corrected, e.licence, "
-        "e.updated_at, e.joined_into, sr.source_id, sr.url, first_run.fetched_at "
+        "e.updated_at, e.joined_into, sr.source_id, sr.url "
         "FROM termine.event e "
         "JOIN termine.event_record er ON er.event_id = e.id "
         "JOIN termine.source_record sr ON sr.id = er.record_id "
-        "LEFT JOIN termine.run first_run ON first_run.id = sr.first_seen_run_id "
         "LEFT JOIN termine.organiser org ON org.id = e.organiser_id "
         "ORDER BY e.id ASC, er.leads DESC, sr.id ASC"
     ).fetchall()
@@ -307,7 +306,6 @@ def load_internal_state(
             joined_into=None if r[12] is None else int(r[12]),
             source_id=str(r[13]),
             source_url=None if r[14] is None else str(r[14]),
-            first_seen_at=r[15] if len(r) > 15 else None,
         )
         for r in ev_rows
     ]
@@ -429,7 +427,6 @@ def load_prior_release_state(
             starts_at=r[8],
             ends_at=r[9],
             ends_on=r[10],
-            series=bool(r[4]),
             status=str(r[11]),
             place_name=None if r[12] is None else str(r[12]),
             place_address=None if r[13] is None else str(r[13]),

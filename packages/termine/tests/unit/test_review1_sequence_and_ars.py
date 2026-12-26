@@ -124,7 +124,7 @@ def test_sequence_progression_for_unchanged_withdrawn_moved_and_restored(tmp_pat
         {"starts_at": "2027-04-01T18:00:00+02:00"},
     )
 
-    uid_expected = f"{pub_id}@{DOMAIN}"
+    uid_expected = f"{pub_id}-20270401T180000@{DOMAIN}"
     assert run_step(history, occ_orig, 1) == (0, "CONFIRMED", uid_expected)
     assert run_step(history, occ_orig, 2) == (0, "CONFIRMED", uid_expected)
     assert run_step(history, occ_withdrawn, 3) == (1, "CANCELLED", uid_expected)
@@ -132,8 +132,8 @@ def test_sequence_progression_for_unchanged_withdrawn_moved_and_restored(tmp_pat
     assert run_step(history, occ_moved, 5) == (2, "CONFIRMED", uid_expected)
 
 
-def test_series_promotion_bumps_sequence_when_recurrence_id_appears(tmp_path: Path) -> None:
-    """L2: a single date gaining a second occurrence (series False -> True) must bump SEQUENCE."""
+def test_date_is_unchanged_when_its_event_gains_a_second_date(tmp_path: Path) -> None:
+    """A date does not change when its event becomes a series: no new SEQUENCE, no RSS item."""
     feeds_cat = make_test_feeds_catalog(tmp_path)
     src = make_test_source("club", "Kulturverein Neubach", default_category="vereine")
     pub_id = uuid.UUID("55555555-5555-5000-8000-000000000033")
@@ -227,7 +227,8 @@ def test_series_promotion_bumps_sequence_when_recurrence_id_appears(tmp_path: Pa
     )
     first_after = next(d for d in pub2.dates if d.starts_on == date(2027, 4, 1))
     assert first_after.series is True
-    assert first_after.sequence == 1
+    assert first_after.sequence == 0
+    assert first_after.updated_at == pub1.dates[0].updated_at
 
 
 def test_prior_release_state_isolated_by_municipality_ars(

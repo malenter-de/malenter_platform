@@ -150,12 +150,12 @@ def test_published_rows_and_feeds_preserve_every_research_note_licence(tmp_path:
 
     dates_doc = json.loads(bundle.files["api/v1/dates.json"].decode("utf-8"))
     by_pub = {row["event"]: row for row in dates_doc["dates"]}
-    ics_by_uid = {ev.uid: ev for ev in parse_with_icalendar(bundle.files["abo/alles.ics"])}
+    ics_by_pub = {ev.uid[:36]: ev for ev in parse_with_icalendar(bundle.files["abo/alles.ics"])}
 
     for sid, _raw_lic, exp_spdx, expect_notice in cases:
         pub_str = str(pub_by_sid[sid])
         assert by_pub[pub_str]["licence"] == exp_spdx
-        desc = ics_by_uid[f"{pub_str}@kalender.neubach.example"].description
+        desc = ics_by_pub[pub_str].description
         if expect_notice:
             assert exp_spdx is not None
             assert exp_spdx in desc
@@ -448,9 +448,6 @@ def test_council_meeting_ics_url_uses_source_url_while_regular_uses_portal(tmp_p
     bundle = build_published_files(pub, dtstamp=T0, as_of=T0)
 
     cal = icalendar.Calendar.from_ical(bundle.files["abo/alles.ics"])
-    url_by_uid = {str(comp.get("UID")): str(comp.get("URL")) for comp in cal.walk("VEVENT")}
-    assert url_by_uid[f"{pub_council}@kalender.neubach.example"] == ris_url
-    assert (
-        url_by_uid[f"{pub_regular}@kalender.neubach.example"]
-        == f"{PORTAL_SITE}/termin/{pub_regular}/"
-    )
+    url_by_pub = {str(comp.get("UID"))[:36]: str(comp.get("URL")) for comp in cal.walk("VEVENT")}
+    assert url_by_pub[str(pub_council)] == ris_url
+    assert url_by_pub[str(pub_regular)] == f"{PORTAL_SITE}/termin/{pub_regular}/"

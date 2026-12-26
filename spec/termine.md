@@ -324,7 +324,7 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
 |---|---|
 | `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
 | `/abo/<feed>.xml` | RSS 2.0: what was added or changed in the last 30 days |
-| `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event under the shown event's `UID`) |
+| `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event's dates under their own `UID`) |
 | `/api/v1/dates.json` | every published date with event, place, village, feeds, source, further sources, change, licence and optional `redirects` pairs |
 | `/api/v1/feeds.json` | the feeds with upcoming counts |
 | `/api/v1/sources.json` | the released sources with terms, last good reading, staleness and upcoming counts |
@@ -338,17 +338,20 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   `X-PUBLISHED-TTL:PT1H`. Long lines are folded by UTF-8 bytes (max 75 octets
   per physical line, never splitting a multi-byte character), with CRLF line
   endings and RFC 5545 text escaping.
-- **Identity and updates:** each event carries `UID`
-  (`<public_id>@<portal domain>` from `[portals.termine].site`). Because series
-  are unfolded into individual `VEVENT`s without an `RRULE` master component,
-  every occurrence of a series (`series = true`) carries `RECURRENCE-ID` set to
-  its original slot (`original_starts_on` / `original_start_time`) so moved,
-  cancelled, or sibling dates within the series remain uniquely addressable
-  under the event's `UID`. A changed date (including a single date gaining a
-  second occurrence and switching `series` from `false` to `true`) keeps its
-  `UID` and increments `SEQUENCE`; a `withdrawn` date goes out as
-  `STATUS:CANCELLED` with a higher `SEQUENCE` and a note in `DESCRIPTION` that
-  the source no longer lists it.
+- **Identity and updates:** every date carries a `UID` of its own,
+  `<public_id>-<slot>@<portal domain>`: the event, and the slot its source first
+  listed the date under (`20270401T190000`, or `20270401` for a date without a
+  time). The domain comes from `[portals.termine].site`. Series are unfolded, so
+  no `VEVENT` carries `RRULE` or `RECURRENCE-ID`. **Why:** dates that share a
+  `UID` need a master with a rule; without one, several calendar programs drop
+  them or show the first alone. A moved date keeps its slot, therefore its
+  `UID`, and increments `SEQUENCE`; a date does not change when its event gains
+  a second one. A `withdrawn` date goes out as `STATUS:CANCELLED` with a higher
+  `SEQUENCE` and a note in `DESCRIPTION` that the source no longer lists it.
+- **New to a subscriber:** a date that is published for the first time, or again
+  after a join was undone, is as new as the release, however long ago its source
+  changed it (`LAST-MODIFIED`, RSS). A series that reaches the far edge of the
+  feed's window is no news.
 - **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
   `DTEND` only where known (exclusive `+1 day` for multi-day `VALUE=DATE`),
   `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (the event's
@@ -365,8 +368,8 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   of its own in any feed or JSON list. The shown event names every joined
   released source with its name and address in `dates.json` (`further_sources`)
   and in `DESCRIPTION`. The joined event's `public_id` stays an address:
-  `/termin/<joined public_id>.ics` holds the shown event under the shown
-  event's `UID`, and `dates.json` includes the optional `redirects` pair
+  `/termin/<joined public_id>.ics` holds the shown event's dates under their
+  own `UID`, and `dates.json` includes the optional `redirects` pair
   `{"from": "<joined public_id>", "to": "<shown public_id>"}`. When a
   previously published occurrence disappears from a feed because its event was
   joined, it goes out in that feed as `STATUS:CANCELLED` with a higher
@@ -385,7 +388,7 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 
 - **Second independent parser:** before any file of a publish run is written or
   uploaded, every `.ics` file is read back by an independent iCalendar parser
-  and compared against the expected events (count, `(UID, RECURRENCE-ID)`,
+  and compared against the expected events (count, `UID`,
   start, end, status, summary, description, location, sequence). A single
   difference aborts the run and hands on no file.
 - **Change detection:** a file is written and uploaded only if its content
@@ -396,11 +399,14 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   `.htaccess` included. Uploads write whole files under a temporary name and
   rename atomically, refuse symlinks within owned paths, never touch paths
   outside the owned prefixes, and never delete any file that this program did
-  not previously write. When publishing from PostgreSQL, the set of previously
-  written paths is derived automatically from earlier `published.termine_*`
-  releases of the same municipality (and optionally unioned with `--state`),
-  so retracting a source or removing a feed removes its stale files on the
-  next upload without relying on a local state file. The web host answers
+  not previously write. What it wrote before is what the target's own state
+  file (`--state`) names, written before the first file goes out and again at
+  the end, so an interrupted run is known too. Without a state file it is
+  derived from every other `published.termine_*` release of the same
+  municipality, not from the last alone: a release whose publish run was
+  skipped or aborted leaves older files on the target. A retracted source or a
+  removed feed therefore loses its files on the next upload that succeeds.
+  The web host answers
   `http://` with 301 to the same path on `https://`, because some apps turn
   `webcal://` into `http://` first (a hosting/web-server rule outside
   `packages/termine`).

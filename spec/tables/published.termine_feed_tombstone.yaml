@@ -23,11 +23,11 @@ columns:
     description: Stable slot identifier within the joined event.
   - name: original_starts_on
     type: date
-    description: Original local date for RECURRENCE-ID when part of a series.
+    description: Local date the source originally listed this occurrence under (part of its UID).
   - name: original_start_time
     type: text
     nullable: true
-    description: Original local wall-clock time (`HH:MM:SS`) for RECURRENCE-ID; null for date-only occurrences.
+    description: Original local wall-clock time (`HH:MM:SS`), part of its UID; null for date-only occurrences.
   - name: starts_on
     type: date
     description: Local start day of the cancelled occurrence.

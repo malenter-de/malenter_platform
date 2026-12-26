@@ -20,7 +20,7 @@ columns:
     description: Stable slot identifier within the event (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`).
   - name: original_starts_on
     type: date
-    description: Local date the source originally listed this occurrence under (basis for RECURRENCE-ID).
+    description: Local date the source originally listed this occurrence under (part of its UID).
   - name: original_start_time
     type: text
     nullable: true

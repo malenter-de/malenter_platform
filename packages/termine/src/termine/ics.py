@@ -33,9 +33,6 @@ class IcsEventSpec:
     """Canonical specification of one ``VEVENT`` to serialize and verify."""
 
     uid: str
-    series: bool
-    original_starts_on: date
-    original_start_time: time | None
     starts_on: date
     starts_at: datetime | None
     ends_at: datetime | None
@@ -50,12 +47,20 @@ class IcsEventSpec:
     url: str
     description: str
 
-    @property
-    def recurrence_id_key(self) -> tuple[date, time | None] | None:
-        """Return the ``RECURRENCE-ID`` slot for series occurrences, else ``None``."""
-        if not self.series:
-            return None
-        return (self.original_starts_on, self.original_start_time)
+
+def date_uid(
+    public_id: str, original_starts_on: date, original_start_time: time | None, domain: str
+) -> str:
+    """Return the ``UID`` of one date: its event and the slot the source first listed it under.
+
+    Every date has a ``UID`` of its own, a date of a series too. Dates that share a ``UID``
+    need a master with a rule, and we publish none; several programs drop a
+    ``RECURRENCE-ID`` without its master.
+    """
+    slot = original_starts_on.strftime("%Y%m%d")
+    if original_start_time is not None:
+        slot += original_start_time.strftime("T%H%M%S")
+    return f"{public_id}-{slot}@{domain}"
 
 
 def normalize_ical_text(value: str) -> str:
@@ -324,13 +329,6 @@ def _render_vevent(ev: IcsEventSpec, *, dtstamp_str: str, tz: ZoneInfo, zone: st
         f"LAST-MODIFIED:{format_utc_timestamp(ev.last_modified)}",
         f"SEQUENCE:{ev.sequence}",
     ]
-    if ev.series:
-        if ev.original_start_time is not None:
-            orig_dt = datetime.combine(ev.original_starts_on, ev.original_start_time)
-            lines.append(f"RECURRENCE-ID;TZID={zone}:{orig_dt.strftime('%Y%m%dT%H%M%S')}")
-        else:
-            lines.append(f"RECURRENCE-ID;VALUE=DATE:{format_date_value(ev.original_starts_on)}")
-
     if ev.starts_at is not None:
         if _is_ambiguous_fold1(ev.starts_at, tz):
             # RFC 5545 §3.3.5 UTC form preserves the repeated standard-time hour (fold=1) unambiguously.

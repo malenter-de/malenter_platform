@@ -249,7 +249,6 @@ def _extract_prior_state(
             starts_at=d.starts_at,
             ends_at=d.ends_at,
             ends_on=d.ends_on,
-            series=d.series,
             status=d.status,
             place_name=d.place_name,
             place_address=d.place_address,
@@ -458,7 +457,7 @@ def test_joined_events_lifecycle_join_undo_and_join_into_another_leader(tmp_path
     _pub1, files1 = run_step(history, [ev_p, ev_t], {pub_parish: (), pub_tourism: ()}, 1)
     assert len(json.loads(files1["api/v1/dates.json"])["dates"]) == 2
     ver_events_1 = parse_with_icalendar(files1["abo/veranstaltungen.ics"])
-    assert [e.uid for e in ver_events_1] == [f"{pub_tourism}@{DOMAIN}"]
+    assert [e.uid for e in ver_events_1] == [f"{pub_tourism}-20270207T100000@{DOMAIN}"]
     assert ver_events_1[0].sequence == 0
     assert ver_events_1[0].status == "CONFIRMED"
 
@@ -496,20 +495,20 @@ def test_joined_events_lifecycle_join_undo_and_join_into_another_leader(tmp_path
 
     joined_ics = parse_with_icalendar(files2[f"termin/{pub_tourism}.ics"])
     assert len(joined_ics) == 1
-    assert joined_ics[0].uid == f"{pub_parish}@{DOMAIN}"
+    assert joined_ics[0].uid == f"{pub_parish}-20270207T100000@{DOMAIN}"
     assert "Tourismus Neubach" in joined_ics[0].description
     assert "https://tourism.neubach.example/2" in joined_ics[0].description
 
     # In 'veranstaltungen' (where Parish is absent), Tourism goes out as CANCELLED with SEQUENCE=1.
     ver_events_2 = parse_with_icalendar(files2["abo/veranstaltungen.ics"])
     assert len(ver_events_2) == 1
-    assert ver_events_2[0].uid == f"{pub_tourism}@{DOMAIN}"
+    assert ver_events_2[0].uid == f"{pub_tourism}-20270207T100000@{DOMAIN}"
     assert ver_events_2[0].status == "CANCELLED"
     assert ver_events_2[0].sequence == 1
 
     # In 'alles' (where Parish IS present with same start), duplicate CANCELLED is suppressed.
     alles_events_2 = parse_with_icalendar(files2["abo/alles.ics"])
-    assert [e.uid for e in alles_events_2] == [f"{pub_parish}@{DOMAIN}"]
+    assert [e.uid for e in alles_events_2] == [f"{pub_parish}-20270207T100000@{DOMAIN}"]
 
     # Step 3: Undo join -> both publish again under own public_id; Tourism revives with SEQUENCE=2.
     _pub3, files3 = run_step(history, [ev_p, ev_t], {pub_parish: (), pub_tourism: ()}, 3)
@@ -518,7 +517,7 @@ def test_joined_events_lifecycle_join_undo_and_join_into_another_leader(tmp_path
     assert "redirects" not in dates3
     ver_events_3 = parse_with_icalendar(files3["abo/veranstaltungen.ics"])
     assert len(ver_events_3) == 1
-    assert ver_events_3[0].uid == f"{pub_tourism}@{DOMAIN}"
+    assert ver_events_3[0].uid == f"{pub_tourism}-20270207T100000@{DOMAIN}"
     assert ver_events_3[0].status == "CONFIRMED"
     assert ver_events_3[0].sequence == 2
 
@@ -570,8 +569,8 @@ def test_joined_events_lifecycle_join_undo_and_join_into_another_leader(tmp_path
         {"id": "tourism", "name": "Tourismus Neubach", "url": "https://tourism.neubach.example/2"}
     ]
     redirected_ics4 = parse_with_icalendar(files4[f"termin/{pub_tourism}.ics"])
-    assert redirected_ics4[0].uid == f"{pub_club}@{DOMAIN}"
+    assert redirected_ics4[0].uid == f"{pub_club}-20270207T100000@{DOMAIN}"
     ver_events_4 = parse_with_icalendar(files4["abo/veranstaltungen.ics"])
-    assert ver_events_4[0].uid == f"{pub_tourism}@{DOMAIN}"
+    assert ver_events_4[0].uid == f"{pub_tourism}-20270207T100000@{DOMAIN}"
     assert ver_events_4[0].status == "CANCELLED"
     assert ver_events_4[0].sequence == 3

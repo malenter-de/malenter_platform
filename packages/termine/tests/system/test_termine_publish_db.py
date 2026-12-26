@@ -371,8 +371,8 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         ev.uid: ev
         for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
     }
-    assert ver_ev[f"{t1_pub}@kalender.neubach.example"].status == "CANCELLED"
-    assert ver_ev[f"{t1_pub}@kalender.neubach.example"].sequence == 1
+    assert ver_ev[f"{t1_pub}-20270207T100000@kalender.neubach.example"].status == "CANCELLED"
+    assert ver_ev[f"{t1_pub}-20270207T100000@kalender.neubach.example"].sequence == 1
 
     pub_noop = _run_cli(
         [
@@ -417,8 +417,10 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         ev.uid: ev
         for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
     }
-    assert ver_after_undo[f"{t1_pub}@kalender.neubach.example"].status == "CONFIRMED"
-    assert ver_after_undo[f"{t1_pub}@kalender.neubach.example"].sequence == 2
+    assert (
+        ver_after_undo[f"{t1_pub}-20270207T100000@kalender.neubach.example"].status == "CONFIRMED"
+    )
+    assert ver_after_undo[f"{t1_pub}-20270207T100000@kalender.neubach.example"].sequence == 2
 
     # 5. Join t-1 into a second leader (club c-1), Release 4 + publish: redirect & tombstone update.
     with psycopg.connect(database_url) as conn:
@@ -442,8 +444,10 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         ev.uid: ev
         for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
     }
-    assert ver_after_rejoin[f"{t1_pub}@kalender.neubach.example"].status == "CANCELLED"
-    assert ver_after_rejoin[f"{t1_pub}@kalender.neubach.example"].sequence == 3
+    assert (
+        ver_after_rejoin[f"{t1_pub}-20270207T100000@kalender.neubach.example"].status == "CANCELLED"
+    )
+    assert ver_after_rejoin[f"{t1_pub}-20270207T100000@kalender.neubach.example"].sequence == 3
 
     # 6. Retract [release] from tourism and verify its rows and .ics files vanish without --state.
     _write_source(
@@ -471,5 +475,4 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
         ev.uid: ev
         for ev in parse_with_icalendar((webroot / "abo/veranstaltungen.ics").read_bytes())
     }
-    assert f"{t1_pub}@kalender.neubach.example" not in ver_after_retract
-    assert f"{t2_pub}@kalender.neubach.example" not in ver_after_retract
+    assert not [uid for uid in ver_after_retract if uid.startswith((str(t1_pub), str(t2_pub)))]

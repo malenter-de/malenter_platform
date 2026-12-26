@@ -42,9 +42,6 @@ def test_cr_crlf_and_autumn_dst_fold1_pass_independent_verification() -> None:
     # Case 1: bare CR and CRLF in title, location, and description.
     spec_cr = IcsEventSpec(
         uid="60000000-0000-5000-8000-000000000001@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 5, 1),
-        original_start_time=time(10, 0),
         starts_on=date(2027, 5, 1),
         starts_at=datetime(2027, 5, 1, 10, 0, tzinfo=BERLIN),
         ends_at=datetime(2027, 5, 1, 12, 0, tzinfo=BERLIN),
@@ -73,9 +70,6 @@ def test_cr_crlf_and_autumn_dst_fold1_pass_independent_verification() -> None:
 
     spec_dst0 = IcsEventSpec(
         uid="60000000-0000-5000-8000-000000000002@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 10, 31),
-        original_start_time=time(2, 30),
         starts_on=date(2027, 10, 31),
         starts_at=dst_fold0,
         ends_at=datetime(2027, 10, 31, 3, 30, tzinfo=BERLIN),
@@ -92,9 +86,6 @@ def test_cr_crlf_and_autumn_dst_fold1_pass_independent_verification() -> None:
     )
     spec_dst1 = IcsEventSpec(
         uid="60000000-0000-5000-8000-000000000003@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 10, 31),
-        original_start_time=time(2, 30),
         starts_on=date(2027, 10, 31),
         starts_at=dst_fold1,
         ends_at=datetime(2027, 10, 31, 3, 30, tzinfo=BERLIN),
@@ -229,9 +220,6 @@ def test_vtimezone_emits_dst_transitions_for_non_berlin_zones() -> None:
     # Winter and summer events in America/New_York round-trip accurately through both parsers.
     winter = IcsEventSpec(
         uid="60000000-0000-5000-8000-000000000020@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 1, 15),
-        original_start_time=time(10, 0),
         starts_on=date(2027, 1, 15),
         starts_at=datetime(2027, 1, 15, 10, 0, tzinfo=NEW_YORK),
         ends_at=datetime(2027, 1, 15, 11, 0, tzinfo=NEW_YORK),
@@ -248,9 +236,6 @@ def test_vtimezone_emits_dst_transitions_for_non_berlin_zones() -> None:
     )
     summer = IcsEventSpec(
         uid="60000000-0000-5000-8000-000000000021@kalender.neubach.example",
-        series=False,
-        original_starts_on=date(2027, 7, 15),
-        original_start_time=time(10, 0),
         starts_on=date(2027, 7, 15),
         starts_at=datetime(2027, 7, 15, 10, 0, tzinfo=NEW_YORK),
         ends_at=datetime(2027, 7, 15, 11, 0, tzinfo=NEW_YORK),

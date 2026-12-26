@@ -89,7 +89,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.termine_date.original_starts_on IS "
-        "'Local date the source originally listed this occurrence under (basis for RECURRENCE-ID).'"
+        "'Local date the source originally listed this occurrence under (part of its UID).'"
     ),
     (
         "COMMENT ON COLUMN published.termine_date.original_start_time IS "
@@ -360,8 +360,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.termine_feed_tombstone.feed_slug IS 'Slug of the feed where the cancellation is emitted.'",
     "COMMENT ON COLUMN published.termine_feed_tombstone.event_public_id IS 'Lasting UUID of the joined event whose entry disappeared from the feed.'",
     "COMMENT ON COLUMN published.termine_feed_tombstone.slot_key IS 'Stable slot identifier within the joined event.'",
-    "COMMENT ON COLUMN published.termine_feed_tombstone.original_starts_on IS 'Original local date for RECURRENCE-ID when part of a series.'",
-    "COMMENT ON COLUMN published.termine_feed_tombstone.original_start_time IS 'Original local wall-clock time (`HH:MM:SS`) for RECURRENCE-ID; null for date-only occurrences.'",
+    "COMMENT ON COLUMN published.termine_feed_tombstone.original_starts_on IS 'Local date the source originally listed this occurrence under (part of its UID).'",
+    "COMMENT ON COLUMN published.termine_feed_tombstone.original_start_time IS 'Original local wall-clock time (`HH:MM:SS`), part of its UID; null for date-only occurrences.'",
     "COMMENT ON COLUMN published.termine_feed_tombstone.starts_on IS 'Local start day of the cancelled occurrence.'",
     "COMMENT ON COLUMN published.termine_feed_tombstone.starts_at IS 'Start instant; null for a date without a time.'",
     "COMMENT ON COLUMN published.termine_feed_tombstone.ends_at IS 'End instant when known; null otherwise.'",

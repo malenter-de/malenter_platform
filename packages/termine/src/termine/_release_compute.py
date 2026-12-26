@@ -67,7 +67,6 @@ class RawEventRow:
     joined_into: int | None
     source_id: str
     source_url: str | None
-    first_seen_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +151,6 @@ def date_fingerprint(
     starts_at: datetime | None,
     ends_at: datetime | None,
     ends_on: date | None,
-    series: bool = False,
     status: str,
     place_name: str | None,
     place_address: str | None,
@@ -178,7 +176,6 @@ def date_fingerprint(
         starts_at.astimezone(UTC) if starts_at is not None else None,
         ends_at.astimezone(UTC) if ends_at is not None else None,
         ends_on,
-        series,
         status,
         place_name,
         place_address,
@@ -331,12 +328,6 @@ def compute_published_rows(
 
         council_source = src.id if ev.council_meeting is not None else None
         council_number = ev.council_meeting
-        sibling_triggered_bump = any(
-            o.changed_at is not None
-            and o.changed_at.astimezone(UTC) >= ev.updated_at.astimezone(UTC)
-            for o in ev_occs
-        )
-
         for occ in ev_occs:
             if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
@@ -360,7 +351,6 @@ def compute_published_rows(
                 starts_at=occ.starts_at,
                 ends_at=occ.ends_at,
                 ends_on=occ.ends_on,
-                series=is_series,
                 status=occ.status,
                 place_name=place_name,
                 place_address=place_addr,
@@ -403,14 +393,15 @@ def compute_published_rows(
                     eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
                     if prev_active.updated_at is not None and eff_updated <= prev_active.updated_at:
                         eff_updated = as_of
-            elif pub_str in prior_event_pubs:
+            elif max_seq is None and pub_str in prior_event_pubs:
+                # A series reaching the window's far edge: new as of the source's own change.
                 eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
-            elif occ.changed_at is not None:
-                eff_updated = occ.changed_at
-            elif ev.first_seen_at is not None and sibling_triggered_bump:
-                eff_updated = ev.first_seen_at
             else:
-                eff_updated = max(ev.updated_at, as_of)
+                # First published, or back after a join was undone: new to a subscriber today,
+                # however long ago the source changed it.
+                eff_updated = max(
+                    t for t in (ev.updated_at, occ.changed_at, as_of) if t is not None
+                )
 
             sk = _start_key(occ.starts_on, occ.starts_at)
             for f_slug in matched_feeds:
@@ -511,7 +502,7 @@ def compute_published_rows(
                     tomb_updated = prev_tomb.updated_at
                 else:
                     seq = max_seq + 1
-                    tomb_updated = max(ev.updated_at, leader.updated_at)
+                    tomb_updated = max(ev.updated_at, leader.updated_at, as_of)
                 tombstone_rows.append(
                     (
                         ars,
