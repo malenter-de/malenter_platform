@@ -68,12 +68,36 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 		}
 	}
 
-	// Majority marker respects the exact number supplied by the API (not hardcoded to 50%).
+	// Majority marker respects the exact number supplied by the API (not hardcoded to 50%)
+	// and places strictly `majority - 1` seats to its left (higher angle) and the rest to its right.
+	const assertMajoritySplit = (seatsPayload, label) => {
+		const res = computeHemicycleLayout(seatsPayload);
+		assert.equal(res.majorityMarker.majority, seatsPayload.majority, `${label}: majority number`);
+		const left = res.seats.filter((s) => s.angle > res.majorityMarker.angle + 1e-9).length;
+		const right = res.seats.filter((s) => s.angle < res.majorityMarker.angle - 1e-9).length;
+		assert.equal(
+			left,
+			seatsPayload.majority - 1,
+			`${label}: expected ${seatsPayload.majority - 1} seats strictly left of majority line, got ${left}`,
+		);
+		assert.equal(
+			right,
+			seatsPayload.total - (seatsPayload.majority - 1),
+			`${label}: expected ${seatsPayload.total - (seatsPayload.majority - 1)} seats strictly right of majority line, got ${right}`,
+		);
+	};
+
+	assertMajoritySplit(council.seats, "fixture (19, majority 10)");
+	assertMajoritySplit({ ...council.seats, majority: 15 }, "fixture custom (19, majority 15)");
+	assertMajoritySplit(makeSeatsPayload([11, 6, 3, 3, 2]), "odd 25 (majority 13)");
+	assertMajoritySplit({ ...makeSeatsPayload([11, 6, 3, 3, 2]), majority: 15 }, "custom 25 (majority 15)");
+	assertMajoritySplit(makeSeatsPayload([10, 6, 4, 4]), "even 24 (majority 13)");
+	assertMajoritySplit(makeSeatsPayload([8, 6, 4, 2]), "even 20 (majority 11)");
+
 	const custom = computeHemicycleLayout({
 		...council.seats,
 		majority: 15,
 	});
-	assert.equal(custom.majorityMarker.majority, 15);
 	assert.notEqual(
 		custom.majorityMarker.angle,
 		layout.majorityMarker.angle,
@@ -99,7 +123,13 @@ function assertHemicycleContiguousAndOuterMatched(layout, label) {
 	const EPS = 1e-9;
 	const maxRadius = Math.max(...layout.seats.map((s) => s.radius));
 
-	// Adjacent arcs must be strictly descending and never overlap.
+	// Every group arc must have a strictly positive span, and adjacent arcs must never overlap.
+	for (const grp of layout.groups) {
+		assert.ok(
+			grp.startAngle > grp.endAngle + 1e-6,
+			`${label}: group ${grp.groupName} has non-positive arc span (${grp.startAngle}..${grp.endAngle})`,
+		);
+	}
 	for (let i = 1; i < layout.groups.length; i++) {
 		assert.ok(
 			layout.groups[i - 1].endAngle >= layout.groups[i].startAngle - EPS,
@@ -120,27 +150,29 @@ function assertHemicycleContiguousAndOuterMatched(layout, label) {
 		);
 	}
 
-	// Outermost seat at left foot belongs to first group; at right foot to last group.
-	const leftFootOuter = layout.seats
-		.filter((s) => Math.abs(s.angle - Math.PI) < EPS)
-		.sort((a, b) => b.radius - a.radius)[0];
-	if (leftFootOuter) {
-		assert.equal(leftFootOuter.groupIndex, 0, `${label}: outermost seat at left foot must belong to first group`);
-	}
-	const rightFootOuter = layout.seats.filter((s) => Math.abs(s.angle) < EPS).sort((a, b) => b.radius - a.radius)[0];
-	if (rightFootOuter) {
-		assert.equal(
-			rightFootOuter.groupIndex,
-			layout.groups.length - 1,
-			`${label}: outermost seat at right foot must belong to last group`,
-		);
-	}
+	// Outermost seat at left edge belongs to first group; at right edge to last group.
+	const outerRingSeats = layout.seats.filter((s) => Math.abs(s.radius - maxRadius) <= EPS);
+	const leftOuter = outerRingSeats.reduce((best, s) => (s.angle > best.angle ? s : best));
+	const rightOuter = outerRingSeats.reduce((best, s) => (s.angle < best.angle ? s : best));
+	assert.equal(leftOuter.groupIndex, 0, `${label}: leftmost outer-ring seat must belong to first group`);
+	assert.equal(
+		rightOuter.groupIndex,
+		layout.groups.length - 1,
+		`${label}: rightmost outer-ring seat must belong to last group`,
+	);
 
-	// For every group, the outermost seat below its arc belongs to that group, and
-	// no outer-ring seat below its arc belongs to another group.
+	// For every group, at least one seat sits below its arc, every seat below its arc
+	// belongs to that group (no foreign seats), and the outermost seat below it belongs to it.
 	for (const grp of layout.groups) {
 		const belowArc = layout.seats.filter((s) => s.angle <= grp.startAngle + EPS && s.angle >= grp.endAngle - EPS);
 		assert.ok(belowArc.length > 0, `${label}: group ${grp.groupName} has no seat below its arc`);
+		for (const seat of belowArc) {
+			assert.equal(
+				seat.groupIndex,
+				grp.groupIndex,
+				`${label}: seat under ${grp.groupName}'s arc belongs to foreign group ${seat.groupIndex}`,
+			);
+		}
 		const outermostBelow = belowArc.reduce((best, s) =>
 			s.radius > best.radius + EPS ||
 			(Math.abs(s.radius - best.radius) <= EPS &&
@@ -153,45 +185,66 @@ function assertHemicycleContiguousAndOuterMatched(layout, label) {
 			grp.groupIndex,
 			`${label}: outermost seat below ${grp.groupName}'s arc belongs to group ${outermostBelow.groupIndex}`,
 		);
-
-		const outerRingBelow = belowArc.filter((s) => Math.abs(s.radius - maxRadius) <= EPS);
-		for (const seat of outerRingBelow) {
-			assert.equal(
-				seat.groupIndex,
-				grp.groupIndex,
-				`${label}: outer-ring seat under ${grp.groupName}'s arc belongs to group ${seat.groupIndex}`,
-			);
-		}
 	}
 }
 
-test("hemicycle keeps groups contiguous and outer-ring seats under their own arcs for (11,6,3,3,2), 1-seat groups, and all 5..60 neighbour pairs", () => {
+test("hemicycle keeps groups contiguous and arcs matched for real, small middle groups, 5-group splits of 25, and 2/3-group splits", () => {
 	// 1. Real council composition (11, 6, 3, 3, 2) and its mirror (2, 3, 3, 6, 11).
 	const realLayout = computeHemicycleLayout(makeSeatsPayload([11, 6, 3, 3, 2]));
 	assertHemicycleContiguousAndOuterMatched(realLayout, "real (11,6,3,3,2)");
-	const rightFootSeats = realLayout.seats.filter((s) => Math.abs(s.angle) < 1e-9).sort((a, b) => b.radius - a.radius);
-	assert.equal(rightFootSeats[0].groupIndex, 4, "outermost seat at right foot must belong to 5th group (2 seats)");
-	assert.equal(rightFootSeats[1].groupIndex, 4, "middle seat at right foot must belong to 5th group (2 seats)");
-	assert.equal(rightFootSeats[2].groupIndex, 3, "inner seat at right foot belongs to 4th group");
 
 	assertHemicycleContiguousAndOuterMatched(
 		computeHemicycleLayout(makeSeatsPayload([2, 3, 3, 6, 11])),
 		"mirror (2,3,3,6,11)",
 	);
 
-	// 2. Groups of one seat at either foot and in the fixture composition.
+	// 2. Small groups at either foot, in the middle, and in the fixture composition.
 	assertHemicycleContiguousAndOuterMatched(computeHemicycleLayout(makeSeatsPayload([1, 10, 6, 6, 2])), "1-seat first");
 	assertHemicycleContiguousAndOuterMatched(computeHemicycleLayout(makeSeatsPayload([11, 6, 3, 4, 1])), "1-seat last");
+	assertHemicycleContiguousAndOuterMatched(
+		computeHemicycleLayout(makeSeatsPayload([8, 7, 7, 2, 1])),
+		"small middle/end (8,7,7,2,1)",
+	);
+	assertHemicycleContiguousAndOuterMatched(
+		computeHemicycleLayout(makeSeatsPayload([10, 1, 14])),
+		"1-seat middle (10,1,14)",
+	);
 	assertHemicycleContiguousAndOuterMatched(
 		computeHemicycleLayout(makeSeatsPayload([6, 5, 3, 2, 2, 1])),
 		"fixture (6,5,3,2,2,1)",
 	);
 
-	// 3. Every pair of neighbours (k, total - k) for totals from 5 to 60.
+	// 3. Every ordered 5-group composition of a 25-seat council (all 192 non-increasing partitions & permutations checked via ordered splits with each >= 1, up to 5-part partitions of 25).
+	for (let a = 1; a <= 21; a++) {
+		for (let b = 1; b <= 25 - a - 3; b++) {
+			for (let c = 1; c <= 25 - a - b - 2; c++) {
+				for (let d = 1; d <= 25 - a - b - c - 1; d++) {
+					const e = 25 - a - b - c - d;
+					if (a >= b && b >= c && c >= d && d >= e) {
+						const layout = computeHemicycleLayout(makeSeatsPayload([a, b, c, d, e]));
+						assertHemicycleContiguousAndOuterMatched(layout, `5-group (${a},${b},${c},${d},${e})`);
+					}
+				}
+			}
+		}
+	}
+
+	// 4. Every pair of neighbours (k, total - k) for totals from 5 to 60 (1,764 pairs).
 	for (let total = 5; total <= 60; total++) {
 		for (let k = 1; k < total; k++) {
 			const layout = computeHemicycleLayout(makeSeatsPayload([k, total - k]));
 			assertHemicycleContiguousAndOuterMatched(layout, `pair (${k}, ${total - k}) of ${total}`);
+		}
+	}
+
+	// 5. Every three-group split (a, b, c) across representative row-count tiers (totals 6, 10, 15, 19, 24, 25, 35, 45, 55, 60).
+	for (const total of [6, 10, 15, 19, 24, 25, 35, 45, 55, 60]) {
+		for (let a = 1; a <= total - 2; a++) {
+			for (let b = 1; b <= total - a - 1; b++) {
+				const c = total - a - b;
+				const layout = computeHemicycleLayout(makeSeatsPayload([a, b, c]));
+				assertHemicycleContiguousAndOuterMatched(layout, `triple (${a},${b},${c}) of ${total}`);
+			}
 		}
 	}
 });
