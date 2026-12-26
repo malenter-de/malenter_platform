@@ -4193,3 +4193,263 @@ valid_from = "2023-01-01"
     assert pausen_facts[2021]["note"] is not None
     assert "außerhalb" in pausen_facts[2021]["note"]
     assert pausen_facts[2024]["note"] is None
+
+
+def test_rv1_med4_release_refuses_pre_upgrade_inferred_actual_rows(tmp_path: Path) -> None:
+    """MED-4: release() refuses pre-0037 guessed actual rows outside Nr. 16 and tells operator to reload."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    # Exactly what the pre-0037 reader wrote for an unlabelled Nr. 13 year column
+    stale_reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=20,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2023,
+                metric="holder_payment",
+                basis="actual",
+                value=Decimal("9000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=64,
+                holder_specific=True,
+                basis_inferred=True,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=stale_reading,
+        filename="plan_2025.pdf",
+        sha256="a" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    with pytest.raises(ReleaseError, match=r"load.*again"):
+        release(
+            conn,
+            instance,
+            released_by="tester",
+            out_dir=tmp_path / "rel_stale_actual",
+            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        )
+
+    # A legitimate Nr. 16 subtable inferred actual (unlabelled Ist column) is still allowed
+    db_ok = _InMemoryHoldingsDB()
+    conn_ok = db_ok.connection()
+    nr16_reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=20,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2023,
+                metric="investments",
+                basis="actual",
+                value=Decimal("9000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr16_investments",
+                page=66,
+                basis_inferred=True,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn_ok,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=nr16_reading,
+        filename="plan_2025.pdf",
+        sha256="b" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    rel_ok = release(
+        conn_ok,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_nr16_ok",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    assert rel_ok.facts == 1
+
+
+def test_rv1_med4_freeze_refuses_pre_upgrade_published_release_and_missing_columns(
+    tmp_path: Path,
+) -> None:
+    """MED-4: load_release/freeze_release refuses stale pre-0037 releases with 'release and freeze again'."""
+    import psycopg
+
+    from beteiligungen.answers import load_release as load_pub_release
+
+    # Case 1: release cut before 0037 now sits in an upgraded DB with inferred actual & NULL note
+    db = _InMemoryHoldingsDB()
+    db.published_releases[1] = {
+        "release_id": 1,
+        "dataset_id": "beteiligungen",
+        "label": "2026-12-25.1",
+        "released_at": datetime(2026, 12, 25, 12, 0, tzinfo=UTC),
+        "licence": "CC-BY-4.0",
+        "ars": "991620000001",
+        "area_name": "Nordhausen-Muster",
+        "note": None,
+    }
+    db.published_sources.append(
+        (
+            1,
+            "nord_holdings",
+            "Beteiligungen",
+            "Stadt Nord",
+            "https://nord.example.invalid/finanzen",
+            "CC-BY-4.0",
+        )
+    )
+    db.published_orgs.append(
+        (
+            1,
+            "stadtwerke-eb",
+            None,
+            "municipal_enterprise",
+            "Eigenbetrieb",
+            "Municipal enterprise",
+            "Stadtwerke EB",
+            "Zweck",
+            "Purpose",
+            None,
+            None,
+            None,
+            None,
+            None,
+            date(2023, 12, 31),
+        )
+    )
+    db.published_facts.append(
+        (
+            1,
+            "991620000001",
+            "Nordhausen-Muster",
+            "stadtwerke-eb",
+            None,
+            2023,
+            "holder_payment",
+            "actual",
+            Decimal("9000"),
+            "EUR",
+            1000,
+            "nr13_overview",
+            "Stadtwerke EB",
+            2025,
+            "budget_plan",
+            "Haushaltsplan 2025",
+            "https://nord.example.invalid/plan_2025.pdf",
+            "a" * 64,
+            64,
+            None,
+            True,
+            "single",
+            True,
+            None,
+            None,
+        )
+    )
+    with pytest.raises(ValueError, match=r"release and freeze again"):
+        freeze_release(
+            db.connection(), tmp_path / "frozen_stale_1", release="latest", spec_path=SPEC_API_PATH
+        )
+
+    # Case 2: pre-0037 release carrying an out-of-period fact (2024 > valid_to 2023-12-31) with NULL note
+    db.published_facts[0] = (
+        1,
+        "991620000001",
+        "Nordhausen-Muster",
+        "stadtwerke-eb",
+        None,
+        2024,
+        "loans",
+        "plan",
+        Decimal("0"),
+        "EUR",
+        1000,
+        "nr15_loans",
+        "Stadtwerke EB",
+        2025,
+        "budget_plan",
+        "Haushaltsplan 2025",
+        "https://nord.example.invalid/plan_2025.pdf",
+        "a" * 64,
+        67,
+        None,
+        True,
+        "single",
+        False,
+        None,
+        None,
+    )
+    with pytest.raises(ValueError, match=r"release and freeze again"):
+        freeze_release(
+            db.connection(), tmp_path / "frozen_stale_2", release="latest", spec_path=SPEC_API_PATH
+        )
+
+    # Case 3: pre-0037 database where footnote/note columns do not yet exist (UndefinedColumn)
+    class _MissingColCursor:
+        def __enter__(self) -> _MissingColCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, params: Sequence[Any] | None = None) -> _FakeResult:
+            low = " ".join(query.split()).lower()
+            if "from published.release" in low:
+                return _FakeResult(
+                    [
+                        (
+                            1,
+                            "beteiligungen",
+                            "2026-12-25.1",
+                            datetime(2026, 12, 25, 12, 0, tzinfo=UTC),
+                            "CC-BY-4.0",
+                            "991620000001",
+                            "Nordhausen-Muster",
+                            None,
+                        )
+                    ]
+                )
+            if "from published.source" in low:
+                return _FakeResult(
+                    [
+                        (
+                            "nord_holdings",
+                            "Beteiligungen",
+                            "Stadt Nord",
+                            "https://nord.example.invalid/finanzen",
+                            "CC-BY-4.0",
+                        )
+                    ]
+                )
+            if "from published.beteiligungen_fact" in low:
+                raise psycopg.errors.UndefinedColumn("column footnote does not exist")
+            return _FakeResult([])
+
+    class _MissingColConn:
+        def cursor(self) -> _MissingColCursor:
+            return _MissingColCursor()
+
+    with pytest.raises(ValueError, match=r"release and freeze again"):
+        load_pub_release(cast(Any, _MissingColConn()), "latest")
