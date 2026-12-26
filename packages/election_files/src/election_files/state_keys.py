@@ -278,6 +278,44 @@ def resolve_reading_election_kind(
     return None
 
 
+def record_postal_district_card_note(
+    *,
+    postal_key: str,
+    postal_voters: int,
+    linked_municipalities: int,
+    linked_cards: int,
+    has_cards_col: bool,
+    source_ref: str,
+    notes: list[ReadingNote],
+) -> None:
+    """Record a note when a postal district has no linked municipality or exceeds linked cards."""
+    if linked_municipalities == 0:
+        notes.append(
+            ReadingNote(
+                code="unlinked_postal_district",
+                message=(
+                    f"Postal district {postal_key} records {postal_voters} postal voters "
+                    "and has no municipality linked to it in this file; treated as a joint "
+                    "postal district"
+                ),
+                source_ref=source_ref,
+            )
+        )
+        return
+    if has_cards_col and postal_voters > linked_cards:
+        notes.append(
+            ReadingNote(
+                code="postal_district_exceeds_cards",
+                message=(
+                    f"Postal district {postal_key} records {postal_voters} postal voters, "
+                    f"exceeding the {linked_cards} polling cards of linked "
+                    "municipalities; treated as a joint postal district"
+                ),
+                source_ref=source_ref,
+            )
+        )
+
+
 def turnout_collects_other_postal_votes(turnout: Turnout) -> bool:
     """Return True when a ballot box's columns contradict 'with its own postal votes'."""
     postal = turnout.voters_postal

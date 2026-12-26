@@ -268,6 +268,7 @@ def test_every_note_code_the_reader_writes_is_known_or_refused_on_purpose() -> N
         "mixed_election_kinds",
         "postal_district_exceeds_cards",
         "postal_voters_in_ballot_box_with_separate_postal",
+        "unlinked_postal_district",
     }
     assert "merged_ballot_box" in written
     assert written - KNOWN_NOTE_CODES == refused_on_purpose

@@ -40,6 +40,7 @@ from election_files.reading import (
 from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
+    record_postal_district_card_note,
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
     split_constituency_ref,
@@ -277,6 +278,51 @@ def read_wahlen_sh_csv(
 
     el_kind, mixed, year = infer_csv_kind(cmap, filename=path.name)
     has_postal_col = "voters_postal" in roles
+    has_cards_col = "entitled_with_card" in roles
+    non_postal_ags: set[str] = set()
+    cards_by_ags: dict[str, int] = defaultdict(int)
+    linked_munis_by_postal_key: dict[str, set[str]] = defaultdict(set)
+    postal_voters_by_key: dict[str, int] = defaultdict(int)
+    postal_voters_by_ags: dict[str, int] = defaultdict(int)
+    for ln, r, ident in identities:
+        sref = f"{path.name}:line {ln}"
+        if ident.is_postal:
+            v_col = roles.get("voters")
+            pv = (
+                parse_optional_int(r[v_col], column=header.headings[v_col], source_ref=sref) or 0
+                if v_col is not None
+                else 0
+            )
+            postal_voters_by_key[ident.area_key] += pv
+            if ident.ags in postal_by_ags:
+                postal_voters_by_ags[ident.ags] += pv
+        else:
+            non_postal_ags.add(ident.ags)
+            if has_cards_col:
+                a2_i = roles["entitled_with_card"]
+                a2_v = (
+                    parse_optional_int(r[a2_i], column=header.headings[a2_i], source_ref=sref) or 0
+                )
+                a3_i = roles.get("entitled_added")
+                a3_v = (
+                    parse_optional_int(r[a3_i], column=header.headings[a3_i], source_ref=sref) or 0
+                    if a3_i is not None
+                    else 0
+                )
+                cards_by_ags[ident.ags] += a2_v + a3_v
+            if ident.ags not in postal_by_ags:
+                p_targets = (
+                    postal_by_amt_prefix.get(ident.association_prefix, [])
+                    if ident.association_prefix
+                    else []
+                )
+                if not p_targets and ident.association_name:
+                    p_targets = amt_name_postal.get(
+                        (ident.district_name or "", ident.association_name), []
+                    )
+                for tkey in p_targets:
+                    linked_munis_by_postal_key[tkey].add(ident.ags)
+
     file_has_postal_units = bool(
         postal_by_ags
         or postal_by_amt_prefix
@@ -363,6 +409,24 @@ def read_wahlen_sh_csv(
                     ),
                     source_ref=source_ref,
                 )
+            )
+
+        if ident.is_postal:
+            if has_own_postal:
+                linked_munis = {ident.ags} if ident.ags in non_postal_ags else set()
+                group_pv = postal_voters_by_ags.get(ident.ags, 0)
+            else:
+                linked_munis = linked_munis_by_postal_key.get(ident.area_key, set())
+                group_pv = postal_voters_by_key.get(ident.area_key, 0)
+            linked_cards = sum(cards_by_ags.get(m, 0) for m in linked_munis)
+            record_postal_district_card_note(
+                postal_key=ident.area_key,
+                postal_voters=group_pv,
+                linked_municipalities=len(linked_munis),
+                linked_cards=linked_cards,
+                has_cards_col=has_cards_col,
+                source_ref=source_ref,
+                notes=notes,
             )
 
         u_kind: UnitKind = "postal" if ident.is_postal else "ballot_box"

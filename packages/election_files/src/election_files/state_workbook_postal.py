@@ -9,7 +9,7 @@ from typing import Any
 
 from election_files.excel_io import SheetData, cell_at, cell_to_clean_str, parse_excel_int
 from election_files.reading import ReadingNote
-from election_files.state_keys import parse_statistical_key
+from election_files.state_keys import parse_statistical_key, record_postal_district_card_note
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,7 @@ class WorkbookPostalIndex:
     postal_by_ags: set[str]
     turnout_postal_rows: set[int]
     single_muni_by_county_amt: dict[tuple[str, str], str]
+    non_postal_ags: set[str]
     cards_by_ags: dict[str, int]
     postal_voters_by_county_amt: dict[tuple[str, str], int]
     postal_voters_by_ags: dict[str, int]
@@ -38,30 +39,25 @@ class WorkbookPostalIndex:
         source_ref: str,
         notes: list[ReadingNote],
     ) -> None:
-        """Record ``postal_district_exceeds_cards`` when postal voters exceed linked cards."""
-        if not self.has_cards_col:
-            return
+        """Record unlinked or card-exceeding postal district notes via shared rule."""
         if ags[5:8] >= "900":
             key_amt = amt_norm or str(int(ags[5:8]) - 900)
+            linked_munis = self.amt_to_munis.get((county, key_amt), set())
             group_pv = self.postal_voters_by_county_amt.get((county, key_amt), 0)
-            linked_cards = sum(
-                self.cards_by_ags.get(m, 0) for m in self.amt_to_munis.get((county, key_amt), ())
-            )
+            linked_cards = sum(self.cards_by_ags.get(m, 0) for m in linked_munis)
         else:
+            linked_munis = {ags} if ags in self.non_postal_ags else set()
             group_pv = self.postal_voters_by_ags.get(ags, 0)
             linked_cards = self.cards_by_ags.get(ags, 0)
-        if group_pv > linked_cards:
-            notes.append(
-                ReadingNote(
-                    code="postal_district_exceeds_cards",
-                    message=(
-                        f"Postal district {ags} records {group_pv} postal voters, "
-                        f"exceeding the {linked_cards} polling cards of linked "
-                        "municipalities; treated as a joint postal district"
-                    ),
-                    source_ref=source_ref,
-                )
-            )
+        record_postal_district_card_note(
+            postal_key=ags,
+            postal_voters=group_pv,
+            linked_municipalities=len(linked_munis),
+            linked_cards=linked_cards,
+            has_cards_col=self.has_cards_col,
+            source_ref=source_ref,
+            notes=notes,
+        )
 
 
 def _is_ignorable_row(row: tuple[Any, ...]) -> bool:
@@ -146,6 +142,7 @@ def index_workbook_postal_rows(
     postal_by_county_amt: dict[tuple[str, str], list[str]] = defaultdict(list)
     postal_by_ags: set[str] = set()
     turnout_postal_rows: set[int] = set()
+    non_postal_ags: set[str] = set()
     cards_by_ags: dict[str, int] = defaultdict(int)
     postal_voters_by_county_amt: dict[tuple[str, str], int] = defaultdict(int)
     postal_voters_by_ags: dict[str, int] = defaultdict(int)
@@ -236,6 +233,7 @@ def index_workbook_postal_rows(
                         or 0
                     )
             else:
+                non_postal_ags.add(ags)
                 county_non_postal_munis[(prefix, sk.county)].add(ags)
                 if amt_norm:
                     amt_to_munis[(sk.county, amt_norm)].add(ags)
@@ -292,6 +290,7 @@ def index_workbook_postal_rows(
         postal_by_ags=postal_by_ags,
         turnout_postal_rows=turnout_postal_rows,
         single_muni_by_county_amt=single_muni_by_county_amt,
+        non_postal_ags=non_postal_ags,
         cards_by_ags=cards_by_ags,
         postal_voters_by_county_amt=postal_voters_by_county_amt,
         postal_voters_by_ags=postal_voters_by_ags,
