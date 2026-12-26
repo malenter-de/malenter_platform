@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getOptionalComingElections, getOptionalCouncil } from "../src/lib/api/client.ts";
 import { buildComingViewModel } from "../src/lib/coming-models.ts";
-import { buildCouncilViewModel } from "../src/lib/council-models.ts";
+import { buildCouncilViewModel, memberSinceLinkLabel } from "../src/lib/council-models.ts";
 import { computeHemicycleLayout, groupShapeAt } from "../src/lib/hemicycle-geometry.ts";
 import { formatSourceLinkLabel, isArchiveHost } from "../src/lib/source-links.ts";
 
@@ -332,31 +332,77 @@ test("buildComingViewModel preserves order, explains all four certainty kinds, a
 	assert.match(vmDe.entries[3].when, /Ende Januar und Ende März 2029/);
 });
 
-test("getOptionalCouncil and getOptionalComingElections return null when absent and fail loudly when invalid", async () => {
+test("getOptionalCouncil and getOptionalComingElections return null when absent and fail loudly on invalid, wrong ARS, or wrong release", async () => {
 	const tmpDir = await mkdtemp(path.join(os.tmpdir(), "wahlen-optional-client-"));
+	const councilFile = path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/council.json`);
+	const comingFile = path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/coming.json`);
+	const validCouncil = JSON.parse(
+		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"),
+	);
+	const validComing = JSON.parse(
+		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/coming.json`), "utf8"),
+	);
 	try {
 		await cp(fixtureApi, tmpDir, { recursive: true });
-		await rm(path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/council.json`));
-		await rm(path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/coming.json`));
+		await rm(councilFile);
+		await rm(comingFile);
 
 		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
 			assert.equal(await getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), null);
 			assert.equal(await getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), null);
 		});
 
-		await writeFile(path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/council.json`), '{"bad":true}', "utf8");
+		// Corrupt / schema-invalid JSON fails loudly for both loaders.
+		await writeFile(councilFile, '{"bad":true}', "utf8");
+		await writeFile(comingFile, "{not-json", "utf8");
 		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
 			await assert.rejects(
 				() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"),
 				(err) => err instanceof Error && err.message.includes("council.json"),
 			);
+			await assert.rejects(
+				() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"),
+				(err) => err instanceof Error && err.message.includes("coming.json"),
+			);
+		});
+
+		// Mismatched area.ars fails loudly for both loaders.
+		await writeFile(
+			councilFile,
+			JSON.stringify({ ...validCouncil, area: { ars: "999999999999", name: "Other" } }),
+			"utf8",
+		);
+		await writeFile(
+			comingFile,
+			JSON.stringify({ ...validComing, area: { ars: "999999999999", name: "Other" } }),
+			"utf8",
+		);
+		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
+			await assert.rejects(() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), /area\.ars|ARS/i);
+			await assert.rejects(() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), /area\.ars|ARS/i);
+		});
+
+		// Mismatched release.label fails loudly for both loaders.
+		await writeFile(
+			councilFile,
+			JSON.stringify({ ...validCouncil, release: { ...validCouncil.release, label: "2099-01-01.1" } }),
+			"utf8",
+		);
+		await writeFile(
+			comingFile,
+			JSON.stringify({ ...validComing, release: { ...validComing.release, label: "2099-01-01.1" } }),
+			"utf8",
+		);
+		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
+			await assert.rejects(() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), /release/i);
+			await assert.rejects(() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), /release/i);
 		});
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
 });
 
-test("formatSourceLinkLabel labels web.archive.org as archived official page in DE and EN", () => {
+test("formatSourceLinkLabel and memberSinceLinkLabel label web.archive.org as archived official page in DE and EN", () => {
 	const archivedUrl = "https://web.archive.org/web/20191122003241/https://erlenhagen.example/docs/gw2013.pdf";
 	const officialUrl = "https://erlenhagen.example/wahlen/gw-2018.pdf";
 
@@ -375,5 +421,19 @@ test("formatSourceLinkLabel labels web.archive.org as archived official page in 
 	assert.equal(
 		formatSourceLinkLabel(officialUrl, "de", "Amtliche Quelle 2018 auf erlenhagen.example öffnen"),
 		"Amtliche Quelle 2018 auf erlenhagen.example öffnen",
+	);
+
+	// Member `since_url` hosted on web.archive.org must announce archived official page, not official notice on archive.
+	assert.equal(
+		memberSinceLinkLabel("Katrin Albrecht", "14. Mai 2023", archivedUrl, "de"),
+		"14. Mai 2023 – Archivierte amtliche Seite (web.archive.org) (Katrin Albrecht)",
+	);
+	assert.equal(
+		memberSinceLinkLabel("Katrin Albrecht", "14 May 2023", archivedUrl, "en"),
+		"14 May 2023 – Archived official page (web.archive.org) (Katrin Albrecht)",
+	);
+	assert.equal(
+		memberSinceLinkLabel("Katrin Albrecht", "14. Mai 2023", "erlenhagen.example", "de"),
+		"14. Mai 2023 – amtliche Bekanntmachung für Katrin Albrecht auf erlenhagen.example öffnen",
 	);
 });
