@@ -17,9 +17,12 @@ from malenter.instance import load_instance
 from malenter.release import ReleaseError
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
+from wahlen.load_source import load_publisher_source
 from wahlen.release import release
 
 pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 def _load_fake_release_conn_cls() -> type[Any]:
@@ -253,4 +256,152 @@ def test_l3_undeclared_predecessor_cleared_on_reload_and_release_succeeds(
     elec_rows = {r["slug"]: r for r in _read_csv_dicts(res.out_dir / "elections.csv")}
     assert "buergermeisterwahl-2024" not in elec_rows
     assert elec_rows["buergermeisterwahl-2024-stichwahl"]["runs_after_slug"] == ""
-    _ = replace  # reserved for later tests
+
+
+def test_m4_refuses_source_with_no_licence_and_no_terms(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """M4: a source with neither SPDX licence nor declared terms must be refused."""
+    conn = FakeWahlenReleaseConn()
+    sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
+    sources_toml.write_text(
+        sources_toml.read_text(encoding="utf-8").replace('licence = "DL-DE-BY-2.0"\n', ""),
+        encoding="utf-8",
+    )
+    pub_toml = invented_municipality.instance_dir / "sources" / "wahlen_niedersachsen.toml"
+    pub_toml.write_text(
+        pub_toml.read_text(encoding="utf-8").replace('licence = "DL-DE-BY-2.0"\n', ""),
+        encoding="utf-8",
+    )
+    pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
+    cfg = load_elections_instance(invented_municipality.instance_dir)
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    src_decl = _decl_for(cfg, "ni-grw-2021")
+    load_election_input(
+        conn,
+        replace(invented_municipality.council, sources=(src_decl.meta,)),
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    inst = load_instance(invented_municipality.instance_dir)
+    with pytest.raises(ReleaseError, match=r"licence|terms"):
+        release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=tmp_path / "out",
+            released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        )
+    assert conn.core_releases == []
+
+
+def test_m4_refuses_other_open_without_declared_publisher_terms(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """M4: file licence='other-open' without core.source.terms must be refused rather than guessed."""
+    conn = FakeWahlenReleaseConn()
+    sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
+    sources_toml.write_text(
+        sources_toml.read_text(encoding="utf-8").replace(
+            'licence = "DL-DE-BY-2.0"', 'licence = "other-open"'
+        ),
+        encoding="utf-8",
+    )
+    pub_toml = invented_municipality.instance_dir / "sources" / "wahlen_niedersachsen.toml"
+    pub_toml.write_text(
+        pub_toml.read_text(encoding="utf-8").replace('licence = "DL-DE-BY-2.0"\n', ""),
+        encoding="utf-8",
+    )
+    pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
+    cfg = load_elections_instance(invented_municipality.instance_dir)
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    src_decl = _decl_for(cfg, "ni-grw-2021")
+    load_election_input(
+        conn,
+        replace(invented_municipality.council, sources=(src_decl.meta,)),
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    inst = load_instance(invented_municipality.instance_dir)
+    with pytest.raises(ReleaseError, match="terms"):
+        release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=tmp_path / "out",
+            released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        )
+    assert conn.core_releases == []
+
+
+def test_m4_license_prints_declared_terms_only_and_malente_sources_declare_terms(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """M4: LICENSE.txt prints declared terms verbatim without invented wording; Malente sources declare terms."""
+    malente_dir = REPO_ROOT / "instances" / "malente"
+    for source_id in ("wahlen_bundeswahlleiterin", "wahlen_statistik_nord", "wahlen_sh"):
+        src = load_publisher_source(malente_dir, source_id)
+        assert src.terms and src.terms.strip(), f"{source_id} must declare terms"
+        if source_id in ("wahlen_statistik_nord", "wahlen_sh"):
+            assert "unaltered" in src.terms.lower(), (
+                f"{source_id} terms must preserve unaltered condition"
+            )
+
+    # With declared terms and file licence='other-open', LICENSE.txt prints verbatim terms only.
+    conn = FakeWahlenReleaseConn()
+    sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
+    sources_toml.write_text(
+        sources_toml.read_text(encoding="utf-8").replace(
+            'licence = "DL-DE-BY-2.0"', 'licence = "other-open"'
+        ),
+        encoding="utf-8",
+    )
+    pub_toml = invented_municipality.instance_dir / "sources" / "wahlen_niedersachsen.toml"
+    pub_toml.write_text(
+        pub_toml.read_text(encoding="utf-8").replace(
+            'licence = "DL-DE-BY-2.0"\n',
+            'terms = "With source attribution, unaltered."\n',
+        ),
+        encoding="utf-8",
+    )
+    pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
+    cfg = load_elections_instance(invented_municipality.instance_dir)
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    src_decl = _decl_for(cfg, "ni-grw-2021")
+    load_election_input(
+        conn,
+        replace(invented_municipality.council, sources=(src_decl.meta,)),
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    inst = load_instance(invented_municipality.instance_dir)
+    res = release(
+        conn,
+        inst,
+        released_by="op",
+        out_dir=tmp_path / "out",
+        released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+    )
+    assert res.out_dir is not None
+    lic = (res.out_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "With source attribution, unaltered." in lic
+    assert "publisher open reuse terms" not in lic
+    assert "no SPDX stated" not in lic
