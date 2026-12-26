@@ -76,6 +76,8 @@ const { options }: Props = $props();
 	height: 0.9rem;
 	border-radius: 3px;
 	border: 1.5px solid var(--wa-dv-bar);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
 }
 
 .dv-bar-figures {
@@ -115,6 +117,8 @@ const { options }: Props = $props();
 	height: 100%;
 	min-width: 2px;
 	border-right: 1.5px solid var(--wa-dv-bar);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
 }
 
 /* Four strictly neutral (achromatic slate) patterns: no party colour, no green, no red. */
