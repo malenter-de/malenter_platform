@@ -395,3 +395,41 @@ def test_zip_part_case(tmp_path: Path) -> None:
     with pytest.raises(ElectionFileError) as exc_info:
         read_election_file(mutated, state_prefix="990")
     assert "case.xlsx" in str(exc_info.value)
+
+
+def test_municipal_table_plain_value_gesamt_row_emitted_in_printed_totals(tmp_path: Path) -> None:
+    """L5: plain-value '… gesamt' row must be emitted in printed_totals, not skipped as formula."""
+    p = write_minimal_xlsx(
+        tmp_path / "plain_gesamt.xlsx",
+        [("Daten", _municipal_table_rows(include_summary=True), None, None)],
+    )
+    reading = read_election_file(p)
+    assert not any(n.code == "skipped_formula_total" for n in reading.notes)
+    assert len(reading.printed_totals) == 2
+    summary = next(u for u in reading.printed_totals if u.printed_name == "Testland gesamt")
+    assert summary.kind == "total"
+    assert summary.number == ""
+    assert summary.area_key == "99"
+    assert summary.postal_mode == "included"
+    assert summary.contests[0].turnout.valid == 173
+    assert summary.contests[0].seats is not None
+    assert (summary.contests[0].seats.regular, summary.contests[0].seats.awarded) == (11, 11)
+
+    keyed = read_election_file(p, key="99077042")
+    assert len(keyed.printed_totals) == 1
+    assert keyed.printed_totals[0].area_key == "99077042"
+    assert not any(n.code == "skipped_formula_total" for n in keyed.notes)
+
+
+def test_municipal_table_formula_gesamt_row_skipped_with_note(tmp_path: Path) -> None:
+    """L5: formula-bearing '… gesamt' row is skipped with skipped_formula_total."""
+    p = write_minimal_xlsx(
+        tmp_path / "formula_gesamt.xlsx",
+        [("Daten", _municipal_table_rows(include_summary=True), None, {(4, 7): "SUM(H5:H5)"})],
+    )
+    reading = read_election_file(p)
+    assert len(reading.printed_totals) == 1
+    assert reading.printed_totals[0].area_key == "99077042"
+    skip_notes = [n for n in reading.notes if n.code == "skipped_formula_total"]
+    assert len(skip_notes) == 1
+    assert "Testland gesamt" in skip_notes[0].message
