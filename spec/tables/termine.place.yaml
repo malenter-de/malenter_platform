@@ -22,7 +22,9 @@ columns:
   - name: area_id
     type: integer
     nullable: true
-    description: The village or part of town; null for a place outside the municipality.
+    description: >-
+      The village or part of town; null for a place outside the municipality or
+      whose village is not established yet.
     references: core.area.id
   - name: outside
     type: boolean
