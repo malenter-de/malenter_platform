@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from election_files import ElectionFileError, read_election_file
+from election_files import ElectionFileError, UnknownColumnError, read_election_file
 
 from ._xlsx_helper import write_minimal_xlsx
 
@@ -433,3 +433,77 @@ def test_municipal_table_formula_gesamt_row_skipped_with_note(tmp_path: Path) ->
     skip_notes = [n for n in reading.notes if n.code == "skipped_formula_total"]
     assert len(skip_notes) == 1
     assert "Testland gesamt" in skip_notes[0].message
+
+
+def test_l4_refuses_shifted_waehler_merge(tmp_path: Path) -> None:
+    """L4: shifted 'Wähler/-innen' merge spanning into C must be refused."""
+    merges = ["D2:G2", "H2:L2", "N2:P2"]
+    p = write_minimal_xlsx(
+        tmp_path / "shift_w.xlsx",
+        [("S", _party_wb_rows(["ALP", "BVP", "CVP"]), merges, None)],
+    )
+    with pytest.raises(ElectionFileError, match="shifted"):
+        read_election_file(p, state_prefix="990")
+
+
+def test_l4_refuses_shifted_option_group_merge(tmp_path: Path) -> None:
+    """L4: shifted 'Von den gültigen Stimmen' merge spanning into D must be refused."""
+    merges = ["D2:G2", "H2:K2", "M2:P2"]
+    rows = _party_wb_rows(["ALP", "BVP", "CVP"])
+    rows[1][12] = rows[1][13]
+    rows[1][13] = ""
+    p = write_minimal_xlsx(tmp_path / "shift_opt.xlsx", [("S", rows, merges, None)])
+    with pytest.raises(ElectionFileError, match="shifted"):
+        read_election_file(p, state_prefix="990")
+
+
+def test_l4_refuses_code_heading_alignment_mismatch(tmp_path: Path) -> None:
+    """L4: code C under 'Gültige' heading must be refused by code-heading check."""
+    rows = _party_wb_rows(["ALP", "BVP", "CVP"])
+    rows[2][11], rows[2][12] = rows[2][12], rows[2][11]
+    p = write_minimal_xlsx(tmp_path / "align_cd.xlsx", [("S", rows, _BASE_MERGES, None)])
+    with pytest.raises(ElectionFileError, match="does not align"):
+        read_election_file(p, state_prefix="990")
+
+
+def test_l4_refuses_municipal_table_shifted_option_subheaders(tmp_path: Path) -> None:
+    """L4: swapped option sub-headers in municipal table must be refused."""
+    rows = _municipal_table_rows()
+    rows[2][13], rows[2][14] = rows[2][14], rows[2][13]
+    p = write_minimal_xlsx(tmp_path / "mt_shift_sub.xlsx", [("Daten", rows, None, None)])
+    with pytest.raises(ElectionFileError, match="option sub-headers"):
+        read_election_file(p)
+
+
+def test_l4_refuses_municipal_table_misaligned_option_top_triple(tmp_path: Path) -> None:
+    """L4: malformed option top-header triple in municipal table must be refused."""
+    rows = _municipal_table_rows()
+    rows[1][14] = "Unbekannt"
+    p = write_minimal_xlsx(tmp_path / "mt_bad_top.xlsx", [("Daten", rows, None, None)])
+    with pytest.raises(ElectionFileError, match="Misaligned option header triple"):
+        read_election_file(p)
+
+
+def test_l4_refuses_csv_unknown_heading(tmp_path: Path) -> None:
+    """L4: unknown CSV column heading must raise UnknownColumnError."""
+    p = _write_csv_with_tail(tmp_path, "unk_col.csv", "Mysteriöse Spalte;D1;D2", "0;100;95")
+    with pytest.raises(UnknownColumnError, match="Mysteriöse Spalte"):
+        read_election_file(p, key="990770042042", companion=_write_csv_companion(tmp_path))
+
+
+def test_l4_refuses_csv_duplicate_structural_heading(tmp_path: Path) -> None:
+    """L4: duplicate structural heading in CSV header must be refused."""
+    p = _write_csv_with_tail(
+        tmp_path, "dup_struct.csv", "Wahlberechtigte gesamt (A);D1;D2", "400;100;95"
+    )
+    with pytest.raises(ElectionFileError, match="Duplicate column"):
+        read_election_file(p, key="990770042042", companion=_write_csv_companion(tmp_path))
+
+
+def test_l4_refuses_csv_row_width_mismatch(tmp_path: Path) -> None:
+    """L4: CSV data row shorter than its header must be refused naming file and line."""
+    p = _write_csv_with_tail(tmp_path, "short_row.csv", "D1;D2", "100")
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(p, key="990770042042", companion=_write_csv_companion(tmp_path))
+    msg = str(exc_info.value)
+    assert "short_row.csv" in msg and "line 2" in msg

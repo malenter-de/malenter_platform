@@ -317,6 +317,7 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
     )
     kw_kreis_rows = 0
     kw_city_rows = 0
+    kw_collectors = 0
     for mk in kw_muni_keys:
         is_city = mk[:5] in {"01001", "01002", "01003", "01004"}
         if is_city:
@@ -335,11 +336,13 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
                 for u in reading.units
             )
             kw_kreis_rows += len(reading.units)
+        kw_collectors += sum(n.code == "collects_other_postal_votes" for n in reading.notes)
         for unit in reading.units:
             for uc in unit.contests:
                 if uc.turnout.valid is not None:
                     assert sum(v.votes or 0 for v in uc.votes) == uc.turnout.valid
     assert kw_kreis_rows == 2316 and kw_city_rows == 357
+    assert kw_collectors == 32
 
     # Verify municipal-2023 fails on the 13 incomplete-companion municipalities and reads ALL
     # 1,064 clean municipalities (every single row) with 0 vote-sum mismatches.
@@ -347,6 +350,7 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
         gw_raw_keys = sorted({r[0].strip() for r in list(csv.reader(handle, delimiter=";"))[1:]})
     gw_muni_keys = sorted({f"{k}000" if len(k) == 5 else k for k in gw_raw_keys})
     gw_clean_munis = 0
+    gw_collectors = 0
     for mk in gw_muni_keys:
         if mk in _GW23_INCOMPLETE_COMPANION_KEYS:
             with pytest.raises(ElectionFileError, match="has no name in companion"):
@@ -354,11 +358,13 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
             continue
         reading = read_election_file(gw23_csv, key=mk, companion=gw23_comp)
         gw_clean_munis += 1
+        gw_collectors += sum(n.code == "collects_other_postal_votes" for n in reading.notes)
         for unit in reading.units:
             for uc in unit.contests:
                 if uc.turnout.valid is not None:
                     assert sum(v.votes or 0 for v in uc.votes) == uc.turnout.valid
     assert gw_clean_munis == 1064
+    assert gw_collectors == 32
 
 
 @pytest.mark.timeout(240)

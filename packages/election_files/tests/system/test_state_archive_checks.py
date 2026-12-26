@@ -328,6 +328,22 @@ _HEADERLESS_STATEWIDE_TOTALS: tuple[tuple[str, str, str, dict[str, int]], ...] =
     (
         "state-2005",
         "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
+        "first_vote",
+        {
+            "SPD": 581242,
+            "CDU": 614028,
+            "FDP": 87922,
+            "GRÜNE": 76831,
+            "SSW": 37246,
+            "PDS": 6826,
+            "NPD": 4486,
+            "DSP": 2777,
+            "EzB": 2103,
+        },
+    ),
+    (
+        "state-2005",
+        "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
         "second_vote",
         {
             "SPD": 554879,
@@ -343,6 +359,26 @@ _HEADERLESS_STATEWIDE_TOTALS: tuple[tuple[str, str, str, dict[str, int]], ...] =
             "DSP": 3485,
             "FAMILIE": 11802,
             "Offensive D": 1489,
+        },
+    ),
+    (
+        "state-2009",
+        "landtag-2009/DatenL2009Wb.xls",
+        "first_vote",
+        {
+            "CDU": 585402,
+            "SPD": 471075,
+            "FDP": 170253,
+            "GRÜNE": 170857,
+            "SSW": 44675,
+            "NPD": 5565,
+            "DIE LINKE": 85992,
+            "FW-SH": 23646,
+            "PIRATEN": 20394,
+            "RRP": 1228,
+            "RENTNER": 3813,
+            "EzB 1": 3607,
+            "EzB 2": 361,
         },
     ),
     (
@@ -409,6 +445,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         str,
         str,
         str,
+        int,
         dict[str, tuple[str, str]],
         dict[str, str],
     ],
@@ -418,6 +455,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "state-2022",
         "landtag-2022/ergebnis-download.csv",
         "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
+        2072,
         {
             "010550016000": ("1927", "1406"),
             "010545492000": ("4494", "4394"),
@@ -428,6 +466,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "federal-2021",
         "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
         "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
+        2377,
         {
             "01054992": ("5561", "5290"),
             "01053943": ("740", "683"),
@@ -438,6 +477,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "federal-2025",
         "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
         "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
+        2429,
         {
             "01054917": ("3395", "2739"),
             "01054992": ("5044", "4859"),
@@ -448,6 +488,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "europe-2024",
         "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
         "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
+        2329,
         {
             "010545417000": ("2637", "2151"),
             "010545492000": ("3860", "3688"),
@@ -461,12 +502,25 @@ _CSV_POSTAL_CARD_SPECS: tuple[
 def test_archive_csv_shared_and_unlinked_postal_districts(
     wahlen_sh_archive: Path,
 ) -> None:
-    """M2: all 11 CSV shared/unlinked postal districts carry the contract note."""
-    for label, csv_rel, comp_rel, want_exceed, want_unlinked in _CSV_POSTAL_CARD_SPECS:
+    """M2 & L4: all 11 CSV shared/unlinked postal districts and exact separate counts."""
+    for (
+        label,
+        csv_rel,
+        comp_rel,
+        want_separate,
+        want_exceed,
+        want_unlinked,
+    ) in _CSV_POSTAL_CARD_SPECS:
         reading = read_election_file(
             wahlen_sh_archive / csv_rel,
             key=None,
             companion=wahlen_sh_archive / comp_rel,
+        )
+        got_separate = sum(
+            1 for u in reading.units if u.kind == "ballot_box" and u.postal_mode == "separate"
+        )
+        assert got_separate == want_separate, (
+            f"{label}: separate ballot_box count {got_separate} != {want_separate}"
         )
         key_by_ref = {u.source_ref: u.area_key for u in reading.units if u.kind == "postal"}
         exceed_by_key: dict[str, list[str]] = {}
