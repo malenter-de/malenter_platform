@@ -380,6 +380,15 @@
 	border-top-style: dashed;
 }
 
+.folded-pill {
+	font-size: 0.72rem;
+	font-weight: 540;
+	color: var(--muted);
+	padding: 0.04rem 0.4rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
+}
+
 .place-election-list {
 	margin: 0;
 	padding: 0;

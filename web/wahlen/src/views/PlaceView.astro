@@ -316,6 +316,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 											>
 												{row.partyShortName}
 											</span>
+											{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
 										</th>
 										<td class="compare-cell-level" lang={dataLang}>
 											{row.levelLabel}

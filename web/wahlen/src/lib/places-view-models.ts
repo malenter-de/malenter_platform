@@ -72,6 +72,7 @@ export interface CompareTableRow {
 	readonly partyShortName: string;
 	readonly partyFullName: string;
 	readonly colourClass: string;
+	readonly folded: boolean;
 	readonly level: "place" | "municipality";
 	readonly levelLabel: string;
 	readonly cells: readonly {
@@ -364,7 +365,7 @@ export function buildPlaceSeriesModel(
 			};
 		});
 	};
-	for (const placeSeries of unfoldedRaw) {
+	for (const placeSeries of [...unfoldedRaw, ...foldedRaw]) {
 		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
 		compareTableRows.push({
 			id: `cmp-place:${placeSeries.party.key}`,
@@ -372,6 +373,7 @@ export function buildPlaceSeriesModel(
 			partyShortName: placeSeries.party.short_name,
 			partyFullName: placeSeries.party.name,
 			colourClass,
+			folded: placeSeries.folded,
 			level: "place",
 			levelLabel: placeDetail.name,
 			cells: buildCompareCells(placeSeries),
@@ -384,6 +386,7 @@ export function buildPlaceSeriesModel(
 				partyShortName: muniSeries.party.short_name,
 				partyFullName: muniSeries.party.name,
 				colourClass: "compare-municipality",
+				folded: placeSeries.folded,
 				level: "municipality",
 				levelLabel: placeDetail.area.name,
 				cells: buildCompareCells(muniSeries),
