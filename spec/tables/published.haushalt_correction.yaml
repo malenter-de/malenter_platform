@@ -1,8 +1,9 @@
 table: published.haushalt_correction
 description: >-
-  Applied amends and refiles of a released document, one row per amended cell
-  or refiled table, copied when the release is written so that read-API
-  answers can name every correction without reading anything but `published`.
+  Applied amends, refiles, and proven zero-replaced tables of a released
+  document, one row per amended cell, refiled table, or zero-replaced table,
+  copied when the release is written so that read-API answers can name every
+  correction without reading anything but `published`.
 primary_key: [release_id, sha256, position]
 columns:
   - name: release_id
@@ -17,10 +18,12 @@ columns:
     description: Deterministic 1-based order of the correction within the document.
   - name: kind
     type: text
-    codes: [amend, refile]
+    codes: [amend, refile, zero_table]
     description: >-
-      Kind of correction applied: `amend` (one printed amount corrected) or
-      `refile` (one table filed under another unit).
+      Kind of correction applied: `amend` (one printed amount corrected),
+      `refile` (one table filed under another unit), or `zero_table` (one
+      table whose printed figures belong to another unit and whose own proven
+      figures are zero in every cell).
   - name: unit_slug
     type: text
     description: "The unit's slug in the release (the unit the figures are shown under)."
@@ -127,3 +130,19 @@ columns:
     type: text
     nullable: true
     description: "Plain-language English reason explaining the shared cause of the correction group; null when absent or ungrouped."
+  - name: printed_pages
+    type: integer[]
+    nullable: true
+    description: "For a `zero_table` correction, all 1-based PDF pages spanned by the replaced table; null for `amend` and `refile`."
+  - name: evidence_pages
+    type: integer[]
+    nullable: true
+    description: "For a `zero_table` correction, 1-based PDF pages of statutory overviews or corroborating tables proving zero; null for `amend` and `refile`."
+  - name: printed_source
+    type: text
+    nullable: true
+    description: "For a `zero_table` correction, which unit's figures the table printed (for example `overall`); null for `amend` and `refile`."
+  - name: printed_totals
+    type: jsonb
+    nullable: true
+    description: "For a `zero_table` correction, per-column printed headline totals of the table before replacing it with zero, so printed figures stay reachable as one entry per table; null for `amend` and `refile`."

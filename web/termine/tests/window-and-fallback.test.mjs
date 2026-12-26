@@ -8,24 +8,12 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
+import { patience, waitFor } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
 function stripPropsAndScripts(html) {
 	return html.replace(/<astro-island[^>]*>/g, "").replace(/<script[\s\S]*?<\/script>/g, "");
-}
-
-async function waitForCondition(browser, expr, timeoutMs = 5000) {
-	return browser.eval(`new Promise((resolve, reject) => {
-		const start = Date.now();
-		const tick = () => {
-			const val = (${expr});
-			if (val) return resolve(val);
-			if (Date.now() - start > ${timeoutMs}) return reject(new Error("Timed out waiting for: " + ${JSON.stringify(expr)}));
-			setTimeout(tick, 20);
-		};
-		tick();
-	})`);
 }
 
 test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed built copy backs up failed/corrupt live file, and loading state avoids false empty", async () => {
@@ -124,7 +112,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 			try {
 				await browser.setViewport(1280, 900);
 				await browser.goto(`${srv500.origin}/?q=zeppelin`);
-				const hitAfter500 = await waitForCondition(
+				const hitAfter500 = await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
 				);
@@ -135,7 +123,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 				);
 
 				await browser.goto(`${srv500.origin}/?ansicht=monat&monat=2026-09`);
-				const septCount = await waitForCondition(
+				const septCount = await waitFor(
 					browser,
 					`document.querySelector('[data-cell-date="2026-09-20"] .cal-day-count')?.textContent?.trim() || null`,
 				);
@@ -143,7 +131,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 
 				await browser.goto(`${srv500.origin}/`);
 				const totalExpected = fx.dates.dates.filter((d) => (d.ends_on ?? d.starts_on) >= "2026-05-15").length;
-				const fullHit = await waitForCondition(
+				const fullHit = await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('${totalExpected}') ? t : null; })()`,
 				);
@@ -158,7 +146,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 			const srvBad = await startTermineServer(outDir, { liveDatesPayload: badLive });
 			try {
 				await browser.goto(`${srvBad.origin}/`);
-				await waitForCondition(
+				await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('142') ? t : null; })()`,
 				);
@@ -167,7 +155,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 					input.value = 'zeppelin';
 					input.dispatchEvent(new Event('input', { bubbles: true }));
 				})()`);
-				const hitBad = await waitForCondition(
+				const hitBad = await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
 				);
@@ -184,7 +172,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 			});
 			try {
 				await browser.goto(`${srvSlow.origin}/?q=zeppelin`);
-				const loadingSeen = await waitForCondition(
+				const loadingSeen = await waitFor(
 					browser,
 					`(() => {
 						const el = document.querySelector('[data-loading-dates]');
@@ -192,10 +180,9 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 						const hit = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
 						return el && !noHits && !hit.includes('Keine Termine') ? hit : null;
 					})()`,
-					1500,
 				);
 				assert.ok(loadingSeen, "must show loading indicator instead of Keine Termine before data arrives");
-				await waitForCondition(
+				await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
 				);
@@ -206,14 +193,13 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 			const srvHang = await startTermineServer(outDir, {
 				liveDatesStatus: 200,
 				liveDatesPayload: fx.dates,
-				liveDatesDelayMs: 12_000,
+				liveDatesDelayMs: 4 * patience(15_000), // longer than the wait below, so only the built copy can end it
 			});
 			try {
 				await browser.goto(`${srvHang.origin}/?q=zeppelin`);
-				const hitAfterHang = await waitForCondition(
+				const hitAfterHang = await waitFor(
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
-					4500,
 				);
 				assert.equal(hitAfterHang, "1 Termin", "L3: hanging live fetch must fall back to built copy within timeout");
 			} finally {

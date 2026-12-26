@@ -1,0 +1,136 @@
+# Direct votes on a question (municipal and state referendums) and how such a
+# vote comes about. Kept by hand; every entry with official figures names its
+# official source and the day it was last checked.
+
+[[vote]]
+kind = "state_referendum"
+date = 1998-09-27
+title = { de = "Volksentscheid „WIR gegen die Rechtschreibreform“", en = "State referendum “WIR gegen die Rechtschreibreform”" }
+question_note = { de = "Ob an den Schulen in Schleswig-Holstein die alte Rechtschreibung gilt.", en = "Whether the old spelling rules apply at schools in Schleswig-Holstein." }
+scope = "state"
+outcome = "accepted"
+note = { de = "Der Volksentscheid fand am Tag der Bundestagswahl statt und war erfolgreich. Ein Jahr später machte der Landtag die Änderung des Schulgesetzes wieder rückgängig.", en = "The state referendum took place on the day of the federal election and succeeded. One year later, the state parliament reversed the amendment to the school act." }
+source_url = "https://www.schleswig-holstein.de/DE/landesregierung/themen/demokratie-gesellschaft/wahlen/_documents/volksentscheide"
+source_title = { de = "Land Schleswig-Holstein: Volksentscheide in Schleswig-Holstein", en = "State of Schleswig-Holstein: State referendums in Schleswig-Holstein" }
+checked_on = 2026-12-26
+
+[[vote.option]]
+name = { de = "Gesetzentwurf der Volksinitiative", en = "Draft bill of the popular initiative" }
+text = { de = "An den Schulen gilt weiter die bisherige Rechtschreibung.", en = "The previous spelling rules continue to apply at schools." }
+
+[[vote.option]]
+name = { de = "Vorlage des Landtages", en = "Proposal of the state parliament" }
+text = { de = "An den Schulen gilt die Rechtschreibung, die in den übrigen Bundesländern für die Schulen verbindlich ist.", en = "The spelling rules binding for schools in the other federal states apply at schools." }
+
+[[vote.option]]
+name = { de = "Ablehnung beider Vorschläge", en = "Rejection of both proposals" }
+text = { de = "Weder der Gesetzentwurf noch die Vorlage des Landtages.", en = "Neither the draft bill nor the proposal of the state parliament." }
+
+[[vote.result]]
+area_name = { de = "Schleswig-Holstein", en = "Schleswig-Holstein" }
+area_level = "state"
+entitled = 2127077
+voters = 1624288
+invalid = 53568
+valid = 1570720
+votes = [885511, 456409, 228800]
+source_url = "https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00002010"
+source_title = { de = "Statistisches Landesamt Schleswig-Holstein: Statistische Monatshefte 11/12 1998", en = "Statistical Office of Schleswig-Holstein: Statistische Monatshefte 11/12 1998" }
+source_ref = "S. 240, Tabelle; Wortlaut S. 239"
+
+[[vote.result]]
+area_name = { de = "Kreis Ostholstein", en = "Ostholstein County" }
+area_level = "county"
+entitled = 156340
+voters = 120428
+invalid = 4048
+valid = 116380
+votes = [68095, 31030, 17255]
+source_url = "https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00002010"
+source_title = { de = "Statistisches Landesamt Schleswig-Holstein: Statistische Monatshefte 11/12 1998", en = "Statistical Office of Schleswig-Holstein: Statistische Monatshefte 11/12 1998" }
+source_ref = "S. 240, Tabelle; Wortlaut S. 239"
+
+[[vote]]
+kind = "state_referendum"
+date = 1997-11-30
+title = { de = "Volksentscheid „Wiedereinführung des Buß- und Bettages“", en = "State referendum “Wiedereinführung des Buß- und Bettages”" }
+question_note = { de = "Ob der Buß- und Bettag wieder gesetzlicher Feiertag wird.", en = "Whether the Day of Repentance and Prayer becomes a public holiday again." }
+scope = "state"
+outcome = "quorum_missed"
+note = { de = "Nötig war damals die Zustimmung von einem Viertel aller Abstimmungsberechtigten. Sie wurde nicht erreicht.", en = "At the time, approval by a quarter of all eligible voters was required. It was not reached." }
+source_url = "https://www.schleswig-holstein.de/DE/landesregierung/themen/demokratie-gesellschaft/wahlen/_documents/volksentscheide"
+source_title = { de = "Land Schleswig-Holstein: Volksentscheide in Schleswig-Holstein", en = "State of Schleswig-Holstein: State referendums in Schleswig-Holstein" }
+checked_on = 2026-12-26
+
+[[vote.option]]
+name = { de = "Ja", en = "Yes" }
+text = { de = "Der Buß- und Bettag wird wieder gesetzlicher Feiertag.", en = "The Day of Repentance and Prayer becomes a public holiday again." }
+
+[[vote.option]]
+name = { de = "Nein", en = "No" }
+text = { de = "Der Buß- und Bettag wird nicht wieder gesetzlicher Feiertag.", en = "The Day of Repentance and Prayer does not become a public holiday again." }
+
+[[vote.result]]
+area_name = { de = "Schleswig-Holstein", en = "Schleswig-Holstein" }
+area_level = "state"
+entitled = 2120124
+voters = 622324
+invalid = 2621
+valid = 619703
+votes = [422851, 196852]
+source_url = "https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00001986"
+source_title = { de = "Statistisches Landesamt Schleswig-Holstein: Statistische Monatshefte 1 1998", en = "Statistical Office of Schleswig-Holstein: Statistische Monatshefte 1 1998" }
+source_ref = "S. 19, Tabelle; Wortlaut S. 18"
+
+[[vote.result]]
+area_name = { de = "Kreis Ostholstein", en = "Ostholstein County" }
+area_level = "county"
+entitled = 155382
+voters = 47238
+invalid = 261
+valid = 46977
+votes = [33514, 13463]
+source_url = "https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00001986"
+source_title = { de = "Statistisches Landesamt Schleswig-Holstein: Statistische Monatshefte 1 1998", en = "Statistical Office of Schleswig-Holstein: Statistische Monatshefte 1 1998" }
+source_ref = "S. 19, Tabelle; Wortlaut S. 18"
+
+[[vote]]
+kind = "municipal_referendum"
+date = 2014-01-19
+title = { de = "Bürgerentscheid zum Zusammenschluss der Schulen Malente und Hutzfeld", en = "Municipal referendum on the merger of the Malente and Hutzfeld schools" }
+question_note = { de = "Ob die Schulen von Malente und Hutzfeld zusammengeschlossen werden.", en = "Whether the schools of Malente and Hutzfeld are merged." }
+scope = "municipality"
+outcome = "unknown"
+note = { de = "Nur aus Presseberichten bekannt; ein amtliches Ergebnis ist nicht veröffentlicht.", en = "Known from press reports only; no official result is published." }
+checked_on = 2026-12-26
+
+[[rule]]
+level = "municipality"
+title = { de = "So kommt ein Bürgerentscheid zustande", en = "How a municipal referendum comes about" }
+source_url = "https://www.schleswig-holstein.de/DE/landesregierung/themen/inneres-sicherheit-verwaltung/kommunales/Kommunalrecht/_documents/buergerrechte.html"
+source_title = { de = "Land Schleswig-Holstein: Bürgerrechte", en = "State of Schleswig-Holstein: Civic rights" }
+as_of = 2025-08-01
+checked_on = 2026-12-26
+steps = [
+  { de = "Entweder beschließt die Gemeindevertretung einen Bürgerentscheid, oder Bürgerinnen und Bürger verlangen ihn mit einem Bürgerbegehren.", en = "Either the municipal council decides to hold a municipal referendum, or citizens demand one through a citizens' petition." },
+  { de = "Ein Bürgerbegehren stellt eine Frage, die sich mit Ja oder Nein beantworten lässt, begründet sie und nennt bis zu drei Personen, die es vertreten.", en = "A citizens' petition asks a question that can be answered with yes or no, gives reasons for it, and names up to three people who represent it." },
+  { de = "Unterschreiben müssen je nach Größe der Gemeinde 5 bis 10 Prozent der Stimmberechtigten, bei einem Aufstellungsbeschluss der Bauleitplanung 7,5 bis 15 Prozent.", en = "Depending on the size of the municipality, 5 to 10 percent of eligible voters must sign, or 7.5 to 15 percent for a resolution to draw up a land-use plan." },
+  { de = "Richtet es sich gegen einen Beschluss, muss es innerhalb von drei Monaten danach vollständig eingereicht sein.", en = "If it is directed against a council resolution, it must be submitted in full within three months afterwards." },
+  { de = "Abgestimmt werden darf nur über eigene Angelegenheiten der Gemeinde, nicht zum Beispiel über Haushalt und Gebühren.", en = "A vote may only be held on the municipality's own affairs, not for example on the budget or fees." },
+  { de = "Erfolgreich ist der Bürgerentscheid, wenn die Mehrheit mit Ja stimmt und diese Mehrheit je nach Größe der Gemeinde 10 bis 20 Prozent der Stimmberechtigten ausmacht, bei einem Aufstellungsbeschluss der Bauleitplanung 15 bis 30 Prozent.", en = "A municipal referendum succeeds if a majority votes yes and that majority makes up 10 to 20 percent of eligible voters depending on the size of the municipality, or 15 to 30 percent for a resolution to draw up a land-use plan." },
+  { de = "Abstimmen dürfen Bürgerinnen und Bürger ab 16 Jahren.", en = "Citizens aged 16 and over may vote." },
+]
+
+[[rule]]
+level = "state"
+title = { de = "So kommt ein Volksentscheid zustande", en = "How a state referendum comes about" }
+source_url = "https://www.schleswig-holstein.de/DE/fachinhalte/V/volksinitiativen/verfahren_kurzdarstellung"
+source_title = { de = "Land Schleswig-Holstein: Kurzdarstellung Volksabstimmungsverfahren", en = "State of Schleswig-Holstein: Overview of state referendum procedures" }
+as_of = 2025-08-01
+checked_on = 2026-12-26
+steps = [
+  { de = "Volksinitiative: Mindestens 20.000 Stimmberechtigte unterschreiben. Der Landtag entscheidet innerhalb von vier Monaten, ob sie zulässig ist, und danach, ob er ihr folgt.", en = "Popular initiative: at least 20,000 eligible voters sign. The state parliament decides within four months whether it is admissible, and then whether to adopt it." },
+  { de = "Volksbegehren: Lehnt der Landtag ab, kann ein Volksbegehren beantragt werden. Dafür müssen innerhalb von sechs Monaten mindestens 80.000 Stimmberechtigte unterschreiben.", en = "Popular petition: if the state parliament declines, a popular petition can be requested. At least 80,000 eligible voters must sign within six months." },
+  { de = "Volksentscheid: Er findet innerhalb von neun Monaten statt. Er ist erfolgreich, wenn die Mehrheit der Abstimmenden zustimmt und das mindestens 15 Prozent der Stimmberechtigten sind.", en = "State referendum: it takes place within nine months. It succeeds if a majority of those voting approve and that majority is at least 15 percent of eligible voters." },
+  { de = "Für eine Änderung der Verfassung müssen zwei Drittel der Abstimmenden und mindestens die Hälfte der Stimmberechtigten zustimmen.", en = "To amend the constitution, two thirds of those voting and at least half of all eligible voters must approve." },
+]

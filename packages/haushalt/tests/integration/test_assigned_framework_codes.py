@@ -40,6 +40,7 @@ from haushalt.instance import (
     HoldBack,
     InstanceConfig,
     Refile,
+    ZeroTable,
     load_corrections,
     load_instance,
 )
@@ -98,6 +99,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     refiles = tuple(c for c in corrections if isinstance(c, Refile))
     amends = tuple(c for c in corrections if isinstance(c, Amend))
     assigns = tuple(c for c in corrections if isinstance(c, Assign))
+    zero_tables = tuple(c for c in corrections if isinstance(c, ZeroTable))
     assert assigns, "Expected reviewed [[assign]] entries in corrections.toml"
 
     now = datetime(2026, 12, 18, tzinfo=UTC)
@@ -130,6 +132,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         refiles,
         amends,
         assigns,
+        zero_tables=zero_tables,
     )
     assert all(ev.summary.released for ev in evaluated)
     assert all(ev.tree.root_slug == "gesamthaushalt" for ev in evaluated), (
@@ -145,7 +148,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         expenses=30_151_800,
         result=-3_382_900,
     )
-    assert len(ev_2024.summary.amended_cells) == 48
+    assert len(ev_2024.summary.amended_cells) == 64
     assert {c.unit_slug for c in ev_2024.summary.amended_cells} == {
         "gesamthaushalt",
         "sachbereichs-sonderbudget-3",

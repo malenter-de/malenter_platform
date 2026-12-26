@@ -1,8 +1,11 @@
 """Command-line interface for the ``termine`` calendar storage package.
 
 Subcommands:
-- ``load``: validate and load a folder of ``event_feeds`` reading JSON files.
-- ``status``: show the state of all declared calendar sources.
+- ``load``: validate and load a folder of ``event_feeds`` reading JSON files,
+  then run ``match`` unless ``--no-match`` is given.
+- ``match``: load places/categories, assign places and categories, and join
+  matching events across sources in one transaction.
+- ``status``: show the state of all declared calendar sources and match counts.
 """
 
 from __future__ import annotations
@@ -10,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -19,9 +23,21 @@ from event_feeds import ReadingValidationError
 from malenter import config, db
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.load import LoadError, parse_fetched_at
+from termine.catalog import (
+    load_optional_categories,
+    load_optional_places,
+    validate_source_categories,
+)
 from termine.load import LoadReport, discover_reading_files, load_reading
+from termine.match import format_match_report, match_instance
+from termine.rules import JoinInvariantError
 from termine.sources import load_all_calendar_sources
-from termine.status import format_sources_status, get_sources_status, statuses_to_json
+from termine.status import (
+    format_sources_status,
+    get_calendar_summary,
+    get_sources_status,
+    statuses_to_json,
+)
 
 
 def _validate_zone(zone: str) -> str:
@@ -37,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the ``argparse.ArgumentParser`` for ``python -m termine``."""
     parser = argparse.ArgumentParser(
         prog="python -m termine",
-        description="Load calendar readings into the termine schema and inspect source status.",
+        description="Load calendar readings, match places and events, and inspect source status.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -72,10 +88,41 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Apply a reading of --source although most of its coming dates are gone.",
     )
+    load_parser.add_argument(
+        "--no-match",
+        action="store_true",
+        help="Skip running place/category assignment and cross-source matching at the end.",
+    )
+
+    match_parser = subparsers.add_parser(
+        "match",
+        help="Sync places/categories and match events across sources in one transaction.",
+    )
+    match_parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Path to the instance directory (containing instance.toml and calendar/).",
+    )
+    match_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Change nothing in the database and print the same report.",
+    )
+    match_parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Optional ISO 8601 timestamp used to evaluate coming dates.",
+    )
+    match_parser.add_argument(
+        "--zone",
+        default="Europe/Berlin",
+        help="Local IANA timezone for date-only coming checks (default: Europe/Berlin).",
+    )
 
     status_parser = subparsers.add_parser(
         "status",
-        help="Show the latest reading state and coming-date counts for each calendar source.",
+        help="Show the latest reading state, coming-date and match counts for each calendar source.",
     )
     status_parser.add_argument(
         "--instance",
@@ -129,21 +176,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "load" and args.accept_missing and args.source is None:
             msg = "--accept-missing needs --source: it is decided for one source at a time"
             raise ValueError(msg)
-        load_instance(args.instance)
+        instance = load_instance(args.instance)
         sources = load_all_calendar_sources(args.instance)
 
         if args.command == "load":
-            # Validate every reading file before opening a database connection.
+            # Validate every reading and instance file before opening a database connection.
             discovered = discover_reading_files(
                 args.readings,
                 sources,
                 source_filter=args.source,
             )
+            places = categories = None
+            if not args.no_match:
+                places = load_optional_places(instance.root)
+                categories = load_optional_categories(instance.root)
+                validate_source_categories(sources, categories)
             url = config.database_url()
             conninfo = db.psycopg_url(url)
             with psycopg.connect(conninfo) as conn:
                 if not discovered:
                     print("no reading files found")
+                reports: list[LoadReport] = []
                 for source, _path, reading in discovered:
                     report = load_reading(
                         conn,
@@ -152,20 +205,51 @@ def main(argv: Sequence[str] | None = None) -> int:
                         zone=zone,
                         accept_missing=args.accept_missing,
                     )
+                    reports.append(report)
                     print(format_load_report(report))
+                if not args.no_match:
+                    applied_fetched = [r.fetched_at for r in reports if not r.held]
+                    match_as_of = max(applied_fetched) if applied_fetched else None
+                    match_rep = match_instance(
+                        conn,
+                        instance=instance,
+                        sources=sources,
+                        places=places,
+                        categories=categories,
+                        as_of=match_as_of,
+                        zone=zone,
+                    )
+                    print(format_match_report(match_rep))
+        elif args.command == "match":
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                match_rep = match_instance(
+                    conn,
+                    instance=instance,
+                    sources=sources,
+                    as_of=as_of,
+                    updated_at=datetime.now(UTC),
+                    zone=zone,
+                    dry_run=args.dry_run,
+                )
+            print(format_match_report(match_rep))
         elif args.command == "status":
             as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
             url = config.database_url()
             conninfo = db.psycopg_url(url)
             with psycopg.connect(conninfo) as conn:
                 statuses = get_sources_status(conn, sources, as_of=as_of, zone=zone)
+                summary = get_calendar_summary(conn, as_of=as_of, zone=zone)
             if args.as_json:
                 print(statuses_to_json(statuses))
             else:
-                print(format_sources_status(statuses))
+                print(format_sources_status(statuses, summary=summary))
     except (
         config.ConfigError,
         InstanceConfigError,
+        JoinInvariantError,
         LoadError,
         ReadingValidationError,
         psycopg.Error,

@@ -40,9 +40,9 @@ output)*:
 
 | | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
 |---|---|---|---|
-| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
+| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080`; all five dated overall financial plans (2021, 2023–2026) are read; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 replaces the four tables of budget groups 3103 and 3104 with their proven 0 EUR via `[[zero_table]]` in `instances/malente/corrections.toml`, leaving zero held-back tables | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (16 `[[amend]]` entries) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (32 `[[amend]]` entries across both overall plans) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -56,8 +56,8 @@ entries (Kyell, 2026-12-18): 26 in the plan 2020 (including four for the
 internal charge of `4-51-produktgruppe-511`), 10 in the plan 2022's
 Sachbereich 3, and 56 in the plan 2023's retired fire-brigade financial
 plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
-2021–2022), and 48 in the plan 2024, which holds two sets of figures (16 in
-the overall result plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
+2021–2022), and 64 in the plan 2024, which holds two sets of figures (16 in
+the overall result plan, 16 in the overall financial plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
 of 2024 to 2026 (`1.2.6.00`) are released. Claude Sonnet 5.6, an AI model,
@@ -141,19 +141,19 @@ be shown, and the corrections must be right), both done:
 - [the coverage](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins:
   which printed tables the portal does not show.
 
-The second is cut into these packages, in this order, `hh-all-statements`
-before the first row of the platform's lane as well, the rest behind
+The first cut of the second is done (the overall financial plans of 2021 and
+2023 to 2026, the four tables of 2025 that print the whole budget, and what
+could not be read, by name). The rest follows in this order, behind
 `hh-core-handover`:
 
 | Package | Holds |
 |---|---|
-| `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
 | `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
 | `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
+| `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-projects` | The single investments with their amounts per year |
-| `hh-debt` | Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
 | `hh-balance` | Balance sheets since 2019, first the fixed assets by class over the years |
 | `hh-staffing` | Posts by department and pay grade, summaries only: a single post is a single person |
@@ -286,8 +286,8 @@ as a question about what the plans print:
    but for named corrections; every released unit figure is printed on its
    page but for one row of plan 2022; the sums of the units differ from the
    overall plans, statutes and overviews only where the documents contradict
-   themselves, or through that row. No overall financial plan is released for
-   2021 and 2023 to 2026: there the printed one was compared with the units.
+   themselves, or through that row. The overall financial plans of 2021 and 2023 to 2026
+   were not in that release; they came later, and the proof covers them.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a
@@ -448,10 +448,11 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 ## The elections portal
 
-*(In work, updated 2026-12-26: `wa-reader-federal` (`packages/election_files`),
-`wa-answers` and `wa-records` (`packages/wahlen`) and `wa-web-base`
-(`web/wahlen`) are built; the remaining readers, the database loader and the
-other views are still to do. What it is:
+*(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
+(`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
+(`packages/wahlen`), `wa-web-base` with the pages of the elections, and
+`wa-web-council` (`web/wahlen`) are built; the counties' pages, the database
+loader and the other views are still to do. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
 
@@ -481,8 +482,7 @@ files with* names what must not run beside it.
 
 Every reader here and in the calendar opens its files through the check and the
 sandbox of [ARCHITECTURE.md](ARCHITECTURE.md); neither has a standard of its own
-(Kyell, 2026-12-25). `election_files` does not do so yet: it is a named
-exception of the gate stage `Safe Intake` until it moves behind the sandbox.
+(Kyell, 2026-12-25).
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
 **The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
@@ -502,11 +502,12 @@ session of the elections tests and reads each itself before it goes to `main`:
 |---|---|---|---|---|---|
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
-| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
-| `wa-safe-files` | Every election file through the intake and the reader sandbox | `wa-reader-local` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
+| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-safe-files` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-safe-files` | Every election file through the intake and the reader sandbox, before an answer uses the state readers | `wa-reader-state` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
 | `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
 | `wa-records` | Coming elections, council and links, from the instance | `wa-answers` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
+| `wa-votes` | Direct votes on a question, and how one comes about, from the instance | `wa-records` | | default | Every printed share of the office is met; a vote without an official source says so |
 | `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
 | `wa-proof` | Every released figure against its original, by a model that wrote no reader | `wa-release` | | proof | A dated report under `docs/reviews/` |
 
@@ -518,7 +519,8 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-web-election` | All elections, one election | `wa-web-base` | | ux | From any result to its official file in two steps |
 | `wa-web-places` | The places, one place | `wa-web-base` | | ux | Every break and gap is named on the page; a village stands beside the municipality on the same basis |
 | `wa-web-history` | One kind over the years, turnout | `wa-web-base` | | ux | No line joins what may not be compared |
-| `wa-web-home` | Start, dates, council, direct votes | `wa-web-election`, `wa-web-places` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
+| `wa-web-council` | The council, the coming elections and their calendar file | `wa-records` | | ux | Every member links to the official page; no day is shown as fixed that is not |
+| `wa-web-home` | Start, direct votes | `wa-web-places`, `wa-web-council`, `wa-votes` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
 | `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
 | `wa-deploy` | One deploy workflow for every portal, the subdomain, live checks | `wa-web-base` | `.github/workflows/`, `scripts/check-live.sh` | deep | Both portals deploy by it; no secret is readable by a pull request |
 

@@ -8,7 +8,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
-import { indexParties, KNOWN_PARTY_KEYS, resolvePartyColourClass } from "../src/lib/party-colours.ts";
+import {
+	indexParties,
+	KIND_COLOUR_CLASSES,
+	KNOWN_PARTY_KEYS,
+	resolvePartyColourClass,
+} from "../src/lib/party-colours.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tokensPath = path.resolve(pkgRoot, "../haushalt/src/styles/arbo/tokens.css");
@@ -90,6 +95,19 @@ test("every party colour and neutral clears >= 3:1 contrast against bg, surface 
 
 		for (const key of keysToCheck) {
 			const tokenName = `--wa-party-${key}`;
+			const colour = partyTok.get(tokenName);
+			assert.ok(colour, `${theme}: missing ${tokenName} in party-colours.css`);
+			for (const g of grounds) {
+				const bg = arboTok.get(g);
+				assert.ok(bg, `${theme}: missing ${g}`);
+				const ratio = contrastRatio(colour, bg);
+				assert.ok(ratio >= 3.0, `${theme}: ${tokenName} vs ${g} contrast ${ratio.toFixed(2)}:1 must be >= 3.0:1`);
+			}
+		}
+
+		// Verify election-kind line tokens and municipality comparison token clear >= 3:1 in both themes.
+		const extraTokens = [...Object.values(KIND_COLOUR_CLASSES).map((cls) => `--wa-${cls}`), "--wa-compare-muni"];
+		for (const tokenName of extraTokens) {
 			const colour = partyTok.get(tokenName);
 			assert.ok(colour, `${theme}: missing ${tokenName} in party-colours.css`);
 			for (const g of grounds) {

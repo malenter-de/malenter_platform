@@ -76,8 +76,25 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 			`${rel}: start turnout missing entitled`,
 		);
 
-		// Earlier elections: one row each with its strongest three entries and basis.
-		for (const ref of catalogue.elections.slice(1)) {
+		// Earlier elections: at most three rows with strongest three and basis, followed by the all-elections link.
+		const earlierMatches = [...html.matchAll(/data-earlier-row="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(
+			earlierMatches,
+			catalogue.elections.slice(1, 4).map((e) => e.slug),
+			`${rel}: Start page must show at most three earlier elections`,
+		);
+		for (const omitted of catalogue.elections.slice(4)) {
+			assert.doesNotMatch(
+				html,
+				new RegExp(`data-earlier-row="${escapeRe(omitted.slug)}"`),
+				`${rel}: Start page must omit 4th+ earlier election ${omitted.slug}`,
+			);
+		}
+		const lastRowPos = html.lastIndexOf("data-earlier-row=");
+		const allLinkPos = html.indexOf("data-all-elections-link");
+		assert.ok(allLinkPos > lastRowPos, `${rel}: all-elections link must follow the earlier election rows`);
+
+		for (const ref of catalogue.elections.slice(1, 4)) {
 			const detail = details.get(ref.slug);
 			const contest = detail.result.find((c) => c.leads) ?? detail.result[0];
 			const rowHtml = html.match(new RegExp(`data-earlier-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/li>`))?.[0] ?? "";

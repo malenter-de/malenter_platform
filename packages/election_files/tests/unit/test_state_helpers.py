@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,11 @@ from election_files.state_keys import (
     normalize_stat_association_key,
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
+)
+from election_files.wahlen_sh_companion import (
+    CompanionMap,
+    CompanionOption,
+    companion_map_from_dict,
 )
 
 pytestmark = pytest.mark.unit
@@ -287,3 +294,24 @@ def test_companion_map_from_dict_round_trips_all_scopes() -> None:
     )
     assert cmap.area_names == {"99077042": "Neuburg"}
     assert len(cmap.notes) == 1 and cmap.notes[0].code == "companion_remark"
+
+
+def test_companion_map_survives_json_with_every_field_set() -> None:
+    """No field is lost on the way through the sandbox's JSON answer."""
+    option = CompanionOption("Alpen-Liste", "ALP", "list", ("Alpen", "Alpenliste"))
+    companion = CompanionMap(
+        filename="invented.xlsx",
+        scope="global",
+        election_kind="state",
+        mixed_kreisfreie=True,
+        year=2017,
+        state_prefix="99",
+        global_codes={"D1": option},
+        scoped_codes={"9901": {"D1": option}},
+        wk_overrides={"12": {"D1": option}},
+        area_names={"9901": "Testkreis"},
+        notes=[ReadingNote("invented_note", "Said by the file.", "Sheet 1")],
+    )
+    assert all(getattr(companion, f.name) for f in dataclasses.fields(companion))
+    data = json.loads(json.dumps(dataclasses.asdict(companion)))
+    assert companion_map_from_dict(data) == companion

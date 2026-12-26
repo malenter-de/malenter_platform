@@ -27,7 +27,9 @@ number of tables, how their check came out (with the supplement number when
 supplementary tables were read), repaired/unknown character counts and any
 outlined pages, then every table that needs a person, with the reason. Exit
 status 0 means every table was read whole and every total holds; 1 means at
-least one table needs a person or a plan page was skipped.
+least one table needs a person or a plan page could not be read. Pages left out
+on purpose (memo pages, the project lists of `Teilfinanzplan B`) are counted in
+the output and do not change the exit status.
 
 It writes three files per document:
 
@@ -104,12 +106,9 @@ recognises a supplementary table by its title, `<plan> <year> - <n>.Nachtrag`
 Overall supplementary plans (`Ergebnisplan` and `Finanzplan` with a
 `- <n>.Nachtrag` suffix) have `overall` set to `True` (`yes` in CSV) and an
 empty unit `Unit("", None, None, "")`, and are checked against the overall
-model forms of Schleswig-Holstein (Muster 1 and 2). In documents with dated
-partial result plans (2021 and 2023–2026), the dated overall
-`Ergebnisplan <year>` is read with `overall=True` and checked against Muster 1;
-in documents whose partial plans use the bare-title format (2020 and 2022),
-both overall `Ergebnisplan` and `Finanzplan` are read with `overall=True` and
-checked against Muster 1 and 2.
+model forms of Schleswig-Holstein (Muster 1 and 2). In a yearly plan, both the
+overall `Ergebnisplan` and the overall `Finanzplan`, dated or with a bare
+title, are read with `overall=True` and checked against Muster 1 and 2.
 
 ## Older budget plan layouts (2020 and 2022)
 
@@ -264,9 +263,9 @@ single `read_tables` pass (`Reading.tax_overviews` and
   `Reading.outlined`, reported in the summary line, and written to
   `<name>.outlined.csv`.
 - **Not read:** non-table outlined pages, the list of individual investment
-  measures (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`),
-  yearly overall plans in documents that already carry a `Gesamtbudget` partial
-  plan, and memo (`Nachrichtlich`) blocks.
+  measures (`Teilfinanzplan - B. Planung einzelner Investitionsmaßnahmen`) and
+  memo (`Nachrichtlich`) blocks. The pages of the last two are listed in
+  `Reading.skipped` with their reason.
 
 ## What it covers
 

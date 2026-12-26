@@ -1042,13 +1042,16 @@ def test_watch_sources_script_passes_every_real_instance_toml_to_discover(
 @pytest.mark.unit
 def test_watch_sources_script_reports_election_records_that_are_due(tmp_path: Path) -> None:
     """The weekly check asks each instance with hand-kept election records once, and says what is due."""
-    for name in ("demo", "none"):
+    for name in ("demo", "none", "votes_only"):
         (tmp_path / "inst" / name / "sources").mkdir(parents=True)
         (tmp_path / "inst" / name / "sources" / "a.toml").write_text("", encoding="utf-8")
     elections = tmp_path / "inst" / "demo" / "elections"
     elections.mkdir()
     for name in ("coming.toml", "council.toml"):
         (elections / name).write_text("", encoding="utf-8")
+    votes_only_elections = tmp_path / "inst" / "votes_only" / "elections"
+    votes_only_elections.mkdir()
+    (votes_only_elections / "votes.toml").write_text("", encoding="utf-8")
     calls = tmp_path / "calls.log"
     stub = tmp_path / "python.sh"
     stub.write_text(
@@ -1091,7 +1094,8 @@ def test_watch_sources_script_reports_election_records_that_are_due(tmp_path: Pa
     assert checked.returncode == 0, checked.stderr
     assert "coming[0]: past" in checked.stdout
     assert calls.read_text(encoding="utf-8").splitlines() == [
-        f"-m wahlen records --instance {tmp_path}/inst/demo --today 2027-05-01"
+        f"-m wahlen records --instance {tmp_path}/inst/demo --today 2027-05-01",
+        f"-m wahlen records --instance {tmp_path}/inst/votes_only --today 2027-05-01",
     ]
     assert not bodies.exists()
 
@@ -1099,6 +1103,7 @@ def test_watch_sources_script_reports_election_records_that_are_due(tmp_path: Pa
     assert issued.returncode == 0, issued.stderr
     body = bodies.read_text(encoding="utf-8")
     assert "TITLE Records due: demo/elections" in body
+    assert "TITLE Records due: votes_only/elections" in body
     assert "- coming.toml: coming[0]: past" in body
     assert "docs/development/elections-records.md" in body
 

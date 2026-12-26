@@ -36,7 +36,8 @@ export async function startTermineServer(
 	} = {},
 ) {
 	const resolvedRoot = path.resolve(distDir);
-	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	// unref: an answer held back longer than the test lives does not keep the process.
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms).unref());
 	const server = http.createServer(async (req, res) => {
 		try {
 			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");

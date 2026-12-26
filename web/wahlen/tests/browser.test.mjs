@@ -137,10 +137,10 @@ test("portal works completely without JavaScript: Übrige fold, kind filter, con
 		// 2. All elections kind filter works via plain links without JS.
 		await page.goto(`${server.origin}/wahlen/`);
 		const allCount = await page.eval(`document.querySelectorAll("[data-election-row]").length`);
-		assert.equal(allCount, 4);
+		assert.equal(allCount, 5);
 		await page.goto(`${server.origin}/wahlen/bundestag/`);
 		const federalCount = await page.eval(`document.querySelectorAll("[data-election-row]").length`);
-		assert.equal(federalCount, 2);
+		assert.equal(federalCount, 3);
 
 		// 3. One election at 375 px without JS: phone party picker shows 1 party at a time and switches cleanly.
 		await page.goto(`${server.origin}/wahl/bundestagswahl-2025/`);

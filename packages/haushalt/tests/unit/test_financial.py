@@ -969,6 +969,10 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.statement_checks import (
+        compute_accounts_column_checks,
+        compute_cash_checks,
+    )
     from haushalt.supplements_api import compute_supplement_checks
 
     rel_checked = replace(
@@ -980,6 +984,8 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         supplement_checks=compute_supplement_checks(rel),
         caveat_checks=compute_caveat_checks(rel),
         lens_unit_checks=compute_lens_unit_checks(rel),
+        cash_checks=compute_cash_checks(rel),
+        accounts_column_checks=compute_accounts_column_checks(rel),
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1282,6 +1288,10 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.statement_checks import (
+        compute_accounts_column_checks,
+        compute_cash_checks,
+    )
     from haushalt.supplements_api import compute_supplement_checks
 
     rel_checked = replace(
@@ -1293,6 +1303,8 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         supplement_checks=compute_supplement_checks(rel),
         caveat_checks=compute_caveat_checks(rel),
         lens_unit_checks=compute_lens_unit_checks(rel),
+        cash_checks=compute_cash_checks(rel),
+        accounts_column_checks=compute_accounts_column_checks(rel),
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)

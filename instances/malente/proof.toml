@@ -521,32 +521,8 @@ cells = [
 # D3
 [[finding]]
 plan_year = 2024
-check = "leaf sums financial"
-reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
-cells = [
-    { row = "5", column = "6: 2024", printed = 2079100, released = 2029100 },
-    { row = "5", column = "7: 2025", printed = 2053800, released = 2003800 },
-    { row = "5", column = "8: 2026", printed = 2184300, released = 2134300 },
-    { row = "5", column = "9: 2027", printed = 2214400, released = 2164400 },
-    { row = "9", column = "6: 2024", printed = 26553700, released = 26503700 },
-    { row = "9", column = "7: 2025", printed = 26369400, released = 26319400 },
-    { row = "9", column = "8: 2026", printed = 22488200, released = 22438200 },
-    { row = "9", column = "9: 2027", printed = 22987400, released = 22937400 },
-    { row = "12", column = "6: 2024", printed = 5672300, released = 5622300 },
-    { row = "12", column = "7: 2025", printed = 5583300, released = 5533300 },
-    { row = "12", column = "8: 2026", printed = 5804500, released = 5754500 },
-    { row = "12", column = "9: 2027", printed = 5883200, released = 5833200 },
-    { row = "16", column = "6: 2024", printed = 28591600, released = 28541600 },
-    { row = "16", column = "7: 2025", printed = 28645700, released = 28595700 },
-    { row = "16", column = "8: 2026", printed = 24742500, released = 24692500 },
-    { row = "16", column = "9: 2027", printed = 25246200, released = 25196200 },
-]
-
-# D3
-[[finding]]
-plan_year = 2024
 check = "overview financial"
-reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall plans (pp. 85, 87) stand in the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "1 operating balance", column = "2024", printed = -4153000, released = -4163000 },
     { row = "1 operating in", column = "2024", printed = 2298800, released = 2248800 },
@@ -562,7 +538,7 @@ cells = [
 [[finding]]
 plan_year = 2024
 check = "overview result"
-reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall plans (pp. 85, 87) stand in the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "1 income", column = "2024", printed = 3167800, released = 3117800 },
     { row = "1 result", column = "2024", printed = -4924600, released = -4934600 },
@@ -576,16 +552,6 @@ cells = [
     { row = "12 expenses", column = "2024", printed = 2036800, released = 2016800 },
     { row = "21-24 expenses", column = "2024", printed = 2787100, released = 2777100 },
     { row = "21-24 result", column = "2024", printed = -2492400, released = -2482400 },
-]
-
-# D3
-[[finding]]
-plan_year = 2024
-check = "statute"
-reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
-cells = [
-    { row = "operating_in", column = "2024", printed = 26553700, released = 26503700 },
-    { row = "operating_out", column = "2024", printed = 28591600, released = 28541600 },
 ]
 
 # D3
@@ -791,6 +757,27 @@ reason = "The partial plans of the leaf units do not add up to the overall plan 
 cells = [
     { row = "13", column = "4: 2024", printed = 5568403, released = 5105096 },
     { row = "16", column = "4: 2024", printed = 2415537, released = 2878839 },
+]
+
+# Supplement cash-row document discrepancies
+[[finding]]
+plan_year = 2025
+check = "supplement financial"
+reason = "The 1st supplementary budget 2025 (p. 21) leaves opening cash (row 45) unpopulated at 0 EUR in both previous and new columns, distorting row 48; the release preserves Plan 2025's opening (-895,417 EUR) and closing (-3,057,477 EUR) cash."
+cells = [
+    { row = "45", column = "previous", printed = 0, released = -895417 },
+    { row = "45", column = "new", printed = 0, released = -895417 },
+    { row = "48", column = "previous", printed = -2162060, released = -3057477 },
+    { row = "48", column = "new", printed = -2162060, released = -3057477 },
+]
+
+[[finding]]
+plan_year = 2026
+check = "supplement financial"
+reason = "The 1st supplementary budget 2026 (p. 30) prints the updated opening cash from 2025 actuals (1,610,968 EUR) in the previous column instead of Plan 2026's original opening cash (1,735,485 EUR); the release keeps Plan 2026's printed baseline in previous and applies the supplement's new figures (1,610,968 and 489,768 EUR)."
+cells = [
+    { row = "45", column = "previous", printed = 1610968, released = 1735485 },
+    { row = "48", column = "previous", printed = -1230532, released = -1106015 },
 ]
 
 [[not_compared]]

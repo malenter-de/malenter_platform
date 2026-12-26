@@ -838,6 +838,138 @@ def _figure_columns(figures: Sequence[Mapping[str, Any]]) -> tuple[ColumnKey, ..
     )
 
 
+def _column_role_for_row(
+    kind: str,
+    fiscal_year: int | None,
+    plan_year: int,
+    *,
+    accounts: bool,
+) -> str:
+    if kind == "result":
+        return "actual"
+    if kind == "commitment":
+        return "commitment"
+    if kind == "carryover":
+        return "carryover"
+    if accounts:
+        return "updated_plan"
+    if fiscal_year is None or fiscal_year == plan_year:
+        return "plan"
+    if fiscal_year < plan_year:
+        return "previous_plan"
+    return "planning"
+
+
+def financial_subrow_kinds(
+    rows: Sequence[AmountLike],
+    *,
+    target_columns: Sequence[ColumnKey],
+    plan_year: int,
+    profile: StateProfile,
+    accounts: bool = False,
+) -> list[dict[str, Any]]:
+    """Build ``KindFigures`` entries for statutory financial sub-rows (e.g. ``35a``–``35f``).
+
+    Reads the sub-row triplets and metadata strictly from ``profile``
+    (``financial_subrow_triplets_accounts`` or ``financial_subrow_triplets_plan``
+    and ``financial_subrow_specs``). When a triplet declares ``signed=True``
+    (annual accounts, where outflow sub-row ``35b`` is printed negative),
+    normalises the outflow to positive magnitude matching every ``sign=-1`` row.
+    """
+    if not rows or not target_columns:
+        return []
+    subrow_specs = profile.financial_subrow_specs
+    triplets = (
+        profile.financial_subrow_triplets_accounts
+        if accounts
+        else profile.financial_subrow_triplets_plan
+    )
+    balance_row = (
+        profile.accounts_financial.balance if accounts else profile.overall_financial.balance
+    )
+
+    by_code: dict[str, dict[ColumnKey, int]] = defaultdict(dict)
+    replaced_by_code: dict[str, dict[ColumnKey, dict[str, Any]]] = defaultdict(dict)
+    label_by_code: dict[str, str] = {}
+    row_no_by_code: dict[str, int] = {}
+    for row in sorted(rows, key=lambda r: (r.position, r.column_no)):
+        code = row.item_no
+        if code is None or code not in subrow_specs:
+            continue
+        role = _column_role_for_row(row.kind, row.fiscal_year, plan_year, accounts=accounts)
+        col_key: ColumnKey = (row.fiscal_year, role)
+        by_code[code][col_key] = row.amount_eur
+        rep = _row_replaced_dict(row)
+        if rep is not None:
+            replaced_by_code[code][col_key] = rep
+        label_by_code.setdefault(code, row.label)
+        row_no_by_code.setdefault(code, row.row_no)
+
+    if not by_code:
+        return []
+
+    out: list[dict[str, Any]] = []
+    for in_code, out_code, bal_code, signed in triplets:
+        for code, sign, negate in (
+            (in_code, 1, False),
+            (out_code, -1, signed),
+            (bal_code, 1, False),
+        ):
+            col_map = by_code.get(code)
+            if not col_map:
+                continue
+            spec = subrow_specs[code]
+            amounts: list[int | None] = []
+            for col_key in target_columns:
+                raw_val = col_map.get(col_key)
+                if raw_val is None:
+                    amounts.append(None)
+                else:
+                    amounts.append(-raw_val if negate else raw_val)
+            entry: dict[str, Any] = {
+                "row": row_no_by_code[code],
+                "subrow": code,
+                "label": label_by_code[code],
+                "sign": sign,
+                "feeds": balance_row,
+                "block": spec.block,
+                "total": spec.is_total,
+                "plain_de": spec.plain_de,
+                "plain_en": spec.plain_en,
+                "slug_de": spec.slug_de,
+                "slug_en": spec.slug_en,
+                "amounts": amounts,
+            }
+            rep_map = replaced_by_code.get(code)
+            if rep_map:
+                rep_list = [rep_map.get(col_key) for col_key in target_columns]
+                if any(r is not None for r in rep_list):
+                    entry["replaced"] = rep_list
+            out.append(entry)
+    return out
+
+
+def _insert_subrows_before_balance(
+    base_kinds: Sequence[dict[str, Any]],
+    subrow_entries: Sequence[dict[str, Any]],
+    *,
+    balance_row: int,
+) -> list[dict[str, Any]]:
+    """Insert financial sub-rows right before the balance row (preserving form order)."""
+    if not subrow_entries:
+        return list(base_kinds)
+    result: list[dict[str, Any]] = []
+    inserted = False
+    for entry in base_kinds:
+        if not inserted and int(entry["row"]) >= balance_row:
+            result.extend(subrow_entries)
+            inserted = True
+        result.append(entry)
+    if not inserted:
+        result.extend(subrow_entries)
+    return result
+
+
 def attach_kinds(
     nodes: Sequence[Mapping[str, Any]],
     amounts: Sequence[AmountLike],
@@ -967,12 +1099,28 @@ def attach_kinds(
             return tuple(extra_leaf_columns[slug])
         return _figure_columns(unit_node_by_slug[slug][figures_key])
 
+    # Locate any overall financial table carrying statutory sub-rows (e.g. 35a-35f)
+    # so they reach both the overall-plan node and the root node's financial_kinds.
+    overall_fin_subrow_source: tuple[AmountLike, ...] = ()
+    if valid_statement == "financial":
+        subrow_codes = profile.financial_subrow_specs
+        for _slug, unit_first in first_rows_by_unit.items():
+            if any(r.item_no in subrow_codes for r in unit_first):
+                overall_fin_subrow_source = unit_first
+                break
+
     kinds_by_id: dict[str, list[dict[str, Any]]] = {}
     for node in nodes:
         node_id = str(node["id"])
         unit = node["unit"]
         is_overall_result = (
             valid_statement == "result"
+            and node["kind"] == "unit"
+            and unit is not None
+            and unit["level"] in overall_level_set
+        )
+        is_overall_fin = (
+            valid_statement == "financial"
             and node["kind"] == "unit"
             and unit is not None
             and unit["level"] in overall_level_set
@@ -987,15 +1135,107 @@ def attach_kinds(
             )
         elif tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
-            kinds_by_id[node_id] = _get_unit_kinds(slug, overall=is_overall_result)
+            computed_kinds = _get_unit_kinds(slug, overall=is_overall_result)
+            target_cols = _figure_columns(node[figures_key])
+            # M4: if the node's financial figures gained leaf-summed commitment columns
+            # absent from its own printed financial table, splice those commitment columns
+            # into financial_kinds in exact target_cols order so lengths always align.
+            if (
+                valid_statement == "financial"
+                and computed_kinds
+                and len(computed_kinds[0]["amounts"]) < len(target_cols)
+                and tree.descendant_leaves[node_id]
+            ):
+                own_col_by_no: dict[int, tuple[str, int | None]] = {}
+                for r in first_rows_by_unit[slug]:
+                    if not include_commitment and r.fiscal_year is None:
+                        continue
+                    own_col_by_no.setdefault(r.column_no, (r.kind, r.fiscal_year))
+                own_col_keys = [
+                    (fy, _column_role_for_row(kind, fy, plan_year, accounts=False))
+                    for _cno, (kind, fy) in sorted(own_col_by_no.items())
+                ]
+                missing_comm = [
+                    ck for ck in target_cols if ck[1] == "commitment" and ck not in own_col_keys
+                ]
+                if missing_comm:
+                    leaf_slugs = tree.descendant_leaves[node_id]
+                    comm_kinds = sum_kinds(
+                        [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
+                        leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
+                        target_columns=missing_comm,
+                        profile=profile,
+                    )
+                    comm_by_row = {int(k["row"]): k for k in comm_kinds}
+                    own_idx_by_key = {ck: i for i, ck in enumerate(own_col_keys)}
+                    comm_idx_by_key = {ck: i for i, ck in enumerate(missing_comm)}
+                    merged_kinds: list[dict[str, Any]] = []
+                    for entry in computed_kinds:
+                        rn = int(entry["row"])
+                        c_entry = comm_by_row.get(rn)
+                        new_amts: list[int | None] = []
+                        new_reps: list[dict[str, Any] | None] = []
+                        own_reps = entry.get("replaced")
+                        c_reps = c_entry.get("replaced") if c_entry is not None else None
+                        for ck in target_cols:
+                            if ck in own_idx_by_key:
+                                oi = own_idx_by_key[ck]
+                                new_amts.append(entry["amounts"][oi])
+                                new_reps.append(own_reps[oi] if own_reps is not None else None)
+                            elif ck in comm_idx_by_key and c_entry is not None:
+                                ci = comm_idx_by_key[ck]
+                                new_amts.append(c_entry["amounts"][ci])
+                                rep = c_reps[ci] if c_reps is not None else None
+                                if rep is not None:
+                                    rep = {**rep, "derived": True, "supplement_page": None}
+                                new_reps.append(rep)
+                            else:
+                                new_amts.append(None)
+                                new_reps.append(None)
+                        merged_entry = {**entry, "amounts": new_amts}
+                        if any(r is not None for r in new_reps):
+                            merged_entry["replaced"] = new_reps
+                        else:
+                            merged_entry.pop("replaced", None)
+                        merged_kinds.append(merged_entry)
+                    computed_kinds = merged_kinds
+            if valid_statement == "financial" and (
+                is_overall_fin
+                or any(
+                    r.item_no in profile.financial_subrow_specs for r in first_rows_by_unit[slug]
+                )
+            ):
+                subrows = financial_subrow_kinds(
+                    first_rows_by_unit[slug],
+                    target_columns=target_cols,
+                    plan_year=plan_year,
+                    profile=profile,
+                    accounts=False,
+                )
+                computed_kinds = _insert_subrows_before_balance(
+                    computed_kinds, subrows, balance_row=profile.overall_financial.balance
+                )
+            kinds_by_id[node_id] = computed_kinds
         elif tree.descendant_leaves[node_id]:
             leaf_slugs = tree.descendant_leaves[node_id]
-            kinds_by_id[node_id] = sum_kinds(
+            summed_kinds = sum_kinds(
                 [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
                 leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
                 target_columns=_figure_columns(node[figures_key]),
                 profile=profile,
             )
+            if valid_statement == "financial" and node_id == "root" and overall_fin_subrow_source:
+                subrows = financial_subrow_kinds(
+                    overall_fin_subrow_source,
+                    target_columns=_figure_columns(node[figures_key]),
+                    plan_year=plan_year,
+                    profile=profile,
+                    accounts=False,
+                )
+                summed_kinds = _insert_subrows_before_balance(
+                    summed_kinds, subrows, balance_row=profile.overall_financial.balance
+                )
+            kinds_by_id[node_id] = summed_kinds
         else:
             kinds_by_id[node_id] = []
 

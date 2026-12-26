@@ -1307,6 +1307,51 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_cash_check", "doc_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_cash_check (
+                        release_id, ars, sha256, doc_kind, plan_year,
+                        status, rolls_forward, opening_unpopulated
+                    ) VALUES (
+                        %s, '999990000001', repeat('c', 64), %s, 2024,
+                        'ok', true, false
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_cash_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_cash_check (
+                        release_id, ars, sha256, doc_kind, plan_year,
+                        status, rolls_forward, opening_unpopulated
+                    ) VALUES (
+                        %s, '999990000001', repeat('d', 64), 'budget_plan', 2024,
+                        %s, true, false
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_accounts_column_check", "role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_accounts_column_check (
+                        release_id, ars, fiscal_year, column_no, column_fiscal_year,
+                        role, cell_count, nonzero_count, filled
+                    ) VALUES (
+                        %s, '999990000001', 2024, 4, 2023,
+                        %s, 10, 5, true
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("termine.run", "state"): lambda c, val: (
                 c.execute(
                     """

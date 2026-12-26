@@ -6,8 +6,18 @@ import "../styles/global.css";
 import "../styles/chrome.css";
 import LanguageLinks from "../components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
-import type { Release } from "../lib/api/client.ts";
-import { electionsPath, headerNavItems, homePath, type NavKey } from "../lib/pages.ts";
+import type { ElectionKind, Release } from "../lib/api/client.ts";
+import {
+	councilPath,
+	datesPath,
+	electionsPath,
+	headerNavItems,
+	historyPath,
+	homePath,
+	type NavKey,
+	placesPath,
+	turnoutPath,
+} from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync, urlHost } from "../lib/portal-config.ts";
 import BrandMark from "../shared/BrandMark.astro";
 import { resolveLicence } from "../shared/licences.ts";
@@ -24,15 +34,30 @@ interface Props {
 	description: string;
 	municipality: string;
 	release: Release;
+	historyKinds?: readonly ElectionKind[];
 	noindex?: boolean;
+	hasCouncil?: boolean;
+	hasComing?: boolean;
 }
 
-const { locale, navCurrent, alternates, title, description, municipality, release, noindex = false } = Astro.props;
+const {
+	locale,
+	navCurrent,
+	alternates,
+	title,
+	description,
+	municipality,
+	release,
+	historyKinds = [],
+	noindex = false,
+	hasCouncil = false,
+	hasComing = false,
+} = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const currentPath = noindex ? "" : alternates[locale];
 const homeHref = homePath(locale);
-const navItems = headerNavItems(locale);
+const navItems = headerNavItems(locale, { council: hasCouncil });
 const otherLocales = locales.filter((code) => code !== locale);
 const portal = loadWahlenPortalConfigSync();
 const licence = resolveLicence(release.licence);
@@ -66,6 +91,15 @@ const footerGroups = [
 		links: [
 			{ href: homeHref, label: t.footer.links.home, external: false },
 			{ href: electionsPath(locale), label: t.footer.links.elections, external: false },
+			{ href: placesPath(locale), label: t.footer.links.places, external: false },
+			{ href: turnoutPath(locale), label: t.footer.links.turnout, external: false },
+			...historyKinds.map((kind) => ({
+				href: historyPath(locale, kind),
+				label: fill(t.footer.links.history, { kind: t.kinds[kind] }),
+				external: false,
+			})),
+			...(hasCouncil ? [{ href: councilPath(locale), label: t.footer.links.council, external: false }] : []),
+			...(hasComing ? [{ href: datesPath(locale), label: t.footer.links.dates, external: false }] : []),
 		],
 	},
 	{

@@ -125,7 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     records_p = sub.add_parser(
         "records",
-        help="List coming-election or council records older than 120 days or past.",
+        help="List coming-election, council or direct-votes records older than 120 days or past.",
     )
     records_p.add_argument(
         "--instance",

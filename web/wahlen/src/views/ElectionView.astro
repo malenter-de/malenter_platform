@@ -6,13 +6,14 @@ import ResultBars from "../components/ResultBars.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ContestResult, ElectionDetail } from "../lib/api/client.ts";
+import type { Catalogue, ContestResult, ElectionDetail, PlaceList } from "../lib/api/client.ts";
 import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
 import {
 	contestDisplayLabel,
 	electionContestPath,
 	electionPath,
 	electionsPath,
+	historyPath,
 	homePath,
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
@@ -34,11 +35,12 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detail: ElectionDetail;
+	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
 }
 
-const { locale, catalogue, detail, contestKind, contestIndex } = Astro.props;
+const { locale, catalogue, detail, placeList, contestKind, contestIndex } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -53,8 +55,9 @@ const bars = activeContest
 	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
 	: [];
 const foldedCount = bars.filter((item) => item.folded).length;
+const linkedPlaceSlugs = placeList ? new Set(placeList.places.map((p) => p.slug)) : undefined;
 const placesModel = activeContest
-	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex)
+	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex, linkedPlaceSlugs)
 	: null;
 const fallbackCsv =
 	activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale, activeIndex) : null;
@@ -132,6 +135,9 @@ const methodBody = !activeContest
 						{fill(t.election.nextLink, { title: nextTitle })} <span aria-hidden="true">›</span>
 					</a>
 				)}
+				<a class="nav-pill" href={historyPath(locale, detail.election.kind)}>
+					{fill(t.footer.links.history, { kind: t.kinds[detail.election.kind] })} <span aria-hidden="true">›</span>
+				</a>
 				<a class="nav-pill" href={electionsPath(locale)}>
 					{t.election.allLink} <span aria-hidden="true">›</span>
 				</a>

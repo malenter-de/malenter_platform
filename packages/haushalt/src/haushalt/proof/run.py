@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from haushalt.instance import Amend, Assign, HoldBack, InstanceConfig, load_corrections
+from haushalt.instance import Amend, Assign, HoldBack, InstanceConfig, ZeroTable, load_corrections
 from haushalt.proof.checker import Checker
 from haushalt.proof.explanations import load_explanations
 from haushalt.proof.outcome import Outcome
@@ -48,6 +48,7 @@ def _expected(release: Release) -> Iterable[tuple[int, str]]:
             yield from ((year, f"supplement leaf sums {name}") for name in ("result", "financial"))
         else:
             yield (year, "result plan")
+            yield (year, "financial plan")
             yield (year, "statute")
             yield from (
                 (year, f"{check} {name}")
@@ -87,6 +88,7 @@ def run_proof(
         instance.root_levels,
         profile=instance.profile,
         assigns=[c for c in corrections if isinstance(c, Assign)],
+        zero_tables=[c for c in corrections if isinstance(c, ZeroTable)],
         key_levels=instance.framework.key_levels,
     )
     files = archive_files(archive)

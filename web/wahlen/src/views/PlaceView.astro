@@ -1,0 +1,523 @@
+---
+// Single place view rendered at `/ort/<slug>/`, `/ort/<slug>/<kind>/`,
+// `/en/place/<slug>/`, `/en/place/<slug>/<kind>/` (and non-leading contests).
+// Zero-JS place switcher, kind & contest link switches, party line chart,
+// place-vs-municipality paired lines on the same basis, every election as a
+// row, year-by-year district membership with evidence, and official sources.
+import LineChart from "../components/LineChart.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
+import { copy } from "../copy/index.ts";
+import type {
+	Catalogue,
+	ElectionDetail,
+	ElectionKind,
+	PartySeries,
+	PlaceDetail,
+	PlaceList,
+	TurnoutHistory,
+} from "../lib/api/client.ts";
+import { findSharedChartBreaks } from "../lib/chart-layout.ts";
+import { formatCount, isoYear } from "../lib/format.ts";
+import { homePath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
+import {
+	buildMunicipalityPostalContext,
+	buildPlaceElectionRows,
+	buildPlaceMembershipRows,
+	buildPlaceSeriesModel,
+	formatDistrictNumbers,
+} from "../lib/places-view-models.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	placeList: PlaceList;
+	placeDetail: PlaceDetail;
+	turnoutHistory: TurnoutHistory;
+	activeKind?: ElectionKind;
+	activeContest?: PartySeries["contest"];
+}
+
+const { locale, catalogue, detailsBySlug, placeList, placeDetail, turnoutHistory, activeKind, activeContest } =
+	Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const summaryEntry = placeList.places.find((p) => p.slug === placeDetail.slug);
+const latestElectionRef = summaryEntry
+	? catalogue.elections.find((e) => e.slug === summaryEntry.entitled_in)
+	: undefined;
+const latestMembership = summaryEntry
+	? (placeDetail.membership.find((m) => m.election === summaryEntry.entitled_in) ?? placeDetail.membership.at(-1))
+	: placeDetail.membership.at(-1);
+
+const entitledMetaLine =
+	summaryEntry && latestMembership
+		? fill(t.place.entitledMeta, {
+				entitled: formatCount(summaryEntry.entitled, locale),
+				year: latestElectionRef ? isoYear(latestElectionRef.date) : summaryEntry.entitled_in,
+				districts: formatDistrictNumbers(latestMembership.unit_numbers, locale),
+			})
+		: null;
+
+const defaultKind = placeDetail.kinds[0]?.kind;
+const resolvedKind = activeKind ?? defaultKind;
+const seriesModel = resolvedKind
+	? buildPlaceSeriesModel(placeDetail, resolvedKind, activeContest, catalogue.parties, locale)
+	: null;
+
+const postalContext = seriesModel?.usesBallotBox
+	? buildMunicipalityPostalContext(turnoutHistory, seriesModel.kind, locale)
+	: null;
+
+const electionRows = buildPlaceElectionRows(placeDetail, catalogue, detailsBySlug, locale, seriesModel?.contest);
+const membershipRows = buildPlaceMembershipRows(placeDetail, catalogue, locale);
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.places, href: placesPath(locale) },
+	{ label: placeDetail.name, href: placePath(locale, placeDetail.slug) },
+];
+
+const isDefaultActiveKind = resolvedKind === defaultKind;
+const sharedCompareBreaks = seriesModel
+	? findSharedChartBreaks(
+			seriesModel.pairedComparisons.map((p) => p.series),
+			seriesModel.timelineDates,
+		)
+	: { breaks: [], signature: "" };
+const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(6).length : 0;
+const narrowMoreLabel =
+	narrowExtraCount === 1
+		? t.chart.narrowMoreToggleSingular
+		: narrowExtraCount > 1
+			? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount })
+			: "";
+const compareTableLabel = fill(t.place.compareTableToggle, {
+	place: placeDetail.name,
+	municipality: placeDetail.area.name,
+});
+---
+
+<section class="section" data-place-detail={placeDetail.slug}>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="place-header">
+			<div class="header-main">
+				<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
+				{entitledMetaLine && (
+					<p class="place-meta tnum" data-place-entitled-meta>
+						{entitledMetaLine}
+					</p>
+				)}
+			</div>
+
+			{placeList.places.length > 1 && (
+				<details class="place-switcher" data-place-switcher>
+					<summary class="switcher-btn">{t.place.switchPlace}</summary>
+					<nav class="switcher-menu arbo-surface" aria-label={t.place.switchPlaceNav}>
+						<ul>
+							{placeList.places.map((other) => (
+								<li>
+									<a
+										href={placePath(locale, other.slug)}
+										aria-current={other.slug === placeDetail.slug ? "page" : undefined}
+										lang={dataLang}
+									>
+										{other.name}
+									</a>
+								</li>
+							))}
+						</ul>
+					</nav>
+				</details>
+			)}
+		</header>
+
+		{placeDetail.kinds.length > 1 && resolvedKind && (
+			<nav class="kind-switch" aria-label={t.place.kindsNavLabel} data-place-kind-switch>
+				{placeDetail.kinds.map((entry, idx) => (
+					<a
+						class="switch-pill"
+						href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
+						aria-current={entry.kind === resolvedKind ? "page" : undefined}
+					>
+						{t.kindsShort[entry.kind]}
+					</a>
+				))}
+			</nav>
+		)}
+
+		{seriesModel && seriesModel.availableContests.length > 1 && (
+			<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
+				{seriesModel.availableContests.map((contest, idx) => (
+					<a
+						class="contest-link"
+						href={placePath(locale, placeDetail.slug, seriesModel.kind, isDefaultActiveKind, contest, idx === 0)}
+						aria-current={contest === seriesModel.contest ? "page" : undefined}
+					>
+						{t.contests[contest] ?? contest}
+					</a>
+				))}
+			</nav>
+		)}
+
+		{seriesModel ? (
+			<div class="chart-card arbo-surface" data-place-series-card>
+				<div class="card-head">
+					<h2 class="display-md">
+						{`${fill(t.place.seriesHeading, {
+							kind: t.kinds[seriesModel.kind],
+							place: placeDetail.name,
+						})}${seriesModel.availableContests.length > 1 ? `: ${t.contests[seriesModel.contest] ?? seriesModel.contest}` : ""}`}
+					</h2>
+					<span class="badge">{seriesModel.basisLabel}</span>
+				</div>
+
+				{seriesModel.unfoldedSeries.length > 0 ? (
+					<LineChart
+						series={seriesModel.unfoldedSeries}
+						foldedSeries={seriesModel.foldedSeries}
+						foldedTableColumns={seriesModel.foldedTableColumns}
+						foldedTableColumnBases={seriesModel.foldedTableColumnBases}
+						foldedTableRows={seriesModel.foldedTableRows}
+						timelineDates={seriesModel.timelineDates}
+						ariaLabel={fill(t.place.seriesAria, {
+							place: placeDetail.name,
+							kind: t.kinds[seriesModel.kind],
+						})}
+						foldedToggleLabel={
+							seriesModel.foldedSeries.length === 1
+								? t.chart.foldedPartiesToggleSingular
+								: fill(t.chart.foldedPartiesToggle, { count: seriesModel.foldedSeries.length })
+						}
+						foldedAriaLabel={t.chart.foldedPartiesAria}
+						narrowMoreToggleLabel={narrowMoreLabel}
+						breaksHeading={t.chart.breaksHeading}
+						foldedPartyHeader={t.chart.partyColumn}
+						dataLang={dataLang}
+					/>
+				) : (
+					<p class="lead">{t.chart.emptySeries}</p>
+				)}
+
+				{postalContext && (
+					<p class="postal-context tnum" data-postal-context>
+						<strong>{fill(t.place.postalContextLabel, { municipality: placeDetail.area.name })}</strong> {postalContext}
+						{" · "}
+						<a class="inline-link" href={turnoutPath(locale)}>
+							{t.place.postalContextLink}
+						</a>
+					</p>
+				)}
+
+				<p class="csv-bar">
+					<a class="text-link" href={seriesModel.csvHref} download={seriesModel.csvFileName} data-csv-download>
+						{fill(t.place.csvDownloadSeries, { place: placeDetail.name })}
+					</a>
+					<span class="csv-meta">{t.election.csvMeta}</span>
+				</p>
+			</div>
+		) : (
+			<p class="lead">{t.chart.emptySeries}</p>
+		)}
+	</div>
+</section>
+
+{seriesModel && seriesModel.pairedComparisons.length > 0 && (
+	<section class="section rule-top" aria-labelledby="compare-heading" data-place-compare>
+		<div class="wrap section-stack">
+			<div class="section-head-block">
+				<div class="card-head">
+					<h2 id="compare-heading" class="display-lg">
+						{fill(t.place.compareHeading, {
+							place: placeDetail.name,
+							municipality: placeDetail.area.name,
+						})}
+					</h2>
+					<span class="badge badge-accent">{seriesModel.compareBasisLabel}</span>
+				</div>
+				<p class="lead">{t.place.compareLead}</p>
+			</div>
+
+			{sharedCompareBreaks.breaks.length > 0 && (
+				<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
+					<p class="breaks-heading">{t.chart.breaksHeading}</p>
+					<ol class="breaks-list">
+						{sharedCompareBreaks.breaks.map((brk) => (
+							<li class="break-item">
+								<span class="break-num mono" aria-hidden="true">
+									{brk.number}
+								</span>
+								<span class="break-text">
+									<strong class="tnum">
+										{`${brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}:`}
+									</strong>{" "}
+									{brk.reason}
+								</span>
+							</li>
+						))}
+					</ol>
+				</div>
+			)}
+
+			<div class="compare-grid">
+				{seriesModel.pairedComparisons.map((pair) => (
+					<article class="compare-card arbo-surface" data-compare-party={pair.partyKey}>
+						<h3 class="compare-party-title">
+							<span class={`party-dot ${pair.colourClass}`} aria-hidden="true"></span>
+							<span lang={dataLang} title={pair.partyFullName !== pair.partyShortName ? pair.partyFullName : undefined}>
+								{pair.partyShortName}
+							</span>
+						</h3>
+						<LineChart
+							series={pair.series}
+							paired={true}
+							breaksId={`compare-breaks-${pair.partyKey}`}
+							sharedBreaksId={sharedCompareBreaks.signature ? "compare-breaks" : undefined}
+							sharedBreakSignature={sharedCompareBreaks.signature || undefined}
+							timelineDates={seriesModel.timelineDates}
+							ariaLabel={pair.ariaLabel}
+							breaksHeading={t.chart.breaksHeading}
+							dataLang={dataLang}
+						/>
+					</article>
+				))}
+			</div>
+
+			{seriesModel.compareTableRows.length > 0 && (
+				<details class="compare-table-fold" data-compare-table>
+					<summary class="compare-table-summary">{compareTableLabel}</summary>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+					<section class="table-wrap" tabindex="0" aria-label={compareTableLabel}>
+						<table class="data-table compare-table tnum">
+							<thead>
+								<tr>
+									<th scope="col">{t.history.colParty}</th>
+									<th scope="col">{t.place.compareColLevel}</th>
+									{seriesModel.compareTableColumns.map((year, idx) => (
+										<th scope="col" class="col-num">
+											{year}
+											{seriesModel.compareTableColumnBases[idx] && (
+												<span class="col-basis-sub">{seriesModel.compareTableColumnBases[idx]}</span>
+											)}
+										</th>
+									))}
+								</tr>
+							</thead>
+							<tbody>
+								{seriesModel.compareTableRows.map((row) => (
+									<tr
+										class:list={row.level === "municipality" ? "is-municipality-row" : "is-place-row"}
+										data-compare-row={row.id}
+									>
+										<th scope="row" class="compare-cell-party">
+											<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+											<span
+												lang={dataLang}
+												title={row.partyFullName !== row.partyShortName ? row.partyFullName : undefined}
+											>
+												{row.partyShortName}
+											</span>
+											{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
+										</th>
+										<td class="compare-cell-level" lang={dataLang}>
+											{row.levelLabel}
+										</td>
+										{row.cells.map((cell) => (
+											<td class="cell-num">
+												<span class="cell-share">{cell.shareText}</span>
+												<span class="cell-votes">{cell.votesText}</span>
+											</td>
+										))}
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+				</details>
+			)}
+
+			<p class="csv-bar">
+				<a
+					class="text-link"
+					href={seriesModel.compareCsvHref}
+					download={seriesModel.compareCsvFileName}
+					data-compare-csv
+				>
+					{fill(t.place.csvDownloadCompare, {
+						place: placeDetail.name,
+						municipality: placeDetail.area.name,
+					})}
+				</a>
+				<span class="csv-meta">{t.election.csvMeta}</span>
+			</p>
+		</div>
+	</section>
+)}
+
+<section class="section rule-top" aria-labelledby="place-elections-heading" data-place-elections>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<h2 id="place-elections-heading" class="display-lg">
+				{fill(t.place.electionsHeading, { place: placeDetail.name })}
+			</h2>
+			<p class="lead">{t.place.electionsLead}</p>
+		</div>
+
+		<ul class="place-election-list">
+			{electionRows.map((row) => (
+				<li class="place-election-row arbo-surface" data-place-election-row={row.slug}>
+					<div class="pe-head">
+						<div class="pe-title-block">
+							<span class="pe-year mono">{row.year}</span>
+							<div class="pe-title-wrap">
+								<a
+									class="pe-link"
+									href={row.href}
+									aria-label={row.contestLabel ? `${row.title} (${row.contestLabel})` : undefined}
+								>
+									{row.title}
+								</a>
+								<span class="pe-meta">
+									{row.dateLabel} · {row.kindLabel}
+									{row.contestLabel && ` · ${row.contestLabel}`} · {row.basisLabel}
+								</span>
+							</div>
+						</div>
+						<a
+							class="text-link pe-open"
+							href={row.href}
+							aria-label={fill(t.place.openElectionAria, {
+								title: row.contestLabel ? `${row.title} (${row.contestLabel})` : row.title,
+							})}
+						>
+							{t.place.openElection}&#x2060;<span aria-hidden="true">›</span>
+						</a>
+					</div>
+
+					<dl class="pe-figures tnum">
+						<div class="pe-stat">
+							<dt>
+								{row.basis === "ballot_box"
+									? t.election.turnoutBallotBoxLabel
+									: row.basis === "all"
+										? t.election.turnoutPercentLabel
+										: t.election.colVoters}
+							</dt>
+							<dd>
+								<strong>{row.primaryPercentText}</strong>
+								{row.votersOfEntitledText && <span class="pe-sub"> ({row.votersOfEntitledText})</span>}
+							</dd>
+						</div>
+						<div class="pe-stat">
+							<dt>{t.place.colWithCard}</dt>
+							<dd>
+								<strong>{row.withCardPercentText}</strong>
+								{row.withCardCountText && <span class="pe-sub"> ({row.withCardCountText})</span>}
+							</dd>
+						</div>
+					</dl>
+
+					{row.strongest.length > 0 && (
+						<div class="pe-strongest tnum">
+							{row.strongest.map((top) => (
+								<span class="top-chip">
+									<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
+									<span class="top-name" lang={dataLang}>
+										{top.label}
+									</span>
+									<span class="top-share">{top.shareText}</span>
+									<span class="top-votes">({top.votesText})</span>
+								</span>
+							))}
+						</div>
+					)}
+				</li>
+			))}
+		</ul>
+	</div>
+</section>
+
+<section class="section rule-top" data-place-membership>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<h2 id="membership-heading" class="display-lg">
+				{fill(t.place.membershipHeading, { place: placeDetail.name })}
+			</h2>
+			<p class="lead">{t.place.membershipLead}</p>
+		</div>
+
+		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+		<section class="table-wrap" tabindex="0" aria-label={fill(t.place.membershipHeading, { place: placeDetail.name })}>
+			<table class="data-table">
+				<thead>
+					<tr>
+						<th scope="col">{t.place.colYear}</th>
+						<th scope="col">{t.place.colDistricts}</th>
+						<th scope="col">{t.place.colComparability}</th>
+						<th scope="col">{t.place.colEvidence}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{membershipRows.map((row) => (
+						<tr
+							data-membership-row={
+								row.lastElectionSlug ? `${row.electionSlug}..${row.lastElectionSlug}` : row.electionSlug
+							}
+						>
+							<th scope="row" class="col-election-name">
+								{row.electionHref ? (
+									<a class="inline-link" href={row.electionHref}>
+										{row.electionTitle}
+									</a>
+								) : (
+									row.electionTitle
+								)}
+								{row.lastElectionTitle && (
+									<>
+										{" "}
+										<span class="range-connector">{t.place.membershipRangeTo}</span>{" "}
+										{row.lastElectionHref ? (
+											<a class="inline-link" href={row.lastElectionHref}>
+												{row.lastElectionTitle}
+											</a>
+										) : (
+											row.lastElectionTitle
+										)}
+									</>
+								)}
+							</th>
+							<td class="tnum col-districts">{row.districtsText}</td>
+							<td>
+								{row.comparable ? (
+									<span class="badge">{t.place.comparableYes}</span>
+								) : (
+									<div class="break-cell">
+										<span class="badge badge-accent">{t.place.comparableBreak}</span>
+										{row.breakReason && <span class="break-reason-inline">{row.breakReason}</span>}
+									</div>
+								)}
+							</td>
+							<td class="evidence-cell" lang={locale === "de" ? "en" : undefined}>
+								{row.evidence}
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</section>
+	</div>
+</section>
+
+{placeDetail.sources.length > 0 && (
+	<section class="section rule-top">
+		<div class="wrap">
+			<SourceNotice sources={placeDetail.sources} locale={locale} />
+		</div>
+	</section>
+)}

@@ -1048,7 +1048,7 @@ def test_corrections_migration_adds_published_haushalt_correction_with_expected_
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     assert "published.haushalt_correction" in specs_by_table
     cols = {c["name"]: c for c in specs_by_table["published.haushalt_correction"]["columns"]}
-    assert cols["kind"]["codes"] == ["amend", "refile"]
+    assert cols["kind"]["codes"] == ["amend", "refile", "zero_table"]
     assert cols["statement"]["codes"] == ["result", "financial"]
     assert cols["column_kind"]["codes"] == ["result", "plan", "commitment"]
     assert cols["column_kind"]["nullable"] is True
@@ -2208,3 +2208,126 @@ def test_migration_0028_adds_termine_schema_tables_and_expected_privileges(
     for table_name in reversed(expected_tables):
         assert f"DROP TABLE IF EXISTS {table_name}" in downgrade_sql
     assert "DROP SCHEMA IF EXISTS termine" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0029_creates_all_statements_checks_and_load_diagnostics(
+    role_privilege_contract: Any,
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0029 adds load diagnostics, zero_table metadata, cash check and accounts column check."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "published.haushalt_cash_check" in specs_by_table
+    assert "published.haushalt_accounts_column_check" in specs_by_table
+
+    cash_cols = {
+        col["name"]: col for col in specs_by_table["published.haushalt_cash_check"]["columns"]
+    }
+    assert cash_cols["doc_kind"]["codes"] == ["budget_plan", "annual_accounts"]
+    assert cash_cols["status"]["codes"] == [
+        "ok",
+        "not_comparable",
+        "partial_original_basis",
+        "absent",
+    ]
+    assert cash_cols["columns"]["type"] == "jsonb"
+    assert cash_cols["breaks"]["type"] == "jsonb"
+
+    col_chk_cols = {
+        col["name"]: col
+        for col in specs_by_table["published.haushalt_accounts_column_check"]["columns"]
+    }
+    assert col_chk_cols["role"]["codes"] == ["actual", "updated_plan", "carryover"]
+    assert col_chk_cols["filled"]["type"] == "boolean"
+
+    corr_cols = {
+        col["name"]: col for col in specs_by_table["published.haushalt_correction"]["columns"]
+    }
+    assert "zero_table" in corr_cols["kind"]["codes"]
+    assert corr_cols["printed_totals"]["type"] == "jsonb"
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    expected_privs = {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert relations["published.haushalt_cash_check"] == expected_privs
+    assert relations["published.haushalt_accounts_column_check"] == expected_privs
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0029", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "CREATE TABLE published.haushalt_cash_check" in step_sql
+    assert "CREATE TABLE published.haushalt_accounts_column_check" in step_sql
+    assert "ADD COLUMN tax_overview_unreadable" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0028", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_accounts_column_check" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_cash_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0030_adds_termine_event_joined_into_and_updates_comments(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0030 adds termine.event.joined_into, non-self check and single-source comments."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    event_cols = [c["name"] for c in specs_by_table["termine.event"]["columns"]]
+    assert event_cols[-1] == "joined_into"
+    joined_col = next(
+        c for c in specs_by_table["termine.event"]["columns"] if c["name"] == "joined_into"
+    )
+    assert joined_col["type"] == "integer"
+    assert joined_col["nullable"] is True
+    assert joined_col["references"] == "termine.event.id"
+
+    place_cols = [c["name"] for c in specs_by_table["termine.place"]["columns"]]
+    assert place_cols[-1] == "declared"
+    declared_col = next(
+        c for c in specs_by_table["termine.place"]["columns"] if c["name"] == "declared"
+    )
+    assert declared_col["type"] == "boolean"
+    assert declared_col.get("nullable", False) is False
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert (
+        "ALTER TABLE termine.event ADD COLUMN joined_into integer REFERENCES termine.event (id)"
+        in step_sql
+    )
+    assert "ck_termine_event_joined_into_not_self" in step_sql
+    assert "joined_into IS NULL OR joined_into <> id" in step_sql
+    assert "CREATE INDEX ix_termine_event_joined_into" in step_sql
+    assert "ALTER TABLE termine.place ADD COLUMN declared boolean NOT NULL DEFAULT true" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0029", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "DROP INDEX IF EXISTS termine.ix_termine_event_joined_into" in downgrade_sql
+    assert (
+        "ALTER TABLE termine.event DROP CONSTRAINT IF EXISTS ck_termine_event_joined_into_not_self"
+        in downgrade_sql
+    )
+    assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
+    assert "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared" in downgrade_sql

@@ -11,9 +11,9 @@ without requiring a database.
 - `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
 - `wahlen.checks` — arithmetic, completeness, mapping and second-source checks with accepted-reason overrides.
 - `wahlen.math_rules` — half-up rounding, folding, basis and comparability rules.
-- `wahlen.answers` — pure answer builders for all nine frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`).
-- `wahlen.records` / `wahlen.council` — strict readers and checks for optional `coming.toml` and `council.toml`, election seat cross-checks, and 120-day/past freshness checks.
-- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
+- `wahlen.answers` — pure answer builders for all ten frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`, `getDirectVotes`).
+- `wahlen.records` / `wahlen.council` / `wahlen.votes` — strict readers and checks for optional `coming.toml`, `council.toml` and `votes.toml`, election seat and gap cross-checks, and 120-day/past freshness checks.
+- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
 - `wahlen.reader` — runs every `election_files` reader behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
 - `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `freeze` verifies SHA-256, runs checks/OpenAPI validation and exports deterministic JSON (reading up to four files side by side), and `records` checks record freshness and past dates.
 
@@ -32,5 +32,5 @@ uv run --locked python -m wahlen records --instance instances/malente
 ```
 
 Or via `just elections-freeze --instance instances/malente --archive <folder> --out <folder>`.
-Operator guide for maintaining `coming.toml` and `council.toml`:
+Operator guide for maintaining `coming.toml`, `council.toml` and `votes.toml`:
 [docs/development/elections-records.md](../../docs/development/elections-records.md).

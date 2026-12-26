@@ -56,6 +56,18 @@
 			},
 			"result_status": "final",
 			"coverage": "districts"
+		},
+		{
+			"slug": "bundestagswahl-2017",
+			"kind": "federal",
+			"date": "2017-09-24",
+			"round": 1,
+			"title": {
+				"de": "Bundestagswahl 2017",
+				"en": "Federal election 2017"
+			},
+			"result_status": "final",
+			"coverage": "districts"
 		}
 	],
 	"parties": [
@@ -114,9 +126,27 @@
 			"kind": "party"
 		},
 		{
+			"key": "tierschutzpartei",
+			"short_name": "Tierschutzpartei",
+			"name": "PARTEI MENSCH UMWELT TIERSCHUTZ",
+			"kind": "party"
+		},
+		{
+			"key": "die-partei",
+			"short_name": "Die PARTEI",
+			"name": "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative",
+			"kind": "party"
+		},
+		{
 			"key": "oedp",
 			"short_name": "ÖDP",
 			"name": "Ökologisch-Demokratische Partei",
+			"kind": "party"
+		},
+		{
+			"key": "piraten",
+			"short_name": "PIRATEN",
+			"name": "Piratenpartei Deutschland",
 			"kind": "party"
 		},
 		{

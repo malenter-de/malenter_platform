@@ -20,6 +20,36 @@ const astroCompiler = await import(astroRequire.resolve("@astrojs/compiler-rs"))
 const SCAN_EXTS = new Set([".ts", ".js", ".mjs", ".astro", ".svelte"]);
 const SKIP_DIRS = new Set(["node_modules", ".astro", "dist"]);
 
+/**
+ * The single source file allowed to compute visual SVG coordinates and label
+ * positions (wa-web-places Requirement 7). It may never read raw vote or voter
+ * counts, nor import the API client.
+ */
+export const ALLOWED_GEOMETRY_FILE = "src/lib/chart-layout.ts";
+
+const GEOMETRY_FORBIDDEN_FIELDS = new Set([
+	"votes",
+	"voters",
+	"entitled",
+	"valid",
+	"invalid",
+	"with_card",
+	"share_percent",
+	"turnout_percent",
+	"ballot_box_percent",
+	"with_card_percent",
+]);
+
+// Files explicitly permitted to perform geometric calculations, keyed by
+// web/wahlen-relative POSIX path -> reason. Every entry must exist on disk
+// so the allowlist cannot go stale.
+export const ALLOWED_ARITHMETIC_FILES = new Map([
+	[
+		"src/lib/hemicycle-geometry.ts",
+		"Computes SVG polar-to-Cartesian coordinates for seat marks, group arcs/labels, and the majority marker in the council half circle; never computes shares, totals, or majorities.",
+	],
+]);
+
 const BINARY_ARITH_OPS = new Set(["+", "-", "*", "/", "%", "**"]);
 const COMPOUND_ARITH_OPS = new Set(["+=", "-=", "*=", "/=", "%=", "**="]);
 const FORBIDDEN_METHODS = new Set(["reduce", "reduceRight", "sort"]);
@@ -214,8 +244,50 @@ function checkCalcWithValue(source, relPath) {
 	return violations;
 }
 
+/**
+ * Verify that the sole allowed geometry file computes only visual positions and
+ * never accesses election vote/voter counts or imports the read-API client.
+ */
+export function checkGeometryFileGuard(source, relPath = ALLOWED_GEOMETRY_FILE) {
+	const violations = [];
+	const sf = ts.createSourceFile(relPath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	if (Array.isArray(sf.parseDiagnostics) && sf.parseDiagnostics.length > 0) {
+		const diag = sf.parseDiagnostics[0];
+		const line = diag.start !== undefined ? lineAtOffset(source, diag.start) : 1;
+		const msg = ts.flattenDiagnosticMessageText(diag.messageText, " ");
+		violations.push(`${relPath}:${line}: parse error (${msg})`);
+		return violations;
+	}
+	function visit(node) {
+		if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+			if (node.moduleSpecifier.text.includes("api/client") || node.moduleSpecifier.text.includes("schema")) {
+				const line = lineAtOffset(source, node.getStart(sf));
+				violations.push(`${relPath}:${line}: geometry file must not import API schema or client`);
+			}
+		} else if (ts.isPropertyAccessExpression(node) && GEOMETRY_FORBIDDEN_FIELDS.has(node.name.text)) {
+			const line = lineAtOffset(source, node.name.getStart(sf));
+			violations.push(`${relPath}:${line}: geometry file must not read API figure field ".${node.name.text}"`);
+		} else if (
+			ts.isElementAccessExpression(node) &&
+			ts.isStringLiteralLike(node.argumentExpression) &&
+			GEOMETRY_FORBIDDEN_FIELDS.has(node.argumentExpression.text)
+		) {
+			const line = lineAtOffset(source, node.argumentExpression.getStart(sf));
+			violations.push(
+				`${relPath}:${line}: geometry file must not read API figure field [${JSON.stringify(node.argumentExpression.text)}]`,
+			);
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(sf);
+	return violations;
+}
+
 /** Audit a single source string using the compiler matching its file extension. */
 export function checkNoArithmeticInSource(source, relPath) {
+	if (relPath === ALLOWED_GEOMETRY_FILE) {
+		return checkGeometryFileGuard(source, relPath);
+	}
 	return [...checkSyntaxTree(source, relPath), ...checkCalcWithValue(source, relPath)];
 }
 
@@ -243,10 +315,22 @@ function listSourceFiles(dir) {
 /** Audit every source file under `srcDir` (default `web/wahlen/src`). */
 export function findArithmeticViolations(srcDir = path.join(pkgRoot, "src")) {
 	const violations = [];
+	const matchedAllowlist = new Set();
 	for (const fullPath of listSourceFiles(srcDir)) {
 		const relPath = path.relative(pkgRoot, fullPath).split(path.sep).join("/");
+		if (ALLOWED_ARITHMETIC_FILES.has(relPath)) {
+			matchedAllowlist.add(relPath);
+			continue;
+		}
 		const source = readFileSync(fullPath, "utf8");
 		violations.push(...checkNoArithmeticInSource(source, relPath));
+	}
+	if (path.resolve(srcDir) === path.resolve(path.join(pkgRoot, "src"))) {
+		for (const allowedPath of ALLOWED_ARITHMETIC_FILES.keys()) {
+			if (!matchedAllowlist.has(allowedPath)) {
+				violations.push(`${allowedPath}: stale ALLOWED_ARITHMETIC_FILES entry (file does not exist)`);
+			}
+		}
 	}
 	return violations;
 }

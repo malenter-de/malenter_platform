@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from malenter.freeze import ContractValidator
-from wahlen.answers import get_coming_elections, get_council, prepare_wahlen_data
+from wahlen.answers import get_coming_elections, get_council, get_direct_votes, prepare_wahlen_data
 from wahlen.cli import main as wahlen_main
 from wahlen.council import parse_council_config
 from wahlen.freeze import default_release_meta, freeze_prepared_data
@@ -393,6 +393,7 @@ def test_malente_real_records_valid_and_cli_records(
     cfg = load_elections_instance(malente_dir)
     assert cfg.coming is not None
     assert cfg.council is not None
+    assert cfg.votes is not None
 
     rel = ReleaseMeta(label="2026-12-25.1", released_at="2026-12-25T00:00:00Z", licence="CC-BY-4.0")
     data = prepare_wahlen_data(
@@ -407,11 +408,15 @@ def test_malente_real_records_valid_and_cli_records(
     )
     coming_payload = get_coming_elections(data, cfg.area.ars)
     council_payload = get_council(data, cfg.area.ars)
+    votes_payload = get_direct_votes(data, cfg.area.ars, cfg.votes)
     wahlen_validator.validate(
         "getComingElections", f"/v1/elections/{cfg.area.ars}/coming", coming_payload
     )
     wahlen_validator.validate(
         "getCouncil", f"/v1/elections/{cfg.area.ars}/council", council_payload
+    )
+    wahlen_validator.validate(
+        "getDirectVotes", f"/v1/elections/{cfg.area.ars}/direct-votes", votes_payload
     )
     assert len(coming_payload["coming"]) == 6
     assert council_payload["seats"]["total"] == 25
@@ -419,17 +424,55 @@ def test_malente_real_records_valid_and_cli_records(
     assert len(council_payload["members"]) == 25
     assert len(council_payload["earlier"]) == 3
 
-    capsys.readouterr()
-    assert wahlen_main(["records", "--instance", str(malente_dir), "--today", "2026-12-25"]) == 0
-    assert "current as of 2026-12-25" in capsys.readouterr().out
+    # Verify Malente's direct votes and the statistical office's own published shares
+    assert [v["date"] for v in votes_payload["votes"]] == [
+        "2014-01-19",
+        "1998-09-27",
+        "1997-11-30",
+    ]
+    assert votes_payload["petitions"] == []
+    assert [r["level"] for r in votes_payload["rules"]] == ["municipality", "state"]
+    sh_98 = votes_payload["votes"][1]["results"][0]
+    assert sh_98["turnout_percent"] == 76.4
+    assert [o["share_percent"] for o in sh_98["options"]] == [56.4, 29.1, 14.6]
+    assert sh_98["options"][0]["of_entitled_percent"] == 41.6
+    sh_97 = votes_payload["votes"][2]["results"][0]
+    assert sh_97["turnout_percent"] == 29.4
+    assert [o["share_percent"] for o in sh_97["options"]] == [68.2, 31.8]
+    assert sh_97["options"][0]["of_entitled_percent"] == 19.9
 
-    # 121 days later (2027-04-25): all 6 coming entries + council are overdue, and state election (2027-04-18) is past
-    assert wahlen_main(["records", "--instance", str(malente_dir), "--today", "2027-04-25"]) == 1
+    # German public office names name the office rather than using slash forms (AGENTS.md).
+    roles_de = {m["role"]["de"] for m in council_payload["members"] if m["role"] is not None}
+    assert all("/" not in role for role in roles_de), f"Slash form in German roles: {roles_de}"
+    assert roles_de == {
+        "1. Stellvertretung im Bürgermeisteramt",
+        "2. Stellvertretung im Bürgermeisteramt",
+        "Vorsitz der Gemeindevertretung",
+        "1. Stellvertretung im Vorsitz der Gemeindevertretung",
+        "2. Stellvertretung im Vorsitz der Gemeindevertretung",
+    }
+    roles_en = {m["role"]["en"] for m in council_payload["members"] if m["role"] is not None}
+    assert roles_en == {
+        "First deputy mayor",
+        "Second deputy mayor",
+        "Chair of the council",
+        "First deputy chair",
+        "Second deputy chair",
+    }
+
+    capsys.readouterr()
+    assert wahlen_main(["records", "--instance", str(malente_dir), "--today", "2026-12-26"]) == 0
+    assert "current as of 2026-12-26" in capsys.readouterr().out
+
+    # 121 days after 2026-12-26 (2027-04-26): coming, council and votes are overdue, state election is past
+    assert wahlen_main(["records", "--instance", str(malente_dir), "--today", "2027-04-26"]) == 1
     out = capsys.readouterr().out
+    assert "122 days old" in out
     assert "121 days old" in out
     assert "past (due by 2027-04-18)" in out
     assert "https://www.bundeswahlleiterin.de/service/wahltermine.html" in out
     assert "https://www.malente.sitzung-online.de/public/gr020?GRLFDNR=1" in out
+    assert "volksentscheide" in out
 
 
 def test_future_checked_on_and_as_of_do_not_move_release_date(helpers: Any) -> None:
