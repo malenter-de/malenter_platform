@@ -1175,3 +1175,185 @@ def test_med1_map_reading_rejects_mismatched_plan_year_on_single_year_plan() -> 
     reading = Reading(tables=[tbl], pages=1)
     with pytest.raises(LoadError, match="2026"):
         map_reading(reading, profile=SCHLESWIG_HOLSTEIN, plan_year=2025)
+
+
+def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_and_answer(
+    tmp_path: Path,
+) -> None:
+    """LOW-3: core does not guess item_kind by digit length, and reader-stated product survives."""
+    import malenter.reading as malenter_reading
+
+    assert not hasattr(malenter_reading, "classify_item_no")
+
+    cols = [Column(1, "plan", 2026)]
+    item = Item(
+        number="1234567",
+        row=1,
+        source_line=5,
+        words=["Seven-digit product"],
+        amounts={1: 420},
+        item_kind="product",
+        product="1234567",
+    )
+    tbl = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11100", "1.1.1.00", "Steuerung"),
+        parents=[],
+        columns=cols,
+        rows={
+            1: Row(1, source_line=4, words=["Steuern"], amounts={1: 420}, items=[item]),
+            10: Row(10, source_line=6, words=["Ordentliche Erträge"], amounts={1: 420}),
+        },
+        source_lines=[4, 5, 6],
+    )
+    mapped = map_reading(Reading(tables=[tbl], source_lines=6), profile=SCHLESWIG_HOLSTEIN)
+    item_lines = [ln for ln in mapped.tables[0].lines if ln.item_no == "1234567"]
+    assert len(item_lines) == 1
+    assert item_lines[0].item_kind == "product"
+    assert item_lines[0].account is None
+    assert item_lines[0].product == "1234567"
+
+    now = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+    release = PublishedRelease(
+        release=ReleaseRow(
+            label="2026-12-26.1",
+            released_at=now,
+            licence="CC-BY-4.0",
+            note="LOW-3 test",
+        ),
+        ars="999990000001",
+        area_name="Musterdorf",
+        documents=(
+            DocumentRow(
+                plan_year=2026,
+                kind="budget_plan",
+                title="Plan 2026",
+                official_url="https://example.invalid/p.csv",
+                sha256="a" * 64,
+                pages=0,
+                fetched_at=now,
+                tables=1,
+                held_back=0,
+                source_lines=6,
+            ),
+        ),
+        units=(
+            UnitRow(
+                plan_year=2026,
+                slug="produkt-11100",
+                level="Produkt",
+                key="11100",
+                code="1.1.1.00",
+                name="Steuerung",
+                parent_slug=None,
+            ),
+        ),
+        amounts=(
+            AmountRow(
+                ars="999990000001",
+                plan_year=2026,
+                statement="result",
+                unit_slug="produkt-11100",
+                part=1,
+                position=1,
+                row_no=1,
+                item_no="1234567",
+                breakdown=True,
+                is_total=False,
+                account_groups=(),
+                label="Seven-digit product",
+                column_no=1,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=420,
+                check_status="exact",
+                document_sha256="a" * 64,
+                page=None,
+                item_kind="product",
+                account=None,
+                product="1234567",
+                source_line=5,
+            ),
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    ans = get_unit(release, 2026, "produkt-11100")
+    line = ans["tables"][0]["lines"][0]
+    assert line["item_kind"] == "product"
+    assert line["account"] is None
+    assert line["product"] == "1234567"
+
+    out_dir = tmp_path / "rel"
+    out_dir.mkdir()
+    write_release_files(
+        out_dir,
+        release_label="2026-12-26.1",
+        released_at=now,
+        released_by="test",
+        licence="CC-BY-4.0",
+        note=None,
+        ars="999990000001",
+        area_name="Musterdorf",
+        documents_rows=[
+            (
+                2026,
+                "budget_plan",
+                "Plan 2026",
+                "https://example.invalid/p.csv",
+                "a" * 64,
+                0,
+                now,
+                1,
+                0,
+                None,
+                None,
+                6,
+            )
+        ],
+        units_rows=[(2026, "produkt-11100", "Produkt", "11100", "1.1.1.00", "Steuerung", None)],
+        amounts_rows=[
+            (
+                "999990000001",
+                2026,
+                "result",
+                "produkt-11100",
+                1,
+                1,
+                1,
+                "1234567",
+                True,
+                False,
+                [],
+                "Seven-digit product",
+                1,
+                "plan",
+                2026,
+                420,
+                "exact",
+                "a" * 64,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "product",
+                None,
+                "1234567",
+                5,
+                None,
+            )
+        ],
+        sources_rows=[],
+        extra_manifest={},
+    )
+    with (out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows[0]["item_kind"] == "product"
+    assert rows[0]["account"] == ""
+    assert rows[0]["product"] == "1234567"
+    df = pl.read_parquet(out_dir / "amounts.parquet")
+    assert df["item_kind"].to_list() == ["product"]
+    assert df["account"].to_list() == [None]
+    assert df["product"].to_list() == ["1234567"]

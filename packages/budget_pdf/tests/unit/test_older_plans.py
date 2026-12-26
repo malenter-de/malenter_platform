@@ -1051,3 +1051,21 @@ def test_bare_27_row_partial_result_plan_flips_negative_expenses_via_row_19(
     assert table.rows[20].amounts[6] == 600
     assert table.rows[27].amounts[6] == 600
     assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+
+
+def test_low3_budget_pdf_sets_explicit_item_kind_on_every_item(sheet) -> None:
+    """LOW-3: budget_pdf classifies every Item via StateProfile instead of leaving item_kind None."""
+    plan = sheet("result", year=2026)
+    plan.row(1, "Steuern und ähnliche Abgaben", [300, 300, 300, 300, 300, 300], groups=("40",))
+    plan.item("4012000", "Grundsteuer B", [200, 200, 200, 200, 200, 200])
+    plan.item("11120", "Produkt Anteil", [100, 100, 100, 100, 100, 100])
+    plan.row(10, "Ordentliche Erträge", [300, 300, 300, 300, 300, 300])
+
+    [table] = read_tables([plan.page(12)], profile=SCHLESWIG_HOLSTEIN).tables
+    items_by_no = {item.number: item for item in table.rows[1].items}
+    assert items_by_no["4012000"].item_kind == "account"
+    assert items_by_no["4012000"].account == "4012000"
+    assert items_by_no["4012000"].product is None
+    assert items_by_no["11120"].item_kind == "product"
+    assert items_by_no["11120"].account is None
+    assert items_by_no["11120"].product == "11120"
