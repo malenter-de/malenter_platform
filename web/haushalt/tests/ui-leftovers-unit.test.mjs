@@ -1470,3 +1470,230 @@ test("Review 1 H1 (unit): assignRingShortLabels and rendered LevelExplorer keep 
 	assert.ok(ringTexts[2].includes("Malente"), `ring[2] must keep "Malente", got "${ringTexts[2]}"`);
 	assert.ok(ringTexts[3].includes("Kreuzfeld"), `ring[3] must keep "Kreuzfeld", got "${ringTexts[3]}"`);
 });
+
+test("Review 2 M3 (unit): split taxes and topics briefs name the chunks holding each example question's answer figures", async () => {
+	const fixtureFinanceStats = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const makeTopic = (id, nameDe, nameEn, codes, items, amountEur, synonymsDe) => ({
+		id,
+		name_de: nameDe,
+		name_en: nameEn,
+		description_de: `${nameDe} im Haushalt der Gemeinde Musterstadt über alle Jahre mit ausführlicher Beschreibung.`,
+		description_en: `${nameEn} in the municipality's budget over all years.`,
+		measure: items.length > 0 ? "expenses" : "expenses",
+		featured: true,
+		link_development: false,
+		synonyms_de: synonymsDe,
+		synonyms_en: [nameEn],
+		codes,
+		unit_names: [],
+		items,
+		items_group_rest: false,
+		has_any_planning: false,
+		has_part_count_variation: false,
+		has_composition_change: false,
+		core_series: null,
+		items_course: null,
+		years: [2020, 2021, 2022, 2023, 2024, 2025, 2026].map((yr) => ({
+			fiscal_year: yr,
+			has_page: true,
+			amount_eur: amountEur + (yr - 2020) * 10_000,
+			own_income_eur: 100_000,
+			subsidy_eur: amountEur - 100_000,
+			interest_paid_eur: null,
+			interest_income_eur: null,
+			net_interest_eur: null,
+			part_count: 1,
+			parts: [{ id: `part-${id}`, name: nameDe, amount_eur: amountEur, share: 1 }],
+			accounts: null,
+		})),
+	});
+
+	const topics = [
+		makeTopic("kinder", "Kinderbetreuung und Kitas", "Childcare", ["3.6"], [], 2_100_000, [
+			"Kita",
+			"Kindergarten",
+			"Kinderbetreuung",
+		]),
+		makeTopic("schulen", "Schulen und Bildung", "Schools", ["2.1"], [], 1_400_000, ["Grundschule", "Schulträger"]),
+		makeTopic("kultur", "Bücherei, Musik und Kultur", "Culture", ["2.5"], [], 320_000, [
+			"Gemeindebücherei",
+			"Veranstaltungen",
+			"Heimatpflege",
+			"Kulturförderung",
+		]),
+		makeTopic("umwelt", "Natur, Klima und Umwelt", "Environment", ["5.5"], [], 290_000, [
+			"Klimaschutz",
+			"Grünflächen",
+			"Landschaftspflege",
+			"Baumkataster",
+		]),
+		makeTopic("sport", "Sport, Kultur und Vereine", "Sport and culture", ["4.2", "2.5"], [], 680_000, [
+			"Schwimmbad",
+			"Sportplatz",
+			"Vereinsförderung",
+		]),
+		makeTopic("feuerwehr", "Freiwillige Feuerwehr", "Fire brigade", ["1.2"], [], 450_000, [
+			"Brandschutz",
+			"Feuerwehr",
+			"Löschzüge",
+		]),
+		makeTopic("strassen", "Straßen, Wege und Beleuchtung", "Roads and paths", ["5.4"], [], 980_000, [
+			"Straßenbau",
+			"Straßenbeleuchtung",
+			"Radwege",
+		]),
+		makeTopic("kreisumlage", "Kreisumlage und Abgaben", "District levy", [], ["5372000"], 4_800_000, [
+			"Kreisumlage",
+			"Umlagen",
+			"Kreis und Land",
+		]),
+	];
+
+	const inputs = buildMinimalCompactBriefInputs({
+		includeIncomeAndRates: fixtureFinanceStats,
+		topics,
+	});
+	// Tight maxChars forces taxes to split into 3 chunks (rates, details/levies, income kinds)
+	// and topics to split into >= 2 chunks.
+	const files = renderCompactBriefs({ ...inputs, maxChars: 2_800 });
+	const taxesChunks = files.filter((f) => f.topic === "taxes" && !f.isIndex);
+	const topicsChunks = files.filter((f) => f.topic === "topics" && !f.isIndex);
+	assert.ok(taxesChunks.length >= 3, `expected taxes to split into >= 3 chunks, got ${taxesChunks.length}`);
+	assert.ok(topicsChunks.length >= 2, `expected topics to split into >= 2 chunks, got ${topicsChunks.length}`);
+
+	const fileByUrl = new Map(files.map((f) => [new URL(f.path, inputs.site).href, f]));
+	const allQuestions = de.askAi.questionGroups.flatMap((g) => g.questions);
+
+	const namedFilesFor = (q) => {
+		const prompt = buildExampleQuestionPrompt(
+			"de",
+			"Musterstadt",
+			inputs.site,
+			files,
+			q.files,
+			q.text,
+			q.areaCodes,
+			"contentTags" in q ? q.contentTags : undefined,
+		);
+		assert.ok(prompt.length <= MAX_ASK_AI_PROMPT_CHARS + q.text.length + 2, `prompt too long: ${prompt.length}`);
+		const urls = [...prompt.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
+		const combined = urls.map((u) => fileByUrl.get(u)?.text ?? "").join("\n");
+		return { prompt, urls, combined };
+	};
+
+	// Q3 (index 2): where money comes from + property tax & trade tax -> needs rates + details + income kinds!
+	const q3 = namedFilesFor(allQuestions[2]);
+	assert.ok(q3.combined.includes("Grundsteuer B"), `Q3 must include tax rates / property tax; urls=${q3.urls}`);
+	assert.ok(q3.combined.includes("5.100.000"), `Q3 must include Gewerbesteuer figure 5.100.000; urls=${q3.urls}`);
+	assert.ok(
+		q3.combined.includes("Öffentlich-rechtliche Leistungsentgelte"),
+		`Q3 must include ordinary income kinds chunk; urls=${q3.urls}`,
+	);
+
+	// Q4 (index 3): district levy (Kreisumlage) -> must NOT name only haushalt-steuern-1 (rates); must include Kreisumlage figure!
+	const q4 = namedFilesFor(allQuestions[3]);
+	assert.ok(q4.combined.includes("4.800.000"), `Q4 must include Kreisumlage 4.800.000; urls=${q4.urls}`);
+	assert.ok(
+		q4.urls.some((u) => u.includes("themen")),
+		`Q4 must name the matching topics chunk too; urls=${q4.urls}`,
+	);
+
+	// Q7 (index 6): Fire brigade (area 1, located in a later topics chunk) -> must include Feuerwehr 450.000!
+	const q7 = namedFilesFor(allQuestions[6]);
+	assert.ok(q7.combined.includes("450.000"), `Q7 must include Feuerwehr 450.000; urls=${q7.urls}`);
+
+	// Q9 (index 8): Roads (area 5, located in a later topics chunk) -> must include Straßen 980.000!
+	const q9 = namedFilesFor(allQuestions[8]);
+	assert.ok(q9.combined.includes("980.000"), `Q9 must include Straßen 980.000; urls=${q9.urls}`);
+
+	// Untagged split list: when no metadata tells which chunk holds the answer, name ALL chunks of that list.
+	const untaggedSplit = [
+		{ topic: "investments", path: "/haushalt-investitionen-1.txt", promptLabel: "Investitionen Teil 1" },
+		{ topic: "investments", path: "/haushalt-investitionen-2.txt", promptLabel: "Investitionen Teil 2" },
+		{ topic: "investments", path: "/haushalt-investitionen-3.txt", promptLabel: "Investitionen Teil 3" },
+	];
+	const qInv = buildExampleQuestionPrompt(
+		"de",
+		"Musterstadt",
+		inputs.site,
+		untaggedSplit,
+		["investments"],
+		"Wofür plant Musterstadt Investitionen?",
+	);
+	assert.ok(
+		qInv.includes("investitionen-1.txt") &&
+			qInv.includes("investitionen-2.txt") &&
+			qInv.includes("investitionen-3.txt"),
+		`untagged split list must name all chunks, got:\n${qInv}`,
+	);
+});
+
+test("Review 2 L2 (unit): compacted main prompt never cuts German compounds like Ver- or Natur-", () => {
+	const site = new URL("https://haushalt.malenter.de/");
+	const files = [
+		{ topic: "overview", path: "/haushalt-kompakt.txt", promptLabel: de.compactBrief.files.overview.promptLabel },
+		{ topic: "taxes", path: "/haushalt-steuern.txt", promptLabel: de.compactBrief.files.taxes.promptLabel },
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben-1.txt",
+			promptLabel:
+				"Aufgabenbereiche und Produktgruppen (Innere Verwaltung, Sicherheit und Ordnung, Schulträgeraufgaben und Kultur)",
+		},
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben-2.txt",
+			promptLabel:
+				"Aufgabenbereiche und Produktgruppen (Soziales und Jugend, Gesundheitsdienste, Sport und Freizeit, Ver- und Entsorgung, Natur- und Landschaftspflege)",
+		},
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben.txt",
+			promptLabel: de.compactBrief.files.tasks.promptLabel,
+			isIndex: true,
+		},
+		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
+		{
+			topic: "units",
+			path: "/haushalt-einrichtungen-1.txt",
+			promptLabel:
+				"Einzelne Einrichtungen (Innere Verwaltung, Sicherheit und Ordnung, Schulträgeraufgaben und Kultur, Soziales und Jugend)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einrichtungen-2.txt",
+			promptLabel:
+				"Einzelne Einrichtungen (Gesundheitsdienste, Sport und Freizeit, Räumliche Planung und Entwicklung, Ver- und Entsorgung, Natur- und Landschaftspflege)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einrichtungen.txt",
+			promptLabel: de.compactBrief.files.units.promptLabel,
+			isIndex: true,
+		},
+		{
+			topic: "investments",
+			path: "/haushalt-investitionen.txt",
+			promptLabel: de.compactBrief.files.investments.promptLabel,
+		},
+		{
+			topic: "supplements",
+			path: "/haushalt-nachtraege.txt",
+			promptLabel: de.compactBrief.files.supplements.promptLabel,
+		},
+		{ topic: "terms", path: "/haushalt-begriffe.txt", promptLabel: de.compactBrief.files.terms.promptLabel },
+	];
+
+	const prompt = buildAskAiPrompt("de", "Gemeinde Malente", site, files);
+	assert.ok(prompt.length <= MAX_ASK_AI_PROMPT_CHARS, `prompt exceeded 1500 chars: ${prompt.length}`);
+	const fileLines = prompt.split("\n").filter((l) => l.includes("https://haushalt.malenter.de/"));
+	for (const line of fileLines) {
+		const labelPart = line.slice(0, line.indexOf(": https://"));
+		assert.equal(
+			/\b\p{L}+-(?=[,)\s]|$)/u.test(labelPart),
+			false,
+			`L2: prompt label must never end a word with a dangling hyphen: "${labelPart}"`,
+		);
+	}
+});
