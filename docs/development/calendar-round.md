@@ -22,8 +22,8 @@ uv run --locked python -m termine round --instance instances/<name>
 
 | Option | Effect |
 |---|---|
-| `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). |
-| `--first-upload` | Skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for the initial bootstrap before the portal page exists, and records that the check was skipped. |
+| `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. |
+| `--first-upload` | Allowed only before the very first live upload: skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Subsequent live uploads refuse `--first-upload`. |
 | `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (for example, readings produced by an external job for sources with `original.public = true`). |
 | `--state-dir <dir>` | Overrides where lock and state files live (default `_workspace/termine/state`). |
 | `--originals-dir <dir>` | Overrides where fetched payloads and metadata live (default `_workspace/termine/originals`). |
@@ -65,10 +65,10 @@ Per-instance fetch settings (`user_agent`, `timeout_seconds`, `max_bytes`,
 
 | Path | Holds |
 |---|---|
-| `<state-dir>/round.lock` | Exclusive non-blocking `flock` preventing two overlapping rounds |
-| `<state-dir>/fetch-state.json` | Per-source `ETag`, `Last-Modified`, last attempt time (`every`), and per-host refusal backoff pauses (up to one day) |
-| `<state-dir>/upload-state.json` | Relative paths written to the upload target by this program (used for stale-file deletion) |
-| `<state-dir>/round-state.json` | Last uploaded release id and whether the portal first-upload check has passed |
+| `<state-dir>/round.lock` | Exclusive non-blocking `flock` preventing overlapping local rounds (paired with a PostgreSQL advisory lock per municipality `ars`) |
+| `<state-dir>/fetch-state.json` | Per-source `ETag`, `Last-Modified`, cached payload path, last attempt time (`every`), and per-host refusal backoff pauses (up to one day) |
+| `<state-dir>/upload-state.json` | Relative paths written to the live upload target by this program (used for stale-file deletion) |
+| `<state-dir>/round-state.json` | Last uploaded release id, per-folder dry-run release ids, portal verification state, unloaded fetch recovery markers, pending release marker, and last released configuration fingerprint |
 | `<originals-dir>/<YYYYMMDDTHHMMSSZ>/` | Per-round fetched payloads (`<id>.ics`, `<id>.rss`, `<id>.json`, `<id>.html`) and metadata (`<id>.fetch.json`) |
 
 ## Exit codes
@@ -81,7 +81,7 @@ place.
 |---|---|
 | `0` | Round completed cleanly (including no-change rounds) |
 | `1` | Configuration or command-line argument error |
-| `2` | Another round already holds `<state-dir>/round.lock` |
+| `2` | Another round already holds `<state-dir>/round.lock` or the database advisory lock |
 | `10` | Step `fetch` failed |
 | `11` | Step `read` failed (for example, `bwrap` unavailable) |
 | `12` | Step `load` failed |

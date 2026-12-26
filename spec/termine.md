@@ -444,9 +444,12 @@ Fetch opens no database and holds no upload login. For each declared source in
   newer than `now - every` is not asked.
 - **Transport:** requests run strictly over IPv4 with the configured neutral
   `User-Agent`, one request per host at a time, with `If-None-Match` (`ETag`)
-  and `If-Modified-Since` (`Last-Modified`) from the fetch state, a time limit,
-  a streaming size limit, and redirects followed only when the target stays on
-  `https://` and on the source's declared host and port.
+  and `If-Modified-Since` (`Last-Modified`) sent whenever the cached payload
+  file on disk still matches its recorded SHA-256, a total wall-clock time
+  limit across redirects and body reads, a streaming size limit, and redirects
+  followed only when the target is well-formed and stays on `https://` and on
+  the source's declared host and port (a malformed `Location` marks only that
+  source `unreachable`).
 - **Refusal and host backoff:** an HTTP refusal status (`401`, `403`, `429`,
   `451`, or `503` with `Retry-After`) or a response body matching any string in
   the source's `[quirks].refusal_texts` ends every further request to that host
@@ -457,19 +460,28 @@ Fetch opens no database and holds no upload login. For each declared source in
 - **Output:** each fetched source writes `<id>.fetch.json` (timestamp, address,
   SHA-256, state, HTTP status, `ETag`, `Last-Modified`, and saved file name
   when a payload was written) and its raw payload file (`<id>.ics`, `<id>.rss`,
-  `<id>.json`, or `<id>.html`) into the output folder.
+  `<id>.json`, or `<id>.html`) into the output folder. On `304 Not Modified`,
+  the verified cached payload is materialized into the output folder so the
+  reading step can re-read it with the new timestamp.
 
 ### Sandboxed reading (`python -m termine read`)
 
-Every fetched payload with `state = "ok"` is read through `malenter.intake`
-(registered kinds `ical`, `rss`, `json`, and `html`, each validated via the
-shared text checks of `malenter._intake_text` with per-kind size limits and
-leading-byte checks, refusing `<!DOCTYPE` and `<!ENTITY` in RSS in any spelling
-or encoding) and `malenter.sandbox.run_reader_in_sandbox` targeting
-`event_feeds.reader:read_file` with the source's `[quirks]` and `[rss]`
-settings. A file that fails intake or reading produces a held `unreadable`
-reading so the loader keeps the last good dates and reports the source. A
-missing or unusable `bwrap` sandbox aborts the `read` step.
+Every fetched payload with `state = "ok"` — and every `state = "not_modified"`
+record whose verified cached payload was materialized — is read through
+`malenter.intake` (registered kinds `ical`, `rss`, `json`, and `html`, each
+validated via the shared text checks of `malenter._intake_text` with per-kind
+size limits and leading-byte checks, refusing `<!DOCTYPE` and `<!ENTITY` in RSS
+in any spelling or encoding) and `malenter.sandbox.run_reader_in_sandbox`
+targeting `event_feeds.reader:read_file` with the source's `[quirks]` and
+`[rss]` settings. When a source declares `[quirks].empty_page_text` and the
+primary format intake rejects an HTML empty notice, the reader re-checks that
+file through `malenter.intake` (`kind = "html"`) and the sandbox so
+`event_feeds` can classify it as `empty`. Re-reading on `304` ensures a `304`
+counts as a fresh reading (keeping the source non-stale and completing 6-hour
+withdrawals) and retries files that were previously `unreadable`. A file that
+fails intake or reading produces a held `unreadable` reading so the loader
+keeps the last good dates and reports the source. A missing or unusable `bwrap`
+sandbox aborts the `read` step.
 
 ### FTPS upload and first-upload check
 
@@ -477,28 +489,35 @@ missing or unusable `bwrap` sandbox aborts the `read` step.
   explicit FTPS (`AUTH TLS`, `PBSZ 0`, `PROT P`), verifying both certificate
   and hostname and encrypting the data channel, reusing one connection per run.
   Any path rejected by `is_owned_feed_path` raises `UploadScopeError` before a
-  connection is opened. Writes go whole to a temporary file beside the target
-  and rename atomically. Host, user and password come from settings by name;
+  connection is opened. Writes go whole to a deterministic sibling temporary
+  file (`.<name>.tmp`) and rename atomically, so a recovery run leaves no
+  temporary files behind. Host, user and password come from settings by name;
   the password never appears in CLI arguments, logs, or error messages.
 - **First upload:** before the first verified upload to a portal, the uploader
   checks that `http://` on the portal answers with HTTP `301` to the exact same
   path on `https://`, and that a probe `.ics` on `https://` is served with HTTP
-  `200` and media type `text/calendar`. Passing `--first-upload` skips this
-  check for the initial bootstrap before the page is deployed and records that
-  the check was skipped.
+  `200` and media type `text/calendar` (using a fixed owned temporary path
+  `abo/probe-check.ics` when the target webspace is still empty, and deleting
+  it afterwards). Passing `--first-upload` is allowed only before the very
+  first live upload to skip this check for initial bootstrap and records that
+  the check was skipped; subsequent live uploads refuse `--first-upload`.
 
 ### One round (`python -m termine round` / `just termine-round`)
 
-Runs the seven steps in order under an exclusive non-blocking file lock
-(`round.lock`): `fetch`, `read`, `load`, `match`, `release`, `publish`,
+Runs the seven steps in order under both an exclusive non-blocking file lock
+(`round.lock`) and a session-level PostgreSQL advisory lock keyed by the
+municipality's `ars`: `fetch`, `read`, `load`, `match`, `release`, `publish`,
 `upload`. Pre-built readings in `--readings` are loaded identically alongside
-fetched readings.
+fetched readings. Unloaded fetch records, pending release markers, the last
+released configuration fingerprint, and per-folder `--dry-run` upload markers
+are persisted in `round-state.json` so a round interrupted after `fetch`,
+`load`, `match`, or `release` recovers cleanly on the next run.
 
 | Exit code | Meaning |
 |---|---|
 | `0` | Round completed |
 | `1` | Configuration or argument error |
-| `2` | Another round already holds the lock |
+| `2` | Another round already holds the file or database lock |
 | `10` | Step `fetch` failed |
 | `11` | Step `read` failed |
 | `12` | Step `load` failed |
@@ -511,7 +530,10 @@ A failed step stops the round immediately with its name and exit code; nothing
 after it runs and the last good published files remain in place. A round with
 no changes creates no new release and uploads nothing. `--dry-run` runs every
 step except the portal check and FTPS upload and writes the verified bundle
-into a local folder. The end-of-round report lists every source's state (and
+into a local folder, tracked per target folder so a dry run into a new folder
+always populates it. The end-of-round report lists every source's state (and
 left-out reason where applicable), count of coming dates, time of the last good
-reading, one line for the release, and one line for the upload; no event title,
-person name, street/e-mail/URL address, or password appears in the log.
+reading, one line for the release, and one line for the upload; error lines
+strip PostgreSQL `DETAIL:`/`Failing row contains` dumps, `.ics` verification
+payloads, and arbitrary foreign exception text so no event title, person name,
+street/e-mail/URL address, or password appears in the log.
