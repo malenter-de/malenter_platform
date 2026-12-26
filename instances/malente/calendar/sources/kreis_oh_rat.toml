@@ -1,0 +1,43 @@
+# District council and committee meetings of Kreis Ostholstein (ALLRIS).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "kreis_oh_rat"
+name = "Kreis Ostholstein – Sitzungskalender"
+homepage = "https://www.kreis-oh.sitzung-online.de/public/"
+format = "ical"
+address = "https://www.kreis-oh.sitzung-online.de/public/ics/SiKalAbo.ics"
+lane = "direct"
+every = "3h"
+rank = 2
+feeds = ["kreistag"]
+default_category = "kreistag"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public district meeting calendar offered for subscription (X-PUBLISHED-TTL 1h); facts only, no descriptions or contacts copied."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+utc_is_local = false
+# ALLRIS exports default end times (18:00 to 22:00 or 24:00).
+ignore_end = true
+empty_page_text = ""
+# ALLRIS returns an HTTP 200 rate-limit page with this notice instead of a calendar.
+refusal_texts = ["Zu viele Zugriffe aus Ihrem Netzwerk"]
+# Research note (2026-12-25): the district calendar contains a dummy "Testgremium" meeting.
+skip_titles = ["Testgremium"]
+# Cancelled meetings stay in the feed with "ENTFÄLLT - " before the title and no STATUS.
+cancelled_prefixes = ["ENTFÄLLT - "]
+
+[original]
+# Exception decided by Kyell (2026-12-25, AGENTS.md): district council meeting calendar verified
+# by hand (84 events) to contain no personal data.
+public = true
+checked_by_hand_on = 2026-12-25
+# Exact VEVENT property list is recorded when inspecting the live file for te-run so no unread
+# field is approved in advance (research notes note no STATUS and name no full field inventory).
+known_fields = []
+# Maker's functional address in the file head awaits explicit approval before public archiving.
+allowed_contacts = []

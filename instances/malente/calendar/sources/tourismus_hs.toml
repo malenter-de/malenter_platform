@@ -1,0 +1,34 @@
+# Tourist events from Tourismuszentrale Holsteinische Schweiz via destination.one.
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "tourismus_hs"
+name = "Tourismuszentrale Holsteinische Schweiz"
+homepage = "https://www.holsteinischeschweiz.de/"
+format = "destination_one"
+address = "https://meta.et4.de/rest.ashx/search/?experience=holsteinischeschweiz&type=Event&template=ET2014A.json&q=city:Malente&limit=500"
+lane = "direct"
+every = "6h"
+rank = 3
+feeds = ["alles", "veranstaltungen"]
+default_category = "veranstaltungen"
+
+[terms]
+# Per-item licences map to NULL in core.source.licence; each event row keeps its own SPDX licence.
+licence = "per-item"
+read_on = 2026-12-25
+note = "Keyless destination.one JSON endpoint; per-item licences (27 CC BY-SA, 1 CC BY-NC-ND, 1 without on 2026-12-25) are kept on each row. Facts and link only, no descriptions or pictures."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []

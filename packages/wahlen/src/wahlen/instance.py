@@ -1,0 +1,339 @@
+"""Instance configuration readers for ``instances/<name>/elections/``.
+
+Reads ``sources.toml``, ``places.toml``, ``gaps.toml`` and optional
+``parties.toml``, ``checks.toml``, ``coming.toml`` and ``council.toml`` beside
+an instance's ``instance.toml``. Knows no municipality.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any, Literal, cast
+
+from election_files import ElectionKind
+from election_files.reading import ELECTION_KINDS
+from malenter.instance import (
+    AreaConfig,
+    InstanceConfigError,
+    field_error,
+    load_instance,
+    optional_non_empty_str,
+    read_toml,
+    require_non_empty_str,
+    validate_url,
+)
+from wahlen.checks import AcceptedCheck
+from wahlen.council import CouncilConfig, load_council_config
+from wahlen.model import (
+    BilingualText,
+    GapDef,
+    GapMissing,
+    SourceChannel,
+    SourceMeta,
+    SourceRole,
+)
+from wahlen.parties import PartyRegistry, load_party_registry
+from wahlen.places import PlacesConfig, load_places_config
+from wahlen.records import ComingConfig, load_coming_config
+
+SourceFormat = Literal["federal_zip"]
+_SOURCE_FORMATS = frozenset({"federal_zip"})
+_SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
+_SOURCE_ROLES = frozenset({"primary", "second_source"})
+_GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+DEFAULT_LICENCE = "CC-BY-4.0"
+
+
+@dataclass(frozen=True)
+class ElectionSourceDecl:
+    """One declared file for an election in ``sources.toml``."""
+
+    meta: SourceMeta
+    format: SourceFormat
+    file: str
+
+
+@dataclass(frozen=True)
+class ElectionDecl:
+    """One election declared in ``sources.toml``."""
+
+    slug: str
+    kind: ElectionKind
+    election_date: date
+    round: int
+    title: BilingualText
+    sources: tuple[ElectionSourceDecl, ...]
+
+
+@dataclass(frozen=True)
+class ElectionsInstanceConfig:
+    """Complete validated elections configuration for one municipality instance."""
+
+    root: Path
+    area: AreaConfig
+    licence: str
+    elections: tuple[ElectionDecl, ...]
+    places: PlacesConfig
+    parties: PartyRegistry
+    gaps: tuple[GapDef, ...]
+    accepted_checks: tuple[AcceptedCheck, ...]
+    coming: ComingConfig | None = None
+    council: CouncilConfig | None = None
+
+
+def _parse_iso_date(raw: Any, path: Path, field: str) -> date:
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return date.fromisoformat(raw.strip())
+        except ValueError as exc:
+            raise field_error(path, field, f"must be YYYY-MM-DD, got {raw!r}") from exc
+    raise field_error(path, field, f"must be a date, got {type(raw).__name__}")
+
+
+def _parse_text(raw: Any, path: Path, field: str) -> BilingualText:
+    if not isinstance(raw, Mapping):
+        raise field_error(path, field, "must be a table with 'de' and 'en'")
+    return BilingualText(
+        de=require_non_empty_str(raw, "de", path, f"{field}.de"),
+        en=require_non_empty_str(raw, "en", path, f"{field}.en"),
+    )
+
+
+def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
+    raw = read_toml(path)
+    raw_elections = raw.get("election", [])
+    if not isinstance(raw_elections, list) or not raw_elections:
+        raise field_error(path, "election", "must be a non-empty list of tables")
+
+    declarations: list[ElectionDecl] = []
+    seen_slugs: set[str] = set()
+    seen_source_ids: set[str] = set()
+
+    for idx, e_raw in enumerate(raw_elections):
+        prefix = f"election[{idx}]"
+        if not isinstance(e_raw, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        slug = require_non_empty_str(e_raw, "slug", path, f"{prefix}.slug")
+        if slug in seen_slugs:
+            raise field_error(path, f"{prefix}.slug", f"duplicate election slug {slug!r}")
+        seen_slugs.add(slug)
+
+        kind_raw = require_non_empty_str(e_raw, "kind", path, f"{prefix}.kind")
+        if kind_raw not in ELECTION_KINDS:
+            raise field_error(
+                path,
+                f"{prefix}.kind",
+                f"must be one of {sorted(ELECTION_KINDS)}, got {kind_raw!r}",
+            )
+        el_date = _parse_iso_date(e_raw.get("date"), path, f"{prefix}.date")
+        round_raw = e_raw.get("round", 1)
+        if isinstance(round_raw, bool) or not isinstance(round_raw, int) or round_raw not in (1, 2):
+            raise field_error(path, f"{prefix}.round", f"must be 1 or 2, got {round_raw!r}")
+        title = _parse_text(e_raw.get("title"), path, f"{prefix}.title")
+
+        raw_sources = e_raw.get("source")
+        if not isinstance(raw_sources, list) or not raw_sources:
+            raise field_error(path, f"{prefix}.source", "must be a non-empty list of tables")
+
+        parsed_sources: list[ElectionSourceDecl] = []
+        primary_count = 0
+        for s_idx, s_raw in enumerate(raw_sources):
+            sp = f"{prefix}.source[{s_idx}]"
+            if not isinstance(s_raw, Mapping):
+                raise field_error(path, sp, "must be a table")
+            sid = require_non_empty_str(s_raw, "id", path, f"{sp}.id")
+            if sid in seen_source_ids:
+                raise field_error(path, f"{sp}.id", f"duplicate source id {sid!r}")
+            seen_source_ids.add(sid)
+
+            fmt_raw = require_non_empty_str(s_raw, "format", path, f"{sp}.format")
+            if fmt_raw not in _SOURCE_FORMATS:
+                raise field_error(
+                    path,
+                    f"{sp}.format",
+                    f"must be one of {sorted(_SOURCE_FORMATS)}, got {fmt_raw!r}",
+                )
+            rel_file = require_non_empty_str(s_raw, "file", path, f"{sp}.file")
+            publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
+            s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
+            official_url = validate_url(s_raw.get("official_url"), path, f"{sp}.official_url")
+            digest = require_non_empty_str(s_raw, "sha256", path, f"{sp}.sha256")
+            if not _SHA256_RE.fullmatch(digest):
+                raise field_error(
+                    path, f"{sp}.sha256", f"must be 64 lowercase hex digits, got {digest!r}"
+                )
+            retrieved = _parse_iso_date(s_raw.get("retrieved_on"), path, f"{sp}.retrieved_on")
+            licence = optional_non_empty_str(s_raw, "licence", path, f"{sp}.licence")
+            channel_raw = require_non_empty_str(s_raw, "channel", path, f"{sp}.channel")
+            if channel_raw not in _SOURCE_CHANNELS:
+                raise field_error(
+                    path,
+                    f"{sp}.channel",
+                    f"must be one of {sorted(_SOURCE_CHANNELS)}, got {channel_raw!r}",
+                )
+            role_raw = require_non_empty_str(s_raw, "role", path, f"{sp}.role")
+            if role_raw not in _SOURCE_ROLES:
+                raise field_error(
+                    path,
+                    f"{sp}.role",
+                    f"must be one of {sorted(_SOURCE_ROLES)}, got {role_raw!r}",
+                )
+            if role_raw == "primary":
+                primary_count += 1
+
+            parsed_sources.append(
+                ElectionSourceDecl(
+                    meta=SourceMeta(
+                        id=sid,
+                        publisher=publisher,
+                        title=s_title,
+                        official_url=official_url,
+                        sha256=digest,
+                        retrieved_on=retrieved,
+                        licence=licence,
+                        channel=cast("SourceChannel", channel_raw),
+                        role=cast("SourceRole", role_raw),
+                    ),
+                    format=cast("SourceFormat", fmt_raw),
+                    file=rel_file,
+                )
+            )
+
+        if primary_count != 1:
+            raise field_error(
+                path,
+                f"{prefix}.source",
+                f"must declare exactly 1 primary source, got {primary_count}",
+            )
+        declarations.append(
+            ElectionDecl(
+                slug=slug,
+                kind=cast("ElectionKind", kind_raw),
+                election_date=el_date,
+                round=round_raw,
+                title=title,
+                sources=tuple(parsed_sources),
+            )
+        )
+
+    return tuple(declarations)
+
+
+def _parse_gaps_toml(path: Path) -> tuple[GapDef, ...]:
+    if not path.is_file():
+        return ()
+    raw = read_toml(path)
+    raw_gaps = raw.get("gap", [])
+    if not isinstance(raw_gaps, list):
+        raise field_error(path, "gap", "must be a list of tables")
+    gaps: list[GapDef] = []
+    for idx, g_raw in enumerate(raw_gaps):
+        prefix = f"gap[{idx}]"
+        if not isinstance(g_raw, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        kind_raw = require_non_empty_str(g_raw, "kind", path, f"{prefix}.kind")
+        if kind_raw not in ELECTION_KINDS:
+            raise field_error(
+                path,
+                f"{prefix}.kind",
+                f"must be one of {sorted(ELECTION_KINDS)}, got {kind_raw!r}",
+            )
+        from_d = _parse_iso_date(g_raw.get("from"), path, f"{prefix}.from")
+        to_d = _parse_iso_date(g_raw.get("to"), path, f"{prefix}.to")
+        if to_d < from_d:
+            raise field_error(path, f"{prefix}.to", f"({to_d}) precedes from ({from_d})")
+        missing_raw = require_non_empty_str(g_raw, "missing", path, f"{prefix}.missing")
+        if missing_raw not in _GAP_MISSING:
+            raise field_error(
+                path,
+                f"{prefix}.missing",
+                f"must be one of {sorted(_GAP_MISSING)}, got {missing_raw!r}",
+            )
+        note = _parse_text(g_raw.get("note"), path, f"{prefix}.note")
+        gaps.append(
+            GapDef(
+                kind=cast("ElectionKind", kind_raw),
+                from_date=from_d,
+                to_date=to_d,
+                missing=cast("GapMissing", missing_raw),
+                note=note,
+            )
+        )
+    return tuple(gaps)
+
+
+def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
+    if not path.is_file():
+        return ()
+    raw = read_toml(path)
+    raw_accepted = raw.get("accepted", [])
+    if not isinstance(raw_accepted, list):
+        raise field_error(path, "accepted", "must be a list of tables")
+    accepted: list[AcceptedCheck] = []
+    for idx, item in enumerate(raw_accepted):
+        prefix = f"accepted[{idx}]"
+        if not isinstance(item, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        accepted.append(
+            AcceptedCheck(
+                election=require_non_empty_str(item, "election", path, f"{prefix}.election"),
+                check=require_non_empty_str(item, "check", path, f"{prefix}.check"),
+                reason=require_non_empty_str(item, "reason", path, f"{prefix}.reason"),
+            )
+        )
+    return tuple(accepted)
+
+
+def resolve_instance_dir(instance_arg: str | Path) -> Path:
+    """Resolve ``instance_arg`` as a directory path or bare name under ``instances/``."""
+    candidate = Path(instance_arg)
+    if candidate.is_dir():
+        return candidate
+    under_cwd = Path("instances") / candidate
+    if under_cwd.is_dir():
+        return under_cwd
+    repo_root = Path(__file__).resolve().parents[4]
+    under_repo = repo_root / "instances" / candidate
+    if under_repo.is_dir():
+        return under_repo
+    raise InstanceConfigError(f"Instance directory not found: {instance_arg!r}")
+
+
+def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
+    """Load and validate ``instance.toml`` and ``elections/*.toml`` for ``instance_dir``."""
+    inst = load_instance(instance_dir)
+    elections_dir = instance_dir / "elections"
+    if not elections_dir.is_dir():
+        raise InstanceConfigError(f"Elections configuration directory not found: {elections_dir}")
+
+    wahlen_ds = next((d for d in inst.datasets if d.id == "wahlen"), None)
+    licence = wahlen_ds.licence if wahlen_ds is not None else DEFAULT_LICENCE
+
+    elections = _parse_sources_toml(elections_dir / "sources.toml")
+    places = load_places_config(elections_dir / "places.toml")
+    parties_path = elections_dir / "parties.toml"
+    parties = load_party_registry(parties_path if parties_path.is_file() else None)
+    gaps = _parse_gaps_toml(elections_dir / "gaps.toml")
+    accepted_checks = _parse_checks_toml(elections_dir / "checks.toml")
+    coming = load_coming_config(elections_dir / "coming.toml")
+    council = load_council_config(elections_dir / "council.toml", party_registry=parties)
+
+    return ElectionsInstanceConfig(
+        root=instance_dir,
+        area=inst.area,
+        licence=licence,
+        elections=elections,
+        places=places,
+        parties=parties,
+        gaps=gaps,
+        accepted_checks=accepted_checks,
+        coming=coming,
+        council=council,
+    )

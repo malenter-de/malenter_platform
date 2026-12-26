@@ -27,7 +27,15 @@ from sqlalchemy.engine import make_url
 from malenter import config, db
 from malenter.areas import build_local_key
 
-PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published")
+PLATFORM_SCHEMAS = (
+    "core",
+    "haushalt",
+    "bevoelkerung",
+    "finanzstatistik",
+    "intake",
+    "published",
+    "termine",
+)
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
 OWNER_ROLE = "malenter_owner"
 ALL_CLUSTER_ROLES = (OWNER_ROLE, *PLATFORM_ROLES)
@@ -65,6 +73,8 @@ def _expected_format_type(declared_type: str) -> str:
         return "integer"
     if declared_type == "timestamptz":
         return "timestamp with time zone"
+    if declared_type == "time":
+        return "time without time zone"
     char_match = re.fullmatch(r"char\((\d+)\)", declared_type)
     if char_match:
         return f"character({char_match.group(1)})"
@@ -434,6 +444,44 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
             (plan_table_id[0],),
         ).fetchone()
         assert line_id is not None
+
+        termine_run_id = conn.execute(
+            """
+            INSERT INTO termine.run
+                (source_id, fetched_at, state, records, ahead, held)
+            VALUES ('src', now(), 'ok', 1, 1, false)
+            RETURNING id
+            """
+        ).fetchone()
+        assert termine_run_id is not None
+
+        termine_record_id = conn.execute(
+            """
+            INSERT INTO termine.source_record (
+                source_id, key, title, starts, status, content_sha256,
+                first_seen_run_id, last_seen_run_id
+            ) VALUES (
+                'src', 'probe-rec', 'Probe Event', '{}'::jsonb, 'confirmed', %s, %s, %s
+            )
+            RETURNING id
+            """,
+            ("0" * 64, termine_run_id[0], termine_run_id[0]),
+        ).fetchone()
+        assert termine_record_id is not None
+
+        termine_event_id = conn.execute(
+            """
+            INSERT INTO termine.event (
+                public_id, title, category, origin, read_by_model,
+                released_by, corrected, updated_at
+            ) VALUES (
+                '00000000-0000-5000-8000-000000000001'::uuid,
+                'Probe Event', 'vereine', 'feed', false, 'source', ARRAY[]::text[], now()
+            )
+            RETURNING id
+            """
+        ).fetchone()
+        assert termine_event_id is not None
 
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
             ("core.area_level", "hierarchy"): lambda c, val: (
@@ -1256,6 +1304,91 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     )
                     """,
                     (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("termine.run", "state"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.run (source_id, fetched_at, state, records, ahead, held)
+                    VALUES ('src', now(), %s, 0, 0, false)
+                    """,
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("termine.source_record", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.source_record (
+                        source_id, key, title, starts, status, content_sha256,
+                        first_seen_run_id, last_seen_run_id
+                    ) VALUES (
+                        'src', 'probe-status-rec', 'Probe', '{}'::jsonb, %s, %s, %s, %s
+                    )
+                    """,
+                    (val, "1" * 64, termine_run_id[0], termine_run_id[0]),
+                ),
+                None,
+            )[1],
+            ("termine.event", "origin"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.event (
+                        public_id, title, category, origin, read_by_model,
+                        released_by, corrected, updated_at
+                    ) VALUES (
+                        '00000000-0000-5000-8000-000000000002'::uuid,
+                        'Probe', 'vereine', %s, false, 'source', ARRAY[]::text[], now()
+                    )
+                    """,
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("termine.event", "released_by"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.event (
+                        public_id, title, category, origin, read_by_model,
+                        released_by, corrected, updated_at
+                    ) VALUES (
+                        '00000000-0000-5000-8000-000000000003'::uuid,
+                        'Probe', 'vereine', 'feed', false, %s, ARRAY[]::text[], now()
+                    )
+                    """,
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("termine.occurrence", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.occurrence (
+                        event_id, original_starts_on, starts_on, status
+                    ) VALUES (%s, '2027-01-10', '2027-01-10', %s)
+                    """,
+                    (termine_event_id[0], val),
+                ),
+                None,
+            )[1],
+            ("termine.event_record", "matched_by"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.event_record (event_id, record_id, leads, matched_by)
+                    VALUES (%s, %s, true, %s)
+                    """,
+                    (termine_event_id[0], termine_record_id[0], val),
+                ),
+                None,
+            )[1],
+            ("termine.organiser", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO termine.organiser (slug, name, kind)
+                    VALUES ('probe-org', 'Probe Org', %s)
+                    """,
+                    (val,),
                 ),
                 None,
             )[1],

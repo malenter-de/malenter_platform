@@ -96,6 +96,7 @@ clients outside `frozen.ts`.
 
 | Layer | Provided by | What you reuse |
 |---|---|---|
+| Dataset discovery & pipeline wiring | [`malenter.datasets`](../packages/malenter/src/malenter/datasets.py), [`malenter.pipeline`](../packages/malenter/src/malenter/pipeline.py), [`malenter._archive_plugin`](../packages/malenter/src/malenter/_archive_plugin.py) | `dataset.toml` beside your modules (`spec/dataset.schema.json`) + `[project.entry-points."malenter.datasets"]` in `pyproject.toml`: `just pipeline`, `just dataset <id> <step>`, `just test-archive` and `just test-db` discover the dataset automatically with no change in `packages/malenter` |
 | Instance & source config | [`malenter.instance`](../packages/malenter/src/malenter/instance.py) | `AreaConfig`, `InstanceConfig`, `InstanceConfigError`, `load_instance`, `ars_to_ags`, `open_source_toml`, `parse_source_header`, `validate_url`, `read_toml`, field validators |
 | Core database upserts & file helpers | [`malenter.load`](../packages/malenter/src/malenter/load.py) | `LoadError`, `sha256_file`, `parse_fetched_at`, `validate_file_meta`, `ensure_area`, `ensure_source`, `ensure_document` |
 | Area keys, lookup & relations | [`malenter.areas`](../packages/malenter/src/malenter/areas.py) | `AreaError`, `AreaRecord`, `build_constituency_key`, `build_unit_key`, `build_local_key`, `is_allowed_relation_pair`, `find_area`, `store_area`, `store_area_relation`, `store_area_with_parent` |
@@ -127,9 +128,37 @@ clients outside `frozen.ts`.
      payloads (reusing `malenter.freeze` for release/source loading and area grouping).
    - `freeze.py` & `__main__.py`: declarative `FreezeSpec` (with one
      `FrozenOperation` per `x-frozen` contract operation) and `DatasetCliSpec`.
-3. **Configuration, recipes & tests** — `[datasets.<name>]` in
-   `instances/<instance>/instance.toml`, source file under
-   `instances/<instance>/sources/`, `local.just` load/release/freeze recipes,
+   - `dataset.toml`: declarative pipeline manifest conforming to
+     [`spec/dataset.schema.json`](../spec/dataset.schema.json) (`id`, `order`,
+     optional `[source]` year/kind flag rules, `[commands.<step>]` for
+     `load`/`release` and any optional `register` (with optional
+     `registers_all = true` when it registers every `[datasets.<id>]` entry)/`freeze`/`proof`,
+     `[compare]` files in their three groups, and optional `[[test_archives]]`
+     env keys and pytest fixtures).
+3. **Register the dataset package (no change in `packages/malenter`)**:
+   - Add an entry point in `packages/<name>/pyproject.toml`:
+
+     ```toml
+     [project.entry-points."malenter.datasets"]
+     <name> = "<name>"
+     ```
+
+   - Run `uv lock && uv sync` so the package metadata exposes the entry point.
+   - Add `<name>` to `ALLOWED_PACKAGE_IMPORTS` in
+     [`scripts/project_checks.py`](../scripts/project_checks.py) (allowing
+     `malenter`) and update `ARCHITECTURE.md` ("Allowed package imports").
+   - `malenter.datasets` locates `dataset.toml` from the entry point without
+     importing `<name>`, so `just pipeline`, `just dataset <name> <step>`,
+     `just test-archive` and `just test-db` pick it up immediately; optional
+     shorthand aliases (such as `<name>-load`) may be added in `local.just`
+     delegating to `uv run --locked python -m malenter dataset <name> <step> "$@"`.
+   - The `Core Dataset Names` gate stage in
+     [`scripts/project_checks.py`](../scripts/project_checks.py) enforces that
+     no dataset name, recipe or archive variable enters `packages/malenter/src`
+     outside applied migrations.
+4. **Instance configuration, web client & tests** — `[datasets.<name>]` and any
+   archive key under `[archives]` in `instances/<instance>/instance.toml`,
+   source file under `instances/<instance>/sources/` with `dataset = "<name>"`,
    an entry in `CONTRACTS` of
    [`web/haushalt/scripts/gen-api.mjs`](../web/haushalt/scripts/gen-api.mjs)
    to generate the TypeScript schema types plus a thin client module wired with

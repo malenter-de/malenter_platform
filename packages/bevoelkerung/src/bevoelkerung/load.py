@@ -37,9 +37,9 @@ from bevoelkerung.reader import (
     PopulationTimeline,
     PopulationWorkbook,
     TimelineFigure,
-    read_timeline_csv,
-    read_workbook,
+    WorkbookError,
 )
+from malenter.intake import IntakeException
 from malenter.load import (
     ISO_DATE_PATTERN,
     SHA256_PATTERN,
@@ -51,6 +51,7 @@ from malenter.load import (
     sha256_file,
     validate_file_meta,
 )
+from malenter.sandbox import run_reader_in_sandbox
 
 __all__ = [
     "DOCUMENT_KIND",
@@ -236,11 +237,17 @@ def verify_overlap(
     return tuple(sorted(verified))
 
 
-def read_population_file(path: Path) -> tuple[PopulationWorkbook, str, int]:
-    """Read a population workbook from disk and return ``(workbook, sha256, bytes)``.
+def read_population_file(
+    path: Path,
+    *,
+    intake_exceptions: Sequence[IntakeException] = (),
+) -> tuple[PopulationWorkbook, str, int]:
+    """Read a population workbook in the sandbox and return ``(workbook, sha256, bytes)``.
 
     Args:
         path: Path to the ``.xlsx`` file.
+        intake_exceptions: Optional reviewed SHA-256 intake exceptions from
+            ``instance.toml``.
 
     Returns:
         A tuple of the parsed :class:`PopulationWorkbook`, its lower-case
@@ -254,15 +261,28 @@ def read_population_file(path: Path) -> tuple[PopulationWorkbook, str, int]:
         raise LoadError(msg)
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    workbook = read_workbook(path)
+    workbook = run_reader_in_sandbox(
+        path,
+        "bevoelkerung.reader:read_workbook",
+        PopulationWorkbook,
+        kind="xlsx",
+        exceptions=intake_exceptions,
+        error_types=(WorkbookError,),
+    )
     return workbook, digest, file_bytes
 
 
-def read_timeline_file(path: Path) -> tuple[PopulationTimeline, str, int]:
-    """Read a population time-series CSV from disk and return ``(timeline, sha256, bytes)``.
+def read_timeline_file(
+    path: Path,
+    *,
+    intake_exceptions: Sequence[IntakeException] = (),
+) -> tuple[PopulationTimeline, str, int]:
+    """Read a population time-series CSV in the sandbox and return ``(timeline, sha256, bytes)``.
 
     Args:
         path: Path to the CSV file.
+        intake_exceptions: Optional reviewed SHA-256 intake exceptions from
+            ``instance.toml``.
 
     Returns:
         A tuple of the parsed :class:`PopulationTimeline`, its lower-case
@@ -276,7 +296,14 @@ def read_timeline_file(path: Path) -> tuple[PopulationTimeline, str, int]:
         raise LoadError(msg)
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    timeline = read_timeline_csv(path)
+    timeline = run_reader_in_sandbox(
+        path,
+        "bevoelkerung.reader:read_timeline_csv",
+        PopulationTimeline,
+        kind="csv",
+        exceptions=intake_exceptions,
+        error_types=(WorkbookError,),
+    )
     return timeline, digest, file_bytes
 
 
@@ -854,7 +881,9 @@ def prepare_files(
     if source.format == "timeline_csv":
         seen_dates: dict[date, str] = {}
         for path in paths:
-            timeline, digest, file_bytes = read_timeline_file(path)
+            timeline, digest, file_bytes = read_timeline_file(
+                path, intake_exceptions=instance.intake_exceptions
+            )
             batch = _prepare_timeline_load(
                 timeline,
                 instance=instance,
@@ -874,7 +903,9 @@ def prepare_files(
             prepared_items.extend(batch)
     else:
         for path in paths:
-            workbook, digest, file_bytes = read_population_file(path)
+            workbook, digest, file_bytes = read_population_file(
+                path, intake_exceptions=instance.intake_exceptions
+            )
             prepared_items.append(
                 _prepare_load(
                     workbook,

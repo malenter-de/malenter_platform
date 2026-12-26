@@ -1,12 +1,16 @@
-"""Unattended rebuild pipeline chaining the existing load, release, freeze and proof commands.
+"""Unattended rebuild pipeline chaining the installed dataset CLIs from data.
 
-Reads every source's load list and default archive folders from the instance
-directory (``instance.toml``, ``sources/*.toml`` and ``sources/*.state.json``)
-without hardcoding any municipality, document list, or second loader. Chains
-the existing dataset CLIs in declared order, stops at the first failure naming
-the document and the single command that repeats the step, supports ``--plan``
-to print the steps without changing anything, and ``--compare <release folder>``
-to verify byte-for-byte identity against an earlier release.
+Reads every dataset's manifest (``dataset.toml``) via the ``malenter.datasets``
+entry-point group without importing any application or reader package, and reads
+every source's load list and default archive folders from the instance directory
+(``instance.toml``, ``sources/*.toml`` and ``sources/*.state.json``) without
+hardcoding any municipality, dataset name, document list, or second loader.
+Chains the existing dataset CLIs in declared order, skips unknown or missing
+datasets while reporting their source files and ending non-zero, stops at the
+first failure of a known dataset naming the document and the single command that
+repeats the step, supports ``--plan`` to print the steps without changing
+anything, and ``--compare <release folder>`` to verify byte-for-byte identity
+against an earlier release.
 """
 
 from __future__ import annotations
@@ -21,6 +25,15 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, TextIO
 
+from malenter.datasets import (
+    DatasetEntry,
+    DatasetRegistry,
+    DatasetRegistryError,
+    discover_datasets,
+)
+from malenter.datasets import (
+    test_archive_env_keys as _dataset_test_archive_env_keys,
+)
 from malenter.instance import (
     InstanceConfigError,
     optional_non_empty_str,
@@ -30,41 +43,22 @@ from malenter.instance import (
 )
 from malenter.register import load_instance_datasets
 
-DatasetId = Literal["haushalt", "bevoelkerung", "finanzstatistik"]
+DatasetId = str
 StepKind = Literal["migrate", "register", "load", "release", "freeze", "proof"]
 
-SUPPORTED_DATASETS: tuple[DatasetId, ...] = ("haushalt", "bevoelkerung", "finanzstatistik")
-_SUPPORTED_DATASET_SET = frozenset(SUPPORTED_DATASETS)
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _RELEASE_LABEL_RE = re.compile(r"^release\s+(\S+)\s+\(id\s+\d+\):", re.MULTILINE)
-_RELEASE_PLAN_COUNTS_RE = re.compile(
-    r"^release\s+\S+\s+\(id\s+\d+\):\s+(\d+)\s+of\s+(\d+)\s+plan\(s\)\s+released",
-    re.MULTILINE,
-)
-_HELD_BACK_SUPPLEMENTS_RE = re.compile(r"^\s*supplements held back:", re.MULTILINE | re.IGNORECASE)
-_PLAN_NOT_RELEASED_RE = re.compile(r"\[not released\b", re.IGNORECASE)
 _VERSION_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(\d+)$")
 _LABEL_PLACEHOLDER = "<label>"
 _CATALOGUE_METADATA_FILES = frozenset({"manifest.yaml", "SHA256SUMS"})
 _ARCHIVE_PYTEST_PLUGIN = "malenter._archive_plugin"
 
-# Primary CSV files compared byte by byte per dataset:
-# (required_files, optional_when_present_in_either, compare_when_present_in_baseline)
-_COMPARE_FILES: Mapping[DatasetId, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
-    "haushalt": (("amounts.csv",), ("units.csv",), ("tax_overview.csv",)),
-    "bevoelkerung": (("population.csv",), (), ()),
-    "finanzstatistik": (("indicators.csv",), (), ()),
-}
 
-# Archive env variables exported by `just test-archive` -> candidate keys in instance.toml [archives].
-# First matching key wins (lets `budget` point to the dataset root while `budget_pdf_archive`
-# targets the version folder layout expected by tests reading `archive / "Finanzen"`).
-TEST_ARCHIVE_ENV_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("BUDGET_PDF_ARCHIVE", ("budget_pdf_archive", "budget")),
-    ("POPULATION_ARCHIVE", ("population",)),
-    ("POPULATION_HISTORY_ARCHIVE", ("population_history",)),
-    ("FINANZSTATISTIK_ARCHIVE", ("datasets",)),
-)
+def test_archive_env_keys(
+    registry: DatasetRegistry | None = None,
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Return ``(ENV_VAR, candidate_keys)`` pairs declared by installed datasets."""
+    return _dataset_test_archive_env_keys(registry)
 
 
 class ArchiveError(ValueError):
@@ -122,6 +116,18 @@ class SkippedDocument:
     skip_reason: str
     archive_path: str | None = None
     resolved_path: Path | None = None
+
+
+@dataclass(frozen=True)
+class SkippedDatasetSource:
+    """One source file skipped because its dataset is unknown or its package is missing."""
+
+    dataset: DatasetId
+    toml_path: Path
+    reason: str
+    archive_key: str | None = None
+    accounted_paths: tuple[Path, ...] = ()
+    unlisted_check_exempt: bool = False
 
 
 @dataclass(frozen=True)
@@ -217,6 +223,7 @@ class PipelineRunResult:
     release_labels: Mapping[DatasetId, str]
     release_dirs: Mapping[DatasetId, Path]
     comparisons: tuple[FileComparison, ...] = ()
+    skipped_datasets: tuple[SkippedDatasetSource, ...] = ()
 
     @property
     def comparisons_passed(self) -> bool:
@@ -328,7 +335,7 @@ def _parse_state_documents(
     *,
     stem: str,
     source_id: str,
-    dataset: DatasetId,
+    dataset_entry: DatasetEntry,
     archive_key: str,
     archive_dir: Path,
     state_path: Path,
@@ -404,8 +411,22 @@ def _parse_state_documents(
         seen_orders.add(order)
 
         _validate_fetched_at(fetched_at, state_path, f"{prefix}.fetched_at")
-        kind = require_non_empty_str(entry, "kind", state_path, f"{prefix}.kind")
-        year = _require_positive_int(entry, "year", state_path, f"{prefix}.year")
+
+        if dataset_entry.source.has_year_flag:
+            kind: str | None = require_non_empty_str(entry, "kind", state_path, f"{prefix}.kind")
+            try:
+                dataset_entry.source.resolve_year_flag(
+                    kind, path=state_path, field=f"{prefix}.kind"
+                )
+            except DatasetRegistryError as exc:
+                raise InstanceConfigError(str(exc)) from exc
+        else:
+            kind = optional_non_empty_str(entry, "kind", state_path, f"{prefix}.kind")
+
+        year: int | None = None
+        if dataset_entry.source.require_year or ("year" in entry and entry["year"] is not None):
+            year = _require_positive_int(entry, "year", state_path, f"{prefix}.year")
+
         raw_bytes = entry.get("bytes")
         expected_bytes: int | None = None
         if raw_bytes is not None:
@@ -423,7 +444,7 @@ def _parse_state_documents(
             LoadDocument(
                 source_stem=stem,
                 source_id=source_id,
-                dataset=dataset,
+                dataset=dataset_entry.id,
                 archive_key=archive_key,
                 archive_path=archive_path,
                 resolved_path=resolved_path,
@@ -443,7 +464,7 @@ def _parse_toml_documents(
     *,
     stem: str,
     source_id: str,
-    dataset: DatasetId,
+    dataset_entry: DatasetEntry,
     archive_key: str,
     archive_dir: Path,
     instance_dir: Path,
@@ -529,18 +550,24 @@ def _parse_toml_documents(
             )
 
         kind = optional_non_empty_str(entry, "kind", toml_path, f"{prefix}.kind")
+        if dataset_entry.source.has_year_flag:
+            try:
+                dataset_entry.source.resolve_year_flag(kind, path=toml_path, field=f"{prefix}.kind")
+            except DatasetRegistryError as exc:
+                raise InstanceConfigError(str(exc)) from exc
+
         year: int | None = None
         if "year" in entry and entry["year"] is not None:
             year = _require_positive_int(entry, "year", toml_path, f"{prefix}.year")
-        if dataset == "haushalt" and year is None:
-            msg = f"{toml_path}: {prefix} requires 'year' for dataset 'haushalt'"
+        if dataset_entry.source.require_year and year is None:
+            msg = f"{toml_path}: {prefix} requires 'year' for dataset {dataset_entry.id!r}"
             raise InstanceConfigError(msg)
 
         loaded.append(
             LoadDocument(
                 source_stem=stem,
                 source_id=source_id,
-                dataset=dataset,
+                dataset=dataset_entry.id,
                 archive_key=archive_key,
                 archive_path=archive_path,
                 instance_path=instance_path,
@@ -556,11 +583,68 @@ def _parse_toml_documents(
     return tuple(loaded), tuple(skipped)
 
 
-def load_pipeline_sources(
+def _inspect_skipped_source_archive(
+    raw: Mapping[str, Any],
+    toml_path: Path,
+    archives: Mapping[str, Path],
+) -> tuple[str | None, tuple[Path, ...], bool]:
+    """Best-effort read of archive paths listed by a skipped source without validating its schema."""
+    load_section = raw.get("load")
+    if not isinstance(load_section, Mapping):
+        return None, (), False
+    raw_key = load_section.get("archive")
+    if not isinstance(raw_key, str) or not raw_key.strip():
+        return None, (), False
+    archive_key = raw_key.strip()
+    if archive_key not in archives:
+        return archive_key, (), False
+    archive_dir = archives[archive_key]
+
+    def _safe_rel(raw_rel: object) -> Path | None:
+        if not isinstance(raw_rel, str) or not raw_rel.strip():
+            return None
+        rel = Path(raw_rel.strip())
+        if rel.is_absolute() or ".." in rel.parts:
+            return None
+        return archive_dir / rel
+
+    if load_section.get("from_state") is True:
+        state_path = toml_path.with_name(f"{toml_path.stem}.state.json")
+        try:
+            state_raw = read_json(state_path)
+        except InstanceConfigError:
+            return archive_key, (), True
+        docs_raw = state_raw.get("documents")
+        if not isinstance(docs_raw, list):
+            return archive_key, (), True
+        paths = [
+            resolved
+            for entry in docs_raw
+            if isinstance(entry, Mapping)
+            and (resolved := _safe_rel(entry.get("archive_path"))) is not None
+        ]
+        return archive_key, tuple(paths), False
+
+    docs_raw = load_section.get("documents")
+    if isinstance(docs_raw, list) and docs_raw:
+        paths = [
+            resolved
+            for entry in docs_raw
+            if isinstance(entry, Mapping) and (resolved := _safe_rel(entry.get("path"))) is not None
+        ]
+        return archive_key, tuple(paths), False
+
+    return archive_key, (), True
+
+
+def collect_pipeline_sources(
     instance_dir: Path,
     archives: Mapping[str, Path],
-) -> tuple[SourceLoadSpec, ...]:
-    """Read and validate every ``sources/*.toml`` load specification in ``instance_dir``."""
+    *,
+    registry: DatasetRegistry | None = None,
+) -> tuple[tuple[SourceLoadSpec, ...], tuple[SkippedDatasetSource, ...]]:
+    """Read and validate every ``sources/*.toml`` file, separating unknown or missing datasets."""
+    reg = registry if registry is not None else discover_datasets()
     sources_dir = instance_dir / "sources"
     if not sources_dir.is_dir():
         msg = f"Sources directory not found: {sources_dir}"
@@ -572,17 +656,29 @@ def load_pipeline_sources(
         raise InstanceConfigError(msg)
 
     specs: list[SourceLoadSpec] = []
+    skipped_datasets: list[SkippedDatasetSource] = []
     seen_source_orders: dict[int, Path] = {}
 
     for toml_path in toml_files:
         raw = read_toml(toml_path)
         source_id = require_non_empty_str(raw, "id", toml_path, "id")
         raw_dataset = require_non_empty_str(raw, "dataset", toml_path, "dataset")
-        if raw_dataset not in _SUPPORTED_DATASET_SET:
-            allowed = ", ".join(SUPPORTED_DATASETS)
-            msg = f"{toml_path}: field 'dataset' must be one of ({allowed}), got {raw_dataset!r}"
-            raise InstanceConfigError(msg)
-        dataset: DatasetId = raw_dataset  # type: ignore[assignment]
+        dataset_entry = reg.get(raw_dataset)
+        if dataset_entry is None:
+            skip_archive_key, accounted_paths, exempt = _inspect_skipped_source_archive(
+                raw, toml_path, archives
+            )
+            skipped_datasets.append(
+                SkippedDatasetSource(
+                    dataset=raw_dataset,
+                    toml_path=toml_path,
+                    reason=(f"dataset {raw_dataset!r} is unknown or its package is not installed"),
+                    archive_key=skip_archive_key,
+                    accounted_paths=accounted_paths,
+                    unlisted_check_exempt=exempt,
+                )
+            )
+            continue
 
         load_section = raw.get("load")
         if not isinstance(load_section, Mapping):
@@ -619,7 +715,7 @@ def load_pipeline_sources(
             loaded, skipped = _parse_state_documents(
                 stem=stem,
                 source_id=source_id,
-                dataset=dataset,
+                dataset_entry=dataset_entry,
                 archive_key=archive_key,
                 archive_dir=archive_dir,
                 state_path=state_path,
@@ -628,7 +724,7 @@ def load_pipeline_sources(
             loaded, skipped = _parse_toml_documents(
                 stem=stem,
                 source_id=source_id,
-                dataset=dataset,
+                dataset_entry=dataset_entry,
                 archive_key=archive_key,
                 archive_dir=archive_dir,
                 instance_dir=instance_dir,
@@ -640,7 +736,7 @@ def load_pipeline_sources(
             SourceLoadSpec(
                 stem=stem,
                 source_id=source_id,
-                dataset=dataset,
+                dataset=dataset_entry.id,
                 archive_key=archive_key,
                 order=order,
                 toml_path=toml_path,
@@ -651,7 +747,18 @@ def load_pipeline_sources(
         )
 
     specs.sort(key=lambda spec: spec.order)
-    return tuple(specs)
+    return tuple(specs), tuple(skipped_datasets)
+
+
+def load_pipeline_sources(
+    instance_dir: Path,
+    archives: Mapping[str, Path],
+    *,
+    registry: DatasetRegistry | None = None,
+) -> tuple[SourceLoadSpec, ...]:
+    """Read and validate every known ``sources/*.toml`` load specification in ``instance_dir``."""
+    specs, _skipped = collect_pipeline_sources(instance_dir, archives, registry=registry)
+    return specs
 
 
 def _archive_data_files(archive_dir: Path) -> list[Path]:
@@ -672,6 +779,8 @@ def _archive_data_files(archive_dir: Path) -> list[Path]:
 def validate_archives(
     sources: Sequence[SourceLoadSpec],
     archives: Mapping[str, Path],
+    *,
+    skipped_datasets: Sequence[SkippedDatasetSource] = (),
 ) -> None:
     """Verify archive completeness in both directions before any command runs.
 
@@ -740,8 +849,25 @@ def validate_archives(
         msg = "Archived file size disagrees with source state:\n  " + "\n  ".join(size_mismatches)
         raise ArchiveError(msg)
 
+    exempt_unlisted_dirs: set[Path] = set()
+    for skipped_ds in skipped_datasets:
+        if skipped_ds.archive_key is None or skipped_ds.archive_key not in archives:
+            continue
+        shared_root = archives[skipped_ds.archive_key].resolve()
+        if shared_root not in accounted_by_dir:
+            continue
+        if skipped_ds.unlisted_check_exempt:
+            exempt_unlisted_dirs.add(shared_root)
+            continue
+        for skipped_path in skipped_ds.accounted_paths:
+            accounted_by_dir[shared_root].add(skipped_path.resolve())
+        if skipped_ds.toml_path.name not in sources_by_dir[shared_root]:
+            sources_by_dir[shared_root].append(skipped_ds.toml_path.name)
+
     unlisted_files: list[str] = []
     for archive_root, accounted in sorted(accounted_by_dir.items()):
+        if archive_root in exempt_unlisted_dirs:
+            continue
         source_names = ", ".join(sources_by_dir[archive_root])
         for disk_file in _archive_data_files(archive_root):
             if disk_file.resolve() not in accounted:
@@ -766,100 +892,52 @@ def build_steps(
     note: str | None = None,
     python_executable: str | None = None,
     datasets: Sequence[DatasetId] | None = None,
+    registry: DatasetRegistry | None = None,
 ) -> tuple[PipelineStep, ...]:
     """Build the ordered chain of existing commands for one full rebuild."""
+    reg = registry if registry is not None else discover_datasets()
     py = python_executable or sys.executable
     inst_str = str(instance_dir)
     out_str = str(out_dir)
 
-    steps: list[PipelineStep] = [
-        PipelineStep(
-            name="db-migrate",
-            kind="migrate",
-            command=(py, "-m", "malenter", "db", "upgrade"),
-            repeat_command=("just", "db-migrate"),
-        ),
-        PipelineStep(
-            name="register",
-            kind="register",
-            command=(py, "-m", "haushalt.register", "--instance", inst_str),
-            repeat_command=("just", "budget-register", "--instance", inst_str),
-        ),
-    ]
+    if not sources:
+        return ()
 
-    budget_archive_dir: Path | None = None
+    dataset_archive_dirs: dict[DatasetId, Path] = {}
     loaded_datasets: set[DatasetId] = set()
+    load_steps: list[PipelineStep] = []
 
     for spec in sources:
-        if spec.dataset == "haushalt" and budget_archive_dir is None:
-            budget_archive_dir = archives[spec.archive_key]
+        entry = reg.require(spec.dataset)
+        if spec.dataset not in dataset_archive_dirs:
+            dataset_archive_dirs[spec.dataset] = archives[spec.archive_key]
         for doc in spec.documents:
             loaded_datasets.add(spec.dataset)
-            path_str = str(doc.resolved_path)
-            if spec.dataset == "haushalt":
-                year_flag = "--fiscal-year" if doc.kind == "annual_accounts" else "--plan-year"
+            values: dict[str, str] = {
+                "instance": inst_str,
+                "source": spec.stem,
+                "fetched_at": doc.fetched_at,
+                "file": str(doc.resolved_path),
+            }
+            if entry.source.require_year:
                 assert doc.year is not None
-                args = (
-                    "--instance",
-                    inst_str,
-                    "--source",
-                    spec.stem,
-                    year_flag,
-                    str(doc.year),
-                    "--fetched-at",
-                    doc.fetched_at,
-                    path_str,
+                values["year"] = str(doc.year)
+            if entry.source.has_year_flag:
+                values["year_flag"] = entry.source.resolve_year_flag(
+                    doc.kind,
+                    path=spec.state_path or spec.toml_path,
+                    field="kind",
                 )
-                steps.append(
-                    PipelineStep(
-                        name=f"load:{spec.stem}:{doc.document_name}",
-                        kind="load",
-                        dataset="haushalt",
-                        document_name=doc.document_name,
-                        command=(py, "-m", "haushalt", "load", *args),
-                        repeat_command=("just", "budget-load", *args),
-                    )
+            load_steps.append(
+                PipelineStep(
+                    name=f"load:{spec.stem}:{doc.document_name}",
+                    kind="load",
+                    dataset=entry.id,
+                    document_name=doc.document_name,
+                    command=entry.load.build_command(py, values),
+                    repeat_command=entry.load.build_repeat_command(entry.id, values),
                 )
-            elif spec.dataset == "bevoelkerung":
-                args = (
-                    "--instance",
-                    inst_str,
-                    "--source",
-                    spec.stem,
-                    "--fetched-at",
-                    doc.fetched_at,
-                    path_str,
-                )
-                steps.append(
-                    PipelineStep(
-                        name=f"load:{spec.stem}:{doc.document_name}",
-                        kind="load",
-                        dataset="bevoelkerung",
-                        document_name=doc.document_name,
-                        command=(py, "-m", "bevoelkerung", "load", *args),
-                        repeat_command=("just", "population-load", *args),
-                    )
-                )
-            else:
-                args = (
-                    "--instance",
-                    inst_str,
-                    "--source",
-                    spec.stem,
-                    "--fetched-at",
-                    doc.fetched_at,
-                    path_str,
-                )
-                steps.append(
-                    PipelineStep(
-                        name=f"load:{spec.stem}:{doc.document_name}",
-                        kind="load",
-                        dataset="finanzstatistik",
-                        document_name=doc.document_name,
-                        command=(py, "-m", "finanzstatistik", "load", *args),
-                        repeat_command=("just", "finance-stats-load", *args),
-                    )
-                )
+            )
 
     if datasets is None:
         configured = {ds.id for ds in load_instance_datasets(instance_dir)}
@@ -870,152 +948,114 @@ def build_steps(
                 "[datasets.<id>] entry registers it, so it would never be released"
             )
             raise InstanceConfigError(msg)
-        active_datasets = tuple(ds for ds in SUPPORTED_DATASETS if ds in loaded_datasets)
+        active_datasets = tuple(entry.id for entry in reg.entries if entry.id in loaded_datasets)
     else:
         active_datasets = tuple(ds for ds in datasets if ds in loaded_datasets)
 
-    note_args = ("--note", note) if note else ()
+    steps: list[PipelineStep] = [
+        PipelineStep(
+            name="db-migrate",
+            kind="migrate",
+            command=(py, "-m", "malenter", "db", "upgrade"),
+            repeat_command=("just", "db-migrate"),
+        ),
+    ]
 
-    for dataset in active_datasets:
-        rel_args = (
-            "--instance",
-            inst_str,
-            "--out",
-            out_str,
-            "--released-by",
-            released_by,
-            *note_args,
+    register_entries = [
+        entry for ds_id in active_datasets if (entry := reg.require(ds_id)).register is not None
+    ]
+    has_unregistered_peer = any(reg.require(ds_id).register is None for ds_id in active_datasets)
+    covered_by_all = any(
+        entry.register is not None and entry.register.registers_all for entry in register_entries
+    )
+    needs_core_register = has_unregistered_peer and not covered_by_all
+    total_register_steps = len(register_entries) + (1 if needs_core_register else 0)
+    if needs_core_register:
+        steps.append(
+            PipelineStep(
+                name="register",
+                kind="register",
+                command=(py, "-m", "malenter.register", "--instance", inst_str),
+                repeat_command=("just", "dataset-register", "--instance", inst_str),
+            )
         )
-        api_out = str(out_dir / dataset / _LABEL_PLACEHOLDER / "api")
-        if dataset == "haushalt":
-            steps.append(
-                PipelineStep(
-                    name="release:haushalt",
-                    kind="release",
-                    dataset="haushalt",
-                    command=(py, "-m", "haushalt.release", *rel_args),
-                    repeat_command=("just", "budget-release", *rel_args),
-                )
+    for entry in register_entries:
+        assert entry.register is not None
+        reg_values = {"instance": inst_str}
+        single_register = total_register_steps == 1
+        steps.append(
+            PipelineStep(
+                name="register" if single_register else f"register:{entry.id}",
+                kind="register",
+                dataset=None if single_register else entry.id,
+                command=entry.register.build_command(py, reg_values),
+                repeat_command=entry.register.build_repeat_command(entry.id, reg_values),
             )
+        )
+
+    steps.extend(load_steps)
+
+    for dataset_id in active_datasets:
+        entry = reg.require(dataset_id)
+        rel_values: dict[str, str] = {
+            "instance": inst_str,
+            "out": out_str,
+            "released_by": released_by,
+        }
+        include_note = bool(note)
+        if note:
+            rel_values["note"] = note
+        steps.append(
+            PipelineStep(
+                name=f"release:{entry.id}",
+                kind="release",
+                dataset=entry.id,
+                command=entry.release.build_command(py, rel_values, include_note=include_note),
+                repeat_command=entry.release.build_repeat_command(
+                    entry.id, rel_values, include_note=include_note
+                ),
+            )
+        )
+
+        release_dir = str(out_dir / entry.id / _LABEL_PLACEHOLDER)
+        api_out = str(out_dir / entry.id / _LABEL_PLACEHOLDER / "api")
+        if entry.freeze is not None:
+            freeze_values = {
+                "instance": inst_str,
+                "out": out_str,
+                "release": _LABEL_PLACEHOLDER,
+                "release_dir": release_dir,
+                "api_out": api_out,
+            }
             steps.append(
                 PipelineStep(
-                    name="freeze:haushalt",
+                    name=f"freeze:{entry.id}",
                     kind="freeze",
-                    dataset="haushalt",
-                    command=(
-                        py,
-                        "-m",
-                        "haushalt.freeze",
-                        "--instance",
-                        inst_str,
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
-                    repeat_command=(
-                        "just",
-                        "budget-freeze",
-                        "--instance",
-                        inst_str,
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
+                    dataset=entry.id,
+                    command=entry.freeze.build_command(py, freeze_values),
+                    repeat_command=entry.freeze.build_repeat_command(entry.id, freeze_values),
                 )
             )
-            assert budget_archive_dir is not None
-            release_path = str(out_dir / "haushalt" / _LABEL_PLACEHOLDER)
-            report_path = str(out_dir / "haushalt" / f"{_LABEL_PLACEHOLDER}-proof.md")
-            proof_args = (
-                "--release",
-                release_path,
-                "--archive",
-                str(budget_archive_dir),
-                "--instance",
-                inst_str,
-                "--report",
-                report_path,
-            )
+
+        if entry.proof is not None:
+            archive_dir = dataset_archive_dirs[entry.id]
+            report_path = str(out_dir / entry.id / f"{_LABEL_PLACEHOLDER}-proof.md")
+            proof_values = {
+                "instance": inst_str,
+                "out": out_str,
+                "release": _LABEL_PLACEHOLDER,
+                "release_dir": release_dir,
+                "archive": str(archive_dir),
+                "report": report_path,
+            }
             steps.append(
                 PipelineStep(
-                    name="proof:haushalt",
+                    name=f"proof:{entry.id}",
                     kind="proof",
-                    dataset="haushalt",
-                    archive_dir=budget_archive_dir,
-                    command=(py, "-m", "haushalt.proof", *proof_args),
-                    repeat_command=("just", "budget-proof", *proof_args),
-                )
-            )
-        elif dataset == "bevoelkerung":
-            steps.append(
-                PipelineStep(
-                    name="release:bevoelkerung",
-                    kind="release",
-                    dataset="bevoelkerung",
-                    command=(py, "-m", "bevoelkerung", "release", *rel_args),
-                    repeat_command=("just", "population-release", *rel_args),
-                )
-            )
-            steps.append(
-                PipelineStep(
-                    name="freeze:bevoelkerung",
-                    kind="freeze",
-                    dataset="bevoelkerung",
-                    command=(
-                        py,
-                        "-m",
-                        "bevoelkerung",
-                        "freeze",
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
-                    repeat_command=(
-                        "just",
-                        "population-freeze",
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
-                )
-            )
-        else:
-            steps.append(
-                PipelineStep(
-                    name="release:finanzstatistik",
-                    kind="release",
-                    dataset="finanzstatistik",
-                    command=(py, "-m", "finanzstatistik", "release", *rel_args),
-                    repeat_command=("just", "finance-stats-release", *rel_args),
-                )
-            )
-            steps.append(
-                PipelineStep(
-                    name="freeze:finanzstatistik",
-                    kind="freeze",
-                    dataset="finanzstatistik",
-                    command=(
-                        py,
-                        "-m",
-                        "finanzstatistik",
-                        "freeze",
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
-                    repeat_command=(
-                        "just",
-                        "finance-stats-freeze",
-                        "--release",
-                        _LABEL_PLACEHOLDER,
-                        "--out",
-                        api_out,
-                    ),
+                    dataset=entry.id,
+                    archive_dir=archive_dir,
+                    command=entry.proof.build_command(py, proof_values),
+                    repeat_command=entry.proof.build_repeat_command(entry.id, proof_values),
                 )
             )
 
@@ -1066,16 +1106,16 @@ def _version_sort_key(name: str) -> tuple[str, int] | None:
 
 def _resolve_baseline_dir_for_dataset(
     compare_root: Path,
-    dataset: DatasetId,
+    entry: DatasetEntry,
     *,
     exclude_dir: Path | None = None,
 ) -> Path | None:
-    """Resolve the baseline release folder for ``dataset`` inside ``compare_root``."""
-    required_files = _COMPARE_FILES[dataset][0]
+    """Resolve the baseline release folder for ``entry`` inside ``compare_root``."""
+    required_files = entry.compare.required
     if all((compare_root / fname).is_file() for fname in required_files):
         return compare_root
 
-    ds_dir = compare_root / dataset
+    ds_dir = compare_root / entry.id
     if not ds_dir.is_dir():
         return None
 
@@ -1098,20 +1138,25 @@ def _resolve_baseline_dir_for_dataset(
     return candidates[-1][1]
 
 
-def _matching_single_dataset(folder: Path) -> DatasetId | None:
+def _matching_single_dataset(folder: Path, registry: DatasetRegistry) -> DatasetId | None:
     """Return the unique dataset whose required CSV files sit directly in ``folder``, or None."""
     matched = [
-        dataset
-        for dataset in SUPPORTED_DATASETS
-        if all((folder / fname).is_file() for fname in _COMPARE_FILES[dataset][0])
+        entry.id
+        for entry in registry.entries
+        if all((folder / fname).is_file() for fname in entry.compare.required)
     ]
     if len(matched) == 1:
         return matched[0]
     return None
 
 
-def parse_compare_specs(items: Sequence[str]) -> tuple[tuple[Path, ...], dict[DatasetId, Path]]:
+def parse_compare_specs(
+    items: Sequence[str],
+    *,
+    registry: DatasetRegistry | None = None,
+) -> tuple[tuple[Path, ...], dict[DatasetId, Path]]:
     """Parse ``--compare`` arguments (release folders/roots or ``dataset=folder`` pairs)."""
+    reg = registry if registry is not None else discover_datasets()
     roots: list[Path] = []
     per_dataset: dict[DatasetId, Path] = {}
     for item in items:
@@ -1119,15 +1164,14 @@ def parse_compare_specs(items: Sequence[str]) -> tuple[tuple[Path, ...], dict[Da
             key, raw_path = item.split("=", 1)
             key = key.strip()
             raw_path = raw_path.strip()
-            if key not in _SUPPORTED_DATASET_SET or not raw_path:
-                allowed = ", ".join(SUPPORTED_DATASETS)
+            if reg.get(key) is None or not raw_path:
+                allowed = ", ".join(reg.ids())
                 msg = f"Invalid --compare value {item!r}: expected <dir> or ({allowed})=<dir>"
                 raise CompareError(msg)
-            ds_key: DatasetId = key  # type: ignore[assignment]
-            if ds_key in per_dataset:
-                msg = f"Duplicate --compare baseline for dataset {ds_key!r}"
+            if key in per_dataset:
+                msg = f"Duplicate --compare baseline for dataset {key!r}"
                 raise CompareError(msg)
-            per_dataset[ds_key] = Path(raw_path).expanduser()
+            per_dataset[key] = Path(raw_path).expanduser()
         else:
             roots.append(Path(item).expanduser())
     return tuple(roots), per_dataset
@@ -1138,9 +1182,11 @@ def resolve_compare_targets(
     datasets: Sequence[DatasetId],
     *,
     current_release_dirs: Mapping[DatasetId, Path] | None = None,
+    registry: DatasetRegistry | None = None,
 ) -> dict[DatasetId, Path]:
     """Resolve and validate baseline release folders for every compared dataset."""
-    roots, explicit = parse_compare_specs(compare_items)
+    reg = registry if registry is not None else discover_datasets()
+    roots, explicit = parse_compare_specs(compare_items, registry=reg)
     for ds_key, path in explicit.items():
         if ds_key not in datasets:
             msg = f"Comparison baseline given for {ds_key!r}, which this run does not release"
@@ -1148,7 +1194,8 @@ def resolve_compare_targets(
         if not path.is_dir():
             msg = f"Comparison baseline folder for {ds_key!r} does not exist: {path}"
             raise CompareError(msg)
-        for fname in _COMPARE_FILES[ds_key][0]:
+        entry = reg.require(ds_key)
+        for fname in entry.compare.required:
             if not (path / fname).is_file():
                 msg = (
                     f"Comparison baseline folder for {ds_key!r} is missing required file "
@@ -1162,7 +1209,7 @@ def resolve_compare_targets(
         if not root.is_dir():
             msg = f"Comparison release folder does not exist: {root}"
             raise CompareError(msg)
-        single_ds = _matching_single_dataset(root)
+        single_ds = _matching_single_dataset(root, reg)
         if single_ds is not None:
             if single_ds in explicit or single_ds in direct:
                 msg = f"Duplicate --compare baseline for dataset {single_ds!r}: {root}"
@@ -1182,11 +1229,12 @@ def resolve_compare_targets(
             continue
         if not release_roots:
             continue
+        entry = reg.require(dataset)
         exclude = current_release_dirs.get(dataset) if current_release_dirs else None
         resolved_hits = [
             hit
             for root in release_roots
-            if (hit := _resolve_baseline_dir_for_dataset(root, dataset, exclude_dir=exclude))
+            if (hit := _resolve_baseline_dir_for_dataset(root, entry, exclude_dir=exclude))
             is not None
         ]
         if len(resolved_hits) > 1:
@@ -1252,20 +1300,23 @@ def first_byte_difference(baseline: bytes, current: bytes) -> ByteDifference | N
 def compare_releases(
     baseline_dirs: Mapping[DatasetId, Path],
     current_dirs: Mapping[DatasetId, Path],
+    *,
+    registry: DatasetRegistry | None = None,
 ) -> tuple[FileComparison, ...]:
     """Compare released CSV files byte by byte between baseline and newly cut releases."""
+    reg = registry if registry is not None else discover_datasets()
     results: list[FileComparison] = []
-    for dataset in SUPPORTED_DATASETS:
+    for entry in reg.entries:
+        dataset = entry.id
         if dataset not in baseline_dirs or dataset not in current_dirs:
             continue
         base_dir = baseline_dirs[dataset]
         curr_dir = current_dirs[dataset]
-        required_files, optional_files, baseline_gated_files = _COMPARE_FILES[dataset]
-        filenames: list[str] = list(required_files)
-        for opt in optional_files:
+        filenames: list[str] = list(entry.compare.required)
+        for opt in entry.compare.optional:
             if (base_dir / opt).is_file() or (curr_dir / opt).is_file():
                 filenames.append(opt)
-        for gated in baseline_gated_files:
+        for gated in entry.compare.when_in_baseline:
             if (base_dir / gated).is_file():
                 filenames.append(gated)
 
@@ -1317,14 +1368,53 @@ def format_comparisons(comparisons: Sequence[FileComparison]) -> str:
     return "\n".join(lines)
 
 
+def format_skipped_datasets(skipped: Sequence[SkippedDatasetSource]) -> str:
+    """Format skipped unknown or missing-package dataset sources for operator output."""
+    lines = [f"Skipped datasets ({len(skipped)} source file(s)):"]
+    for item in skipped:
+        lines.append(f"  - {item.dataset} ({item.toml_path}): {item.reason}")
+        if item.unlisted_check_exempt:
+            lines.append(
+                f"    it lists no documents, so archive {item.archive_key!r} was not checked for "
+                "files no source lists"
+            )
+    return "\n".join(lines)
+
+
+def format_run_summary(
+    *,
+    skipped_datasets: Sequence[SkippedDatasetSource],
+    release_dirs: Mapping[DatasetId, Path],
+) -> str:
+    """Render the end-of-run summary when unknown or missing datasets were skipped."""
+    lines: list[str] = []
+    if skipped_datasets:
+        lines.append(format_skipped_datasets(skipped_datasets))
+    if release_dirs:
+        if lines:
+            lines.append("")
+        lines.append(f"Completed releases ({len(release_dirs)}):")
+        for dataset_id, path in release_dirs.items():
+            lines.append(f"  - {dataset_id}: {path}")
+    elif lines:
+        lines.append("")
+        lines.append("Completed releases: none")
+    return "\n".join(lines)
+
+
 def format_plan(
     steps: Sequence[PipelineStep],
     sources: Sequence[SourceLoadSpec],
     *,
     compare_targets: Mapping[DatasetId, Path] | None = None,
+    skipped_datasets: Sequence[SkippedDatasetSource] = (),
 ) -> str:
     """Render the human-readable ``--plan`` output without changing any state."""
-    lines = [f"Pipeline plan ({len(steps)} steps):"]
+    lines: list[str] = []
+    if skipped_datasets:
+        lines.append(format_skipped_datasets(skipped_datasets))
+        lines.append("")
+    lines.append(f"Pipeline plan ({len(steps)} steps):")
     for idx, step in enumerate(steps, start=1):
         lines.append(f"  {idx:2d}. [{step.name}] {step.format_repeat()}")
     skipped_all = [skip for spec in sources for skip in spec.skipped]
@@ -1372,40 +1462,6 @@ def _check_out_dir_conflicts(
         raise InstanceConfigError(msg)
 
 
-def _check_complete_budget_release(step: PipelineStep, result: CommandResult) -> None:
-    """Fail if ``haushalt.release`` left plans unreleased, held back supplements, or changed format."""
-    if step.kind != "release" or step.dataset != "haushalt":
-        return
-
-    def _fail(detail: str) -> None:
-        stderr = f"{result.stderr.rstrip()}\n{detail}".strip() if result.stderr.strip() else detail
-        raise PipelineFailure(
-            step,
-            CommandResult(returncode=1, stdout=result.stdout, stderr=stderr),
-        )
-
-    if _HELD_BACK_SUPPLEMENTS_RE.search(result.stdout):
-        _fail("Budget release held back one or more supplementary budgets.")
-
-    if _PLAN_NOT_RELEASED_RE.search(result.stdout):
-        _fail("Budget release reported one or more plans as not released.")
-
-    match = _RELEASE_PLAN_COUNTS_RE.search(result.stdout)
-    if match is None:
-        _fail(
-            "Budget release output did not match expected '<N> of <M> plan(s) released' summary; "
-            "refusing to assume all plans were released."
-        )
-    assert match is not None
-    released_count = int(match.group(1))
-    total_count = int(match.group(2))
-    if total_count == 0 or released_count < total_count:
-        _fail(
-            f"Budget release left {total_count - released_count} plan(s) unreleased "
-            f"({released_count} of {total_count} plan(s) released)."
-        )
-
-
 def run_pipeline(
     instance_dir: Path,
     *,
@@ -1421,18 +1477,20 @@ def run_pipeline(
     stream: TextIO | None = None,
     err_stream: TextIO | None = None,
     today: date | None = None,
+    registry: DatasetRegistry | None = None,
 ) -> PipelineRunResult:
-    """Validate archive lists and run (or print) the complete rebuild pipeline."""
+    """Validate manifests and archive lists and run (or print) the complete rebuild pipeline."""
     out = stream or sys.stdout
     err = err_stream or sys.stderr
+    reg = registry if registry is not None else discover_datasets()
     default_archives = load_instance_archives(instance_dir)
     archives = resolve_archives(
         default_archives,
         archive_root=archive_root,
         overrides=archive_overrides,
     )
-    sources = load_pipeline_sources(instance_dir, archives)
-    validate_archives(sources, archives)
+    sources, skipped_datasets = collect_pipeline_sources(instance_dir, archives, registry=reg)
+    validate_archives(sources, archives, skipped_datasets=skipped_datasets)
 
     actor = released_by.strip() if released_by is not None else ""
     if not plan_only and not actor:
@@ -1447,6 +1505,7 @@ def run_pipeline(
         released_by=actor or "<released-by>",
         note=note,
         python_executable=python_executable,
+        registry=reg,
     )
     active_datasets = tuple(
         step.dataset for step in steps if step.kind == "release" and step.dataset is not None
@@ -1454,11 +1513,16 @@ def run_pipeline(
 
     compare_targets: dict[DatasetId, Path] = {}
     if compare_items:
-        compare_targets = resolve_compare_targets(compare_items, active_datasets)
+        compare_targets = resolve_compare_targets(compare_items, active_datasets, registry=reg)
 
     if plan_only:
         print(
-            format_plan(steps, sources, compare_targets=compare_targets or None),
+            format_plan(
+                steps,
+                sources,
+                compare_targets=compare_targets or None,
+                skipped_datasets=skipped_datasets,
+            ),
             file=out,
             flush=True,
         )
@@ -1468,9 +1532,18 @@ def run_pipeline(
             release_labels={},
             release_dirs={},
             comparisons=(),
+            skipped_datasets=skipped_datasets,
         )
 
     _check_out_dir_conflicts(out_dir, active_datasets, today=today)
+
+    if skipped_datasets:
+        for item in skipped_datasets:
+            print(
+                f"warning: skipping {item.dataset} ({item.toml_path}): {item.reason}",
+                file=err,
+                flush=True,
+            )
 
     exec_fn = runner or subprocess_runner
     executed: list[PipelineStep] = []
@@ -1499,7 +1572,6 @@ def run_pipeline(
             raise PipelineFailure(step, result)
         if result.stderr.strip():
             print(result.stderr.rstrip(), file=err, flush=True)
-        _check_complete_budget_release(step, result)
 
         executed.append(step)
         if step.kind == "release" and step.dataset is not None:
@@ -1513,9 +1585,17 @@ def run_pipeline(
             compare_items,
             active_datasets,
             current_release_dirs=release_dirs,
+            registry=reg,
         )
-        comparisons = compare_releases(resolved_baselines, release_dirs)
+        comparisons = compare_releases(resolved_baselines, release_dirs, registry=reg)
         print(format_comparisons(comparisons), file=out, flush=True)
+
+    if skipped_datasets:
+        print(
+            format_run_summary(skipped_datasets=skipped_datasets, release_dirs=release_dirs),
+            file=out,
+            flush=True,
+        )
 
     return PipelineRunResult(
         steps=steps,
@@ -1523,6 +1603,7 @@ def run_pipeline(
         release_labels=release_labels,
         release_dirs=release_dirs,
         comparisons=comparisons,
+        skipped_datasets=skipped_datasets,
     )
 
 
@@ -1552,6 +1633,7 @@ def resolve_test_archive_env(
     instance_dir: Path,
     *,
     environ: Mapping[str, str] | None = None,
+    registry: DatasetRegistry | None = None,
 ) -> dict[str, str]:
     """Resolve and validate archive environment variables for ``just test-archive``.
 
@@ -1565,7 +1647,7 @@ def resolve_test_archive_env(
     resolved_env: dict[str, str] = {}
     missing: list[str] = []
 
-    for env_var, candidate_keys in TEST_ARCHIVE_ENV_KEYS:
+    for env_var, candidate_keys in test_archive_env_keys(registry):
         override = env_in.get(env_var, "").strip()
         if override:
             matched_key = candidate_keys[0]
@@ -1600,9 +1682,10 @@ def run_test_archive(
     extra_pytest_args: Sequence[str] = (),
     python_executable: str | None = None,
     runner: Callable[[Sequence[str], Mapping[str, str]], int] | None = None,
+    registry: DatasetRegistry | None = None,
 ) -> int:
     """Validate every archive folder and run every test requesting an archive fixture."""
-    archive_env = resolve_test_archive_env(instance_dir, environ=environ)
+    archive_env = resolve_test_archive_env(instance_dir, environ=environ, registry=registry)
     merged_env = dict(environ)
     merged_env.update(archive_env)
     py = python_executable or sys.executable

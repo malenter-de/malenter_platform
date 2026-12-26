@@ -257,6 +257,41 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "termine.event": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.event_record": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.occurrence": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.organiser": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.place": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.run": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "termine.source_record": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     sequences={
         "bevoelkerung.population_id_seq": {
@@ -309,6 +344,36 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
+        "termine.event_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.occurrence_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.organiser_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.place_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.run_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "termine.source_record_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
     },
     schemas={
         "bevoelkerung": {
@@ -346,6 +411,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _SCHEMA_USE,
             "malenter_api": _NONE,
         },
+        "termine": {
+            "malenter_loader": _SCHEMA_USE,
+            "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
     },
     default_tables={
         ("malenter_owner", "bevoelkerung"): {
@@ -378,6 +448,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        ("malenter_owner", "termine"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     default_sequences={
         ("malenter_owner", "bevoelkerung"): {
@@ -403,6 +478,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
         ("malenter_owner", "published"): {
             "malenter_loader": _NONE,
             "malenter_release": _SEQ_USE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "termine"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
     },
@@ -472,3 +552,36 @@ def cli_database_env(database_url: str) -> dict[str, str]:
     env = dict(os.environ)
     env[DATABASE_URL_ENV] = database_url
     return env
+
+
+def install_worker_without_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the real ``malenter._sandbox_worker`` subprocess without ``bwrap`` namespaces.
+
+    Preserves parent preflight, worker ``RLIMIT_*`` enforcement, in-worker
+    intake checks, JSON error-envelope re-raising (``IntakeError`` and domain
+    ``error_types``), and strict typed JSON codec validation in environments
+    where nested user namespaces are unavailable.
+    """
+    from malenter import sandbox
+
+    monkeypatch.setattr(sandbox, "_find_bwrap", lambda: "bwrap")
+    monkeypatch.setattr(
+        sandbox,
+        "build_bwrap_command",
+        lambda path, inner_command, **_kw: (list(inner_command), str(path.resolve())),
+    )
+
+
+@pytest.fixture
+def sandbox_worker_if_no_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real ``bwrap`` when namespaces work; otherwise run the real worker directly."""
+    from malenter.sandbox import bwrap_available
+
+    if not bwrap_available()[0]:
+        install_worker_without_bwrap(monkeypatch)
+
+
+@pytest.fixture
+def sandbox_worker_without_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Always run the real worker subprocess without ``bwrap`` (for fast unit tests)."""
+    install_worker_without_bwrap(monkeypatch)

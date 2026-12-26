@@ -458,8 +458,7 @@ def test_read_pdf_accepts_supplementary_budget_and_refuses_mixed_supplements(
     t1.supplement = 1
     reading = Reading(pages=2)
     reading.tables.append(t1)
-    monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: reading)
+    monkeypatch.setattr(load, "run_reader_in_sandbox", lambda *_a, **_kw: reading)
 
     out_reading, digest, file_bytes = load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
     assert out_reading is reading
@@ -536,8 +535,7 @@ def test_read_pdf_refuses_an_empty_read(tmp_path, monkeypatch) -> None:
 
     pdf = tmp_path / "empty.pdf"
     pdf.write_bytes(b"%PDF-1.4\n")
-    monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: Reading(pages=3))
+    monkeypatch.setattr(load, "run_reader_in_sandbox", lambda *_a, **_kw: Reading(pages=3))
 
     with pytest.raises(load.LoadError, match="no tables"):
         load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)

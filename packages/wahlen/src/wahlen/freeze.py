@@ -1,0 +1,291 @@
+"""Freeze all ``wahlen`` read-API views to validated, deterministic JSON files.
+
+Reads official files strictly through ``election_files`` after verifying every
+file's SHA-256 against the instance's ``sources.toml``, checks every rule,
+validates every answer against ``spec/api/wahlen.openapi.yaml``, and writes
+deterministic UTF-8 JSON via :mod:`malenter.freeze`. Also freezes
+``coming.json`` and ``council.json`` when ``coming.toml`` / ``council.toml``
+are present in the instance.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from election_files import read_federal_zip
+from malenter.freeze import (
+    ContractValidationError,
+    ContractValidator,
+    format_iso_utc,
+    load_contract_validator,
+    resolve_default_spec,
+    write_frozen_answers,
+)
+from malenter.load import sha256_file
+from wahlen.answers import (
+    _ELECTION_KIND_ORDER,
+    PreparedWahlenData,
+    get_coming_elections,
+    get_council,
+    get_election,
+    get_elections,
+    get_history,
+    get_place,
+    get_turnout_history,
+    list_election_areas,
+    list_places,
+    prepare_wahlen_data,
+)
+from wahlen.answers_records import (
+    format_omitted_coming_notice,
+    release_date_from_meta,
+    split_coming_elections,
+)
+from wahlen.instance import (
+    ElectionDecl,
+    ElectionsInstanceConfig,
+    ElectionSourceDecl,
+    load_elections_instance,
+)
+from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
+
+DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
+PRUNE_SUBDIR = Path("v1/elections")
+
+
+class SourceHashMismatchError(ValueError):
+    """Raised when an archive file's SHA-256 does not match ``sources.toml``."""
+
+    def __init__(self, path: Path, *, expected: str, actual: str) -> None:
+        self.path = path
+        self.expected = expected
+        self.actual = actual
+        super().__init__(f"{path}: SHA-256 mismatch (expected {expected}, got {actual})")
+
+
+def _read_verified_source(
+    decl: ElectionDecl,
+    source_decl: ElectionSourceDecl,
+    *,
+    archive_dir: Path,
+    ars: str,
+) -> ElectionInput:
+    file_path = archive_dir / source_decl.file
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Declared election archive not found: {file_path}")
+    actual_sha = sha256_file(file_path)
+    if actual_sha != source_decl.meta.sha256:
+        raise SourceHashMismatchError(
+            file_path,
+            expected=source_decl.meta.sha256,
+            actual=actual_sha,
+        )
+    if source_decl.format == "federal_zip":
+        reading = read_federal_zip(
+            file_path,
+            key=ars,
+            publisher_url=source_decl.meta.official_url,
+        )
+    else:
+        raise ValueError(f"Unsupported election source format: {source_decl.format!r}")
+
+    return reading_to_election_input(
+        reading,
+        slug=decl.slug,
+        kind=decl.kind,
+        election_date=decl.election_date,
+        round_no=decl.round,
+        title=decl.title,
+        sources=(source_decl.meta,),
+    )
+
+
+def load_election_inputs_from_archive(
+    cfg: ElectionsInstanceConfig,
+    archive_dir: Path,
+) -> tuple[ElectionInput, ...]:
+    """Verify SHA-256 and read every declared election from ``archive_dir``."""
+    inputs: list[ElectionInput] = []
+    for decl in cfg.elections:
+        primary_decl = next(s for s in decl.sources if s.meta.role == "primary")
+        second_decls = [s for s in decl.sources if s.meta.role == "second_source"]
+
+        primary_in = _read_verified_source(
+            decl, primary_decl, archive_dir=archive_dir, ars=cfg.area.ars
+        )
+        second_inputs: list[ElectionInput] = []
+        all_sources = [primary_decl.meta]
+        for second_decl in second_decls:
+            second_inputs.append(
+                _read_verified_source(decl, second_decl, archive_dir=archive_dir, ars=cfg.area.ars)
+            )
+            all_sources.append(second_decl.meta)
+
+        inputs.append(
+            ElectionInput(
+                slug=primary_in.slug,
+                kind=primary_in.kind,
+                election_date=primary_in.election_date,
+                round=primary_in.round,
+                title=primary_in.title,
+                result_status=primary_in.result_status,
+                contests=primary_in.contests,
+                units=primary_in.units,
+                printed_totals=primary_in.printed_totals,
+                notes=primary_in.notes,
+                sources=tuple(all_sources),
+                second_sources=tuple(second_inputs),
+            )
+        )
+    return tuple(inputs)
+
+
+def default_release_meta(
+    cfg: ElectionsInstanceConfig,
+    *,
+    release_label: str | None = None,
+    released_at: str | None = None,
+) -> ReleaseMeta:
+    """Build deterministic ``ReleaseMeta`` derived from source retrieval dates."""
+    latest_date = max(src.meta.retrieved_on for decl in cfg.elections for src in decl.sources)
+    label = release_label if release_label is not None else f"{latest_date.isoformat()}.1"
+    timestamp = (
+        format_iso_utc(released_at)
+        if released_at is not None
+        else f"{latest_date.isoformat()}T00:00:00Z"
+    )
+    return ReleaseMeta(label=label, released_at=timestamp, licence=cfg.licence)
+
+
+def build_frozen_answers(
+    data: PreparedWahlenData,
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Build every frozen answer tuple ``(operation_id, address, payload)``."""
+    ars = data.area.ars
+    place_list = list_places(data, ars)
+    answers: list[tuple[str, str, dict[str, Any]]] = [
+        ("listElectionAreas", "/v1/elections", list_election_areas(data)),
+        ("getElections", f"/v1/elections/{ars}", get_elections(data, ars)),
+        ("getTurnoutHistory", f"/v1/elections/{ars}/turnout", get_turnout_history(data, ars)),
+        ("listPlaces", f"/v1/elections/{ars}/places", place_list),
+    ]
+
+    for pe in data.elections:
+        slug = pe.election.slug
+        answers.append(
+            (
+                "getElection",
+                f"/v1/elections/{ars}/elections/{slug}",
+                get_election(data, ars, slug),
+            )
+        )
+
+    kinds_present = sorted({pe.election.kind for pe in data.elections})
+    for kind in kinds_present:
+        answers.append(
+            (
+                "getHistory",
+                f"/v1/elections/{ars}/history/{kind}",
+                get_history(data, ars, kind),
+            )
+        )
+
+    for place_entry in place_list["places"]:
+        p_slug = str(place_entry["slug"])
+        answers.append(
+            (
+                "getPlace",
+                f"/v1/elections/{ars}/places/{p_slug}",
+                get_place(data, ars, p_slug),
+            )
+        )
+
+    if data.coming is not None:
+        answers.append(
+            (
+                "getComingElections",
+                f"/v1/elections/{ars}/coming",
+                get_coming_elections(data, ars),
+            )
+        )
+
+    if data.council is not None:
+        answers.append(
+            (
+                "getCouncil",
+                f"/v1/elections/{ars}/council",
+                get_council(data, ars),
+            )
+        )
+
+    return answers
+
+
+def freeze_prepared_data(
+    data: PreparedWahlenData,
+    out_dir: Path,
+    *,
+    spec_path: Path | None = None,
+) -> list[Path]:
+    """Validate and write all frozen JSON answers for ``data`` into ``out_dir``."""
+    effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
+    validator = load_contract_validator(effective_spec)
+    answers = build_frozen_answers(data)
+    written = write_frozen_answers(
+        answers,
+        out_dir,
+        validator=validator,
+        prune_subdir=PRUNE_SUBDIR,
+    )
+    if data.coming is not None:
+        as_of = release_date_from_meta(data.release)
+        _, omitted = split_coming_elections(data.coming, as_of, kind_order=_ELECTION_KIND_ORDER)
+        if omitted:
+            print(format_omitted_coming_notice(omitted, as_of), file=sys.stderr)
+    return written
+
+
+def freeze_instance(
+    instance_dir: Path,
+    archive_dir: Path,
+    out_dir: Path,
+    *,
+    spec_path: Path | None = None,
+    release_label: str | None = None,
+    released_at: str | None = None,
+) -> list[Path]:
+    """Read, check, validate and freeze all election answers for an instance."""
+    cfg = load_elections_instance(instance_dir)
+    inputs = load_election_inputs_from_archive(cfg, archive_dir)
+    release = default_release_meta(
+        cfg,
+        release_label=release_label,
+        released_at=released_at,
+    )
+    data = prepare_wahlen_data(
+        release=release,
+        area=cfg.area,
+        elections=inputs,
+        places_config=cfg.places,
+        party_registry=cfg.parties,
+        gaps=cfg.gaps,
+        accepted_checks=cfg.accepted_checks,
+        coming=cfg.coming,
+        council=cfg.council,
+    )
+    return freeze_prepared_data(data, out_dir, spec_path=spec_path)
+
+
+__all__ = [
+    "DEFAULT_SPEC_PATH",
+    "ContractValidationError",
+    "ContractValidator",
+    "SourceHashMismatchError",
+    "build_frozen_answers",
+    "default_release_meta",
+    "freeze_instance",
+    "freeze_prepared_data",
+    "load_election_inputs_from_archive",
+]

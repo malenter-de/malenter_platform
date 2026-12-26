@@ -18,7 +18,7 @@ Each part is an application with a subdomain of its own
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
 | Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
-| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | In work: the federal reader, the answers, the records and the portal's frame are built; "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -132,12 +132,6 @@ The platform's lane:
 | 1 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
 | 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
 | 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
-
-Before its first row runs `hh-safe-intake` (Kyell, 2026-12-25): a
-downloaded file is checked for active content and then read in a sandbox
-without network, keys or database. **Why:** the readers open files from the
-web with the user's own rights, and a PDF library has had a flaw that let a
-crafted file run code.
 
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right), both done:
@@ -444,12 +438,22 @@ adds:
 - Switching on Dependabot alerts and private vulnerability reports in
   the two GitHub repositories; both are off.
 
+## Without a model for now
+
+Elections, calendar and council data are first built with what code does by
+rule: no language model reads, sorts or releases a new entry (Kyell,
+2026-12-25). This is the order of work, not a principle, and may change later.
+On hold until then: `te-extract`, the release by an agent in `te-review`, and
+step 5 of [council-data.md](docs/ideas/council-data.md).
+
 ## The elections portal
 
-*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[wahlen-portal.md](docs/ideas/wahlen-portal.md). Of its nine questions three
-are decided (2026-12-25): from 2000 on first, council members by name, beside
-the budget. The packages below assume the proposals for the other six.)*
+*(In work, updated 2026-12-26: `wa-reader-federal` (`packages/election_files`),
+`wa-answers` and `wa-records` (`packages/wahlen`) and `wa-web-base`
+(`web/wahlen`) are built; the remaining readers, the database loader and the
+other views are still to do. What it is:
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
+answered (2026-12-25); the table there holds the decisions.)*
 
 ### Milestones
 
@@ -475,9 +479,10 @@ the budget. The packages below assume the proposals for the other six.)*
 One contract, one concern, no two at the same time on the same files. *Shares
 files with* names what must not run beside it.
 
-Every reader here and in the calendar opens its files the way `hh-safe-intake`
-sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
-Until it is built, papers of the council are archived and not opened.
+Every reader here and in the calendar opens its files through the check and the
+sandbox of [ARCHITECTURE.md](ARCHITECTURE.md); neither has a standard of its own
+(Kyell, 2026-12-25). `election_files` does not do so yet: it is a named
+exception of the gate stage `Safe Intake` until it moves behind the sandbox.
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
 **The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
@@ -498,9 +503,10 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
 | `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-safe-files` | Every election file through the intake and the reader sandbox | `wa-reader-local` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
 | `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
-| `wa-records` | Coming elections with a calendar feed, council, gaps, links, from the instance | `wa-load` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
+| `wa-records` | Coming elections, council and links, from the instance | `wa-answers` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
 | `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
 | `wa-proof` | Every released figure against its original, by a model that wrote no reader | `wa-release` | | proof | A dated report under `docs/reviews/` |
 

@@ -1,0 +1,233 @@
+---
+// Elections portal frame, written anew because web/haushalt's Layout.astro is
+// coupled to budget years, PlanYears, and budget routes. Imports shared tokens,
+// base styles, BrandMark, ThemeScript, ThemeToggle and helpers via src/shared/.
+import "../styles/global.css";
+import "../styles/chrome.css";
+import LanguageLinks from "../components/LanguageLinks.astro";
+import { copy } from "../copy/index.ts";
+import type { Release } from "../lib/api/client.ts";
+import { electionsPath, headerNavItems, homePath, type NavKey } from "../lib/pages.ts";
+import { loadWahlenPortalConfigSync, urlHost } from "../lib/portal-config.ts";
+import BrandMark from "../shared/BrandMark.astro";
+import { resolveLicence } from "../shared/licences.ts";
+import { defaultLocale, type Locale, localeInfo, locales } from "../shared/locales.ts";
+import { fill, tokenize } from "../shared/text.ts";
+import ThemeScript from "../shared/ThemeScript.astro";
+import ThemeToggle from "../shared/ThemeToggle.astro";
+
+interface Props {
+	locale: Locale;
+	navCurrent?: NavKey;
+	alternates: Readonly<Record<Locale, string>>;
+	title?: string;
+	description: string;
+	municipality: string;
+	release: Release;
+	noindex?: boolean;
+}
+
+const { locale, navCurrent, alternates, title, description, municipality, release, noindex = false } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+const currentPath = noindex ? "" : alternates[locale];
+const homeHref = homePath(locale);
+const navItems = headerNavItems(locale);
+const otherLocales = locales.filter((code) => code !== locale);
+const portal = loadWahlenPortalConfigSync();
+const licence = resolveLicence(release.licence);
+
+const pageTitle = title
+	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+	: fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
+const abs = (p: string) => new URL(p, Astro.site).href;
+
+const navCurrentAttr = (key: NavKey, href: string): "page" | "true" | undefined => {
+	if (navCurrent !== key) return undefined;
+	return href === currentPath ? "page" : "true";
+};
+
+const ext = (href: string, template: string, extra: Record<string, string> = {}) => ({
+	href,
+	label: fill(template, { ...extra, host: urlHost(href) }),
+	external: true,
+});
+
+const themeToggleProps = {
+	label: t.ui.themeToggle,
+	labelDark: t.ui.themeToggleToDark,
+	labelLight: t.ui.themeToggleToLight,
+};
+
+const footerGroups = [
+	{
+		id: "foot-understand",
+		heading: t.footer.groups.understand,
+		links: [
+			{ href: homeHref, label: t.footer.links.home, external: false },
+			{ href: electionsPath(locale), label: t.footer.links.elections, external: false },
+		],
+	},
+	{
+		id: "foot-data",
+		heading: t.footer.groups.data,
+		links: [
+			ext(licence.url, t.footer.links.licence, { licence: licence.name[locale] }),
+			ext(portal.sourceCode, t.footer.links.sourceCode),
+		],
+	},
+	{
+		id: "foot-project",
+		heading: t.footer.groups.project,
+		links: [
+			ext(portal.project[locale], t.footer.links.project, { project: portal.projectName }),
+			ext(portal.imprint[locale], t.footer.links.imprint),
+			ext(portal.privacy[locale], t.footer.links.privacy),
+			ext(portal.accessibility[locale], t.footer.links.accessibility),
+			ext(portal.feedback[locale], t.footer.links.feedback),
+		],
+	},
+];
+---
+
+<!doctype html>
+<html lang={localeInfo[locale].htmlLang} data-area="wahlen" data-theme="light">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+		{noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={abs(currentPath)}>}
+		<meta name="description" content={description}>
+		<title>{pageTitle}</title>
+		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={abs(alternates[code])} />)}
+		{!noindex && <link rel="alternate" hreflang="x-default" href={abs(alternates[defaultLocale])}>}
+		<ThemeScript />
+		<noscript>
+			<style is:inline>
+			:root[data-theme] button.theme-toggle {
+				display: none;
+			}
+			</style>
+		</noscript>
+	</head>
+	<body>
+		<a class="skip" href="#main">{t.ui.skip}</a>
+		<a class="skip" href="#footer-nav">{t.ui.skipFooter}</a>
+
+		<header class="wa-header site-nav arbo-glass">
+			<div class="wrap wa-bar">
+				<div class="wa-brand-row">
+					<a class="wa-brand" href={homeHref}>
+						<BrandMark />
+						<span class="wa-brand-title">{t.portalName}</span>
+						<span class="wa-brand-place" lang={dataLang}>{municipality}</span>
+					</a>
+
+					<div class="wa-mobile-controls">
+						<details class="wa-mobile-menu phone-menu" data-phone-menu>
+							<summary class="wa-menu-btn">{t.ui.phoneMenu}</summary>
+							<div class="wa-drawer">
+								<nav aria-label={t.ui.phoneMenuNav}>
+									<ul>
+										<li>
+											<a href={homeHref} aria-current={navCurrent === "home" ? "page" : undefined}>
+												{t.nav.home}
+											</a>
+										</li>
+										{navItems.map((item) => (
+											<li>
+												<a href={item.href} aria-current={navCurrentAttr(item.key, item.href)}>
+													{item.label}
+												</a>
+											</li>
+										))}
+									</ul>
+								</nav>
+								<div class="wa-drawer-foot">
+									<a href="#footer-nav" aria-label={t.ui.morePagesAria} data-phone-menu-more>
+										{t.ui.morePages} <span aria-hidden="true">↓</span>
+									</a>
+								</div>
+								<div class="wa-drawer-tools">
+									<ThemeToggle {...themeToggleProps} />
+								</div>
+							</div>
+						</details>
+
+						{otherLocales.map((code) => {
+							const info = localeInfo[code];
+							return (
+								<a
+									class="wa-mobile-lang"
+									href={alternates[code]}
+									hreflang={code}
+									lang={info.htmlLang}
+									aria-label={`${info.label} (${info.name})`}
+									data-phone-lang-link
+								>
+									{info.label}
+								</a>
+							);
+						})}
+					</div>
+				</div>
+
+				<nav class="wa-nav" aria-label={t.ui.mainNav}>
+					{navItems.map((item) => (
+						<a href={item.href} aria-current={navCurrentAttr(item.key, item.href)}>
+							{item.label}
+						</a>
+					))}
+				</nav>
+
+				<div class="wa-tools nav-tools">
+					<LanguageLinks locale={locale} alternates={alternates} label={t.ui.languageNav} />
+					<ThemeToggle {...themeToggleProps} />
+				</div>
+			</div>
+		</header>
+
+		<main id="main">
+			<slot />
+		</main>
+
+		<footer class="site-foot">
+			<div class="wrap wa-foot-stack">
+				<p class="wa-independence" data-independence-notice>
+					{tokenize(t.footer.independence).map((token) => {
+						if (token.kind === "text") return token.value;
+						if (token.key !== "municipality") return null;
+						return dataLang ? <span lang={dataLang}>{municipality}</span> : municipality;
+					})}
+				</p>
+
+				<nav id="footer-nav" class="foot-nav" tabindex="-1" aria-label={t.ui.footerNav}>
+					{footerGroups.map((group) => (
+						<div class="foot-group">
+							<p id={group.id} class="wa-foot-heading">
+								{group.heading}
+							</p>
+							<ul aria-labelledby={group.id}>
+								{group.links.map((link) => (
+									<li>
+										<a
+											href={link.href}
+											rel={link.external ? "noopener noreferrer external" : undefined}
+											aria-current={link.href === currentPath ? "page" : undefined}
+										>
+											{link.label}
+										</a>
+									</li>
+								))}
+							</ul>
+						</div>
+					))}
+				</nav>
+
+				<p class="print-meta mono" data-print-meta>
+					{fill(t.footer.printMeta, { url: abs(currentPath) })}
+				</p>
+			</div>
+		</footer>
+	</body>
+</html>

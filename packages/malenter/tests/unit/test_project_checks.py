@@ -41,6 +41,22 @@ def test_shared_mechanics_stage_passes_on_repository() -> None:
     assert "Shared Mechanics" in mod.STAGE_INPUTS
 
 
+def test_file_length_stage_passes_on_repository_and_refuses_over_600_lines(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_file_length_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "File Length" in stage_names
+    assert "File Length" in mod.STAGE_INPUTS
+
+    long_file = tmp_path / "packages/wahlen/src/wahlen/too_long.py"
+    long_file.parent.mkdir(parents=True)
+    long_file.write_text("# line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("too_long.py" in v and "601" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
     tmp_path: Path,
 ) -> None:
@@ -1889,6 +1905,119 @@ def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
     )
 
 
+def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Wahlen Shared Imports" in stage_names
+    assert "Wahlen Shared Imports" in mod.STAGE_INPUTS
+
+    # An import inside web/wahlen/src/shared/ pointing into web/haushalt/src/ is allowed.
+    shared_file = tmp_path / "web/wahlen/src/shared/locales.ts"
+    shared_file.parent.mkdir(parents=True)
+    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
+    shared_file.write_text(
+        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
+        encoding="utf-8",
+    )
+    assert mod.find_wahlen_shared_import_violations(tmp_path) == []
+
+    # A direct import into web/haushalt/src/ outside shared/ must fail.
+    view_file = tmp_path / "web/wahlen/src/views/Bad.astro"
+    view_file.parent.mkdir(parents=True)
+    view_file.write_text(
+        '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any("web/wahlen/src/views/Bad.astro" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "snippet"),
+    [
+        (
+            "dynamic_import",
+            "web/wahlen/src/lib/lazy.ts",
+            'export const load = () => import("../../../haushalt/src/lib/text.ts");\n',
+        ),
+        (
+            "import_meta_glob",
+            "web/wahlen/src/lib/glob.ts",
+            'export const mods = import.meta.glob("../../../haushalt/src/lib/*.ts");\n',
+        ),
+        (
+            "new_url_import_meta",
+            "web/wahlen/src/lib/url.ts",
+            'export const target = new URL("../../../haushalt/src/lib/text.ts", import.meta.url);\n',
+        ),
+        (
+            "css_url",
+            "web/wahlen/src/styles/bad.css",
+            'body { background-image: url("../../../haushalt/src/assets/bg.svg"); }\n',
+        ),
+        (
+            "css_at_import_url",
+            "web/wahlen/src/styles/bad-import.css",
+            '@import url("../../../haushalt/src/styles/global.css");\n',
+        ),
+        (
+            "multiline_from",
+            "web/wahlen/src/lib/multiline.ts",
+            'export { fill } from\n\t"../../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "astro_config_import",
+            "web/wahlen/astro.config.mjs",
+            'import { fill } from "../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "scripts_import",
+            "web/wahlen/scripts/helper.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "package_name_import",
+            "web/wahlen/src/lib/pkg.ts",
+            'import { fill } from "haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "backtick_dynamic_import",
+            "web/wahlen/src/lib/tick.ts",
+            "export const load = () => import(`../../../haushalt/src/lib/text.ts`);\n",
+        ),
+        (
+            "bundler_alias",
+            "web/wahlen/astro.config.mjs",
+            'export default { alias: { "@budget": path.resolve("../haushalt/src") } };\n',
+        ),
+        (
+            "test_import",
+            "web/wahlen/tests/other.test.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+    ],
+)
+def test_wahlen_shared_imports_refuses_all_import_forms(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Review 1 M4 & Review 2 L3: shared-import gate covers all web/wahlen files and package imports."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any(rel_path in v for v in violations), (
+        f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
+    )
+
+
 def _seed_workspace_packages(root: Path, names: tuple[str, ...]) -> None:
     for name in names:
         src_dir = root / "packages" / name / "src" / name
@@ -2353,3 +2482,276 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
         f"expected transitive re-export violation in answers.py, got {violations}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Safe Intake gate stage (hh-safe-intake req 6)
+# ---------------------------------------------------------------------------
+
+
+def test_safe_intake_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_safe_intake_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Safe Intake" in stage_names
+    assert "Safe Intake" in mod.STAGE_INPUTS
+    assert ("packages/election_files/src/election_files/zip_io.py", "zipfile") in (
+        mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    )
+
+
+def test_safe_intake_stage_goes_red_on_parser_import_outside_readers(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    app_dir = tmp_path / "packages/haushalt/src/haushalt"
+    app_dir.mkdir(parents=True)
+    (app_dir / "bad_parser.py").write_text(
+        "import openpyxl\nfrom pdfminer.high_level import extract_text\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("bad_parser.py" in v and "'openpyxl'" in v for v in violations)
+    assert any("bad_parser.py" in v and "'pdfminer'" in v for v in violations)
+
+
+def test_safe_intake_stage_goes_red_on_direct_pdftotext_and_direct_reader_calls(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    (proof_dir / "text.py").write_text(
+        "import subprocess\ndef bad(p: str) -> bytes:\n"
+        "    return subprocess.run(['pdftotext', '-layout', p, '-'], capture_output=True).stdout\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "load.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def bad(p: object) -> object:\n"
+        "    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "load.py").write_text(
+        "from finanzstatistik import debt_reader as dr\n"
+        "def bad(p: object) -> object:\n"
+        "    return dr.read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations)
+    assert any("bevoelkerung/load.py" in v and "read_workbook" in v for v in violations)
+    assert any("finanzstatistik/load.py" in v and "read_debt_workbook" in v for v in violations)
+
+
+def test_safe_intake_stage_rejects_stale_or_empty_exceptions(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    pkg_dir = tmp_path / "packages/malenter/src/malenter"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "clean.py").write_text("x = 1\n", encoding="utf-8")
+
+    violations = mod.find_safe_intake_violations(
+        tmp_path,
+        allowed_exceptions={
+            ("packages/election_files/src/election_files/zip_io.py", "zipfile"): "stale entry",
+            ("packages/election_files/src/election_files/empty.py", "pdfminer"): "   ",
+        },
+    )
+    assert any("stale ALLOWED_SAFE_INTAKE_EXCEPTIONS" in v and "zip_io.py" in v for v in violations)
+    assert any("empty reason" in v and "empty.py" in v for v in violations)
+
+
+def test_f2_safe_intake_stage_catches_variable_built_pdftotext_and_indirect_reader_refs(
+    tmp_path: Path,
+) -> None:
+    """F2: variable-built pdftotext subprocess call and map()/alias reader refs must go red."""
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    # Exact pattern removed from packages/haushalt/src/haushalt/proof/text.py:
+    (proof_dir / "text.py").write_text(
+        "import subprocess\n"
+        "from pathlib import Path\n"
+        "def pdf_pages(path: Path) -> list[str]:\n"
+        "    command = ['pdftotext', '-layout']\n"
+        "    command += [str(path), '-']\n"
+        "    result = subprocess.run(command, check=True, capture_output=True)\n"
+        "    return [result.stdout.decode('utf-8')]\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "map_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def go(paths: list[object]) -> list[object]:\n"
+        "    return list(map(read_workbook, paths))\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "alias_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "read = read_workbook\n"
+        "def go(path: object) -> object:\n"
+        "    return read(path)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations), violations
+    assert any("map_call.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("alias_call.py" in v and "read_workbook" in v for v in violations), violations
+
+
+def test_f5_safe_intake_uses_single_exception_list_and_flags_budget_pdf_cli() -> None:
+    """F5: no second allowlist; budget_pdf/__main__.py is flagged unless explicitly excepted."""
+    mod = _load_project_checks()
+    assert not hasattr(mod, "SAFE_INTAKE_INTERNAL_READER_CALLERS")
+    key = ("packages/budget_pdf/src/budget_pdf/__main__.py", "budget_pdf.text.read_pages")
+    assert key in mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    assert mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS[key].strip()
+
+    violations = mod.find_safe_intake_violations(REPO_ROOT, allowed_exceptions={})
+    assert any("budget_pdf/__main__.py" in v and "read_pages" in v for v in violations), violations
+
+
+def test_n4_safe_intake_stage_catches_relative_and_dotted_reader_imports(tmp_path: Path) -> None:
+    """N4: relative imports, dotted module imports and inspect_document must go red."""
+    mod = _load_project_checks()
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "rel_fn.py").write_text(
+        "from .reader import read_workbook\ndef go(p: object) -> object:\n    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "rel_mod.py").write_text(
+        "from . import reader\ndef go(p: object) -> object:\n    return reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "dotted_own.py").write_text(
+        "import bevoelkerung.reader\ndef go(p: object) -> object:\n    return bevoelkerung.reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    hh_dir = tmp_path / "packages/haushalt/src/haushalt"
+    hh_dir.mkdir(parents=True)
+    (hh_dir / "dotted_cross.py").write_text(
+        "import budget_pdf.text\ndef go(p: object) -> object:\n    return budget_pdf.text.read_pages(p)\n",
+        encoding="utf-8",
+    )
+    (hh_dir / "direct_inspect.py").write_text(
+        "from budget_pdf.__main__ import inspect_document\ndef go(p: object) -> object:\n    return inspect_document(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("rel_fn.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("rel_mod.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_own.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_cross.py" in v and "read_pages" in v for v in violations), violations
+    assert any("direct_inspect.py" in v and "inspect_document" in v for v in violations), violations
+
+
+def test_l4_safe_intake_stage_catches_polars_read_excel_modern_parsers_and_star_import(
+    tmp_path: Path,
+) -> None:
+    """L4: polars.read_excel, fastexcel, pymupdf, pypdfium2 and wildcard reader imports go red."""
+    mod = _load_project_checks()
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "pl_excel.py").write_text(
+        "import polars as pl\ndef go(p: object) -> object:\n    return pl.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "pl_excel_from.py").write_text(
+        "from polars import read_excel\ndef go(p: object) -> object:\n    return read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_fastexcel.py").write_text(
+        "import fastexcel\ndef go(p: object) -> object:\n    return fastexcel.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pymupdf.py").write_text(
+        "import pymupdf\ndef go(p: object) -> object:\n    return pymupdf.open(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pypdfium2.py").write_text(
+        "import pypdfium2\ndef go(p: object) -> object:\n    return pypdfium2.PdfDocument(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "star_reader.py").write_text(
+        "from finanzstatistik.debt_reader import *\n"
+        "def go(p: object) -> object:\n"
+        "    return read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("pl_excel.py" in v and "read_excel" in v for v in violations), violations
+    assert any("pl_excel_from.py" in v and "read_excel" in v for v in violations), violations
+    assert any("use_fastexcel.py" in v and "'fastexcel'" in v for v in violations), violations
+    assert any("use_pymupdf.py" in v and "'pymupdf'" in v for v in violations), violations
+    assert any("use_pypdfium2.py" in v and "'pypdfium2'" in v for v in violations), violations
+    assert any("star_reader.py" in v and "debt_reader" in v for v in violations), violations
+
+
+def test_core_dataset_names_stage_passes_on_repository() -> None:
+    """Core Dataset Names gate passes on the real repository and is wired in STAGES/STAGE_INPUTS."""
+    mod = _load_project_checks()
+    assert mod.find_core_dataset_name_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Core Dataset Names" in stage_names
+    assert "Core Dataset Names" in mod.STAGE_INPUTS
+
+
+def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
+    tmp_path: Path,
+) -> None:
+    """Any dataset id, recipe or archive env var returning to packages/malenter/src turns red."""
+    mod = _load_project_checks()
+    manifest_dir = tmp_path / "packages/pegel/src/pegel"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "dataset.toml").write_text(
+        'id = "pegel"\n'
+        "order = 40\n"
+        "[commands.load]\n"
+        'module = "pegel"\n'
+        'recipe = "pegel-load"\n'
+        'args = ["{file}"]\n'
+        "[commands.release]\n"
+        'module = "pegel"\n'
+        'args = ["{out}"]\n'
+        "[compare]\n"
+        'required = ["levels.csv"]\n'
+        "[[test_archives]]\n"
+        'env = "PEGEL_ARCHIVE"\n'
+        'archive_keys = ["pegel"]\n'
+        'fixture = "pegel_archive"\n',
+        encoding="utf-8",
+    )
+
+    core_src = tmp_path / "packages/malenter/src/malenter"
+    migrations_dir = core_src / "migrations" / "versions"
+    migrations_dir.mkdir(parents=True)
+    # Applied migrations are allowed to name dataset schemas and tables.
+    (migrations_dir / "0001_pegel.py").write_text(
+        'SCHEMA = "pegel"\nARCHIVE = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    assert mod.find_core_dataset_name_violations(tmp_path) == []
+
+    # Re-introducing a dataset id, recipe or archive env var in core src fails loudly.
+    (core_src / "pipeline.py").write_text(
+        'if ds == "pegel":\n    recipe = "pegel-load"\n    env = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_core_dataset_name_violations(tmp_path)
+    assert any("pipeline.py:1" in v and "pegel" in v for v in violations)
+    assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
+    assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
+    assert not any("migrations" in v for v in violations)

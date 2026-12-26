@@ -22,9 +22,14 @@ from pathlib import Path
 from typing import Any
 
 from bevoelkerung.freeze import DEFAULT_SPEC_PATH, freeze_release
-from bevoelkerung.instance import load_source
-from bevoelkerung.load import PopulationLoadResult, load_prepared, prepare_files
-from bevoelkerung.reader import WorkbookError, read_timeline_csv
+from bevoelkerung.instance import load_instance, load_source
+from bevoelkerung.load import (
+    PopulationLoadResult,
+    load_prepared,
+    prepare_files,
+    read_timeline_file,
+)
+from bevoelkerung.reader import WorkbookError
 from bevoelkerung.release import DATASET_ID, format_release_summary, release
 from malenter.cli import DatasetCliSpec
 
@@ -50,13 +55,16 @@ def _configure_load_parser(load_parser: argparse.ArgumentParser) -> None:
 
 
 def _prepare_load_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+    if args.verify_timeline is None:
+        return {"verify_timeline": None, "verify_timeline_name": None}
+    instance = load_instance(args.instance)
+    timeline, _digest, _size = read_timeline_file(
+        args.verify_timeline,
+        intake_exceptions=instance.intake_exceptions,
+    )
     return {
-        "verify_timeline": (
-            read_timeline_csv(args.verify_timeline) if args.verify_timeline is not None else None
-        ),
-        "verify_timeline_name": (
-            args.verify_timeline.name if args.verify_timeline is not None else None
-        ),
+        "verify_timeline": timeline,
+        "verify_timeline_name": args.verify_timeline.name,
     }
 
 

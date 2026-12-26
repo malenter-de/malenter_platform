@@ -53,14 +53,15 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
+from pathlib import Path
 
 from budget_pdf.tax_overview import (
     TaxOverviewTable,
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
 )
-from budget_pdf.text import UNKNOWN, Line, Page, Word
-from haushaltsrecht import StateProfile
+from budget_pdf.text import UNKNOWN, Line, Page, Word, read_pages
+from haushaltsrecht import StateProfile, get_state_profile
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -1687,3 +1688,9 @@ def read_tables(
                 if missing:
                     table.problems.append(f"row {row.number}: no amount in column {missing}")
     return reading
+
+
+def read_document(path: Path, *, state: str) -> Reading:
+    """Read a budget PDF file end-to-end using the statutory profile for ``state``."""
+    profile = get_state_profile(state)
+    return read_tables(read_pages(path), profile=profile)

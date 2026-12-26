@@ -1,14 +1,13 @@
 openapi: 3.1.0
 info:
-  title: Elections, read API (draft)
-  version: 0.0.1
+  title: Elections, read API
+  version: 0.1.0
   summary: The released official election results of a municipality and its places.
   description: |
-    Draft of 2026-12-25, followed by no code (see `README.md` beside it).
-
     Every answer comes from one release of the dataset `wahlen` and names
     it. Operations marked `x-frozen: true` take no query parameters; a
-    release writes each of their answers as a file.
+    release writes each of their answers as a file under the path of its
+    address with `.json` appended.
 
     Two kinds of answer: **data**, the released rows as they are
     (`/results`), and **views** worked out from them. A client does no
@@ -16,8 +15,24 @@ info:
     each with its basis.
 
     Every figure carries a `basis`: what was counted. Figures of different
-    bases are never compared by this API; where a comparison is refused,
-    `comparison.reason` says why, in German and English.
+    bases, figures with `basis: unknown`, figures crossing a comparability
+    break of a place, figures of different election kinds, and figures
+    affected by a source note stating that a ballot box was counted with
+    another or that postal votes stand under a joint district's key are
+    never compared by this API; where a comparison is refused,
+    `comparison.reason` or `break_reason` says why, in German and English.
+
+    Rounding rule: percentages (`share_percent`, `turnout_percent`,
+    `ballot_box_percent`, `with_card_percent`) and percentage-point changes
+    (`comparison.points`) are computed from exact integer counts and rounded
+    once, half up (away from zero on ties), to one decimal place,
+    normalising `-0.0` to `0.0`.
+
+    Folding rule (`folded`): one neutral rule for every election. In an
+    `OptionResult`, `folded` is `true` if `kind` is `group`, or if
+    `share_percent` is `null` or strictly less than `5.0`; otherwise
+    `false`. In a `PartySeries`, `folded` is `false` if at least one point
+    in `points` has `share_percent >= 5.0`, and `true` otherwise.
 
     Null means that the source does not say. It never means zero.
   license: {name: MIT, identifier: MIT}
@@ -26,6 +41,8 @@ servers:
     description: Frozen answers as static JSON files.
     variables:
       release: {default: "YYYY-MM-DD.N", description: Release label.}
+  - url: /
+    description: A running read-API server, wherever this document is served from.
 tags:
   - {name: views, description: Answers for a page.}
   - {name: data, description: The released rows.}
@@ -176,8 +193,10 @@ components:
         What a figure counts. `all`: everything. `ballot_box`: at the
         ballot box only, postal votes counted elsewhere. `postal`: by post
         only. `without_postal`: the municipality, postal votes missing from
-        the source.
-      enum: [all, ballot_box, postal, without_postal]
+        the source or counted under a joint postal district. `unknown`: the
+        source does not state whether postal votes are included; never
+        compared with any other figure, not even another `unknown`.
+      enum: [all, ballot_box, postal, without_postal, unknown]
     ElectionRef:
       type: object
       additionalProperties: false
@@ -237,7 +256,7 @@ components:
       required: [with, points, votes, reason]
       properties:
         with: {type: [string, "null"], description: Slug of the election compared with.}
-        points: {type: [number, "null"], description: Change of the share in percentage points.}
+        points: {type: [number, "null"], description: "Change of the share in percentage points, rounded once half up to one decimal."}
         votes: {type: [integer, "null"], description: Change in votes.}
         reason:
           description: Why it is not compared; null where it is.
@@ -252,9 +271,9 @@ components:
         kind: {type: string, enum: [list, candidate, answer, group]}
         party_key: {type: [string, "null"]}
         votes: {type: [integer, "null"]}
-        share_percent: {type: [number, "null"], description: Of the valid votes of the same basis.}
+        share_percent: {type: [number, "null"], description: "Of the valid votes of the same basis, rounded once half up to one decimal."}
         comparison: {$ref: "#/components/schemas/Comparison"}
-        folded: {type: boolean, description: "Whether it stands under `Übrige` at first. One rule for all, decided here."}
+        folded: {type: boolean, description: "True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise."}
     ContestResult:
       type: object
       additionalProperties: false
@@ -292,7 +311,7 @@ components:
       required: [total, majority, groups]
       properties:
         total: {type: integer}
-        majority: {type: integer}
+        majority: {type: integer, description: "Computed here as floor(total / 2) + 1, never in the page."}
         groups:
           type: array
           items:
@@ -371,7 +390,7 @@ components:
       properties:
         party: {$ref: "#/components/schemas/Party"}
         contest: {type: string, enum: [first_vote, second_vote, single]}
-        folded: {type: boolean}
+        folded: {type: boolean, description: "False if at least one point has `share_percent >= 5.0`; true otherwise."}
         points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
     TurnoutSeries:
       type: object
@@ -485,6 +504,10 @@ components:
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     ComingList:
       type: object
+      description: >-
+        Upcoming elections due after the release date, sorted by the earliest
+        possible day with `announced` entries placed after entries that have a
+        day in the same year.
       additionalProperties: false
       required: [release, area, coming]
       properties:
@@ -495,24 +518,33 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [kind, title, certainty, from, to, source_url, checked_on]
+            required: [kind, title, certainty, year, when, from, to, note, source_url, checked_on]
             properties:
               kind: {$ref: "#/components/schemas/ElectionKind"}
               title: {$ref: "#/components/schemas/Text"}
-              certainty: {type: string, enum: [fixed, window, calculated]}
-              from: {type: string, format: date}
-              to: {type: string, format: date}
+              certainty:
+                type: string
+                description: "`announced` means a season or year is known with no day yet (`from` and `to` are null)."
+                enum: [fixed, window, calculated, announced]
+              year: {type: integer, description: "Calendar year of the coming election (latest year for a window spanning New Year unless set explicitly)."}
+              when: {$ref: "#/components/schemas/Text"}
+              from: {type: [string, "null"], format: date, description: "Earliest possible election day; null when `certainty` is `announced`."}
+              to: {type: [string, "null"], format: date, description: "Latest possible election day (equal to `from` when `fixed`); null when `certainty` is `announced`."}
+              note:
+                description: Optional explanatory note; null when absent.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
               source_url: {type: string, format: uri}
               checked_on: {type: string, format: date}
     Council:
       type: object
       additionalProperties: false
-      required: [release, area, election, as_of, seats, members, changes, earlier, elsewhere]
+      required: [release, area, election, as_of, source_url, seats, members, changes, earlier, elsewhere]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
         election: {type: string}
         as_of: {type: string, format: date, description: When a person last checked it against the notices.}
+        source_url: {type: string, format: uri, description: Official page of the member list.}
         seats: {$ref: "#/components/schemas/Seats"}
         members:
           type: array
@@ -520,23 +552,45 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [name, group, role, since, profile_url]
-            properties: {name: {type: string}, group: {type: string}, role: {type: [string, "null"]}, since: {type: string, format: date}, profile_url: {type: [string, "null"], format: uri}}
+            required: [name, group, role, since, since_url, profile_url]
+            properties:
+              name: {type: string}
+              group: {type: string}
+              role:
+                description: Public office held in the council in both languages, or null.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+              since: {type: [string, "null"], format: date, description: "Day of election or successor notice; null where no document is at hand."}
+              since_url: {type: [string, "null"], format: uri, description: "Official notice backing `since`; null where no document is at hand."}
+              profile_url: {type: [string, "null"], format: uri, description: "Member page on the same host as the council's `source_url`, or null."}
         changes:
           type: array
-          description: Seats that changed hands since the election, newest first.
+          description: >-
+            Seats that changed hands since the election, newest first (undated
+            entries after dated ones). Never carries a departure reason or a
+            former member's name.
           items:
             type: object
             additionalProperties: false
-            required: [date, group, source_url]
-            properties: {date: {type: string, format: date}, group: {type: string}, source_url: {type: string, format: uri}}
+            required: [date, group, source_url, note]
+            properties:
+              date: {type: [string, "null"], format: date}
+              group: {type: string}
+              source_url: {type: [string, "null"], format: uri}
+              note:
+                description: Explanatory note in both languages (required when `date` and `source_url` are null), or null.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         earlier:
           type: array
+          description: Earlier councils, newest first, each with its election date and official source.
           items:
             type: object
             additionalProperties: false
-            required: [election, seats]
-            properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
+            required: [election, date, source_url, seats]
+            properties:
+              election: {type: string}
+              date: {type: string, format: date}
+              source_url: {type: string, format: uri}
+              seats: {$ref: "#/components/schemas/Seats"}
         elsewhere:
           type: array
           description: The official pages of the other levels.

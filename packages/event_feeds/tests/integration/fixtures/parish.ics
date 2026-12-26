@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kirchengemeinde Neubach//DE
+BEGIN:VEVENT
+UID:parish-101@kirche.neubach.example
+DTSTART;TZID=Europe/Berlin:20270110T100000
+DTEND;TZID=Europe/Berlin:20270110T100000
+SUMMARY:Sonntagsgottesdienst
+LOCATION:St.-Marien-Kirche Neubach, Kirchweg 1
+CATEGORIES:Gottesdienste
+URL:https://kirche.neubach.example/event/sonntagsgottesdienst/
+END:VEVENT
+BEGIN:VEVENT
+UID:parish-102@kirche.neubach.example
+DTSTART;TZID=Europe/Berlin:20270117T100000
+DTEND;TZID=Europe/Berlin:20270117T110000
+SUMMARY:Regionaler Gottesdienst im Nachbarort
+LOCATION:Kapelle Altbach, Hauptstr. 4
+CATEGORIES:Gottesdienste,Regional
+URL:https://kirche.neubach.example/event/regional/
+END:VEVENT
+END:VCALENDAR

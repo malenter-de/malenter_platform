@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Gemeinde Neubach – Veranstaltungen</title>
+    <link>https://neubach.example/veranstaltungen</link>
+    <description>Aktuelle Termine</description>
+  </channel>
+</rss>
