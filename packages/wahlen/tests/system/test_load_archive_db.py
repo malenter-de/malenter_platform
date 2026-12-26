@@ -117,7 +117,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         written_db = freeze_from_db(conn, MALENTE_INSTANCE, out_db)
         written_files = freeze_instance(MALENTE_INSTANCE, archives, out_files)
 
-    assert len(written_db) == 41
+    assert len(written_db) == 47
     assert [p.relative_to(out_db) for p in written_db] == [
         p.relative_to(out_files) for p in written_files
     ]
