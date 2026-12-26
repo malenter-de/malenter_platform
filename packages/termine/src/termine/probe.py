@@ -8,7 +8,6 @@ not served with media type ``text/calendar``.
 from __future__ import annotations
 
 import contextlib
-import secrets
 import ssl
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
@@ -17,6 +16,7 @@ import httpx
 
 from termine.upload import FileUploader
 
+_PROBE_TEMP_REL_PATH = "abo/probe-check.ics"
 _PROBE_ICS_BYTES = (
     b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//malenter-probe//EN\r\nEND:VCALENDAR\r\n"
 )
@@ -106,9 +106,9 @@ def check_portal_ready(
 
     Runs the HTTP 301 check first without touching ``uploader``. If the target
     ``.ics`` path returns 404 (fresh webspace before the first feed upload) and
-    ``uploader`` is supplied, uploads a temporary probe ``.ics`` under
-    ``abo/probe-<hex>.ics``, verifies its ``Content-Type`` over HTTPS, and
-    always deletes the temporary probe file afterwards.
+    ``uploader`` is supplied, uploads a temporary probe ``.ics`` at the fixed
+    owned path ``abo/probe-check.ics``, verifies its ``Content-Type`` over
+    HTTPS, and always deletes the temporary probe file afterwards.
     """
     site = portal_site.rstrip("/")
     parsed_site = urlsplit(site)
@@ -140,6 +140,9 @@ def check_portal_ready(
 
         ics_status, media = _check_https_ics_content_type(client, https_url=https_url)
         if ics_status == 200:
+            if uploader is not None:
+                with contextlib.suppress(Exception):
+                    uploader.delete(_PROBE_TEMP_REL_PATH)
             if media != "text/calendar":
                 msg = (
                     f"First-upload check refused: probe .ics served as {media or 'unknown'!r} "
@@ -154,7 +157,7 @@ def check_portal_ready(
             )
 
         if ics_status == 404 and uploader is not None:
-            temp_rel = f"abo/probe-{secrets.token_hex(6)}.ics"
+            temp_rel = _PROBE_TEMP_REL_PATH
             temp_path = f"/{temp_rel}"
             temp_https_url = f"{site}{temp_path}"
             temp_http_url = f"{http_base}{temp_path}"

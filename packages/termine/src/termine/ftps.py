@@ -12,10 +12,8 @@ from __future__ import annotations
 import contextlib
 import ftplib
 import io
-import secrets
 import socket
 import ssl
-from typing import Any
 
 from termine.config import FtpsSettings
 from termine.upload import assert_owned_feed_path
@@ -183,7 +181,7 @@ class FtpsUploader:
         cleaned = assert_owned_feed_path(rel_path)
         ftp = self._ensure_connected()
         parent, _, name = cleaned.rpartition("/")
-        tmp_name = f".{name}.tmp-{secrets.token_hex(8)}"
+        tmp_name = f".{name}.tmp"
         tmp_path = f"{parent}/{tmp_name}" if parent else tmp_name
         try:
             self._ensure_parent_dirs(ftp, cleaned)
@@ -209,7 +207,3 @@ class FtpsUploader:
         except Exception as exc:
             self._drop_connection()
             raise self._raise_scrubbed(f"delete {cleaned}", exc) from None
-
-
-def _is_ftps_uploader_protocol_check(obj: Any) -> bool:
-    return hasattr(obj, "read") and hasattr(obj, "put_atomic") and hasattr(obj, "delete")
