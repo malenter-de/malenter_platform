@@ -7,8 +7,10 @@
 // - Print media and forced-colors emulation (light + dark schemes).
 
 import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser,
@@ -326,4 +328,96 @@ test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with 
 		metrics.scrollHeight < 6500,
 		`Expected fixture /ort/oberdorf/ < 6500 px at 375 px, got ${metrics.scrollHeight} px`,
 	);
+});
+
+test("F1: opening folded-parties table (> 8 folded parties, 7 years) does not overflow at 320 px", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-f1-folded-table-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let synthServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const extraYears = [
+			{ election: "bundestagswahl-2002", date: "2002-09-22" },
+			{ election: "bundestagswahl-2005", date: "2005-09-18" },
+			{ election: "bundestagswahl-2009", date: "2009-09-27" },
+			{ election: "bundestagswahl-2013", date: "2013-09-22" },
+		];
+		const widenSeriesContainer = (container) => {
+			const sampleTurnout = container.turnout.points[0];
+			container.turnout.points = [
+				...extraYears.map((y) => ({
+					...structuredClone(sampleTurnout),
+					election: y.election,
+					date: y.date,
+				})),
+				...container.turnout.points,
+			];
+			const templateFolded = container.series.find((s) => s.contest === "second_vote" && s.folded);
+			for (let i = 1; i <= 5; i++) {
+				const clone = structuredClone(templateFolded);
+				clone.party = {
+					...clone.party,
+					key: `synth_small_${i}`,
+					short_name: `Kleinliste ${i}`,
+					name: `Kleine Partei ${i}`,
+				};
+				const samplePt = clone.points[0];
+				clone.points = [
+					...extraYears.map((y) => ({ ...structuredClone(samplePt), election: y.election, date: y.date })),
+					...clone.points,
+				];
+				container.series.push(clone);
+			}
+		};
+
+		const histPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const hist = JSON.parse(await readFile(histPath, "utf8"));
+		widenSeriesContainer(hist);
+		await writeFile(histPath, JSON.stringify(hist));
+
+		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const place = JSON.parse(await readFile(placePath, "utf8"));
+		widenSeriesContainer(place.kinds.find((k) => k.kind === "federal"));
+		await writeFile(placePath, JSON.stringify(place));
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Synthetic F1 build failed:\n${res.stderr}`);
+		synthServer = await startStaticServer(outDir);
+
+		await withoutScript(browser, async (page) => {
+			await page.setViewport(320, 900);
+			for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/"]) {
+				await page.goto(`${synthServer.origin}${route}`);
+				const metrics = await page.eval(`(() => {
+					const fold = document.querySelector("[data-folded-series]");
+					if (fold) fold.querySelector("summary").click();
+					const tableWrap = fold?.querySelector(".folded-table-wrap");
+					return {
+						hasTable: Boolean(tableWrap),
+						open: Boolean(fold?.open),
+						scrollWidth: document.documentElement.scrollWidth,
+						clientWidth: document.documentElement.clientWidth,
+					};
+				})()`);
+				assert.equal(metrics.hasTable, true, `${route}: expected folded table when > 8 folded parties`);
+				assert.equal(metrics.open, true, `${route}: folded <details> must open without script`);
+				assert.ok(
+					metrics.scrollWidth <= metrics.clientWidth,
+					`${route} @ 320px with folded table open overflows (${metrics.scrollWidth} > ${metrics.clientWidth})`,
+				);
+			}
+		});
+	} finally {
+		if (synthServer) await synthServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
