@@ -500,3 +500,36 @@ def test_l3_voters_equal_entitled_stays_included(tmp_path: Path) -> None:
     reading = read_election_file(wb, state_prefix="990")
     assert reading.units[0].postal_mode == "included"
     assert not any(n.code == "collects_other_postal_votes" for n in reading.notes)
+
+
+@pytest.mark.parametrize("bad_key", ["77042/2", "7704200/2"])
+def test_l6_short_key_with_slash_suffix_is_refused_in_workbook_and_csv(
+    tmp_path: Path, bad_key: str
+) -> None:
+    """L6: short statistical keys carrying a slash suffix must be refused with file and row."""
+    slug = bad_key.replace("/", "_")
+    wb_rows: list[list[object]] = [
+        _WB_TITLE,
+        _WB_HEADING,
+        _WB_CODES,
+        ["77044007/2", "Neuburg", 260, 40, 300, 30, 150, 2, 148, 90, 58],
+        [bad_key, "Neuburg", 260, 40, 300, 30, 150, 2, 148, 90, 58],
+    ]
+    wb = write_minimal_xlsx(tmp_path / f"slash_{slug}.xlsx", [("Daten", wb_rows, None, None)])
+    with pytest.raises(ElectionFileError) as wb_exc:
+        read_election_file(wb, state_prefix="990")
+    assert f"slash_{slug}.xlsx" in str(wb_exc.value)
+    assert "row 5" in str(wb_exc.value)
+
+    comp = _write_csv_companion(tmp_path)
+    csv_path = tmp_path / f"slash_{slug}.csv"
+    csv_path.write_text(
+        _CSV_HEADER
+        + "77044007/2;STIMMBEZIRK;;Neuburg;;;Kreis Test;1;200;160;40;0;120;120;0;0;2;118;1;119;70;48;71;48\n"
+        + f"{bad_key};STIMMBEZIRK;;Neuburg;;;Kreis Test;1;200;160;40;0;120;120;0;0;2;118;1;119;70;48;71;48\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError) as csv_exc:
+        read_election_file(csv_path, companion=comp, state_prefix="990")
+    assert f"slash_{slug}.csv" in str(csv_exc.value)
+    assert "line 3" in str(csv_exc.value)
