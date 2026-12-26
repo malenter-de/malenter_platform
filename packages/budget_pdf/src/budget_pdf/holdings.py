@@ -421,6 +421,29 @@ def _is_inline_numbered_footnote_start(
     return not _has_later_table_body_line(body_lines, idx + 1, form, first_val_x=first_val_x)
 
 
+def _try_parse_mid_table_star_footnote(
+    body_lines: Sequence[Line],
+    idx: int,
+    form: HoldingsOverviewForm,
+    *,
+    first_val_x: float,
+    inline_footnotes: dict[str, str],
+) -> bool:
+    """Capture a mid-table ``* text`` footnote without dropping rows behind it."""
+    text = _norm_ws(body_lines[idx].text)
+    if not text.startswith("*"):
+        return False
+    m = _FOOTNOTE_DEF_INLINE_RE.match(text)
+    if m is None:
+        return False
+    if not _has_later_table_body_line(body_lines, idx + 1, form, first_val_x=first_val_x):
+        return False
+    mk = _norm_fn_marker(m.group(1))
+    if mk is not None:
+        inline_footnotes[mk] = m.group(2).strip()
+    return True
+
+
 def _is_standalone_footnote_marker_line(
     lines: Sequence[Line], idx: int, form: HoldingsOverviewForm
 ) -> str | None:
@@ -766,6 +789,60 @@ def _assign_cell_word_strict(
     return col_key
 
 
+def _assign_row_cells_and_markers(
+    right_words: Sequence[Word],
+    right_sups: Sequence[tuple[str, Word]],
+    anchors: Sequence[_ColAnchor],
+    cells: dict[str, str],
+    cell_markers: dict[str, list[str]],
+    *,
+    max_dist: float,
+    empty_markers: frozenset[str],
+    page_number: int,
+    overview: str,
+    ignored_anchors: Sequence[_ColAnchor] = (),
+) -> None:
+    """Assign a row's right-hand words to columns and attach standalone/raised cell markers."""
+    assigned_words: list[tuple[Word, str]] = []
+    marker_words: list[tuple[str, Word]] = []
+
+    for w in right_words:
+        tok = w.text.strip()
+        if _PURE_FOOTNOTE_MARKER_RE.fullmatch(tok):
+            mk = _norm_fn_marker(tok)
+            if mk is not None:
+                marker_words.append((mk, w))
+            continue
+        ckey = _assign_cell_word_strict(
+            w,
+            anchors,
+            cells,
+            max_dist=max_dist,
+            empty_markers=empty_markers,
+            page_number=page_number,
+            overview=overview,
+            ignored_anchors=ignored_anchors,
+        )
+        if ckey is not None:
+            assigned_words.append((w, ckey))
+
+    def _resolve_marker_col(mw: Word) -> str | None:
+        left_neighbors = [(cw, ck) for cw, ck in assigned_words if -4.0 <= mw.x0 - cw.x1 <= 10.0]
+        if left_neighbors:
+            return max(left_neighbors, key=lambda pair: pair[0].x1)[1]
+        right_neighbors = [(cw, ck) for cw, ck in assigned_words if -4.0 <= cw.x0 - mw.x1 <= 6.0]
+        if right_neighbors:
+            return min(right_neighbors, key=lambda pair: pair[0].x0)[1]
+        return _assign_word_to_anchor(mw, anchors, max_dist=max_dist)
+
+    for mk, mw in [*marker_words, *right_sups]:
+        ckey = _resolve_marker_col(mw)
+        if ckey is not None:
+            bucket = cell_markers.setdefault(ckey, [])
+            if mk not in bucket:
+                bucket.append(mk)
+
+
 def _section_match(text: str, form: HoldingsOverviewForm) -> str | None:
     stripped = _norm_ws(text)
     for prefix in form.section_prefixes:
@@ -1014,9 +1091,18 @@ def _parse_nr13_or_annex44(
     buckets: list[_RowBucket] = []
     pending_name_lines: list[tuple[float, str]] = []
     pending_row_markers: list[str] = []
+    inline_footnotes: dict[str, str] = {}
     foot_start_idx = len(body_lines)
 
     for body_idx, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            body_idx,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
+            continue
         is_unnamed_bucket_name = bool(
             buckets and not buckets[-1].name_parts and 0.0 <= (buckets[-1].y0 - line.y0) <= 6.0
         )
@@ -1122,21 +1208,18 @@ def _parse_nr13_or_annex44(
         # Line has value cells on the right
         in_section_wrap = False
         cells: dict[str, str] = {}
-        for w in right_words:
-            _assign_cell_word_strict(
-                w,
-                anchors,
-                cells,
-                max_dist=max_dist,
-                empty_markers=form.empty_markers,
-                page_number=page.number,
-                overview=overview,
-            )
         cell_sups: dict[str, list[str]] = {}
-        for mk, mw in line_right_sups:
-            ckey = _assign_word_to_anchor(mw, anchors, max_dist=max_dist)
-            if ckey is not None:
-                cell_sups.setdefault(ckey, []).append(mk)
+        _assign_row_cells_and_markers(
+            right_words,
+            line_right_sups,
+            anchors,
+            cells,
+            cell_sups,
+            max_dist=max_dist,
+            empty_markers=form.empty_markers,
+            page_number=page.number,
+            overview=overview,
+        )
 
         name_parts = [txt for _y, txt in pending_name_lines]
         pending_name_lines.clear()
@@ -1156,7 +1239,10 @@ def _parse_nr13_or_annex44(
             )
         )
 
-    page_footnotes = _extract_page_footnotes(body_lines[foot_start_idx:], form)
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
     is_accounts = document_kind == "annual_accounts" or overview == "annex44_overview"
@@ -1543,8 +1629,17 @@ def _parse_nr14(
     rows: list[_Nr14Row] = []
     pending_labels: list[tuple[float, str]] = []
     pending_row_mks: list[str] = []
+    inline_footnotes: dict[str, str] = {}
     foot_start_idx = len(body_lines)
     for body_idx, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            body_idx,
+            form,
+            first_val_x=label_max_x,
+            inline_footnotes=inline_footnotes,
+        ):
+            continue
         if (
             _is_footer_line(line, form)
             or _is_footnote_line(line, form)
@@ -1582,21 +1677,18 @@ def _parse_nr14(
                         label_words.append(w)
             val_words = [w for w in rest if w.x0 >= label_max_x]
             vals: dict[str, str] = {}
-            for w in val_words:
-                _assign_cell_word_strict(
-                    w,
-                    org_anchors,
-                    vals,
-                    max_dist=max_dist,
-                    empty_markers=form.empty_markers,
-                    page_number=page.number,
-                    overview="nr14_financial_position",
-                )
             cell_sups: dict[str, list[str]] = {}
-            for mk, mw in line_right_sups:
-                ckey = _assign_word_to_anchor(mw, org_anchors, max_dist=max_dist)
-                if ckey is not None:
-                    cell_sups.setdefault(ckey, []).append(mk)
+            _assign_row_cells_and_markers(
+                val_words,
+                line_right_sups,
+                org_anchors,
+                vals,
+                cell_sups,
+                max_dist=max_dist,
+                empty_markers=form.empty_markers,
+                page_number=page.number,
+                overview="nr14_financial_position",
+            )
             parts = [txt for _y, txt in pending_labels]
             pending_labels.clear()
             if label_words:
@@ -1628,20 +1720,17 @@ def _parse_nr14(
                 if label_txt:
                     rows[-1].label_parts.append(label_txt)
                 rows[-1].row_markers.extend(extra_mks)
-                for w in val_words:
-                    _assign_cell_word_strict(
-                        w,
-                        org_anchors,
-                        rows[-1].values,
-                        max_dist=max_dist,
-                        empty_markers=form.empty_markers,
-                        page_number=page.number,
-                        overview="nr14_financial_position",
-                    )
-                for mk, mw in line_right_sups:
-                    ckey = _assign_word_to_anchor(mw, org_anchors, max_dist=max_dist)
-                    if ckey is not None:
-                        rows[-1].cell_sup_markers.setdefault(ckey, []).append(mk)
+                _assign_row_cells_and_markers(
+                    val_words,
+                    line_right_sups,
+                    org_anchors,
+                    rows[-1].values,
+                    rows[-1].cell_sup_markers,
+                    max_dist=max_dist,
+                    empty_markers=form.empty_markers,
+                    page_number=page.number,
+                    overview="nr14_financial_position",
+                )
             else:
                 if any(
                     w.text.strip()
@@ -1659,7 +1748,10 @@ def _parse_nr14(
                         pending_labels.append((line.y0, label_txt))
                     pending_row_mks.extend(extra_mks)
 
-    page_footnotes = _extract_page_footnotes(body_lines[foot_start_idx:], form)
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
     facts: list[HoldingsFact] = []
     # Track Nr. 14 result candidates per (org_name, fiscal_year): non-zero surplus/deficit
     # wins over a zero placeholder in the opposite row, while a standalone printed 0 stays a fact.
@@ -1873,9 +1965,18 @@ def _parse_nr15_or_nr16_matrix(
     rows: list[_MatRow] = []
     pending_names: list[tuple[float, str]] = []
     pending_sups: list[str] = []
+    inline_footnotes: dict[str, str] = {}
     foot_start_idx = len(body_lines)
 
     for body_idx, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            body_idx,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
+            continue
         is_unnamed_row_name = bool(
             rows and not rows[-1].name_parts and 0.0 <= (rows[-1].y0 - line.y0) <= 6.0
         )
@@ -1968,21 +2069,18 @@ def _parse_nr15_or_nr16_matrix(
 
         in_section_wrap = False
         cells: dict[str, str] = {}
-        for w in right_words:
-            _assign_cell_word_strict(
-                w,
-                anchors,
-                cells,
-                max_dist=max_dist,
-                empty_markers=form.empty_markers,
-                page_number=page.number,
-                overview=overview,
-            )
         cell_sups: dict[str, list[str]] = {}
-        for mk, mw in right_sups:
-            ckey = _assign_word_to_anchor(mw, anchors, max_dist=max_dist)
-            if ckey is not None:
-                cell_sups.setdefault(ckey, []).append(mk)
+        _assign_row_cells_and_markers(
+            right_words,
+            right_sups,
+            anchors,
+            cells,
+            cell_sups,
+            max_dist=max_dist,
+            empty_markers=form.empty_markers,
+            page_number=page.number,
+            overview=overview,
+        )
         name_parts = [txt for _y, txt in pending_names]
         pending_names.clear()
         row_sups = [*pending_sups, *left_sups]
@@ -2000,7 +2098,10 @@ def _parse_nr15_or_nr16_matrix(
             )
         )
 
-    page_footnotes = _extract_page_footnotes(body_lines[foot_start_idx:], form)
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
     facts: list[HoldingsFact] = []
     for row in rows:
         printed_name = _clean_printed_name(row.name_parts)
@@ -2378,23 +2479,20 @@ def _parse_nr15_subtables(
                     if yr_star is not None:
                         row_mks.extend(yr_star[1])
             cells: dict[str, str] = {}
-            for w in right_words:
-                _assign_cell_word_strict(
-                    w,
-                    anchors,
-                    cells,
-                    max_dist=max_dist,
-                    empty_markers=form.empty_markers,
-                    page_number=page.number,
-                    overview="nr15_loans",
-                    ignored_anchors=ignored_anchors,
-                )
             cell_sups: dict[str, list[str]] = {}
-            for mk, mw in sup_markers:
-                if mw.x0 >= first_val_x:
-                    ckey = _assign_word_to_anchor(mw, anchors, max_dist=max_dist)
-                    if ckey is not None:
-                        cell_sups.setdefault(ckey, []).append(mk)
+            right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
+            _assign_row_cells_and_markers(
+                right_words,
+                right_sups,
+                anchors,
+                cells,
+                cell_sups,
+                max_dist=max_dist,
+                empty_markers=form.empty_markers,
+                page_number=page.number,
+                overview="nr15_loans",
+                ignored_anchors=ignored_anchors,
+            )
             parsed_rows.append((yr, basis, inferred, cells, row_mks, cell_sups))
 
         sub_footnotes = _extract_page_footnotes(sub_body[foot_start_idx:], form)
@@ -2678,23 +2776,20 @@ def _parse_nr16_subtables(
             row_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
             row_mks.extend(yr_mks)
             cells: dict[str, str] = {}
-            for w in right_words:
-                _assign_cell_word_strict(
-                    w,
-                    anchors,
-                    cells,
-                    max_dist=max_dist,
-                    empty_markers=form.empty_markers,
-                    page_number=page.number,
-                    overview="nr16_investments",
-                    ignored_anchors=ignored_anchors,
-                )
             cell_sups: dict[str, list[str]] = {}
-            for mk, mw in sup_markers:
-                if mw.x0 >= first_val_x:
-                    ckey = _assign_word_to_anchor(mw, anchors, max_dist=max_dist)
-                    if ckey is not None:
-                        cell_sups.setdefault(ckey, []).append(mk)
+            right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
+            _assign_row_cells_and_markers(
+                right_words,
+                right_sups,
+                anchors,
+                cells,
+                cell_sups,
+                max_dist=max_dist,
+                empty_markers=form.empty_markers,
+                page_number=page.number,
+                overview="nr16_investments",
+                ignored_anchors=ignored_anchors,
+            )
             parsed_rows.append((yr, cells, row_mks, cell_sups))
 
         sub_footnotes = _extract_page_footnotes(sub_body[foot_start_idx:], form)
@@ -2742,7 +2837,7 @@ def _parse_nr16_subtables(
                 if val is None:
                     continue
                 is_printed = basis_printed.get(basis, False)
-                if is_accounts and not is_printed:
+                if is_accounts and basis == "actual":
                     fact_basis = "actual"
                     fact_inferred = False
                 else:
@@ -2896,13 +2991,26 @@ def _parse_nr17_horizontal(
 
     # Collect complete year+value rows alongside adjacent orphan value/year lines (e.g. when a
     # raised footnote mark like `1)` shifts the value row slightly above or below the year label).
-    rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]], list[str]]] = []
-    orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]], list[str]]] = []
+    rows_to_emit: list[
+        tuple[int, int, dict[str, tuple[Decimal, str]], list[str], dict[str, list[str]]]
+    ] = []
+    orphan_values: list[
+        tuple[int, float, dict[str, tuple[Decimal, str]], list[str], dict[str, list[str]]]
+    ] = []
     orphan_years: list[tuple[int, float, int, list[str]]] = []
     pending_row_markers: list[str] = []
+    inline_footnotes: dict[str, str] = {}
     foot_start_idx = len(body_lines)
 
     for row_ord, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            row_ord,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
+            continue
         if (
             _is_footer_line(line, form)
             or _is_footnote_line(line, form)
@@ -2922,6 +3030,7 @@ def _parse_nr17_horizontal(
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         row_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
+        right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
         for idx_lw, w in enumerate(left_words):
             if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text):
                 if w.text.endswith(")"):
@@ -2940,16 +3049,18 @@ def _parse_nr17_horizontal(
         left_text = " ".join(w.text for w in left_words)
         yr_m = _YEAR_RE.search(left_text)
         raw_cells: dict[str, str] = {}
-        for w in right_words:
-            _assign_cell_word_strict(
-                w,
-                anchors,
-                raw_cells,
-                max_dist=max_dist,
-                empty_markers=form.empty_markers,
-                page_number=page.number,
-                overview="nr17_total_debt",
-            )
+        cell_mks: dict[str, list[str]] = {}
+        _assign_row_cells_and_markers(
+            right_words,
+            right_sups,
+            anchors,
+            raw_cells,
+            cell_mks,
+            max_dist=max_dist,
+            empty_markers=form.empty_markers,
+            page_number=page.number,
+            overview="nr17_total_debt",
+        )
         cells: dict[str, tuple[Decimal, str]] = {}
         for col_key, raw_tok in raw_cells.items():
             parsed = _parse_cell_decimal(
@@ -2959,11 +3070,13 @@ def _parse_nr17_horizontal(
                 cells[col_key] = (parsed, raw_tok)
         if yr_m is not None and cells:
             rows_to_emit.append(
-                (row_ord, int(yr_m.group(1)), cells, [*pending_row_markers, *row_mks])
+                (row_ord, int(yr_m.group(1)), cells, [*pending_row_markers, *row_mks], cell_mks)
             )
             pending_row_markers.clear()
         elif cells:
-            orphan_values.append((row_ord, line.y0, cells, [*pending_row_markers, *row_mks]))
+            orphan_values.append(
+                (row_ord, line.y0, cells, [*pending_row_markers, *row_mks], cell_mks)
+            )
             pending_row_markers.clear()
         elif yr_m is not None and not right_words:
             orphan_years.append(
@@ -2974,7 +3087,7 @@ def _parse_nr17_horizontal(
             pending_row_markers.extend(row_mks)
 
     used_year_indices: set[int] = set()
-    for row_ord, vy, cells, val_mks in orphan_values:
+    for row_ord, vy, cells, val_mks, cell_mks in orphan_values:
         best_idx: int | None = None
         best_dy = 6.0
         for idx_y, (_y_ord, yy, _yr, _ymks) in enumerate(orphan_years):
@@ -2992,22 +3105,30 @@ def _parse_nr17_horizontal(
             raise ValueError(msg)
         used_year_indices.add(best_idx)
         _y_ord, _yy, matched_yr, yr_mks = orphan_years[best_idx]
-        rows_to_emit.append((row_ord, matched_yr, cells, [*val_mks, *yr_mks]))
+        rows_to_emit.append((row_ord, matched_yr, cells, [*val_mks, *yr_mks], cell_mks))
 
     rows_to_emit.sort(key=lambda item: item[0])
 
-    page_footnotes = _extract_page_footnotes(body_lines[foot_start_idx:], form)
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
     row_basis = "actual" if is_accounts else "unstated"
-    for _row_ord, yr, cells, row_mks in rows_to_emit:
+    for _row_ord, yr, cells, row_mks, cell_mks in rows_to_emit:
         # Nr. 17 year rows print no plan/actual label -> actual in annual_accounts, else unstated
         for col_int, metric_name in form.nr17_horizontal_metrics:
             col_no = str(col_int)
             if col_no in cells:
                 val_dec, raw_tok = cells[col_no]
                 fn_text = _resolve_footnotes(
-                    [*_extract_cell_markers(raw_tok), *row_mks, *col_fn_markers.get(col_no, ())],
+                    [
+                        *_extract_cell_markers(raw_tok),
+                        *cell_mks.get(col_no, ()),
+                        *row_mks,
+                        *col_fn_markers.get(col_no, ()),
+                    ],
                     page_footnotes,
                     unresolved=unresolved,
                 )
@@ -3128,14 +3249,26 @@ def _parse_nr17_transposed(
     # Extract numbered rows (1..18) sitting just left of a unit token from `form.unit_scale_tokens`.
     # Some PDFs put numbers on an adjacent line ±3pt from the row number/label!
     row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
+    row_cell_markers: dict[int, dict[int, list[str]]] = {}
     row_scales: dict[int, int] = {}
     row_y: dict[int, float] = {}
     row_markers: dict[int, list[str]] = {}
-    orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
+    orphan_value_lines: list[
+        tuple[float, dict[int, tuple[Decimal, str]], dict[int, list[str]]]
+    ] = []
     pending_row_mks: list[str] = []
+    inline_footnotes: dict[str, str] = {}
     foot_start_idx = len(body_lines)
 
     for body_idx, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            body_idx,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
+            continue
         if (
             _is_footer_line(line, form)
             or _is_footnote_line(line, form)
@@ -3155,6 +3288,7 @@ def _parse_nr17_transposed(
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
+        right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
         for idx_lw, w in enumerate(left_words):
             if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text):
                 if w.text.endswith(")"):
@@ -3168,16 +3302,18 @@ def _parse_nr17_transposed(
                     left_mks.append(mk)
 
         raw_vals: dict[str, str] = {}
-        for w in right_words:
-            _assign_cell_word_strict(
-                w,
-                anchors,
-                raw_vals,
-                max_dist=max_dist,
-                empty_markers=form.empty_markers,
-                page_number=page.number,
-                overview="nr17_total_debt",
-            )
+        raw_cell_mks: dict[str, list[str]] = {}
+        _assign_row_cells_and_markers(
+            right_words,
+            right_sups,
+            anchors,
+            raw_vals,
+            raw_cell_mks,
+            max_dist=max_dist,
+            empty_markers=form.empty_markers,
+            page_number=page.number,
+            overview="nr17_total_debt",
+        )
         vals: dict[int, tuple[Decimal, str]] = {}
         for col_key, raw_tok in raw_vals.items():
             parsed = _parse_cell_decimal(
@@ -3185,6 +3321,7 @@ def _parse_nr17_transposed(
             )
             if parsed is not None:
                 vals[int(col_key)] = (parsed, raw_tok)
+        cell_mks_by_yr: dict[int, list[str]] = {int(k): v for k, v in raw_cell_mks.items()}
 
         # Locate the row number right before a unit token declared on the state form (scan right-to-left
         # so digits inside a row description like `Zeilen 1 bis 7 13 Mio. EUR` never shadow row `13`).
@@ -3208,12 +3345,13 @@ def _parse_nr17_transposed(
         if row_no is not None:
             row_y[row_no] = line.y0
             row_values[row_no] = vals
+            row_cell_markers[row_no] = cell_mks_by_yr
             row_markers[row_no] = [*pending_row_mks, *left_mks]
             pending_row_mks.clear()
         elif non_monetary_row:
             pending_row_mks.clear()
         elif vals and not left_words:
-            orphan_value_lines.append((line.y0, vals))
+            orphan_value_lines.append((line.y0, vals, cell_mks_by_yr))
         elif vals:
             left_text = _norm_ws(" ".join(w.text for w in left_words))
             # Check for an unknown monetary unit on the label side before reporting missing row number.
@@ -3227,7 +3365,7 @@ def _parse_nr17_transposed(
             pending_row_mks.extend(left_mks)
 
     # Attach orphan value lines (e.g. row 3 values 0.6pt above row 3 label) to nearest row number
-    for oy, ovals in orphan_value_lines:
+    for oy, ovals, omks in orphan_value_lines:
         best_r: int | None = None
         best_dy = 5.0
         for rno, ry in row_y.items():
@@ -3242,8 +3380,12 @@ def _parse_nr17_transposed(
             )
             raise ValueError(msg)
         row_values[best_r] = ovals
+        row_cell_markers[best_r] = omks
 
-    page_footnotes = _extract_page_footnotes(body_lines[foot_start_idx:], form)
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
     default_scale = form.default_nr17_scale_eur
@@ -3256,6 +3398,7 @@ def _parse_nr17_transposed(
                 fn_text = _resolve_footnotes(
                     [
                         *_extract_cell_markers(raw_tok),
+                        *row_cell_markers.get(rno, {}).get(yr, ()),
                         *row_markers.get(rno, ()),
                         *col_fn_markers.get(str(yr), ()),
                     ],
