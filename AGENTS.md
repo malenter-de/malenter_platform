@@ -40,7 +40,8 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   answers and freeze without a database); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); the elections portal `web/wahlen/` (Start, All elections, One
-  election, Places, One place, Over the years and Turnout, against
+  election, Places, One place, Over the years, Turnout, Council, Dates with
+  `.ics`, and Direct votes, against
   `spec/api/wahlen.openapi.yaml`); and the deploy workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it

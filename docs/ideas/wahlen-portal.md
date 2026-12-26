@@ -5,11 +5,12 @@
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the places, checks, answers and freeze (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
-> `web/wahlen` with Start, All elections, One election, Places (`/orte/`),
+> `web/wahlen` with Start (next election, places, latest election, turnout
+> and council), All elections, One election, Places (`/orte/`),
 > One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/`), Turnout
-> (`/wahlbeteiligung/`), Municipal council, Coming elections and the `.ics`
-> calendar. Direct votes, data, method/glossary, the remaining readers and
-> the database are still to come. What is decided already stands in
+> (`/wahlbeteiligung/`), Municipal council, Coming elections with the `.ics`
+> calendar, and Direct votes (`/abstimmungen/`). Data, method/glossary, the
+> remaining readers and the database are still to come. What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
