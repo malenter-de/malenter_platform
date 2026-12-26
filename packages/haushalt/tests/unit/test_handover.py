@@ -3033,3 +3033,89 @@ def test_low7_r3_load_reading_rejects_unknown_parser_without_version(tmp_path: P
             parser="unknown_reader",
             parser_version=None,
         )
+
+
+def test_rv3_low3_budget_load_passes_haushalt_dataset_id_to_ensure_document(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RV3 LOW-3: haushalt.load.load_reading passes dataset_id='haushalt' to ensure_document."""
+    from contextlib import contextmanager
+
+    from haushalt import load as haushalt_load
+    from haushalt.instance import SourceConfig, StateDocument
+    from haushalt.load import load_reading
+    from malenter.reading import Column, Reading, Row, Table, Unit
+
+    instance = _make_instance(tmp_path)
+    source = SourceConfig(
+        id="budget_documents",
+        title="Budget",
+        publisher="Musterstadt",
+        address="https://example.invalid/budget",
+        licence="CC-BY-4.0",
+        terms="",
+        toml_path=tmp_path / "budget_documents.toml",
+        state_path=tmp_path / "budget_documents.state.json",
+        documents=(
+            StateDocument(
+                url="https://example.invalid/Haushaltsplan_2026.pdf",
+                title="Haushaltsplan 2026",
+                kind="budget_plan",
+                year=2026,
+                bytes=2000,
+            ),
+        ),
+    )
+    amounts = {1: 500, 10: 500, 11: 400, 18: 400, 19: 100, 23: 100, 26: 100}
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Gesamtbudget", None, None, "Gesamt"),
+        parents=[],
+        pages=[1],
+        columns=[Column(6, "plan", 2026)],
+        rows={
+            rno: Row(number=rno, page=1, words=[f"Row {rno}"], amounts={6: amounts.get(rno, 0)})
+            for rno in range(1, 27)
+        },
+    )
+    reading = Reading(tables=[table], pages=10)
+
+    captured: dict[str, Any] = {}
+
+    class _StopAfterDoc(RuntimeError):
+        pass
+
+    def _capture_ensure_document(_cur: Any, **kwargs: Any) -> int:
+        captured.update(kwargs)
+        raise _StopAfterDoc
+
+    monkeypatch.setattr(haushalt_load, "ensure_area", lambda _cur, _area: 1)
+    monkeypatch.setattr(haushalt_load, "ensure_source", lambda _cur, _src: "budget_documents")
+    monkeypatch.setattr(haushalt_load, "ensure_document", _capture_ensure_document)
+
+    class _StubConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        @contextmanager
+        def cursor(self) -> Any:
+            yield object()
+
+    with pytest.raises(_StopAfterDoc):
+        load_reading(
+            _StubConn(),  # type: ignore[arg-type]
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="1" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-26T10:00:00Z",
+            parser="budget_pdf",
+            parser_version="0.2.0",
+        )
+    assert captured.get("dataset_id") == "haushalt"
