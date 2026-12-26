@@ -260,7 +260,7 @@ export function extractAccountsKindBreakdown(
 			actual,
 			updatedPlan,
 			diff,
-			page: it.page,
+			page: it.page ?? 0,
 		};
 	});
 

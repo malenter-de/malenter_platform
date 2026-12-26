@@ -2125,6 +2125,9 @@ export const en: Copy = {
 			exact: "Verified: every printed total in this table was recomputed and matches exactly.",
 			rounding:
 				"Verified: every printed total in this table was recomputed; small differences are explained by rounding cents to whole euros.",
+			sums_only:
+				"Partially verified: every total printed in the source was recomputed and matches; no state model form is present.",
+			unchecked: "Unchecked: the source provides a flat list without a state model form or printed totals.",
 		},
 		modes: {
 			planned: {
