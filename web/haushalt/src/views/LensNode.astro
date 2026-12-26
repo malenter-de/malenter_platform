@@ -433,6 +433,7 @@ const explorer = prepareLevelExplorer(
 	taskIndexForDept,
 	partsIsActual,
 	!heroIsProvisional,
+	lens === "task" ? otherIndex : index,
 );
 const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");

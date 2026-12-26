@@ -127,7 +127,9 @@ first screen is simple, and nothing is hidden behind it.
    full name) whenever it neither touches another label, a leader line nor
    the ring, nor leaves the picture; a 1-based list position number stays
    for the case that no place is free (and below 960 px, segments from
-   5.6 % carry their percentage on the band while smaller ones carry their
+   5. Where the
+   plan prints the same number under several departments, the department's
+   printed name stands there instead.6 % carry their percentage on the band while smaller ones carry their
    1-based list position outside the ring and before their list row;
    updated Kyell, 2026-12-25); a level entry
    receives a ring segment of its own only if it is among the first seven

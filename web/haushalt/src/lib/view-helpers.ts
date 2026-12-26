@@ -997,6 +997,7 @@ export function prepareLevelExplorer(
 	taskIndex?: LensIndex | null,
 	isProvisional = isActual,
 	annotateProvisionalInAnswer = true,
+	deptIndex?: LensIndex | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1097,15 +1098,39 @@ export function prepareLevelExplorer(
 		const code = itemNode.code?.trim();
 		return code || null;
 	};
+	// A plan may print the same number under several departments ("Produktgruppe 111"
+	// below 12, 21 and 43): then the number tells nothing apart and the department's
+	// printed name does. Only a whole set of different names is used.
+	const nearestDepartment = (itemNode: Node | undefined): string | null => {
+		const slug = itemNode?.unit?.slug;
+		const deptNode = slug ? deptIndex?.unitNodeBySlug.get(slug) : undefined;
+		const parent = deptNode?.parent ? deptIndex?.byId.get(deptNode.parent) : undefined;
+		return parent && parent.kind !== "root" ? normalizePrintedLabel(parent.label) : null;
+	};
+	const departmentByRow = new Map<number, string>();
+	for (const [key, count] of labelCounts) {
+		if (count <= 1) continue;
+		const members = rows.flatMap((row, i) => (row.label.trim().toLowerCase() === key ? [i] : []));
+		const numbers = new Set(members.map((i) => resolvePrintedNumber(grouped.rows[i]?.node)));
+		if (numbers.size === members.length) continue;
+		const names = members.map((i) => nearestDepartment(grouped.rows[i]?.node));
+		if (names.includes(null) || new Set(names).size !== members.length) continue;
+		for (const [k, i] of members.entries()) departmentByRow.set(i, names[k] as string);
+	}
 	const duplicateNumberBySegKey = new Map<string, string>();
+	const departmentBySegKey = new Map<string, string>();
 	for (let i = 0; i < rows.length; i++) {
 		const row = rows[i];
 		const key = row.label.trim().toLowerCase();
 		if ((labelCounts.get(key) ?? 0) <= 1) continue;
 		const itemNode = grouped.rows[i]?.node;
 		const printedNum = resolvePrintedNumber(itemNode);
-		const disambig = itemNode ? (formatNodeIdentifier(itemNode, locale) ?? printedNum ?? itemNode.id) : row.id;
-		if (printedNum) {
+		const department = departmentByRow.get(i);
+		const disambig =
+			department ?? (itemNode ? (formatNodeIdentifier(itemNode, locale) ?? printedNum ?? itemNode.id) : row.id);
+		if (department) {
+			departmentBySegKey.set(row.segmentKey, department);
+		} else if (printedNum) {
 			duplicateNumberBySegKey.set(row.segmentKey, printedNum);
 		}
 		if (disambig && (!row.subLabel || !row.subLabel.includes(disambig))) {
@@ -1125,6 +1150,9 @@ export function prepareLevelExplorer(
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
 		const disp = segNode ? displayNodeLabel(segNode, locale, index, areasEn) : null;
 		const base = seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
+		const department = seg.isOther ? undefined : departmentBySegKey.get(seg.key);
+		// Where every entry carries the page's one name, the department alone says more in less room.
+		if (department) return labelCounts.size === 1 ? department : `${base} (${department})`;
 		const dupNum = seg.isOther ? undefined : duplicateNumberBySegKey.get(seg.key);
 		return dupNum && !base.includes(dupNum) ? `${base} (${dupNum})` : base;
 	});
@@ -1213,7 +1241,7 @@ export function prepareLevelExplorer(
 		total: allUnreported ? null : levelTotal,
 		termSectionPrefix: annotateProvisionalInAnswer ? `ring-answer-${lens}-${node.id}-${fiscalYear}` : undefined,
 		parts: grouped.rows.map((item, idx) => ({
-			label: rows[idx].label,
+			label: (labelCounts.size === 1 ? departmentByRow.get(idx) : undefined) ?? rows[idx].label,
 			labelLang: rows[idx].labelLang,
 			amount: item.reported ? item.expenses : null,
 			shareLabel: rows[idx].shareLabel,

@@ -2125,6 +2125,82 @@ test("Session S1 (unit): duplicate full names show printed product number in lis
 		);
 	}
 
+	// The same number under several departments tells nothing apart: the department's name does.
+	const departments = ["Haushalt und Finanzen", "Gemeindeorgane", "Gebäudemanagement"];
+	const sameNumber = (parentOf) => [
+		{
+			id: "root",
+			parent: null,
+			kind: "root",
+			label: "Gesamthaushalt",
+			code: null,
+			unit: null,
+			figures: dupIdx.root.figures,
+		},
+		...(parentOf
+			? departments.map((label, i) => ({
+					id: `dept-${i}`,
+					parent: "root",
+					kind: "unit",
+					label,
+					code: null,
+					unit: { slug: `amt-${i}`, level: "Amt", key: `${i}`, code: null, name: label },
+					figures: [
+						{ fiscal_year: 2019, role: "actual", income: 0, expenses: 1000 * (3 - i), result: -1000 * (3 - i) },
+					],
+				}))
+			: []),
+		...departments.map((_, i) => ({
+			id: `u-${i}`,
+			parent: parentOf ? `dept-${i}` : "root",
+			kind: "unit",
+			label: "Verwaltungssteuerung",
+			code: "1.1.1",
+			unit: {
+				slug: `${i + 1}-produktgruppe-111`,
+				level: "Produktgruppe",
+				key: "111",
+				code: "1.1.1",
+				name: "Verwaltungssteuerung",
+			},
+			figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: 1000 * (3 - i), result: -1000 * (3 - i) }],
+		})),
+	];
+	const meta = { release, area, plan_year: 2019 };
+	const byTask = indexLensTree({ ...meta, lens: "task", nodes: sameNumber(false) });
+	const byDept = indexLensTree({ ...meta, lens: "department", nodes: sameNumber(true) });
+	const prepareSame = (deptIndex) =>
+		prepareLevelExplorer(
+			byTask,
+			byTask.root,
+			"de",
+			2019,
+			"task",
+			{ fiscalYear: 2019, role: "actual" },
+			"default",
+			true,
+			null,
+			"default",
+			null,
+			null,
+			byTask,
+			true,
+			true,
+			deptIndex,
+		);
+	const named = prepareSame(byDept);
+	assert.match(JSON.stringify(named.answerSentence), /Haushalt und Finanzen/, "the answer line names the department");
+	assert.deepEqual(
+		named.segments.map((s) => s.shortLabel),
+		departments,
+	);
+	for (const [i, row] of named.rows.entries()) {
+		assert.ok(row.subLabel?.startsWith(departments[i]), `second line must name the department, got "${row.subLabel}"`);
+		assert.equal(row.ariaLabel, `Verwaltungssteuerung (${departments[i]})`);
+	}
+	// Without the department tree the number and its parent stay.
+	assert.match(prepareSame(null).rows[0].ariaLabel ?? "", /Produktgruppe 111 \(unter 1\)/);
+
 	// Unique names stay completely unchanged (no printed number appended to subLabel, ring label, or ariaLabel).
 	const uniqIdx = indexLensTree({
 		release,
