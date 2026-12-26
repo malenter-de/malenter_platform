@@ -142,9 +142,42 @@ def event_key_from_records(records: list[DbSourceRecord]) -> str:
     return leading.key
 
 
+def resolve_occurrence_place(
+    *,
+    printed_text: str | None,
+    event_place_id: int | None,
+    event_printed_text: str | None,
+    event_place_corrected: bool,
+    place_lookup: Mapping[str, int],
+) -> tuple[int | None, bool]:
+    """Return ``(place_id, not_found)`` for one occurrence under the shared place rule.
+
+    Shared by ``match``'s report, ``status`` and ``get_occurrence_places`` so all
+    three agree on every occurrence:
+    - empty printed text -> ``(event_place_id, False)``;
+    - corrected ``event.place_id`` with text equal to the event's leading text
+      -> ``(event_place_id, False)``;
+    - text matching a declared place in ``place_lookup`` -> ``(resolved_id, False)``;
+    - anything else -> ``(None, True)``.
+    """
+    norm = normalize_place(printed_text or "")
+    if not norm:
+        return (event_place_id, False)
+    if event_place_id is not None and event_place_corrected:
+        event_norm = normalize_place(event_printed_text or "")
+        if norm == event_norm:
+            return (event_place_id, False)
+    resolved = place_lookup.get(norm)
+    if resolved is not None:
+        return (resolved, False)
+    return (None, True)
+
+
 def load_place_lookup(cur: psycopg.Cursor[Any]) -> dict[str, int]:
-    """Load normalised spelling -> ``place.id`` lookup from ``termine.place``."""
-    rows = cur.execute("SELECT id, name, aliases FROM termine.place ORDER BY id").fetchall()
+    """Load normalised spelling -> ``place.id`` lookup from declared ``termine.place`` rows."""
+    rows = cur.execute(
+        "SELECT id, name, aliases FROM termine.place WHERE declared = true ORDER BY id"
+    ).fetchall()
     lookup: dict[str, int] = {}
     for row in rows:
         pid = int(row[0])
@@ -165,12 +198,22 @@ def sync_places(
 ) -> tuple[dict[str, int], dict[int, str], set[int], int]:
     """Validate areas against ``core.area`` and upsert ``termine.place`` rows.
 
+    Rows declared in ``places_catalog`` are stored with ``declared = true``;
+    existing rows no longer listed in ``places_catalog`` are kept with
+    ``declared = false`` so lookups without the instance files ignore them.
+
     Returns ``(spelling_to_place_id, place_id_to_slug, visibly_changed_place_ids, places_changed)``.
     """
     existing_rows = cur.execute(
-        "SELECT id, slug, name, aliases, address, area_id, outside FROM termine.place ORDER BY id"
+        """
+        SELECT id, slug, name, aliases, address, area_id, outside, declared
+        FROM termine.place
+        ORDER BY id
+        """
     ).fetchall()
-    existing_by_slug: dict[str, tuple[int, str, tuple[str, ...], str | None, int | None, bool]] = {
+    existing_by_slug: dict[
+        str, tuple[int, str, tuple[str, ...], str | None, int | None, bool, bool]
+    ] = {
         str(row[1]): (
             int(row[0]),
             str(row[2]),
@@ -178,6 +221,7 @@ def sync_places(
             str(row[4]) if row[4] is not None else None,
             int(row[5]) if row[5] is not None else None,
             bool(row[6]),
+            bool(row[7]),
         )
         for row in existing_rows
     }
@@ -185,7 +229,17 @@ def sync_places(
     if places_catalog is None:
         lookup: dict[str, int] = {}
         id_to_slug: dict[int, str] = {}
-        for slug, (pid, name, aliases, *_rest) in existing_by_slug.items():
+        for slug, (
+            pid,
+            name,
+            aliases,
+            _addr,
+            _area,
+            _outside,
+            cur_declared,
+        ) in existing_by_slug.items():
+            if not cur_declared:
+                continue
             id_to_slug[pid] = slug
             for sp in (name, *aliases):
                 norm = normalize_place(sp)
@@ -227,8 +281,10 @@ def sync_places(
     visibly_changed_pids: set[int] = set()
     places_changed = 0
     next_dry_id = -1
+    declared_slugs: set[str] = set()
 
     for place in places_catalog.places:
+        declared_slugs.add(place.slug)
         area_id = resolved_area_ids[place.slug]
         existing = existing_by_slug.get(place.slug)
         if existing is None:
@@ -239,8 +295,9 @@ def sync_places(
             else:
                 row = cur.execute(
                     """
-                    INSERT INTO termine.place (slug, name, aliases, address, area_id, outside)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO termine.place
+                        (slug, name, aliases, address, area_id, outside, declared)
+                    VALUES (%s, %s, %s, %s, %s, %s, true)
                     RETURNING id
                     """,
                     (
@@ -257,14 +314,14 @@ def sync_places(
                     raise RuntimeError(msg)
                 pid = int(row[0])
         else:
-            pid, cur_name, cur_aliases, cur_addr, cur_area_id, cur_outside = existing
+            pid, cur_name, cur_aliases, cur_addr, cur_area_id, cur_outside, cur_declared = existing
             visible_diff = (cur_name, cur_addr, cur_area_id, cur_outside) != (
                 place.name,
                 place.address,
                 area_id,
                 place.outside,
             )
-            any_diff = visible_diff or cur_aliases != place.aliases
+            any_diff = visible_diff or cur_aliases != place.aliases or not cur_declared
             if any_diff:
                 places_changed += 1
                 if visible_diff:
@@ -273,7 +330,8 @@ def sync_places(
                     cur.execute(
                         """
                         UPDATE termine.place
-                        SET name = %s, aliases = %s, address = %s, area_id = %s, outside = %s
+                        SET name = %s, aliases = %s, address = %s, area_id = %s,
+                            outside = %s, declared = true
                         WHERE id = %s
                         """,
                         (
@@ -290,6 +348,21 @@ def sync_places(
             norm = normalize_place(sp)
             if norm:
                 lookup[norm] = pid
+
+    for slug, (
+        pid,
+        _name,
+        _aliases,
+        _addr,
+        _area,
+        _outside,
+        cur_declared,
+    ) in existing_by_slug.items():
+        if slug in declared_slugs or not cur_declared:
+            continue
+        places_changed += 1
+        if not dry_run:
+            cur.execute("UPDATE termine.place SET declared = false WHERE id = %s", (pid,))
 
     return (lookup, id_to_slug, visibly_changed_pids, places_changed)
 

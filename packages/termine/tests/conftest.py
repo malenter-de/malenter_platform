@@ -106,7 +106,9 @@ def _bind_value(val: Any) -> Any:
 def _decode_cell(val: Any, col_name: str) -> Any:
     if val is None:
         return None
-    if col_name in ("held", "leads", "read_by_model", "outside") and isinstance(val, int):
+    if col_name in ("held", "leads", "read_by_model", "outside", "declared") and isinstance(
+        val, int
+    ):
         return bool(val)
     if col_name in ("starts", "changed_from") and isinstance(val, str):
         return json.loads(val)
@@ -182,7 +184,8 @@ class SqliteTermineDB:
                 address TEXT,
                 area_id INTEGER,
                 outside INTEGER NOT NULL,
-                geom TEXT
+                geom TEXT,
+                declared INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE termine_organiser (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

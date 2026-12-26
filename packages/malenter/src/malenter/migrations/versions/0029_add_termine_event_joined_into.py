@@ -59,6 +59,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "'The village or part of town; null for a place outside the municipality or "
         "whose village is not established yet.'"
     ),
+    "ALTER TABLE termine.place ADD COLUMN declared boolean NOT NULL DEFAULT true",
+    (
+        "COMMENT ON COLUMN termine.place.declared IS "
+        "'True while this place is declared in the instance''s `places.toml`; "
+        "false once removed from the file so lookups ignore the kept row.'"
+    ),
     "RESET ROLE",
 )
 
@@ -67,6 +73,7 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "DROP INDEX IF EXISTS termine.ix_termine_event_joined_into",
     "ALTER TABLE termine.event DROP CONSTRAINT IF EXISTS ck_termine_event_joined_into_not_self",
     "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into",
+    "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared",
     (
         "COMMENT ON TABLE termine.event IS "
         "'One event as the calendar shows it: made from one or more records of "

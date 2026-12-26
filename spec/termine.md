@@ -147,19 +147,27 @@ combination (must be exactly one of `area`, `outside = true`, or
 file and the entry. Before checking `core.area`, `match` seeds any localities
 declared under `[[area.localities]]` in `instance.toml` into `core.area` and
 `core.area_relation` (idempotently; skipped without writes on `--dry-run`).
-`match` inserts or updates declared places in `termine.place` and never deletes
-existing `termine.place` rows. A place with `area_open = true` is stored with
-`area_id = NULL` and `outside = false` and reported until its village is
-established.
+`match` inserts or updates declared places in `termine.place` with
+`declared = true` and never deletes existing `termine.place` rows; rows no
+longer declared in `places.toml` are marked `declared = false` so lookups
+without the instance files ignore them. A place with `area_open = true` is
+stored with `area_id = NULL` and `outside = false` and reported until its
+village is established.
 
-A date's printed `location_text` is matched strictly by equality after
-normalising against each place's `name` and `aliases` (no substring or partial
-guessing). Unmatched printed text keeps `place_id = NULL` and is reported with
-its count of coming dates. An event receives the place shared by most of its
-dates (`event.place_id`); a single date at another place carries its own
-`occurrence.place_id` (even when `event.place_id` is protected in
-`event.corrected`, as long as that date's printed text differs from the
-series' printed text). Because a single date at an unmatched venue also stores
+A date's printed `location_text` decides its place under one shared rule used
+by `match`'s report, `status`, and `termine.get_occurrence_places`:
+- empty printed text gives the event's place;
+- when `event.place_id` is protected in `event.corrected`, text equal after
+  normalising to the event's leading printed place gives the event's place;
+- text matching a declared (`declared = true`) place's `name` or `aliases`
+  strictly by equality after normalising gives that place (the event's place or
+  another declared place; no substring or partial guessing);
+- anything else is `not_found` (`place_id = NULL`, keeps its `printed_text`, no
+  village, and is reported with its count of coming dates).
+
+An event receives the place shared by most of its dates (`event.place_id`); a
+single date at another declared place carries its own `occurrence.place_id`.
+Because a single date at an unmatched venue also stores
 `occurrence.place_id = NULL`, `termine.get_occurrence_places` returns per
 occurrence its resolved `place_id`, its `printed_text`, and `not_found = true`
 when that date's printed venue is unknown so `te-publish` never displays the

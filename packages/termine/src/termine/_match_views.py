@@ -14,8 +14,8 @@ from termine._match_store import (
     load_db_state,
     load_place_lookup,
     occurrence_location_texts,
+    resolve_occurrence_place,
 )
-from termine.normalize import normalize_place
 from termine.sources import CalendarSource
 
 
@@ -123,43 +123,23 @@ def get_occurrence_places(
         occs = occs_by_event.get(ev.id, [])
         loc_map = occurrence_location_texts(recs, occs, tz=tz)
         leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
-        leading_norm = normalize_place(leading_rec.location_text or "") if leading_rec else ""
+        leading_text = leading_rec.location_text if leading_rec is not None else None
+        place_corrected = "place_id" in ev.corrected
 
         for occ in occs:
             printed = loc_map.get(occ.id)
-            norm = normalize_place(printed or "")
-            if occ.place_id is not None:
-                result[occ.id] = OccurrencePlace(
-                    occurrence_id=occ.id,
-                    event_id=ev.id,
-                    place_id=occ.place_id,
-                    printed_text=printed,
-                    not_found=False,
-                )
-                continue
-            if ev.place_id is not None:
-                if "place_id" in ev.corrected and norm == leading_norm:
-                    pid: int | None = ev.place_id
-                    not_found = False
-                elif not norm or (not place_lookup) or (norm in place_lookup):
-                    pid = ev.place_id
-                    not_found = False
-                else:
-                    pid = None
-                    not_found = True
-                result[occ.id] = OccurrencePlace(
-                    occurrence_id=occ.id,
-                    event_id=ev.id,
-                    place_id=pid,
-                    printed_text=printed,
-                    not_found=not_found,
-                )
-                continue
+            pid, not_found = resolve_occurrence_place(
+                printed_text=printed,
+                event_place_id=ev.place_id,
+                event_printed_text=leading_text,
+                event_place_corrected=place_corrected,
+                place_lookup=place_lookup,
+            )
             result[occ.id] = OccurrencePlace(
                 occurrence_id=occ.id,
                 event_id=ev.id,
-                place_id=None,
+                place_id=pid,
                 printed_text=printed,
-                not_found=bool(norm),
+                not_found=not_found,
             )
     return result

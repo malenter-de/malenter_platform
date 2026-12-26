@@ -11,7 +11,12 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from termine._match_store import load_db_state, load_place_lookup, occurrence_location_texts
+from termine._match_store import (
+    load_db_state,
+    load_place_lookup,
+    occurrence_location_texts,
+    resolve_occurrence_place,
+)
 from termine.normalize import normalize_place
 from termine.sources import CalendarSource
 from termine.unfold import is_coming_occurrence
@@ -75,27 +80,25 @@ def _count_unmatched_places(
             continue
         occs = occs_by_event.get(ev.id, [])
         loc_map = occurrence_location_texts(recs, occs, tz=tz)
-        leading_norm = normalize_place(leading_rec.location_text or "")
+        place_corrected = "place_id" in ev.corrected
         for occ in occs:
             if occ.status == "withdrawn":
                 continue
             if not is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=ref_time, zone=zone):
                 continue
             printed = loc_map.get(occ.id)
-            if not printed:
-                continue
-            norm = normalize_place(printed)
+            norm = normalize_place(printed or "")
             if not norm:
                 continue
-            if occ.place_id is not None:
-                continue
-            if norm in place_lookup:
-                continue
-            if ev.place_id is not None and (
-                ("place_id" in ev.corrected and norm == leading_norm) or not place_lookup
-            ):
-                continue
-            missing_norms.add(norm)
+            _, is_missing = resolve_occurrence_place(
+                printed_text=printed,
+                event_place_id=ev.place_id,
+                event_printed_text=leading_rec.location_text,
+                event_place_corrected=place_corrected,
+                place_lookup=place_lookup,
+            )
+            if is_missing:
+                missing_norms.add(norm)
     return len(missing_norms)
 
 

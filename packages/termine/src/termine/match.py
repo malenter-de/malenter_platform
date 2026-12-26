@@ -22,6 +22,7 @@ from termine._match_store import (
     event_key_from_records,
     load_db_state,
     occurrence_location_texts,
+    resolve_occurrence_place,
     set_event_join,
     sync_places,
 )
@@ -136,7 +137,7 @@ def match_instance(
 
         new_event_place: dict[int, int | None] = {}
         new_occ_place: dict[int, int | None] = {}
-        resolved_occ_place: dict[int, int | None] = {}
+        occ_not_found: dict[int, bool] = {}
         new_event_category: dict[int, str] = {}
         occ_loc_by_event: dict[int, dict[int, str | None]] = {}
         visible_changed_events: set[int] = set()
@@ -146,48 +147,46 @@ def match_instance(
             occs = occs_by_event.get(ev.id, [])
             loc_map = occurrence_location_texts(recs, occs, tz=tz)
             occ_loc_by_event[ev.id] = loc_map
+            leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
+            leading_text = leading_rec.location_text if leading_rec is not None else None
+            place_corrected = "place_id" in ev.corrected
 
-            # Item 2 & 3: places. When event.place_id is protected by corrected, keep it,
-            # while still resolving single-date exceptions whose printed text differs from
-            # the series' printed text.
+            # Item 2 & 3: places via the shared resolve_occurrence_place rule.
             if places_catalog is None and not place_lookup:
                 ev_place = ev.place_id
                 new_event_place[ev.id] = ev_place
                 for occ in occs:
                     new_occ_place[occ.id] = occ.place_id
-                    resolved_occ_place[occ.id] = (
-                        occ.place_id if occ.place_id is not None else ev_place
+                    _, is_missing = resolve_occurrence_place(
+                        printed_text=loc_map.get(occ.id),
+                        event_place_id=ev_place,
+                        event_printed_text=leading_text,
+                        event_place_corrected=place_corrected,
+                        place_lookup=place_lookup,
                     )
-            elif "place_id" in ev.corrected:
+                    occ_not_found[occ.id] = is_missing
+            elif place_corrected:
                 ev_place = ev.place_id
                 new_event_place[ev.id] = ev_place
-                leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
-                series_norm = (
-                    normalize_place(leading_rec.location_text or "") if leading_rec else ""
-                )
                 for occ in occs:
-                    occ_text = loc_map.get(occ.id)
-                    if normalize_place(occ_text or "") == series_norm:
-                        desired_occ_pid: int | None = None
-                        resolved_occ_place[occ.id] = ev_place
-                    else:
-                        resolved_pid = resolve_place_text(occ_text, place_lookup)
-                        resolved_occ_place[occ.id] = resolved_pid
-                        desired_occ_pid = (
-                            resolved_pid
-                            if resolved_pid is not None and resolved_pid != ev_place
-                            else None
-                        )
+                    resolved_pid, is_missing = resolve_occurrence_place(
+                        printed_text=loc_map.get(occ.id),
+                        event_place_id=ev_place,
+                        event_printed_text=leading_text,
+                        event_place_corrected=True,
+                        place_lookup=place_lookup,
+                    )
+                    occ_not_found[occ.id] = is_missing
+                    desired_occ_pid = (
+                        resolved_pid
+                        if resolved_pid is not None and resolved_pid != ev_place
+                        else None
+                    )
                     new_occ_place[occ.id] = desired_occ_pid
                     if desired_occ_pid != occ.place_id:
                         visible_changed_events.add(ev.id)
             else:
-                leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
-                leading_place = (
-                    resolve_place_text(leading_rec.location_text, place_lookup)
-                    if leading_rec is not None
-                    else None
-                )
+                leading_place = resolve_place_text(leading_text, place_lookup)
                 resolved_per_occ = [
                     resolve_place_text(loc_map.get(occ.id), place_lookup) for occ in occs
                 ]
@@ -199,8 +198,15 @@ def match_instance(
                 new_event_place[ev.id] = ev_place
                 if ev_place != ev.place_id:
                     visible_changed_events.add(ev.id)
-                for occ, resolved_pid in zip(occs, resolved_per_occ, strict=True):
-                    resolved_occ_place[occ.id] = resolved_pid
+                for occ in occs:
+                    resolved_pid, is_missing = resolve_occurrence_place(
+                        printed_text=loc_map.get(occ.id),
+                        event_place_id=ev_place,
+                        event_printed_text=leading_text,
+                        event_place_corrected=False,
+                        place_lookup=place_lookup,
+                    )
+                    occ_not_found[occ.id] = is_missing
                     desired_occ_pid = (
                         resolved_pid
                         if resolved_pid is not None and resolved_pid != ev_place
@@ -301,7 +307,7 @@ def match_instance(
                     occ.starts_on, occ.starts_at, as_of=ref_time, zone=zone
                 ):
                     continue
-                if resolved_occ_place.get(occ.id) is not None:
+                if not occ_not_found.get(occ.id, False):
                     continue
                 printed = loc_map.get(occ.id)
                 if not printed:

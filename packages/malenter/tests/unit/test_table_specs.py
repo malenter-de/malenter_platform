@@ -2225,6 +2225,14 @@ def test_migration_0029_adds_termine_event_joined_into_and_updates_comments(
     assert joined_col["nullable"] is True
     assert joined_col["references"] == "termine.event.id"
 
+    place_cols = [c["name"] for c in specs_by_table["termine.place"]["columns"]]
+    assert place_cols[-1] == "declared"
+    declared_col = next(
+        c for c in specs_by_table["termine.place"]["columns"] if c["name"] == "declared"
+    )
+    assert declared_col["type"] == "boolean"
+    assert declared_col.get("nullable", False) is False
+
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
         db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0029", sql=True)
@@ -2237,6 +2245,7 @@ def test_migration_0029_adds_termine_event_joined_into_and_updates_comments(
     assert "ck_termine_event_joined_into_not_self" in step_sql
     assert "joined_into IS NULL OR joined_into <> id" in step_sql
     assert "CREATE INDEX ix_termine_event_joined_into" in step_sql
+    assert "ALTER TABLE termine.place ADD COLUMN declared boolean NOT NULL DEFAULT true" in step_sql
     assert "RESET ROLE" in step_sql
 
     downgrade_buf = io.StringIO()
@@ -2249,3 +2258,4 @@ def test_migration_0029_adds_termine_event_joined_into_and_updates_comments(
         in downgrade_sql
     )
     assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
+    assert "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared" in downgrade_sql
