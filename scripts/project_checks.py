@@ -2650,6 +2650,7 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/realsteuer_reader.py",
         "packages/finanzstatistik/src/finanzstatistik/bylaw_reader.py",
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
+        "packages/election_files/src/election_files/excel_io.py",
     }
 )
 
@@ -2688,6 +2689,8 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     ),
     "finanzstatistik.bylaw_reader": frozenset({"read_bylaw_pdf", "read_bylaw_transcription"}),
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
+    # The readers of election_files are not listed yet: its own CLI and the federal freeze
+    # call them directly. The package that moves them behind the sandbox lists them all.
 }
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser

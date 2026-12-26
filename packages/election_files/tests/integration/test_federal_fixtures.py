@@ -60,7 +60,7 @@ def test_form_1983_municipality_first_votes_notes_and_key_filtering(form_1983_zi
     areas = {a.level: a.name for a in reading.units[0].areas}
     assert areas["municipality"] == "NEUBURG AM SEE"
     assert areas["district"] == "SEELANDKREIS (901)"
-    assert areas["constituency"] == "SEELAND - NORD"
+    assert areas["federal_constituency"] == "SEELAND - NORD"
 
     # Data-description remark on adjusted figures carried as a note.
     assert any(
