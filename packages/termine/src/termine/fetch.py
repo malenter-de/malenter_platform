@@ -134,7 +134,8 @@ def _cached_payload_bytes(prev_source: SourceFetchState | None) -> bytes | None:
     if not cached.is_file():
         return None
     try:
-        data = cached.read_bytes()
+        with cached.open("rb") as handle:
+            data = handle.read()
     except OSError:
         return None
     if prev_source.sha256 and hashlib.sha256(data).hexdigest() != prev_source.sha256:
