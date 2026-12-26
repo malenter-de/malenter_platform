@@ -203,11 +203,15 @@ function handlePortalRequest(req, res, activeOrigin) {
 		sec["content-security-policy"] =
 			"default-src 'self'; script-src 'self' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; object-src 'none'; frame-ancestors 'none'";
 	}
+	if (faults.badHeaderOnRoot && pathname === "/") {
+		delete sec["x-content-type-options"];
+	}
 	if (faults.badHeaderOnContest && pathname === "/wahl/bundestagswahl-2025/erststimme/") {
 		delete sec["x-content-type-options"];
 	}
-	const pageCache = faults.immutableHtml ? "public, max-age=31536000, immutable" : "no-cache";
-	const htmlCt = faults.missingHtmlUtf8 ? "text/html" : "text/html; charset=utf-8";
+	const pageCache =
+		faults.immutableHtml || faults.immutableHtmlPath === pathname ? "public, max-age=31536000, immutable" : "no-cache";
+	const htmlCt = faults.missingHtmlUtf8 || faults.badHtmlCtPath === pathname ? "text/html" : "text/html; charset=utf-8";
 
 	if (pathname === "/.deploy-manifest.json") {
 		if (faults.exposeManifest) return respond(200, { "content-type": "application/json" }, '{"version":1}');
@@ -217,28 +221,38 @@ function handlePortalRequest(req, res, activeOrigin) {
 		const body = faults.dropRobotsSitemap
 			? "User-agent: *\nAllow: /\n"
 			: `User-agent: *\nAllow: /\nSitemap: ${activeOrigin}/sitemap.xml\n`;
-		return respond(200, { ...sec, "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" }, body);
+		return respond(
+			faults.robots404 ? 404 : 200,
+			{ ...sec, "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" },
+			body,
+		);
 	}
 	if (pathname === "/sitemap.xml") {
-		const urls = [
-			`${activeOrigin}/`,
-			`${activeOrigin}/en/`,
-			`${activeOrigin}/wahlen/`,
-			`${activeOrigin}/wahl/bundestagswahl-2025/`,
-			`${activeOrigin}/wahl/bundestagswahl-2025/erststimme/`,
-			`${activeOrigin}/wahl/europawahl-2024/`,
-			`${activeOrigin}/orte/`,
-			`${activeOrigin}/ort/oberdorf/`,
-			`${activeOrigin}/termine/`,
-		];
+		const urls = faults.emptySitemap
+			? []
+			: [
+					`${activeOrigin}/`,
+					`${activeOrigin}/en/`,
+					`${activeOrigin}/wahlen/`,
+					`${activeOrigin}/wahl/bundestagswahl-2025/`,
+					`${activeOrigin}/wahl/bundestagswahl-2025/erststimme/`,
+					`${activeOrigin}/wahl/europawahl-2024/`,
+					`${activeOrigin}/orte/`,
+					`${activeOrigin}/ort/oberdorf/`,
+					`${activeOrigin}/termine/`,
+					...(faults.foreignSitemapUrl ? ["https://other.example/foreign/"] : []),
+				];
 		const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
-		return respond(200, { ...sec, "content-type": "application/xml; charset=utf-8", "cache-control": "no-cache" }, xml);
+		const ct = faults.badSitemapCt ? "text/plain; charset=utf-8" : "application/xml; charset=utf-8";
+		return respond(faults.sitemap500 ? 500 : 200, { ...sec, "content-type": ct, "cache-control": "no-cache" }, xml);
 	}
 	if (pathname === "/_astro/app.abc.css") {
+		if (faults.asset404) return respond(404, sec, "missing");
 		const cc = faults.badAssetCache ? "no-cache" : "public, max-age=31536000, immutable";
 		return respond(200, { ...sec, "content-type": "text/css; charset=utf-8", "cache-control": cc }, "body{}");
 	}
 	if (pathname === "/termine/wahlen.ics") {
+		if (faults.ics404) return respond(404, sec, "missing");
 		const ct = faults.badIcsCt ? "text/plain; charset=utf-8" : "text/calendar; charset=utf-8";
 		return respond(
 			200,
@@ -257,9 +271,13 @@ function handlePortalRequest(req, res, activeOrigin) {
 		"/orte/",
 		"/ort/oberdorf/",
 		"/termine/",
+		"/hinweis/",
 	]);
 	if (validRoutes.has(pathname)) {
-		if (faults.brokenInternalLink && pathname === "/orte/") {
+		if (faults.brokenInternalLink && pathname === "/hinweis/") {
+			return respond(404, { ...sec, "content-type": htmlCt }, "missing");
+		}
+		if (faults.brokenSamplePage && pathname === "/wahl/europawahl-2024/") {
 			return respond(404, { ...sec, "content-type": htmlCt }, "missing");
 		}
 		let label = null;
@@ -267,13 +285,18 @@ function handlePortalRequest(req, res, activeOrigin) {
 			if (faults.missingReleaseLabel) label = null;
 			else if (faults.dropLabelOnPath === pathname) label = null;
 			else if (faults.wrongReleaseLabel) label = "2025-01-01.1";
+			else if (faults.conflictingLabels && pathname === "/en/") label = "2025-01-01.1";
 			else if (faults.transientStaleLabel && hit === 1 && pathname === "/") label = "2025-12-01.1";
 			else label = "2026-03-01.1";
 		}
 		const body =
 			pathname === "/"
-				? '<a href="/wahlen/">Wahlen</a><a href="/orte/">Orte</a><a href="/termine/wahlen.ics">ICS</a><a href="#top">Top</a><a href="https://external.example/">Ext</a>'
-				: `<h1>${pathname}</h1>`;
+				? faults.noHomeLinks
+					? "<p>no links</p>"
+					: '<a href="/wahlen/">Wahlen</a><a href="/orte/">Orte</a><a href="/hinweis/">Hinweis</a><a href="#top">Top</a><a href="https://external.example/">Ext</a>'
+				: pathname === "/termine/"
+					? '<a href="/termine/wahlen.ics">ICS</a>'
+					: `<h1>${pathname}</h1>`;
 		return respond(
 			200,
 			{ ...sec, "content-type": htmlCt, "cache-control": pageCache },
@@ -281,6 +304,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 		);
 	}
 
+	if (faults.bad404Header) delete sec["x-content-type-options"];
 	if (faults.okOn404) {
 		return respond(200, { ...sec, "content-type": htmlCt }, makePageHtml({ title: "wrong 200", body: "oops" }));
 	}
@@ -380,26 +404,74 @@ test("green baseline passes with neutral User-Agent, read-only GET, max 1 connec
 
 test("each injected fault causes check-live-portal.mjs to fail and name the fault", async () => {
 	const faultCases = [
-		["500 on sitemap page", () => (faults.fail500Path = "/wahlen/"), /expected 200, got 500/],
-		["missing UTF-8 on HTML", () => (faults.missingHtmlUtf8 = true), /expected text\/html; utf-8/],
-		["wrong .ics Content-Type", () => (faults.badIcsCt = true), /text\/calendar/],
+		["500 on start page /", () => (faults.fail500Path = "/"), /GET \/ expected 200, got 500/],
+		["500 on sitemap representative", () => (faults.fail500Path = "/wahlen/"), /Kind 'wahlen'.*expected 200, got 500/],
+		["missing UTF-8 on /", () => (faults.badHtmlCtPath = "/"), /GET \/: expected text\/html; utf-8/],
+		[
+			"missing UTF-8 on representative",
+			() => (faults.badHtmlCtPath = "/wahlen/"),
+			/Kind 'wahlen'.*expected text\/html; utf-8/,
+		],
+		[
+			"404 on sampled-only page",
+			() => (faults.brokenSamplePage = true),
+			/Sitemap sample \/wahl\/europawahl-2024\/: expected 200/,
+		],
+		[
+			"bad Content-Type on sampled-only page",
+			() => (faults.badHtmlCtPath = "/wahl/europawahl-2024/"),
+			/Sitemap sample \/wahl\/europawahl-2024\/: expected 200 text\/html; utf-8/,
+		],
+		["wrong .ics Content-Type", () => (faults.badIcsCt = true), /Calendar \/termine\/wahlen\.ics.*text\/calendar/],
+		["404 on .ics calendar", () => (faults.ics404 = true), /Calendar \/termine\/wahlen\.ics.*got 404/],
 		["bad HSTS header", () => (faults.badHsts = true), /Strict-Transport-Security/],
+		[
+			"missing X-Content-Type-Options on / only",
+			() => (faults.badHeaderOnRoot = true),
+			/page \/: X-Content-Type-Options/,
+		],
 		["missing X-Content-Type-Options", () => (faults.dropXcto = true), /X-Content-Type-Options/],
 		["bad Referrer-Policy", () => (faults.badReferrer = true), /Referrer-Policy/],
 		["missing Permissions-Policy", () => (faults.dropPerm = true), /Permissions-Policy/],
 		["unsafe CSP script-src", () => (faults.unsafeCsp = true), /Content-Security-Policy/],
 		["stale CSP inline script hash", () => (faults.staleCspHash = true), /CSP script-src missing hash/],
-		["immutable HTML page cache", () => (faults.immutableHtml = true), /short Cache-Control/],
+		["immutable HTML page cache on /", () => (faults.immutableHtmlPath = "/"), /page \/: expected short Cache-Control/],
+		[
+			"immutable HTML page cache on representative",
+			() => (faults.immutableHtmlPath = "/wahlen/"),
+			/kind wahlen: expected short Cache-Control/,
+		],
 		["non-immutable _astro asset cache", () => (faults.badAssetCache = true), /immutable/],
+		["404 on _astro asset", () => (faults.asset404 = true), /Asset \/_astro\/app\.abc\.css: expected 200/],
 		["exposed .deploy-manifest.json", () => (faults.exposeManifest = true), /\.deploy-manifest\.json/],
 		["HTTP redirect 302 instead of 301", () => (faults.badRedirectStatus = true), /HTTP redirect expected 301/],
 		["HTTP redirect strips query", () => (faults.stripRedirectQuery = true), /HTTP redirect expected 301/],
 		["200 on unknown 404 path", () => (faults.okOn404 = true), /404 check failed/],
 		["bare non-portal 404 body", () => (faults.bare404 = true), /404 check failed/],
+		["missing security header on 404 page", () => (faults.bad404Header = true), /404 page: X-Content-Type-Options/],
 		["wrong release label", () => (faults.wrongReleaseLabel = true), /names release label 2025-01-01\.1/],
 		["missing release label", () => (faults.missingReleaseLabel = true), /No fetched page named release label/],
-		["broken internal link on /", () => (faults.brokenInternalLink = true), /expected 200/],
+		[
+			"broken non-sitemap link on /",
+			() => (faults.brokenInternalLink = true),
+			/Start-page link \/hinweis\/: expected 200/,
+		],
+		[
+			"bad Content-Type on non-sitemap link on /",
+			() => (faults.badHtmlCtPath = "/hinweis/"),
+			/Start-page link \/hinweis\/: expected 200 text\/html; utf-8/,
+		],
+		["no internal links on /", () => (faults.noHomeLinks = true), /Start page \/ contains no internal links/],
 		["missing Sitemap in robots.txt", () => (faults.dropRobotsSitemap = true), /robots\.txt/],
+		["404 on robots.txt", () => (faults.robots404 = true), /robots\.txt check failed \(HTTP 404/],
+		["500 on sitemap.xml", () => (faults.sitemap500 = true), /GET \/sitemap\.xml expected 200, got 500/],
+		[
+			"wrong Content-Type on sitemap.xml",
+			() => (faults.badSitemapCt = true),
+			/GET \/sitemap\.xml expected xml Content-Type/,
+		],
+		["empty sitemap.xml", () => (faults.emptySitemap = true), /sitemap\.xml contains no <loc> entries/],
+		["foreign URL in sitemap.xml", () => (faults.foreignSitemapUrl = true), /sitemap\.xml contains URL outside/],
 	];
 
 	for (const [name, inject, pattern] of faultCases) {
@@ -408,6 +480,18 @@ test("each injected fault causes check-live-portal.mjs to fail and name the faul
 		const res = await runCli(["--label", "2026-03-01.1"]);
 		assert.notEqual(res.status, 0, `Fault "${name}" must fail live check`);
 		assert.match(res.stderr, pattern, `Fault "${name}" stderr did not match ${pattern}:\n${res.stderr}`);
+	}
+
+	// Unlabelled mode catches conflicting release labels and a missing start-page label.
+	for (const [name, inject, pattern] of [
+		["conflicting labels without --label", () => (faults.conflictingLabels = true), /Conflicting release labels/],
+		["missing / label without --label", () => (faults.dropLabelOnPath = "/"), /Start page \/ is missing release label/],
+	]) {
+		resetFaults();
+		inject();
+		const res = await runCli([]);
+		assert.notEqual(res.status, 0, `Fault "${name}" must fail live check`);
+		assert.match(res.stderr, pattern);
 	}
 
 	// Short-lived TLS certificate (< 14 days remaining) fails.
@@ -450,7 +534,7 @@ test("H1: truncated HTTP response on / or a later page exits non-zero with failu
 		faults.truncatePath = route;
 		const res = await runCli(["--label", "2026-03-01.1"]);
 		assert.notEqual(res.status, 0, `Truncated ${route} must exit non-zero, got ${res.status}`);
-		assert.match(res.stderr, /\[FAIL\]/, `Truncated ${route} must print [FAIL]`);
+		assert.match(res.stderr, route === "/" ? /Truncated HTTP response/i : /\[FAIL\]/);
 		assert.match(res.stdout, /=== Summary:/, `Truncated ${route} must print summary line`);
 	}
 });
@@ -485,12 +569,12 @@ test("L5: silent host scales retry backoff (10x/60x) and transient stale .htacce
 
 	const t0 = Date.now();
 	const deadRes = await runCli(
-		["--retry-pause-ms", "5", "--timeout-ms", "500", "--max-duration-ms", "5000", "--http-url", ""],
+		["--retry-pause-ms", "15", "--timeout-ms", "500", "--max-duration-ms", "1300", "--http-url", ""],
 		`http://127.0.0.1:${deadPort}`,
 	);
 	const deadElapsed = Date.now() - t0;
 	assert.notEqual(deadRes.status, 0);
-	assert.ok(deadElapsed >= 280, `Expected scaled backoff (>=280ms for 5ms*10 + 5ms*60), got ${deadElapsed}ms`);
+	assert.ok(deadElapsed >= 900, `Expected scaled backoff (>=900ms for 15ms*10 + 15ms*60), got ${deadElapsed}ms`);
 });
 
 test("L6: contest sub-page (/wahl/<slug>/erststimme/) is its own kind and gets full representative header checks", async () => {
