@@ -127,12 +127,6 @@ export function getIsoWeekday(dateKey: string): number {
 	return jsDay === 0 ? 7 : jsDay;
 }
 
-/** Return today's and tomorrow's YYYY-MM-DD keys in Europe/Berlin. */
-export function getTodayAndTomorrow(now: Date | string): { todayKey: string; tomorrowKey: string } {
-	const todayKey = getBerlinDateKey(now);
-	return { todayKey, tomorrowKey: addDaysToDateKey(todayKey, 1) };
-}
-
 /**
  * Return the current/upcoming weekend range (Saturday..Sunday, or Sunday alone
  * when today is Sunday) in Europe/Berlin.
@@ -203,13 +197,18 @@ export function getMonthGrid(monthKey: string): MonthCell[][] {
 
 /**
  * Last local day of a date from explicit contract fields only (never guesses an end).
+ * An `ends_at` right at midnight (`00:00` Europe/Berlin) ends the preceding day rather
+ * than spilling into a second day (F12).
  */
 export function getEffectiveEndOn(d: CalendarDate): string {
 	if (d.ends_on && d.ends_on >= d.starts_on) {
 		return d.ends_on;
 	}
 	if (d.ends_at) {
-		const endBerlin = getBerlinDateKey(d.ends_at);
+		let endBerlin = getBerlinDateKey(d.ends_at);
+		if (endBerlin > d.starts_on && getBerlinTimeHHMM(d.ends_at) === "00:00") {
+			endBerlin = addDaysToDateKey(endBerlin, -1);
+		}
 		if (endBerlin >= d.starts_on) return endBerlin;
 	}
 	return d.starts_on;
@@ -231,11 +230,6 @@ export function getDisplayDay(d: CalendarDate, todayKey: string): string | null 
 	if (endOn < todayKey) return null;
 	if (d.starts_on < todayKey) return todayKey;
 	return d.starts_on;
-}
-
-/** True when date `d` takes place on `dayKey` (including every day of a multi-day event). */
-export function occursOnDay(d: CalendarDate, dayKey: string): boolean {
-	return d.starts_on <= dayKey && getEffectiveEndOn(d) >= dayKey;
 }
 
 /** True when date `d` overlaps the closed day range `[startKey, endKey]`. */
@@ -425,80 +419,6 @@ export function countUpcomingByFeed(allUpcomingDates: readonly CalendarDate[]): 
 		}
 	}
 	return counts;
-}
-
-/** Filter upcoming dates according to search text, time window, village, category and source. */
-export function filterDates(
-	dates: readonly CalendarDate[],
-	filters: CalendarFilters,
-	todayKey: string,
-	options: {
-		includePast?: boolean;
-		haystacks?: ReadonlyMap<CalendarDate, string>;
-		villageLabels?: Readonly<Record<string, string>>;
-	} = {},
-): CalendarDate[] {
-	const tokens = normalizeSearchText(filters.q).split(" ").filter(Boolean);
-	let rangeStart: string | null = null;
-	let rangeEnd: string | null = null;
-
-	if (filters.zeit === "heute") {
-		rangeStart = todayKey;
-		rangeEnd = todayKey;
-	} else if (filters.zeit === "wochenende") {
-		const wk = getWeekendRange(todayKey);
-		rangeStart = wk.startKey;
-		rangeEnd = wk.endKey;
-	} else if (filters.zeit === "monat") {
-		const monthRange = getMonthRange(todayKey.slice(0, 7));
-		rangeStart = todayKey;
-		rangeEnd = monthRange.endKey;
-	}
-
-	const out: CalendarDate[] = [];
-	for (const d of dates) {
-		if (!options.includePast && getEffectiveEndOn(d) < todayKey) continue;
-		if (rangeStart && rangeEnd && !overlapsRange(d, rangeStart, rangeEnd)) continue;
-		if (filters.ort && d.place?.village !== filters.ort) continue;
-		if (filters.art && d.category !== filters.art) continue;
-		if (filters.quelle && d.source.id !== filters.quelle) continue;
-		if (tokens.length > 0) {
-			const hay =
-				options.haystacks?.get(d) ??
-				buildSearchHaystack(d, d.place?.village ? options.villageLabels?.[d.place.village] : null);
-			let matched = true;
-			for (const tok of tokens) {
-				if (!hay.includes(tok)) {
-					matched = false;
-					break;
-				}
-			}
-			if (!matched) continue;
-		}
-		out.push(d);
-	}
-	return out;
-}
-
-/** Group upcoming dates into sorted day headings, soonest first (multi-day stands once). */
-export function groupDatesByDay(dates: readonly CalendarDate[], todayKey: string): DayGroup[] {
-	const tomorrowKey = addDaysToDateKey(todayKey, 1);
-	const buckets = new Map<string, CalendarDate[]>();
-	for (const d of dates) {
-		const displayDay = getDisplayDay(d, todayKey);
-		if (!displayDay) continue;
-		const list = buckets.get(displayDay);
-		if (list) list.push(d);
-		else buckets.set(displayDay, [d]);
-	}
-	return [...buckets.entries()]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([dayKey, items]) => ({
-			dayKey,
-			isToday: dayKey === todayKey,
-			isTomorrow: dayKey === tomorrowKey,
-			dates: [...items].sort(compareDatesWithinDay),
-		}));
 }
 
 /** Return sorted unique YYYY-MM month keys that contain upcoming dates strictly after `cutoffDayKey`. */

@@ -6,7 +6,13 @@ import { copy } from "../copy/index.ts";
 import { monthArchiveAlternates, monthArchiveRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig, Source } from "../lib/api/index.ts";
-import { getBerlinDateKey, getMonthRange, groupDatesByDay, overlapsRange } from "../lib/calendar-logic.ts";
+import {
+	getBerlinDateKey,
+	getMonthRange,
+	groupPreparedDatesLimited,
+	overlapsRange,
+	prepareDateIndex,
+} from "../lib/calendar-logic.ts";
 import { buildVillageLabelMap, formatDayHeading, formatMonthHeading } from "../lib/format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -29,14 +35,18 @@ const alternates = monthArchiveAlternates(monthKey);
 const todayKey = getBerlinDateKey(data.buildNowIso);
 const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
 
-const { startKey, endKey } = getMonthRange(monthKey);
-const effectiveStart = startKey.localeCompare(todayKey) < 0 ? todayKey : startKey;
-const monthDates = data.dates.dates.filter((d) => overlapsRange(d, effectiveStart, endKey));
-const grouped = groupDatesByDay(monthDates, effectiveStart);
-
 const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
 const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
 const builtEventSet = new Set(builtEventIds);
+
+const { startKey, endKey } = getMonthRange(monthKey);
+const effectiveStart = startKey.localeCompare(todayKey) < 0 ? todayKey : startKey;
+const monthDates = data.dates.dates.filter((d) => overlapsRange(d, effectiveStart, endKey));
+const grouped = groupPreparedDatesLimited(
+	prepareDateIndex(monthDates, effectiveStart, villageLabels),
+	effectiveStart,
+	monthDates.length,
+);
 
 const trailItems = [
 	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },

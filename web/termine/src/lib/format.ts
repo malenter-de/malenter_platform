@@ -4,6 +4,7 @@ import type { Locale } from "../shared/locales.ts";
 import { localeInfo } from "../shared/locales.ts";
 import type { CalendarDate, Change, Feed, Source } from "./api/types.ts";
 import {
+	addDaysToDateKey,
 	BERLIN_TIME_ZONE,
 	getBerlinDateKey,
 	getBerlinTimeHHMM,
@@ -95,9 +96,12 @@ export function formatDateTimeRange(d: CalendarDate, locale: Locale): string {
 		return locale === "de" ? "ohne Uhrzeit" : "no time given";
 	}
 	const startTime = getBerlinTimeHHMM(d.starts_at);
-	if (d.ends_at && getBerlinDateKey(d.ends_at) === d.starts_on) {
+	if (d.ends_at) {
+		const endBerlin = getBerlinDateKey(d.ends_at);
 		const endTime = getBerlinTimeHHMM(d.ends_at);
-		if (endTime !== startTime) {
+		const sameDay = endBerlin === d.starts_on;
+		const endsAtMidnight = endTime === "00:00" && endBerlin === addDaysToDateKey(d.starts_on, 1);
+		if ((sameDay || endsAtMidnight) && endTime !== startTime) {
 			return `${startTime}–${endTime}`;
 		}
 	}
