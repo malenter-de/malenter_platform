@@ -925,6 +925,8 @@ def enrich_api_dir(
                         "other_schedule": None,
                         "other_document_sha256": None,
                         "other_page": None,
+                        "observed_basis": None,
+                        "expected_basis": None,
                         "note": "Keine gesetzlichen Übersichten in diesem Release enthalten.",
                         "note_en": "No statutory schedule tables present in this release.",
                     }

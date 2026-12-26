@@ -1728,7 +1728,8 @@ def _load_release_scoped(
                        status, expected_amount, observed_amount, diff_amount, tolerance,
                        unit, source_kind, source_plan_year, source_supplement,
                        document_sha256, page, source_line, other_schedule,
-                       other_document_sha256, other_page, note, note_en
+                       other_document_sha256, other_page, observed_basis, expected_basis,
+                       note, note_en
                 FROM published.haushalt_schedule_check
                 WHERE release_id = %s AND ars = %s
                 ORDER BY position ASC
@@ -1758,8 +1759,10 @@ def _load_release_scoped(
                     other_schedule=None if r[18] is None else str(r[18]),
                     other_document_sha256=None if r[19] is None else str(r[19]).strip(),
                     other_page=None if r[20] is None else int(r[20]),
-                    note=None if r[21] is None else str(r[21]),
-                    note_en=None if r[22] is None else str(r[22]),
+                    observed_basis=None if r[21] is None else str(r[21]),
+                    expected_basis=None if r[22] is None else str(r[22]),
+                    note=None if r[23] is None else str(r[23]),
+                    note_en=None if r[24] is None else str(r[24]),
                 )
                 for r in sc_rows
             )

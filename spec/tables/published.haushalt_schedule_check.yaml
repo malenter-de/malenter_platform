@@ -37,8 +37,8 @@ columns:
     description: "Balance date checked, where applicable."
   - name: status
     type: text
-    description: "Outcome of the check: `exact`, `rounding`, `diff`, `failed`, `break`, `ok`, or `empty`."
-    codes: [exact, rounding, diff, failed, break, ok, empty]
+    description: "Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `diff`, `failed`, `break`, `ok`, or `empty`."
+    codes: [exact, rounding, plan_vs_actual, diff, failed, break, ok, empty]
   - name: expected_amount
     type: numeric(18, 4)
     nullable: true
@@ -97,6 +97,16 @@ columns:
     type: integer
     nullable: true
     description: "1-based PDF page of the counterpart figure."
+  - name: observed_basis
+    type: text
+    nullable: true
+    description: "Basis of the observed figure (`actual`, `plan`, or supplement column); null where not applicable."
+    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
+  - name: expected_basis
+    type: text
+    nullable: true
+    description: "Basis of the expected/reference figure (`actual`, `plan`, or supplement column); null where not applicable."
+    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
   - name: note
     type: text
     nullable: true

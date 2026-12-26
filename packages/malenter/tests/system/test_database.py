@@ -886,6 +886,36 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_schedule_check", "observed_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, observed_basis
+                    ) VALUES (
+                        %s, '999990000001', 5, 'loans_nr2', 'cross_document_stock',
+                        'probe', 'ok', 'EUR', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_check", "expected_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, expected_basis
+                    ) VALUES (
+                        %s, '999990000001', 6, 'loans_nr2', 'cross_document_stock',
+                        'probe', 'ok', 'EUR', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_amount", "statement"): lambda c, val: (
                 c.execute(
                     """

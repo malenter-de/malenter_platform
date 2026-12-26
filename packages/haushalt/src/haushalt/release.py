@@ -4968,11 +4968,12 @@ def _insert_published_schedules(
                 fiscal_year, as_of_date, status, expected_amount, observed_amount,
                 diff_amount, tolerance, unit, source_kind, source_plan_year,
                 source_supplement, document_sha256, page, source_line,
-                other_schedule, other_document_sha256, other_page, note, note_en
+                other_schedule, other_document_sha256, other_page,
+                observed_basis, expected_basis, note, note_en
             )
             VALUES (
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
             )
             """,
             [
@@ -5000,6 +5001,8 @@ def _insert_published_schedules(
                     c.other_schedule,
                     c.other_document_sha256,
                     c.other_page,
+                    c.observed_basis,
+                    c.expected_basis,
                     c.note,
                     c.note_en,
                 )

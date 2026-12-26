@@ -836,8 +836,8 @@ def test_cross_document_stock_compares_closing_against_next_accounts_opening() -
     assert len(cross) == 1
     assert cross[0].status == "diff"
     assert cross[0].diff_amount == Decimal("1500000")
-    assert getattr(cross[0], "observed_basis", None) == "actual"
-    assert getattr(cross[0], "expected_basis", None) == "actual"
+    assert cross[0].observed_basis == "actual"
+    assert cross[0].expected_basis == "actual"
 
 
 def test_cross_document_stock_distinguishes_plan_vs_actual_from_contradiction() -> None:
@@ -943,5 +943,5 @@ def test_cross_document_stock_distinguishes_plan_vs_actual_from_contradiction() 
     cross = [c for c in rec.checks if c.check_kind == "cross_document_stock"]
     assert len(cross) == 1
     assert cross[0].status == "plan_vs_actual"
-    assert getattr(cross[0], "observed_basis", None) == "plan"
-    assert getattr(cross[0], "expected_basis", None) == "actual"
+    assert cross[0].observed_basis == "plan"
+    assert cross[0].expected_basis == "actual"

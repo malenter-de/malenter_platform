@@ -3320,7 +3320,7 @@ export interface components {
 			fiscal_year: number | null;
 			as_of_date: string | null;
 			/** @enum {string} */
-			status: "exact" | "rounding" | "diff" | "failed" | "break" | "ok" | "empty";
+			status: "exact" | "rounding" | "plan_vs_actual" | "diff" | "failed" | "break" | "ok" | "empty";
 			expected_amount: string | null;
 			observed_amount: string | null;
 			diff_amount: string | null;
@@ -3336,6 +3336,10 @@ export interface components {
 			other_schedule: string | null;
 			other_document_sha256: string | null;
 			other_page: number | null;
+			/** @enum {string|null} */
+			observed_basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			/** @enum {string|null} */
+			expected_basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
 			note: string | null;
 			note_en: string | null;
 		};

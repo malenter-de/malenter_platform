@@ -31,6 +31,8 @@
 			"other_schedule": null,
 			"other_document_sha256": null,
 			"other_page": null,
+			"observed_basis": null,
+			"expected_basis": null,
 			"note": "Keine gesetzlichen Übersichten in diesem Release enthalten.",
 			"note_en": "No statutory schedule tables present in this release."
 		}

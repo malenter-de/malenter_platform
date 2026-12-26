@@ -7141,6 +7141,8 @@ components:
         - other_schedule
         - other_document_sha256
         - other_page
+        - observed_basis
+        - expected_basis
         - note
         - note_en
       properties:
@@ -7163,7 +7165,7 @@ components:
             - {type: "null"}
         status:
           type: string
-          enum: [exact, rounding, diff, failed, break, ok, empty]
+          enum: [exact, rounding, plan_vs_actual, diff, failed, break, ok, empty]
         expected_amount:
           type: [string, "null"]
           pattern: "^-?[0-9]+(\\.[0-9]+)?$"
@@ -7195,6 +7197,12 @@ components:
           type: [string, "null"]
           pattern: "^[0-9a-f]{64}$"
         other_page: {type: [integer, "null"], minimum: 1}
+        observed_basis:
+          type: [string, "null"]
+          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
+        expected_basis:
+          type: [string, "null"]
+          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
         note: {type: [string, "null"]}
         note_en: {type: [string, "null"]}
     ScheduleUnreadableEntry:

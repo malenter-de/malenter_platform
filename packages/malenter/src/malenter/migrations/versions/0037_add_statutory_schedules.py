@@ -380,7 +380,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         subject text NOT NULL,
         fiscal_year integer,
         as_of_date date,
-        status text NOT NULL CHECK (status IN ('exact', 'rounding', 'diff', 'failed', 'break', 'ok', 'empty')),
+        status text NOT NULL CHECK (status IN ('exact', 'rounding', 'plan_vs_actual', 'diff', 'failed', 'break', 'ok', 'empty')),
         expected_amount numeric(18, 4),
         observed_amount numeric(18, 4),
         diff_amount numeric(18, 4),
@@ -397,6 +397,16 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         other_schedule text,
         other_document_sha256 char(64),
         other_page integer CHECK (other_page IS NULL OR other_page >= 1),
+        observed_basis text CHECK (
+            observed_basis IS NULL OR observed_basis IN (
+                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+            )
+        ),
+        expected_basis text CHECK (
+            expected_basis IS NULL OR expected_basis IN (
+                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+            )
+        ),
         note text,
         note_en text,
         PRIMARY KEY (release_id, ars, position)
@@ -411,7 +421,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.haushalt_schedule_check.subject IS 'Deterministic key naming the checked row, column, year, or pair of observations.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.fiscal_year IS 'Fiscal year checked, where applicable.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.as_of_date IS 'Balance date checked, where applicable.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_check.status IS 'Outcome of the check: `exact`, `rounding`, `diff`, `failed`, `break`, `ok`, or `empty`.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_check.status IS 'Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `diff`, `failed`, `break`, `ok`, or `empty`.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.expected_amount IS 'Reference amount (recomputed sum, winning audited stock, financial-statement figure, or prior year''s closing balance).'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.observed_amount IS 'Observed printed amount being checked (printed total, preliminary plan figure, schedule figure, or current year''s opening balance).'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.diff_amount IS 'Signed difference `observed_amount - expected_amount`.'",
@@ -426,6 +436,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_schedule IS 'Counterpart schedule key or `financial_statement` for cross-document / statement comparisons.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_document_sha256 IS 'SHA-256 of the counterpart document in cross-document or statement comparisons.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_page IS '1-based PDF page of the counterpart figure.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_check.observed_basis IS 'Basis of the observed figure (`actual`, `plan`, or supplement column); null where not applicable.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_check.expected_basis IS 'Basis of the expected/reference figure (`actual`, `plan`, or supplement column); null where not applicable.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.note IS 'German plain-language note explaining a discrepancy, failed sum, or opening-balance break.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.note_en IS 'English plain-language note explaining a discrepancy, failed sum, or opening-balance break.'",
     "RESET ROLE",

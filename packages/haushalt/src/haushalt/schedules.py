@@ -107,6 +107,8 @@ SCHEDULE_CHECKS_CSV_COLUMNS: tuple[str, ...] = (
     "other_schedule",
     "other_document_sha256",
     "other_page",
+    "observed_basis",
+    "expected_basis",
     "note",
     "note_en",
 )
@@ -500,6 +502,8 @@ class PublishedScheduleCheckRow:
     other_page: int | None
     note: str | None
     note_en: str | None
+    observed_basis: str | None = None
+    expected_basis: str | None = None
 
 
 @dataclass(frozen=True)
@@ -578,6 +582,42 @@ def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str
         return None
     parts = [f"{m}) {footnotes[m]}" for m in marks if m in footnotes]
     return "; ".join(parts) if parts else None
+
+
+def _cross_stock_status(
+    diff: Decimal,
+    tol: Decimal,
+    observed_basis: str | None,
+    expected_basis: str | None,
+) -> str:
+    """Classify a cross-document stock delta, separating plan-vs-actual from contradictions."""
+    if diff == 0:
+        return "exact"
+    if abs(diff) <= tol:
+        return "rounding"
+    if (
+        observed_basis is not None
+        and expected_basis is not None
+        and (observed_basis == "actual") != (expected_basis == "actual")
+    ):
+        return "plan_vs_actual"
+    return "diff"
+
+
+def _stock_ref_rank(item: Mapping[str, Any]) -> tuple[int, int, int, int, int, int, int]:
+    """Rank stock observations so audited closing/as-of stocks beat prior-year opening copies."""
+    meaning_prio = 2 if item["column_meaning"] in {"closing_stock", "stock_at_date"} else 1
+    base = _observation_rank(
+        item["source_kind"],
+        item["source_plan_year"],
+        item["source_supplement"],
+        item["basis"],
+        item["basis_inferred"],
+        item["precision_eur"],
+    )
+    # Primary: source_kind (annual_accounts > supplement > plan), then basis (actual > plan),
+    # then closing_stock/stock_at_date over opening_stock copy from a later year's prior-year column.
+    return (base[0], base[1], meaning_prio, base[2], base[3], base[4], base[5])
 
 
 def reconcile_schedules(
@@ -758,61 +798,89 @@ def reconcile_schedules(
         )
         selected_indices.add(winner_idx)
 
-        # 2a. Same-schedule cross-document stock comparison (same date/year across documents)
-        winner = raw_amounts[winner_idx]
+    # 2a. Same-schedule cross-document stock comparison across all stock columns sharing the
+    # same balance date (including closing_stock of JA year N vs opening_stock of JA year N+1).
+    stock_groups: dict[tuple[Any, ...], list[int]] = {}
+    for idx, item in enumerate(raw_amounts):
         if (
-            winner["column_meaning"] in {"opening_stock", "closing_stock", "stock_at_date"}
-            and winner["unit"] == "EUR"
+            item["column_meaning"] in {"opening_stock", "closing_stock", "stock_at_date"}
+            and item["unit"] == "EUR"
         ):
-            for other_i in idxs:
-                if other_i == winner_idx:
-                    continue
-                obs = raw_amounts[other_i]
-                diff = obs["amount"] - winner["amount"]
-                tol = Decimal(max(obs["precision_eur"] or 1, winner["precision_eur"] or 1))
-                if diff == 0:
-                    st = "exact"
-                elif abs(diff) <= tol:
-                    st = "rounding"
-                else:
-                    st = "diff"
-                raw_checks.append(
-                    {
-                        "schedule": winner["schedule"],
-                        "check_kind": "cross_document_stock",
-                        "subject": (
-                            f"{winner['row_key']}:{winner['as_of_date'] or winner['fiscal_year']}:"
-                            f"{obs['source_plan_year']}_{obs['source_supplement'] or 0}"
-                        ),
-                        "fiscal_year": winner["fiscal_year"],
-                        "as_of_date": winner["as_of_date"],
-                        "status": st,
-                        "expected_amount": winner["amount"],
-                        "observed_amount": obs["amount"],
-                        "diff_amount": diff,
-                        "tolerance": tol,
-                        "unit": "EUR",
-                        "source_kind": obs["source_kind"],
-                        "source_plan_year": obs["source_plan_year"],
-                        "source_supplement": obs["source_supplement"],
-                        "document_sha256": obs["document_sha256"],
-                        "page": obs["page"],
-                        "source_line": obs["source_line"],
-                        "other_schedule": winner["schedule"],
-                        "other_document_sha256": winner["document_sha256"],
-                        "other_page": winner["page"],
-                        "note": (
-                            f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber neuerem/geprüftem Dokument."
-                            if st == "diff"
-                            else None
-                        ),
-                        "note_en": (
-                            f"Differs by {_fmt_decimal(diff)} EUR from newer or audited document."
-                            if st == "diff"
-                            else None
-                        ),
-                    }
+            if item["as_of_date"] is not None:
+                skey: tuple[Any, ...] = (item["schedule"], item["row_key"], item["as_of_date"])
+            else:
+                skey = (
+                    item["schedule"],
+                    item["row_key"],
+                    item["column_meaning"],
+                    item["fiscal_year"],
                 )
+            stock_groups.setdefault(skey, []).append(idx)
+
+    for _skey, idxs in stock_groups.items():
+        if len(idxs) < 2:
+            continue
+        ref_idx = max(idxs, key=lambda i: _stock_ref_rank(raw_amounts[i]))
+        ref = raw_amounts[ref_idx]
+        for other_i in idxs:
+            if other_i == ref_idx:
+                continue
+            obs = raw_amounts[other_i]
+            if (
+                obs["document_sha256"] == ref["document_sha256"]
+                and obs["source_plan_year"] == ref["source_plan_year"]
+                and obs["source_supplement"] == ref["source_supplement"]
+            ):
+                continue
+            diff = obs["amount"] - ref["amount"]
+            tol = Decimal(max(obs["precision_eur"] or 1, ref["precision_eur"] or 1))
+            st = _cross_stock_status(diff, tol, obs["basis"], ref["basis"])
+            if st == "plan_vs_actual":
+                note_de: str | None = (
+                    f"Planwert weicht um {_fmt_decimal(diff)} EUR vom Ist-Wert/Jahresabschluss ab."
+                )
+                note_en: str | None = (
+                    f"Planned stock differs by {_fmt_decimal(diff)} EUR from actual/audited figure."
+                )
+            elif st == "diff":
+                note_de = (
+                    f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber neuerem/geprüftem Dokument."
+                )
+                note_en = f"Differs by {_fmt_decimal(diff)} EUR from newer or audited document."
+            else:
+                note_de = None
+                note_en = None
+            raw_checks.append(
+                {
+                    "schedule": ref["schedule"],
+                    "check_kind": "cross_document_stock",
+                    "subject": (
+                        f"{ref['row_key']}:{ref['as_of_date'] or ref['fiscal_year']}:"
+                        f"{obs['source_plan_year']}_{obs['source_supplement'] or 0}"
+                    ),
+                    "fiscal_year": ref["fiscal_year"],
+                    "as_of_date": ref["as_of_date"],
+                    "status": st,
+                    "expected_amount": ref["amount"],
+                    "observed_amount": obs["amount"],
+                    "diff_amount": diff,
+                    "tolerance": tol,
+                    "unit": "EUR",
+                    "source_kind": obs["source_kind"],
+                    "source_plan_year": obs["source_plan_year"],
+                    "source_supplement": obs["source_supplement"],
+                    "document_sha256": obs["document_sha256"],
+                    "page": obs["page"],
+                    "source_line": obs["source_line"],
+                    "other_schedule": ref["schedule"],
+                    "other_document_sha256": ref["document_sha256"],
+                    "other_page": ref["page"],
+                    "observed_basis": obs["basis"],
+                    "expected_basis": ref["basis"],
+                    "note": note_de,
+                    "note_en": note_en,
+                }
+            )
 
     pub_amounts: list[PublishedScheduleAmountRow] = []
     for pos, item in enumerate(raw_amounts, start=1):
@@ -893,12 +961,28 @@ def reconcile_schedules(
                 continue
             diff = obs.amount - ref.amount
             tol = Decimal(max(obs.precision_eur or 1, ref.precision_eur or 1))
-            if diff == 0:
-                st = "exact"
-            elif abs(diff) <= tol:
-                st = "rounding"
+            st = _cross_stock_status(diff, tol, obs.basis, ref.basis)
+            if st == "plan_vs_actual":
+                note_de = (
+                    f"Geplanter Kreditbestand zum {dt.isoformat()} in {obs.schedule} weicht "
+                    f"um {_fmt_decimal(diff)} EUR vom Ist-Wert in {ref.schedule} ab."
+                )
+                note_en = (
+                    f"Planned loan stock on {dt.isoformat()} in {obs.schedule} differs "
+                    f"by {_fmt_decimal(diff)} EUR from actual figure in {ref.schedule}."
+                )
+            elif st == "diff":
+                note_de = (
+                    f"Kreditbestand zum {dt.isoformat()} weicht zwischen {obs.schedule} und "
+                    f"{ref.schedule} um {_fmt_decimal(diff)} EUR ab."
+                )
+                note_en = (
+                    f"Loan stock on {dt.isoformat()} differs between {obs.schedule} and "
+                    f"{ref.schedule} by {_fmt_decimal(diff)} EUR."
+                )
             else:
-                st = "diff"
+                note_de = None
+                note_en = None
             raw_checks.append(
                 {
                     "schedule": obs.schedule,
@@ -921,18 +1005,10 @@ def reconcile_schedules(
                     "other_schedule": ref.schedule,
                     "other_document_sha256": ref.document_sha256,
                     "other_page": ref.page,
-                    "note": (
-                        f"Kreditbestand zum {dt.isoformat()} weicht zwischen {obs.schedule} und "
-                        f"{ref.schedule} um {_fmt_decimal(diff)} EUR ab."
-                        if st == "diff"
-                        else None
-                    ),
-                    "note_en": (
-                        f"Loan stock on {dt.isoformat()} differs between {obs.schedule} and "
-                        f"{ref.schedule} by {_fmt_decimal(diff)} EUR."
-                        if st == "diff"
-                        else None
-                    ),
+                    "observed_basis": obs.basis,
+                    "expected_basis": ref.basis,
+                    "note": note_de,
+                    "note_en": note_en,
                 }
             )
 
@@ -1582,6 +1658,8 @@ def build_schedules_answer(
             "other_schedule": c.other_schedule,
             "other_document_sha256": c.other_document_sha256,
             "other_page": c.other_page,
+            "observed_basis": c.observed_basis,
+            "expected_basis": c.expected_basis,
             "note": c.note,
             "note_en": c.note_en,
         }
