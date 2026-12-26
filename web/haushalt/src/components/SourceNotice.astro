@@ -7,7 +7,7 @@
 // Never links or embeds a copy of the original document.
 // Imports no copy catalogue or formatter.
 import "../styles/notices.css";
-import type { TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/terms.ts";
 import TermText from "./TermText.astro";
 
 interface SupplementSourceItem {
@@ -148,7 +148,13 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 				<p class="source-supplements" data-source-supplements>
 					{supplements.map((s) => (
 						<span class="source-supplement-group">
-							<span>{s.labelSegments ? <TermText segments={s.labelSegments} /> : s.label}:</span>
+							<span>
+								{s.labelSegments ? (
+									<TermText segments={appendSegmentTrailingPunct(s.labelSegments, ":")} />
+								) : (
+									`${s.label}:`
+								)}
+							</span>
 							<a class="source-doc-entry" href={s.pageHref}>
 								{s.pageLinkLabel}
 							</a>

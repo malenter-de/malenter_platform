@@ -101,7 +101,10 @@ function annotateProvisionalRuns(
 			if (seg.kind === "text") {
 				out.push({ text: seg.value });
 			} else {
-				out.push({ text: seg.term.label, term: seg.term });
+				out.push({
+					text: `${seg.term.leadingPunct ?? ""}${seg.term.label}${seg.term.trailingPunct ?? ""}`,
+					term: seg.term,
+				});
 			}
 		}
 	}

@@ -11,10 +11,13 @@ interface Props {
 }
 
 const { data }: Props = $props();
+const hasPunct = $derived(Boolean(data.leadingPunct || data.trailingPunct));
 </script>
 
-<span class="term-inline" data-term={data.termId}
-	><button
+<span class={`term-inline${hasPunct ? " has-punct" : ""}`} data-term={data.termId}
+	>{#if data.leadingPunct}
+		<span class="term-punct">{data.leadingPunct}</span>
+	{/if}<button
 		type="button"
 		class="term-trigger"
 		popovertarget={data.id}
@@ -25,7 +28,9 @@ const { data }: Props = $props();
 		{data.label}
 	</button><a class="term-fallback-link" href={data.href} data-term-fallback={data.termId} lang={data.lang}
 		>{data.label}</a
-	><span
+	>{#if data.trailingPunct}
+		<span class="term-punct">{data.trailingPunct}</span>
+	{/if}<span
 		id={data.id}
 		popover="auto"
 		class="term-popover arbo-surface"
@@ -44,6 +49,19 @@ const { data }: Props = $props();
 <style>
 .term-inline {
 	display: inline;
+}
+
+/* Keep attached brackets and sentence punctuation glued to the atomic <button> trigger so
+   a closing bracket or full stop never starts a new line (Brief 3). Inside the button itself
+   wrapping stays enabled with a safety cap so long multi-word terms never overflow at 320 px. */
+.term-inline.has-punct {
+	white-space: nowrap;
+}
+
+.term-inline.has-punct .term-trigger,
+.term-inline.has-punct .term-fallback-link {
+	white-space: normal;
+	max-width: calc(100% - 1.5em);
 }
 
 /* Fallback for browsers without the Popover API (hh-web-polish Req 10):
