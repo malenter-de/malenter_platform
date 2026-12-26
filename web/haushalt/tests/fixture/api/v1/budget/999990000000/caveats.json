@@ -1346,7 +1346,7 @@
 										"group_ids": ["single-00000000-3"]
 									}
 								],
-								"any_short_form_changed": true,
+								"any_short_form_changed": false,
 								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
@@ -2367,7 +2367,7 @@
 										"group_ids": ["single-00000000-3"]
 									}
 								],
-								"any_short_form_changed": true,
+								"any_short_form_changed": false,
 								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
@@ -3215,7 +3215,7 @@
 									"group_ids": ["single-00000000-3"]
 								}
 							],
-							"any_short_form_changed": true,
+							"any_short_form_changed": false,
 							"group_ids": ["single-00000000-3"],
 							"result_corrections": [],
 							"financial_corrections": [

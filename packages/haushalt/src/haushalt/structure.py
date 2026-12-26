@@ -1161,13 +1161,14 @@ def match_amends(
                     table.kind != "annual_accounts"
                     and table.plan_year == entry.plan_year
                     and table.level == overall_level
+                    and table.statement == entry.statement
                     for table in tables
                 )
             ):
                 msg = (
                     f"Stale load for plan {entry.plan_year}: loaded tables lack the overall "
-                    f"{overall_level!r} table (reload the plan PDF with the current budget_pdf "
-                    f"reader before releasing): {entry.describe()}"
+                    f"{overall_level!r} {entry.statement} table (reload the plan PDF with the "
+                    f"current budget_pdf reader before releasing): {entry.describe()}"
                 )
                 raise CorrectionsError(msg)
             msg = (

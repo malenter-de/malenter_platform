@@ -540,7 +540,7 @@ def test_m2_plan_headline_flag_ignores_financial_only_short_form_change() -> Non
     assert col_24["any_short_form_changed"] is False, (
         "Financial-only short-form change must NOT set any_short_form_changed for result headline pages"
     )
-    gh_unit = next(u for u in plan_24["units"] if u["unit_slug"] == "gesamthaushalt")
+    gh_unit = next(u for u in plan_24["units"] if u["slug"] == "gesamthaushalt")
     gh_col_24 = next(
         c for c in gh_unit["columns"] if c["fiscal_year"] == 2024 and c["role"] == "plan"
     )

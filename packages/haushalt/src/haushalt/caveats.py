@@ -2054,7 +2054,11 @@ def _build_plan_caveats(
                         "role": role,
                         "figure_kind": figure_kind_for_column("budget_plan", role),
                         "measures": impacts,
-                        "any_short_form_changed": any(imp["changes_short_form"] for imp in impacts),
+                        "any_short_form_changed": any(
+                            imp["changes_short_form"]
+                            for imp in impacts
+                            if imp["measure"] in result_measures
+                        ),
                         "group_ids": col_gids,
                         "result_corrections": res_corrs,
                         "financial_corrections": fin_corrs,
@@ -2353,7 +2357,9 @@ def _build_plan_caveats(
                             "figure_kind": figure_kind_for_column("budget_plan", role),
                             "measures": impacts,
                             "any_short_form_changed": any(
-                                imp["changes_short_form"] for imp in impacts
+                                imp["changes_short_form"]
+                                for imp in impacts
+                                if imp["measure"] in result_measures
                             ),
                             "group_ids": col_gids,
                             "direct_corrections": direct_corrs,
@@ -2697,7 +2703,9 @@ def _build_accounts_caveats(
         "figure_kind": "annual_accounts",
         "columns": caveat_columns,
         "measures": impacts,
-        "any_short_form_changed": any(i["changes_short_form"] for i in impacts),
+        "any_short_form_changed": any(
+            i["changes_short_form"] for i in impacts if i["measure"] in result_measures
+        ),
         "group_ids": acc_gids,
         "direct_corrections": direct_corrs,
         "unit_corrections": unit_corrs_out,

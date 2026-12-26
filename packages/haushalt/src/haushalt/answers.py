@@ -35,7 +35,7 @@ from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.statement_checks import (
     AccountsColumnCheckRow,
     CashCheckRow,
-    cash_check_basis_by_column,
+    cash_check_basis_by_key,
 )
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
@@ -2873,6 +2873,31 @@ def _attach_financial(
         if tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
             figs = ctx.own_financial[slug]
+            # M4: a node with its own printed financial plan (such as Gesamthaushalt,
+            # whose Muster 2 table has no commitment column) keeps the commitment
+            # column summed from its descendant leaves, marked derived when changed.
+            own_keys = {(f.fiscal_year, f.role) for f in figs}
+            missing_comm_keys = [
+                ck
+                for ck in ctx.financial_column_keys
+                if ck[1] == "commitment" and ck not in own_keys
+            ]
+            if missing_comm_keys and tree.descendant_leaves[node_id]:
+                comm_figs = _sum_statement_figures(
+                    [ctx.own_financial[leaf_slug] for leaf_slug in tree.descendant_leaves[node_id]],
+                    missing_comm_keys,
+                    profile.financial_summary_field_names,
+                )
+                if comm_figs:
+                    comm_figs = _apply_overall_provenance(
+                        comm_figs,
+                        statement="financial",
+                        row_fields=profile.partial_financial.summary_fields,
+                        overall_orig_rows=ctx.overall_orig_rows,
+                        overall_supp_rows=ctx.overall_supp_rows,
+                    )
+                    by_key = {(f.fiscal_year, f.role): f for f in (*figs, *comm_figs)}
+                    figs = tuple(by_key[ck] for ck in ctx.financial_column_keys if ck in by_key)
         elif tree.descendant_leaves[node_id]:
             figs = _sum_statement_figures(
                 [ctx.own_financial[leaf_slug] for leaf_slug in tree.descendant_leaves[node_id]],
@@ -3588,6 +3613,11 @@ def _build_unit_tables(
                 line_dict["replaced"] = [replaced_by_col.get(col.column_no) for col in columns]
             lines.append(line_dict)
 
+        basis_by_key = (
+            cash_check_basis_by_key(cash_check)
+            if overall and statement == "financial" and cash_check is not None
+            else {}
+        )
         table_dict: dict[str, Any] = {
             "statement": statement,
             "part": part,
@@ -3595,14 +3625,7 @@ def _build_unit_tables(
             "pages": pages,
             "check": check_status,
             "columns": [
-                col.to_dict(
-                    basis=(
-                        cash_check_basis_by_column(cash_check).get(col.column_no)
-                        if overall and statement == "financial" and cash_check is not None
-                        else None
-                    )
-                )
-                for col in columns
+                col.to_dict(basis=basis_by_key.get((col.fiscal_year, col.role))) for col in columns
             ],
             "lines": lines,
         }
@@ -4308,7 +4331,7 @@ def get_accounts(
     )
     unfilled_sem_keys = {(c.column_fiscal_year, c.role) for c in col_checks if not c.filled}
     cash_check = _cash_check_for_doc(data, doc.sha256)
-    basis_by_col = cash_check_basis_by_column(cash_check)
+    basis_by_key = cash_check_basis_by_key(cash_check)
     checks_obj: dict[str, Any] = {
         "previous_year": previous_year_check,
         "plan_comparisons": plan_comparisons,
@@ -4326,7 +4349,7 @@ def get_accounts(
             col.to_dict(
                 doc_kind="annual_accounts",
                 unfilled=((col.fiscal_year, col.role) in unfilled_sem_keys),
-                basis=basis_by_col.get(col.column_no),
+                basis=basis_by_key.get((col.fiscal_year, col.role)),
             )
             for col in unified_columns
         ],
@@ -4443,14 +4466,17 @@ def get_plan(
     layout = _table_layout_info(data)
     ctx = _get_plan_context(data, plan_year)
     cash_check = _cash_check_for_doc(data, ctx.document.sha256)
-    basis_by_col = cash_check_basis_by_column(cash_check)
+    basis_by_key = cash_check_basis_by_key(cash_check)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
         "document": _document_dict(ctx.document, profile=data.profile, layout=layout),
         "units": len(ctx.units_by_slug),
-        "columns": [col.to_dict(basis=basis_by_col.get(col.column_no)) for col in ctx.plan_columns],
+        "columns": [
+            col.to_dict(basis=basis_by_key.get((col.fiscal_year, col.role)))
+            for col in ctx.plan_columns
+        ],
         "totals": _figures_to_dicts(ctx.totals),
         "lenses": list(LENSES),
     }

@@ -1136,6 +1136,69 @@ def attach_kinds(
         elif tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
             computed_kinds = _get_unit_kinds(slug, overall=is_overall_result)
+            target_cols = _figure_columns(node[figures_key])
+            # M4: if the node's financial figures gained leaf-summed commitment columns
+            # absent from its own printed financial table, splice those commitment columns
+            # into financial_kinds in exact target_cols order so lengths always align.
+            if (
+                valid_statement == "financial"
+                and computed_kinds
+                and len(computed_kinds[0]["amounts"]) < len(target_cols)
+                and tree.descendant_leaves[node_id]
+            ):
+                own_col_by_no: dict[int, tuple[str, int | None]] = {}
+                for r in first_rows_by_unit[slug]:
+                    if not include_commitment and r.fiscal_year is None:
+                        continue
+                    own_col_by_no.setdefault(r.column_no, (r.kind, r.fiscal_year))
+                own_col_keys = [
+                    (fy, _column_role_for_row(kind, fy, plan_year, accounts=False))
+                    for _cno, (kind, fy) in sorted(own_col_by_no.items())
+                ]
+                missing_comm = [
+                    ck for ck in target_cols if ck[1] == "commitment" and ck not in own_col_keys
+                ]
+                if missing_comm:
+                    leaf_slugs = tree.descendant_leaves[node_id]
+                    comm_kinds = sum_kinds(
+                        [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
+                        leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
+                        target_columns=missing_comm,
+                        profile=profile,
+                    )
+                    comm_by_row = {int(k["row"]): k for k in comm_kinds}
+                    own_idx_by_key = {ck: i for i, ck in enumerate(own_col_keys)}
+                    comm_idx_by_key = {ck: i for i, ck in enumerate(missing_comm)}
+                    merged_kinds: list[dict[str, Any]] = []
+                    for entry in computed_kinds:
+                        rn = int(entry["row"])
+                        c_entry = comm_by_row.get(rn)
+                        new_amts: list[int | None] = []
+                        new_reps: list[dict[str, Any] | None] = []
+                        own_reps = entry.get("replaced")
+                        c_reps = c_entry.get("replaced") if c_entry is not None else None
+                        for ck in target_cols:
+                            if ck in own_idx_by_key:
+                                oi = own_idx_by_key[ck]
+                                new_amts.append(entry["amounts"][oi])
+                                new_reps.append(own_reps[oi] if own_reps is not None else None)
+                            elif ck in comm_idx_by_key and c_entry is not None:
+                                ci = comm_idx_by_key[ck]
+                                new_amts.append(c_entry["amounts"][ci])
+                                rep = c_reps[ci] if c_reps is not None else None
+                                if rep is not None:
+                                    rep = {**rep, "derived": True, "supplement_page": None}
+                                new_reps.append(rep)
+                            else:
+                                new_amts.append(None)
+                                new_reps.append(None)
+                        merged_entry = {**entry, "amounts": new_amts}
+                        if any(r is not None for r in new_reps):
+                            merged_entry["replaced"] = new_reps
+                        else:
+                            merged_entry.pop("replaced", None)
+                        merged_kinds.append(merged_entry)
+                    computed_kinds = merged_kinds
             if valid_statement == "financial" and (
                 is_overall_fin
                 or any(
@@ -1144,7 +1207,7 @@ def attach_kinds(
             ):
                 subrows = financial_subrow_kinds(
                     first_rows_by_unit[slug],
-                    target_columns=_figure_columns(node[figures_key]),
+                    target_columns=target_cols,
                     plan_year=plan_year,
                     profile=profile,
                     accounts=False,

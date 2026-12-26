@@ -541,6 +541,11 @@ uv run --locked python -m haushalt.release \
     0-EUR prior-year figure). It also carries `skipped_pages`, `outlined_pages`,
     `tax_overview_unreadable`, `tax_overview_omitted`, `zeroed_tables`, and any omitted `failed` or
     `incomplete` tables into `published.haushalt_document` and `manifest.json`.
+    After applying migration `0029` to an existing database, reload existing
+    budget plans, supplementary budgets, and annual accounts with
+    `haushalt.load` so the five dated overall financial plans (`2021`,
+    `2023`–`2026`) and load diagnostics (`skipped_pages`, `outlined_pages`,
+    `tax_overview_unreadable`) are populated before running `haushalt.release`.
   - for curated everyday topics (migration `0020`): reads
     `instances/<name>/topics.toml` (empty list when absent), validates every
     `codes`, `unit_names`, and `items` selector against the released plan trees

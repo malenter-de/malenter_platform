@@ -213,6 +213,7 @@ def compute_cash_checks(
     units: Sequence[Any] | None = None,
     amounts: Sequence[Any] | None = None,
     accounts_column_checks: Sequence[AccountsColumnCheckRow] | None = None,
+    supplement_overall: Sequence[Any] | None = None,
     profile: StateProfile | None = None,
 ) -> tuple[CashCheckRow, ...]:
     """Compute release-time cash roll-forward and post-supplement basis checks per base document.
@@ -228,6 +229,8 @@ def compute_cash_checks(
         units = release.units if units is None else units
         amounts = release.amounts if amounts is None else amounts
         profile = release.profile if profile is None else profile
+        if supplement_overall is None:
+            supplement_overall = getattr(release, "supplement_overall", ())
         if accounts_column_checks is None:
             accounts_column_checks = (
                 release.accounts_column_checks
@@ -239,9 +242,20 @@ def compute_cash_checks(
     )
     if accounts_column_checks is None:
         accounts_column_checks = ()
+    if supplement_overall is None:
+        supplement_overall = ()
     base_docs = [doc for doc in documents if doc.kind in ("budget_plan", "annual_accounts")]
     if not base_docs:
         return ()
+
+    supp_overall_years_by_plan: dict[int, set[int]] = defaultdict(set)
+    for srow in supplement_overall:
+        if (
+            getattr(srow, "statement", None) == "financial"
+            and getattr(srow, "kind", None) == "plan"
+            and getattr(srow, "fiscal_year", None) is not None
+        ):
+            supp_overall_years_by_plan[int(srow.plan_year)].add(int(srow.fiscal_year))
 
     unit_level_by_key: dict[tuple[int, str], str] = {(u.plan_year, u.slug): u.level for u in units}
     unfilled_acc_cols: set[tuple[int, int | None, str]] = {
@@ -356,12 +370,35 @@ def compute_cash_checks(
         opening_unpopulated = all((c["opening_eur"] or 0) == 0 for c in ordered_cols) and any(
             (c["closing_eur"] or 0) != 0 or (c["change_eur"] or 0) != 0 for c in ordered_cols
         )
-        supplemented_years = [
-            c["fiscal_year"]
-            for c in ordered_cols
-            if c["from_supplement"] and c["fiscal_year"] is not None
-        ]
-        max_supp_year = max(supplemented_years) if supplemented_years else None
+        # Supplemented years come from the supplement's own overall financial plan
+        # (published.haushalt_supplement_overall) and the table's supplemented cells,
+        # never from cash rows alone: e.g. 1. Nachtrag 2025 amends 2025 overall
+        # investments/borrowing (and 2026-2027 partial investments) while leaving
+        # 2025 cash rows unchanged, so 2026-2028 must still be marked original_plan.
+        supp_years_set: set[int] = set()
+        if doc.kind == "budget_plan":
+            supp_years_set = set(supp_overall_years_by_plan.get(doc.plan_year, ()))
+            if not supp_years_set:
+                supp_years_set = {
+                    int(amt.fiscal_year)
+                    for amt in doc_rows
+                    if getattr(amt, "supplement", None) is not None
+                    and getattr(amt, "supplement_derived", None) is None
+                    and amt.kind == "plan"
+                    and amt.fiscal_year is not None
+                }
+            if not supp_years_set:
+                supp_years_set = {
+                    int(amt.fiscal_year)
+                    for amt in doc_rows
+                    if getattr(amt, "supplement", None) is not None
+                    and amt.kind == "plan"
+                    and amt.fiscal_year is not None
+                }
+        for rec in ordered_cols:
+            if rec["fiscal_year"] in supp_years_set and rec["role"] != "actual":
+                rec["from_supplement"] = True
+        max_supp_year = max(supp_years_set) if supp_years_set else None
 
         # Assign basis per column.
         for rec in ordered_cols:
@@ -508,3 +545,18 @@ def cash_check_basis_by_column(
     if cash_check is None:
         return {}
     return {int(c["column"]): str(c["basis"]) for c in cash_check.columns}
+
+
+def cash_check_basis_by_key(
+    cash_check: CashCheckRow | None,
+) -> Mapping[tuple[int | None, str], str]:
+    """Return ``(fiscal_year, role) -> basis`` for a document's cash check."""
+    if cash_check is None:
+        return {}
+    return {
+        (
+            None if c.get("fiscal_year") is None else int(c["fiscal_year"]),
+            str(c["role"]),
+        ): str(c["basis"])
+        for c in cash_check.columns
+    }

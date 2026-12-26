@@ -895,10 +895,15 @@ def _populate_release_dir(
     table_specs = _load_published_table_specs(spec_tables_dir)
     released_utc = ensure_utc(released_at)
 
-    write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows, spec=table_specs["amounts"])
+    write_csv(
+        target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows, spec=table_specs["amounts"]
+    )
     write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows, spec=table_specs["units"])
     write_csv(
-        target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows, spec=table_specs["documents"]
+        target_dir / "documents.csv",
+        DOCUMENTS_COLUMNS,
+        documents_rows,
+        spec=table_specs["documents"],
     )
     tax_spec: TableSpec | None = None
     if tax_overview_rows:
@@ -4925,6 +4930,7 @@ def release(
                     units=snapshot.units,
                     amounts=snapshot.amounts,
                     accounts_column_checks=accounts_column_checks,
+                    supplement_overall=snapshot.supplement_overall,
                     profile=instance.profile,
                 )
                 if snapshot is not None

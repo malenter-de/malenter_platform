@@ -323,11 +323,15 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
     published_with = db_with.to_published_release(ars=instance.area.ars, label=res_with.label)
-    # H1 & H2: Plan 2025 cash rolls forward cleanly (status == "ok"); Plan 2026 with
-    # 1. Nachtrag 2026 classifies as partial_original_basis (rolls_forward=True, all cols comparable).
+    # H1 & H2: Plan 2025 with 1. Nachtrag 2025 marks 2026-2028 as original_plan
+    # (status == "partial_original_basis", rolls_forward=True, all cols comparable);
+    # Plan 2026 with 1. Nachtrag 2026 classifies as partial_original_basis too (2027-2029).
     cc_by_year = {cc.plan_year: cc for cc in published_with.cash_checks}
-    assert cc_by_year[2025].status == "ok"
+    assert cc_by_year[2025].status == "partial_original_basis"
     assert cc_by_year[2025].rolls_forward is True
+    assert all(col["comparable"] is True for col in cc_by_year[2025].columns)
+    basis_2025 = {col["fiscal_year"]: col["basis"] for col in cc_by_year[2025].columns}
+    assert [basis_2025[y] for y in (2026, 2027, 2028)] == ["original_plan"] * 3
     assert cc_by_year[2026].status == "partial_original_basis"
     assert cc_by_year[2026].rolls_forward is True
     assert all(col["comparable"] is True for col in cc_by_year[2026].columns)
