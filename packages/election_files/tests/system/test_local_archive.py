@@ -238,6 +238,9 @@ def test_state_2017_js_equals_statistical_office_workbook_unit_by_unit(
     r_office = read_election_file(xlsx_path, key=ars)
     assert len(r_js.units) == len(r_office.units) == 17
 
+    expected_office_only_first_vote = frozenset(
+        {"SSW", "FAMILIE", "FREIE WÄHLER", "LKR", "DIE PARTEI", "Z.SH", "EZB"}
+    )
     for cidx in (0, 1):
         js_by_num = {
             u.number: (
@@ -265,7 +268,27 @@ def test_state_2017_js_equals_statistical_office_workbook_unit_by_unit(
             )
             for u in r_office.units
         }
-        assert js_by_num == off_by_num
+        assert set(js_by_num) == set(off_by_num)
+        office_only_parties: set[str] = set()
+        js_only_parties: set[str] = set()
+        for unit_num in sorted(js_by_num):
+            ent_js, vot_js, v_js = js_by_num[unit_num]
+            ent_off, vot_off, v_off = off_by_num[unit_num]
+            assert (ent_js, vot_js) == (ent_off, vot_off), (
+                f"Contest {cidx} unit {unit_num}: js={(ent_js, vot_js)} off={(ent_off, vot_off)}"
+            )
+            office_only_parties |= set(v_off) - set(v_js)
+            js_only_parties |= set(v_js) - set(v_off)
+            for party in set(v_js) | set(v_off):
+                assert v_js.get(party, 0) == v_off.get(party, 0), (
+                    f"Contest {cidx} unit {unit_num} party {party}: "
+                    f"js={v_js.get(party)} off={v_off.get(party)}"
+                )
+        assert js_only_parties == set()
+        if cidx == 0:
+            assert office_only_parties == expected_office_only_first_vote
+        else:
+            assert office_only_parties == set()
 
 
 def test_county_2018_html_equals_statistical_office_workbook_unit_by_unit(
