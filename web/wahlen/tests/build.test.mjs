@@ -383,7 +383,11 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	// L2: /wahlen/ groups elections with one heading per distinct year.
 	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
 	const yearGroups = [...wahlenHtml.matchAll(/data-year-group="(\d{4})"/g)].map((m) => m[1]);
-	assert.deepEqual(yearGroups, ["2025", "2024", "2023", "2021"], "/wahlen/ must have one heading per distinct year");
+	assert.deepEqual(
+		yearGroups,
+		["2025", "2024", "2023", "2021", "2017"],
+		"/wahlen/ must have one heading per distinct year",
+	);
 
 	// L4: Meta descriptions say only what the page actually holds.
 	const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");

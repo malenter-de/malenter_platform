@@ -1,0 +1,1594 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"slug": "oberdorf",
+	"name": "Oberdorf",
+	"membership": [
+		{
+			"election": "bundestagswahl-2017",
+			"unit_numbers": [
+				"1"
+			],
+			"comparable": true,
+			"break_reason": null,
+			"evidence": "Wahlbezirk 1 umfasste 2017 Oberdorf zusammen mit dem späteren Ortsteil Seefeld (Bekanntmachung der Gemeinde Erlenhagen 2017)."
+		},
+		{
+			"election": "bundestagswahl-2021",
+			"unit_numbers": [
+				"1"
+			],
+			"comparable": false,
+			"break_reason": {
+				"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+				"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+			},
+			"evidence": "Wahlbezirk 1 nach Ausgliederung von Seefeld in Wahlbezirk 2 (Straßenverzeichnis 2021)."
+		},
+		{
+			"election": "gemeindewahl-2023",
+			"unit_numbers": [
+				"1"
+			],
+			"comparable": true,
+			"break_reason": null,
+			"evidence": "Wahlbezirk 1 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023."
+		},
+		{
+			"election": "bundestagswahl-2025",
+			"unit_numbers": [
+				"1"
+			],
+			"comparable": true,
+			"break_reason": null,
+			"evidence": "Wahlbezirk 1 unverändert gegenüber 2021 und 2023 (Straßenverzeichnis 2025)."
+		}
+	],
+	"kinds": [
+		{
+			"kind": "federal",
+			"series": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 460,
+							"share_percent": 36.1,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 145,
+							"share_percent": 28.7,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 190,
+							"share_percent": 32.0,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 320,
+							"share_percent": 25.1,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 150,
+							"share_percent": 29.7,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 125,
+							"share_percent": 21.0,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "afd",
+						"short_name": "AfD",
+						"name": "Alternative für Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 100,
+							"share_percent": 7.8,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 50,
+							"share_percent": 9.9,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 105,
+							"share_percent": 17.7,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 122,
+							"share_percent": 9.6,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 70,
+							"share_percent": 13.9,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 70,
+							"share_percent": 11.8,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 145,
+							"share_percent": 11.4,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 58,
+							"share_percent": 11.5,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 35,
+							"share_percent": 5.9,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-linke",
+						"short_name": "Die Linke",
+						"name": "Die Linke",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 65,
+							"share_percent": 5.1,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 14,
+							"share_percent": 2.8,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 18,
+							"share_percent": 3.0,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "bsw",
+						"short_name": "BSW",
+						"name": "Bündnis Sahra Wagenknecht",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 26,
+							"share_percent": 4.4,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "piraten",
+						"short_name": "PIRATEN",
+						"name": "Piratenpartei Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 28,
+							"share_percent": 2.2,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 4,
+							"share_percent": 0.8,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "freie-waehler",
+						"short_name": "FREIE WÄHLER",
+						"name": "FREIE WÄHLER",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 20,
+							"share_percent": 1.6,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 9,
+							"share_percent": 1.8,
+							"joined": false,
+							"break_reason": {
+								"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+								"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+							}
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 9,
+							"share_percent": 1.5,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "oedp",
+						"short_name": "ÖDP",
+						"name": "Ökologisch-Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 16,
+							"share_percent": 1.3,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 3,
+							"share_percent": 0.5,
+							"joined": false,
+							"break_reason": {
+								"de": "Trat bei der dazwischenliegenden Bundestagswahl 2021 nicht an.",
+								"en": "Did not stand in the intervening 2021 federal election."
+							}
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "volt",
+						"short_name": "Volt",
+						"name": "Volt Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 5,
+							"share_percent": 1.0,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 6,
+							"share_percent": 1.0,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "tierschutzpartei",
+						"short_name": "Tierschutzpartei",
+						"name": "PARTEI MENSCH UMWELT TIERSCHUTZ",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 4,
+							"share_percent": 0.7,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-partei",
+						"short_name": "Die PARTEI",
+						"name": "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 3,
+							"share_percent": 0.5,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 212,
+							"share_percent": 35.8,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 145,
+							"share_percent": 24.5,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "afd",
+						"short_name": "AfD",
+						"name": "Alternative für Deutschland",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 106,
+							"share_percent": 17.9,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 66,
+							"share_percent": 11.1,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 35,
+							"share_percent": 5.9,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-linke",
+						"short_name": "Die Linke",
+						"name": "Die Linke",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 28,
+							"share_percent": 4.7,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				}
+			],
+			"municipality_series": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 1002,
+							"share_percent": 35.1,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 637,
+							"share_percent": 26.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 840,
+							"share_percent": 29.2,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 736,
+							"share_percent": 25.8,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 735,
+							"share_percent": 30.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 650,
+							"share_percent": 22.6,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "afd",
+						"short_name": "AfD",
+						"name": "Alternative für Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 224,
+							"share_percent": 7.8,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 245,
+							"share_percent": 10.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 500,
+							"share_percent": 17.4,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 292,
+							"share_percent": 10.2,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 368,
+							"share_percent": 15.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 370,
+							"share_percent": 12.9,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 325,
+							"share_percent": 11.4,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 294,
+							"share_percent": 12.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 170,
+							"share_percent": 5.9,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-linke",
+						"short_name": "Die Linke",
+						"name": "Die Linke",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 147,
+							"share_percent": 5.1,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 74,
+							"share_percent": 3.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 91,
+							"share_percent": 3.2,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "bsw",
+						"short_name": "BSW",
+						"name": "Bündnis Sahra Wagenknecht",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 130,
+							"share_percent": 4.5,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "freie-waehler",
+						"short_name": "FREIE WÄHLER",
+						"name": "FREIE WÄHLER",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 42,
+							"share_percent": 1.5,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 49,
+							"share_percent": 2.0,
+							"joined": true,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 45,
+							"share_percent": 1.6,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "piraten",
+						"short_name": "PIRATEN",
+						"name": "Piratenpartei Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 57,
+							"share_percent": 2.0,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 19,
+							"share_percent": 0.8,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "oedp",
+						"short_name": "ÖDP",
+						"name": "Ökologisch-Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2017",
+							"date": "2017-09-24",
+							"basis": "ballot_box",
+							"votes": 33,
+							"share_percent": 1.2,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 12,
+							"share_percent": 0.4,
+							"joined": false,
+							"break_reason": {
+								"de": "Trat bei der dazwischenliegenden Bundestagswahl 2021 nicht an.",
+								"en": "Did not stand in the intervening 2021 federal election."
+							}
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "volt",
+						"short_name": "Volt",
+						"name": "Volt Deutschland",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2021",
+							"date": "2021-09-26",
+							"basis": "ballot_box",
+							"votes": 29,
+							"share_percent": 1.2,
+							"joined": false,
+							"break_reason": null
+						},
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 32,
+							"share_percent": 1.1,
+							"joined": true,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "tierschutzpartei",
+						"short_name": "Tierschutzpartei",
+						"name": "PARTEI MENSCH UMWELT TIERSCHUTZ",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 19,
+							"share_percent": 0.7,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-partei",
+						"short_name": "Die PARTEI",
+						"name": "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative",
+						"kind": "party"
+					},
+					"contest": "second_vote",
+					"folded": true,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 16,
+							"share_percent": 0.6,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 946,
+							"share_percent": 33.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 737,
+							"share_percent": 25.7,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "afd",
+						"short_name": "AfD",
+						"name": "Alternative für Deutschland",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 506,
+							"share_percent": 17.6,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 351,
+							"share_percent": 12.2,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 175,
+							"share_percent": 6.1,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "die-linke",
+						"short_name": "Die Linke",
+						"name": "Die Linke",
+						"kind": "party"
+					},
+					"contest": "first_vote",
+					"folded": false,
+					"points": [
+						{
+							"election": "bundestagswahl-2025",
+							"date": "2025-02-23",
+							"basis": "ballot_box",
+							"votes": 152,
+							"share_percent": 5.3,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				}
+			],
+			"turnout": {
+				"kind": "federal",
+				"points": [
+					{
+						"election": "bundestagswahl-2017",
+						"date": "2017-09-24",
+						"turnout": {
+							"basis": "ballot_box",
+							"entitled": 2150,
+							"voters": 1290,
+							"turnout_percent": null,
+							"ballot_box_percent": 60.0,
+							"with_card": 387,
+							"with_card_percent": 18.0,
+							"invalid": 14,
+							"valid": 1276
+						},
+						"joined": false,
+						"break_reason": null
+					},
+					{
+						"election": "bundestagswahl-2021",
+						"date": "2021-09-26",
+						"turnout": {
+							"basis": "ballot_box",
+							"entitled": 990,
+							"voters": 510,
+							"turnout_percent": null,
+							"ballot_box_percent": 51.5,
+							"with_card": 260,
+							"with_card_percent": 26.3,
+							"invalid": 5,
+							"valid": 505
+						},
+						"joined": false,
+						"break_reason": {
+							"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
+							"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
+						}
+					},
+					{
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"turnout": {
+							"basis": "ballot_box",
+							"entitled": 1000,
+							"voters": 600,
+							"turnout_percent": null,
+							"ballot_box_percent": 60.0,
+							"with_card": 220,
+							"with_card_percent": 22.0,
+							"invalid": 6,
+							"valid": 594
+						},
+						"joined": true,
+						"break_reason": null
+					}
+				]
+			}
+		},
+		{
+			"kind": "municipal_council",
+			"series": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 546,
+							"share_percent": 34.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "ube",
+						"short_name": "UBE",
+						"name": "Unabhängige Bürger Erlenhagen",
+						"kind": "voter_group"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 385,
+							"share_percent": 24.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 321,
+							"share_percent": 20.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 161,
+							"share_percent": 10.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "zukunft_erlen",
+						"short_name": "ZfE",
+						"name": "Zukunft für Erlenhagen",
+						"kind": "voter_group"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 128,
+							"share_percent": 8.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": true,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 64,
+							"share_percent": 4.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				}
+			],
+			"municipality_series": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 2214,
+							"share_percent": 30.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "spd",
+						"short_name": "SPD",
+						"name": "Sozialdemokratische Partei Deutschlands",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 1771,
+							"share_percent": 24.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "ube",
+						"short_name": "UBE",
+						"name": "Unabhängige Bürger Erlenhagen",
+						"kind": "voter_group"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 1476,
+							"share_percent": 20.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "gruene",
+						"short_name": "GRÜNE",
+						"name": "BÜNDNIS 90/DIE GRÜNEN",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 886,
+							"share_percent": 12.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "zukunft_erlen",
+						"short_name": "ZfE",
+						"name": "Zukunft für Erlenhagen",
+						"kind": "voter_group"
+					},
+					"contest": "single",
+					"folded": false,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 738,
+							"share_percent": 10.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				},
+				{
+					"party": {
+						"key": "fdp",
+						"short_name": "FDP",
+						"name": "Freie Demokratische Partei",
+						"kind": "party"
+					},
+					"contest": "single",
+					"folded": true,
+					"points": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"basis": "all",
+							"votes": 295,
+							"share_percent": 4.0,
+							"joined": false,
+							"break_reason": null
+						}
+					]
+				}
+			],
+			"turnout": {
+				"kind": "municipal_council",
+				"points": [
+					{
+						"election": "gemeindewahl-2023",
+						"date": "2023-05-14",
+						"turnout": {
+							"basis": "all",
+							"entitled": 1010,
+							"voters": 545,
+							"turnout_percent": 54.0,
+							"ballot_box_percent": null,
+							"with_card": 121,
+							"with_card_percent": 12.0,
+							"invalid": 10,
+							"valid": 1605
+						},
+						"joined": false,
+						"break_reason": null
+					}
+				]
+			}
+		}
+	],
+	"sources": [
+		{
+			"id": "bwl-btw17",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2017 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw17/erlenhagen-wbz.csv",
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "bwl-btw21",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2021 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw21/erlenhagen-wbz.csv",
+			"sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "bwl-btw25",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2025 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw25/erlenhagen-wbz.csv",
+			"sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "lsn-btw25",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Bundestagswahl 2025 – Zweitquelle Gemeindeergebnis",
+			"official_url": "https://wahlen.example.org/btw25/lsn-erlenhagen.csv",
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+			"retrieved_on": "2026-02-15",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "second_source"
+		},
+		{
+			"id": "gem-gw23",
+			"publisher": "Gemeinde Erlenhagen (Testquelle)",
+			"title": "Endgültiges Ergebnis der Gemeindewahl am 14. Mai 2023",
+			"official_url": "https://wahlen.example.org/gw23/erlenhagen.csv",
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+			"retrieved_on": "2026-02-10",
+			"licence": null,
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}

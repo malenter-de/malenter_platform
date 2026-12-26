@@ -1,0 +1,198 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"kind": "european",
+	"series": [
+		{
+			"party": {
+				"key": "cdu",
+				"short_name": "CDU",
+				"name": "Christlich Demokratische Union Deutschlands",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 730,
+					"share_percent": 32.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "spd",
+				"short_name": "SPD",
+				"name": "Sozialdemokratische Partei Deutschlands",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 456,
+					"share_percent": 20.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "gruene",
+				"short_name": "GRÜNE",
+				"name": "BÜNDNIS 90/DIE GRÜNEN",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 365,
+					"share_percent": 16.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "afd",
+				"short_name": "AfD",
+				"name": "Alternative für Deutschland",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 342,
+					"share_percent": 15.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "fdp",
+				"short_name": "FDP",
+				"name": "Freie Demokratische Partei",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 160,
+					"share_percent": 7.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "volt",
+				"short_name": "Volt",
+				"name": "Volt Deutschland",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 137,
+					"share_percent": 6.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "oedp",
+				"short_name": "ÖDP",
+				"name": "Ökologisch-Demokratische Partei",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": true,
+			"points": [
+				{
+					"election": "europawahl-2024",
+					"date": "2024-06-09",
+					"basis": "without_postal",
+					"votes": 90,
+					"share_percent": 3.9,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		}
+	],
+	"turnout": {
+		"kind": "european",
+		"points": [
+			{
+				"election": "europawahl-2024",
+				"date": "2024-06-09",
+				"turnout": {
+					"basis": "without_postal",
+					"entitled": 5020,
+					"voters": 2300,
+					"turnout_percent": null,
+					"ballot_box_percent": null,
+					"with_card": null,
+					"with_card_percent": null,
+					"invalid": 20,
+					"valid": 2280
+				},
+				"joined": false,
+				"break_reason": null
+			}
+		]
+	},
+	"seats": [],
+	"gaps": [],
+	"sources": [
+		{
+			"id": "lsn-ew24",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
+			"official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
+			"sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+			"retrieved_on": "2026-02-10",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}
