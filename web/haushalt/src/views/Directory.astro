@@ -8,6 +8,7 @@
 // enhancement live search (hidden without JS), and a closed glossary fold.
 import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro";
 import DirectorySearchScript from "../components/DirectorySearchScript.astro";
+import InlinePart from "../components/InlinePart.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
@@ -463,7 +464,7 @@ const termNotes = buildTermNotes(termIds, locale);
 									{topic.description && <p class="dir-topic-desc">{topic.description}</p>}
 								</div>
 								<span class="dir-kind" data-directory-topic-parts>
-									{dirCopy.topicsKind} · {topic.partsLabel}
+									<InlinePart sep>{dirCopy.topicsKind}</InlinePart> {topic.partsLabel}
 								</span>
 								<span class="dir-amount tnum" data-directory-topic-amount>
 									{topic.amountShort && topic.amountExact ? (

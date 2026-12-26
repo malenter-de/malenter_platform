@@ -15,6 +15,7 @@
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.astro";
+import InlinePart from "../components/InlinePart.astro";
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -903,12 +904,14 @@ const showBestBasisCol =
 		<section id="verlauf" class="section rule-top years-section" aria-labelledby="topic-years-heading" data-topic-years>
 			<div class="wrap section-stack topic-years-wrap">
 				<h2 id="topic-years-heading" class="display-md">
-					{tp.yearsHeading}
+					<InlinePart sep={Boolean(topicYearsSuppNotice && topicPageSuppNotice)}>{tp.yearsHeading}</InlinePart>
 					{topicYearsSuppNotice && topicPageSuppNotice && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
+							</span>
+						</>
 					)}
 				</h2>
 

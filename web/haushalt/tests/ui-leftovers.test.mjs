@@ -1116,65 +1116,85 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 				const rDot = document.createRange();
 				const rNode = document.createRange();
 				const rChar = document.createRange();
+				const checkHost = (host, dots) => {
+					const hr = host.getBoundingClientRect();
+					if (hr.width === 0 || hr.height === 0) return null;
+					// Fast path: if the whole host sits on a single visual line (no wrapping), no middot can stand alone.
+					const cs = getComputedStyle(host);
+					const lh = Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.4 || 20;
+					if (hr.height <= lh * 1.6) return null;
+					for (const { node: dn, idx } of dots) {
+						rDot.setStart(dn, idx);
+						rDot.setEnd(dn, idx + 1);
+						const dr = rDot.getBoundingClientRect();
+						if (dr.width === 0 || dr.height === 0) continue;
+						const dotMidY = (dr.top + dr.bottom) / 2;
+						const tol = Math.max(dr.height, 10) * 0.6;
+						let hasPeer = false;
+						const w2 = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+						let tn;
+						while ((tn = w2.nextNode())) {
+							const txt = tn.nodeValue || "";
+							if (!txt.trim()) continue;
+							if (tn.parentElement?.closest(SKIP)) continue;
+							rNode.selectNodeContents(tn);
+							let overlaps = false;
+							for (const nr of rNode.getClientRects()) {
+								if (nr.width === 0 || nr.height === 0) continue;
+								if (nr.top - tol <= dotMidY && dotMidY <= nr.bottom + tol) {
+									overlaps = true;
+									break;
+								}
+							}
+							if (!overlaps) continue;
+							for (let j = 0; j < txt.length; j += 1) {
+								const ch = txt[j];
+								if (!ch.trim() || ch === "·") continue;
+								rChar.setStart(tn, j);
+								rChar.setEnd(tn, j + 1);
+								const cr = rChar.getBoundingClientRect();
+								if (cr.width === 0 || cr.height === 0) continue;
+								const cMidY = (cr.top + cr.bottom) / 2;
+								if (Math.abs(cMidY - dotMidY) <= tol) {
+									hasPeer = true;
+									break;
+								}
+							}
+							if (hasPeer) break;
+						}
+						if (!hasPeer) {
+							return {
+								tag: host.tagName.toLowerCase(),
+								cls: host.className || "",
+								text: (host.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 120),
+							};
+						}
+					}
+					return null;
+				};
 				let hit = null;
+				let activeHosts = [...byHost.entries()];
 				for (const w of ${JSON.stringify(widths)}) {
+					if (activeHosts.length === 0) break;
 					document.body.style.width = w + "px";
 					document.body.style.maxWidth = w + "px";
-					for (const [host, dots] of byHost) {
+					const stillWrapping = [];
+					for (const entry of activeHosts) {
+						const [host, dots] = entry;
 						const hr = host.getBoundingClientRect();
 						if (hr.width === 0 || hr.height === 0) continue;
-						for (const { node: dn, idx } of dots) {
-							rDot.setStart(dn, idx);
-							rDot.setEnd(dn, idx + 1);
-							const dr = rDot.getBoundingClientRect();
-							if (dr.width === 0 || dr.height === 0) continue;
-							const dotMidY = (dr.top + dr.bottom) / 2;
-							const tol = Math.max(dr.height, 10) * 0.6;
-							let hasPeer = false;
-							const w2 = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-							let tn;
-							while ((tn = w2.nextNode())) {
-								const txt = tn.nodeValue || "";
-								if (!txt.trim()) continue;
-								if (tn.parentElement?.closest(SKIP)) continue;
-								rNode.selectNodeContents(tn);
-								let overlaps = false;
-								for (const nr of rNode.getClientRects()) {
-									if (nr.width === 0 || nr.height === 0) continue;
-									if (nr.top - tol <= dotMidY && dotMidY <= nr.bottom + tol) {
-										overlaps = true;
-										break;
-									}
-								}
-								if (!overlaps) continue;
-								for (let j = 0; j < txt.length; j += 1) {
-									const ch = txt[j];
-									if (!ch.trim() || ch === "·") continue;
-									rChar.setStart(tn, j);
-									rChar.setEnd(tn, j + 1);
-									const cr = rChar.getBoundingClientRect();
-									if (cr.width === 0 || cr.height === 0) continue;
-									const cMidY = (cr.top + cr.bottom) / 2;
-									if (Math.abs(cMidY - dotMidY) <= tol) {
-										hasPeer = true;
-										break;
-									}
-								}
-								if (hasPeer) break;
-							}
-							if (!hasPeer) {
-								hit = {
-									w,
-									tag: host.tagName.toLowerCase(),
-									cls: host.className || "",
-									text: (host.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 120),
-								};
-								break;
-							}
+						const cs = getComputedStyle(host);
+						const lh = Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.4 || 20;
+						if (hr.height <= lh * 1.6) continue;
+						stillWrapping.push(entry);
+						const bad = checkHost(host, dots);
+						if (bad) {
+							hit = { w, ...bad };
+							break;
 						}
-						if (hit) break;
 					}
 					if (hit) break;
+					activeHosts = stillWrapping;
 				}
 				document.body.style.width = origW;
 				document.body.style.maxWidth = origMaxW;

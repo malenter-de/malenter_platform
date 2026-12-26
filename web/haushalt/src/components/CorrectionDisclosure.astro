@@ -9,6 +9,7 @@
 
 import "../styles/notices.css";
 import type { FoldableCorrectionDisclosure } from "../lib/corrections.ts";
+import InlinePart from "./InlinePart.astro";
 
 interface Props {
 	disclosure: FoldableCorrectionDisclosure;
@@ -59,8 +60,12 @@ const showGroupHead =
 				<div class="correction-group" data-correction-group={group.domKey ?? group.id}>
 					{showGroupHead && (headPrefix || group.title) && (
 						<p class="correction-group-head">
-							{headPrefix && <strong class="tnum">{headPrefix}</strong>}
-							{headPrefix && group.title ? " · " : null}
+							{headPrefix && (
+								<InlinePart sep={Boolean(group.title)}>
+									<strong class="tnum">{headPrefix}</strong>
+								</InlinePart>
+							)}
+							{headPrefix && group.title ? " " : null}
 							{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
 						</p>
 					)}
@@ -139,11 +144,16 @@ const showGroupHead =
 
 		{disclosure.dataLinks.length > 0 && (
 			<p class="correction-data-row">
-				{disclosure.dataLinks.map((link, idx) => [
-					idx > 0 ? " · " : null,
-					// biome-ignore format: single-line <a> avoids spurious JSX whitespace
-					<a class="correction-link" href={link.href} aria-label={link.ariaLabel} data-correction-data-link>{link.label}</a>,
-				])}
+				{disclosure.dataLinks.map((link, idx) => (
+					<>
+						{idx > 0 && " "}
+						<InlinePart sep={idx < disclosure.dataLinks.length - 1}>
+							<a class="correction-link" href={link.href} aria-label={link.ariaLabel} data-correction-data-link>
+								{link.label}
+							</a>
+						</InlinePart>
+					</>
+				))}
 			</p>
 		)}
 	</div>

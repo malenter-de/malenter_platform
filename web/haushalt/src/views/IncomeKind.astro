@@ -11,6 +11,7 @@ import AccountsItemsTable from "../components/AccountsItemsTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.astro";
+import InlinePart from "../components/InlinePart.astro";
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -607,12 +608,16 @@ const allTermNotes = buildTermNotes(termIds, locale);
 		>
 			<div class="wrap section-stack">
 				<h2 id="income-kind-years-heading" class="display-md">
-					{itemsCourse.heading}
+					<InlinePart sep={Boolean(incomeKindYearsSuppNotice && incomeKindPageSuppNotice)}>
+						{itemsCourse.heading}
+					</InlinePart>
 					{incomeKindYearsSuppNotice && incomeKindPageSuppNotice && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{formatSupplementShortTag(incomeKindYearsSuppNotice.supplementNumber, locale)}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{formatSupplementShortTag(incomeKindYearsSuppNotice.supplementNumber, locale)}
+							</span>
+						</>
 					)}
 				</h2>
 				<ItemsYearsCourse idPrefix={`income-kind-${row}-${locale}`} model={itemsCourse} />

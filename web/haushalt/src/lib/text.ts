@@ -2,6 +2,25 @@
 // (for <title> and <meta>) or into tokens so official German strings can be
 // wrapped in <span lang="de"> on English pages.
 
+/** Non-breaking space + middot glued directly to the end of an inline part so "·" never starts or stands alone on a line. */
+export const INLINE_SEP_GLUE = "\u00A0·";
+
+/** Non-breaking space + middot + breaking space for joining inline plain-text parts. */
+export const INLINE_SEP = "\u00A0· ";
+
+/** Join non-empty inline text parts with a middot glued to the preceding part (`\u00A0· `). */
+export function joinInlineParts(parts: readonly (string | null | undefined | false)[]): string {
+	return parts
+		.map((part) => (typeof part === "string" ? part.trim() : ""))
+		.filter((part) => part.length > 0)
+		.join(INLINE_SEP);
+}
+
+/** Replace any breakable space before a middot with a non-breaking space (`\u00A0· `). */
+export function glueInlineMiddots(text: string): string {
+	return text.replace(/[ \t\r\n]+·[ \t\r\n]+/g, INLINE_SEP);
+}
+
 export function fill(text: string, values: Record<string, string | number>): string {
 	return text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
 }

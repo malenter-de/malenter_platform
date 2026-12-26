@@ -1508,9 +1508,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			{#if sumSummaryDetail}
 				<details class="rank-sum-details" data-rank-sum-details data-print-expand>
 					<summary class="rank-sum-summary tnum">
-						<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+						<strong
+							>{sumSummaryPrefix} {sumSummaryAmount}{#if exactSumToggleLabel}
+								<span class="inline-sep" aria-hidden="true">{"\u00A0·"}</span>
+							{/if}</strong
+						>
 						{#if exactSumToggleLabel}
-							<span class="rank-sum-toggle">· {exactSumToggleLabel}</span>
+							<span class="rank-sum-toggle"> {exactSumToggleLabel}</span>
 						{/if}
 					</summary>
 					<p class="rank-sum-detail tnum" data-rank-sum-detail>{sumSummaryDetail}</p>

@@ -9,6 +9,7 @@ import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../compon
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
+import InlinePart from "../components/InlinePart.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
@@ -549,12 +550,14 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 		<section id={leviesView.sectionId} class="section rule-top" aria-labelledby="levies-heading" data-levies-section>
 			<div class="wrap section-stack">
 				<h2 id="levies-heading" class="display-md">
-					{leviesView.heading}
+					<InlinePart sep={Boolean(leviesSuppTag)}>{leviesView.heading}</InlinePart>
 					{leviesSuppTag && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{leviesSuppTag}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{leviesSuppTag}
+							</span>
+						</>
 					)}
 				</h2>
 				<DistrictStateLevies model={leviesView} />

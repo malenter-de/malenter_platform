@@ -7,6 +7,7 @@
 import "../styles/theme.css";
 import "../styles/global.css";
 import BrandMark from "../components/BrandMark.astro";
+import InlinePart from "../components/InlinePart.astro";
 import LanguageLinks from "../components/LanguageLinks.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import PlanYears from "../components/PlanYears.astro";
@@ -417,21 +418,16 @@ const footerGroups: FooterGroup[] = [
 							<ul aria-labelledby={group.id}>
 								{group.links.map((item) => (
 									<li class={item.beside ? "foot-link-pair" : undefined}>
-										<a
-											href={item.href}
-											rel={item.external ? "noopener noreferrer external" : undefined}
-											aria-current={item.href === currentPath ? "page" : undefined}
-										>
-											{item.label}
-										</a>
-										{item.beside && (
-											<>
-												<span class="foot-link-sep" aria-hidden="true">
-													·
-												</span>
-												<a href={item.beside.href}>{item.beside.label}</a>
-											</>
-										)}
+										<InlinePart sep={Boolean(item.beside)} sepClass="foot-link-sep" wrap={Boolean(item.beside)}>
+											<a
+												href={item.href}
+												rel={item.external ? "noopener noreferrer external" : undefined}
+												aria-current={item.href === currentPath ? "page" : undefined}
+											>
+												{item.label}
+											</a>
+										</InlinePart>
+										{item.beside && <a href={item.beside.href}>{item.beside.label}</a>}
 									</li>
 								))}
 							</ul>
@@ -930,13 +926,14 @@ const footerGroups: FooterGroup[] = [
 .foot-link-pair {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	align-items: baseline;
 	gap: 0 0.35rem;
 	min-height: var(--arbo-target);
 	padding-block: 0.2rem;
 }
 
 .foot-link-pair a {
+	display: inline;
 	min-height: 1.5rem;
 	padding-block: 0.18rem;
 }

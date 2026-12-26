@@ -8,6 +8,7 @@
 // small per-resident indicator charts (revenue in --hh-income, spending in
 // --hh-whole); (c) tax assessment rates step chart; (d) folded complete table of
 // every indicator and year with CSV download.
+import InlinePart from "../components/InlinePart.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import StepSeriesChart from "../components/StepSeriesChart.svelte";
 import TermNotes from "../components/TermNotes.astro";
@@ -29,7 +30,7 @@ import Layout from "../layouts/Layout.astro";
 import { getFinanceStats, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { prepareFinanceStatsPageModel } from "../lib/finance-stats.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, joinInlineParts, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -116,24 +117,26 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 					<ul class="sources-list">
 						{model.sources.map((src) => (
 							<li data-stats-source={src.key}>
-								{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
-								{src.files.length === 1 ? (
-									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
-										{src.files[0].label}
-									</a>
-								) : (
-									<span lang={dataLang}>{src.title}</span>
-								)}
-								{" · "}
-								<span class="source-licence">
-									<TextWithLicence
-										template={src.licenceTemplate}
-										licence={src.licence}
-										locale={locale}
-										linkClass="source-link"
-									/>
-								</span>
-								{" · "}
+								<InlinePart sep>
+									{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
+									{src.files.length === 1 ? (
+										<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
+											{src.files[0].label}
+										</a>
+									) : (
+										<span lang={dataLang}>{src.title}</span>
+									)}
+								</InlinePart>{" "}
+								<InlinePart sep>
+									<span class="source-licence">
+										<TextWithLicence
+											template={src.licenceTemplate}
+											licence={src.licence}
+											locale={locale}
+											linkClass="source-link"
+										/>
+									</span>
+								</InlinePart>{" "}
 								<span class="source-change-note">{src.changeNote}</span>
 								{src.files.length > 1 && src.filesSummary && (
 									<details class="source-files-details" data-source-files-details>
@@ -153,8 +156,10 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 						))}
 					</ul>
 					<p class="sources-leaving">
-						{t.source.leavingNotice} ·
-						<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
+						<InlinePart sep>{t.source.leavingNotice}</InlinePart>{" "}
+						<InlinePart sep>
+							<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+						</InlinePart>{" "}
 						<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
 					</p>
 				</div>
@@ -227,9 +232,11 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 														{(row.perResidentFormatted || row.yoyFormatted) && (
 															<span class="euro-debt-meta">
 																{row.perResidentFormatted && row.perResidentExact && (
-																	<span title={row.perResidentExact}>{row.perResidentFormatted}</span>
+																	<InlinePart sep={Boolean(row.yoyFormatted)}>
+																		<span title={row.perResidentExact}>{row.perResidentFormatted}</span>
+																	</InlinePart>
 																)}
-																{row.perResidentFormatted && row.yoyFormatted && " · "}
+																{row.perResidentFormatted && row.yoyFormatted && " "}
 																{row.yoyFormatted && row.yoyExact && (
 																	<span title={row.yoyExact}>{row.yoyFormatted}</span>
 																)}
@@ -443,7 +450,7 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 													{model.debtChart?.hasAnyBreaks && (
 														<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 															{row.breakNotes.length > 0 ? (
-																row.breakNotes.join(" · ")
+																joinInlineParts(row.breakNotes)
 															) : (
 																<>
 																	<span aria-hidden="true">–</span>
@@ -591,7 +598,7 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 													{model.taxRatesChart && model.taxRatesChart.breakNotes.length > 0 && (
 														<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 															{row.breakNotes.length > 0 ? (
-																row.breakNotes.join(" · ")
+																joinInlineParts(row.breakNotes)
 															) : (
 																<>
 																	<span aria-hidden="true">–</span>
@@ -720,11 +727,15 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 				</details>
 
 				<p class="api-note">
-					<strong>{t.source.apiLabel}</strong>{" "}
-					<a class="source-link" href={primaryApiUrl} data-finance-stats-api-link>
-						<code>{primaryApiUrl}</code>
-					</a>{" "}
-					· <a class="source-link" href={routes.data[locale]}>{t.overview.sourceLineDataLink}</a> ·{" "}
+					<InlinePart sep>
+						<strong>{t.source.apiLabel}</strong>{" "}
+						<a class="source-link" href={primaryApiUrl} data-finance-stats-api-link>
+							<code>{primaryApiUrl}</code>
+						</a>
+					</InlinePart>{" "}
+					<InlinePart sep>
+						<a class="source-link" href={routes.data[locale]}>{t.overview.sourceLineDataLink}</a>
+					</InlinePart>{" "}
 					<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
 				</p>
 

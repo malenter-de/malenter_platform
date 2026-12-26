@@ -7,7 +7,8 @@
 // mode (scaled to the largest value via pure CSS). Imports no catalogue and
 // knows no language.
 import { scaleLinear } from "d3-scale";
-import type { TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/terms.ts";
+import { glueInlineMiddots, INLINE_SEP_GLUE } from "../lib/text.ts";
 import Term from "./Term.svelte";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
@@ -180,19 +181,23 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	{#if subLabel || subLabelSegments || ringSubLabel}
 		<p class={`bar-sub tnum${subLabel || subLabelSegments ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
 			{#if subLabelSegments}
-				{#each subLabelSegments as seg, idx (idx)}
+				{#each ringSubLabel
+					? appendSegmentTrailingPunct(subLabelSegments, INLINE_SEP_GLUE)
+					: subLabelSegments as seg, idx (idx)}
 					{#if seg.kind === "term"}
 						<Term data={seg.term} />
 					{:else}
-						{seg.value}
+						{glueInlineMiddots(seg.value)}
 					{/if}
 				{/each}
 			{:else if subLabel}
-				{subLabel}
+				{glueInlineMiddots(subLabel)}{#if ringSubLabel}
+					<span class="bar-sub-ring inline-sep" data-ring-only aria-hidden="true">{INLINE_SEP_GLUE}</span>
+				{/if}
 			{/if}{#if ringSubLabel}
 				<span class="bar-sub-ring" data-ring-only
 					>{#if subLabel || subLabelSegments}
-						{" · "}
+						{" "}
 					{/if}{ringSubLabel}</span
 				>
 			{/if}

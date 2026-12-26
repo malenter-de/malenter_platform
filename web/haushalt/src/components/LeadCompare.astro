@@ -7,6 +7,7 @@
 // figures are collected at page level into the unified CorrectionDisclosure.
 // Imports no catalogue or formatter.
 import type { PageCorrectionSource } from "../lib/corrections.ts";
+import InlinePart from "./InlinePart.astro";
 
 export interface LeadCompareEntryProp {
 	kind: "other-basis" | "prev-year";
@@ -49,23 +50,22 @@ const { entries } = Astro.props;
 				>
 					<dt>{entry.term}</dt>
 					<dd>
-						<span class="cmp-amt" title={entry.amountExact}>
-							<span aria-hidden="true">{entry.amountShort}</span>
-							<span class="sr-only">{entry.amountExact}</span>
-						</span>
-						{entry.amountHeldBack && (
-							<span class="held-back-mark" data-held-back-mark>
-								{" "}
-								<span aria-hidden="true">⚠</span>
-								<span class="sr-only"> {entry.amountHeldBackAlt}</span>
+						<InlinePart sep={Boolean(entry.diffText)} sepClass="cmp-sep">
+							<span class="cmp-amt" title={entry.amountExact}>
+								<span aria-hidden="true">{entry.amountShort}</span>
+								<span class="sr-only">{entry.amountExact}</span>
 							</span>
-						)}
+							{entry.amountHeldBack && (
+								<span class="held-back-mark" data-held-back-mark>
+									{" "}
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {entry.amountHeldBackAlt}</span>
+								</span>
+							)}
+						</InlinePart>
 						{entry.diffText && (
 							<>
-								<span class="cmp-sep" aria-hidden="true">
-									{" "}
-									·{" "}
-								</span>
+								{" "}
 								{entry.diffExact ? (
 									<span class="cmp-diff" data-compare-diff title={entry.diffExact}>
 										<span aria-hidden="true">{entry.diffText}</span>

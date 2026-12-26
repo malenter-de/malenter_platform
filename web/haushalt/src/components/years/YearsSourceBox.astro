@@ -7,6 +7,7 @@ import type { DevelopmentPageModel } from "../../lib/development.ts";
 import { fill } from "../../lib/text.ts";
 import type { buildTermNotes } from "../../lib/view-helpers.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
+import InlinePart from "../InlinePart.astro";
 import TermNotes from "../TermNotes.astro";
 import TextWithLicence from "../TextWithLicence.astro";
 
@@ -37,8 +38,9 @@ const dataLang = locale === "de" ? undefined : "de";
 			aria-label={t.source.heading}
 		>
 			<p class="source-line" data-source-line>
-				<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-				{`${budgetSourcesText}${newestPlanDoc ? "\u00A0·" : ""}`}
+				<InlinePart sep={Boolean(newestPlanDoc)}>
+					<span class="source-prefix">{ov.sourceLinePrefix}</span> {budgetSourcesText}
+				</InlinePart>
 				{newestPlanDoc && (
 					<>
 						{" "}
@@ -55,17 +57,18 @@ const dataLang = locale === "de" ? undefined : "de";
 					<ul class="sources-list">
 						{devModel.sources.map((src) => (
 							<li data-dev-source={src.key}>
-								{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
-								{src.files.length === 1 ? (
-									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
-										{src.files[0].label}
-									</a>
-								) : (
-									<a class="source-link" href={src.address} rel="noopener noreferrer external">
-										{src.linkLabel}
-									</a>
-								)}
-								{" · "}
+								<InlinePart sep>
+									{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
+									{src.files.length === 1 ? (
+										<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
+											{src.files[0].label}
+										</a>
+									) : (
+										<a class="source-link" href={src.address} rel="noopener noreferrer external">
+											{src.linkLabel}
+										</a>
+									)}
+								</InlinePart>{" "}
 								<span class="source-licence">
 									<TextWithLicence
 										template={src.licenceTemplate}

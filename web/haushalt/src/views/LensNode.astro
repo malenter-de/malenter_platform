@@ -9,6 +9,7 @@ import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../compon
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
+import InlinePart from "../components/InlinePart.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -1366,12 +1367,14 @@ const primaryApiPath =
 		<section id={flowModel.sectionId} class="section rule-top" aria-labelledby="flow-heading" data-flow-section>
 			<div class="wrap section-stack">
 				<h2 id="flow-heading" class="display-md">
-					{flowModel.heading}
+					<InlinePart sep={Boolean(hasFlowSupplement && flowSuppNumber !== null)}>{flowModel.heading}</InlinePart>
 					{hasFlowSupplement && flowSuppNumber !== null && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{formatSupplementShortTag(flowSuppNumber, locale)}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{formatSupplementShortTag(flowSuppNumber, locale)}
+							</span>
+						</>
 					)}
 				</h2>
 				<BudgetFlow model={flowModel} />
@@ -1498,12 +1501,14 @@ const primaryApiPath =
 		>
 			<div class="wrap section-stack">
 				<h2 id="investments-heading" class="display-md">
-					{rootInvestmentsModel.heading}
+					<InlinePart sep={Boolean(rootInvestmentsSupplementNotice)}>{rootInvestmentsModel.heading}</InlinePart>
 					{rootInvestmentsSupplementNotice && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{formatSupplementShortTag(rootInvestmentsSupplementNotice.supplementNumber, locale)}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{formatSupplementShortTag(rootInvestmentsSupplementNotice.supplementNumber, locale)}
+							</span>
+						</>
 					)}
 				</h2>
 				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
@@ -1535,14 +1540,15 @@ const primaryApiPath =
 		<div class="section rule-top investments-line-band" data-finance-stats-year-line>
 			<div class="wrap">
 				<p class="investments-line tnum">
-					<strong>{fill(t.financeStats.yearRootLinePrefix, { year: fiscalYear })}</strong>{" "}
-					<span title={yearDebtStats.exactWithUnit}>
-						<span aria-hidden="true">
-							{fill(t.financeStats.yearRootLineValue, { amount: yearDebtStats.formatted })}
+					<InlinePart sep>
+						<strong>{fill(t.financeStats.yearRootLinePrefix, { year: fiscalYear })}</strong>{" "}
+						<span title={yearDebtStats.exactWithUnit}>
+							<span aria-hidden="true">
+								{fill(t.financeStats.yearRootLineValue, { amount: yearDebtStats.formatted })}
+							</span>
+							<span class="sr-only">{yearDebtStats.exactWithUnit}</span>
 						</span>
-						<span class="sr-only">{yearDebtStats.exactWithUnit}</span>
-					</span>{" "}
-					·{" "}
+					</InlinePart>{" "}
 					<a class="investments-line-link" href={`${trendRoute(locale)}#schulden`}>
 						{fill(t.financeStats.yearRootLineLink, {
 							firstYear: yearDebtStats.firstYear,

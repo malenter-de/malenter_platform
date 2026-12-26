@@ -5,6 +5,7 @@
 // held-back table counts and official links, links to the released dataset
 // files deployed beside the portal, and the six frozen API addresses.
 import CorrectionNotice from "../components/CorrectionNotice.astro";
+import InlinePart from "../components/InlinePart.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -89,7 +90,7 @@ import {
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill } from "../lib/text.ts";
+import { fill, INLINE_SEP, joinInlineParts } from "../lib/text.ts";
 import {
 	buildTermNotes,
 	collectRoleGlossaryIds,
@@ -870,30 +871,43 @@ if (supplementedPlanYears.length > 0) {
 										</td>
 										<td>
 											{fromAccounts && fy.accounts ? (
-												<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
-													{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
-												</a>
+												<InlinePart sep={wholeBudgetHrefByYear.has(fy.fiscal_year)}>
+													<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
+														{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
+													</a>
+												</InlinePart>
 											) : (
 												<>
-													{fill(
-														fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan,
-														{
-															planYear: fy.best.plan_year,
-														},
-													)}
+													<InlinePart
+														sep={
+															(fy.best.supplement != null && fy.best.supplement >= 1) ||
+															wholeBudgetHrefByYear.has(fy.fiscal_year)
+														}
+													>
+														{fill(
+															fy.status === "actual"
+																? t.pages.data.yearsSourcePlanActual
+																: t.pages.data.yearsSourcePlan,
+															{
+																planYear: fy.best.plan_year,
+															},
+														)}
+													</InlinePart>
 													{fy.best.supplement != null && fy.best.supplement >= 1 && (
 														<>
-															{" · "}
-															<a class="source-doc-link" href={supplementRoute(locale, fy.best.plan_year)}>
-																{fill(t.supplements.shortTag, { ordinal: formatOrdinal(fy.best.supplement, locale) })}
-															</a>
+															{" "}
+															<InlinePart sep={wholeBudgetHrefByYear.has(fy.fiscal_year)}>
+																<a class="source-doc-link" href={supplementRoute(locale, fy.best.plan_year)}>
+																	{fill(t.supplements.shortTag, { ordinal: formatOrdinal(fy.best.supplement, locale) })}
+																</a>
+															</InlinePart>
 														</>
 													)}
 												</>
 											)}
 											{wholeBudgetHrefByYear.has(fy.fiscal_year) && (
 												<>
-													{" · "}
+													{" "}
 													<a
 														class="source-doc-link"
 														href={wholeBudgetHrefByYear.get(fy.fiscal_year)}
@@ -1097,7 +1111,8 @@ if (supplementedPlanYears.length > 0) {
 											{doc.title}
 										</span>
 										<span class="doc-fetched-meta">
-											{doc.source_date && `${t.pages.data.docSourceDate}: ${formatDate(doc.source_date, locale)} · `}
+											{doc.source_date &&
+												`${t.pages.data.docSourceDate}: ${formatDate(doc.source_date, locale)}${INLINE_SEP}`}
 											{t.pages.data.docFetched}: {formatDate(doc.fetched_at, locale)}
 										</span>
 										{doc.kind === "supplementary_budget" &&
@@ -1117,7 +1132,7 @@ if (supplementedPlanYears.length > 0) {
 									</th>
 									<td class="num">{doc.plan_year}</td>
 									<td class="num">{doc.pages}</td>
-									<td class="doc-cell-counts">{countParts.join(" · ")}</td>
+									<td class="doc-cell-counts">{joinInlineParts(countParts)}</td>
 									<td class="doc-cell-link">
 										<a class="source-doc-link doc-ext-link" href={doc.official_url} rel="noopener noreferrer external">
 											{docLinkLabels[docIdx]}
@@ -1258,25 +1273,32 @@ if (supplementedPlanYears.length > 0) {
 								{population.source.title}
 							</h3>
 							<p class="dataset-desc">
-								{t.pages.data.population.publisherLabel}: <span lang={dataLang}>{population.source.publisher}</span> ·{" "}
-								<TextWithLicence
-									template={t.financeStats.sourceLicenceLabel}
-									licence={population.source.licence}
-									locale={locale}
-									linkClass="source-doc-link"
-								/>{" "}
-								· {t.pages.data.population.sourceChangeNote}
+								<InlinePart sep>
+									{t.pages.data.population.publisherLabel}: <span lang={dataLang}>{population.source.publisher}</span>
+								</InlinePart>{" "}
+								<InlinePart sep>
+									<TextWithLicence
+										template={t.financeStats.sourceLicenceLabel}
+										licence={population.source.licence}
+										locale={locale}
+										linkClass="source-doc-link"
+									/>
+								</InlinePart>{" "}
+								<InlinePart sep={Boolean(populationSourceFileList && populationSourceFileList.files.length === 1)}>
+									{t.pages.data.population.sourceChangeNote}
+								</InlinePart>
 								{populationSourceFileList && populationSourceFileList.files.length === 1 && (
 									<>
-										{" · "}
-										<a
-											class="source-doc-link"
-											href={populationSourceFileList.files[0].url}
-											rel="noopener noreferrer external"
-										>
-											{populationSourceFileList.files[0].label}
-										</a>
-										{" · "}
+										{" "}
+										<InlinePart sep>
+											<a
+												class="source-doc-link"
+												href={populationSourceFileList.files[0].url}
+												rel="noopener noreferrer external"
+											>
+												{populationSourceFileList.files[0].label}
+											</a>
+										</InlinePart>{" "}
 										{t.source.leavingNotice}
 									</>
 								)}
@@ -1438,17 +1460,23 @@ if (supplementedPlanYears.length > 0) {
 										{src.title}
 									</h4>
 									<p class="dataset-desc">
-										{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span> ·{" "}
-										<TextWithLicence
-											template={licenceTemplate}
-											licence={src.licence}
-											locale={locale}
-											linkClass="source-doc-link"
-										/>{" "}
-										· {t.pages.data.financeStats.sourceChangeNote}
+										<InlinePart sep>
+											{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span>
+										</InlinePart>{" "}
+										<InlinePart sep>
+											<TextWithLicence
+												template={licenceTemplate}
+												licence={src.licence}
+												locale={locale}
+												linkClass="source-doc-link"
+											/>
+										</InlinePart>{" "}
+										<InlinePart sep={fileList.files.length === 1}>
+											{t.pages.data.financeStats.sourceChangeNote}
+										</InlinePart>
 										{fileList.files.length === 1 && (
 											<>
-												{" · "}
+												{" "}
 												<a class="source-doc-link" href={fileList.files[0].url} rel="noopener noreferrer external">
 													{fileList.files[0].label}
 												</a>

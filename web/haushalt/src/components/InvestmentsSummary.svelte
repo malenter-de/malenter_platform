@@ -10,7 +10,8 @@
 
 import { scaleLinear } from "d3-scale";
 import type { InvestmentsSummaryModel } from "../lib/investments.ts";
-import type { TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/terms.ts";
+import { INLINE_SEP_GLUE } from "../lib/text.ts";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
 
@@ -89,7 +90,9 @@ const descId = $derived(`${idPrefix}-desc`);
 		<figcaption id={capId}>
 			<strong class="cap-title">
 				{#if captionSegments}
-					{#each captionSegments as seg, cIdx (cIdx)}
+					{#each model.supplementTag
+						? appendSegmentTrailingPunct(captionSegments, INLINE_SEP_GLUE)
+						: captionSegments as seg, cIdx (cIdx)}
 						{#if seg.kind === "text"}
 							{seg.value}
 						{:else}
@@ -97,11 +100,13 @@ const descId = $derived(`${idPrefix}-desc`);
 						{/if}
 					{/each}
 				{:else}
-					{model.chartCaption}
+					{model.chartCaption}{#if model.supplementTag}
+						<span class="inline-sep" aria-hidden="true">{INLINE_SEP_GLUE}</span>
+					{/if}
 				{/if}
 				{#if model.supplementTag}
+					{" "}
 					<span class="inv-supp-tag" data-supplement-tag>
-						{" · "}
 						{#if supplementTagSegments}
 							{#each supplementTagSegments as seg, sIdx (sIdx)}
 								{#if seg.kind === "text"}

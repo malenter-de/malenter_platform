@@ -3,7 +3,10 @@
 // and income overview (IncomeOverview): each item carries its short amount, the exact
 // amount in title + sr-only, and a per-resident line via PerResidentAmount wherever
 // >= 1 EUR/resident. Imports no catalogue or formatter.
+import { appendSegmentTrailingPunct } from "../lib/terms.ts";
+import { glueInlineMiddots, INLINE_SEP_GLUE } from "../lib/text.ts";
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
+import InlinePart from "./InlinePart.astro";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";
 
@@ -45,12 +48,22 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>
-				{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}
+				{item.labelSegments ? (
+					<TermText
+						segments={
+							item.supplementTag ? appendSegmentTrailingPunct(item.labelSegments, INLINE_SEP_GLUE) : item.labelSegments
+						}
+					/>
+				) : (
+					<InlinePart sep={Boolean(item.supplementTag)}>{glueInlineMiddots(item.label)}</InlinePart>
+				)}
 				{item.supplementTag && (
-					<span class="fig-supp-tag" data-supplement-tag>
-						{" · "}
-						{item.supplementTagSegments ? <TermText segments={item.supplementTagSegments} /> : item.supplementTag}
-					</span>
+					<>
+						{" "}
+						<span class="fig-supp-tag" data-supplement-tag>
+							{item.supplementTagSegments ? <TermText segments={item.supplementTagSegments} /> : item.supplementTag}
+						</span>
+					</>
 				)}
 			</dt>
 			{item.amountShort !== null && item.amountExact !== null ? (
