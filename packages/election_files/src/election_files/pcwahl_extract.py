@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 
 from election_files.local_common import (
     LocalReaderLimits,
+    check_share,
     is_ballot_box_name,
     is_municipality_part_name,
     normalize_area_label,
@@ -15,6 +16,8 @@ from election_files.local_common import (
 )
 from election_files.pcwahl_tokenizer import ParsedAssignment
 from election_files.reading import ReadingNote, UnitKind
+
+_LEADING_SHARE_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*%?")
 
 _PAREN_CODE_RE = re.compile(r"\(([^()]+)\)\s*$")
 _DOT_CODE_RE = re.compile(r"^(?:\d+\.)+(B?\d+)$")
@@ -139,8 +142,17 @@ class PcWahlHtmlExtractor(HTMLParser):
         elif tl == "option":
             raw_val = next((v for k, v in attrs if k.lower() == "value"), None)
             if raw_val is not None and re.fullmatch(r"-?\d+", raw_val.strip()):
+                try:
+                    parsed_val = int(raw_val.strip())
+                except ValueError as exc:
+                    raise refusal(
+                        "invalid_integer",
+                        f"{self._filename}:line {self.getpos()[0]}",
+                        f"option value cannot be parsed as integer: {exc}",
+                        snippet=raw_val,
+                    ) from exc
                 self._in_option = True
-                self._option_val = int(raw_val.strip())
+                self._option_val = parsed_val
                 self._option_buf = []
 
     def handle_endtag(self, tag: str) -> None:
@@ -192,11 +204,17 @@ def req_int_var(
     return val
 
 
-def opt_str_var(assigns: dict[str, ParsedAssignment], name: str) -> str | None:
-    """Return an optional string assignment for ``name``."""
+def opt_str_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: str) -> str | None:
+    """Return an optional string assignment for ``name``; refuse wrong variable types."""
     entry = assigns.get(name)
-    if entry is None or not isinstance(entry.value, str):
+    if entry is None:
         return None
+    if not isinstance(entry.value, str):
+        raise refusal(
+            "invalid_variable_type",
+            f"{filename}:line {entry.line}",
+            f"variable {name!r} must be a string",
+        )
     return entry.value
 
 
@@ -427,3 +445,144 @@ def classify_pcwahl_unit_kind(
         source_ref=source_ref,
     )
     return "municipality_part", "", note
+
+
+def resolve_reporting_slots(
+    assigns: dict[str, ParsedAssignment],
+    *,
+    banz: int,
+    filename: str,
+    notes: list[ReadingNote],
+) -> tuple[dict[int, int], int]:
+    """Decode the ``erf`` reporting mask into a mapping from unit index to ``erg`` slot."""
+    erf = opt_str_var(assigns, "erf", filename=filename) or ""
+    if not erf:
+        return {idx: idx for idx in range(banz)}, banz
+    if len(erf) != banz or any(ch not in ("0", "1") for ch in erf):
+        raise refusal(
+            "invalid_reporting_mask",
+            f"{filename}:line {assigns['erf'].line}",
+            f"erf must be a {banz}-character 0/1 mask",
+        )
+    slot_by_unit: dict[int, int] = {}
+    slot = 0
+    for idx, flag in enumerate(erf):
+        if flag == "1":
+            slot_by_unit[idx] = slot
+            slot += 1
+    if slot < banz:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Unreported districts: {banz - slot} of {banz} units are marked unreported in erf",
+                source_ref=f"{filename}:line {assigns['erf'].line}",
+            )
+        )
+    return slot_by_unit, slot
+
+
+def check_printed_turnout_shares(
+    assigns: dict[str, ParsedAssignment],
+    *,
+    erg: list[int],
+    panz: int,
+    reported_count: int,
+    slot_by_unit: dict[int, int],
+    groups: list[tuple[int, str, list[int]]],
+    filename: str,
+    notes: list[ReadingNote],
+) -> None:
+    """Recompute printed overall (``wbges``) and group (``grwbet``) turnout shares; note any unchecked."""
+    stride = panz + 2
+    prozform = req_int_var(assigns, "prozform", filename=filename) if "prozform" in assigns else 0
+    share_dp = 2 if prozform == 1 else 1
+
+    wbges = opt_str_var(assigns, "wbges", filename=filename)
+    if wbges and wbges.strip():
+        wbges_ref = f"{filename}:line {assigns['wbges'].line}"
+        m_share = _LEADING_SHARE_RE.match(wbges)
+        if m_share is not None and reported_count > 0:
+            tot_vot = sum(erg[slot * stride + panz] for slot in range(reported_count))
+            tot_ent = sum(erg[slot * stride + panz + 1] for slot in range(reported_count))
+            note = check_share(
+                m_share.group(1),
+                numerator=tot_vot,
+                denominator=tot_ent,
+                decimal_places=share_dp,
+                label="wbges turnout",
+                source_ref=wbges_ref,
+            )
+            if note is not None:
+                notes.append(note)
+        else:
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=f"Unchecked printed turnout share (wbges): {wbges.strip()!r}",
+                    source_ref=wbges_ref,
+                )
+            )
+
+    if "grwbet" in assigns:
+        grwbet, grwbet_line = req_str_array(assigns, "grwbet", filename=filename)
+        grwbet_ref = f"{filename}:line {grwbet_line}"
+        if not groups:
+            non_empty = [x.strip() for x in grwbet if x.strip()]
+            if non_empty:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(
+                            "Unchecked group turnout shares (grwbet): "
+                            f"{', '.join(repr(x) for x in non_empty)} (file defines no groups)"
+                        ),
+                        source_ref=grwbet_ref,
+                    )
+                )
+            return
+        checked_indices: set[int] = set()
+        for gid, gname, members in groups:
+            if gid - 1 >= len(grwbet):
+                break
+            checked_indices.add(gid - 1)
+            raw_gr = grwbet[gid - 1].strip()
+            if not raw_gr:
+                continue
+            m_share = _LEADING_SHARE_RE.match(raw_gr)
+            if m_share is None:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(f"Unchecked group turnout share ({gname or gid}): {raw_gr!r}"),
+                        source_ref=grwbet_ref,
+                    )
+                )
+                continue
+            gv = sum(erg[slot_by_unit[u] * stride + panz] for u in members if u in slot_by_unit)
+            ge = sum(erg[slot_by_unit[u] * stride + panz + 1] for u in members if u in slot_by_unit)
+            note = check_share(
+                m_share.group(1),
+                numerator=gv,
+                denominator=ge,
+                decimal_places=share_dp,
+                label=f"group {gname or gid} turnout",
+                source_ref=grwbet_ref,
+            )
+            if note is not None:
+                notes.append(note)
+        extras = [
+            grwbet[i].strip()
+            for i in range(len(grwbet))
+            if i not in checked_indices and grwbet[i].strip()
+        ]
+        if extras:
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=(
+                        "Unchecked group turnout shares (grwbet): "
+                        f"{', '.join(repr(x) for x in extras)} (no matching group)"
+                    ),
+                    source_ref=grwbet_ref,
+                )
+            )

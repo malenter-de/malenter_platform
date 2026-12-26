@@ -58,8 +58,8 @@ _BALLOT_BOX_NAME_RE = re.compile(
     re.IGNORECASE,
 )
 _TRAILING_ROMAN_DISTRICT_RE = re.compile(r"\s(?:I|II|III|IV|V|VI)\s*$")
-_LONG_QUOTED_RE = re.compile(r"(['\"])(.{41,}?)\1")
-_LONG_RUN_RE = re.compile(r"\S{75,}")
+_PY_QUOTED_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"")
+_LONG_RUN_RE = re.compile(r"\S{60,}")
 _RESIDUAL_GROUP_NAMES: frozenset[str] = frozenset(
     {"sonstige", "sonst.", "übrige", "uebrige", "wgr/eb"}
 )
@@ -85,19 +85,18 @@ class LocalReaderLimits:
     max_nesting: int = 64
 
     def __post_init__(self) -> None:
-        for field in (
+        fields = (
             "max_file_bytes",
             "max_line_chars",
             "max_tokens",
             "max_rows",
             "max_columns",
             "max_nesting",
-        ):
+        )
+        for field in fields:
             val = getattr(self, field)
             if isinstance(val, bool) or not isinstance(val, int) or val < 1:
-                raise ElectionFileError(
-                    f"[invalid_limit] LocalReaderLimits.{field}: must be int >= 1, got {val!r}"
-                )
+                raise ElectionFileError(f"[invalid_limit] LocalReaderLimits.{field}: int >= 1")
 
 
 DEFAULT_LOCAL_LIMITS = LocalReaderLimits()
@@ -113,29 +112,42 @@ def truncate_snippet(text: str, *, max_chars: int = MAX_REFUSAL_SNIPPET_CHARS) -
     return cleaned[: max_chars - 3] + "..."
 
 
-def _cap_detail(detail: str) -> str:
-    """Cap any embedded file excerpt in ``detail`` well below ``MAX_REFUSAL_SNIPPET_CHARS``."""
-    capped = _LONG_QUOTED_RE.sub(
-        lambda m: f"{m.group(1)}{truncate_snippet(m.group(2), max_chars=40)}{m.group(1)}",
-        detail,
-    )
-    capped = _LONG_RUN_RE.sub(lambda m: truncate_snippet(m.group(0), max_chars=60), capped)
-    if len(capped) > 200:
-        return truncate_snippet(capped, max_chars=160)
-    return capped
+def _cap_detail(detail: str, *, max_quote_chars: int) -> tuple[str, int]:
+    """Cap embedded quoted file excerpts in ``detail`` to ``max_quote_chars`` total."""
+    remaining = max_quote_chars
+    used = 0
+
+    def _cap_quoted(match: re.Match[str]) -> str:
+        nonlocal remaining, used
+        token = match.group(0)
+        q, inner = token[0], token[1:-1]
+        slot_cap = min(40, remaining)
+        if len(inner) <= slot_cap:
+            remaining -= len(inner)
+            used += len(inner)
+            return token
+        if slot_cap <= 3:
+            return f"{q}...{q}"
+        short = truncate_snippet(inner, max_chars=slot_cap)
+        remaining -= len(short)
+        used += len(short)
+        return f"{q}{short}{q}"
+
+    capped = _PY_QUOTED_RE.sub(_cap_quoted, detail)
+    capped = _LONG_RUN_RE.sub(lambda m: truncate_snippet(m.group(0), max_chars=40), capped)
+    if len(capped) > 220:
+        return truncate_snippet(capped, max_chars=200), used
+    return capped, used
 
 
-def refusal(
-    rule: str,
-    place: str,
-    detail: str,
-    *,
-    snippet: str | None = None,
-) -> ElectionFileError:
+def refusal(rule: str, place: str, detail: str, *, snippet: str | None = None) -> ElectionFileError:
     """Build an ``ElectionFileError`` naming rule and place, capping content snippets at 80 chars."""
-    msg = f"[{rule}] {place}: {_cap_detail(detail)}"
+    quote_budget = 40 if snippet is not None else MAX_REFUSAL_SNIPPET_CHARS
+    capped_detail, used_chars = _cap_detail(detail, max_quote_chars=quote_budget)
+    msg = f"[{rule}] {place}: {capped_detail}"
     if snippet is not None:
-        msg += f" (near {truncate_snippet(snippet)!r})"
+        snip_cap = max(8, MAX_REFUSAL_SNIPPET_CHARS - used_chars)
+        msg += f" (near {truncate_snippet(snippet, max_chars=snip_cap)!r})"
     return ElectionFileError(msg)
 
 
@@ -146,17 +158,13 @@ def read_bounded_bytes(path: Path, *, limits: LocalReaderLimits) -> tuple[bytes,
     size = path.stat().st_size
     if size > limits.max_file_bytes:
         raise refusal(
-            "file_size_limit",
-            path.name,
-            f"file size {size} bytes exceeds limit {limits.max_file_bytes} bytes",
+            "file_size_limit", path.name, f"file size {size} exceeds limit {limits.max_file_bytes}"
         )
     with path.open("rb") as handle:
         raw = handle.read(limits.max_file_bytes + 1)
     if len(raw) > limits.max_file_bytes:
         raise refusal(
-            "file_size_limit",
-            path.name,
-            f"file size exceeds limit {limits.max_file_bytes} bytes",
+            "file_size_limit", path.name, f"file size exceeds limit {limits.max_file_bytes} bytes"
         )
     return raw, hashlib.sha256(raw).hexdigest()
 
@@ -198,9 +206,7 @@ def decode_text_checked(
         except UnicodeDecodeError:
             continue
     if text is None:
-        raise refusal(
-            "unreadable_encoding", filename, "file could not be decoded as UTF-8 or cp1252"
-        )
+        raise refusal("unreadable_encoding", filename, "could not decode as UTF-8 or cp1252")
     for lineno, line in enumerate(text.splitlines(), start=1):
         if len(line) > limits.max_line_chars:
             raise refusal(
@@ -219,21 +225,14 @@ def parse_supplied_area_key(
     allow_higher_level: bool = False,
 ) -> str:
     """Validate a caller-supplied official regional key (8/11/12 digits, or 2/5 when allowed)."""
-    if key is None or not key.strip():
-        raise refusal(
-            "missing_area_key",
-            filename,
-            "file carries no regional key; caller must supply key",
-        )
+    if not key or not key.strip():
+        raise refusal("missing_area_key", filename, "file carries no regional key; supply key")
     cleaned = key.strip()
     allowed = {2, 5, 8, 11, 12} if allow_higher_level else {8, 11, 12}
     if not cleaned.isdigit() or len(cleaned) not in allowed:
         expected = "2, 5, 8, 11, or 12 digits" if allow_higher_level else "8, 11, or 12 digits"
         raise refusal(
-            "invalid_area_key",
-            filename,
-            f"supplied area key must be {expected}",
-            snippet=cleaned,
+            "invalid_area_key", filename, f"supplied area key must be {expected}", snippet=cleaned
         )
     return cleaned
 
@@ -247,10 +246,51 @@ def parse_german_int(text: str, *, place: str) -> int:
     """Parse an integer count with optional German thousands dots (refuses decimals and %)."""
     cleaned = text.strip().replace("\u00a0", "")
     if _PLAIN_INT_RE.fullmatch(cleaned):
-        return int(cleaned)
-    if _GROUPED_INT_RE.fullmatch(cleaned):
-        return int(cleaned.replace(".", ""))
-    raise refusal("invalid_integer", place, "expected integer vote/turnout count", snippet=text)
+        raw_digits = cleaned
+    elif _GROUPED_INT_RE.fullmatch(cleaned):
+        raw_digits = cleaned.replace(".", "")
+    else:
+        raise refusal("invalid_integer", place, "expected integer vote/turnout count", snippet=text)
+    try:
+        return int(raw_digits)
+    except ValueError as exc:
+        raise refusal(
+            "invalid_integer", place, f"integer unparseable: {exc}", snippet=text
+        ) from exc
+
+
+def check_option_vote_counts(
+    option_votes: Sequence[tuple[str, int]],
+    *,
+    voters: int | None,
+    source_ref: str,
+    notes: list[ReadingNote],
+    check_negative: bool = True,
+) -> None:
+    """Emit ``negative_vote_count`` notes and flag option vote sums exceeding voters."""
+    if check_negative:
+        for label, count in option_votes:
+            if count < 0:
+                notes.append(
+                    ReadingNote(
+                        code="negative_vote_count",
+                        message=f"Source printed negative vote count {count} for option {label!r}",
+                        source_ref=source_ref,
+                    )
+                )
+    if voters is not None and option_votes:
+        vote_sum = sum(count for _, count in option_votes)
+        if vote_sum > voters:
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=(
+                        f"Vote sum exceeds voters: option votes sum to {vote_sum}, "
+                        f"exceeding voters ({voters})"
+                    ),
+                    source_ref=source_ref,
+                )
+            )
 
 
 def parse_german_share(text: str, *, place: str) -> tuple[Decimal, int]:
@@ -456,17 +496,12 @@ def infer_election_kind_and_year(
     clean_title = " ".join(html.unescape(title).split())
     low = clean_title.lower()
     kind: ElectionKind | None = None
-    if (
-        "bm-wahl" in low
-        or re.search(r"b(?:ü|ue)rgermeister(?:in)?-?wahl", low)
-        or re.search(r"wahl\s+(?:des|der)\s+b(?:ü|ue)rgermeister", low)
+    if "bm-wahl" in low or re.search(
+        r"(?:b(?:ü|ue)rgermeister(?:in)?-?wahl|wahl\s+(?:des|der)\s+b(?:ü|ue)rgermeister)", low
     ):
         kind = "mayor"
-    elif (
-        "landratswahl" in low
-        or "landrätinwahl" in low
-        or "landraetinwahl" in low
-        or re.search(r"wahl\s+(?:des|der)\s+landr(?:a|ä|ae)t", low)
+    elif "landratswahl" in low or re.search(
+        r"(?:landr(?:ä|ae)tinwahl|wahl\s+(?:des|der)\s+landr(?:a|ä|ae)t)", low
     ):
         kind = "district_administrator"
     elif re.search(r"\b(?:landtagswahl|lw\s*\d{2,4})\b", low):

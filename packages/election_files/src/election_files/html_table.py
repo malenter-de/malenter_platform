@@ -15,6 +15,7 @@ from election_files.html_grid import ParsedHtmlRow, extract_html_grid
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
+    check_option_vote_counts,
     check_share,
     classify_local_option_kind,
     decode_text_checked,
@@ -451,6 +452,14 @@ def read_html_table(
         )
         if votes_val is not None:
             votes_list.append(OptionVote(option_position=idx, votes=votes_val))
+            if votes_val < 0:
+                notes.append(
+                    ReadingNote(
+                        code="negative_vote_count",
+                        message=f"Source printed negative vote count {votes_val} for option {label!r}",
+                        source_ref=ref,
+                    )
+                )
         if share_raw:
             if votes_val is not None and share_denom > 0:
                 _, dp = parse_german_share(share_raw, place=ref)
@@ -487,6 +496,13 @@ def read_html_table(
         )
 
     total_source_ref = f"{filename}:line {rows[hdr_idx].line}"
+    check_option_vote_counts(
+        [(label, votes_val) for _, label, votes_val, _, _ in option_rows if votes_val is not None],
+        voters=turnout_vals["voters"],
+        source_ref=total_source_ref,
+        notes=notes,
+        check_negative=False,
+    )
     voters_postal = turnout_vals.get("voters_postal")
     postal_mode: PostalMode | None
     if voters_postal is not None:

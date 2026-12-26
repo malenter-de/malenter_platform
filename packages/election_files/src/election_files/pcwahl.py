@@ -9,13 +9,12 @@ recorded in ``spec/readings/election_files.md`` from ``wahlen.js`` and
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
-    check_share,
+    check_option_vote_counts,
     classify_local_option_kind,
     decode_text_checked,
     detect_declared_charset,
@@ -31,6 +30,7 @@ from election_files.local_common import (
 from election_files.pcwahl_extract import (
     PcWahlHtmlExtractor,
     build_groups,
+    check_printed_turnout_shares,
     classify_pcwahl_unit_kind,
     extract_unit_code_parts,
     find_whole_municipality_indices,
@@ -41,6 +41,7 @@ from election_files.pcwahl_extract import (
     req_int_array,
     req_int_var,
     req_str_array,
+    resolve_reporting_slots,
     select_units_for_area,
 )
 from election_files.pcwahl_tokenizer import (
@@ -67,95 +68,6 @@ from election_files.reading import (
 )
 
 __all__ = ["is_pcwahl_html", "is_pcwahl_js", "read_pcwahl_html", "read_pcwahl_js"]
-
-_LEADING_SHARE_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*%?")
-
-
-def _resolve_reporting_slots(
-    assigns: dict[str, ParsedAssignment],
-    *,
-    banz: int,
-    filename: str,
-    notes: list[ReadingNote],
-) -> tuple[dict[int, int], int]:
-    erf = opt_str_var(assigns, "erf") or ""
-    if not erf:
-        return {idx: idx for idx in range(banz)}, banz
-    if len(erf) != banz or any(ch not in ("0", "1") for ch in erf):
-        raise refusal(
-            "invalid_reporting_mask",
-            f"{filename}:line {assigns['erf'].line}",
-            f"erf must be a {banz}-character 0/1 mask",
-        )
-    slot_by_unit: dict[int, int] = {}
-    slot = 0
-    for idx, flag in enumerate(erf):
-        if flag == "1":
-            slot_by_unit[idx] = slot
-            slot += 1
-    if slot < banz:
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Unreported districts: {banz - slot} of {banz} units are marked unreported in erf",
-                source_ref=f"{filename}:line {assigns['erf'].line}",
-            )
-        )
-    return slot_by_unit, slot
-
-
-def _check_printed_turnout_shares(
-    assigns: dict[str, ParsedAssignment],
-    *,
-    erg: list[int],
-    panz: int,
-    reported_count: int,
-    slot_by_unit: dict[int, int],
-    groups: list[tuple[int, str, list[int]]],
-    filename: str,
-    notes: list[ReadingNote],
-) -> None:
-    stride = panz + 2
-    prozform = req_int_var(assigns, "prozform", filename=filename) if "prozform" in assigns else 0
-    share_dp = 2 if prozform == 1 else 1
-
-    wbges = opt_str_var(assigns, "wbges")
-    if wbges and reported_count > 0:
-        m_share = _LEADING_SHARE_RE.match(wbges)
-        if m_share is not None:
-            tot_vot = sum(erg[slot * stride + panz] for slot in range(reported_count))
-            tot_ent = sum(erg[slot * stride + panz + 1] for slot in range(reported_count))
-            note = check_share(
-                m_share.group(1),
-                numerator=tot_vot,
-                denominator=tot_ent,
-                decimal_places=share_dp,
-                label="wbges turnout",
-                source_ref=f"{filename}:line {assigns['wbges'].line}",
-            )
-            if note is not None:
-                notes.append(note)
-
-    if "grwbet" in assigns and groups:
-        grwbet, grwbet_line = req_str_array(assigns, "grwbet", filename=filename)
-        for gid, gname, members in groups:
-            if gid - 1 >= len(grwbet):
-                break
-            m_share = _LEADING_SHARE_RE.match(grwbet[gid - 1])
-            if m_share is None:
-                continue
-            gv = sum(erg[slot_by_unit[u] * stride + panz] for u in members if u in slot_by_unit)
-            ge = sum(erg[slot_by_unit[u] * stride + panz + 1] for u in members if u in slot_by_unit)
-            note = check_share(
-                m_share.group(1),
-                numerator=gv,
-                denominator=ge,
-                decimal_places=share_dp,
-                label=f"group {gname or gid} turnout",
-                source_ref=f"{filename}:line {grwbet_line}",
-            )
-            if note is not None:
-                notes.append(note)
 
 
 def _parse_pcwahl_core(
@@ -202,7 +114,7 @@ def _parse_pcwahl_core(
     erg, erg_line = req_int_array(assigns, "erg", filename=filename)
 
     notes: list[ReadingNote] = []
-    slot_by_unit, reported_count = _resolve_reporting_slots(
+    slot_by_unit, reported_count = resolve_reporting_slots(
         assigns, banz=banz, filename=filename, notes=notes
     )
     stride1 = panz + 2
@@ -242,11 +154,11 @@ def _parse_pcwahl_core(
                 f"zwerg has {len(zwerg)} entries, expected {expected_zwerg} (or +1 trailing sentinel)",
             )
 
-    titel = opt_str_var(assigns, "titel") or ""
-    gemeinde = opt_str_var(assigns, "gemeinde")
-    zw = opt_str_var(assigns, "zw")
-    origzw = opt_str_var(assigns, "origzw")
-    about = opt_str_var(assigns, "about")
+    titel = opt_str_var(assigns, "titel", filename=filename) or ""
+    gemeinde = opt_str_var(assigns, "gemeinde", filename=filename)
+    zw = opt_str_var(assigns, "zw", filename=filename)
+    origzw = opt_str_var(assigns, "origzw", filename=filename)
+    about = opt_str_var(assigns, "about", filename=filename)
     vorl = opt_bool_var(assigns, "vorl", filename=filename)
 
     status_line = (
@@ -278,7 +190,7 @@ def _parse_pcwahl_core(
             )
 
     groups = build_groups(assigns, select_options, banz=banz, filename=filename)
-    _check_printed_turnout_shares(
+    check_printed_turnout_shares(
         assigns,
         erg=erg,
         panz=panz,
@@ -415,6 +327,12 @@ def _parse_pcwahl_core(
             )
 
         votes1 = tuple(OptionVote(option_position=j + 1, votes=row1[j]) for j in range(panz))
+        check_option_vote_counts(
+            [(pnamen[j].strip(), row1[j]) for j in range(panz)],
+            voters=voters1,
+            source_ref=src_ref,
+            notes=notes,
+        )
         uc_list: list[UnitContestResult] = [
             UnitContestResult(
                 contest_kind=first_kind,
@@ -426,6 +344,12 @@ def _parse_pcwahl_core(
         if has_second:
             row2 = zwerg[slot * stride2 : (slot + 1) * stride2]
             votes2 = tuple(OptionVote(option_position=j + 1, votes=row2[j]) for j in range(zwpanz))
+            check_option_vote_counts(
+                [(zwpnamen[j].strip(), row2[j]) for j in range(zwpanz)],
+                voters=row2[zwpanz],
+                source_ref=src_ref,
+                notes=notes,
+            )
             uc_list.append(
                 UnitContestResult(
                     contest_kind="second_vote",

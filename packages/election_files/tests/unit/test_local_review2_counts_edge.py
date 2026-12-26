@@ -373,17 +373,19 @@ def test_l4_unparseable_wbges_and_orphan_grwbet_noted_and_wrong_type_vars_refuse
         ("zw", "42"),
         ("wbges", 'new Array("50,0")'),
     ]:
-        base = (
-            'titel = "Bürgermeisterwahl 2016";\n'
-            'gemeinde = "Neuburg am See";\n'
-            'zw = "Endergebnis";\n'
-            "vorl = false;\n"
-            "banz = 1; panz = 2;\n"
-            'beznamen = new Array("Rathaus (1.1)");\n'
-            'pnamen = new Array("Muster, Anna", "Beispiel, Karl");\n'
-            "erg = new Array(60, 40, 100, 200);\n"
-            f"{var_name} = {bad_rhs};\n"
-        )
+        fields = {
+            "titel": '"Bürgermeisterwahl 2016"',
+            "gemeinde": '"Neuburg am See"',
+            "zw": '"Endergebnis"',
+            "vorl": "false",
+            "banz": "1",
+            "panz": "2",
+            "beznamen": 'new Array("Rathaus (1.1)")',
+            "pnamen": 'new Array("Muster, Anna", "Beispiel, Karl")',
+            "erg": "new Array(60, 40, 100, 200)",
+        }
+        fields[var_name] = bad_rhs
+        base = "".join(f"{k} = {v};\n" for k, v in fields.items())
         p_bad = tmp_path / f"l4_bad_{var_name}.js"
         p_bad.write_text(base, encoding="utf-8")
         with pytest.raises(ElectionFileError, match="invalid_variable_type"):

@@ -17,6 +17,7 @@ from pathlib import Path
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
+    check_option_vote_counts,
     classify_local_option_kind,
     infer_election_kind_and_year,
     infer_result_status_from_texts,
@@ -58,7 +59,7 @@ from election_files.reading import (
 
 _TOTAL_LABEL_RE = re.compile(r"^(?:gesamt|gesamtstimmen|insgesamt|summe)\b", re.IGNORECASE)
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
-_NUMERIC_CELL_RE = re.compile(r"^[\d.,]+%?$")
+_NUMERIC_CELL_RE = re.compile(r"^-?[\d.,]+%?$")
 _PURE_STATUS_RE = re.compile(
     r"^(?:vorläufiges\s+endergebnis|vorlaeufiges\s+endergebnis|endergebnis|"
     r"endgültiges\s+(?:end)?ergebnis|endgueltiges\s+(?:end)?ergebnis|zwischenergebnis)$",
@@ -190,6 +191,16 @@ def _build_unit(
         OptionVote(option_position=idx + 1, votes=row.ints[c.index])
         for idx, c in enumerate(option_cols)
         if c.index in row.ints
+    )
+    check_option_vote_counts(
+        [
+            (c.option_name or c.heading, row.ints[c.index])
+            for c in option_cols
+            if c.index in row.ints
+        ],
+        voters=voters,
+        source_ref=row.source_ref,
+        notes=notes,
     )
 
     area_refs: list[AreaRef] = []
