@@ -296,6 +296,16 @@ export function computeLineChartLayout(
 	const pendingLabels: PendingLabel[] = [];
 	const preliminarySeries: Array<Omit<LayoutSeries, "endLabel">> = [];
 
+	const recordBreak = (fromDate: string, toDate: string, midX: number, reason: string, label: string) => {
+		const breakKey = `${fromDate}|${toDate}|${reason}`;
+		const existing = breakAccumulator.get(breakKey);
+		if (existing) {
+			if (!existing.labels.includes(label)) existing.labels.push(label);
+		} else {
+			breakAccumulator.set(breakKey, { x: midX, fromDate, toDate, reason, labels: [label] });
+		}
+	};
+
 	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
 		const s = seriesInput[sIdx];
 		const styleIdx = (s.styleIndex ?? sIdx + (options.styleOffset ?? 0)) % DASH_PATTERNS.length;
@@ -307,12 +317,16 @@ export function computeLineChartLayout(
 		let currentSeg: string[] = [];
 		let prevPlaced: LayoutPoint | null = null;
 		let pendingBreakReason: string | null = null;
+		let pendingBreakDate: string | null = null;
 
 		for (const pt of s.points) {
 			if (pt.value === null) {
 				if (currentSeg.length >= 2) segments.push(currentSeg.join(" "));
 				currentSeg = [];
-				if (prevPlaced !== null && pt.breakReason) pendingBreakReason ??= pt.breakReason;
+				if (prevPlaced !== null && pt.breakReason) {
+					pendingBreakReason ??= pt.breakReason;
+					pendingBreakDate ??= pt.date;
+				}
 				continue;
 			}
 			const x = xForTime(parseIsoDateUtc(pt.date));
@@ -334,32 +348,22 @@ export function computeLineChartLayout(
 				if (currentSeg.length >= 2) segments.push(currentSeg.join(" "));
 				currentSeg = [`M ${x} ${y}`];
 				const reason = pt.breakReason ?? pendingBreakReason;
-				if (reason) {
-					const breakKey = `${prevPlaced.date}|${pt.date}|${reason}`;
-					const midX = round1((prevPlaced.x + x) / 2);
-					const existing = breakAccumulator.get(breakKey);
-					if (existing) {
-						if (!existing.labels.includes(s.label)) existing.labels.push(s.label);
-					} else {
-						breakAccumulator.set(breakKey, {
-							x: midX,
-							fromDate: prevPlaced.date,
-							toDate: pt.date,
-							reason,
-							labels: [s.label],
-						});
-					}
-				}
+				if (reason) recordBreak(prevPlaced.date, pt.date, round1((prevPlaced.x + x) / 2), reason, s.label);
 			} else if (currentSeg.length === 0) {
 				currentSeg = [`M ${x} ${y}`];
 			} else {
 				currentSeg.push(`L ${x} ${y}`);
 			}
 			pendingBreakReason = null;
+			pendingBreakDate = null;
 			prevPlaced = placed;
 		}
 		if (currentSeg.length >= 2) {
 			segments.push(currentSeg.join(" "));
+		}
+		if (prevPlaced !== null && pendingBreakReason !== null && pendingBreakDate !== null) {
+			const tailX = xForTime(parseIsoDateUtc(pendingBreakDate));
+			recordBreak(prevPlaced.date, pendingBreakDate, round1((prevPlaced.x + tailX) / 2), pendingBreakReason, s.label);
 		}
 
 		const lastPoint = layoutPoints[layoutPoints.length - 1] ?? null;
