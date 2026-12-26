@@ -40,6 +40,8 @@ const municipality = selected.area.name;
 
 const briefFiles = await loadAndRenderCompactBriefs(locale, Astro.site);
 const promptText = buildAskAiPrompt(locale, municipality, Astro.site, briefFiles);
+// Without `field-sizing` the rows alone must show the whole prompt: about 30 characters fit a phone's line.
+const promptRows = promptText.split("\n").reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 30)), 0);
 
 const askAiTrail = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -147,7 +149,13 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 
 			<div class="prompt-wrap arbo-surface">
 				<label class="sr-only" for="ask-ai-prompt">{ai.promptLabel}</label>
-				<textarea id="ask-ai-prompt" class="prompt-box" readonly rows={16} data-prompt-box>{promptText}</textarea>
+				<textarea
+					id="ask-ai-prompt"
+					class="prompt-box"
+					readonly
+					rows={promptRows}
+					data-prompt-box
+				>{promptText}</textarea>
 			</div>
 
 			<noscript>

@@ -77,7 +77,7 @@ export const en: Copy = {
 			interest: "interest",
 		},
 		basisNoteAccountsRootOnly:
-			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
+			"Planned. The published {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
 		basisNoteSupplementPlanProvisional:
 			"Planned. This page compares two versions of the {year} plan; the provisional result: {link}.",
@@ -293,7 +293,7 @@ export const en: Copy = {
 	statementExplainers: {
 		result: "Result plan: What running the municipality costs and brings in over a year, including depreciation.",
 		financial:
-			"Financial plan: Which payments actually flow in and out during a year, including investments and loans.",
+			"Financial plan: The plan for the money flowing in and out during a year, including investments and loans.",
 	},
 	nodeKinds: {
 		root: "Whole budget",
@@ -543,11 +543,11 @@ export const en: Copy = {
 		sumDetailRowsDiffer: "Exact {exactAmount}; the listed rows add up to {rowsExact}.",
 		sumDetailRounded: "{exactAmount}, rounded to €1,000.",
 		sumDetailPrintedWithRoundedParts:
-			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}.",
+			"Exact {exactAmount} per partial plan; individual items from the introductory report rounded to €1,000, listed rows sum to {partsExact}.",
 		sumDetailPrintedWithRoundedPartsAndRemainder:
 			"Exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated.",
 		sumDetailPrintedWithRoundedPartsEqual:
-			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000.",
+			"Exact {exactAmount} per partial plan; individual items from the introductory report rounded to €1,000.",
 		sumDetailUndistributed:
 			"Exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units.",
 		sumDetailMismatch:
@@ -630,7 +630,7 @@ export const en: Copy = {
 		svgDescAccounts:
 			"Flow diagram of the {year} annual accounts: operating income by kind ({income}) on the left, operating expenses ({expenses}) in the middle, and operating expenses by kind on the right.",
 		accountsRightNote:
-			"The {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
+			"The published {year} annual accounts break expenses down by kind only, not by task area — the right side therefore shows expense kinds.",
 		roundingNote:
 			"Rounding difference: Individual rows are rounded to whole euros; their sum differs by {diff} from the printed total ({printed}).",
 		footnoteSurplus: "With interest and internal charges: surplus of {result}.",
@@ -731,11 +731,11 @@ export const en: Copy = {
 		rowFallbackWithUnitSubLabel: "Total in supplement · from: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Total in supplement · from: {unitName}",
 		partialRemainderLabel: "Remaining items in this row (not itemised in supplement)",
-		partialRemainderSubLabel: "calculated remainder (row total minus rounded preliminary-report items)",
+		partialRemainderSubLabel: "calculated remainder (row total minus rounded introductory-report items)",
 		partialRemainderWithUnitSubLabel:
-			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName} ({code})",
+			"calculated remainder (row total minus rounded introductory-report items) · from: {unitName} ({code})",
 		partialRemainderWithUnitNameOnlySubLabel:
-			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName}",
+			"calculated remainder (row total minus rounded introductory-report items) · from: {unitName}",
 		droppedOriginalRegionLabel: "Original individual items for {kindName} ({year})",
 		droppedOriginalCsvLabel: "Download original individual items as CSV",
 		provenanceSingle: "From: {unit} ({pages}).",
@@ -751,18 +751,18 @@ export const en: Copy = {
 		unreportedAccountsOne: "1 other item is not reported in this column.",
 		unreportedAccountsMany: "{count} other items are not reported in this column.",
 		accountsOnlyNote:
-			"The {year} annual accounts report totals per income kind only, without individual items. Planned items are shown in the budget plan:",
+			"The published {year} annual accounts report totals per income kind only, without individual items. Planned items are shown in the budget plan:",
 		accountsOnlyPlanLink: "View planned income {year}",
 		accountsPlanDiffNote:
 			"The individual items rest on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} for this income kind (difference: {diffExact}).",
 		basisNoteAccountsOnly:
-			"The individual items come from the budget plan; the {year} annual accounts break income down by kind only.",
+			"The individual items come from the budget plan; the published {year} annual accounts break income down by kind only.",
 		basisNoteAccountsKindNoPlanSubpage:
 			"Actual. The {year} plan has no separate single-account page for this kind; updated plan figures appear in the table below, and the planned overview of all kinds:",
 		negativeAccountRingNote:
 			"The ring shows positive items; negative amounts (for example refunds) appear in the list and are included in the total.",
 		taxOverviewSourceNote:
-			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
+			"Individual items for {year} from the introductory report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		ringOrdinaryIncomeNote:
 			"Display and shares show operating income (ordinary income) without interest income and internal charges.",
 		itemsCourseHeading: "Course over the years",
@@ -805,9 +805,9 @@ export const en: Copy = {
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
-				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
+				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the published {year} annual accounts do not list individual items.",
 			taxOverviewSourceNote:
-				"Individual levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
+				"Individual levies for {year} from the introductory report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 			rowOnlyTransferLabel: "Levies (printed in the plan as one sum only)",
 		},
 	},
@@ -1032,8 +1032,8 @@ export const en: Copy = {
 		tasksCsvNo: "no",
 		investmentsHeadingQuestion: "How much was invested – and what loans were taken?",
 		investmentsSentenceBoth:
-			"For {year} ({status}), {outAmount} in investment outflows and {borrowAmount} in new borrowing are reported.",
-		investmentsSentenceOutOnly: "For {year} ({status}), {outAmount} in investment outflows are reported.",
+			"For {year} ({status}), {outAmount} in investment payments and {borrowAmount} in new borrowing are reported.",
+		investmentsSentenceOutOnly: "For {year} ({status}), {outAmount} in investment payments are reported.",
 		sectionSourcePrefix: "Source:",
 		sectionSourceStatsAppendix: "All series, files and licences:",
 		sourcePlansRun: "Budget plans {firstYear} to {lastYear}",
@@ -1231,7 +1231,7 @@ export const en: Copy = {
 		ringCentreIncomeLabelProvisional: "Income {year} (provisional result)",
 		ringCentreInterestLabel: {
 			actual: "Interest paid {year} (actual)",
-			planned: "Interest paid {year} (planned)",
+			planned: "Interest {year} (planned)",
 		},
 		ringCentreInterestLabelProvisional: "Interest paid {year} (provisional result)",
 		explainer:
@@ -1239,7 +1239,7 @@ export const en: Copy = {
 		explainerIncome:
 			"This topic gathers related revenue sources from the budget plan into one everyday total (operating income without internal charges). Each row links straight to its partial plan.",
 		explainerItemsExpenses:
-			"This topic lists the individual levy accounts from the budget plan's running expenses with their amount and share.",
+			"This topic lists the individual levy accounts from the budget plan's operating expenses with their amount and share.",
 		explainerItemsIncome:
 			"This topic shows the main individual taxes and grants with their amount and share; the remaining revenue accounts in this unit are grouped under “Other”.",
 		explainerRowFallbackExpenses:
@@ -1268,7 +1268,7 @@ export const en: Copy = {
 		dirPartialDropped: "not listed singly in supplement",
 		dirUnreported: "individual items not reported",
 		explainerInterest:
-			"Shows total gross loan interest paid across all units in the budget. Interest income stands beside it; the difference gives the net figure shown on the start page.",
+			"Shows the interest of all areas, mainly on loans (in the plan “Zinsen und sonstige Finanzaufwendungen”). Beside it is interest income, which also includes profit shares (in the plan “Finanzerträge”).",
 		interestPaidLabel: "Interest paid (gross) · {year}, {basis}",
 		interestIncomeLabel: "Interest income · {year}, {basis}",
 		interestNetLabel: "Net interest (financial result) · {year}, {basis}",
@@ -1282,16 +1282,16 @@ export const en: Copy = {
 		subsidyWordBalanced: "balanced",
 		subsidyWordSurplus: "surplus",
 		subsidySentenceCovered:
-			"Own income covers {share} of running expenses; the municipality funds the remaining {subsidyShort} from general revenue (subsidy = expenses minus own income, excluding internal charges).",
+			"Own income, such as fees or grants from the state and district, covers {share} of operating expenses. The municipality pays the remaining {subsidyShort} from general funds: that is the subsidy (excluding internal charges).",
 		subsidySentenceNone:
-			"This topic has no own income in {year}; the municipality funds all {expensesShort} of running expenses from general revenue (excluding internal charges).",
+			"This topic has no own income in {year}; the municipality funds all {expensesShort} of operating expenses from general revenue (excluding internal charges).",
 		subsidySentenceSurplus:
-			"Own income ({incomeShort}) exceeds running expenses ({expensesShort}) by {surplusShort} (excluding internal charges).",
+			"Own income ({incomeShort}) exceeds operating expenses ({expensesShort}) by {surplusShort} (excluding internal charges).",
 		subsidySentenceBalanced:
-			"Own income and running expenses balance out exactly in {year} (subsidy: €0, excluding internal charges).",
+			"Own income and operating expenses balance out exactly in {year} (subsidy: €0, excluding internal charges).",
 		otherItemsLabel: "Other",
 		taxOverviewSourceNote:
-			"Individual taxes and levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
+			"Individual taxes and levies for {year} from the introductory report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		otherItemsSubLabelOne: "1 other item",
 		otherItemsSubLabelMany: "{count} other items",
 		otherItemsSubLabelOneWithRemainder: "calculated remainder (not itemised in supplement)",
@@ -1305,7 +1305,7 @@ export const en: Copy = {
 		itemsCourseTableSummary: "Show as table: individual items by year",
 		itemsCourseTableCaption:
 			"Individual items for “{topicName}” by fiscal year (exact amounts in euros, not adjusted for inflation).",
-		itemsCourseRoundedCaptionSuffix: " Exception: {years} from the preliminary report rounded to {precision}.",
+		itemsCourseRoundedCaptionSuffix: " Exception: {years} from the introductory report rounded to {precision}.",
 		itemsCourseRoundedShort: "rounded",
 		itemsCourseTableRegionLabel: "Multi-year table of individual items for {topicName}",
 		itemsCourseCsvLabel: "Download multi-year items as CSV",
@@ -1331,7 +1331,7 @@ export const en: Copy = {
 		itemsDroppedYearNote:
 			"{year}: The {ordinal} supplementary budget no longer lists individual items separately; only the original plan's amounts are shown (never as a point of the line in force).",
 		itemsPartialDroppedYearNote:
-			"{year}: The {ordinal} supplementary budget's preliminary report lists only selected items (rounded to €1,000); the remaining items in this row are itemised in the original plan only (never as a point of the line in force).",
+			"{year}: The {ordinal} supplementary budget's introductory report lists only selected items (rounded to €1,000); the remaining items in this row are itemised in the original plan only (never as a point of the line in force).",
 		itemsSummaryEntry: "{year} ({basis}): {amount}",
 		yearsHeading: "Over the years",
 		yearsChartCaption: "Expenses for “{topicName}” by fiscal year (not adjusted for inflation)",
@@ -1392,7 +1392,7 @@ export const en: Copy = {
 			"Columns from “Data basis” onward follow the basis named on each row (provisional result before planned before financial planning).",
 		yearsTableBasisNoteMixed:
 			"Columns from “Data basis” onward follow the basis named on each row (result before planned before financial planning).",
-		yearsNegativeSubsidyNote: "Note: A negative subsidy means a surplus – own income exceeds running expenses.",
+		yearsNegativeSubsidyNote: "Note: A negative subsidy means a surplus – own income exceeds operating expenses.",
 		yearsColOwnIncome: "Own income",
 		yearsColSubsidy: "Subsidy",
 		yearsColInterestIncome: "Interest income",
@@ -1487,9 +1487,9 @@ export const en: Copy = {
 		sectionHeading: "Investments and loans {year}",
 		trendHeading: "Investments and loans over the years",
 		resultVsFinancialNote:
-			"The result plan holds no investments – payments in, payments out and loans for investments stand in the financial plan.",
+			"The result plan holds no investments – payments in, payments out and loans for investments are in the financial plan.",
 		financialPlanGlossaryTerm: "Financial plan",
-		bridgeNote: "Investments and loans do not stand in the result plan, but in the financial plan:",
+		bridgeNote: "Investments and loans are not in the result plan, but in the financial plan:",
 		bridgeLinkLabel: "Investments and loans {year}",
 		sectionPageLink: "All details on investments and loans {year}",
 		backToYearLink: "Back to the {year} budget",
@@ -1504,12 +1504,12 @@ export const en: Copy = {
 		accountsHeldBackPlanLink: "View planned investments and loans {year}",
 		groupInvestments: "Investments",
 		groupLoans: "Loans",
-		labelInvestingIn: "Investing payments in",
-		labelInvestingOut: "Investing payments out",
-		labelInvestingBalance: "Balance of investing",
+		labelInvestingIn: "Investment receipts",
+		labelInvestingOut: "Investment payments",
+		labelInvestingBalance: "Investment balance",
 		labelBorrowing: "Borrowing",
 		labelRepayment: "Loan repayment",
-		perResidentOutflows: "That is {amountLine} for investing payments out.",
+		perResidentOutflows: "That is {amountLine} for investment payments.",
 		shortInvestingIn: "Payments in",
 		shortInvestingOut: "Payments out",
 		shortBorrowing: "Borrowing",
@@ -1532,8 +1532,8 @@ export const en: Copy = {
 		kindsHeading: "Payment types for investments and loans",
 		kindsRegionLabel: "Investments and loans payment types table {year}",
 		kindsCaption: "Breakdown of investment and loan payments {year} by row (amounts in euros).",
-		kindsGroupInvestingIn: "Investing payments received",
-		kindsGroupInvestingOut: "Investing payments made",
+		kindsGroupInvestingIn: "Investment receipts",
+		kindsGroupInvestingOut: "Investment payments",
 		kindsGroupLoans: "Loans for investments",
 		kindsColRow: "Row",
 		kindsColLabel: "Label",
@@ -1546,14 +1546,14 @@ export const en: Copy = {
 		trendTableRegionLabel: "Investments and loans over the years table",
 		trendTableCaption:
 			"Investments (payments in, payments out, balance) and loans (borrowing, repayment) of the whole budget per year (exact amounts in euros, not adjusted for inflation).",
-		trendColInvestingIn: "Investing in",
-		trendColInvestingOut: "Investing out",
-		trendColInvestingBalance: "Investing balance",
+		trendColInvestingIn: "Investment receipts",
+		trendColInvestingOut: "Investment payments",
+		trendColInvestingBalance: "Investment balance",
 		trendColBorrowing: "Borrowing",
 		trendColRepayment: "Repayment",
-		trendCsvColInvestingIn: "Investing payments in (EUR)",
-		trendCsvColInvestingOut: "Investing payments out (EUR)",
-		trendCsvColInvestingBalance: "Investing balance (EUR)",
+		trendCsvColInvestingIn: "Investment receipts (EUR)",
+		trendCsvColInvestingOut: "Investment payments (EUR)",
+		trendCsvColInvestingBalance: "Investment balance (EUR)",
 		trendCsvColBorrowing: "Borrowing (EUR)",
 		trendCsvColRepayment: "Repayment (EUR)",
 		trendNoDataNote: "No financial-plan totals over the years are reported in this release.",
@@ -1563,7 +1563,7 @@ export const en: Copy = {
 		unitsLeadProvisional:
 			"Investment payments by unit according to the provisional result in the {sourcePlanYear} budget plan, sorted from largest to smallest.",
 		unitsLeadAccountsFallback:
-			"The {year} annual accounts report totals only. The breakdown by unit therefore shows provisional figures from the {sourcePlanYear} budget plan:",
+			"The published {year} annual accounts report totals only. The breakdown by unit therefore shows provisional figures from the {sourcePlanYear} budget plan:",
 		unitsAccountsDiffNote:
 			"The listed units add up to {unitsExact}; the {year} overall financial statement reports {totalExact} (difference: {diffExact}).",
 		unitsPlanDiffNote:
@@ -1629,11 +1629,11 @@ export const en: Copy = {
 		indicatorChartAltPrefix: "Bar chart of {label} ({firstYear} to {lastYear}, not adjusted for inflation):",
 		indicatorLatestTag: "Latest {year}: {amount}",
 		zeroSeriesSentence: "{label} ({firstYear}–{lastYear}): {zero} in every reported year ({source}).",
-		taxRatesSectionHeading: "Local tax assessment rates ({firstYear}–{lastYear})",
-		taxRatesChartCaption: "Local tax assessment rates over time ({firstYear}–{lastYear})",
+		taxRatesSectionHeading: "Tax rates (assessment rates, {firstYear}–{lastYear})",
+		taxRatesChartCaption: "Tax rates over time ({firstYear}–{lastYear})",
 		taxRatesChartSentence:
-			"Course of municipal tax assessment rates ({series}) from {firstYear} to {lastYear} in percent; years without a value stay empty.",
-		taxRatesChartAltPrefix: "Step chart of local tax assessment rates ({firstYear} to {lastYear}):",
+			"Course of local tax rates ({series}) from {firstYear} to {lastYear} in percent; years without a value stay empty.",
+		taxRatesChartAltPrefix: "Step chart of local tax rates ({firstYear} to {lastYear}):",
 		allTableSectionHeading: "All indicators and years",
 		allTableSummary: "Show all indicators and years as a table ({count})",
 		allTableRegionLabel: "Complete table of all official finance-statistics indicators",
@@ -1720,7 +1720,7 @@ export const en: Copy = {
 		kindPlan: "Plan",
 		kindStat: "Statistics",
 		kindAccounts: "Annual accounts",
-		q1Heading: "How have the debts developed?",
+		q1Heading: "How has the debt developed?",
 		q1ChartTitle: "Debt ({firstYear}–{lastYear})",
 		q1PanelTotal: "Total",
 		q1PanelPerResident: "Per resident",
@@ -1743,7 +1743,7 @@ export const en: Copy = {
 		q2TableTitle: "Tax revenues by year and source",
 		q2TableRegion: "Table of tax revenues by year and source",
 		q2TableCaption:
-			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan preliminary-report overviews (rounded to €1,000; not adjusted for inflation).",
+			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan introductory-report overviews (rounded to €1,000; not adjusted for inflation).",
 		q2SharedTaxesLabel: "Income and turnover tax shares combined (up to {year})",
 		q2PreSplitGapWord: "combined",
 		q2PreSplitGapNote:
@@ -1756,13 +1756,13 @@ export const en: Copy = {
 		q2IncomeLinkTaxes: "Taxes in the {year} budget",
 		q2IncomeLinkOverview: "All income {year}",
 		q3Heading: "How have the tax rates changed?",
-		q3ChartTitle: "Local tax assessment rates ({firstYear}–{lastYear})",
-		q3TableTitle: "Local tax assessment rates by year and source",
-		q3TableRegion: "Table of local tax assessment rates by year",
+		q3ChartTitle: "Tax rates (assessment rates, {firstYear}–{lastYear})",
+		q3TableTitle: "Local tax rates by year and source",
+		q3TableRegion: "Table of local tax rates by year",
 		q3TableCaption:
-			"Local tax assessment rates in percent by year with the source named for each year (statistical office up to {statLastYear}, budget bylaws thereafter).",
-		q3SentenceFallback: "In {lastYear}, the local tax assessment rates stood at {summary}.",
-		q4Heading: "What goes to and comes from district and state?",
+			"Local tax rates in percent by year with the source named for each year (statistical office up to {statLastYear}, budget bylaws thereafter).",
+		q3SentenceFallback: "In {lastYear}, the local tax rates stood at {summary}.",
+		q4Heading: "What goes to district and state – and what comes from the state?",
 		q4ChartTitle: "Key grants and district levy ({firstYear}–{lastYear})",
 		q4PanelEur: "Total",
 		q4PanelPerResident: "Per resident",
@@ -1825,7 +1825,7 @@ export const en: Copy = {
 		pagesList: "PDF pages {pages}",
 		pagesTotal: "{pages} pages",
 		sourceColumn: {
-			actual: "Budget plan {sourcePlanYear}, column Provisional result {year}",
+			actual: "Budget plan {sourcePlanYear}, column Result {year}",
 			previous_plan: "Budget plan {sourcePlanYear}, column Previous plan {year}",
 			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
 			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
@@ -1864,7 +1864,7 @@ export const en: Copy = {
 		colCommitment: "in the commitment authorisations column",
 		colNumber: "in column {column}",
 		emptyPrinted: "no amount",
-		refileBeforePage: "In {docLabel}, these figures stand on ",
+		refileBeforePage: "In {docLabel}, these figures are on ",
 		refileAfterPageBeforeHeading: " under the heading “",
 		refileAfterHeading: "”.",
 		refileMovedBeforePage: "In {docLabel}, figures on ",
@@ -1988,7 +1988,7 @@ export const en: Copy = {
 		chartPointPlanned: "planned {amount}",
 		chartPointPlanning: "financial planning – not yet adopted {amount}",
 		planningNote:
-			"The dashed years show the financial planning – not yet adopted – a non-binding preview of the years ahead, not an adopted budget plan.",
+			"The dashed years show the financial planning – not yet adopted: a non-binding preview of the years ahead.",
 		planningGlossaryTerm: "Financial planning",
 		accountingSwitchNote:
 			"Years before {year} are not comparable: on {date}, the municipality switched from Kameralistik to Doppik ({source}).",
@@ -2083,7 +2083,7 @@ export const en: Copy = {
 		ringOrdinaryExpensesNote:
 			"Display and shares show operating expenses without internal charges — only these add up to the plan total without counting amounts twice.",
 		accountsPlanOnlyNote:
-			"The {year} annual accounts break the year down by kind only, not by task or department; the breakdown above therefore shows budget plan {sourcePlanYear} (planned).",
+			"The published {year} annual accounts break the year down by kind only, not by task or department; the breakdown above therefore shows budget plan {sourcePlanYear} (planned).",
 		accountsPlanDiffNote: {
 			task: "The breakdown by task rests on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} (difference: {diffExact}).",
 			department:
@@ -2138,8 +2138,8 @@ export const en: Copy = {
 			rounding:
 				"Verified: every printed total in this table was recomputed; small differences are explained by rounding cents to whole euros.",
 			sums_only:
-				"Partially verified: every total printed in the source was recomputed and matches; no state model form is present.",
-			unchecked: "Unchecked: the source provides a flat list without a state model form or printed totals.",
+				"Partially verified: every total printed in the source was recomputed and matches; there is no state template to compare with.",
+			unchecked: "Unchecked: the source is a simple list without a state template and without printed totals.",
 		},
 		modes: {
 			planned: {
@@ -2253,7 +2253,7 @@ export const en: Copy = {
 				"documents.csv":
 					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts.",
 				"tax_overview.csv":
-					"Multi-year overview of taxes, key general financial grants and levies (section 6 (1) no. 1 GemHVO) from preliminary reports of all released plans and supplementary budgets, verified against annual accounts.",
+					"Multi-year overview of taxes, key general financial grants and levies (section 6 (1) no. 1 GemHVO) from introductory reports of all released plans and supplementary budgets, verified against annual accounts.",
 				"datapackage.json": "Frictionless Data package descriptor with column types and links to the CSV files.",
 				"manifest.json": "Machine-readable release metadata with timestamp, licence, file list and checksums.",
 				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
@@ -2276,7 +2276,7 @@ export const en: Copy = {
 					"Returns every released budget plan of this municipality with its documents, overall totals and fiscal-year mapping.",
 				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
 				taxOverview:
-					"Returns the multi-year overview of taxes, key financial grants and levies from preliminary reports (section 6 (1) no. 1 GemHVO), verified against annual accounts.",
+					"Returns the multi-year overview of taxes, key financial grants and levies from introductory reports (section 6 (1) no. 1 GemHVO), verified against annual accounts.",
 				accounts:
 					"Returns one fiscal year's annual accounts with its columns, its result and financial statements by kind, and its cross-document checks.",
 				plan: "Returns a single budget plan (figures in force, including any supplementary budgets) with its columns, overall totals and available lenses.",
@@ -2360,7 +2360,7 @@ export const en: Copy = {
 			lead: "Where the figures on these pages come from, and how we check them.",
 			heldBackHeading: "Tables held back in this release",
 			heldBackIntro:
-				"Some tables we do not show: when their totals do not add up, or when the document plainly prints something wrong there, for example the whole budget's totals under a single unit. We record such cases in a public list of corrections. AI models wrote its entries and proof-read them against the original documents; no person has checked them. When a partial result plan is missing, its amounts are missing from the totals above it – the warning mark therefore appears only where a held-back table actually changes a shown total (not for financial-plan-only omissions, and not where the year's overall total is confirmed by annual accounts or another complete plan). In this release:",
+				"Some tables we do not show: when their totals do not add up, or when the document plainly prints something wrong there that we cannot correct. What we correct is recorded in a public list of corrections. AI models wrote its entries and proof-read them against the original documents; no person has checked them. When a partial result plan is missing, its amounts are missing from the totals above it. A warning mark appears only where a held-back table actually changes a shown total. It is dropped when annual accounts or another complete plan confirm the year's overall total. In this release:",
 			correctionsLink: "See the public list of corrections on github.com (one file corrections.toml per municipality)",
 			heldBackPlanZero: "Budget plan {planYear}: 0 tables held back ({tables} tables released).",
 			heldBackPlanOne: "Budget plan {planYear}: 1 table held back ({tables} tables released).",
@@ -2371,15 +2371,15 @@ export const en: Copy = {
 			heldBackDocWithDetail: "{docLabel}: {detail} held back ({tables} tables released).",
 			accountsSections: {
 				firstWithMaxDiff:
-					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they differed from the annual accounts by up to {maxDiff}. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
+					"For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because the published annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they differed from the annual accounts by up to {maxDiff}. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart. They have no page of their own and so no link in the year list.",
 				firstZeroDiff:
-					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they matched the annual accounts to the euro. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
+					"For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because the published annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. In this release they matched the annual accounts to the euro. Every comparison is listed on the data page. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart. They have no page of their own and so no link in the year list.",
 				firstNoComparisons:
-					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
+					"For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because the published annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart. They have no page of their own and so no link in the year list.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts: "Not included yet are figures per resident.",
-				missingWithoutAccountsAndPerCapita: "The following areas are still missing in this release:",
+				missingWithoutAccountsAndPerCapita: "This information is still missing in this release:",
 			},
 			missingWithoutPerCapita: "Not included yet are the annual accounts.",
 			supplementsSection: {
@@ -2402,7 +2402,7 @@ export const en: Copy = {
 			financeStatsSection: {
 				id: "finance-stats",
 				heading: "Finances according to official statistics",
-				body: "The figures on the statistics page do not come from the municipality's own plans. They come from {sourceCount} external sources: {sources}. These bodies recalculate municipal reports using uniform rules for every town. Their figures can therefore differ from the plans and accounts shown elsewhere. They sometimes group items differently, round differently, or use another date. Figures per resident also depend on the official resident count.",
+				body: "The figures on the statistics page do not come from the municipality's own plans. They come from {sourceCount} external sources: {sources}. These bodies recalculate municipal reports using uniform rules for every town. Their figures can therefore differ from the plans and accounts shown elsewhere. They sometimes count different items, round differently, or use another date. Figures per resident also depend on the official resident count.",
 				sourcesSentenceOne: "They come from one external source: {sources}.",
 				censusClauseOne:
 					"The {years} population count reset that number. A jump in that year can come from the new count alone.",
@@ -2417,17 +2417,17 @@ export const en: Copy = {
 				{
 					id: "actual-before-plan",
 					heading: "Which figure a year shows – actual result before plan",
-					body: "For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. What was planned originally is one click away below each year's heading. The actual result comes from a later budget plan, written before the year is finally closed. It is therefore provisional. The final figures usually differ from it by only a few hundred to a few thousand euros; we add the annual accounts next. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
+					body: "For every year we first show what was really taken in and spent: the actual result. Where there is none yet, we show the plan. What was planned originally is one click away below each year's heading. The actual result comes from a later budget plan, written before the year is finally closed. It is therefore provisional. The final figures can differ from it. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart. They have no page of their own and so no link in the year list.",
 				},
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
 					heading: "Every total is recomputed",
-					body: "A budget plan holds many totals. We recompute every one of them. We take a table over unchanged only when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where printed figures contradict each other, we show a correction only when other printed figures prove the right value.",
+					body: "A budget plan holds many totals. We recompute every one of them. We take a table over unchanged only when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell.",
 				},
 				{
 					id: "corrections",
@@ -2447,7 +2447,7 @@ export const en: Copy = {
 				{
 					id: "original-names",
 					heading: "Names as printed",
-					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where other printed figures demonstrably contradict them.",
+					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own.",
 				},
 				{
 					id: "truncated-labels",
@@ -2463,17 +2463,17 @@ export const en: Copy = {
 				{
 					id: "income-accounts",
 					heading: "Where individual taxes and payments come from",
-					body: "On the income page, we break down taxes, funding from the state and federal government, payments to the district and the state, and interest. These figures come from the general finance section of the budget plan, wherever the plan prints them individually. Other parts of the municipality can also receive taxes or grants. The whole budget's total can therefore be larger than the individual items shown. Annual accounts list only totals by income type, not individual items.",
+					body: "On the income page, we break down taxes, funding from the state and federal government, payments to the district and the state, and interest. These figures come from the general finance section of the budget plan, wherever the plan prints them individually. Other parts of the municipality can also receive taxes or grants. The whole budget's total can therefore be larger than the individual items shown. The published annual accounts list only totals by income kind, not individual items.",
 				},
 				{
 					id: "investments-loans",
 					heading: "Investments and loans",
-					body: "What running the municipality costs stands in the result plan. Investments – such as buildings, roads or vehicles – and loans are not listed there, but in the financial plan. We therefore show investments, new borrowing and repayments separately from running expenses, for each year and across the years. Where annual accounts exist, these figures come from the annual accounts, otherwise from the budget plan.",
+					body: "What running the municipality costs is in the result plan. Investments – such as buildings, roads or vehicles – and loans are not listed there, but in the financial plan. We therefore show investments, new borrowing and repayments separately from operating expenses, for each year and across the years. Where annual accounts exist, these figures come from the annual accounts, otherwise from the budget plan.",
 				},
 				{
 					id: "units-across-years",
 					heading: "Why single departments and units are not linked across years",
-					body: "Multi-year pages exist for task areas, not yet for single departments and units. Municipal budget plans key and name single units and departments differently across years, so they cannot yet be matched reliably from one plan to the next.",
+					body: "Multi-year pages exist for task areas, not yet for single departments and budget units. Municipal budget plans key and name single units and departments differently across years, so they cannot yet be matched reliably from one plan to the next.",
 				},
 				{
 					id: "missing",
@@ -2520,8 +2520,8 @@ export const en: Copy = {
 					id: "finanzplan",
 					term: "Financial plan",
 					germanTerm: "Finanzplan",
-					short: "Which payments actually flow in and out during a year, including investments and loans.",
-					definition: "Which payments actually flow in and out during a year, including investments and loans.",
+					short: "The plan for the money flowing in and out during a year, including investments and loans.",
+					definition: "The plan for the money flowing in and out during a year, including investments and loans.",
 				},
 				{
 					id: "ertraege",
@@ -2562,9 +2562,9 @@ export const en: Copy = {
 					term: "Deficit and surplus",
 					germanTerm: "Fehlbetrag und Überschuss",
 					short:
-						"A deficit occurs when running expenses plus interest exceed income, while a surplus occurs when income exceeds expenses.",
+						"A deficit occurs when operating expenses plus interest exceed income, while a surplus occurs when income exceeds expenses.",
 					definition:
-						"A deficit occurs when running expenses plus interest exceed income, while a surplus occurs when income exceeds expenses. A deficit must be covered from reserves, whereas a surplus is added to reserves.",
+						"A deficit occurs when operating expenses plus interest exceed income, while a surplus occurs when income exceeds expenses. A deficit reduces equity: it is covered from reserves or carried forward to later years. A surplus increases equity.",
 				},
 				{
 					id: "ansatz",
@@ -2636,8 +2636,8 @@ export const en: Copy = {
 					id: "verpflichtungsermaechtigung",
 					term: "Commitment authorisation",
 					germanTerm: "Verpflichtungsermächtigung",
-					short: "Permission to enter into contracts today that will only result in payments in later years.",
-					definition: "Permission to enter into contracts today that will only result in payments in later years.",
+					short: "Permission to sign contracts for investments now that will only be paid for in later years.",
+					definition: "Permission to sign contracts for investments now that will only be paid for in later years.",
 				},
 				{
 					id: "einwohner-amtlich",
@@ -2654,13 +2654,13 @@ export const en: Copy = {
 					germanTerm: "Kernhaushalt",
 					short: "The municipality's own main budget, excluding separate municipal enterprises and companies.",
 					definition:
-						"The municipality's own main budget, excluding legally separate municipal enterprises, joint boards or municipal companies. Official debt statistics look at this core budget first.",
+						"The municipality's own main budget, excluding municipal enterprises with their own accounts, joint boards and municipal companies. Official debt statistics look at this core budget first.",
 				},
 				{
 					id: "hebesatz",
 					term: "Assessment rate",
 					germanTerm: "Hebesatz",
-					short: "The percentage rate set by the municipality that determines local property tax and trade tax.",
+					short: "The percentage rate by which the municipality sets how high property tax and trade tax are locally.",
 					definition:
 						"The percentage rate by which the municipality sets how high property tax and trade tax are locally. A higher assessment rate means higher taxes for property owners and businesses.",
 				},
@@ -2671,7 +2671,7 @@ export const en: Copy = {
 					short:
 						"A mandatory contribution a municipality pays to the district, joint authority or state, usually based on its tax capacity.",
 					definition:
-						"A mandatory contribution a municipality pays out of running revenue to the district, a joint authority, a special-purpose association or the state, such as the district levy or trade tax levy. The amount usually depends on the municipality's tax capacity.",
+						"A mandatory contribution a municipality pays out of operating revenue to the district, a joint authority, a special-purpose association or the state, such as the district levy or trade tax levy. The amount usually depends on the municipality's tax capacity.",
 				},
 				{
 					id: "schulden-kredite",
@@ -2688,7 +2688,7 @@ export const en: Copy = {
 					germanTerm: "Kassenbestand",
 					short: "The money actually held in the municipality's bank accounts and cash desk at the end of the year.",
 					definition:
-						"The money actually held in the municipality's bank accounts and cash desk at the end of the year (rows 44 to 48 of the overall financial plan and financial statement).",
+						"The money actually held in the municipality's bank accounts and cash desk at the end of the year (closing cash balance in the overall financial plan and financial statement).",
 				},
 				{
 					id: "kassenkredit",
@@ -2696,15 +2696,15 @@ export const en: Copy = {
 					germanTerm: "Kassenkredit",
 					short: "A short-term bridging loan used when the municipality's running accounts temporarily run dry.",
 					definition:
-						"A short-term bridging loan (liquidity credit, not a long-term investment loan) used to cover running payments when the cash balance temporarily drops below zero.",
+						"A short-term loan (liquidity credit, not a loan for investments) with which the municipality pays on time when its own money is not enough for a while.",
 				},
 				{
 					id: "uebertragene-ermaechtigungen",
 					term: "Carried-over authorisations",
 					germanTerm: "Übertragene Ermächtigungen",
-					short: "Money from one year that was not spent and may still be spent for the same purpose in the next year.",
+					short: "Permission to spend unused money later for the same purpose.",
 					definition:
-						"Money from one fiscal year that was not spent and may still be spent for the same purpose in the following year, listed in its own column of the annual accounts.",
+						"Permission to spend unused money later for the same purpose: for day-to-day costs until the end of the following year, for investments as a rule until everything is paid.",
 				},
 				{
 					id: "investition",
@@ -2713,7 +2713,7 @@ export const en: Copy = {
 					short:
 						"Spending on lasting assets such as buildings, roads or vehicles that the municipality uses over many years.",
 					definition:
-						"Spending on long-lived assets and construction projects such as schools, roads, land or vehicles rather than day-to-day running costs. Payments for investments stand in the financial plan, while their gradual loss of value appears as depreciation in the result plan.",
+						"Spending on long-lived assets and construction projects such as schools, roads, land or vehicles rather than day-to-day running costs. Payments for investments are in the financial plan, while their gradual loss of value appears as depreciation in the result plan.",
 				},
 				{
 					id: "zuweisung",
@@ -2819,7 +2819,7 @@ export const en: Copy = {
 			"The supplementary budget no longer lists the individual items separately and reports this total only.",
 		noticeDroppedItemsNamed: "The supplementary budget now gives only a total, without individual items, for: {rows}.",
 		noticeItemDerivedSuffix: "calculated",
-		noticeItemTaxOverviewSuffix: "preliminary report, rounded to €1,000",
+		noticeItemTaxOverviewSuffix: "introductory report, rounded to €1,000",
 		noticePageLink: "{docLabel}, page {page} ({host})",
 		noticePagesLink: "{docLabel}, pages {pages} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
@@ -2865,11 +2865,11 @@ export const en: Copy = {
 			resultHeading: "Overall result plan: before and after",
 			resultRegionLabel: "Table of overall result plan before and after",
 			resultCaption:
-				"Running income, running expenses and annual result for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+				"Operating income, operating expenses and annual result for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
 			resultUnchangedSummary: "Income and expenses remain unchanged; {what} are amended.",
 			resultUnchangedNone: "Income, expenses and investments remain unchanged.",
 			resultUnchangedTotalsNote:
-				"Running income ({income}), running expenses ({expenses}) and annual result ({result}) remain unchanged compared with the originally adopted {year} plan.",
+				"Operating income ({income}), operating expenses ({expenses}) and annual result ({result}) remain unchanged compared with the originally adopted {year} plan.",
 			changedWhatInvestments: "investments",
 			changedWhatLoans: "loans",
 			changedWhatCommitments: "commitment authorisations",
@@ -2880,7 +2880,7 @@ export const en: Copy = {
 				"Payments for investments, loans and operations for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
 			commitmentHeading: "Commitment authorisations (for future years)",
 			commitmentExplainer:
-				"Commitment authorisations allow the municipality to place orders in {year} that will be paid in later years. They are not cash payments in {year}.",
+				"Commitment authorisations allow the municipality to place orders for investments in {year} that will be paid in later years. They are not cash payments in {year}.",
 			commitmentRegionLabel: "Table of commitment authorisations before and after",
 			commitmentCaption:
 				"Commitment authorisations for {year} (for payments in future years): originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
@@ -2995,7 +2995,7 @@ export const en: Copy = {
 		apiDocumentsLabel: "Official source documents, corrections and held-back tables (`listDocuments`)",
 		apiDocumentsLabelNoHeldBack: "Official source documents and corrections (`listDocuments`)",
 		apiTaxOverviewLabel:
-			"Multi-year overview of taxes, key grants and levies from preliminary reports (`getTaxOverview`)",
+			"Multi-year overview of taxes, key grants and levies from introductory reports (`getTaxOverview`)",
 		apiAccountsLabel: "Annual accounts {year} by kind and cross-checks (`getAccounts`)",
 		apiIncomeLabel: "Income by kind and account, row checks and district/state levies for {year} (`getIncome`)",
 		apiAccountsMissingNote:
@@ -3022,9 +3022,9 @@ export const en: Copy = {
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
 		workedTaxOverviewAddendum:
-			"When a supplementary budget omits single tax or levy accounts from the general-finance partial plan (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force preliminary-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
+			"When a supplementary budget omits single tax or levy accounts from the general-finance partial plan (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force introductory-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
 		workedTaxOverviewCsvAddendum:
-			"The full preliminary-report overview table is also available as CSV at {taxOverviewCsvUrl}.",
+			"The full introductory-report overview table is also available as CSV at {taxOverviewCsvUrl}.",
 		joinHeading: "Joining population ↔ budget (per-resident rule)",
 		joinRuleBody:
 			"Budget and population are separate datasets joined by the 12-digit regional key (`ars`) and reference date: for fiscal year Y, divide by the official resident count on 31 December of the year before (`(Y-1)-12-31`, the count the year began with). If no official count exists yet for that day, use the newest earlier official count and name its reference date; for non-binding financial planning years (`status: planning`), use the newest official count and mark it. Never use a later count or an estimate; a change in `PopulationFigure.basis` (for example 2011 census vs 2022 census) marks a break in the series.",
@@ -3052,7 +3052,7 @@ export const en: Copy = {
 		financeStatsPageEnLabel: "Portal page (English)",
 		financeStatsBreaksHeading: "Documented breaks in the time series",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
-		taxOverviewBreaksHeading: "Breaks in the preliminary-report tax and levy overview",
+		taxOverviewBreaksHeading: "Breaks in the introductory-report tax and levy overview",
 		financeStatsApiPrefixLabel: "Frozen API prefix (finance statistics, labelled release)",
 		financeStatsApiLatestPrefixLabel: "Fixed API prefix (finance statistics, latest release)",
 		financeStatsOpenApiLabel: "OpenAPI specification (finance statistics; `servers` names the frozen prefix)",
@@ -3102,7 +3102,7 @@ export const en: Copy = {
 				heading: "Family and education",
 				questions: [
 					{
-						text: "How much does {municipality} spend on childcare and schools – and what is the net cost to the municipality after own income?",
+						text: "How much does {municipality} spend on childcare and schools – and how much does the municipality subsidise after own income?",
 						files: ["topics", "tasks"],
 						areaCodes: ["3", "2"],
 					},
@@ -3188,7 +3188,7 @@ export const en: Copy = {
 		headRules: [
 			'Answer only from these files; if missing, say "not in the data".',
 			"Name year and status (plan, prov. result, accounts, planning) with each figure.",
-			"Expenses ≠ net cost: name both or the result.",
+			"Expenses ≠ subsidy: name both or the result.",
 			"Use figures in force after supplements.",
 			"End with the page address (base + path from /) for the cited year.",
 		],
@@ -3202,12 +3202,12 @@ export const en: Copy = {
 			},
 			taxes: {
 				title: "Taxes, levies and grants",
-				description: "Ordinary income by kind, individual taxes, grants, district levy and local tax rates.",
+				description: "Operating income by kind, individual taxes, grants, district levy and local tax rates.",
 				promptLabel: "Taxes, tax rates, district levy, grants",
 			},
 			tasks: {
 				title: "Task areas and product groups",
-				description: "Expenses, own income and net cost by task area and product group.",
+				description: "Expenses, own income and subsidy by task area and product group.",
 				promptLabel: "Task areas and product groups",
 			},
 			topics: {
@@ -3217,9 +3217,9 @@ export const en: Copy = {
 				promptLabel: "Everyday topics (childcare, schools, fire brigade, roads, swimming)",
 			},
 			units: {
-				title: "Single facilities and units",
-				description: "All units and facilities of the newest plan (expenses, income, net).",
-				promptLabel: "Single facilities and units",
+				title: "Single facilities and products",
+				description: "All units and products of the newest plan (expenses, income, net).",
+				promptLabel: "Single facilities and products",
 			},
 			investments: {
 				title: "Investments",
@@ -3243,7 +3243,7 @@ export const en: Copy = {
 		splitPromptLabel: "{label} ({areas})",
 		splitIndexHeading: "Parts by main area",
 		splitIndexIntro:
-			"This list is divided into {count} files by main area so each file stays within {limit} characters:",
+			"This list is divided into {count} files by task area so each file stays within {limit} characters:",
 		sectionSplitDescription: "Sections: {sections}.",
 		sectionSplitPromptLabel: "Overview part {partNum} ({sections})",
 		sectionSplitIndexHeading: "Parts of this overview",
@@ -3305,10 +3305,10 @@ export const en: Copy = {
 		secCashPath: "Course and table (rows 44 to 48): {path}",
 		secCarryoverHeading: "Carried-over authorisations from annual accounts",
 		secCarryoverIntro:
-			"Money from an accounts year that was not spent and may still be spent in the next year (non-zero items only).",
+			"Money from an accounts year that was not spent and may still be spent later for the same purpose (non-zero items only).",
 		secCarryoverYearLine: "{year} ({path}): {items}",
 		sec5Heading: "Taxes, levies and grants by year",
-		sec5KindsHeading: "Ordinary income by kind",
+		sec5KindsHeading: "Operating income by kind",
 		sec5KindsPathNote: "Page path per year: {pattern} ({years}).",
 		sec5KindsPathNoteSupp: "Page path per year: {pattern} ({years}; * = plan in force incl. supplement).",
 		sec5ColKind: "Income kind",
@@ -3324,13 +3324,13 @@ export const en: Copy = {
 		sec5DetailsPathLevy: "levies {pattern} ({years})",
 		sec5DetailsPlanViewPaths: "Plan view for {year} (annual accounts by kind only): {paths}.",
 		sec5DetailsAccountsOnlyNote:
-			"Note on annual accounts ({years}): Annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
+			"Note on annual accounts ({years}): The published annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
 		sec5TaxOverviewRowSumsNote:
-			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000. In-force row totals per supplement (exact): {rowSums}.",
+			"Individual items for {year} from the introductory report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000. In-force row totals per supplement (exact): {rowSums}.",
 		sec5TaxOverviewTwoColsNote:
-			"For {year}, column “{inForceCol}” is in force (individual items from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear}, page {page}, rounded to €1,000; calculated remainder exact); “{origCol}” shows the exact individual accounts of the original plan before the supplement. In-force row totals per supplement (exact): {rowSums}.",
+			"For {year}, column “{inForceCol}” is in force (individual items from the introductory report of the {ordinal} supplementary budget {sourcePlanYear}, page {page}, rounded to €1,000; calculated remainder exact); “{origCol}” shows the exact individual accounts of the original plan before the supplement. In-force row totals per supplement (exact): {rowSums}.",
 		sec5PartialRemainderRowLabel: "Remaining items in this row (calculated remainder)",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
 		sec5ColAccount: "Item",
@@ -3340,11 +3340,11 @@ export const en: Copy = {
 		sec5CatLevy: "Levy",
 		sec5NoDetailsNote:
 			"Individual tax, grant or levy account lines are not broken down in the released plans of this release.",
-		sec5RatesHeading: "Official local tax assessment rates (Hebesätze)",
+		sec5RatesHeading: "Official local tax rates (Hebesätze)",
 		sec5RatesPathNote: "Page path: {path} (long-term course: {devPath})",
 		sec5RatesBreaksNote: "Breaks in tax rates and taxes: {breaks}",
 		sec5ColRate: "Rate",
-		sec5NoDataNote: "Ordinary income kinds are not reported in this release.",
+		sec5NoDataNote: "Operating income kinds are not reported in this release.",
 		sec6Heading: "Debt, new loans, repayment and interest",
 		sec6LoansHeading: "New loans, repayment and interest from budget plans and annual accounts",
 		sec6ColYear: "Year",
@@ -3362,7 +3362,7 @@ export const en: Copy = {
 		sec6BreakShort: {
 			censusYear: "{year} census population basis",
 			populationBasis: "new population basis",
-			cashCredits: "cash credits included",
+			cashCredits: "cash loans included",
 			sharedCashOffice: "shared cash offices included",
 			cashOfficeOperator: "cash-office operator liabilities excluded",
 			definition: "changed definition",
@@ -3377,23 +3377,23 @@ export const en: Copy = {
 		sec6DebtColSource: "Source",
 		sec6DebtPage: "Page path: {path} (long-term course since {firstYear}: {devPath})",
 		sec6NoDebtStatsNote: "Official debt statistics (core budget) are not included in this release.",
-		sec7Heading: "Main areas and product groups",
+		sec7Heading: "Task areas and product groups",
 		sec7Intro:
-			"Expenses, own income and net cost (expenses minus income; positive = funded from general revenue, negative = net surplus).",
+			"Expenses, own income and subsidy (expenses minus income; positive = funded from general funds, negative = surplus).",
 		sec7CombinedNote:
 			"Newest plan {planYear} ({planStatus}) and newest actual result with task breakdown {actualYear} ({actualStatus}). Paths with {yearPlaceholder} apply to the cited year.",
 		sec7PathPrefixNote: "Page path for entries without a leading “/”: {prefix}{slugPlaceholder}/.",
 		sec7SingleNote: "Newest budget plan {year} ({status}).",
 		sec7AccountsOnlyActualNote:
-			"Annual accounts {year} break down the budget by kind only, not by task area or product group (path: {path}).",
+			"The published {year} annual accounts break down the budget by kind only, not by task area or product group (path: {path}).",
 		sec7ColCode: "Code",
 		sec7ColName: "Area / product group",
 		sec7ColExpenses: "Expenses",
 		sec7ColIncome: "Income",
-		sec7ColNet: "Net",
+		sec7ColNet: "Subsidy",
 		sec7ColExpensesYear: "Exp. {year}",
 		sec7ColIncomeYear: "Inc. {year}",
-		sec7ColNetYear: "Net {year}",
+		sec7ColNetYear: "Subsidy {year}",
 		sec7ColPage: "Path",
 		sec8Heading: "Curated everyday topics over the years (with synonyms)",
 		sec8Intro:
@@ -3417,17 +3417,18 @@ export const en: Copy = {
 		sec8PagePatternNoPlanning: "Page path per year: {pattern} (available for {years})",
 		sec8NoTopicsNote: "No curated everyday topics are configured for this release.",
 		sec9Heading: "All budget units of the newest plan ({year}, {status})",
-		sec9Intro: "Newest plan, sorted by expenses; net = expenses minus income. Page path for each unit: {pathPattern}",
+		sec9Intro:
+			"Newest plan, sorted by expenses; subsidy = expenses minus income. Page address for each unit: {pathPattern}",
 		sec9ColName: "Unit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Expenses",
 		sec9ColIncome: "Income",
-		sec9ColNet: "Net",
+		sec9ColNet: "Subsidy",
 		sec9ColSlug: "Slug",
 		sec9NoUnitsNote: "No individual budget units are present in the newest plan.",
 		sec10Heading: "Investments in the newest plan ({year}, {status})",
 		sec10SummaryLine:
-			"Investing receipts: {investingIn} · Investing payments: {investingOut} · Investing balance: {investing} · New loans: {borrowing} · Loan repayment: {repayment}. Path: {path}",
+			"Investment receipts: {investingIn} · Investment payments: {investingOut} · Investment balance: {investing} · New loans: {borrowing} · Loan repayment: {repayment}. Path: {path}",
 		sec10ColUnit: "Project / unit",
 		sec10ColArea: "Task area",
 		sec10ColAmount: "Payments out",
@@ -3475,12 +3476,11 @@ export const en: Copy = {
 		items: {
 			reserves: {
 				title: "Reserves and balance sheet",
-				sentence:
-					"Reserves and equity stand in the closing balance sheet; the portal shows the cash balance separately.",
+				sentence: "Reserves and equity are in the closing balance sheet; the portal shows the cash balance separately.",
 			},
 			staffPlan: {
 				title: "Staff plan",
-				sentence: "This portal does not hold the staff plan; it stands in the original budget plan.",
+				sentence: "This portal does not hold the staff plan; it is in the original budget plan.",
 			},
 			municipalWorks: {
 				title: "Municipal utilities and separate enterprises",
@@ -3496,7 +3496,7 @@ export const en: Copy = {
 			reasons: {
 				title: "Reasons for changes",
 				sentence:
-					"This portal does not state reasons for changes; explanations stand in the preliminary report of the original documents.",
+					"This portal does not state reasons for changes; explanations are in the introductory report of the original documents.",
 			},
 		},
 	},
@@ -3514,7 +3514,7 @@ export const en: Copy = {
 			"According to the original {planYear} plan, the balance would be {lastAmount} at the end of {lastYear}.",
 		answerFollowUpPlan: "According to {planLabel}, the balance would be {lastAmount} at the end of {lastYear}.",
 		negativePlanNote:
-			"A negative planned cash balance is not long-term debt: on paper the municipality would then need a cash loan, though a budget plan is no forecast of the bank account.",
+			"A negative planned cash balance is not long-term debt. On these figures the municipality would then need a cash loan. A budget plan does not predict the bank balance.",
 		chartTitle: "Year-end cash balance ({firstYear}–{lastYear})",
 		chartAltPrefix: "Course of the year-end cash balance ({firstYear} to {lastYear}, not adjusted for inflation):",
 		legendAccounts: "Annual accounts",
@@ -3571,9 +3571,9 @@ export const en: Copy = {
 		sectionId: "carryovers",
 		heading: "What may still be spent from {year}",
 		leadWithPrintedTotal:
-			"From {year}, {total} were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
+			"From {year}, {total} were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent later for the same purpose.",
 		leadNoPrintedTotal:
-			"From {year}, funds were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
+			"From {year}, funds were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent later for the same purpose.",
 		unitLineOne: "1 amount from {year} may still be spent later:",
 		unitLineMany: "{count} amounts from {year} may still be spent later:",
 		unitLineWithTotalOne: "{total} carried over from {year} (1 item):",
@@ -3655,8 +3655,8 @@ export const en: Copy = {
 			operating_out: "Operating payments",
 			operating: "Operating balance",
 			investing_in: "Investment receipts",
-			investing_out: "Investment outflows",
-			investing: "Investing balance",
+			investing_out: "Investment payments",
+			investing: "Investment balance",
 			balance: "Net financing balance",
 			opening_cash: "Opening cash balance",
 			closing_cash: "Closing cash balance",
@@ -3667,9 +3667,9 @@ export const en: Copy = {
 		eyebrow: "At a glance",
 		introSentences: [
 			"A budget plan sets out how much money the municipality expects to receive and spend.",
-			"Day-to-day running costs stand in the result plan, such as childcare, staff and roads.",
-			"Buildings, investments and loans stand separately in the financial plan.",
-			"A plan shows planned amounts, while annual accounts show what was actually spent.",
+			"Day-to-day running costs are in the result plan, such as childcare, staff and roads.",
+			"Buildings, investments and loans are listed separately in the financial plan.",
+			"A plan shows planned amounts, while annual accounts show the actual ones.",
 		],
 		topAskAiPrompt: "Want to ask your own question?",
 		bottomAskAiPrompt: "Did not find your question?",
@@ -3686,11 +3686,10 @@ export const en: Copy = {
 			question: "What is a municipal budget – and what does “deficit” mean?",
 			figure: "{year} ({status}): {result} {word}",
 			bodyDeficit:
-				"A deficit means running expenses exceed running income. That covers day-to-day operations, not total debt.",
+				"A deficit means expenses including interest are higher than income. That is about one year, not total debt.",
 			bodySurplus:
-				"A surplus means running income exceeds running expenses. That covers day-to-day operations, not total debt.",
-			bodyBalanced:
-				"Balanced means running income and expenses match. That covers day-to-day operations, not total debt.",
+				"A surplus means income is higher than expenses including interest. That is about one year, not total debt.",
+			bodyBalanced: "Balanced means income equals expenses including interest. That is about one year, not total debt.",
 			linkLabel: "View {year} budget",
 		},
 		q2: {
@@ -3729,13 +3728,13 @@ export const en: Copy = {
 			figure: "{year} ({status}): {amount} cash balance",
 			body: "The cash balance shows the year-end money from the overall financial statement or plan.",
 			bodyNegativePlan:
-				"The cash balance shows the year-end money. A negative plan implies a cash loan on paper, not an account forecast.",
+				"The cash balance shows the year-end money. A minus in the plan means: on these figures the municipality would need a cash loan. A plan does not predict the bank balance.",
 			linkLabel: "Cash balance over the years",
 		},
 		q3: {
 			question: "Where does my tax euro go?",
 			figureFlow: "{year} ({status}): {amount} taxes ({share} of the budget)",
-			figureIncome: "{year} ({status}): {amount} taxes ({share} of running income)",
+			figureIncome: "{year} ({status}): {amount} taxes ({share} of operating income)",
 			body: "Taxes are not tied to one single task. They enter general funds and help pay for all tasks.",
 			linkFlow: "Money flow in the {year} budget",
 			linkIncome: "Income {year}",
@@ -3745,13 +3744,13 @@ export const en: Copy = {
 			figureResult: "{ordinal} supplement {year}: result {after} instead of {before}",
 			figureInvestments: "{ordinal} supplement {year}: investments {after} instead of {before}",
 			bodyWithInvestments: "Planned investments changed from {beforeInv} to {afterInv}. {reasonsGap}",
-			bodyResultOnly: "The municipality adjusted its running plan during the year. {reasonsGap}",
+			bodyResultOnly: "The municipality adjusted its current plan during the year. {reasonsGap}",
 			linkLabel: "{ordinal} supplementary budget {year}",
 		},
 		q5: {
 			question: "What does {municipality} spend the most money on?",
 			figure: "{year} ({status}): {topList}",
-			body: "Running expenses total {total} overall.",
+			body: "Operating expenses total {total} overall.",
 			linkLabel: "All tasks {year}",
 		},
 		q6: {
@@ -3767,8 +3766,9 @@ export const en: Copy = {
 			},
 			bodyWithSubsidy:
 				"The subsidy is expenses minus own income (excluding internal charges). {municipality} pays this share from general funds.",
-			bodyFullyCovered: "Own income fully covers running expenses. No general funds are needed.",
-			bodyIncomeUnreported: "These amounts show running expenses in the result plan. Own income is not reported here.",
+			bodyFullyCovered: "Own income fully covers operating expenses. No general funds are needed.",
+			bodyIncomeUnreported:
+				"These amounts show operating expenses in the result plan. Own income is not reported here.",
 			linkTopic: "Topic {name} {year}",
 			linkTask: "{name} {year}",
 		},
@@ -3776,9 +3776,9 @@ export const en: Copy = {
 			question: "Which building projects and investments are planned?",
 			figureWithCount: "{year} ({status}): {amount} for {count} projects",
 			figureNoCount: "{year} ({status}): {amount}",
-			bodySimple: "Investments stand in the financial plan, separate from running costs.",
+			bodySimple: "Investments are in the financial plan, separate from running costs.",
 			bodyWithCarryover:
-				"Investments stand in the financial plan, separate from running costs. Carried-over authorisations from accounts years stand on the investments page.",
+				"Investments are in the financial plan, separate from running costs. Carried-over authorisations from accounts years are on the investments page.",
 			linkLabel: "Investments and loans {year}",
 		},
 		q8: {
@@ -3845,7 +3845,7 @@ export const en: Copy = {
 			},
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			body: "These amounts are running expenses in the result plan. Individual facilities and buildings can be found by search.",
+			body: "These amounts are operating expenses in the result plan. Individual facilities and buildings can be found by search.",
 			linkLabel: "Tasks A–Z",
 		},
 		q12: {
@@ -3854,7 +3854,7 @@ export const en: Copy = {
 		},
 		q13: {
 			question: "Is {municipality} better or worse off financially than other municipalities?",
-			bodyWithStats: "{comparisonGap} {municipality}'s own series stand on the statistics page.",
+			bodyWithStats: "{comparisonGap} {municipality}'s own series are on the statistics page.",
 			bodyNoStats: "{comparisonGap}",
 			linkStats: "Official statistics",
 			linkMethod: "Method",

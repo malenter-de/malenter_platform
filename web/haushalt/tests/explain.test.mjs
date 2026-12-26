@@ -1558,9 +1558,9 @@ test("explainNode and prepareExplainProps on an actual column omit change when n
 
 test("Requirement 8, Explain L1-L6 & Actual L1: single bracketed terms, mode words in all h3, no cross-basis change, distinct missing-target copy, verbal nonOrdinary sign, unit wording, and non-zero German method copy", async () => {
 	const Explain = await loadExplainComponent();
-	// Explain L3: German method text says non-zero expense kinds ("ungleich 0 €").
+	// Explain L3: German method text says non-zero expense kinds ("nicht bei 0 €").
 	assert.ok(
-		de.pages.method.sections.some((s) => s.body.includes("ungleich 0 €")),
+		de.pages.method.sections.some((s) => s.body.includes("nicht bei 0 €")),
 		"Explain L3: German method text must say non-zero expense kinds",
 	);
 	// F14 & F18 copy checks.

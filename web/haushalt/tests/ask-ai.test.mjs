@@ -1922,12 +1922,14 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 				for (const p of expanded) await access(path.join(distFull, p.replace(/^\/+/, ""), "index.html"));
 			}
 			const unitPat = unitsText.match(
-				locale === "de" ? /Seitenpfad jeder Einheit: ([^\s]+)/ : /Page path for each unit: ([^\s]+)/,
+				locale === "de" ? /Seitenadresse jeder Einheit: ([^\s]+)/ : /Page address for each unit: ([^\s]+)/,
 			)[1];
+			// L6: the unit pattern is a full address, so an assistant only inserts the slug.
+			assert.match(unitPat, /^https:\/\/[^/]+\//, `${locale}: unit page pattern must be a full address: ${unitPat}`);
 			const unitTable = unitsText.split("\n").filter((l) => l.startsWith("|") && !l.startsWith("|-"));
 			for (const rowLine of unitTable.slice(1)) {
-				const fullPath = unitPat.replace(slugPh, rowLine.split("|").slice(1, -1).at(-1));
-				await access(path.join(distFull, fullPath.replace(/^\/+/, ""), "index.html"));
+				const fullPath = new URL(unitPat.replace(slugPh, rowLine.split("|").slice(1, -1).at(-1))).pathname;
+				await access(path.join(distFull, decodeURIComponent(fullPath).replace(/^\/+/, ""), "index.html"));
 			}
 		}
 
@@ -2568,7 +2570,11 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 					const visibleCopyBtns = [...document.querySelectorAll("[data-copy-prompt-btn], [data-copy-question-btn]")].filter(
 						(b) => { const r = b.getBoundingClientRect(); return r.width > 0 || r.height > 0; },
 					).length;
+					// L5: rows alone must show the whole prompt where field-sizing is unsupported.
+					promptBox?.style.setProperty("field-sizing", "fixed");
+					const promptHiddenPx = promptBox ? promptBox.scrollHeight - promptBox.clientHeight : null;
 					return {
+						promptHiddenPx,
 						noscriptRendered: Boolean(noscriptHint && noscriptHint.getBoundingClientRect().height > 0),
 						visibleCopyBtns,
 						promptLen: promptBox ? promptBox.value.trim().length : 0,
@@ -2586,6 +2592,10 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 			const noJs = evalRes.result?.value;
 			assert.equal(noJs.noscriptRendered, true);
 			assert.equal(noJs.visibleCopyBtns, 0);
+			assert.ok(
+				noJs.promptHiddenPx <= 1,
+				`${route}: ${noJs.promptHiddenPx}px of the prompt are cut off without field-sizing`,
+			);
 			assert.ok(noJs.promptLen > 300 && noJs.promptVisible);
 			assert.equal(noJs.appLinkCount, 3);
 			assert.equal(noJs.questionCount, 10);
