@@ -452,3 +452,191 @@ def test_unreadable_pages_reported_for_coded_fonts_and_heading_without_table() -
         "equity_reserves_5yr",
         "debt_overview_report",
     } <= unreadable_keys
+
+
+def test_cash_flow_memo_six_column_header_keeps_distinct_years_under_title() -> None:
+    """Finding 1: page title year above 6-column memo header must not hijack adjacent column's year."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=95,
+        lines=[
+            _line([_w(303.7, "Finanzplan", 780), _w(341.5, "2022", 780)]),
+            _line(
+                [
+                    _w(269.3, "Ergebnis", 740),
+                    _w(317.8, "Ansatz", 740),
+                    _w(363.0, "Ansatz", 740),
+                    _w(409.0, "Ansatz", 740),
+                    _w(454.6, "Ansatz", 740),
+                    _w(500.2, "Ansatz", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(274.6, "2020", 725),
+                    _w(320.2, "2021", 725),
+                    _w(365.8, "2022", 725),
+                    _w(411.4, "2023", 725),
+                    _w(457.0, "2024", 725),
+                    _w(502.6, "2025", 725),
+                ]
+            ),
+            _line(
+                [
+                    _w(82.2, "1", 710),
+                    _w(105.4, "2", 710),
+                    _w(191.5, "3", 710),
+                    _w(280.1, "4", 710),
+                    _w(325.7, "5", 710),
+                    _w(371.3, "6", 710),
+                    _w(416.9, "7", 710),
+                    _w(462.5, "8", 710),
+                    _w(508.1, "9", 710),
+                ]
+            ),
+            _line([_w(128.8, "Nachrichtlich:", 690)]),
+            _line(
+                [
+                    _w(
+                        128.8,
+                        "Einzahlungen aus der Veräußerung von Finanzanlagen und Tilgung von Krediten für Investitionen",
+                        675,
+                    )
+                ]
+            ),
+            _line(
+                [
+                    _w(73.8, "784", 650),
+                    _w(128.8, "Auszahlungen aus dem Erwerb von Finanzanlagen", 650),
+                    _w(280.1, "0", 650),
+                    _w(325.7, "0", 650),
+                    _w(371.3, "1.500.000", 650),
+                    _w(416.9, "0", 650),
+                    _w(462.5, "0", 650),
+                    _w(508.1, "0", 650),
+                ]
+            ),
+            _line(
+                [
+                    _w(73.8, "792..5", 630),
+                    _w(128.8, "Ordentliche Tilgung", 630),
+                    _w(280.1, "1.050.000", 630),
+                    _w(325.7, "1.100.000", 630),
+                    _w(371.3, "1.528.900", 630),
+                    _w(416.9, "1.600.000", 630),
+                    _w(462.5, "1.700.000", 630),
+                    _w(508.1, "1.800.000", 630),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="budget_plan", document_year=2022, profile=profile
+    )
+    memo = next(t for t in reading.tables if t.schedule == "cash_flow_memo")
+    reg_cells = [c for c in memo.rows if c.row_key == "redemption_regular"]
+    by_year = {(c.fiscal_year, c.basis): c.amount for c in reg_cells}
+    assert len(reg_cells) == 6
+    assert len(by_year) == 6
+    assert by_year[(2020, "actual")] == Decimal("1050000")
+    assert by_year[(2021, "plan")] == Decimal("1100000")
+    assert by_year[(2022, "plan")] == Decimal("1528900")
+    assert by_year[(2023, "plan")] == Decimal("1600000")
+    buy_cells = {
+        (c.fiscal_year, c.basis): c.amount
+        for c in memo.rows
+        if c.row_key == "financial_assets_bought"
+    }
+    assert buy_cells[(2022, "plan")] == Decimal("1500000")
+
+
+def test_liabilities_maturity_memo_row_4_4_reference_does_not_collide_with_row_4_4() -> None:
+    """Finding 7: 'soweit nicht in der Bilanzposition 4.4 enthalten.' must not hijack the next memo row."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=33,
+        lines=[
+            _line([_w(50, "4.2 Verbindlichkeitenspiegel (§ 51 Abs. 3 Nr. 3 GemHVO)", 740)]),
+            _line([_w(260, "in EUR", 720)]),
+            _line(
+                [
+                    _w(50, "1", 700),
+                    _w(80, "2", 700),
+                    _w(260, "3", 700),
+                    _w(330, "4", 700),
+                    _w(400, "5", 700),
+                    _w(470, "6", 700),
+                    _w(540, "7", 700),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "34", 660),
+                    _w(80, "4.4 Verbindlichkeiten aus Vorgängen", 660),
+                    _w(260, "0,00", 660),
+                    _w(330, "0,00", 660),
+                    _w(400, "0,00", 660),
+                    _w(470, "0,00", 660),
+                    _w(540, "0,00", 660),
+                ]
+            ),
+            _line(
+                [
+                    _w(80, "Summe", 640),
+                    _w(260, "0,00", 640),
+                    _w(330, "0,00", 640),
+                    _w(400, "0,00", 640),
+                    _w(470, "0,00", 640),
+                    _w(540, "0,00", 640),
+                ]
+            ),
+            _line([_w(80, "Nachrichtlich:", 620)]),
+            _line(
+                [
+                    _w(80, "Schulden aus Vorgän-", 600),
+                    _w(260, "0,00", 600),
+                    _w(330, "0,00", 600),
+                    _w(400, "0,00", 600),
+                    _w(470, "0,00", 600),
+                    _w(540, "0,00", 600),
+                ]
+            ),
+            _line([_w(80, "gen, die Kreditaufnah-", 585)]),
+            _line([_w(80, "nicht in der Bilanzposi-", 570)]),
+            _line([_w(80, "tion 4.4 enthalten.", 555)]),
+            _line(
+                [
+                    _w(80, "Schulden der Sonder-", 535),
+                    _w(260, "0,00", 535),
+                    _w(330, "0,00", 535),
+                    _w(400, "0,00", 535),
+                    _w(470, "0,00", 535),
+                    _w(540, "0,00", 535),
+                ]
+            ),
+            _line([_w(80, "vermögen* mit Sonder-", 520)]),
+            _line(
+                [
+                    _w(80, "- aus Krediten", 500),
+                    _w(260, "0,00", 500),
+                    _w(330, "0,00", 500),
+                    _w(400, "0,00", 500),
+                    _w(470, "0,00", 500),
+                    _w(540, "0,00", 500),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "liabilities_maturity")
+    credit_like_cells = [r for r in tbl.rows if r.row_key == "credit_like"]
+    assert len(credit_like_cells) == 5
+    keys = {r.row_key for r in tbl.rows}
+    assert "memo_credit_like" in keys
+    assert "memo_special_funds_total" in keys
+    assert "memo_special_funds_loans" in keys
+    # Every (row_key, column_meaning, fiscal_year) must be unique
+    cell_keys = [(r.row_key, r.column_meaning, r.fiscal_year) for r in tbl.rows]
+    assert len(cell_keys) == len(set(cell_keys))

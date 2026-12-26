@@ -141,6 +141,48 @@ def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
         map_schedules([bad], profile=profile)
 
 
+def test_map_schedules_rejects_duplicate_cell_key_instead_of_dropping() -> None:
+    """Finding 1: map_schedules must raise on duplicate (row_key, column, basis, year) cells."""
+    profile = get_state_profile("SH")
+    dup_tbl = ScheduleTable(
+        schedule="cash_flow_memo",
+        legal_reference=profile.schedule_form("cash_flow_memo").legal_reference,
+        title="Finanzplan Nachrichtlich",
+        pages=(95,),
+        unit_eur=1,
+        rows=(
+            ScheduleRow(
+                schedule="cash_flow_memo",
+                row_key="redemption_regular",
+                printed_label="792..5 Ordentliche Tilgung",
+                row_order=1,
+                column_meaning="outflow",
+                amount=Decimal("1100000"),
+                unit="EUR",
+                basis="plan",
+                fiscal_year=2022,
+                precision_eur=1,
+                page=95,
+            ),
+            ScheduleRow(
+                schedule="cash_flow_memo",
+                row_key="redemption_regular",
+                printed_label="792..5 Ordentliche Tilgung",
+                row_order=1,
+                column_meaning="outflow",
+                amount=Decimal("1528900"),
+                unit="EUR",
+                basis="plan",
+                fiscal_year=2022,
+                precision_eur=1,
+                page=95,
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        map_schedules([dup_tbl], profile=profile)
+
+
 def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
     sample_release: PublishedRelease,
     haushalt_openapi_spec: Path,
