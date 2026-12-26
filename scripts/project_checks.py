@@ -900,7 +900,7 @@ def _scan_web_form_row_violations(
                     lineno = code_text.count("\n", 0, match.start()) + 1
                     file_hits.append((lineno, "row-number-switch"))
 
-            if "new Map" in code_text:
+            if "new" in code_text and "Map" in code_text:
                 numeric_map_names = {
                     m.group(1) for m in _WEB_NUMERIC_MAP_DECL_RE.finditer(code_text)
                 }
@@ -912,7 +912,7 @@ def _scan_web_form_row_violations(
                         lineno = code_text.count("\n", 0, match.start()) + 1
                         file_hits.append((lineno, "row-keyed-kind-map"))
 
-        if "enum " in code_text:
+        if "enum" in code_text:
             for match in _WEB_ROW_ENUM_RE.finditer(code_text):
                 lineno = code_text.count("\n", 0, match.start()) + 1
                 file_hits.append((lineno, "form-row-const"))
