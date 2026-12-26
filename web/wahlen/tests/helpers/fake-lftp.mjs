@@ -27,6 +27,9 @@ def run_cmd(line):
         parts = shlex.split(line)
         raw_arg = parts[2] if len(parts) >= 3 else ""
         sub = raw_arg.lstrip("./").rstrip("/")
+        if sub and sub == cfg.get("fail_cls_of"):
+            print(f"cls: ./{sub}: Fatal error: max-retries exceeded", file=sys.stderr)
+            sys.exit(1)
         target_dir = remote_dir / sub if sub else remote_dir
         if not target_dir.is_dir():
             sys.exit(1)

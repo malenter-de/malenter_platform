@@ -22,6 +22,8 @@ const astroTmp = path.join(pkgRoot, ".astro");
 const JOINED_ID = "90000000-0000-4000-8000-000000000001";
 const FRESH_ID = "90000000-0000-4000-8000-000000000002";
 const FRESH_JOINED_ID = "90000000-0000-4000-8000-000000000003";
+const PAST_ID = "eeeeeeee-0000-4000-8000-000000000011";
+const PAST_JOINED_ID = "eeeeeeee-0000-4000-8000-000000000012";
 const MISSING_ID = "90000000-0000-4000-8000-000000000099";
 
 async function listDistFiles(dir, base = dir) {
@@ -186,8 +188,9 @@ test("Requirement 4: 404 page leads to overview without script and resolves fres
 			...base,
 			event: FRESH_ID,
 			title: "<script>window.__xss404=1</script>Frischer Dorfabend",
-			starts_on: "2026-05-22",
-			starts_at: "2026-05-22T19:00:00+02:00",
+			// The page reads the browser's clock, so a date to come lies far ahead.
+			starts_on: "2099-05-22",
+			starts_at: "2099-05-22T19:00:00+02:00",
 			ends_at: null,
 			ends_on: null,
 			series: false,
@@ -195,7 +198,21 @@ test("Requirement 4: 404 page leads to overview without script and resolves fres
 			source: { id: "kultur", name: "Kulturverein Seedorf", url: "https://quellen.seedorf.invalid/kultur/neu" },
 			further_sources: [{ id: "bad", name: "Ungültiger Link", url: "javascript:alert(1)" }],
 		});
-		livePayload.redirects = [{ from: FRESH_JOINED_ID, to: FRESH_ID }];
+		livePayload.dates.push({
+			...base,
+			event: PAST_ID,
+			title: "Vergangener Dorfabend",
+			starts_on: "2026-05-10",
+			starts_at: "2026-05-10T19:00:00+02:00",
+			ends_at: null,
+			ends_on: null,
+			series: false,
+			change: null,
+		});
+		livePayload.redirects = [
+			{ from: FRESH_JOINED_ID, to: FRESH_ID },
+			{ from: PAST_JOINED_ID, to: PAST_ID },
+		];
 
 		const srv = await startTermineServer(outDir, { liveDatesPayload: livePayload });
 		const browser = await launchCdpBrowser(chromeBin);
@@ -229,6 +246,27 @@ test("Requirement 4: 404 page leads to overview without script and resolves fres
 			const enText = await browser.eval(`document.querySelector('[data-not-found-root]')?.textContent ?? ''`);
 			assert.match(enText, /Frischer Dorfabend/);
 			assert.match(enText, /merged into an existing entry/i);
+			assert.match(enText, /added after the last page build/);
+			assert.match(enText, /Open permanent event page/);
+
+			// 2b. An event that is over says so, and a joined one offers no page that does not exist.
+			for (const [address, over, notNew] of [
+				[`/termin/${PAST_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau/],
+				[`/termin/${PAST_JOINED_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau/],
+				[`/en/event/${PAST_ID}/`, /This event is over/, /after the last page build/],
+				[`/en/event/${PAST_JOINED_ID}/`, /This event is over/, /after the last page build/],
+			]) {
+				await browser.goto(`${srv.origin}${address}`);
+				await waitFor(browser, `document.querySelector('[data-live-event-resolved="${PAST_ID}"]') !== null`);
+				const past = await browser.eval(`({
+					text: document.querySelector('[data-not-found-root]')?.textContent ?? '',
+					pageLinks: document.querySelectorAll('[data-not-found-root] a[href*="${PAST_ID}/"]').length,
+				})`);
+				assert.match(past.text, /Vergangener Dorfabend/, address);
+				assert.match(past.text, over, address);
+				assert.doesNotMatch(past.text, notNew, address);
+				assert.equal(past.pageLinks, 0, `${address}: no link to a page that is not built`);
+			}
 
 			// 3. Unknown event UUID -> renders clean 404 leading back to overview.
 			await browser.goto(`${srv.origin}/termin/${MISSING_ID}/`);

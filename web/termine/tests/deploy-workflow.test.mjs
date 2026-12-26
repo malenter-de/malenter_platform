@@ -186,6 +186,7 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 		});
 		assert.equal(fromDirRun.status, 0, `Fetch step with api_dir failed:\n${fromDirRun.stdout}\n${fromDirRun.stderr}`);
 		assert.match(await readFile(ghEnv, "utf8"), /^DATA_TIME=/m);
+		assert.match(fromDirRun.stdout, /::notice::.*not compared with the last build/);
 
 		for (const badDir of ["../outside", "/etc", "web/termine/tests/fixture/api\nevil"]) {
 			const badRun = spawnSync("bash", ["-c", fetchStep.run], {

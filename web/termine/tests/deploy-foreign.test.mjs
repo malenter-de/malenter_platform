@@ -409,3 +409,31 @@ test("target-folder guard refuses any unknown file beside feeds (at root, under 
 		await rm(work, { recursive: true, force: true });
 	}
 });
+
+test("target-folder guard stops when a sub-folder cannot be listed instead of taking it for empty", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "termine-guard-list-"));
+	try {
+		const distDir = path.join(work, "dist");
+		await writeTree(distDir, makePageDistFiles({ version: "v1" }));
+		for (const failing of ["abo", "api", "api/v1", "termin"]) {
+			const slug = failing.replace("/", "_");
+			const remoteDir = path.join(work, `remote-${slug}`);
+			const binDir = path.join(work, `bin-${slug}`);
+			const stateFile = path.join(work, `state-${slug}.json`);
+			await writeTree(remoteDir, { ...FEED_FILES, [`${failing}/stranger.txt`]: "keep\n" });
+			await writeFile(stateFile, JSON.stringify({ fail_cls_of: failing }), "utf8");
+			await createStatefulFakeLftp(binDir, remoteDir, stateFile);
+			const before = await snapshotTree(remoteDir);
+
+			const res = runUpload(
+				["--dist", distDir, "--work-dir", path.join(work, `w-${slug}`), "--portal-id", "termine", ...FOREIGN_CLI_ARGS],
+				binDir,
+			);
+			assert.notEqual(res.status, 0, `${failing}: an unreadable folder must stop the upload`);
+			assert.match(res.stderr, new RegExp(`Could not list \\./${failing} `), failing);
+			assert.deepEqual(await snapshotTree(remoteDir), before, `${failing}: nothing on the webspace may change`);
+		}
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
