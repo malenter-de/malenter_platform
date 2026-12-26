@@ -140,7 +140,7 @@ def _verify_totals_and_shares(
     filename: str,
     turnout_vals: dict[str, int],
     turnout_shares: list[tuple[str, str, int, int, str]],
-    option_rows: list[tuple[int, str, int, str, int | None]],
+    option_rows: list[tuple[int, str, int | None, str, int | None]],
     total_row: tuple[int, int, str, int | None] | None,
     notes: list[ReadingNote],
 ) -> None:
@@ -155,7 +155,7 @@ def _verify_totals_and_shares(
             f"invalid ({invalid}) + valid ({valid}) != voters ({voters})",
         )
 
-    sum_option_votes = sum(item[2] for item in option_rows)
+    sum_option_votes = sum(item[2] for item in option_rows if item[2] is not None)
     if total_row is not None:
         tot_line, tot_votes, tot_share, tot_seats = total_row
         tot_ref = f"{filename}:line {tot_line}"
@@ -276,7 +276,7 @@ def read_html_table(
 
     turnout_vals: dict[str, int] = {}
     turnout_shares: list[tuple[str, str, int, int, str]] = []
-    option_rows: list[tuple[int, str, int, str, int | None]] = []
+    option_rows: list[tuple[int, str, int | None, str, int | None]] = []
     total_row: tuple[int, int, str, int | None] | None = None
     in_options = False
     trailing_remarks: list[tuple[int, str]] = []
@@ -378,15 +378,15 @@ def read_html_table(
                 snippet=votes_raw,
             )
 
-        if label and votes_raw:
-            if "%" in votes_raw:
+        if label and (votes_raw or seats_raw):
+            if votes_raw and "%" in votes_raw:
                 raise refusal(
                     "share_in_votes_column",
                     ref,
                     f"percentage {votes_raw!r} found in votes column for option {label!r}",
                 )
             in_options = True
-            votes_val = parse_german_int(votes_raw, place=ref)
+            votes_val = parse_german_int(votes_raw, place=ref) if votes_raw else None
             seats_val = parse_german_int(seats_raw, place=ref) if seats_raw else None
             option_rows.append((row.line, label, votes_val, share_raw, seats_val))
         elif share_raw:
@@ -422,7 +422,9 @@ def read_html_table(
     )
 
     valid = turnout_vals.get("valid")
-    share_denom = valid if valid is not None else sum(item[2] for item in option_rows)
+    share_denom = (
+        valid if valid is not None else sum(item[2] for item in option_rows if item[2] is not None)
+    )
     options: list[Option] = []
     votes_list: list[OptionVote] = []
     seat_options: list[OptionSeat] = []
@@ -437,19 +439,32 @@ def read_html_table(
                 source_column=f"row {row_line}: {label}",
             )
         )
-        votes_list.append(OptionVote(option_position=idx, votes=votes_val))
-        if share_raw and share_denom > 0:
-            _, dp = parse_german_share(share_raw, place=ref)
-            mismatch = check_share(
-                share_raw,
-                numerator=votes_val,
-                denominator=share_denom,
-                decimal_places=dp,
-                label=label,
-                source_ref=ref,
-            )
-            if mismatch is not None:
-                notes.append(mismatch)
+        if votes_val is not None:
+            votes_list.append(OptionVote(option_position=idx, votes=votes_val))
+        if share_raw:
+            if votes_val is not None and share_denom > 0:
+                _, dp = parse_german_share(share_raw, place=ref)
+                mismatch = check_share(
+                    share_raw,
+                    numerator=votes_val,
+                    denominator=share_denom,
+                    decimal_places=dp,
+                    label=label,
+                    source_ref=ref,
+                )
+                if mismatch is not None:
+                    notes.append(mismatch)
+            else:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(
+                            f"Unchecked printed share ({label}): {share_raw!r} "
+                            "(count cell is empty)"
+                        ),
+                        source_ref=ref,
+                    )
+                )
         if seats_val is not None:
             seat_options.append(OptionSeat(option_position=idx, seats=seats_val))
 

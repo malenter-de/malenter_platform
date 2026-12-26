@@ -101,28 +101,73 @@ def is_pdf_bytes(raw: bytes) -> bool:
     return raw.startswith(_PDF_MAGIC)
 
 
-def _is_white_color(color: Any) -> bool:
-    """Return True when a pdfminer colour value represents white/near-white ink."""
+_RgbColor = tuple[float, float, float]
+
+
+def _pdf_color_to_rgb(color: Any) -> _RgbColor | None:
+    """Normalize a pdfminer colour value to ``(r, g, b)`` in ``[0, 1]``, or ``None`` if unknown."""
     if color is None:
-        return False
+        return (0.0, 0.0, 0.0)
     if isinstance(color, (int, float)):
-        return float(color) >= 0.98
+        g = max(0.0, min(1.0, float(color)))
+        return (g, g, g)
     if isinstance(color, (tuple, list)):
         if len(color) == 1 and isinstance(color[0], (int, float)):
-            return float(color[0]) >= 0.98
+            g = max(0.0, min(1.0, float(color[0])))
+            return (g, g, g)
         if len(color) == 3 and all(isinstance(v, (int, float)) for v in color):
-            return all(float(v) >= 0.98 for v in color)
+            return (
+                max(0.0, min(1.0, float(color[0]))),
+                max(0.0, min(1.0, float(color[1]))),
+                max(0.0, min(1.0, float(color[2]))),
+            )
         if len(color) == 4 and all(isinstance(v, (int, float)) for v in color):
-            return all(float(v) <= 0.02 for v in color)
-    return False
+            c, m, y, k = (max(0.0, min(1.0, float(v))) for v in color)
+            return ((1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k))
+    return None
 
 
-def _is_char_hidden(ch: LTChar) -> bool:
-    """Return True when a PDF character is invisible (zero size or white ink)."""
+def _is_white_color(color: Any) -> bool:
+    """Return True when a pdfminer colour value represents white/near-white."""
+    rgb = _pdf_color_to_rgb(color)
+    return rgb is not None and all(ch >= 0.98 for ch in rgb)
+
+
+def _is_pdf_char_visible(
+    order: int,
+    ch: LTChar,
+    filled_rects: list[tuple[int, float, float, float, float, _RgbColor | None]],
+    *,
+    filename: str,
+    page: int,
+) -> bool:
+    """Single visibility rule for PDF characters: paint order, cover rects, and ink vs background."""
     if ch.size <= 0.1 or ch.width <= 0.0 or ch.height <= 0.0:
-        return True
+        return False
+    cx = (ch.x0 + ch.x1) / 2.0
+    cy = (ch.y0 + ch.y1) / 2.0
+    bg_rgb: _RgbColor | None = (1.0, 1.0, 1.0)
+    bg_order = -1
+    for r_ord, rx0, rx1, ry0, ry1, r_rgb in filled_rects:
+        if not (rx0 <= cx <= rx1 and ry0 <= cy <= ry1):
+            continue
+        if r_ord > order:
+            # Opaque filled rectangle painted after this character covers it.
+            return False
+        if r_ord > bg_order:
+            bg_order = r_ord
+            bg_rgb = r_rgb
     gs = getattr(ch, "graphicstate", None)
-    return bool(gs is not None and _is_white_color(getattr(gs, "ncolor", None)))
+    raw_ink = getattr(gs, "ncolor", None) if gs is not None else None
+    ink_rgb = _pdf_color_to_rgb(raw_ink)
+    if ink_rgb is None or bg_rgb is None:
+        raise refusal(
+            "undecidable_text_visibility",
+            f"{filename}:page {page}:y={ch.y0:.1f}",
+            "PDF text visibility cannot be decided from unsupported colour space",
+        )
+    contrast = max(abs(ink_rgb[i] - bg_rgb[i]) for i in range(3))
+    return contrast >= 0.04
 
 
 def _cluster_coords(values: list[float], *, tol: float = 1.5) -> tuple[float, ...]:
@@ -165,7 +210,7 @@ class _StrictPdfDevice(PDFLayoutAnalyzer):
         self.current_clip: _ClipBox | None = None
         self.paint_order = 0
         self.raw_chars: list[tuple[int, LTChar]] = []
-        self.cover_rects: list[tuple[int, float, float, float, float]] = []
+        self.filled_rects: list[tuple[int, float, float, float, float, _RgbColor | None]] = []
         self.vlines: list[float] = []
         self.shaded_bands: list[PdfShadedBand] = []
         self.page_width = 0.0
@@ -177,8 +222,8 @@ class _StrictPdfDevice(PDFLayoutAnalyzer):
         self.page_height = float(self.cur_item.height)
 
     def render_string(self, textstate: Any, seq: Any, ncs: Any, graphicstate: Any) -> None:
-        # PDF Reference Table 106: render mode 3 is neither fill nor stroke (invisible).
-        if getattr(textstate, "render", 0) == 3:
+        # PDF Reference Table 106: render modes 3 (neither) and 7 (clip only) are invisible.
+        if getattr(textstate, "render", 0) in (3, 7):
             return
         super().render_string(textstate, seq, ncs, graphicstate)
 
@@ -207,13 +252,12 @@ class _StrictPdfDevice(PDFLayoutAnalyzer):
                             f"{self._filename}:page {self._page_num}",
                             f"PDF token count exceeds limit {self._limits.max_tokens}",
                         )
-                    if not _is_char_hidden(obj):
-                        cx = (obj.x0 + obj.x1) / 2.0
-                        cy = (obj.y0 + obj.y1) / 2.0
-                        clip = self.current_clip
-                        if clip is None or (clip[0] <= cx <= clip[2] and clip[1] <= cy <= clip[3]):
-                            self.paint_order += 1
-                            self.raw_chars.append((self.paint_order, obj))
+                    cx = (obj.x0 + obj.x1) / 2.0
+                    cy = (obj.y0 + obj.y1) / 2.0
+                    clip = self.current_clip
+                    if clip is None or (clip[0] <= cx <= clip[2] and clip[1] <= cy <= clip[3]):
+                        self.paint_order += 1
+                        self.raw_chars.append((self.paint_order, obj))
         return adv
 
     def paint_path(
@@ -235,7 +279,10 @@ class _StrictPdfDevice(PDFLayoutAnalyzer):
                     self.vlines.append((obj.x0 + obj.x1) / 2.0)
                 elif obj.fill:
                     self.paint_order += 1
-                    self.cover_rects.append((self.paint_order, obj.x0, obj.x1, obj.y0, obj.y1))
+                    fill_rgb = _pdf_color_to_rgb(obj.non_stroking_color)
+                    self.filled_rects.append(
+                        (self.paint_order, obj.x0, obj.x1, obj.y0, obj.y1, fill_rgb)
+                    )
                     if (
                         not _is_white_color(obj.non_stroking_color)
                         and obj.width >= 100.0
@@ -432,16 +479,11 @@ def extract_pdf_geometry(
             )
             interpreter.process_page(pdf_page)
 
-            visible_chars: list[LTChar] = []
-            for order, ch in device.raw_chars:
-                cx = (ch.x0 + ch.x1) / 2.0
-                cy = (ch.y0 + ch.y1) / 2.0
-                covered = any(
-                    r_ord > order and rx0 <= cx <= rx1 and ry0 <= cy <= ry1
-                    for r_ord, rx0, rx1, ry0, ry1 in device.cover_rects
-                )
-                if not covered:
-                    visible_chars.append(ch)
+            visible_chars = [
+                ch
+                for order, ch in device.raw_chars
+                if _is_pdf_char_visible(order, ch, device.filled_rects, filename=filename, page=pno)
+            ]
 
             lines, total_rows = _group_chars_into_lines(
                 visible_chars,
