@@ -66,10 +66,12 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		assert.ok(brandtRow.length > 0, `${label}: missing Svenja Brandt row`);
 		assert.doesNotMatch(brandtRow, /2023|14\.\s*Mai|14 May/, `${label}: null since must not show a date`);
 
-		// Changes: dated notices + note-only change; no departure reason or former member names.
+		// Changes: dated notices + note-only change; leaving-portal notice beside external links;
+		// no departure reason or former member names.
 		const changesBlock = html.match(/data-council-changes[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(changesBlock.includes("erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf"));
 		assert.match(changesBlock, /Bekanntmachung dazu liegt nicht vor|its notice is not at hand/);
+		assert.match(changesBlock, /Verlässt dieses Portal|Leaves this portal/i);
 		assert.doesNotMatch(changesBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
 
 		// Earlier councils: 2018 (official) and 2013 (archived on web.archive.org), no SVG/trend line.
@@ -111,11 +113,28 @@ test("dates page and .ics calendar files satisfy order, certainty rules, RFC 554
 		assert.match(html, /data-ics-subscribe-url/, `${label}: missing ICS subscribe URL`);
 	}
 
-	// Calculated never presented as official; spans shown as spans (not single days).
+	// Calculated never presented as official; spans come from `when` without a duplicate/conflicting second line,
+	// and only fixed entries wrap their date in <time>.
 	assert.match(deHtml, /Aus dem Amtszeitende berechnet \(nicht amtlich\)/);
 	assert.match(enHtml, /Calculated from end of term \(not official\)/);
-	assert.match(deHtml, /1\. November 2027 bis 30\. April 2028/);
-	assert.match(deHtml, /26\. Januar 2029 bis 25\. März 2029/);
+	assert.match(deHtml, /voraussichtlich zwischen November 2027 und April 2028/);
+	assert.match(deHtml, /zwischen Ende Januar und Ende März 2029/);
+	assert.doesNotMatch(deHtml, /data-coming-span/, "de: must not render duplicate/conflicting span line");
+	assert.doesNotMatch(enHtml, /data-coming-span/, "en: must not render duplicate/conflicting span line");
+	for (const [label, html] of [
+		["de", deHtml],
+		["en", enHtml],
+	]) {
+		const cards = [...html.matchAll(/<li class="coming-card[^"]*"[^>]*data-certainty="([^"]+)"[\s\S]*?<\/li>/g)];
+		assert.equal(cards.length, 4, `${label}: expected 4 coming cards`);
+		for (const [cardHtml, certainty] of cards) {
+			if (certainty === "fixed") {
+				assert.match(cardHtml, /<time datetime="2027-04-18">/, `${label}: fixed card must use <time>`);
+			} else {
+				assert.doesNotMatch(cardHtml, /<time\b/, `${label}: ${certainty} card must not wrap span in <time>`);
+			}
+		}
+	}
 	assert.match(deHtml, /Wahlen ohne festen Tag folgen/);
 	assert.match(enHtml, /follow once their day is fixed/);
 

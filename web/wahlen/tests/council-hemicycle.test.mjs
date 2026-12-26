@@ -314,20 +314,22 @@ test("buildComingViewModel preserves order, explains all four certainty kinds, a
 		["fixed", "calculated", "announced", "window"],
 	);
 
-	// Fixed has fixedIsoDate and no spanText; window & calculated have spanText and no fixedIsoDate; announced has neither.
+	// Fixed has fixedIsoDate; non-fixed entries keep fixedIsoDate null and rely on `when` without a duplicate span line.
 	assert.equal(vmDe.entries[0].fixedIsoDate, "2027-04-18");
-	assert.equal(vmDe.entries[0].spanText, null);
+	assert.equal("spanText" in vmDe.entries[0], false);
 
 	assert.equal(vmDe.entries[1].fixedIsoDate, null);
-	assert.match(vmDe.entries[1].spanText ?? "", /1\. November 2027 bis 30\. April 2028/);
+	assert.equal("spanText" in vmDe.entries[1], false);
+	assert.match(vmDe.entries[1].when, /November 2027 und April 2028/);
 	assert.match(vmDe.entries[1].certaintyLabel, /nicht amtlich/i);
 	assert.match(vmEn.entries[1].certaintyLabel, /not official/i);
 
 	assert.equal(vmDe.entries[2].fixedIsoDate, null);
-	assert.equal(vmDe.entries[2].spanText, null);
+	assert.equal("spanText" in vmDe.entries[2], false);
 
 	assert.equal(vmDe.entries[3].fixedIsoDate, null);
-	assert.match(vmDe.entries[3].spanText ?? "", /26\. Januar 2029 bis 25\. März 2029/);
+	assert.equal("spanText" in vmDe.entries[3], false);
+	assert.match(vmDe.entries[3].when, /Ende Januar und Ende März 2029/);
 });
 
 test("getOptionalCouncil and getOptionalComingElections return null when absent and fail loudly when invalid", async () => {
