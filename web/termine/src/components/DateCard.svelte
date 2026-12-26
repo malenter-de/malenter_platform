@@ -2,7 +2,7 @@
 import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute } from "../i18n/pages.ts";
 import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
-import { safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import { getEffectiveEndOn, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
 import {
 	describeChange,
 	formatCategoryLabel,
@@ -22,13 +22,15 @@ interface Props {
 	villageLabels: Readonly<Record<string, string>>;
 	builtEventSet: ReadonlySet<string>;
 	referenceYear: number;
+	todayKey: string;
 }
 
-const { date, locale, feeds, sourceMap, villageLabels, builtEventSet, referenceYear }: Props = $props();
+const { date, locale, feeds, sourceMap, villageLabels, builtEventSet, referenceYear, todayKey }: Props = $props();
 
 const t = $derived(copy[locale]);
 const isStruck = $derived(date.status === "cancelled" || date.status === "withdrawn");
 const isBuilt = $derived(builtEventSet.has(date.event));
+const isPast = $derived(todayKey !== "" && getEffectiveEndOn(date) < todayKey);
 const timeLabel = $derived(formatDateTimeRange(date, locale));
 const multiDayLabel = $derived(formatMultiDayUntil(date, locale, referenceYear));
 const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds));
@@ -132,7 +134,7 @@ const staleText = $derived(
 			<p class="cal-stale-inline" data-stale-source>{staleText}</p>
 		{/if}
 
-		{#if !isBuilt}
+		{#if !isBuilt && !isPast}
 			<details class="cal-inline-details" data-new-since-build>
 				<summary>{t.home.newSinceBuildDetails}</summary>
 				<div class="cal-inline-details-body">

@@ -529,8 +529,17 @@ onMount(() => {
 				</h2>
 
 				<ul class="cal-date-list">
-					{#each group.dates as d (`${d.event}:${d.starts_on}:${d.starts_at ?? ""}`)}
-						<DateCard date={d} {locale} {feeds} {sourceMap} {villageLabels} {builtEventSet} {referenceYear} />
+					{#each group.dates as d (d)}
+						<DateCard
+							date={d}
+							{locale}
+							{feeds}
+							{sourceMap}
+							{villageLabels}
+							{builtEventSet}
+							{referenceYear}
+							{todayKey}
+						/>
 					{/each}
 				</ul>
 			</section>

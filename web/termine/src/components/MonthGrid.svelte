@@ -200,8 +200,8 @@ function entryPrefix(d: CalendarDate): string {
 		</h3>
 		{#if selectedDayDates.length > 0}
 			<ul class="cal-date-list">
-				{#each selectedDayDates as d (`${d.event}:${d.starts_on}:${d.starts_at ?? ""}`)}
-					<DateCard date={d} {locale} {feeds} {sourceMap} {villageLabels} {builtEventSet} {referenceYear} />
+				{#each selectedDayDates as d (d)}
+					<DateCard date={d} {locale} {feeds} {sourceMap} {villageLabels} {builtEventSet} {referenceYear} {todayKey} />
 				{/each}
 			</ul>
 		{:else}
