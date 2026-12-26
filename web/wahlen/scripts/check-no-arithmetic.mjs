@@ -258,6 +258,43 @@ export function checkGeometryFileGuard(source, relPath = ALLOWED_GEOMETRY_FILE) 
 		violations.push(`${relPath}:${line}: parse error (${msg})`);
 		return violations;
 	}
+	function propNameText(nameNode) {
+		if (!nameNode) return null;
+		if (ts.isIdentifier(nameNode)) return nameNode.text;
+		if (ts.isStringLiteralLike(nameNode)) return nameNode.text;
+		if (ts.isComputedPropertyName(nameNode) && ts.isStringLiteralLike(nameNode.expression)) {
+			return nameNode.expression.text;
+		}
+		return null;
+	}
+
+	function checkDestructureTarget(target) {
+		if (ts.isParenthesizedExpression(target)) {
+			checkDestructureTarget(target.expression);
+			return;
+		}
+		if (ts.isObjectLiteralExpression(target)) {
+			for (const prop of target.properties) {
+				if (ts.isShorthandPropertyAssignment(prop)) {
+					const name = prop.name.text;
+					if (GEOMETRY_FORBIDDEN_FIELDS.has(name)) {
+						const line = lineAtOffset(source, prop.name.getStart(sf));
+						violations.push(`${relPath}:${line}: geometry file must not destructure API figure field "${name}"`);
+					}
+				} else if (ts.isPropertyAssignment(prop)) {
+					const name = propNameText(prop.name);
+					if (name && GEOMETRY_FORBIDDEN_FIELDS.has(name)) {
+						const line = lineAtOffset(source, prop.name.getStart(sf));
+						violations.push(`${relPath}:${line}: geometry file must not destructure API figure field "${name}"`);
+					}
+					checkDestructureTarget(prop.initializer);
+				}
+			}
+		} else if (ts.isArrayLiteralExpression(target)) {
+			for (const el of target.elements) checkDestructureTarget(el);
+		}
+	}
+
 	function visit(node) {
 		if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
 			if (node.moduleSpecifier.text.includes("api/client") || node.moduleSpecifier.text.includes("schema")) {
@@ -276,6 +313,18 @@ export function checkGeometryFileGuard(source, relPath = ALLOWED_GEOMETRY_FILE) 
 			violations.push(
 				`${relPath}:${line}: geometry file must not read API figure field [${JSON.stringify(node.argumentExpression.text)}]`,
 			);
+		} else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+			const fieldName = node.propertyName
+				? propNameText(node.propertyName)
+				: ts.isIdentifier(node.name)
+					? node.name.text
+					: null;
+			if (fieldName && GEOMETRY_FORBIDDEN_FIELDS.has(fieldName)) {
+				const line = lineAtOffset(source, (node.propertyName ?? node.name).getStart(sf));
+				violations.push(`${relPath}:${line}: geometry file must not destructure API figure field "${fieldName}"`);
+			}
+		} else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+			checkDestructureTarget(node.left);
 		}
 		ts.forEachChild(node, visit);
 	}
