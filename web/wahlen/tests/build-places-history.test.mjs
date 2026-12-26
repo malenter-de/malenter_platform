@@ -48,7 +48,7 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 		"bundestagswahl-2021",
 		"bundestagswahl-2017",
 	]);
-	assert.match(oberdorfHtml, /data-place-membership[\s\S]*Straßenverzeichnis 2021/);
+	assert.match(oberdorfHtml, /data-place-membership[\s\S]*municipal street list 2021/);
 
 	// Seefeld begins later (2021): 3 election rows, no 2017 row.
 	const seefeldHtml = await readFile(path.join(distDir, "ort/seefeld/index.html"), "utf8");
