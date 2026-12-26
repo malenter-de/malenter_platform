@@ -42,6 +42,32 @@ test("geometry file guard allows SVG position math in chart-layout.ts but refuse
 		checkGeometryFileGuard('import type { History } from "./api/client.ts";\nexport const x = 1;\n').length > 0,
 		"Geometry file must not import api/client",
 	);
+	// Places review L2: destructuring reads of API figure fields must also be refused.
+	assert.ok(
+		checkGeometryFileGuard("export const f = ({ votes }: any) => votes + 1;\n").length > 0,
+		"Geometry file must not destructure votes in parameter",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const f = (p: any) => { const { entitled: e } = p; return e; };\n").length > 0,
+		"Geometry file must not destructure renamed entitled",
+	);
+	assert.ok(
+		checkGeometryFileGuard('export const f = (p: any) => { const { ["voters"]: v } = p; return v; };\n').length > 0,
+		"Geometry file must not destructure computed voters",
+	);
+	assert.ok(
+		checkGeometryFileGuard(
+			"export const f = (p: any) => { let share_percent = 0; ({ share_percent } = p); return share_percent; };\n",
+		).length > 0,
+		"Geometry file must not read share_percent via assignment destructuring",
+	);
+	assert.deepEqual(
+		checkGeometryFileGuard(
+			"export const f = ({ value, date }: { value: number; date: string }) => value + date.length;\n",
+		),
+		[],
+		"Geometry file may still destructure allowed chart layout fields",
+	);
 });
 
 const MUST_REFUSE_CASES = [
