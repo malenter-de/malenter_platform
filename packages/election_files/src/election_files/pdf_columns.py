@@ -24,8 +24,20 @@ _HEADER_KEYWORD_RE = re.compile(
     re.IGNORECASE,
 )
 _OPTION_CODE_RE = re.compile(r"^(?:[DF]\d+)$", re.IGNORECASE)
-_TOTAL_ROW_RE = re.compile(r"^(?:gesamt|gesamtstimmen|insgesamt|summe)\b", re.IGNORECASE)
+_LEADING_DISTRICT_NUM_RE = re.compile(r"^\d+\s")
+_TOTAL_ROW_RE = re.compile(
+    r"(?:gesamt|summe|\binsgesamt\b|\bzusammen\b|\bergebnis\b|\bendergebnis\b|\btotal\b)",
+    re.IGNORECASE,
+)
 _SHARE_ROW_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
+
+
+def is_pdf_total_label(text: str) -> bool:
+    """Return True when an unnumbered PDF row label designates a summary/total row."""
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned or _LEADING_DISTRICT_NUM_RE.match(cleaned):
+        return False
+    return _TOTAL_ROW_RE.search(cleaned) is not None
 
 
 @dataclass(frozen=True)
@@ -77,6 +89,31 @@ def _is_header_candidate(line: PdfLine) -> bool:
     return hits >= 3
 
 
+def _is_wrapped_top_header_line(prev: PdfLine, *, gridded: bool) -> bool:
+    """Return True only when ``prev`` is a wrapped column-header line, never a prose remark."""
+    if re.search(
+        r"(?:endergebnis|vorläufig|wahl\s+\d{2,4}|\d{2}\.\d{2}\.\d{4})",
+        prev.text,
+        re.IGNORECASE,
+    ):
+        return False
+    # Split words into horizontal column fragments (gap > 8 pt).
+    frags: list[list[PdfWord]] = []
+    for w in prev.words:
+        if not frags or w.x0 - frags[-1][-1].x1 > 8.0:
+            frags.append([w])
+        else:
+            frags[-1].append(w)
+    if len(frags) == 1:
+        # A single contiguous phrase above the header is a remark unless it is a
+        # hyphen-wrapped word inside a gridded table.
+        return gridded and frags[0][-1].text.endswith("-")
+    return all(
+        frag[-1].text.endswith("-") or any(_HEADER_KEYWORD_RE.search(w.text) for w in frag)
+        for frag in frags
+    )
+
+
 def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
     """Locate the contiguous header line indices on page 1."""
     first_idx: int | None = None
@@ -91,21 +128,14 @@ def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
             "could not locate election table header rows on page 1",
         )
     block = [first_idx]
+    gridded = len(page.vlines) >= 5
     # Include wrapped top lines immediately above the first matched header line
-    # (within 16pt vertically) that contain no election title/status/date text.
+    # (within 16pt vertically) only when structurally column-header fragments.
     top_idx = first_idx
     while top_idx > 0 and len(block) < 4:
         prev = page.lines[top_idx - 1]
         curr = page.lines[top_idx]
-        if (
-            prev.y0 - curr.y0 <= 16.0
-            and len(prev.words) >= 2
-            and not re.search(
-                r"(?:endergebnis|vorläufig|wahl\s+\d{2,4}|\d{2}\.\d{2}\.\d{4})",
-                prev.text,
-                re.IGNORECASE,
-            )
-        ):
+        if prev.y0 - curr.y0 <= 16.0 and _is_wrapped_top_header_line(prev, gridded=gridded):
             top_idx -= 1
             block.insert(0, top_idx)
             continue
@@ -333,7 +363,7 @@ def _build_ungridded_columns(
         left_txt = " ".join(
             w.text for w in line.words if table_x0 - 10.0 <= w.x0 and w.x1 <= first_num_x0 + 2.0
         ).strip()
-        if not _TOTAL_ROW_RE.match(left_txt):
+        if not is_pdf_total_label(left_txt):
             continue
         for w in line.words:
             if w.x1 <= first_num_x0 + 2.0 or w.x0 > table_x1 + 10.0:
@@ -479,7 +509,7 @@ def assign_row_words(
 
     left_words = [w for w in inside if w.x1 <= layout.first_numeric_x0 + 2.0]
     left_text = " ".join(w.text for w in left_words).strip()
-    is_special_label = bool(_TOTAL_ROW_RE.match(left_text) or _SHARE_ROW_RE.match(left_text))
+    is_special_label = bool(is_pdf_total_label(left_text) or _SHARE_ROW_RE.match(left_text))
 
     cols = layout.columns
     col_map: dict[int, list[str]] = {}

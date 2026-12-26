@@ -39,6 +39,7 @@ from election_files.pdf_columns import (
     PdfTableLayout,
     assign_row_words,
     detect_table_layout,
+    is_pdf_total_label,
 )
 from election_files.pdf_extract import PdfPageGeometry, PdfWord, extract_pdf_geometry
 from election_files.reading import (
@@ -57,7 +58,6 @@ from election_files.reading import (
     UnitKind,
 )
 
-_TOTAL_LABEL_RE = re.compile(r"^(?:gesamt|gesamtstimmen|insgesamt|summe)\b", re.IGNORECASE)
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
 _NUMERIC_CELL_RE = re.compile(r"^-?[\d.,]+%?$")
 _PURE_STATUS_RE = re.compile(
@@ -340,14 +340,9 @@ def _extract_rows_from_pages(
                 continue
 
             ints, inline_shares = _parse_numeric_cells(col_map, layout.columns, ref=ref)
-            is_total = bool(_TOTAL_LABEL_RE.match(left_text))
-            number_val = (
-                ""
-                if is_total
-                else " ".join(col_map.get(num_col, ()))
-                if num_col is not None
-                else ""
-            )
+            raw_number = " ".join(col_map.get(num_col, ())).strip() if num_col is not None else ""
+            is_total = (not raw_number) and is_pdf_total_label(left_text)
+            number_val = "" if is_total else raw_number
             name_val = (
                 left_text
                 if is_total
@@ -378,6 +373,41 @@ def _extract_rows_from_pages(
             last_row = parsed
 
     return preamble, data_rows, total_row, side_texts, remarks
+
+
+def _promote_unnumbered_sum_row(
+    data_rows: list[ParsedPdfRow],
+    columns: tuple[PdfColumn, ...],
+) -> ParsedPdfRow | None:
+    """Promote an unnumbered last row whose counts equal the column sums of rows above."""
+    if len(data_rows) < 2:
+        return None
+    last = data_rows[-1]
+    if last.number or is_municipality_part_name(last.name) or is_ballot_box_name(last.name):
+        return None
+    above = data_rows[:-1]
+    count_cols = [
+        c
+        for c in columns
+        if c.role not in ("number", "name", "turnout_share") and c.index in last.ints
+    ]
+    if len(count_cols) < 2:
+        return None
+    if all(
+        last.ints[c.index] == sum(r.ints.get(c.index, 0) for r in above) for c in count_cols
+    ) and any(last.ints[c.index] > 0 for c in count_cols):
+        data_rows.pop()
+        return ParsedPdfRow(
+            is_total=True,
+            source_ref=last.source_ref,
+            number="",
+            name=last.name,
+            ints=last.ints,
+            inline_shares=last.inline_shares,
+            paired_shares=last.paired_shares,
+            paired_share_ref=last.paired_share_ref,
+        )
+    return None
 
 
 def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -421,6 +451,8 @@ def read_pdf_table(
     preamble, data_rows, total_row, side_texts, remarks = _extract_rows_from_pages(
         extracted.pages, layout, filename=filename
     )
+    if total_row is None:
+        total_row = _promote_unnumbered_sum_row(data_rows, layout.columns)
     if not data_rows and total_row is None:
         raise refusal("empty_pdf_table", filename, "no election data rows found in PDF table")
 
