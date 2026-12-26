@@ -188,6 +188,14 @@ test("Req 4: direct-vote bars use neutral non-green, non-red pattern fills in li
 			bars.some((b) => b.bgImage !== "none"),
 			`${theme}: expected patterned bars to distinguish options beyond colour`,
 		);
+
+		const stepListStyles = await browser.eval(`(() =>
+			[...document.querySelectorAll(".dv-steps")].map((ol) => getComputedStyle(ol).listStyleType)
+		)()`);
+		assert.ok(stepListStyles.length >= 2, `${theme}: expected rules step lists`);
+		for (const style of stepListStyles) {
+			assert.equal(style, "decimal", `${theme}: direct-vote rules steps must render decimal numbers`);
+		}
 	}
 });
 

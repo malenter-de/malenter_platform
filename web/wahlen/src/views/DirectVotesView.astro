@@ -25,6 +25,8 @@ const t = copy[locale];
 const dv = t.directVotes;
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildDirectVotesViewModel(directVotes, catalogue, locale);
+const hasExternalLinks =
+	vm.votes.some((v) => v.sourceUrl !== null || v.results.length > 0) || vm.petitions.length > 0 || vm.rules.length > 0;
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -162,9 +164,6 @@ const trailItems = [
 				))}
 			</ol>
 		)}
-		{vm.votes.some((v) => v.sourceUrl !== null || v.results.length > 0) && (
-			<p class="leaving-note">{t.sources.leavingNotice}</p>
-		)}
 	</div>
 </section>
 
@@ -180,40 +179,34 @@ const trailItems = [
 				{dv.petitionsEmpty}
 			</p>
 		) : (
-			<>
-				<ol class="dv-list">
-					{vm.petitions.map((pet, pIdx) => (
-						<li class="dv-petition-card arbo-surface" data-dv-petition={pIdx}>
-							<div class="dv-card-top">
-								<span class="dv-date mono">
-									{pet.dateFormatted && pet.dateIso ? (
-										<time datetime={pet.dateIso}>{pet.dateFormatted}</time>
-									) : (
-										pet.year
-									)}
-								</span>
-							</div>
-							<h3 class="dv-title">{pet.title}</h3>
-							<p class="dv-note">{pet.note}</p>
-							<div class="dv-card-foot">
-								{pet.checkedOnFormatted && (
-									<span class="dv-checked tnum">{fill(dv.checkedOn, { date: pet.checkedOnFormatted })}</span>
-								)}
-								<a
-									class="text-link"
-									href={pet.sourceUrl}
-									rel="noopener noreferrer external"
-									aria-label={`${pet.sourceOpenLabel} (${pet.title})`}
-								>
-									{pet.sourceOpenLabel}
-								</a>
-							</div>
-						</li>
-					))}
-				</ol>
-				<p class="leaving-note">{t.sources.leavingNotice}</p>
-			</>
+			<ol class="dv-list">
+				{vm.petitions.map((pet, pIdx) => (
+					<li class="dv-petition-card arbo-surface" data-dv-petition={pIdx}>
+						<div class="dv-card-top">
+							<span class="dv-date mono">
+								{pet.dateFormatted && pet.dateIso ? <time datetime={pet.dateIso}>{pet.dateFormatted}</time> : pet.year}
+							</span>
+						</div>
+						<h3 class="dv-title">{pet.title}</h3>
+						<p class="dv-note">{pet.note}</p>
+						<div class="dv-card-foot">
+							{pet.checkedOnFormatted && (
+								<span class="dv-checked tnum">{fill(dv.checkedOn, { date: pet.checkedOnFormatted })}</span>
+							)}
+							<a
+								class="text-link"
+								href={pet.sourceUrl}
+								rel="noopener noreferrer external"
+								aria-label={`${pet.sourceOpenLabel} (${pet.title})`}
+							>
+								{pet.sourceOpenLabel}
+							</a>
+						</div>
+					</li>
+				))}
+			</ol>
 		)}
+		{vm.rules.length === 0 && hasExternalLinks && <p class="leaving-note">{t.sources.leavingNotice}</p>}
 	</div>
 </section>
 
@@ -249,7 +242,7 @@ const trailItems = [
 					</article>
 				))}
 			</div>
-			<p class="leaving-note">{t.sources.leavingNotice}</p>
+			{hasExternalLinks && <p class="leaving-note">{t.sources.leavingNotice}</p>}
 		</div>
 	</section>
 )}
@@ -469,12 +462,18 @@ const trailItems = [
 
 .dv-steps {
 	margin: 0;
-	padding-inline-start: 1.25rem;
+	padding-inline-start: 1.5rem;
+	list-style: decimal;
 	display: grid;
 	gap: 0.5rem;
 	font-size: 0.92rem;
 	color: var(--ink);
 	line-height: 1.5;
+}
+
+.dv-steps li::marker {
+	color: var(--area-text);
+	font-weight: 650;
 }
 
 @media print {
