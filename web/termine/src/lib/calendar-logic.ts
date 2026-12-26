@@ -2,7 +2,7 @@
 // URL-state and URL-safety logic for the calendar portal (Requirements 5-15, 17).
 // Computes no rules about dates (no repetition, no guess of an end, no joining).
 
-import type { CalendarDate, DateList, Feed } from "./api/types.ts";
+import type { CalendarDate, Feed } from "./api/types.ts";
 
 export const BERLIN_TIME_ZONE = "Europe/Berlin";
 
@@ -59,6 +59,16 @@ const berlinTimeFmt = new Intl.DateTimeFormat("de-DE", {
 	minute: "2-digit",
 	hourCycle: "h23",
 });
+
+const deCollator = new Intl.Collator("de");
+
+export interface PreparedDate {
+	readonly date: CalendarDate;
+	readonly haystack: string;
+	readonly effectiveEndOn: string;
+	readonly displayDay: string | null;
+	readonly startTimeHHMM: string;
+}
 
 /** Return YYYY-MM-DD in Europe/Berlin for a Date or ISO timestamp, independent of the host timezone. */
 export function getBerlinDateKey(input: Date | string): string {
@@ -273,11 +283,148 @@ export function compareDatesWithinDay(a: CalendarDate, b: CalendarDate): number 
 	if (aTime !== bTime) {
 		if (aTime === "") return -1;
 		if (bTime === "") return 1;
-		return aTime.localeCompare(bTime);
+		return aTime < bTime ? -1 : 1;
 	}
-	const titleCmp = a.title.localeCompare(b.title, "de");
+	const titleCmp = deCollator.compare(a.title, b.title);
 	if (titleCmp !== 0) return titleCmp;
-	return a.event.localeCompare(b.event);
+	return a.event < b.event ? -1 : a.event > b.event ? 1 : 0;
+}
+
+/**
+ * Precompute normalized search haystacks, Berlin end-dates, display days and
+ * canonical sort order once per dataset load so interactive search stays < 10 ms.
+ */
+export function prepareDateIndex(
+	dates: readonly CalendarDate[],
+	todayKey: string,
+	villageLabels: Readonly<Record<string, string>>,
+): PreparedDate[] {
+	const entries: PreparedDate[] = new Array(dates.length);
+	for (let i = 0; i < dates.length; i += 1) {
+		const d = dates[i];
+		const effectiveEndOn = getEffectiveEndOn(d);
+		const displayDay = effectiveEndOn < todayKey ? null : d.starts_on < todayKey ? todayKey : d.starts_on;
+		entries[i] = {
+			date: d,
+			haystack: buildSearchHaystack(d, d.place?.village ? villageLabels[d.place.village] : null),
+			effectiveEndOn,
+			displayDay,
+			startTimeHHMM: d.starts_at ? getBerlinTimeHHMM(d.starts_at) : "",
+		};
+	}
+	entries.sort((a, b) => {
+		const aDay = a.displayDay ?? a.date.starts_on;
+		const bDay = b.displayDay ?? b.date.starts_on;
+		if (aDay !== bDay) return aDay < bDay ? -1 : 1;
+		if (a.startTimeHHMM !== b.startTimeHHMM) {
+			if (a.startTimeHHMM === "") return -1;
+			if (b.startTimeHHMM === "") return 1;
+			return a.startTimeHHMM < b.startTimeHHMM ? -1 : 1;
+		}
+		const titleCmp = deCollator.compare(a.date.title, b.date.title);
+		if (titleCmp !== 0) return titleCmp;
+		return a.date.event < b.date.event ? -1 : a.date.event > b.date.event ? 1 : 0;
+	});
+	return entries;
+}
+
+/** Filter a pre-indexed, pre-sorted date array in a single linear pass without Intl allocations. */
+export function filterPreparedDates(
+	entries: readonly PreparedDate[],
+	filters: CalendarFilters,
+	todayKey: string,
+	includePast = false,
+): PreparedDate[] {
+	const tokens = filters.q.trim() ? normalizeSearchText(filters.q).split(" ").filter(Boolean) : [];
+	let rangeStart: string | null = null;
+	let rangeEnd: string | null = null;
+	if (filters.zeit === "heute") {
+		rangeStart = todayKey;
+		rangeEnd = todayKey;
+	} else if (filters.zeit === "wochenende") {
+		const wk = getWeekendRange(todayKey);
+		rangeStart = wk.startKey;
+		rangeEnd = wk.endKey;
+	} else if (filters.zeit === "monat") {
+		rangeStart = todayKey;
+		rangeEnd = getMonthRange(todayKey.slice(0, 7)).endKey;
+	}
+	const out: PreparedDate[] = [];
+	for (let i = 0; i < entries.length; i += 1) {
+		const entry = entries[i];
+		const d = entry.date;
+		if (!includePast && entry.displayDay === null) continue;
+		if (rangeStart && rangeEnd && (d.starts_on > rangeEnd || entry.effectiveEndOn < rangeStart)) continue;
+		if (filters.ort && d.place?.village !== filters.ort) continue;
+		if (filters.art && d.category !== filters.art) continue;
+		if (filters.quelle && d.source.id !== filters.quelle) continue;
+		if (tokens.length > 0) {
+			let matched = true;
+			for (let t = 0; t < tokens.length; t += 1) {
+				if (!entry.haystack.includes(tokens[t])) {
+					matched = false;
+					break;
+				}
+			}
+			if (!matched) continue;
+		}
+		out.push(entry);
+	}
+	return out;
+}
+
+/** Group up to `limit` pre-sorted upcoming PreparedDate entries into day headings in O(limit). */
+export function groupPreparedDatesLimited(
+	entries: readonly PreparedDate[],
+	todayKey: string,
+	limit: number,
+): DayGroup[] {
+	const tomorrowKey = addDaysToDateKey(todayKey, 1);
+	const groups: DayGroup[] = [];
+	let currentDay = "";
+	let currentDates: CalendarDate[] = [];
+	let shown = 0;
+	for (let i = 0; i < entries.length && shown < limit; i += 1) {
+		const entry = entries[i];
+		if (!entry.displayDay) continue;
+		if (entry.displayDay !== currentDay) {
+			if (currentDay) {
+				groups.push({
+					dayKey: currentDay,
+					isToday: currentDay === todayKey,
+					isTomorrow: currentDay === tomorrowKey,
+					dates: currentDates,
+				});
+			}
+			currentDay = entry.displayDay;
+			currentDates = [entry.date];
+		} else {
+			currentDates.push(entry.date);
+		}
+		shown += 1;
+	}
+	if (currentDay) {
+		groups.push({
+			dayKey: currentDay,
+			isToday: currentDay === todayKey,
+			isTomorrow: currentDay === tomorrowKey,
+			dates: currentDates,
+		});
+	}
+	return groups;
+}
+
+/** Count upcoming dates per feed slug once per dataset load. */
+export function countUpcomingByFeed(allUpcomingDates: readonly CalendarDate[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (let i = 0; i < allUpcomingDates.length; i += 1) {
+		const slugs = allUpcomingDates[i].feeds;
+		for (let j = 0; j < slugs.length; j += 1) {
+			const slug = slugs[j];
+			counts.set(slug, (counts.get(slug) ?? 0) + 1);
+		}
+	}
+	return counts;
 }
 
 /** Filter upcoming dates according to search text, time window, village, category and source. */
@@ -401,26 +548,24 @@ export function findSmallestCoveringFeed(
 	selectedDates: readonly CalendarDate[],
 	allUpcomingDates: readonly CalendarDate[],
 	feeds: readonly Feed[],
+	precomputedFeedCounts?: ReadonlyMap<string, number>,
 ): CoveringFeedMatch | null {
 	if (selectedDates.length === 0 || feeds.length === 0) return null;
 
-	const feedCounts = new Map<string, number>();
-	for (const d of allUpcomingDates) {
-		for (const slug of d.feeds) {
-			feedCounts.set(slug, (feedCounts.get(slug) ?? 0) + 1);
+	// Intersect candidate feed slugs across selectedDates with early exit.
+	const candidates = new Set<string>(selectedDates[0].feeds);
+	for (let i = 1; i < selectedDates.length && candidates.size > 0; i += 1) {
+		const slugs = selectedDates[i].feeds;
+		for (const slug of candidates) {
+			if (!slugs.includes(slug)) candidates.delete(slug);
 		}
 	}
+	if (candidates.size === 0) return null;
 
+	const feedCounts = precomputedFeedCounts ?? countUpcomingByFeed(allUpcomingDates);
 	let best: CoveringFeedMatch | null = null;
 	for (const feed of feeds) {
-		let coversAll = true;
-		for (const d of selectedDates) {
-			if (!d.feeds.includes(feed.slug)) {
-				coversAll = false;
-				break;
-			}
-		}
-		if (!coversAll) continue;
+		if (!candidates.has(feed.slug)) continue;
 		const count = feedCounts.get(feed.slug) ?? feed.ahead;
 		const candidate: CoveringFeedMatch = {
 			feed,
@@ -441,114 +586,13 @@ export function findSmallestCoveringFeed(
 	return best;
 }
 
-/** Allow strictly http:// or https:// URLs; return null for any other scheme or malformed URL. */
-export function safeHttpUrl(raw: string | null | undefined): string | null {
-	if (!raw) return null;
-	const trimmed = raw.trim();
-	if (!trimmed) return null;
-	try {
-		const parsed = new URL(trimmed);
-		if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-			return parsed.href;
-		}
-		return null;
-	} catch {
-		return null;
-	}
-}
-
-/** Derive a `webcal://` URL from a validated `http:`/`https:` ICS URL. */
-export function toWebcalUrl(icsUrl: string): string | null {
-	const safe = safeHttpUrl(icsUrl);
-	if (!safe) return null;
-	return safe.replace(/^https?:\/\//i, "webcal://");
-}
-
-/** Build a Google Calendar subscription link for an ICS feed URL. */
-export function googleCalendarUrl(icsUrl: string): string | null {
-	const webcal = toWebcalUrl(icsUrl);
-	if (!webcal) return null;
-	return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
-}
-
-/** Build an Outlook Web subscription link for an ICS feed URL. */
-export function outlookCalendarUrl(icsUrl: string, title: string): string | null {
-	const safe = safeHttpUrl(icsUrl);
-	if (!safe) return null;
-	return `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(safe)}&name=${encodeURIComponent(title)}`;
-}
-
-/** Extract hostname from a URL for visible host disclosure, never throwing. */
-export function urlHost(url: string): string {
-	try {
-		return new URL(url).hostname || url;
-	} catch {
-		return url;
-	}
-}
-
-/** Parse filter and view parameters from a URL query string. */
-export function parseFilterStateFromUrl(search: string, defaultMonth: string): UrlViewState {
-	const params = new URLSearchParams(search);
-	const rawZeit = (params.get("zeit") ?? "").trim().toLowerCase();
-	const zeit: TimeFilter = rawZeit === "heute" || rawZeit === "wochenende" || rawZeit === "monat" ? rawZeit : "all";
-	const rawAnsicht = (params.get("ansicht") ?? params.get("view") ?? "").trim().toLowerCase();
-	const ansicht: ViewMode = rawAnsicht === "monat" || rawAnsicht === "month" ? "monat" : "liste";
-	const rawMonat = (params.get("monat") ?? "").trim();
-	const monat = MONTH_KEY_RE.test(rawMonat) ? rawMonat : defaultMonth;
-	const rawTag = (params.get("tag") ?? "").trim();
-	const tag = DATE_KEY_RE.test(rawTag) ? rawTag : "";
-
-	return {
-		q: params.get("q") ?? "",
-		zeit,
-		ort: (params.get("ort") ?? "").trim(),
-		art: (params.get("art") ?? "").trim(),
-		quelle: (params.get("quelle") ?? "").trim(),
-		ansicht,
-		monat,
-		tag,
-	};
-}
-
-/** Serialize non-default filter and view state back into a URL query string (`""` or `"?..."`). */
-export function serializeFilterStateToUrl(state: UrlViewState, defaultMonth: string): string {
-	const params = new URLSearchParams();
-	if (state.ansicht === "monat") params.set("ansicht", "monat");
-	if (state.ansicht === "monat" && state.monat && state.monat !== defaultMonth) {
-		params.set("monat", state.monat);
-	}
-	if (state.ansicht === "monat" && state.tag) params.set("tag", state.tag);
-	if (state.q.trim()) params.set("q", state.q.trim());
-	if (state.ansicht === "liste" && state.zeit !== "all") params.set("zeit", state.zeit);
-	if (state.ort) params.set("ort", state.ort);
-	if (state.art) params.set("art", state.art);
-	if (state.quelle) params.set("quelle", state.quelle);
-	const qs = params.toString();
-	return qs ? `?${qs}` : "";
-}
-
-/** Runtime shape check for live-fetched `/api/v1/dates.json` so corrupt responses fall back cleanly. */
-export function isValidLiveDateList(raw: unknown): raw is DateList {
-	if (typeof raw !== "object" || raw === null) return false;
-	const rec = raw as Record<string, unknown>;
-	if (typeof rec.written_at !== "string" || typeof rec.licence !== "string" || !Array.isArray(rec.dates)) {
-		return false;
-	}
-	for (const item of rec.dates) {
-		if (typeof item !== "object" || item === null) return false;
-		const d = item as Record<string, unknown>;
-		if (
-			typeof d.event !== "string" ||
-			typeof d.title !== "string" ||
-			typeof d.starts_on !== "string" ||
-			!DATE_KEY_RE.test(d.starts_on) ||
-			!Array.isArray(d.feeds) ||
-			typeof d.source !== "object" ||
-			d.source === null
-		) {
-			return false;
-		}
-	}
-	return true;
-}
+export {
+	googleCalendarUrl,
+	isValidLiveDateList,
+	outlookCalendarUrl,
+	parseFilterStateFromUrl,
+	safeHttpUrl,
+	serializeFilterStateToUrl,
+	toWebcalUrl,
+	urlHost,
+} from "./url-safety.ts";

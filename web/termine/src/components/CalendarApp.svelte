@@ -4,12 +4,13 @@ import { copy } from "../copy/index.ts";
 import { monthArchiveRoute } from "../i18n/pages.ts";
 import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
 import {
-	buildSearchHaystack,
-	filterDates,
+	countUpcomingByFeed,
+	filterPreparedDates,
 	getBerlinDateKey,
-	groupDatesByDay,
+	groupPreparedDatesLimited,
 	isValidLiveDateList,
 	parseFilterStateFromUrl,
+	prepareDateIndex,
 	serializeFilterStateToUrl,
 	type TimeFilter,
 	type ViewMode,
@@ -28,7 +29,7 @@ import DateCard from "./DateCard.svelte";
 import MonthGrid from "./MonthGrid.svelte";
 import SubscribeBox from "./SubscribeBox.svelte";
 
-const PAGE_BATCH_SIZE = 120;
+const PAGE_BATCH_SIZE = 60;
 
 interface Props {
 	locale: Locale;
@@ -83,21 +84,12 @@ let visibleLimit = $state(PAGE_BATCH_SIZE);
 const defaultMonth = $derived(todayKey.slice(0, 7));
 const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
 
-// Precompute search haystacks once per dataset load so typing a letter is O(n) < 5ms.
-const haystackMap = $derived.by(() => {
-	const map = new Map<CalendarDate, string>();
-	for (const d of allDates) {
-		map.set(d, buildSearchHaystack(d, d.place?.village ? villageLabels[d.place.village] : null));
-	}
-	return map;
-});
+// Precompute search haystacks, Berlin end-dates and canonical sort order once per dataset load.
+const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels));
 
-const allUpcomingDates = $derived(
-	filterDates(allDates, { q: "", zeit: "all", ort: "", art: "", quelle: "" }, todayKey, {
-		haystacks: haystackMap,
-		villageLabels,
-	}),
-);
+const allUpcomingDates = $derived(preparedIndex.filter((e) => e.displayDay !== null).map((e) => e.date));
+
+const upcomingFeedCounts = $derived(countUpcomingByFeed(allUpcomingDates));
 
 const villageOptions = $derived.by(() => {
 	const slugs = new Set<string>();
@@ -131,9 +123,9 @@ const sourceOptions = $derived.by(() => {
 	return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale));
 });
 
-const filteredDates = $derived(
-	filterDates(
-		allDates,
+const filteredPrepared = $derived(
+	filterPreparedDates(
+		preparedIndex,
 		{
 			q: query,
 			zeit: ansicht === "monat" ? "all" : zeit,
@@ -142,38 +134,23 @@ const filteredDates = $derived(
 			quelle,
 		},
 		todayKey,
-		{ haystacks: haystackMap, villageLabels },
+		false,
 	),
 );
 
+const filteredDates = $derived(filteredPrepared.map((e) => e.date));
+
 const monthFilteredDates = $derived(
-	filterDates(allDates, { q: query, zeit: "all", ort, art, quelle }, todayKey, {
-		includePast: true,
-		haystacks: haystackMap,
-		villageLabels,
-	}),
+	ansicht === "monat"
+		? filterPreparedDates(preparedIndex, { q: query, zeit: "all", ort, art, quelle }, todayKey, true).map((e) => e.date)
+		: [],
 );
 
-const groupedDays = $derived(groupDatesByDay(filteredDates, todayKey));
+const visibleDays = $derived(
+	ansicht === "liste" ? groupPreparedDatesLimited(filteredPrepared, todayKey, visibleLimit) : [],
+);
 
-const visibleDays = $derived.by(() => {
-	const out: typeof groupedDays = [];
-	let shown = 0;
-	for (const group of groupedDays) {
-		if (shown >= visibleLimit) break;
-		const remaining = visibleLimit - shown;
-		if (group.dates.length <= remaining) {
-			out.push(group);
-			shown += group.dates.length;
-		} else {
-			out.push({ ...group, dates: group.dates.slice(0, remaining) });
-			shown += remaining;
-		}
-	}
-	return out;
-});
-
-const remainingCount = $derived(Math.max(0, filteredDates.length - visibleLimit));
+const remainingCount = $derived(Math.max(0, filteredPrepared.length - visibleLimit));
 
 const hasActiveFilter = $derived(query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "");
 
@@ -456,7 +433,7 @@ onMount(() => {
 			syncUrl(false);
 		}}
 	/>
-{:else if groupedDays.length === 0}
+{:else if visibleDays.length === 0}
 	<section class="arbo-surface cal-empty" data-no-hits>
 		<h2 class="display-md">{t.home.noHitsHeading}</h2>
 		<p>{t.home.noHitsBody}</p>
@@ -504,7 +481,7 @@ onMount(() => {
 	</div>
 {/if}
 
-<SubscribeBox selectedDates={filteredDates} {allUpcomingDates} {feeds} {locale} />
+<SubscribeBox selectedDates={filteredDates} {allUpcomingDates} {feeds} feedCounts={upcomingFeedCounts} {locale} />
 
 {#if moreMonths.length > 0 && !liveLoaded}
 	<nav class="arbo-surface cal-box" aria-label={t.home.moreMonthsNavLabel} data-more-months>

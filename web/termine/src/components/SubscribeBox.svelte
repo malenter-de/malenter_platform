@@ -16,13 +16,14 @@ interface Props {
 	selectedDates: readonly CalendarDate[];
 	allUpcomingDates: readonly CalendarDate[];
 	feeds: readonly Feed[];
+	feedCounts?: ReadonlyMap<string, number>;
 	locale: Locale;
 }
 
-const { selectedDates, allUpcomingDates, feeds, locale }: Props = $props();
+const { selectedDates, allUpcomingDates, feeds, feedCounts, locale }: Props = $props();
 
 const t = $derived(copy[locale]);
-const match = $derived(findSmallestCoveringFeed(selectedDates, allUpcomingDates, feeds));
+const match = $derived(findSmallestCoveringFeed(selectedDates, allUpcomingDates, feeds, feedCounts));
 const subscribeHref = $derived(PAGE_BY_KEY.subscribe.paths[locale]);
 
 let copiedSlug = $state<string | null>(null);

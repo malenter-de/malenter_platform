@@ -17,12 +17,23 @@ function utcNoonFromDateKey(dateKey: string): Date {
 	return new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
 }
 
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+
+function getCachedFormatter(key: string, intlLocale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+	let fmt = fmtCache.get(key);
+	if (!fmt) {
+		fmt = new Intl.DateTimeFormat(intlLocale, options);
+		fmtCache.set(key, fmt);
+	}
+	return fmt;
+}
+
 /** Format a YYYY-MM-DD day key as a heading ("Freitag, 15. Mai" or with year if different). */
 export function formatDayHeading(dateKey: string, locale: Locale, referenceYear?: number): string {
 	const date = utcNoonFromDateKey(dateKey);
 	const year = Number.parseInt(dateKey.slice(0, 4), 10);
 	const showYear = referenceYear !== undefined && year !== referenceYear;
-	const fmt = new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
+	const fmt = getCachedFormatter(`dayHeading:${locale}:${showYear ? 1 : 0}`, localeInfo[locale].intlLocale, {
 		timeZone: "UTC",
 		weekday: "long",
 		day: "numeric",
@@ -37,7 +48,7 @@ export function formatShortDay(dateKey: string, locale: Locale, referenceYear?: 
 	const date = utcNoonFromDateKey(dateKey);
 	const year = Number.parseInt(dateKey.slice(0, 4), 10);
 	const showYear = referenceYear !== undefined && year !== referenceYear;
-	const fmt = new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
+	const fmt = getCachedFormatter(`shortDay:${locale}:${showYear ? 1 : 0}`, localeInfo[locale].intlLocale, {
 		timeZone: "UTC",
 		weekday: "short",
 		day: "numeric",
@@ -50,7 +61,7 @@ export function formatShortDay(dateKey: string, locale: Locale, referenceYear?: 
 /** Format a YYYY-MM-DD day key with full year ("15. Mai 2026" / "15 May 2026"). */
 export function formatFullDate(dateKey: string, locale: Locale): string {
 	const date = utcNoonFromDateKey(dateKey);
-	return new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
+	return getCachedFormatter(`fullDate:${locale}`, localeInfo[locale].intlLocale, {
 		timeZone: "UTC",
 		day: "numeric",
 		month: "long",
@@ -62,7 +73,7 @@ export function formatFullDate(dateKey: string, locale: Locale): string {
 export function formatMonthHeading(monthKey: string, locale: Locale): string {
 	const [y, m] = monthKey.split("-").map((v) => Number.parseInt(v, 10));
 	const date = new Date(Date.UTC(y, m - 1, 15, 12, 0, 0));
-	return new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
+	return getCachedFormatter(`monthHeading:${locale}`, localeInfo[locale].intlLocale, {
 		timeZone: "UTC",
 		month: "long",
 		year: "numeric",

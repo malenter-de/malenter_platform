@@ -6,7 +6,9 @@ import { test } from "node:test";
 import {
 	addDaysToDateKey,
 	addMonthsToMonthKey,
+	countUpcomingByFeed,
 	filterDates,
+	filterPreparedDates,
 	findSmallestCoveringFeed,
 	getBerlinDateKey,
 	getBerlinTimeHHMM,
@@ -18,9 +20,11 @@ import {
 	getWeekendRange,
 	googleCalendarUrl,
 	groupDatesByDay,
+	groupPreparedDatesLimited,
 	normalizeSearchText,
 	outlookCalendarUrl,
 	parseFilterStateFromUrl,
+	prepareDateIndex,
 	safeHttpUrl,
 	serializeFilterStateToUrl,
 	toWebcalUrl,
@@ -294,4 +298,49 @@ test("Requirement 16 fixture contains every required scenario relative to fixed 
 		sources.some((s) => s.licence !== null),
 		"has source with own licence",
 	);
+});
+
+test("prepareDateIndex + filterPreparedDates + groupPreparedDatesLimited match canonical filter/group output", () => {
+	const fixture = generateFixture(FIXTURE_NOW);
+	const today = getBerlinDateKey(FIXTURE_NOW);
+	const villageLabels = Object.fromEntries(
+		fixture.feeds.feeds.filter((f) => f.group === "village").map((f) => [f.slug, f.title]),
+	);
+	const prepared = prepareDateIndex(fixture.dates.dates, today, villageLabels);
+	const upcoming = prepared.filter((e) => e.displayDay !== null).map((e) => e.date);
+	const counts = countUpcomingByFeed(upcoming);
+
+	const queries = [
+		{ q: "", zeit: "all", ort: "", art: "", quelle: "" },
+		{ q: "k", zeit: "all", ort: "", art: "", quelle: "" },
+		{ q: "Seedorf", zeit: "30tage", ort: "", art: "", quelle: "" },
+		{ q: "", zeit: "wochenende", ort: "", art: "", quelle: "" },
+		{ q: "", zeit: "all", ort: "buchholz", art: "sport", quelle: "" },
+	];
+
+	for (const filters of queries) {
+		const expected = filterDates(fixture.dates.dates, filters, today, villageLabels, false);
+		const actualPrepared = filterPreparedDates(prepared, filters, today, false);
+		const expectedGroups = groupDatesByDay(expected, today);
+		const actualGroups = groupPreparedDatesLimited(actualPrepared, today, 1000);
+		assert.deepEqual(
+			actualGroups.map((g) => [g.dayKey, g.dates.map((d) => d.id)]),
+			expectedGroups.map((g) => [g.dayKey, g.dates.map((d) => d.id)]),
+			`grouped IDs must match for ${JSON.stringify(filters)}`,
+		);
+
+		const coverFast = findSmallestCoveringFeed(
+			actualPrepared.map((e) => e.date),
+			upcoming,
+			fixture.feeds.feeds,
+			counts,
+		);
+		const coverRef = findSmallestCoveringFeed(expected, upcoming, fixture.feeds.feeds);
+		assert.deepEqual(coverFast, coverRef);
+	}
+
+	// Verify pagination limit stops after exactly N items across day groups.
+	const limited = groupPreparedDatesLimited(filterPreparedDates(prepared, queries[0], today, false), today, 5);
+	const limitedCount = limited.reduce((acc, g) => acc + g.dates.length, 0);
+	assert.equal(limitedCount, 5);
 });
