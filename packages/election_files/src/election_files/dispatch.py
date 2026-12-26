@@ -22,7 +22,7 @@ from election_files.pcwahl import read_pcwahl_html, read_pcwahl_js
 from election_files.pcwahl_extract import is_pcwahl_html, is_pcwahl_js
 from election_files.pdf_extract import is_pdf_bytes
 from election_files.pdf_table import read_pdf_table
-from election_files.reading import ElectionFileError, Reading
+from election_files.reading import Reading
 from election_files.state_workbook import read_state_workbook
 from election_files.wahlen_sh_companion import CompanionMap
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
@@ -54,7 +54,7 @@ def read_election_file(
     - Spreadsheet-exported HTML election tables (detected by content).
     """
     if not path.is_file():
-        raise ElectionFileError(f"Election file not found: {path}")
+        raise refusal("file_not_found", path.name, "election file not found")
 
     eff_limits = DEFAULT_LOCAL_LIMITS if limits is None else limits
     with path.open("rb") as handle:
@@ -163,7 +163,9 @@ def read_election_file(
             _sheets=sheets,
         )
 
-    raise ElectionFileError(
+    raise refusal(
+        "unsupported_format",
+        path.name,
         f"Unsupported election file format for {path.name!r} (extension {path.suffix!r}): "
-        "content did not match PDF, PC-Wahl JS/HTML, HTML election table, .zip, .csv, .xls, or .xlsx"
+        "content did not match PDF, PC-Wahl JS/HTML, HTML election table, .zip, .csv, .xls, or .xlsx",
     )

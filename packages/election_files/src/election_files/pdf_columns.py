@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from election_files.local_common import LocalReaderLimits, refusal
+from election_files.local_common import LocalReaderLimits, is_total_row_label, refusal
 from election_files.pdf_extract import PdfLine, PdfPageGeometry, PdfWord
 
 GRID_BOUNDARY_TOLERANCE_PT = 1.5
@@ -25,10 +25,6 @@ _HEADER_KEYWORD_RE = re.compile(
 )
 _OPTION_CODE_RE = re.compile(r"^(?:[DF]\d+)$", re.IGNORECASE)
 _LEADING_DISTRICT_NUM_RE = re.compile(r"^\d+\s")
-_TOTAL_ROW_RE = re.compile(
-    r"(?:gesamt|summe|\binsgesamt\b|\bzusammen\b|\bergebnis\b|\bendergebnis\b|\btotal\b)",
-    re.IGNORECASE,
-)
 _SHARE_ROW_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
 
 
@@ -37,7 +33,7 @@ def is_pdf_total_label(text: str) -> bool:
     cleaned = " ".join(text.split()).strip()
     if not cleaned or _LEADING_DISTRICT_NUM_RE.match(cleaned):
         return False
-    return _TOTAL_ROW_RE.search(cleaned) is not None
+    return is_total_row_label(cleaned)
 
 
 @dataclass(frozen=True)
@@ -171,6 +167,11 @@ def _classify_column(heading: str, code: str | None, *, seen_valid: bool) -> tup
         return "number", None
     if low in ("bereich", "bezirk", "name", "wahllokal", "stimmbezirk"):
         return "name", None
+    if "wahlbeteiligung" in low or "beteiligung" in low:
+        return "turnout_share", None
+    if _OPTION_CODE_RE.fullmatch(code_up) or seen_valid:
+        opt_name = heading.strip() or code_up
+        return "option", opt_name
     if code_up == "A1" or "ohne sperrv" in low:
         return "entitled_without_card", None
     if code_up == "A2" or "mit sperrv" in low:
@@ -199,11 +200,6 @@ def _classify_column(heading: str, code: str | None, *, seen_valid: bool) -> tup
         return "invalid", None
     if code_up == "D" or "gültig" in low:
         return "valid", None
-    if "wahlbeteiligung" in low or "beteiligung" in low:
-        return "turnout_share", None
-    if _OPTION_CODE_RE.fullmatch(code_up) or seen_valid:
-        opt_name = heading.strip() or code_up
-        return "option", opt_name
     return "unknown", None
 
 

@@ -73,15 +73,12 @@ __all__ = [
     "is_pdf_bytes",
 ]
 
-_DEVICE_SPACES = frozenset({"DeviceGray", "DeviceRGB", "DeviceCMYK"})
 _ALLOWED_GS_KEYS = frozenset({"Type", "BM", "ca", "CA"})
 _ALLOWED_PDF_OPS = frozenset(
     {
         "BDC",
         "BMC",
         "BT",
-        "CS",
-        "Do",
         "EMC",
         "ET",
         "G",
@@ -89,8 +86,6 @@ _ALLOWED_PDF_OPS = frozenset(
         "Q",
         "RG",
         "S",
-        "SC",
-        "SCN",
         "TD",
         "TJ",
         "T*",
@@ -99,12 +94,10 @@ _ALLOWED_PDF_OPS = frozenset(
         "Tf",
         "Tj",
         "Tm",
-        "Tr",
         "W",
         "W*",
         "c",
         "cm",
-        "cs",
         "f",
         "f*",
         "g",
@@ -117,8 +110,6 @@ _ALLOWED_PDF_OPS = frozenset(
         "q",
         "re",
         "rg",
-        "sc",
-        "scn",
         "w",
     }
 )
@@ -136,8 +127,10 @@ class _PdfWarningCapture(logging.Handler):
         self.messages.append(record.getMessage())
 
 
-def _verify_page_flate_streams(pdf_page: PDFPage, *, filename: str, page_num: int) -> None:
-    """Strictly verify ``FlateDecode`` content streams with ``zlib.decompress``."""
+def _verify_page_flate_streams(
+    pdf_page: PDFPage, *, filename: str, page_num: int, max_stream_bytes: int
+) -> None:
+    """Strictly verify ``FlateDecode`` streams while capping decompressed bytes."""
     contents = resolve1(pdf_page.contents)
     streams = contents if isinstance(contents, list) else [contents]
     for item in streams:
@@ -149,7 +142,21 @@ def _verify_page_flate_streams(pdf_page: PDFPage, *, filename: str, page_num: in
         names = [literal_name(f) for f in flts]
         if names == ["FlateDecode"] and obj.rawdata is not None:
             try:
-                zlib.decompress(obj.rawdata)
+                decomp = zlib.decompressobj()
+                chunk = decomp.decompress(obj.rawdata, max_stream_bytes + 1)
+                if len(chunk) > max_stream_bytes or decomp.unconsumed_tail:
+                    raise refusal(
+                        "pdf_stream_size_limit",
+                        f"{filename}:page {page_num}",
+                        f"decompressed PDF stream exceeds limit {max_stream_bytes} bytes",
+                    )
+                tail = decomp.flush()
+                if len(chunk) + len(tail) > max_stream_bytes:
+                    raise refusal(
+                        "pdf_stream_size_limit",
+                        f"{filename}:page {page_num}",
+                        f"decompressed PDF stream exceeds limit {max_stream_bytes} bytes",
+                    )
             except zlib.error as exc:
                 raise refusal(
                     "corrupted_pdf_stream",
@@ -319,7 +326,6 @@ class _StrictPageInterpreter(PDFPageInterpreter):
         self._filename, self._page_num, self._limits = filename, page_num, limits
         self._clip_stack: list[_ClipBox | None] = [None]
         self._ncs_stack: list[str] = ["DeviceGray"]
-        self._cs_meta: dict[str, str] = {}
         self._extgstates: dict[str, dict[Any, Any]] = {}
 
     def execute(self, streams: Sequence[object]) -> None:
@@ -342,7 +348,7 @@ class _StrictPageInterpreter(PDFPageInterpreter):
                 break
             if isinstance(obj, PSKeyword):
                 op = keyword_name(obj)
-                if op not in _ALLOWED_PDF_OPS:
+                if op not in _ALLOWED_PDF_OPS and op not in {"Do", "Tr"}:
                     raise refusal(
                         "unsupported_pdf_operator",
                         f"{self._filename}:page {self._page_num}",
@@ -363,18 +369,10 @@ class _StrictPageInterpreter(PDFPageInterpreter):
 
     def init_resources(self, resources: dict[object, object]) -> None:
         super().init_resources(resources)
-        self._cs_meta, self._extgstates = {}, {}
+        self._extgstates = {}
         if not resources:
             return
         res_dict = dict_value(resources)
-        raw_cs = res_dict.get("ColorSpace")
-        if raw_cs is not None:
-            for csid, spec_ref in dict_value(raw_cs).items():
-                spec = resolve1(spec_ref)
-                cs_name = (
-                    literal_name(spec[0]) if isinstance(spec, list) and spec else literal_name(spec)
-                )
-                self._cs_meta[str(csid)] = cs_name
         raw_gs = res_dict.get("ExtGState")
         if raw_gs is not None:
             for gsid, gs_ref in dict_value(raw_gs).items():
@@ -386,17 +384,6 @@ class _StrictPageInterpreter(PDFPageInterpreter):
         self._ncs_stack[-1] = cs_name
         self._strict_device.current_ncs = cs_name
 
-    def _check_color_space(self, name: Any) -> str:
-        key = literal_name(name)
-        cs_name = self._cs_meta.get(key, key)
-        if cs_name not in _DEVICE_SPACES:
-            raise refusal(
-                "unsupported_color_space",
-                f"{self._filename}:page {self._page_num}",
-                f"PDF colour space {cs_name!r} is not supported",
-            )
-        return cs_name
-
     def do_g(self, gray: Any) -> None:
         super().do_g(gray)
         self._set_ncs("DeviceGray")
@@ -404,15 +391,6 @@ class _StrictPageInterpreter(PDFPageInterpreter):
     def do_rg(self, r: Any, g: Any, b: Any) -> None:
         super().do_rg(r, g, b)
         self._set_ncs("DeviceRGB")
-
-    def do_cs(self, name: Any) -> None:
-        cs_name = self._check_color_space(name)
-        super().do_cs(name)
-        self._set_ncs(cs_name)
-
-    def do_CS(self, name: Any) -> None:
-        self._check_color_space(name)
-        super().do_CS(name)
 
     def do_BDC(self, tag: Any, props: Any) -> None:
         if literal_name(tag) == "OC":
@@ -491,16 +469,20 @@ class _StrictPageInterpreter(PDFPageInterpreter):
     def do_Do(self, xobjid_arg: Any) -> None:
         name = literal_name(xobjid_arg)
         raw_xobj = resolve1(self.xobjmap.get(name))
-        if (
-            isinstance(raw_xobj, PDFStream)
-            and literal_name(raw_xobj.attrs.get("Subtype")) == "Form"
-        ):
+        subtype = (
+            literal_name(raw_xobj.attrs.get("Subtype")) if isinstance(raw_xobj, PDFStream) else ""
+        )
+        if subtype == "Form":
             raise refusal(
                 "unsupported_form_object",
                 f"{self._filename}:page {self._page_num}",
                 f"PDF Form XObject {name!r} is not supported",
             )
-        super().do_Do(xobjid_arg)
+        raise refusal(
+            "unsupported_image_object",
+            f"{self._filename}:page {self._page_num}",
+            f"PDF XObject {name!r} (Subtype={subtype or 'unknown'}) is not supported",
+        )
 
 
 def extract_pdf_geometry(
@@ -530,7 +512,19 @@ def extract_pdf_geometry(
                     f"{filename}:page {pno}",
                     f"PDF page count exceeds row limit {limits.max_rows}",
                 )
-            _verify_page_flate_streams(pdf_page, filename=filename, page_num=pno)
+            annots = resolve1(pdf_page.annots)
+            if annots:
+                raise refusal(
+                    "unsupported_pdf_annotation",
+                    f"{filename}:page {pno}",
+                    "PDF page annotations are not supported",
+                )
+            _verify_page_flate_streams(
+                pdf_page,
+                filename=filename,
+                page_num=pno,
+                max_stream_bytes=limits.max_pdf_stream_bytes,
+            )
             device = _StrictPdfDevice(
                 rsrcmgr,
                 filename=filename,

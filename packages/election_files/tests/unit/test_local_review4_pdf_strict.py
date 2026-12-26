@@ -113,9 +113,13 @@ def test_m3_pdf_refuses_any_later_fill_or_image_over_text(tmp_path: Path, case: 
     with pytest.raises(ElectionFileError) as exc_info:
         read_pdf_table(p, key=NEUBURG_ARS)
     msg = str(exc_info.value)
-    assert "[covered_text]" in msg
-    assert "page 1" in msg
-    assert "y=" in msg
+    if case == "image_xobject":
+        assert "[unsupported_image_object]" in msg
+        assert "page 1" in msg
+    else:
+        assert "[covered_text]" in msg
+        assert "page 1" in msg
+        assert "y=" in msg
 
 
 def test_m3_pdf_refuses_later_highlight_over_remark(tmp_path: Path) -> None:
@@ -247,7 +251,7 @@ def test_pdf_refuses_unused_color_spaces(tmp_path: Path, space_kind: str) -> Non
         )
     p = tmp_path / f"cs_{space_kind}.pdf"
     p.write_bytes(build_pdf_bytes([page]))
-    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\].*page 1"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_pdf_operator\].*page 1"):
         read_pdf_table(p, key=NEUBURG_ARS)
 
 

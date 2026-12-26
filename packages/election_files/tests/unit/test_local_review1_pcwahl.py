@@ -160,7 +160,7 @@ def test_l1_huge_number_and_unicode_superscript_raise_election_file_error(
 def test_l2_void_element_hidden_or_inside_hidden_div_does_not_hide_script(
     tmp_path: Path,
 ) -> None:
-    """L2: <input hidden> or <div style='display:none'>x<br>y</div> must not hide later <script>."""
+    """L2 (rewritten per decisions-3 M2): unlisted <input>/<div style='display:none'> in PC-Wahl HTML refused."""
     for idx, snippet in enumerate(
         (
             "<input type='text' hidden>",
@@ -169,9 +169,8 @@ def test_l2_void_element_hidden_or_inside_hidden_div_does_not_hide_script(
     ):
         p = tmp_path / f"void_{idx}.html"
         p.write_text(_base_pcwahl_html(extra_body=snippet), encoding="utf-8")
-        reading = read_pcwahl_html(p, key=INVENTED_ARS)
-        assert len(reading.units) == 1
-        assert reading.units[0].contests[0].turnout.entitled == 200
+        with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+            read_pcwahl_html(p, key=INVENTED_ARS)
 
 
 def test_l3_postal_zero_entitled_beats_part_name_and_single_wk_venue_is_ballot_box(

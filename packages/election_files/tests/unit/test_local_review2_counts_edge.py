@@ -183,13 +183,14 @@ def test_m7_more_votes_than_voters_emits_note_without_refusal(tmp_path: Path) ->
         n.code == "source_remark" and "640" in n.message and "100" in n.message for n in r_js.notes
     ), f"Expected votes>voters note, got: {[n.message for n in r_js.notes]}"
 
-    # 2. HTML table without Gültig row: 600 votes from 100 voters
+    # 2. HTML table with cumulative votes (Gültig = 600) exceeding 100 voters
     html_doc = (
         "<html><body><table>"
         "<tr><td>Gemeindewahl 2008</td></tr>"
         "<tr><td></td><td>Anzahl</td></tr>"
         "<tr><td>Wahlberechtigte</td><td>200</td></tr>"
         "<tr><td>Wähler/-innen</td><td>100</td></tr>"
+        "<tr><td>Gültig</td><td>600</td></tr>"
         "<tr><td>ALP</td><td>350</td></tr>"
         "<tr><td>BVP</td><td>250</td></tr>"
         "<tr><td>Gesamt</td><td>600</td></tr>"

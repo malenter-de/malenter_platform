@@ -104,14 +104,14 @@ def test_m4_separation_black_tint_1_kept_and_tint_0_skipped(tmp_path: Path) -> N
 
     p = tmp_path / "sep_black.pdf"
     p.write_bytes(build_pdf_bytes([page]))
-    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_pdf_operator\]"):
         read_pdf_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
 
 
 def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     tmp_path: Path,
 ) -> None:
-    """Unsupported spot colour (/Separation /SpotOrange) or /Lab refuses with [unsupported_color_space]."""
+    """Unsupported spot colour (/Separation /SpotOrange) or /Lab refuses with [unsupported_pdf_operator]."""
     page_spot = _base_gridded_page()
     page_spot.extra_objects["__FN__"] = (
         b"<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0.5 0] /N 1 >>"
@@ -124,7 +124,7 @@ def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     )
     p_spot = tmp_path / "spot_unknown.pdf"
     p_spot.write_bytes(build_pdf_bytes([page_spot]))
-    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_pdf_operator\]"):
         read_pdf_table(p_spot, key=NEUBURG_ARS)
 
     page_lab = _base_gridded_page()
@@ -136,7 +136,7 @@ def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     )
     p_lab = tmp_path / "lab_space.pdf"
     p_lab.write_bytes(build_pdf_bytes([page_lab]))
-    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_pdf_operator\]"):
         read_pdf_table(p_lab, key=NEUBURG_ARS)
 
 
@@ -164,15 +164,21 @@ def test_m4_hidden_text_under_polygon_curve_image_alpha0_and_offpage_is_skipped(
     r = read_pdf_table(p_off, key=NEUBURG_ARS)
     assert "HIDDEN_OFFPAGE" not in " ".join(n.message for n in r.notes)
 
-    # Later polygon, Bezier curve, and image covers all refuse with [covered_text]
-    for name, op, extra in [
-        ("poly", "q 1 1 1 rg 15 340 m 200 340 l 210 370 l 15 370 l h f Q", None),
+    # Later polygon and Bezier curve covers refuse with [covered_text]; image XObject refuses with [unsupported_image_object]
+    for name, op, extra, expected in [
+        (
+            "poly",
+            "q 1 1 1 rg 15 340 m 200 340 l 210 370 l 15 370 l h f Q",
+            None,
+            r"\[covered_text\]",
+        ),
         (
             "round",
             "q 1 1 1 rg 15 340 m 100 338 180 338 200 340 c 202 355 202 365 200 370 c 100 372 50 372 15 370 c h f Q",
             None,
+            r"\[covered_text\]",
         ),
-        ("img", "q 200 0 0 30 15 340 cm /Im1 Do Q", "img"),
+        ("img", "q 200 0 0 30 15 340 cm /Im1 Do Q", "img", r"\[unsupported_image_object\]"),
     ]:
         pg = _base_gridded_page()
         if extra == "img":
@@ -185,7 +191,7 @@ def test_m4_hidden_text_under_polygon_curve_image_alpha0_and_offpage_is_skipped(
         pg.add_raw_op(op)
         pf = tmp_path / f"cover_{name}.pdf"
         pf.write_bytes(build_pdf_bytes([pg]))
-        with pytest.raises(ElectionFileError, match=r"\[covered_text\]"):
+        with pytest.raises(ElectionFileError, match=expected):
             read_pdf_table(pf, key=NEUBURG_ARS)
 
     # ExtGState opacity /ca 0 refuses with [unsupported_graphics_state]

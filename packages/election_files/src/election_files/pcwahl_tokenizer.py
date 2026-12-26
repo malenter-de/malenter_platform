@@ -449,27 +449,64 @@ def parse_pcwahl_assignments(
     needed_vars: frozenset[str] = NEEDED_PCWAHL_VARS,
 ) -> dict[str, ParsedAssignment]:
     """Extract literal/array assignments for ``needed_vars``, refusing disallowed expressions."""
+    _globals = {"window", "self", "top", "parent", "globalThis", "this"}
     for idx, tok in enumerate(tokens):
-        if tok.kind != "ID" or idx + 1 >= len(tokens):
-            continue
-        nxt = tokens[idx + 1]
-        if tok.value in {"eval", "Function"} and nxt.kind == "SYM" and nxt.value == "(":
-            raise refusal(
-                "disallowed_js_expression",
-                f"{filename}:line {tok.line}",
-                f"disallowed dynamic script call {tok.value!r}",
-                snippet=tok.raw,
-            )
+        nxt = tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if tok.kind == "ID" and nxt is not None:
+            if tok.value in {"eval", "Function"} and nxt.kind == "SYM" and nxt.value == "(":
+                raise refusal(
+                    "disallowed_js_expression",
+                    f"{filename}:line {tok.line}",
+                    f"disallowed dynamic script call {tok.value!r}",
+                    snippet=tok.raw,
+                )
+            if tok.value in _globals and nxt.kind == "SYM" and nxt.value == "[":
+                raise refusal(
+                    "disallowed_js_expression",
+                    f"{filename}:line {tok.line}",
+                    f"disallowed bracket access on {tok.value!r}",
+                    snippet=tok.raw,
+                )
         if (
-            tok.value in {"window", "self", "top", "parent", "globalThis", "this"}
-            and nxt.kind == "SYM"
-            and nxt.value == "["
+            tok.kind == "SYM"
+            and tok.value == "="
+            and nxt is not None
+            and nxt.kind == "ID"
+            and nxt.value in _globals
         ):
+            after_g = tokens[idx + 2] if idx + 2 < len(tokens) else None
+            if after_g is None or not (after_g.kind == "SYM" and after_g.value == "."):
+                raise refusal(
+                    "disallowed_js_expression",
+                    f"{filename}:line {nxt.line}",
+                    f"disallowed global object alias {nxt.value!r}",
+                    snippet=nxt.raw,
+                )
+        if (
+            tok.kind == "SYM"
+            and tok.value == "]"
+            and nxt is not None
+            and nxt.kind == "SYM"
+            and nxt.value == "="
+        ):
+            target_id = next(
+                (
+                    str(tokens[k].value)
+                    for k in range(idx - 1, max(-1, idx - 6), -1)
+                    if tokens[k].kind == "ID"
+                ),
+                "",
+            )
+            detail = (
+                f"disallowed indexed bracket assignment to {target_id!r}"
+                if target_id
+                else "disallowed indexed bracket assignment in script"
+            )
             raise refusal(
                 "disallowed_js_expression",
                 f"{filename}:line {tok.line}",
-                f"disallowed bracket access on {tok.value!r}",
-                snippet=tok.raw,
+                detail,
+                snippet="]=",
             )
 
     parsed: dict[str, ParsedAssignment] = {}

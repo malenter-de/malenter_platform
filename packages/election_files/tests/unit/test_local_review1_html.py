@@ -94,6 +94,7 @@ def test_l7_html_unlabeled_row_with_votes_is_refused(tmp_path: Path) -> None:
         "<tr><td></td><td>Anzahl</td></tr>"
         "<tr><td>Wahlberechtigte</td><td>200</td></tr>"
         "<tr><td>Wähler/-innen</td><td>100</td></tr>"
+        "<tr><td>Gültig</td><td>100</td></tr>"
         "<tr><td>ALP</td><td>60</td></tr>"
         "<tr><td></td><td>40</td></tr>"
         "</table></body></html>"

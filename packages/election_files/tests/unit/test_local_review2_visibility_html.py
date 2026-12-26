@@ -220,6 +220,7 @@ def test_l5_html_seats_only_option_and_media_print_not_hidden(tmp_path: Path) ->
         "<tr><td></td><td>Anzahl</td><td>Sitze</td></tr>"
         "<tr><td>Wahlberechtigte</td><td>200</td><td></td></tr>"
         "<tr><td>Wähler/-innen</td><td>100</td><td></td></tr>"
+        "<tr><td>Gültig</td><td>100</td><td></td></tr>"
         "<tr><td>ALP</td><td>60</td><td>6</td></tr>"
         "<tr><td>BVP</td><td>40</td><td>4</td></tr>"
         "<tr><td>Einzelbewerber</td><td></td><td>1</td></tr>"

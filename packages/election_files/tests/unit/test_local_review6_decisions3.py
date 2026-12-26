@@ -80,11 +80,16 @@ def _pdf_page(headers: list[str], rows: list[list[str]]) -> PdfPageSpec:
     page = PdfPageSpec(width=842.0, height=595.0)
     page.add_text(30.0, 560.0, "Gemeindewahl am 06.05.2018", size=12.0)
     page.add_text(30.0, 540.0, "Endergebnis", size=11.0)
-    xs = (20.0, 50.0, 165.0, 225.0, 285.0, 345.0, 405.0, 465.0, 565.0)
+    xs = (20.0, 50.0, 165.0, 225.0, 285.0, 345.0, 405.0, 465.0, 535.0)
     for x in xs:
         page.add_line(x, 400.0, x, 520.0)
     for idx, h in enumerate(headers):
-        page.add_text(xs[idx] + 5.0, 500.0, h, size=8.5)
+        if "\n" in h:
+            top, bot = h.split("\n", 1)
+            page.add_text(xs[idx] + 5.0, 508.0, top, size=8.5)
+            page.add_text(xs[idx] + 5.0, 495.0, bot, size=8.5)
+        else:
+            page.add_text(xs[idx] + 5.0, 508.0, h, size=8.5)
     for r_i, row in enumerate(rows):
         y = 470.0 - r_i * 20.0
         for idx, text in enumerate(row):
@@ -93,8 +98,26 @@ def _pdf_page(headers: list[str], rows: list[list[str]]) -> PdfPageSpec:
     return page
 
 
-_PDF_H = ["Nr.", "Bereich", "A", "B", "C", "D", "D1 ALP", "D2 BVP"]
-_PDF_H_FW = ["Nr.", "Bereich", "A", "B", "C", "D", "D1 ALP", "D2 FREIE WÄHLER"]
+_PDF_H = [
+    "Nr.",
+    "Bereich",
+    "Wahlb.\nA",
+    "Wähler\nB",
+    "Ungült.\nC",
+    "Gültige\nD",
+    "ALP\nD1",
+    "BVP\nD2",
+]
+_PDF_H_FW = [
+    "Nr.",
+    "Bereich",
+    "Wahlb.\nA",
+    "Wähler\nB",
+    "Ungült.\nC",
+    "Gültige\nD",
+    "ALP\nD1",
+    "FREIE WÄHLER\nD2",
+]
 _PDF_ROWS = [
     ["1", "Rathaus", "400", "200", "4", "196", "120", "76"],
     ["2", "Schule", "300", "150", "6", "144", "80", "64"],

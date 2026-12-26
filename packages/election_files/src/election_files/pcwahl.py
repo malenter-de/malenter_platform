@@ -23,6 +23,7 @@ from election_files.local_common import (
     is_municipality_key,
     normalize_area_label,
     parse_supplied_area_key,
+    pure_status_from_text,
     read_bounded_bytes,
     refusal,
     strip_html_tags,
@@ -80,6 +81,7 @@ def _parse_pcwahl_core(
     area_name: str | None,
     publisher_url: str | None,
     limits: LocalReaderLimits,
+    outside_texts: list[tuple[int, str]] | None = None,
 ) -> Reading:
     supplied_key = parse_supplied_area_key(key, filename=filename, allow_higher_level=True)
     banz = req_int_var(assigns, "banz", filename=filename, min_value=1)
@@ -187,18 +189,33 @@ def _parse_pcwahl_core(
         source_ref=f"{filename}:line {status_line}",
     )
     notes.extend(status_notes)
+    for vis_line, vis_text in outside_texts or ():
+        vis_ref, vis_status = f"{filename}:line {vis_line}", pure_status_from_text(vis_text)
+        if vis_status != "unstated":
+            if result_status == "unstated":
+                result_status = vis_status
+            elif result_status != vis_status:
+                msg = (
+                    f"Result status conflict: visible page text {vis_text!r} ({vis_status}) "
+                    f"disagrees with script status ({result_status}); leaving unstated"
+                )
+                notes.append(ReadingNote(code="source_remark", message=msg, source_ref=vis_ref))
+                result_status = "unstated"
+        notes.append(ReadingNote(code="source_remark", message=vis_text, source_ref=vis_ref))
 
     el_kind, el_date, el_year = infer_election_kind_and_year(
         titel, about_text=about, filename=filename
     )
-    if about:
-        clean_about = strip_html_tags(about)
-        if clean_about:
+    for var_key, raw_txt in (
+        ("about", about),
+        ("zusatz", opt_str_var(assigns, "zusatz", filename=filename)),
+    ):
+        if raw_txt and (cleaned_txt := strip_html_tags(raw_txt)):
             notes.append(
                 ReadingNote(
                     code="source_remark",
-                    message=clean_about,
-                    source_ref=f"{filename}:line {assigns['about'].line}",
+                    message=cleaned_txt,
+                    source_ref=f"{filename}:line {assigns[var_key].line}",
                 )
             )
 
@@ -229,11 +246,16 @@ def _parse_pcwahl_core(
                 )
             selected = list(range(banz))
     else:
-        if is_multi_area and is_municipality_key(supplied_key):
+        if is_municipality_key(supplied_key) and (
+            is_multi_area
+            or not gemeinde
+            or el_kind in {"district_council", "district_administrator"}
+            or any(w in gemeinde.lower() for w in ("kreis", "wahlkreis", "land "))
+        ):
             raise refusal(
                 "missing_area_name",
                 filename,
-                "multi-municipality page requires area_name when supplying a municipality key",
+                f"page area {gemeinde!r} does not identify a single municipality; supply area_name",
             )
         selected = list(range(banz))
 
@@ -570,4 +592,5 @@ def read_pcwahl_html(
         area_name=area_name,
         publisher_url=publisher_url,
         limits=limits,
+        outside_texts=extractor.outside_texts,
     )

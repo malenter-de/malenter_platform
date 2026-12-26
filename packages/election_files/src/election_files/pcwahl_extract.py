@@ -6,6 +6,13 @@ import html
 import re
 from html.parser import HTMLParser
 
+from election_files.html_checks import (
+    PCWAHL_HTML_ELEMENTS,
+    check_allowed_html_element,
+    style_err,
+    validate_declarations,
+    validate_ink_color,
+)
 from election_files.local_common import (
     LocalReaderLimits,
     check_share,
@@ -26,32 +33,7 @@ _WARD_TOKEN_RE = re.compile(r"^(?:gw\s+)?wk\b", re.IGNORECASE)
 _BEZNAMEN_SNIFF_RE = re.compile(r"\bbeznamen\s*=\s*new\s+Array\b")
 _ERG_SNIFF_RE = re.compile(r"\berg\s*=\s*new\s+Array\b")
 _HTML_SNIFF_RE = re.compile(r"<!doctype\s+html|<html\b|<script\b", re.IGNORECASE)
-_HIDDEN_STYLE_RE = re.compile(
-    r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
-    r"opacity\s*:\s*0(?:\.0+)?(?:\s|;|$))",
-    re.IGNORECASE,
-)
-_VOID_TAGS = frozenset(
-    {
-        "area",
-        "base",
-        "br",
-        "col",
-        "embed",
-        "hr",
-        "img",
-        "input",
-        "link",
-        "meta",
-        "param",
-        "source",
-        "track",
-        "wbr",
-    }
-)
-
-
-_REFUSED_PCWAHL_HTML_TAGS = frozenset({"template", "noscript", "details", "dialog", "noframes"})
+_VOID_TAGS = frozenset({"br", "hr", "img", "input", "link", "meta"})
 _JS_SCRIPT_TYPES = frozenset(
     {
         "",
@@ -84,15 +66,18 @@ class PcWahlHtmlExtractor(HTMLParser):
     def __init__(self, *, filename: str, limits: LocalReaderLimits) -> None:
         super().__init__(convert_charrefs=False)
         self._filename, self._limits = filename, limits
-        self._stack: list[tuple[str, bool]] = []
+        self._stack: list[str] = []
         self._events = 0
-        self._in_script = self._in_option = False
+        self._in_script = self._in_option = self._in_title = False
         self._script_start_line = 1
         self._script_buf: list[str] = []
         self._option_val: int | None = None
         self._option_buf: list[str] = []
         self.scripts: list[tuple[int, str]] = []
         self.select_options: dict[int, str] = {}
+        self.outside_texts: list[tuple[int, str]] = []
+        self._vis_buf: list[str] = []
+        self._vis_line = 1
 
     def _count_event(self) -> None:
         self._events += 1
@@ -104,75 +89,85 @@ class PcWahlHtmlExtractor(HTMLParser):
                 f"HTML token/event count exceeds limit {self._limits.max_tokens}",
             )
 
-    def _is_hidden_attrs(self, attrs: list[tuple[str, str | None]]) -> bool:
-        for k, v in attrs:
-            kl = k.lower()
-            if kl == "hidden":
-                return True
-            if kl == "aria-hidden" and (v or "").strip().lower() == "true":
-                return True
-            if kl == "style" and v and _HIDDEN_STYLE_RE.search(v):
-                return True
-        return False
+    def _flush_vis(self) -> None:
+        if not self._vis_buf:
+            return
+        text = " ".join(html.unescape("".join(self._vis_buf)).split())
+        if text:
+            self.outside_texts.append((self._vis_line, text))
+        self._vis_buf = []
 
     def _flush_option(self) -> None:
         if self._in_option and self._option_val is not None:
             label = " ".join(html.unescape("".join(self._option_buf)).split())
             if label:
                 self.select_options[self._option_val] = label
-        self._in_option = False
-        self._option_val = None
-        self._option_buf = []
-
-    def _is_hidden(self) -> bool:
-        return any(hidden for _, hidden in self._stack)
+        self._in_option, self._option_val, self._option_buf = False, None, []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._count_event()
-        tl = tag.lower()
-        line = self.getpos()[0]
-        if tl in _REFUSED_PCWAHL_HTML_TAGS:
-            raise refusal(
-                "unsupported_html_element",
-                f"{self._filename}:line {line}",
-                f"HTML element <{tl}> is not supported in PC-Wahl HTML",
+        tl, line = tag.lower(), self.getpos()[0]
+        check_allowed_html_element(tl, PCWAHL_HTML_ELEMENTS, filename=self._filename, line=line)
+        attrs_map = {k.lower(): v for k, v in attrs}
+        if "hidden" in attrs_map:
+            raise style_err(self._filename, line, "HTML attribute 'hidden' is not supported")
+        if (attrs_map.get("aria-hidden") or "").strip().lower() == "true":
+            raise style_err(
+                self._filename, line, "HTML attribute 'aria-hidden=\"true\"' is not supported"
             )
+        if tl == "body" and "text" in attrs_map:
+            raise style_err(
+                self._filename, line, "HTML attribute 'text' on <body> is not supported"
+            )
+        for dim_attr in ("width", "height"):
+            dim_val = attrs_map.get(dim_attr)
+            if dim_val is not None and re.fullmatch(
+                r"\s*0+(?:\.0+)?(?:px|%|pt|em|rem)?\s*", dim_val
+            ):
+                raise style_err(
+                    self._filename,
+                    line,
+                    f"HTML attribute '{dim_attr}={dim_val!r}' is not supported",
+                )
+        if tl == "font" and attrs_map.get("color"):
+            validate_ink_color(attrs_map["color"] or "", filename=self._filename, line=line)
+        if inline_style := (attrs_map.get("style") or "").strip():
+            validate_declarations(inline_style, filename=self._filename, start_line=line)
+        if tl in ("table", "tr", "td", "select", "form", "script", "title"):
+            self._flush_vis()
         if tl == "option":
             self._flush_option()
-        is_void = tl in _VOID_TAGS
-        hidden_here = self._is_hidden_attrs(attrs)
-        if not is_void and tl != "option":
-            self._stack.append((tl, hidden_here))
+        if tl not in _VOID_TAGS and tl != "option":
+            self._stack.append(tl)
             if len(self._stack) > self._limits.max_nesting:
                 raise refusal(
                     "nesting_limit",
                     f"{self._filename}:line {line}",
                     f"HTML nesting depth {len(self._stack)} exceeds limit {self._limits.max_nesting}",
                 )
-        if is_void or hidden_here or self._is_hidden():
+        if tl in _VOID_TAGS:
             return
-        if tl == "script":
-            attrs_low = {k.lower(): (v or "") for k, v in attrs}
-            raw_type = attrs_low.get("type", "")
-            media = raw_type.split(";", 1)[0].strip().lower()
-            if media not in _JS_SCRIPT_TYPES:
+        if tl == "title":
+            self._in_title = True
+        elif tl == "script":
+            raw_type = attrs_map.get("type") or ""
+            if raw_type.split(";", 1)[0].strip().lower() not in _JS_SCRIPT_TYPES:
                 raise refusal(
                     "unsupported_script_type",
                     f"{self._filename}:line {line}",
                     f"unsupported <script type={raw_type!r}>",
                 )
-            if not attrs_low.get("src"):
+            if not attrs_map.get("src"):
                 self._in_script, self._script_start_line, self._script_buf = True, line, []
         elif tl == "option":
-            raw_val = next((v for k, v in attrs if k.lower() == "value"), None)
-            cleaned = raw_val.strip() if raw_val is not None else ""
+            cleaned = (attrs_map.get("value") or "").strip()
             if cleaned and re.fullmatch(r"-?[0-9]+", cleaned):
                 if len(cleaned.lstrip("-")) > 18:
                     raise refusal(
                         "invalid_integer",
                         f"{self._filename}:line {line}",
-                        "option value exceeds maximum supported digit length",
-                        snippet=raw_val,
+                        "option value too large",
+                        snippet=cleaned,
                     )
                 self._in_option, self._option_val, self._option_buf = True, int(cleaned), []
 
@@ -181,31 +176,45 @@ class PcWahlHtmlExtractor(HTMLParser):
         tl = tag.lower()
         if tl in _VOID_TAGS:
             return
-        if tl == "script" and self._in_script:
+        if tl == "title":
+            self._in_title = False
+        elif tl == "script" and self._in_script:
             self.scripts.append((self._script_start_line, "".join(self._script_buf)))
-            self._in_script = False
-            self._script_buf = []
+            self._in_script, self._script_buf = False, []
         elif tl in ("option", "select"):
             self._flush_option()
+        if tl in ("td", "tr", "table", "body"):
+            self._flush_vis()
         if tl != "option":
             for idx in range(len(self._stack) - 1, -1, -1):
-                if self._stack[idx][0] == tl:
+                if self._stack[idx] == tl:
                     del self._stack[idx:]
                     break
+
+    def _append_text(self, text: str) -> None:
+        if self._in_option:
+            self._option_buf.append(text)
+        elif not self._in_script and not self._in_title:
+            if not self._vis_buf:
+                self._vis_line = self.getpos()[0]
+            self._vis_buf.append(text)
 
     def handle_data(self, data: str) -> None:
         if self._in_script:
             self._script_buf.append(data)
-        elif self._in_option and not self._is_hidden():
-            self._option_buf.append(data)
+        elif self._in_option or (not self._in_title and data.strip()):
+            self._append_text(data)
 
     def handle_entityref(self, name: str) -> None:
-        if self._in_option and not self._is_hidden():
-            self._option_buf.append(f"&{name};")
+        self._append_text(f"&{name};")
 
     def handle_charref(self, name: str) -> None:
-        if self._in_option and not self._is_hidden():
-            self._option_buf.append(f"&#{name};")
+        self._append_text(f"&#{name};")
+
+    def close(self) -> None:
+        super().close()
+        self._flush_option()
+        self._flush_vis()
 
 
 def _req_entry(assigns: dict[str, ParsedAssignment], name: str, filename: str) -> ParsedAssignment:
@@ -225,15 +234,14 @@ def req_int_var(
         raise refusal(
             "invalid_variable_type",
             f"{filename}:line {entry.line}",
-            f"variable {name!r} must be int >= {min_value}",
+            f"{name!r} must be int >= {min_value}",
         )
     return val
 
 
 def opt_str_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: str) -> str | None:
     """Return an optional string assignment for ``name``; refuse wrong variable types."""
-    entry = assigns.get(name)
-    if entry is None:
+    if (entry := assigns.get(name)) is None:
         return None
     if not isinstance(entry.value, str):
         raise refusal(
@@ -244,8 +252,7 @@ def opt_str_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: st
 
 def opt_bool_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: str) -> bool | None:
     """Return an optional boolean assignment for ``name``."""
-    entry = assigns.get(name)
-    if entry is None:
+    if (entry := assigns.get(name)) is None:
         return None
     if not isinstance(entry.value, bool):
         raise refusal(
@@ -283,15 +290,11 @@ def req_int_array(
 def extract_unit_code_parts(printed_name: str) -> tuple[str, str | None]:
     """Extract ``(district_number, constituency_key)`` from trailing ``(a.b.c.d)`` if present."""
     match = _PAREN_CODE_RE.search(printed_name)
-    if match is None:
-        return "", None
-    code = match.group(1).strip()
-    dot_match = _DOT_CODE_RE.fullmatch(code)
+    dot_match = _DOT_CODE_RE.fullmatch(match.group(1).strip()) if match else None
     if dot_match is None:
         return "", None
-    parts = code.split(".")
-    constituency = parts[0] if len(parts) == 4 else None
-    return dot_match.group(1), constituency
+    parts = dot_match.group(0).split(".")
+    return dot_match.group(1), (parts[0] if len(parts) == 4 else None)
 
 
 def build_groups(
@@ -302,7 +305,14 @@ def build_groups(
     filename: str,
 ) -> list[tuple[int, str, list[int]]]:
     """Return ``(group_id, group_name, [0-based unit indices])`` from ``gidx``/``gdata``."""
-    if "gidx" not in assigns or "gdata" not in assigns:
+    has_gidx, has_gdata = "gidx" in assigns, "gdata" in assigns
+    if has_gidx != has_gdata:
+        raise refusal(
+            "incomplete_group_table",
+            filename,
+            "PC-Wahl file must declare both gidx and gdata together",
+        )
+    if not has_gidx:
         return []
     gidx, gidx_line = req_int_array(assigns, "gidx", filename=filename)
     gdata, gdata_line = req_int_array(assigns, "gdata", filename=filename)
@@ -322,8 +332,7 @@ def build_groups(
 
     groups: list[tuple[int, str, list[int]]] = []
     for gid in range(1, len(gidx)):
-        start = gidx[gid - 1]
-        end = gidx[gid]
+        start, end = gidx[gid - 1], gidx[gid]
         if start < 0 or end < start or end > len(gdata):
             raise refusal(
                 "invalid_group_index",
@@ -344,18 +353,13 @@ def build_groups(
 
 
 def _unit_name_matches_area(unit_name: str, area_name: str) -> bool:
-    norm_target = normalize_area_label(area_name)
-    norm_unit = normalize_area_label(unit_name)
+    norm_target, norm_unit = normalize_area_label(area_name), normalize_area_label(unit_name)
     if norm_unit == norm_target:
         return True
     if not norm_unit.startswith(norm_target + " "):
         return False
     rest = norm_unit[len(norm_target) + 1 :].strip()
-    if not rest:
-        return True
-    if rest.startswith(("gw wk", "wk ", "bw ", "bw", "(")):
-        return True
-    return rest[0].isdigit()
+    return not rest or rest.startswith(("gw wk", "wk ", "bw ", "bw", "(")) or rest[0].isdigit()
 
 
 def _resolve_group_selection(
@@ -528,8 +532,8 @@ def check_printed_turnout_shares(
     def _note(msg: str, ref: str) -> None:
         notes.append(ReadingNote(code="source_remark", message=msg, source_ref=ref))
 
-    wbges = opt_str_var(assigns, "wbges", filename=filename)
-    if wbges and wbges.strip():
+    wbges = (opt_str_var(assigns, "wbges", filename=filename) or "").strip()
+    if wbges:
         wbges_ref = f"{filename}:line {assigns['wbges'].line}"
         m_share = _LEADING_SHARE_RE.match(wbges)
         if m_share is not None and reported_count > 0:
@@ -546,51 +550,47 @@ def check_printed_turnout_shares(
             if note is not None:
                 notes.append(note)
         else:
-            _note(f"Unchecked printed turnout share (wbges): {wbges.strip()!r}", wbges_ref)
+            _note(f"Unchecked printed turnout share (wbges): {wbges!r}", wbges_ref)
 
-    if "grwbet" in assigns:
-        grwbet, grwbet_line = req_str_array(assigns, "grwbet", filename=filename)
-        grwbet_ref = f"{filename}:line {grwbet_line}"
-        if not groups:
-            non_empty = [x.strip() for x in grwbet if x.strip()]
-            if non_empty:
-                joined = ", ".join(repr(x) for x in non_empty)
-                _note(
-                    f"Unchecked group turnout shares (grwbet): {joined} (file defines no groups)",
-                    grwbet_ref,
-                )
-            return
-        checked_indices: set[int] = set()
-        for gid, gname, members in groups:
-            if gid - 1 >= len(grwbet):
-                break
-            checked_indices.add(gid - 1)
-            raw_gr = grwbet[gid - 1].strip()
-            if not raw_gr:
-                continue
-            m_share = _LEADING_SHARE_RE.match(raw_gr)
-            if m_share is None:
-                _note(f"Unchecked group turnout share ({gname or gid}): {raw_gr!r}", grwbet_ref)
-                continue
-            gv = sum(erg[slot_by_unit[u] * stride + panz] for u in members if u in slot_by_unit)
-            ge = sum(erg[slot_by_unit[u] * stride + panz + 1] for u in members if u in slot_by_unit)
-            note = check_share(
-                m_share.group(1),
-                numerator=gv,
-                denominator=ge,
-                decimal_places=share_dp,
-                label=f"group {gname or gid} turnout",
-                source_ref=grwbet_ref,
-            )
-            if note is not None:
-                notes.append(note)
-        extras = [
-            grwbet[i].strip()
-            for i in range(len(grwbet))
-            if i not in checked_indices and grwbet[i].strip()
-        ]
-        if extras:
-            joined = ", ".join(repr(x) for x in extras)
-            _note(
-                f"Unchecked group turnout shares (grwbet): {joined} (no matching group)", grwbet_ref
-            )
+    if "grwbet" not in assigns:
+        return
+    grwbet, grwbet_line = req_str_array(assigns, "grwbet", filename=filename)
+    grwbet_ref = f"{filename}:line {grwbet_line}"
+    if not groups:
+        non_empty = [x.strip() for x in grwbet if x.strip()]
+        if non_empty:
+            joined = ", ".join(repr(x) for x in non_empty)
+            _note(f"Unchecked group turnout shares (grwbet): {joined} (no groups)", grwbet_ref)
+        return
+    checked_indices: set[int] = set()
+    for gid, gname, members in groups:
+        if gid - 1 >= len(grwbet):
+            break
+        checked_indices.add(gid - 1)
+        raw_gr = grwbet[gid - 1].strip()
+        if not raw_gr:
+            continue
+        m_share = _LEADING_SHARE_RE.match(raw_gr)
+        if m_share is None:
+            _note(f"Unchecked group turnout share ({gname or gid}): {raw_gr!r}", grwbet_ref)
+            continue
+        gv = sum(erg[slot_by_unit[u] * stride + panz] for u in members if u in slot_by_unit)
+        ge = sum(erg[slot_by_unit[u] * stride + panz + 1] for u in members if u in slot_by_unit)
+        note = check_share(
+            m_share.group(1),
+            numerator=gv,
+            denominator=ge,
+            decimal_places=share_dp,
+            label=f"group {gname or gid} turnout",
+            source_ref=grwbet_ref,
+        )
+        if note is not None:
+            notes.append(note)
+    extras = [
+        grwbet[i].strip()
+        for i in range(len(grwbet))
+        if i not in checked_indices and grwbet[i].strip()
+    ]
+    if extras:
+        joined = ", ".join(repr(x) for x in extras)
+        _note(f"Unchecked group turnout shares (grwbet): {joined} (no matching group)", grwbet_ref)

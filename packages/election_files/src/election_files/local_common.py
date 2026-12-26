@@ -86,6 +86,46 @@ _PARTY_WORDS_RE = re.compile(
 )
 _AREA_PREFIX_RE = re.compile(r"^(?:gemeinde|stadt|flecken)\s+", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+TOTAL_ROW_LABELS: frozenset[str] = frozenset(
+    {
+        "alle bezirke",
+        "endsumme",
+        "ergebnis",
+        "gesamt",
+        "gesamtergebnis",
+        "gesamtstimmen",
+        "insgesamt",
+        "stimmen gesamt",
+        "summe",
+        "zusammen",
+    }
+)
+_TURNOUT_OR_TOTAL_WORD_RE = re.compile(
+    r"^\s*wähler(?:innen|/innen|\s+und\s+wählerinnen)?\s*:?\s*$|"
+    r"\b(?:wahlberechtigt\w*|wählende|stimmabgabe|abgegebene|"
+    r"ungültig\w*|gültig\w*|briefwähl\w*|wahlschein\w*|sperrvermerk\w*|"
+    r"wahlbeteiligung|beteiligung|davon|darunter|"
+    r"gesamt\w*|insgesamt|summe|endsumme|zusammen|ergebnis)\b",
+    re.IGNORECASE,
+)
+
+
+def is_total_row_label(label: str) -> bool:
+    """Return True when ``label`` matches the shared HTML/PDF total-row label list."""
+    low = label.rstrip(":").strip().lower()
+    return bool(
+        low
+        and (
+            low in TOTAL_ROW_LABELS
+            or low.endswith(" gesamt")
+            or low.startswith(("gesamt ", "insgesamt "))
+        )
+    )
+
+
+def has_turnout_or_total_word(label: str) -> bool:
+    """Return True when ``label`` holds a turnout or total word (shared HTML/PDF list)."""
+    return _TURNOUT_OR_TOTAL_WORD_RE.search(label) is not None
 
 
 @dataclass(frozen=True)
@@ -100,20 +140,10 @@ class LocalReaderLimits:
     max_nesting: int = 64
     max_css_rules: int = 500
     max_styled_elements: int = 5_000
+    max_pdf_stream_bytes: int = 32 * 1024 * 1024
 
     def __post_init__(self) -> None:
-        fields = (
-            "max_file_bytes",
-            "max_line_chars",
-            "max_tokens",
-            "max_rows",
-            "max_columns",
-            "max_nesting",
-            "max_css_rules",
-            "max_styled_elements",
-        )
-        for field in fields:
-            val = getattr(self, field)
+        for field, val in self.__dict__.items():
             if isinstance(val, bool) or not isinstance(val, int) or val < 1:
                 raise ElectionFileError(f"[invalid_limit] LocalReaderLimits.{field}: int >= 1")
 
@@ -385,49 +415,33 @@ def infer_result_status(
     notes: list[ReadingNote] = []
     conflict = False
 
-    if primary_status != "unstated" and alt_status != "unstated" and primary_status != alt_status:
+    def _add_conflict(detail: str) -> None:
+        nonlocal conflict
         conflict = True
         notes.append(
             ReadingNote(
                 code="source_remark",
-                message=(
-                    f"Result status conflict: heading {heading!r} ({primary_status}) disagrees "
-                    f"with alternate heading {alt_heading!r} ({alt_status}); "
-                    "leaving result_status unstated"
-                ),
+                message=f"Result status conflict: {detail}; leaving result_status unstated",
                 source_ref=source_ref,
             )
+        )
+
+    if primary_status != "unstated" and alt_status != "unstated" and primary_status != alt_status:
+        _add_conflict(
+            f"heading {heading!r} ({primary_status}) disagrees with alternate heading {alt_heading!r} ({alt_status})"
         )
 
     if preliminary_flag is not None:
         flag_status: ResultStatus = "preliminary" if preliminary_flag else "final"
         if heading_status == "unstated":
-            conflict = True
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=(
-                        f"Result status conflict: page flag vorl={str(preliminary_flag).lower()} "
-                        f"({flag_status}) has no agreeing heading ({heading!r}); "
-                        "leaving result_status unstated"
-                    ),
-                    source_ref=source_ref,
-                )
+            _add_conflict(
+                f"page flag vorl={str(preliminary_flag).lower()} ({flag_status}) has no agreeing heading ({heading!r})"
             )
         elif (preliminary_flag and heading_status != "preliminary") or (
             not preliminary_flag and heading_status not in ("final", "corrected")
         ):
-            conflict = True
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=(
-                        f"Result status conflict: page flag vorl={str(preliminary_flag).lower()} "
-                        f"({flag_status}) disagrees with heading {heading!r} ({heading_status}); "
-                        "leaving result_status unstated"
-                    ),
-                    source_ref=source_ref,
-                )
+            _add_conflict(
+                f"page flag vorl={str(preliminary_flag).lower()} ({flag_status}) disagrees with heading {heading!r} ({heading_status})"
             )
 
     if about_text:
@@ -443,17 +457,8 @@ def infer_result_status(
                     else about_status
                 )
                 if about_status != expected_ref:
-                    conflict = True
-                    notes.append(
-                        ReadingNote(
-                            code="source_remark",
-                            message=(
-                                f"Result status conflict: about status {about_match.group(1).strip()!r} "
-                                f"({about_status}) disagrees with heading {heading!r} "
-                                f"({heading_status}); leaving result_status unstated"
-                            ),
-                            source_ref=source_ref,
-                        )
+                    _add_conflict(
+                        f"about status {about_match.group(1).strip()!r} ({about_status}) disagrees with heading {heading!r} ({heading_status})"
                     )
                 elif heading_status == "unstated" and not conflict:
                     heading_status = about_status
@@ -528,29 +533,23 @@ def infer_election_kind_and_year(
     elif re.search(r"\b(?:europawahl|ew\s*\d{2,4})\b", low):
         kind = "european"
 
-    el_date = parse_german_date(clean_title, filename=filename or "title", sheet_name="")
-    if el_date is None:
-        dm = _NUMERIC_DATE_RE.search(clean_title)
-        if dm is not None:
-            try:
-                el_date = date(int(dm.group(3)), int(dm.group(2)), int(dm.group(1)))
-            except ValueError as exc:
-                raise refusal(
-                    "invalid_date",
-                    filename or "title",
-                    f"invalid election date {dm.group(0)!r}: {exc}",
-                ) from exc
+    try:
+        el_date = parse_german_date(clean_title, filename=filename or "title", sheet_name="")
+    except ElectionFileError as exc:
+        raise refusal("invalid_date", filename or "title", str(exc)) from exc
+    if el_date is None and (dm := _NUMERIC_DATE_RE.search(clean_title)) is not None:
+        try:
+            el_date = date(int(dm.group(3)), int(dm.group(2)), int(dm.group(1)))
+        except ValueError as exc:
+            msg = f"invalid election date {dm.group(0)!r}: {exc}"
+            raise refusal("invalid_date", filename or "title", msg) from exc
     year: int | None = el_date.year if el_date is not None else None
-    if year is None:
-        m4 = _FOUR_DIGIT_YEAR_RE.search(clean_title)
-        if m4 is not None:
-            year = int(m4.group(1))
-    if year is None:
-        m2 = _SHORT_ELECTION_YEAR_RE.search(clean_title)
-        if m2 is not None and about_text:
-            stand = _STAND_DATE_RE.search(html.unescape(about_text))
-            if stand is not None and stand.group(3).endswith(m2.group(1)):
-                year = int(stand.group(3))
+    if year is None and (m4 := _FOUR_DIGIT_YEAR_RE.search(clean_title)) is not None:
+        year = int(m4.group(1))
+    if year is None and about_text and (m2 := _SHORT_ELECTION_YEAR_RE.search(clean_title)):
+        stand = _STAND_DATE_RE.search(html.unescape(about_text))
+        if stand is not None and stand.group(3).endswith(m2.group(1)):
+            year = int(stand.group(3))
     return kind, el_date, year
 
 

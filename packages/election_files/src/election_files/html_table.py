@@ -24,9 +24,11 @@ from election_files.local_common import (
     check_share,
     classify_local_option_kind,
     decode_text_checked,
+    has_turnout_or_total_word,
     infer_election_kind_and_year,
     infer_result_status_from_texts,
     is_municipality_key,
+    is_total_row_label,
     normalize_area_label,
     parse_german_int,
     parse_german_share,
@@ -72,7 +74,6 @@ _TURNOUT_LABELS: dict[str, str] = {
     "darunter briefwähler": "voters_postal",
 }
 _TURNOUT_SHARE_LABELS = frozenset({"wahlbeteiligung", "beteiligung"})
-_TOTAL_LABELS = frozenset({"gesamt", "insgesamt", "summe", "stimmen gesamt", "gesamtstimmen"})
 
 
 def is_html_election_table(text: str) -> bool:
@@ -203,7 +204,7 @@ def read_html_table(
                 trailing_remarks.append((row.line, non_empty))
             continue
 
-        low_label = label.lower()
+        low_label = label.rstrip(":").strip().lower()
         ref = f"{filename}:line {row.line}"
         if low_label in _TURNOUT_SHARE_LABELS and share_raw and not votes_raw:
             if "voters" in turnout_vals and "entitled" in turnout_vals:
@@ -277,7 +278,13 @@ def read_html_table(
             )
             continue
 
-        if low_label in _TOTAL_LABELS:
+        if is_total_row_label(label):
+            if not in_options:
+                raise refusal(
+                    "unknown_turnout_row",
+                    ref,
+                    f"total row {label!r} appeared before valid-votes row",
+                )
             if "%" in votes_raw:
                 raise refusal(
                     "share_in_votes_column",
@@ -315,13 +322,24 @@ def read_html_table(
             )
 
         if label and (votes_raw or seats_raw):
+            if not in_options:
+                raise refusal(
+                    "unknown_turnout_row",
+                    ref,
+                    f"unrecognized row before valid-votes row: {label!r}",
+                )
+            if has_turnout_or_total_word(label):
+                raise refusal(
+                    "unexpected_turnout_or_total_row",
+                    ref,
+                    f"unexpected turnout or total label after valid-votes row: {label!r}",
+                )
             if votes_raw and "%" in votes_raw:
                 raise refusal(
                     "share_in_votes_column",
                     ref,
                     f"percentage {votes_raw!r} found in votes column for option {label!r}",
                 )
-            in_options = True
             votes_val = parse_german_int(votes_raw, place=ref) if votes_raw else None
             seats_val = parse_german_int(seats_raw, place=ref) if seats_raw else None
             if seats_val is not None and seats_val < 0:

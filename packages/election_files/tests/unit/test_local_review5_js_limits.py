@@ -97,7 +97,7 @@ def test_m3_pcwahl_html_refuses_non_executing_script_containers_and_types(
     )
     p = tmp_path / "no_run.html"
     p.write_text(doc, encoding="utf-8")
-    with pytest.raises(ElectionFileError, match=r"\[unsupported_(?:html_element|script_type)\]"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_(?:style|script_type)\]"):
         read_pcwahl_html(p, key=NEUBURG_ARS)
 
 

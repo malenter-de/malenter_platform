@@ -18,8 +18,7 @@ if TYPE_CHECKING:
     from election_files.html_grid import ParsedHtmlRow
 
 _PUBLISHER_HINT_RE = re.compile(
-    r"\b(?:kreis|landrat|wahlleiter|kreiswahlleiter|gemeinde\s+der|stadt|amt)\b",
-    re.IGNORECASE,
+    r"\b(?:kreis|landrat|wahlleiter|kreiswahlleiter|gemeinde\s+der|stadt|amt)\b", re.IGNORECASE
 )
 _PREAMBLE_NON_AREA_RE = re.compile(
     r"(?:wahl|20\d{2}|19\d{2}|briefwahl|bezirk|stimmen|vorläufig|vorlaeufig|"
@@ -257,6 +256,51 @@ _RGB_COMMA_RE = re.compile(r"^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\
 _POSITIVE_LEN_RE = re.compile(r"^\+?(\d+(?:\.\d+)?|\.\d+)\s*(?:px|pt|em|rem|%|in|cm|mm|pc|ex|ch)?$")
 _NEG_NUM_RE = re.compile(r"(?:^|\s)-\s*(?:\d|\.)")
 _IMPORTANT_RE = re.compile(r"\s*!\s*important\s*$", re.IGNORECASE)
+_COMMON_HTML_TAGS = frozenset(
+    {"body", "font", "head", "html", "meta", "table", "td", "title", "tr"}
+)
+HTML_TABLE_ELEMENTS = _COMMON_HTML_TAGS | frozenset(
+    {
+        "b",
+        "br",
+        "caption",
+        "col",
+        "colgroup",
+        "div",
+        "em",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "i",
+        "link",
+        "p",
+        "small",
+        "span",
+        "strong",
+        "style",
+        "sub",
+        "sup",
+        "tbody",
+        "tfoot",
+        "th",
+        "thead",
+        "u",
+    }
+)
+PCWAHL_HTML_ELEMENTS = _COMMON_HTML_TAGS | frozenset(
+    {"a", "form", "img", "option", "script", "select"}
+)
+
+
+def check_allowed_html_element(
+    tag: str, allowed: frozenset[str], *, filename: str, line: int
+) -> None:
+    """Shared HTML element allowlist gate for both spreadsheet HTML and PC-Wahl HTML."""
+    if tag not in allowed:
+        raise style_err(filename, line, f"HTML element <{tag}> is not supported")
 
 
 def style_err(filename: str, line: int, detail: str) -> ElectionFileError:

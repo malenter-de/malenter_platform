@@ -363,8 +363,11 @@ rather than guessed.
     its background fill ends the reading with `[unsupported_text_color]`;
     corrupted `FlateDecode` streams or `pdfminer` data-loss warnings end the
     reading with `[corrupted_pdf_stream]`.
-  - *XObjects:* neither archived PDF contains Form or Image XObjects; any Form
-    XObject ends the reading with `[unsupported_form_object]`, page, and name.
+  - *XObjects and annotations:* neither archived PDF contains Form XObjects,
+    Image XObjects, or page annotations (`/Annots`); any Form XObject ends the
+    reading with `[unsupported_form_object]`, any Image XObject with
+    `[unsupported_image_object]`, and any page annotation with
+    `[unsupported_pdf_annotation]` (naming page and object where applicable).
 
 ### Rules for local readers
 

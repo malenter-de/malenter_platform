@@ -2705,6 +2705,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.municipal_table": frozenset({"read_municipal_table"}),
     "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
     "election_files.pcwahl_extract": frozenset({"PcWahlHtmlExtractor"}),
+    "election_files.pcwahl_tokenizer": frozenset({"tokenize_js", "parse_pcwahl_assignments"}),
     "election_files.pdf_extract": frozenset({"extract_pdf_geometry"}),
     "election_files.pdf_table": frozenset({"read_pdf_table"}),
     "election_files.state_workbook": frozenset({"read_state_workbook"}),

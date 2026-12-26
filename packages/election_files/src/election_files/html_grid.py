@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from election_files.html_checks import (
+    HTML_TABLE_ELEMENTS,
+    check_allowed_html_element,
     is_excel_spacer_tr_style,
     style_err,
     validate_declarations,
@@ -34,46 +36,6 @@ from election_files.html_checks import (
 from election_files.local_common import LocalReaderLimits, refusal
 
 _IGNORED_ELEMENTS = frozenset({"script", "iframe"})
-_ALLOWED_HTML_ELEMENTS = frozenset(
-    {
-        "b",
-        "body",
-        "br",
-        "caption",
-        "col",
-        "colgroup",
-        "div",
-        "em",
-        "font",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "head",
-        "html",
-        "i",
-        "link",
-        "meta",
-        "p",
-        "small",
-        "span",
-        "strong",
-        "style",
-        "sub",
-        "sup",
-        "table",
-        "tbody",
-        "td",
-        "tfoot",
-        "th",
-        "thead",
-        "title",
-        "tr",
-        "u",
-    }
-)
 _TABLE_SECTION_TAGS = frozenset({"thead", "tbody", "tfoot"})
 _CELL_TAGS = frozenset({"td", "th"})
 _OUTSIDE_BLOCK_TAGS = frozenset(
@@ -222,14 +184,15 @@ class _HtmlTableExtractor(HTMLParser):
         if low in _IGNORED_ELEMENTS:
             self._ignored_depth = 1
             return
-        if low not in _ALLOWED_HTML_ELEMENTS:
-            raise style_err(self.filename, line, f"HTML element <{low}> is not supported")
+        check_allowed_html_element(low, HTML_TABLE_ELEMENTS, filename=self.filename, line=line)
 
         attrs_map = {k.lower(): v for k, v in attrs}
         if "hidden" in attrs_map:
             raise style_err(self.filename, line, "HTML attribute 'hidden' is not supported")
         if "bgcolor" in attrs_map:
             raise style_err(self.filename, line, "HTML attribute 'bgcolor' is not supported")
+        if low == "body" and "text" in attrs_map:
+            raise style_err(self.filename, line, "HTML attribute 'text' on <body> is not supported")
         if (attrs_map.get("aria-hidden") or "").strip().lower() == "true":
             raise style_err(
                 self.filename, line, "HTML attribute 'aria-hidden=\"true\"' is not supported"
@@ -266,6 +229,13 @@ class _HtmlTableExtractor(HTMLParser):
             validate_declarations(
                 inline_style, filename=self.filename, start_line=line, for_col=(low == "col")
             )
+        for dim_attr in ("width", "height"):
+            if dim_attr in attrs_map and not (low == "tr" and is_spacer_tr):
+                dim_val = (attrs_map[dim_attr] or "").strip().lower()
+                if dim_val in {"0", "0px", "0pt", "0%"}:
+                    raise style_err(
+                        self.filename, line, f"HTML attribute '{dim_attr}=0' is not supported"
+                    )
 
         if self._table_depth == 1:
             if low in _CELL_TAGS:
