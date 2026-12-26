@@ -1,0 +1,204 @@
+# Publish the elections portal: unpack and verify one frozen data release, build
+# web/wahlen from it, upload new and changed files of dist/ over verified FTPS
+# via scripts/deploy-upload.sh, then verify the live address with
+# scripts/check-live-portal.mjs.
+#
+# Started manually from main ("Run workflow" on GitHub, or `gh workflow run
+# wahlen.yml --ref main -f release=wahlen-data-<YYYY-MM-DD>.<n>`), never on a
+# push or pull request.
+#
+# Repository secrets:
+#   WAHLEN_FTP_HOST, WAHLEN_FTP_USER,
+#   WAHLEN_FTP_PASSWORD               FTP user limited to the portal's folder
+name: wahlen
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Tag of the GitHub release holding wahlen-release.tar.gz (wahlen-data-<YYYY-MM-DD>.<n>)"
+        type: string
+        required: true
+      full:
+        description: "Force a full upload, ignoring the remote file list"
+        type: boolean
+        default: false
+      smoke:
+        description: "Check the live address after the upload"
+        type: boolean
+        default: true
+
+# The job reads the repository and its releases, and nothing else.
+permissions:
+  contents: read
+
+# Two uploads into the same webspace would interleave their files.
+concurrency:
+  group: wahlen-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Only main goes live, whatever branch the button was pressed on.
+    if: github.ref == 'refs/heads/main'
+    steps:
+      # Actions are pinned by the exact commits named in .github/workflows/haushalt.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Refuse an invalid release tag or missing FTP secret before installing
+      # dependencies or building anything.
+      - name: Check inputs and FTP secrets
+        env:
+          TAG: ${{ inputs.release }}
+          FTP_HOST: ${{ secrets.WAHLEN_FTP_HOST }}
+          FTP_USER: ${{ secrets.WAHLEN_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.WAHLEN_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if ! grep -qxE 'wahlen-data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' <<<"$TAG"; then
+            echo "Not a tag of an elections data release (expected wahlen-data-<YYYY-MM-DD>.<n>): $TAG" >&2
+            exit 1
+          fi
+          bash scripts/deploy-upload.sh --check-secrets --secret-prefix WAHLEN_FTP
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - name: Install Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Fetch, verify and unpack the data release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          if ! grep -qxE 'wahlen-data-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' <<<"$TAG"; then
+            echo "Not a tag of an elections data release: $TAG" >&2
+            exit 1
+          fi
+          label="${TAG#wahlen-data-}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern wahlen-release.tar.gz --dir "$RUNNER_TEMP"
+          rm -rf "$RUNNER_TEMP/release"
+          node web/wahlen/scripts/release-archive.mjs unpack \
+            "$RUNNER_TEMP/wahlen-release.tar.gz" \
+            --out "$RUNNER_TEMP/release" \
+            --expected-label "$label" \
+            --spec spec/api/wahlen.openapi.yaml
+          echo "LABEL=$label" >> "$GITHUB_ENV"
+
+      # Package gate: nothing is built for release or uploaded that fails it.
+      - name: Check elections web package
+        run: pnpm --dir web/wahlen run check
+
+      - name: Build from the release
+        run: |
+          set -euo pipefail
+          WAHLEN_API_DIR="$RUNNER_TEMP/release/api" \
+            WAHLEN_INSTANCE_FILE="$PWD/instances/malente/instance.toml" \
+            pnpm --dir web/wahlen run build
+          test -f web/wahlen/dist/index.html
+          test -f web/wahlen/dist/404.html
+          test -f web/wahlen/dist/.htaccess
+          test -f web/wahlen/dist/robots.txt
+          test -f web/wahlen/dist/sitemap.xml
+
+      - name: Write dist/ manifest
+        run: node web/haushalt/scripts/deploy-sync.mjs manifest web/wahlen/dist "$RUNNER_TEMP/deploy-manifest.json"
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
+
+      - name: Upload dist/
+        id: upload
+        env:
+          FTP_HOST: ${{ secrets.WAHLEN_FTP_HOST }}
+          FTP_USER: ${{ secrets.WAHLEN_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.WAHLEN_FTP_PASSWORD }}
+          FORCE_FULL: ${{ inputs.full }}
+        run: |
+          set -euo pipefail
+          bash scripts/deploy-upload.sh \
+            --dist web/wahlen/dist \
+            --local-manifest "$RUNNER_TEMP/deploy-manifest.json" \
+            --stage-dir "$RUNNER_TEMP/upload-stage" \
+            --work-dir "$RUNNER_TEMP" \
+            --planner web/haushalt/scripts/deploy-sync.mjs \
+            --github-output "$GITHUB_OUTPUT" \
+            --secret-prefix WAHLEN_FTP
+
+      - name: Live portal check
+        id: smoke
+        if: inputs.smoke
+        env:
+          RELEASE_LABEL: ${{ env.LABEL }}
+        run: |
+          set -euo pipefail
+          node scripts/check-live-portal.mjs \
+            --instance instances/malente/instance.toml \
+            --portal wahlen \
+            --label "$RELEASE_LABEL"
+
+      # Always record whether the upload completed so a red run caused by the
+      # post-deploy live check is never misread as "not live".
+      - name: Write deploy summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          UPLOAD_STARTED: ${{ steps.upload.outputs.started }}
+          UPLOAD_MODE: ${{ steps.upload.outputs.mode }}
+          UPLOAD_COUNTS: ${{ steps.upload.outputs.counts }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          RELEASE_TAG: ${{ inputs.release }}
+          FORCE_FULL: ${{ inputs.full }}
+        run: |
+          set -euo pipefail
+          summary_file="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ "$UPLOAD_OUTCOME" = "success" ]; then
+            if [ "$SMOKE_OUTCOME" = "failure" ]; then
+              upload_line="complete — this release is live; the run failed in the post-deploy live check"
+            elif [ "$JOB_STATUS" != "success" ]; then
+              upload_line="complete — this release is live (a later step did not succeed: live check ${SMOKE_OUTCOME:-unknown})"
+            else
+              upload_line="complete — this release is live"
+            fi
+          elif [ "$UPLOAD_OUTCOME" = "failure" ] || [ "$UPLOAD_OUTCOME" = "cancelled" ]; then
+            if [ "$UPLOAD_STARTED" = "true" ]; then
+              upload_line="incomplete — failed during upload (remote file list not updated; next run will do a full upload if pages were touched)"
+            else
+              upload_line="not complete — failed in upload guards before transferring files (live site unchanged)"
+            fi
+          else
+            upload_line="not complete — workflow stopped before upload (live site unchanged)"
+          fi
+          {
+            echo "## Deploy summary (elections portal)"
+            echo ""
+            echo "- **Run status:** ${JOB_STATUS:-unknown}"
+            echo "- **Upload:** ${upload_line}"
+            if [ -n "${UPLOAD_MODE:-}" ]; then
+              if [ "$UPLOAD_OUTCOME" = "success" ]; then
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (${UPLOAD_COUNTS})}"
+              else
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (planned: ${UPLOAD_COUNTS})}"
+              fi
+            fi
+            echo "- **Live check:** ${SMOKE_OUTCOME:-not run}"
+            echo "- **Release:** \`${RELEASE_TAG}\`"
+            if [ "${FORCE_FULL:-false}" = "true" ]; then
+              echo "- **Full upload requested:** yes"
+            fi
+          } | tee -a "$summary_file"

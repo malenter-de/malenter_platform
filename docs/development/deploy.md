@@ -254,3 +254,92 @@ appends the following blocks, each wrapped in `<IfModule>`:
 | `Cache-Control` | Caches `/_astro/*` and immutable release folders (`/daten/<label>/…`, `/daten/bevoelkerung/<label>/…`, `/daten/finanzstatistik/<label>/…`) for one year (`public, max-age=31536000, immutable`); sets a short cache time (`public, max-age=300`) on `/daten/.../aktuell/` aliases; sets `no-cache` on HTML, XML, TXT, and root JSON/YAML files so deploys appear immediately. |
 | `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and machine-readable files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`, `haushalt-*.txt`, `en/budget-*.txt`), while excluding HTML pages. |
 | `mod_deflate` | Compresses HTML, CSS, plain text, CSV, XML, JS, JSON, YAML, and SVG responses. |
+
+## 6. Deploying the elections portal
+
+The elections portal (`web/wahlen/`) is deployed as a static site over verified
+FTPS by [.github/workflows/wahlen.yml](../../.github/workflows/wahlen.yml). Its
+origin (`[portals.wahlen].site`), imprint and privacy links come from
+`instances/<name>/instance.toml`, and its build reads one published data release
+(`wahlen-release.tar.gz`) rather than files checked into the repository.
+
+### 6.1 Make the data release
+
+Freeze the checked answers locally with `just elections-freeze`, then package
+them into a deterministic `wahlen-release.tar.gz` containing `api/v1/` and
+`SHA256SUMS`:
+
+```bash
+just elections-freeze --instance malente --archive ~/datasets --out _workspace/wahlen-release
+just wahlen-release _workspace/wahlen-release
+```
+
+`just wahlen-release <folder> [out-file]` validates every JSON answer against
+`spec/api/wahlen.openapi.yaml`, checks release-label consistency, writes the
+reproducible archive (identical input produces identical bytes), and prints the
+release tag `wahlen-data-<YYYY-MM-DD>.<n>` to use. It uploads nothing.
+
+### 6.2 Publish the GitHub release
+
+Upload the archive under the printed tag:
+
+```bash
+gh release create "wahlen-data-<YYYY-MM-DD>.<n>" \
+  _workspace/wahlen-release/wahlen-release.tar.gz \
+  --title "wahlen-data-<YYYY-MM-DD>.<n>"
+```
+
+### 6.3 Press the button
+
+Deploys run only on `main` via `workflow_dispatch` ("Run workflow" on GitHub,
+or via `gh`), never on a push or pull request:
+
+```bash
+gh workflow run wahlen.yml --ref main -f release="wahlen-data-<YYYY-MM-DD>.<n>"
+```
+
+Optional inputs: `-f full=true` ignores the remote `.deploy-manifest.json` and
+transfers every file unconditionally; `-f smoke=false` skips the post-deploy
+live check.
+
+The workflow:
+
+1. Rejects any `release` tag that does not match `wahlen-data-<YYYY-MM-DD>.<n>`
+   and verifies that `WAHLEN_FTP_HOST`, `WAHLEN_FTP_USER`, and
+   `WAHLEN_FTP_PASSWORD` are set before installing dependencies or building.
+2. Downloads `wahlen-release.tar.gz`, unpacks it into a fresh empty folder via
+   [web/wahlen/scripts/release-archive.mjs](../../web/wahlen/scripts/release-archive.mjs)
+   (refusing absolute paths, `..`, links, devices, and unlisted files), verifies
+   `SHA256SUMS`, and validates every answer against
+   `spec/api/wahlen.openapi.yaml`.
+3. Runs `pnpm --dir web/wahlen run check` and builds `web/wahlen` from the
+   unpacked release.
+   [web/wahlen/scripts/live-build.mjs](../../web/wahlen/scripts/live-build.mjs)
+   emits `dist/sitemap.xml` (every German and English page with hreflang
+   counterparts), `dist/robots.txt`, and `dist/.htaccess` (canonical 301 HTTPS
+   redirect keeping path and query, `Options -Indexes`, `ErrorDocument 404`,
+   hidden `.deploy-manifest.json`, `text/calendar; charset=utf-8` for `.ics`,
+   long cache for `/_astro/`, short cache for pages, security headers, and a
+   script-hashed Content-Security-Policy).
+4. Uploads `dist/` via
+   [scripts/deploy-upload.sh](../../scripts/deploy-upload.sh), which invokes
+   [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
+   directly, requires verified TLS, passes the password only via `LFTP_PASSWORD`,
+   and refuses any non-empty target folder without `_astro/`.
+5. Runs [scripts/check-live-portal.mjs](../../scripts/check-live-portal.mjs)
+   (read-only, sequential, neutral User-Agent) against `[portals.wahlen].site`
+   to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
+   301 redirect, 404 page, TLS certificate validity (at least 14 days), the
+   release label named by the start page, and every internal link on `/`.
+6. Always writes a deploy summary to the GitHub Actions run summary.
+
+### 6.4 What a red run means
+
+Read the **Deploy summary** at the bottom of the workflow run first:
+
+| Where the run stopped | Live site state | Next step |
+|---|---|---|
+| Input, secret, archive, checksum, OpenAPI, or package check step | **Unchanged** — upload never started. | Fix the tag, secret, archive, or build error and re-run. |
+| Upload guard (host format, DNS, TLS certificate, or non-empty foreign folder) | **Unchanged** — no file was transferred. | Check FTP secrets, host TLS, and webspace folder contents; re-run once clear. |
+| During FTPS transfer (`Upload: incomplete`) | **Partially updated** — remote `.deploy-manifest.json` was removed before pages went up. | Re-run `wahlen.yml` with the same tag; the missing remote list automatically triggers a full upload (pass `-f full=true` if in doubt). |
+| Post-deploy live check (`Upload: complete`, `Live check: failure`) | **This release is live** — all files uploaded and the manifest was written. | Read the `[FAIL]` lines in the live-check log (e.g. `.htaccess` header, 404, `.ics` MIME type, redirect, certificate expiry, or broken link), fix the cause, and re-run. |
