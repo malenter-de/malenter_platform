@@ -634,8 +634,8 @@ def test_liabilities_maturity_memo_row_4_4_reference_does_not_collide_with_row_4
     credit_like_cells = [r for r in tbl.rows if r.row_key == "credit_like"]
     assert len(credit_like_cells) == 5
     keys = {r.row_key for r in tbl.rows}
-    assert "memo_credit_like" in keys
-    assert "memo_special_funds_total" in keys
+    assert "memo_credit_like_off_balance" in keys
+    assert "memo_special_funds" in keys
     assert "memo_special_funds_loans" in keys
     # Every (row_key, column_meaning, fiscal_year) must be unique
     cell_keys = [(r.row_key, r.column_meaning, r.fiscal_year) for r in tbl.rows]

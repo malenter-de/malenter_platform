@@ -243,7 +243,11 @@ def map_schedules(
                     cell.maturity_open_ended,
                 )
                 if ckey in seen_cell_keys:
-                    continue
+                    msg = (
+                        f"Schedule {tbl.schedule!r} row {rkey!r} contains duplicate cell "
+                        f"key {ckey!r} (page {cell.page})."
+                    )
+                    raise ValueError(msg)
                 seen_cell_keys.add(ckey)
                 mapped_amounts.append(
                     MappedScheduleAmount(

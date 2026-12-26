@@ -524,12 +524,12 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
         ),
         ScheduleRowSpec(
             key="memo_credit_like_off_balance",
-            label_tokens=("schulden aus vorgängen",),
+            label_tokens=("schulden aus vorgän",),
             section="Nachrichtlich",
         ),
         ScheduleRowSpec(
             key="memo_special_funds",
-            label_tokens=("schulden der sondervermögen",),
+            label_tokens=("schulden der sonder",),
             section="Nachrichtlich",
         ),
         ScheduleRowSpec(

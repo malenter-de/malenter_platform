@@ -1025,6 +1025,7 @@ def _parse_liabilities_maturity(
     pending_label_parts: list[str] = []
     pending_code: str | None = None
     in_memo = False
+    has_flushed_in_section = False
 
     def _flush_row(
         code: str | None,
@@ -1083,6 +1084,7 @@ def _parse_liabilities_maturity(
         low = text.lower()
         if low.startswith("nachrichtlich"):
             in_memo = True
+            has_flushed_in_section = False
             pending_label_parts = []
             pending_code = None
             continue
@@ -1099,7 +1101,7 @@ def _parse_liabilities_maturity(
                 if parsed is not None:
                     cells[mkey] = (parsed, w.text)
 
-        code_m = code_re.search(left_text)
+        code_m = None if in_memo else code_re.search(left_text)
         if code_m and not cells:
             # Start of a wrapped row whose numbers appear on the next line
             pending_code = code_m.group(1)
@@ -1112,7 +1114,7 @@ def _parse_liabilities_maturity(
                 row_label = left_text
                 pending_code = None
                 pending_label_parts = []
-            else:
+            elif pending_code is not None or not has_flushed_in_section:
                 row_code = pending_code
                 parts = (
                     [*pending_label_parts, left_text] if left_text else list(pending_label_parts)
@@ -1120,10 +1122,17 @@ def _parse_liabilities_maturity(
                 row_label = _norm_ws(" ".join(parts))
                 pending_code = None
                 pending_label_parts = []
+            else:
+                row_code = None
+                row_label = left_text
+                pending_code = None
+                pending_label_parts = []
             if row_label:
                 _flush_row(row_code, row_label, cells, page.number)
+                has_flushed_in_section = True
         elif (
             left_text
+            and (pending_code is not None or not has_flushed_in_section)
             and not _is_footnote_line(line, form)
             and not any(
                 tok in left_text.lower()
@@ -2217,20 +2226,62 @@ def _extract_memo_columns(
         ),
         default=58.0,
     )
-    half = max(24.0, col_spacing * 0.55)
+    half = max(20.0, col_spacing * 0.48)
+
+    # Assign each header word to its nearest numeric column anchor so adjacent
+    # columns (or page-title lines above the header) cannot bleed across boundaries.
+    col_line_words: list[list[list[str]]] = [[[] for _ in header_lines] for _ in num_col_words]
+    for h_idx, hline in enumerate(header_lines):
+        # Skip single-column page title lines (e.g. "Finanzplan 2022") when the
+        # header has multiple numeric columns: a column-header row carries at least
+        # two words over the numeric columns (or a known header keyword).
+        col_hits: list[tuple[int, str]] = []
+        for w in hline.words:
+            best_i: int | None = None
+            best_d = half
+            for c_idx, cw in enumerate(num_col_words):
+                d = abs(w.centre - cw.centre)
+                if d <= best_d:
+                    best_d = d
+                    best_i = c_idx
+            if best_i is not None:
+                col_hits.append((best_i, w.text.lower()))
+        if len(num_col_words) >= 3 and len({ci for ci, _ in col_hits}) < 2:
+            hit_tokens = {tok for _, tok in col_hits}
+            if not any(
+                tok.startswith(k)
+                for tok in hit_tokens
+                for k in (
+                    "vergleich",
+                    "ermächti",
+                    "spalte",
+                    "vorjahr",
+                    "ansatz",
+                    "ergebnis",
+                    "bisher",
+                    "neu",
+                    "mehr",
+                    "weniger",
+                    "veränder",
+                )
+            ):
+                continue
+        for c_idx, tok in col_hits:
+            col_line_words[c_idx][h_idx].append(tok)
 
     # Gather header text vertically above each numeric column anchor
     col_defs: list[_MemoColDef] = []
-    for cw in num_col_words:
-        words_above = [
-            w.text.lower()
-            for hline in header_lines
-            for w in hline.words
-            if abs(w.centre - cw.centre) <= half
-        ]
+    for c_idx, cw in enumerate(num_col_words):
+        per_line = col_line_words[c_idx]
+        words_above = [tok for line_toks in per_line for tok in line_toks]
         head_txt = " ".join(words_above)
-        yr_m = _YEAR_RE.search(head_txt)
-        col_yr = int(yr_m.group(1)) if yr_m else None
+        # Prefer the year closest to the column-number row (bottom-most header line)
+        col_yr: int | None = None
+        for line_toks in reversed(per_line):
+            yr_m = _YEAR_RE.search(" ".join(line_toks))
+            if yr_m is not None:
+                col_yr = int(yr_m.group(1))
+                break
 
         # Skip comparison / carryover columns in annual accounts (`vergleich`, `ermächtigungen`)
         if "vergleich" in head_txt or "ermächti" in head_txt or "spalte" in head_txt:
