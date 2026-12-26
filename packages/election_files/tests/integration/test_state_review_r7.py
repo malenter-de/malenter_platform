@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from election_files import ElectionFileError, read_election_file
+from election_files import ElectionFileError, UnknownColumnError, read_election_file
 
 from ._xlsx_helper import write_minimal_xlsx
 
@@ -79,3 +79,42 @@ def test_l1_damaged_xls_calamine_panic_becomes_election_file_error(tmp_path: Pat
     with pytest.raises(ElectionFileError) as exc_info:
         read_election_file(damaged)
     assert "panic_damaged.xls" in str(exc_info.value)
+
+
+_WB_TITLE = ["Endgültige Ergebnisse der Landtagswahl in Testland 2017"]
+_WB_HEADING = [
+    "Statistische Kennziffer",
+    "Gemeindename",
+    "Wahlberechtigte ohne Sperrvermerk",
+    "Wahlberechtigte mit Sperrvermerk",
+    "Wahlberechtigte insgesamt",
+    "Briefwähler",
+    "Wähler insgesamt",
+    "Ungültige Stimmen",
+    "Gültige Stimmen",
+    "ALP",
+    "BVP",
+]
+_WB_CODES = ["", "", "A1", "A2", "A", "B2b", "B", "C", "D", "D1", "D2"]
+_WB_DATA = [
+    ["77042001", "Neuburg", 260, 40, 300, 30, 150, 2, 148, 148, 0],
+    ["77042002", "Neuburg", 260, 40, 300, 30, 150, 2, 148, 90, 58],
+]
+
+
+def test_l2_heading_right_of_last_code_lost_d2_is_refused(tmp_path: Path) -> None:
+    """L2: missing code cell under rightmost option heading BVP must raise UnknownColumnError."""
+    p = write_minimal_xlsx(
+        tmp_path / "lost_d2.xlsx",
+        [("T", [_WB_TITLE, _WB_HEADING, _WB_CODES[:-1], *_WB_DATA], None, None)],
+    )
+    with pytest.raises(UnknownColumnError, match="BVP"):
+        read_election_file(p, state_prefix="990")
+
+
+def test_l2_extra_heading_right_of_last_code_is_refused(tmp_path: Path) -> None:
+    """L2: extra heading XYZ to the right of the last letter code must raise UnknownColumnError."""
+    rows = [_WB_TITLE, [*_WB_HEADING, "XYZ"], _WB_CODES, *([*r, 3] for r in _WB_DATA)]
+    p = write_minimal_xlsx(tmp_path / "extra_xyz.xlsx", [("T", rows, None, None)])
+    with pytest.raises(UnknownColumnError, match="XYZ"):
+        read_election_file(p, state_prefix="990")
