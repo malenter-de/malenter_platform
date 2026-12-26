@@ -231,3 +231,22 @@ test("R2-F8: place and comparison CSVs always include a basis column and mixed-b
 	assert.match(mixedPlaceCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
 	assert.match(mixedCompareCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
 });
+
+test("L4: singular place election counts use '1 Wahl' / '1 election' and unresolved elections map cleanly", async () => {
+	const { catalogue, placeList } = await loadFixture();
+	const synthetic = structuredClone(placeList);
+	synthetic.places[0].membership = [synthetic.places[0].membership[0]];
+	synthetic.unresolved = [
+		{
+			election: "europawahl-2024",
+			reason: { de: "Kein Bezirksplan veröffentlicht.", en: "No district map published." },
+		},
+	];
+	const de = buildPlacesOverview(synthetic, catalogue, "de");
+	const en = buildPlacesOverview(synthetic, catalogue, "en");
+	assert.equal(de.places[0].electionsCountText, "1 Wahl");
+	assert.equal(en.places[0].electionsCountText, "1 election");
+	assert.equal(de.unresolved.length, 1);
+	assert.equal(de.unresolved[0].reason, "Kein Bezirksplan veröffentlicht.");
+	assert.equal(en.unresolved[0].reason, "No district map published.");
+});

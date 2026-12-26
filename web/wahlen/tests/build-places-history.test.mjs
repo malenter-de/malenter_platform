@@ -238,3 +238,28 @@ test("R2-F1: first-vote and second-vote place pages show matching contest strong
 		assert.ok(!gemRow.includes(c.voteLabel), `${c.rel}: single-vote row must stay without "${c.voteLabel}"`);
 	}
 });
+
+test("L4: break descriptions have no space before colon and singular counts use singular grammar", async () => {
+	const distDir = ensureFixtureDist();
+	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const breakItems = [...html.matchAll(/<span class="break-text">([\s\S]*?)<\/span>/g)].map((m) =>
+			m[1]
+				.replace(/<[^>]+>/g, "")
+				.replace(/\s+/g, " ")
+				.trim(),
+		);
+		assert.ok(breakItems.length > 0, `${rel}: expected break descriptions`);
+		for (const item of breakItems) {
+			assert.doesNotMatch(item, /\s+:/, `${rel}: break text must not put a space before colon: "${item}"`);
+		}
+	}
+
+	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
+	assert.doesNotMatch(oberdorfDe, /1 kleinere Parteien/, "DE must use singular '1 kleinere Partei'");
+	assert.match(oberdorfDe, /Übrige \(1 kleinere Partei\) aufklappen/);
+
+	const oberdorfEn = await readFile(path.join(distDir, "en/place/oberdorf/index.html"), "utf8");
+	assert.doesNotMatch(oberdorfEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
+	assert.match(oberdorfEn, /Expand other \(1 smaller party\)/);
+});
