@@ -762,8 +762,45 @@ def _prepare_release(
     pre_state: _ReleasePreState | None,
 ) -> PreparedDatasetRelease[_ReleaseContext]:
     assert pre_state is not None
+    org_rows = loaded_by_table["organisations"]
+    rel_rows = loaded_by_table["organisation_relations"]
     fact_rows = loaded_by_table["facts"]
     check_rows = loaded_by_table["checks"]
+
+    # LOW-1: verify organisations.toml and core.organisation/facts/relations are in sync.
+    loaded_org_periods = {(str(r[0]), r[10]) for r in org_rows}
+    missing_periods = [p for p in pre_state.allowed_org_periods if p not in loaded_org_periods]
+    if missing_periods:
+        desc = ", ".join(
+            f"{k} (valid_from={vf.isoformat() if vf is not None else 'open'})"
+            for k, vf in missing_periods
+        )
+        msg = (
+            f"organisations.toml and core.organisation differ: missing configured period(s) "
+            f"{desc}; run holdings load again before releasing."
+        )
+        raise ReleaseError(msg)
+
+    published_org_keys = {str(r[0]) for r in org_rows}
+    stale_fact_keys = sorted(
+        {
+            k
+            for row in fact_rows
+            for k in (str(row[3]), None if row[4] is None else str(row[4]))
+            if k is not None and k not in published_org_keys
+        }
+    )
+    stale_rel_keys = sorted(
+        {k for row in rel_rows for k in (str(row[0]), str(row[1])) if k not in published_org_keys}
+    )
+    stale_keys = sorted(set(stale_fact_keys) | set(stale_rel_keys))
+    if stale_keys:
+        msg = (
+            f"Loaded facts or relations reference organisation key(s) absent from "
+            f"organisations.toml ({', '.join(stale_keys)}); run holdings load again before releasing."
+        )
+        raise ReleaseError(msg)
+
     sources_by_id: dict[str, SourceRow] = {}
     selection_inputs: list[FactSelectionInput] = []
     years: list[int] = []

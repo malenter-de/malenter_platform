@@ -1226,8 +1226,17 @@ def test_m1_release_filters_organisations_to_instance_config(tmp_path: Path) -> 
 
 
 def test_m1_migration_grants_update_on_core_organisations_to_loader() -> None:
-    """MED-1 / LOW-5: privilege contract grants loader UPDATE (no DELETE) on core.organisation and CRUD on core.organisation_relation."""
+    """MED-1 / LOW-5 / R4 LOW-6: migration 0033 SQL and privilege contract grant loader UPDATE/DELETE as declared."""
     import sys
+
+    mig_sql = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(
+        encoding="utf-8"
+    )
+    assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in mig_sql
+    assert (
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE core.organisation_relation TO malenter_loader"
+        in mig_sql
+    )
 
     malenter_tests_dir = str(REPO_ROOT / "packages/malenter/tests")
     if malenter_tests_dir not in sys.path:

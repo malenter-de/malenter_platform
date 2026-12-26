@@ -434,11 +434,17 @@ def load_holdings_reading(
         rel_count = len(org_config.relations)
 
         # Replace any prior facts/checks for this exact document_id so reloads are idempotent
-        prev_count_row = cur.execute(
+        prev_fact_row = cur.execute(
             "SELECT COUNT(*) FROM beteiligungen.holding_fact WHERE document_id = %s",
             (document_id,),
         ).fetchone()
-        had_prior = prev_count_row is not None and int(prev_count_row[0]) > 0
+        prev_check_row = cur.execute(
+            "SELECT COUNT(*) FROM beteiligungen.sum_check WHERE document_id = %s",
+            (document_id,),
+        ).fetchone()
+        had_prior = (prev_fact_row is not None and int(prev_fact_row[0]) > 0) or (
+            prev_check_row is not None and int(prev_check_row[0]) > 0
+        )
         if had_prior:
             cur.execute(
                 "DELETE FROM beteiligungen.holding_fact WHERE document_id = %s",

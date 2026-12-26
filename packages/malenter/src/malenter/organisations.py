@@ -239,8 +239,70 @@ def normalize_printed_organisation_name(raw: str) -> str:
     return text.casefold()
 
 
+_SHARE_SUM_LIMIT = Decimal("100.01")
+_TOP_LEVEL_KEYS = frozenset({"organisations", "relations"})
+_ORG_KEYS = frozenset(
+    {
+        "key",
+        "kind",
+        "name",
+        "purpose_de",
+        "purpose_en",
+        "register_key",
+        "seat_ars",
+        "area_ars",
+        "valid_from",
+        "valid_to",
+        "aliases",
+    }
+)
+_REL_KEYS = frozenset(
+    {
+        "holder",
+        "held",
+        "kind",
+        "share_pct",
+        "capital_eur",
+        "valid_from",
+        "valid_to",
+        "source_note",
+        "source",
+        "source_document",
+    }
+)
+
+
+def _validate_successor_acyclic(relations: Sequence[OrganisationRelationEntry]) -> None:
+    """Refuse any directed cycle in ``successor`` relations."""
+    adj: dict[str, list[str]] = defaultdict(list)
+    for rel in relations:
+        if rel.kind == "successor":
+            adj[rel.holder].append(rel.held)
+
+    state: dict[str, int] = {}  # 0/absent=unvisited, 1=visiting, 2=done
+
+    def _dfs(node: str, trail: list[str]) -> None:
+        state[node] = 1
+        trail.append(node)
+        for nxt in adj.get(node, ()):
+            st = state.get(nxt, 0)
+            if st == 1:
+                cycle_start = trail.index(nxt)
+                cycle = " -> ".join([*trail[cycle_start:], nxt])
+                msg = f"Successor relations form a cycle: {cycle}."
+                raise OrganisationError(msg)
+            if st == 0:
+                _dfs(nxt, trail)
+        trail.pop()
+        state[node] = 2
+
+    for key in sorted(adj):
+        if state.get(key, 0) == 0:
+            _dfs(key, [])
+
+
 def _validate_share_sums(relations: Sequence[OrganisationRelationEntry]) -> None:
-    """Ensure the sum of overlapping ``share`` relations for every held org never exceeds 100 %."""
+    """Ensure the sum of overlapping ``share`` relations for every held org never exceeds 100 % (with 0.01 % rounding tolerance)."""
     by_held: dict[str, list[OrganisationRelationEntry]] = {}
     for rel in relations:
         if rel.kind == "share" and rel.share_pct is not None:
@@ -275,7 +337,7 @@ def _validate_share_sums(relations: Sequence[OrganisationRelationEntry]) -> None
                 rel for rel in entries if _date_in_period(probe, rel.valid_from, rel.valid_to)
             ]
             total = sum((rel.share_pct for rel in active if rel.share_pct is not None), Decimal(0))
-            if total > Decimal("100"):
+            if total > _SHARE_SUM_LIMIT:
                 holders_desc = ", ".join(
                     f"{rel.holder} ({rel.share_pct}%)"
                     for rel in sorted(active, key=lambda r: r.holder)
@@ -398,6 +460,12 @@ def validate_organisations_config(config: OrganisationsConfig) -> OrganisationsC
                 "share must lie between 0% and 100%."
             )
             raise OrganisationError(msg)
+        if rel.capital_eur is not None and rel.capital_eur < 0:
+            msg = (
+                f"Relation ({rel.holder!r} -> {rel.held!r}) has negative capital_eur "
+                f"{rel.capital_eur}; capital_eur must be >= 0."
+            )
+            raise OrganisationError(msg)
         try:
             validate_date_range(
                 rel.valid_from,
@@ -406,6 +474,42 @@ def validate_organisations_config(config: OrganisationsConfig) -> OrganisationsC
             )
         except ValueError as exc:
             raise OrganisationError(str(exc)) from exc
+
+        holder_periods = by_key[rel.holder]
+        held_periods = by_key[rel.held]
+        if rel.kind == "successor":
+            # Successor (held) must be active during the succession relation.
+            if not any(
+                periods_overlap(o.valid_from, o.valid_to, rel.valid_from, rel.valid_to)
+                for o in held_periods
+            ):
+                msg = (
+                    f"Successor relation ({rel.holder!r} -> {rel.held!r}) period "
+                    f"{format_period(rel.valid_from, rel.valid_to)} lies outside the validity "
+                    f"periods of successor {rel.held!r}."
+                )
+                raise OrganisationError(msg)
+        else:
+            if not any(
+                periods_overlap(o.valid_from, o.valid_to, rel.valid_from, rel.valid_to)
+                for o in holder_periods
+            ):
+                msg = (
+                    f"Relation ({rel.holder!r} -> {rel.held!r}, {rel.kind!r}) period "
+                    f"{format_period(rel.valid_from, rel.valid_to)} lies outside the validity "
+                    f"periods of holder {rel.holder!r}."
+                )
+                raise OrganisationError(msg)
+            if not any(
+                periods_overlap(o.valid_from, o.valid_to, rel.valid_from, rel.valid_to)
+                for o in held_periods
+            ):
+                msg = (
+                    f"Relation ({rel.holder!r} -> {rel.held!r}, {rel.kind!r}) period "
+                    f"{format_period(rel.valid_from, rel.valid_to)} lies outside the validity "
+                    f"periods of held organisation {rel.held!r}."
+                )
+                raise OrganisationError(msg)
 
         rel_key = (rel.holder, rel.held, rel.kind)
         for prior_rel in seen_relations.get(rel_key, ()):
@@ -420,6 +524,7 @@ def validate_organisations_config(config: OrganisationsConfig) -> OrganisationsC
                 raise OrganisationError(msg)
         seen_relations.setdefault(rel_key, []).append(rel)
 
+    _validate_successor_acyclic(config.relations)
     _validate_share_sums(config.relations)
     return config
 
@@ -435,6 +540,11 @@ def load_organisations_config(path: Path) -> OrganisationsConfig:
         msg = f"Could not parse organisations configuration {path}: {exc}"
         raise OrganisationError(msg) from exc
 
+    unknown_top = sorted(set(raw.keys()) - _TOP_LEVEL_KEYS)
+    if unknown_top:
+        msg = f"{path}: unknown key(s) at top level: {', '.join(unknown_top)}."
+        raise OrganisationError(msg)
+
     raw_orgs = raw.get("organisations", [])
     if not isinstance(raw_orgs, list):
         msg = f"{path}: 'organisations' must be an array of tables ([[organisations]])."
@@ -448,6 +558,10 @@ def load_organisations_config(path: Path) -> OrganisationsConfig:
     for idx, entry in enumerate(raw_orgs, start=1):
         if not isinstance(entry, Mapping):
             msg = f"{path}: organisations[{idx}] must be a table."
+            raise OrganisationError(msg)
+        unknown_org = sorted(set(entry.keys()) - _ORG_KEYS)
+        if unknown_org:
+            msg = f"{path}: organisations[{idx}] has unknown key(s): {', '.join(unknown_org)}."
             raise OrganisationError(msg)
         key = _require_non_empty_text(entry.get("key"), f"{path}: organisations[{idx}].key")
         kind = _require_non_empty_text(entry.get("kind"), f"{path}: organisations[{idx}].kind")
@@ -498,6 +612,10 @@ def load_organisations_config(path: Path) -> OrganisationsConfig:
     for idx, entry in enumerate(raw_rels, start=1):
         if not isinstance(entry, Mapping):
             msg = f"{path}: relations[{idx}] must be a table."
+            raise OrganisationError(msg)
+        unknown_rel = sorted(set(entry.keys()) - _REL_KEYS)
+        if unknown_rel:
+            msg = f"{path}: relations[{idx}] has unknown key(s): {', '.join(unknown_rel)}."
             raise OrganisationError(msg)
         holder = _require_non_empty_text(entry.get("holder"), f"{path}: relations[{idx}].holder")
         held = _require_non_empty_text(entry.get("held"), f"{path}: relations[{idx}].held")

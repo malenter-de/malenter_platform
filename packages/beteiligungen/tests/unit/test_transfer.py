@@ -1,9 +1,9 @@
-"""Transfer test (Req 8) and unit tests for ``beteiligungen`` without any code change.
+"""Unit tests for holdings name resolution, conflict selection, answer rendering and OpenAPI freeze.
 
-Exercises a completely invented two-municipality instance under a second
-federal state's profile (Bavaria ``BY``):
+Exercises an invented two-municipality topology under a second federal state's
+profile (Bavaria ``BY``) without any database:
 - two municipalities (``stadt-nord`` and ``stadt-sued``);
-- a company owned by BOTH municipalities (60 % / 40 %) with relations readable
+- a company owned by both municipalities (60 % / 40 %) with relations readable
   from both sides;
 - a municipal enterprise transforming into a public-law institution via a
   ``successor`` relation;
@@ -12,9 +12,12 @@ federal state's profile (Bavaria ``BY``):
 - conflicting readings across two documents for the same fact (both kept
   readable, later actual / later plan marked ``selected`` and recorded in
   ``checks``), with actual and planned figures strictly separated;
-- unmatched printed name aborting the load with a clear sentence;
-- full frozen JSON generation validated against
-  ``spec/api/beteiligungen.openapi.yaml``.
+- unmatched printed name aborting resolution with a clear sentence;
+- frozen JSON generation validated against ``spec/api/beteiligungen.openapi.yaml``.
+
+End-to-end ``load_holdings_reading`` -> ``release`` -> ``answers`` -> ``freeze``
+execution runs in ``test_loader_release_contracts.py`` (emulated harness) and
+``tests/system/test_beteiligungen_db.py`` (PostgreSQL).
 """
 
 from __future__ import annotations
