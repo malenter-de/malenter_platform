@@ -1411,16 +1411,16 @@ def test_m3_release_recomputes_sum_check_status_and_overrides_inconsistent_reade
                 status="exact",
                 page=33,
             ),
-            # Tampered reader check 2: share_capital claims computed_value == 500000 == printed_value
-            # ("exact"), but loaded facts are capital=1_000_000 * share_pct=60% = 600_000 != 500_000!
+            # Tampered reader check 2: share_capital claims computed_value == 60% == printed_value
+            # ("exact"), but loaded facts are holder_capital=500_000 / capital=1_000_000 = 50.0000%!
             HoldingsSumCheck(
                 overview="nr13_overview",
                 check_kind="share_capital",
                 subject="Verbundwerk GmbH:2025",
                 fiscal_year=2025,
-                printed_value=Decimal("500000"),
-                computed_value=Decimal("500000"),
-                tolerance=Decimal("1000"),
+                printed_value=Decimal("60"),
+                computed_value=Decimal("60"),
+                tolerance=Decimal("0.05"),
                 status="exact",
                 page=31,
             ),
@@ -1450,7 +1450,7 @@ def test_m3_release_recomputes_sum_check_status_and_overrides_inconsistent_reade
     sum_checks = {row[4]: row for row in db.published_checks if row[2] == "sum"}
     assert len(sum_checks) == 2
     assert sum_checks["total_debt_i"][10] == "failed"
-    assert sum_checks["share_capital"][8] == Decimal("600000")
+    assert sum_checks["share_capital"][8] == Decimal("50.0000")
     assert sum_checks["share_capital"][10] == "failed"
 
 
