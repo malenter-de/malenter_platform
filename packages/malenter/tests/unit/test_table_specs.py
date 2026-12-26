@@ -2208,3 +2208,44 @@ def test_migration_0028_adds_termine_schema_tables_and_expected_privileges(
     for table_name in reversed(expected_tables):
         assert f"DROP TABLE IF EXISTS {table_name}" in downgrade_sql
     assert "DROP SCHEMA IF EXISTS termine" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0029_adds_termine_event_joined_into_and_updates_comments(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0029 adds termine.event.joined_into, non-self check and single-source comments."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    event_cols = [c["name"] for c in specs_by_table["termine.event"]["columns"]]
+    assert event_cols[-1] == "joined_into"
+    joined_col = next(
+        c for c in specs_by_table["termine.event"]["columns"] if c["name"] == "joined_into"
+    )
+    assert joined_col["type"] == "integer"
+    assert joined_col["nullable"] is True
+    assert joined_col["references"] == "termine.event.id"
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0029", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert (
+        "ALTER TABLE termine.event ADD COLUMN joined_into integer REFERENCES termine.event (id)"
+        in step_sql
+    )
+    assert "ck_termine_event_joined_into_not_self" in step_sql
+    assert "joined_into IS NULL OR joined_into <> id" in step_sql
+    assert "CREATE INDEX ix_termine_event_joined_into" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0028", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "DROP INDEX IF EXISTS termine.ix_termine_event_joined_into" in downgrade_sql
+    assert (
+        "ALTER TABLE termine.event DROP CONSTRAINT IF EXISTS ck_termine_event_joined_into_not_self"
+        in downgrade_sql
+    )
+    assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
