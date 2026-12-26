@@ -119,3 +119,32 @@ test("buildHomeTurnoutSummary finds earliest year and formats last values for ev
 	assert.match(summary.lastValues[0].text, /82,0/);
 	assert.match(summary.lastValues[1].text, /ohne Briefwahl/);
 });
+
+test("R2-F4: omitted turnout note blames missing postal votes only when basis is without_postal", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mutated = structuredClone(turnoutHistory);
+	const mun = mutated.series.find((s) => s.kind === "municipal_council");
+	assert.ok(mun);
+	for (const pt of mun.points) {
+		pt.turnout.basis = "all";
+		pt.turnout.entitled = null;
+		pt.turnout.turnout_percent = null;
+	}
+
+	const deModel = buildTurnoutViewModel(mutated, catalogue, "de");
+	assert.ok(Array.isArray(deModel.omittedTurnoutNotes), "Expected omittedTurnoutNotes on TurnoutViewModel");
+	const munNoteDe = deModel.omittedTurnoutNotes.find((n) => n.includes("Gemeindewahl"));
+	assert.ok(munNoteDe, "Expected omitted turnout note for Gemeindewahl");
+	assert.doesNotMatch(
+		munNoteDe,
+		/Briefwahl/i,
+		`Basis 'all' with null entitled must not blame postal votes: ${munNoteDe}`,
+	);
+	const euNoteDe = deModel.omittedTurnoutNotes.find((n) => n.includes("Europawahl"));
+	assert.ok(euNoteDe && /Briefwahl/i.test(euNoteDe), "Basis 'without_postal' keeps postal-votes explanation");
+
+	const enModel = buildTurnoutViewModel(mutated, catalogue, "en");
+	const munNoteEn = enModel.omittedTurnoutNotes.find((n) => n.includes("Municipal council election"));
+	assert.ok(munNoteEn, "Expected EN omitted turnout note for municipal council");
+	assert.doesNotMatch(munNoteEn, /postal/i, `EN basis 'all' must not blame postal votes: ${munNoteEn}`);
+});
