@@ -110,18 +110,20 @@ test("Brief 4 (unit): ring and topic labels use two-line room before cutting and
 	assert.equal(shortenRingLabel("Tageseinrichtungen für Kinder"), "Tageseinrichtungen für Kinder");
 	assert.equal(shortenRingLabel("Steuern, allgemeine Zuweisungen"), "Steuern, allgemeine Zuweisungen");
 
-	// 2. Very long names cut only beyond the room and never cut two distinct names to the same text.
+	// 2. assignRingShortLabels strips standalone parentheticals and preserves colliding parentheticals
+	// without pre-cutting against a fixed character cap (L1 / F3).
+	assert.deepEqual(
+		assignRingShortLabels([
+			"Abschreibungen (Wertverlust von Gebäuden)",
+			"Strandbad am Dieksee (Gebäude)",
+			"Strandbad am Dieksee (Gesundheit und Sport)",
+		]),
+		["Abschreibungen", "Strandbad am Dieksee (Gebäude)", "Strandbad am Dieksee (Gesundheit und Sport)"],
+	);
 	const longPair = [
 		"Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Nord",
 		"Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Süd",
 	];
-	const shortenedPair = assignRingShortLabels(longPair);
-	assert.notEqual(shortenedPair[0], shortenedPair[1], "colliding long names must stay distinct");
-	assert.ok(shortenedPair[0].includes("Nord"), `expected distinguishing part "Nord", got "${shortenedPair[0]}"`);
-	assert.ok(shortenedPair[1].includes("Süd"), `expected distinguishing part "Süd", got "${shortenedPair[1]}"`);
-	for (const s of shortenedPair) {
-		assert.doesNotMatch(s, /[\p{L}\p{N}]…$/u, `must not cut mid-word: "${s}"`);
-	}
 
 	// 3. Topic explorer ring labels use the same room-first whole-word rule (no mid-word "…").
 	const fakeTopic = {
@@ -251,30 +253,38 @@ test("Brief 4 (unit): ring and topic labels use two-line room before cutting and
 	});
 	const LevelExplorer = (await import(levelExplorerUrl)).default;
 	const testLabels = ["Sachbereich 3 – Bauen und Umwelt", "Allgemeine Finanzwirtschaft", longPair[0], longPair[1]];
-	const testShorts = assignRingShortLabels(testLabels);
-	const testSegments = testLabels.map((label, i) => ({
-		key: `s${i}`,
-		label,
-		shortLabel: testShorts[i],
-		isOther: false,
-		amountShort: "250.000 €",
-		amountExact: "250.000 €",
-		shareLabel: "25 %",
-		shareDirectLabel: "25 %",
-		share: 0.25,
-		value: 250_000,
-		colorSlot: String(i + 1),
-	}));
-	const testRows = testSegments.map((s) => ({
-		id: s.key,
-		label: s.label,
-		amountShort: s.amountShort,
-		amountExact: s.amountExact,
-		shareLabel: s.shareLabel,
-		share: s.share,
-		colorSlot: s.colorSlot,
-		segmentKey: s.key,
-	}));
+	const release = { label: "2026-01-15", released_at: "2026-01-15", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+	const b4Idx = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 1_000_000, result: -1_000_000 }],
+			},
+			...testLabels.map((label, i) => ({
+				id: `b4-${i}`,
+				parent: "root",
+				kind: "area",
+				label,
+				code: String(i + 1),
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 250_000, result: -250_000 }],
+			})),
+		],
+	});
+	const b4Prepared = prepareLevelExplorer(b4Idx, b4Idx.root, "de", 2026, "task", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
 	const { body: ringHtml } = render(LevelExplorer, {
 		props: {
 			pictureSwitchLegend: "Darstellung",
@@ -286,8 +296,8 @@ test("Brief 4 (unit): ring and topic labels use two-line room before cutting and
 			sumSummaryPrefix: "Summe:",
 			sumSummaryAmount: "1,0 Mio. €",
 			sumSummaryDetail: "genau 1.000.000 €",
-			rows: testRows,
-			segments: testSegments,
+			rows: b4Prepared.rows,
+			segments: b4Prepared.segments,
 		},
 	});
 	const desktopMatch = ringHtml.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/);
@@ -1374,41 +1384,7 @@ test("Brief 3 (guard): no file in src/ drops bound punctuation by post-filtering
 	}
 });
 
-test("Review 1 H1 (unit): assignRingShortLabels and rendered LevelExplorer keep differing middle words when shared suffix is long", async () => {
-	const pairA = [
-		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Malkwitz einschließlich aller Brücken und Durchlässe",
-		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Kreuzfeld einschließlich aller Brücken und Durchlässe",
-	];
-	const shortA = assignRingShortLabels(pairA);
-	assert.notEqual(shortA[0], shortA[1], `H1 Pair A must stay distinct: ${JSON.stringify(shortA)}`);
-	assert.ok(shortA[0].includes("Malkwitz"), `H1 Pair A[0] must keep "Malkwitz", got "${shortA[0]}"`);
-	assert.ok(shortA[1].includes("Kreuzfeld"), `H1 Pair A[1] must keep "Kreuzfeld", got "${shortA[1]}"`);
-
-	const pairB = [
-		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Bad Malente Gremsmühlen Fahrzeuge und Geräte",
-		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Kreuzfeld Fahrzeuge und Geräte",
-	];
-	const shortB = assignRingShortLabels(pairB);
-	assert.notEqual(shortB[0], shortB[1], `H1 Pair B must stay distinct: ${JSON.stringify(shortB)}`);
-	assert.ok(
-		shortB[0].includes("Bad") && shortB[0].includes("Malente"),
-		`H1 Pair B[0] must keep "Bad Malente", got "${shortB[0]}"`,
-	);
-	assert.ok(shortB[1].includes("Kreuzfeld"), `H1 Pair B[1] must keep "Kreuzfeld", got "${shortB[1]}"`);
-
-	// Three-way collision where two items share an extra middle word and diverge later.
-	const tripleC = [
-		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt Ost mit Straßenbeleuchtung und Entwässerung",
-		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt West mit Straßenbeleuchtung und Entwässerung",
-		"Tiefbau Gemeindestraßen Bereich Süd Abschnitt Mitte mit Straßenbeleuchtung und Entwässerung",
-	];
-	const shortC = assignRingShortLabels(tripleC);
-	assert.equal(new Set(shortC).size, 3, `H1 Triple C must produce 3 distinct labels: ${JSON.stringify(shortC)}`);
-	assert.ok(shortC[0].includes("Ost"), `H1 Triple C[0] must keep "Ost", got "${shortC[0]}"`);
-	assert.ok(shortC[1].includes("West"), `H1 Triple C[1] must keep "West", got "${shortC[1]}"`);
-	assert.ok(shortC[2].includes("Süd"), `H1 Triple C[2] must keep "Süd", got "${shortC[2]}"`);
-
-	// Verify the rendered LevelExplorer desktop ring also preserves the telling words and keeps fitted lines distinct.
+test("Review 1 H1 & F3 (unit): production path (prepareLevelExplorer + LevelExplorer) keeps differing middle words when shared suffix is long", async () => {
 	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
 	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
 	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
@@ -1422,69 +1398,113 @@ test("Review 1 H1 (unit): assignRingShortLabels and rendered LevelExplorer keep 
 		"./Term.svelte": termUrl,
 	});
 	const LevelExplorer = (await import(levelExplorerUrl)).default;
-	const allFour = [...pairA, ...pairB];
-	const allShorts = assignRingShortLabels(allFour);
-	const segments = allFour.map((label, i) => ({
-		key: `h1-${i}`,
-		label,
-		shortLabel: allShorts[i],
-		isOther: false,
-		amountShort: "250.000 €",
-		amountExact: "250.000 €",
-		shareLabel: "25 %",
-		shareDirectLabel: "25 %",
-		share: 0.25,
-		value: 250_000,
-		colorSlot: String((i % 6) + 1),
-	}));
-	const rows = segments.map((s) => ({
-		id: s.key,
-		label: s.label,
-		amountShort: s.amountShort,
-		amountExact: s.amountExact,
-		shareLabel: s.shareLabel,
-		share: s.share,
-		colorSlot: s.colorSlot,
-		segmentKey: s.key,
-	}));
-	const { body } = render(LevelExplorer, {
-		props: {
-			pictureSwitchLegend: "Darstellung",
-			pictureRingLabel: "Kreis",
-			pictureBarsLabel: "Balken",
-			centreAmountShort: "1,0 Mio. €",
-			centreAmountExact: "1.000.000 €",
-			centreLabel: "Ausgaben",
-			sumSummaryPrefix: "Summe:",
-			sumSummaryAmount: "1,0 Mio. €",
-			sumSummaryDetail: "genau 1.000.000 €",
-			rows,
-			segments,
-		},
-	});
-	const desktopMatch = body.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/);
-	assert.ok(desktopMatch, "expected desktop ring SVG");
-	const ringTexts = [...desktopMatch[0].matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map(
-		(m) =>
+	const release = { label: "2026-01-15", released_at: "2026-01-15", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+
+	const renderNamesThroughProductionPath = (names) => {
+		const amounts = names.map((_, i) => 400_000 - i * 20_000);
+		const total = amounts.reduce((sum, a) => sum + a, 0);
+		const idx = indexLensTree({
+			release,
+			area,
+			plan_year: 2026,
+			lens: "task",
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: total, result: -total }],
+				},
+				...names.map((label, i) => ({
+					id: `h1-${i}`,
+					parent: "root",
+					kind: "area",
+					label,
+					code: String(i + 1),
+					unit: null,
+					figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: amounts[i], result: -amounts[i] }],
+				})),
+			],
+		});
+		const prepared = prepareLevelExplorer(idx, idx.root, "de", 2026, "task", {
+			fiscalYear: 2026,
+			role: "plan",
+		});
+		// Production path hands uncut names to LevelExplorer (measure first, cut last).
+		for (const seg of prepared.segments) {
+			assert.equal(seg.shortLabel, seg.label, "prepareLevelExplorer must pass uncut names to ring");
+		}
+		const { body } = render(LevelExplorer, {
+			props: {
+				pictureSwitchLegend: "Darstellung",
+				pictureRingLabel: "Kreis",
+				pictureBarsLabel: "Balken",
+				centreAmountShort: "1,0 Mio. €",
+				centreAmountExact: "1.000.000 €",
+				centreLabel: "Ausgaben",
+				sumSummaryPrefix: "Summe:",
+				sumSummaryAmount: "1,0 Mio. €",
+				sumSummaryDetail: "genau 1.000.000 €",
+				rows: prepared.rows,
+				segments: prepared.segments,
+			},
+		});
+		const desktopMatch = body.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/);
+		assert.ok(desktopMatch, "expected desktop ring SVG");
+		return [...desktopMatch[0].matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
 			m[1]
 				.replace(/<[^>]+>/g, " ")
 				.replace(/\s+/g, " ")
 				.trim(),
+		);
+	};
+
+	const pairA = [
+		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Malkwitz einschließlich aller Brücken und Durchlässe",
+		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Kreuzfeld einschließlich aller Brücken und Durchlässe",
+	];
+	const pairB = [
+		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Bad Malente Gremsmühlen Fahrzeuge und Geräte",
+		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Kreuzfeld Fahrzeuge und Geräte",
+	];
+	const ringFour = renderNamesThroughProductionPath([...pairA, ...pairB]);
+	assert.equal(
+		ringFour.length,
+		4,
+		`expected 4 rendered ring labels, got ${ringFour.length}: ${JSON.stringify(ringFour)}`,
 	);
 	assert.equal(
-		ringTexts.length,
+		new Set(ringFour).size,
 		4,
-		`expected 4 rendered ring labels, got ${ringTexts.length}: ${JSON.stringify(ringTexts)}`,
+		`rendered ring labels must be pairwise distinct: ${JSON.stringify(ringFour)}`,
 	);
+	assert.ok(ringFour[0].includes("Malkwitz"), `ring[0] must keep "Malkwitz", got "${ringFour[0]}"`);
+	assert.ok(ringFour[1].includes("Kreuzfeld"), `ring[1] must keep "Kreuzfeld", got "${ringFour[1]}"`);
+	assert.ok(
+		ringFour[2].includes("Bad") && ringFour[2].includes("Malente"),
+		`ring[2] must keep "Bad Malente", got "${ringFour[2]}"`,
+	);
+	assert.ok(ringFour[3].includes("Kreuzfeld"), `ring[3] must keep "Kreuzfeld", got "${ringFour[3]}"`);
+
+	// Three-way collision where two items share an extra middle word and diverge later (rendered via production path).
+	const tripleC = [
+		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt Ost mit Straßenbeleuchtung und Entwässerung",
+		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt West mit Straßenbeleuchtung und Entwässerung",
+		"Tiefbau Gemeindestraßen Bereich Süd Abschnitt Mitte mit Straßenbeleuchtung und Entwässerung",
+	];
+	const ringThree = renderNamesThroughProductionPath(tripleC);
 	assert.equal(
-		new Set(ringTexts).size,
-		4,
-		`rendered ring labels must be pairwise distinct: ${JSON.stringify(ringTexts)}`,
+		new Set(ringThree).size,
+		3,
+		`H1 Triple C must produce 3 distinct ring labels: ${JSON.stringify(ringThree)}`,
 	);
-	assert.ok(ringTexts[0].includes("Malkwitz"), `ring[0] must keep "Malkwitz", got "${ringTexts[0]}"`);
-	assert.ok(ringTexts[1].includes("Kreuzfeld"), `ring[1] must keep "Kreuzfeld", got "${ringTexts[1]}"`);
-	assert.ok(ringTexts[2].includes("Malente"), `ring[2] must keep "Malente", got "${ringTexts[2]}"`);
-	assert.ok(ringTexts[3].includes("Kreuzfeld"), `ring[3] must keep "Kreuzfeld", got "${ringTexts[3]}"`);
+	assert.ok(ringThree[0].includes("Ost"), `H1 Triple C[0] must keep "Ost", got "${ringThree[0]}"`);
+	assert.ok(ringThree[1].includes("West"), `H1 Triple C[1] must keep "West", got "${ringThree[1]}"`);
+	assert.ok(ringThree[2].includes("Süd"), `H1 Triple C[2] must keep "Süd", got "${ringThree[2]}"`);
 });
 
 test("Review 2 M3 (unit): split taxes and topics briefs name the chunks holding each example question's answer figures", async () => {

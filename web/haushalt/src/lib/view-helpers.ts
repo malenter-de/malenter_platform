@@ -785,283 +785,33 @@ function splitTrailingParen(label: string): { base: string; paren: string } {
 	return { base: match[1].trim(), paren: match[2].trim() };
 }
 
-function shortenWords(text: string, maxChars: number): string {
-	const clean = text.trim();
-	if (clean.length <= maxChars) return clean;
-	const words = clean.split(/\s+/).filter(Boolean);
-	const budget = Math.max(1, maxChars - 2);
-	const kept: string[] = [];
-	for (const word of words) {
-		const candidate = kept.length === 0 ? word : `${kept.join(" ")} ${word}`;
-		if (candidate.length <= budget || kept.length === 0) {
-			kept.push(word);
-		} else {
-			break;
-		}
-	}
-	const head = trimTrailingStopTokens(kept).join(" ");
-	return head.length < clean.length ? `${head} …` : clean;
-}
-
-function isWordPrefixOf(prefixWords: readonly string[], fullWords: readonly string[]): boolean {
-	if (prefixWords.length === 0 || prefixWords.length > fullWords.length) return false;
-	for (let i = 0; i < prefixWords.length; i += 1) {
-		if (prefixWords[i].toLowerCase() !== fullWords[i].toLowerCase()) return false;
-	}
-	return true;
-}
-
 /**
- * Derive pairwise-distinct whole-word short labels for all segments of one ring.
- * Groups pairs whose shortened texts are equal OR where one label was cut with "…"
- * before the first word that distinguishes it from another label in the same ring,
- * then keeps the telling words (or parenthetical qualifiers) without cutting inside words.
+ * Prepare ring labels without pre-cutting against a fixed character cap (L1 / F3):
+ * strips trailing parenthetical qualifiers so LevelExplorer measures the clean name
+ * against the actual free width beside the ring, while preserving parentheticals
+ * whenever two siblings share the exact same base name (e.g. "(Gebäude)" vs "(Sport)"
+ * or S1 printed product numbers "(11101)" vs "(11102)").
  */
-export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
-	const result = labels.map((label) => shortenRingLabel(label, maxChars));
-	const baseWords = labels.map((label) => splitTrailingParen(label).base.split(/\s+/).filter(Boolean));
-	const cutPrefixWords = result.map((short) =>
-		short.endsWith(" …") ? short.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
-	);
-
-	// Build connected components of colliding indices (exact duplicate OR cut before first differing word).
-	const parent = labels.map((_, i) => i);
-	const find = (x: number): number => {
-		let cur = x;
-		while (parent[cur] !== cur) {
-			parent[cur] = parent[parent[cur]];
-			cur = parent[cur];
-		}
-		return cur;
-	};
-	const union = (a: number, b: number) => {
-		const ra = find(a);
-		const rb = find(b);
-		if (ra !== rb) parent[rb] = ra;
-	};
-
-	for (let i = 0; i < labels.length; i += 1) {
-		for (let j = i + 1; j < labels.length; j += 1) {
-			if (result[i].toLowerCase() === result[j].toLowerCase()) {
-				union(i, j);
-				continue;
-			}
-			const cutI = cutPrefixWords[i];
-			const cutJ = cutPrefixWords[j];
-			if ((cutI && isWordPrefixOf(cutI, baseWords[j])) || (cutJ && isWordPrefixOf(cutJ, baseWords[i]))) {
-				union(i, j);
-			}
-		}
-	}
-
-	const groups = new Map<number, number[]>();
-	for (let i = 0; i < result.length; i++) {
-		const root = find(i);
-		const list = groups.get(root) ?? [];
+export function assignRingShortLabels(labels: readonly string[]): string[] {
+	const split = labels.map((label) => splitTrailingParen(label));
+	const baseBuckets = new Map<string, number[]>();
+	for (let i = 0; i < split.length; i += 1) {
+		const key = split[i].base.toLowerCase();
+		const list = baseBuckets.get(key) ?? [];
 		list.push(i);
-		groups.set(root, list);
+		baseBuckets.set(key, list);
 	}
-
-	for (const indices of groups.values()) {
+	const result = split.map((s) => s.base);
+	for (const indices of baseBuckets.values()) {
 		if (indices.length < 2) continue;
-		const split = indices.map((idx) => splitTrailingParen(labels[idx]));
-		const bases = split.map((s) => s.base);
-		const parens = split.map((s) => s.paren);
-
-		// Equal base names distinguished only by parenthetical qualifiers
-		// (e.g. "Strandbad am Dieksee (Gebäude)" vs "Strandbad am Dieksee (Gesundheit und Sport)").
-		if (new Set(bases).size < 2 && new Set(parens).size >= 2) {
-			const parenWordLists = parens.map((p) => p.split(/\s+/).filter(Boolean));
-			let sharedParenPrefix = 0;
-			const minParenLen = Math.min(...parenWordLists.map((w) => w.length));
-			while (
-				sharedParenPrefix < minParenLen &&
-				parenWordLists.every(
-					(w) => w[sharedParenPrefix].toLowerCase() === parenWordLists[0][sharedParenPrefix].toLowerCase(),
-				)
-			) {
-				sharedParenPrefix += 1;
-			}
-			for (let k = 0; k < indices.length; k++) {
-				const idx = indices[k];
-				const full = labels[idx].trim();
-				if (full.length <= maxChars) {
-					result[idx] = full;
-					continue;
-				}
-				const paren = parens[k];
-				if (!paren) {
-					result[idx] = shortenWords(bases[k], maxChars);
-					continue;
-				}
-				const tailWords = parenWordLists[k].slice(sharedParenPrefix);
-				const distinguishing = tailWords.length > 0 ? tailWords.join(" ") : paren;
-				const shortQualifier = shortenWords(distinguishing, Math.max(10, Math.floor(maxChars / 2)));
-				const baseBudget = Math.max(8, maxChars - shortQualifier.length - 3);
-				const shortBase = shortenWords(bases[k], baseBudget);
-				result[idx] = `${shortBase} (${shortQualifier})`;
-			}
-			const seenParen = new Set<string>();
-			let parenStillCollides = false;
-			for (const idx of indices) {
-				if (seenParen.has(result[idx])) {
-					parenStillCollides = true;
-					break;
-				}
-				seenParen.add(result[idx]);
-			}
-			if (parenStillCollides) {
-				for (const idx of indices) {
-					result[idx] = labels[idx].trim();
-				}
-			}
-			continue;
-		}
-
-		// If every item in the collision group genuinely has the exact same source text, leave as-is.
-		if (new Set(bases).size < 2) continue;
-
-		const disambiguated = disambiguateWordCollisionGroup(bases, maxChars);
-		for (let k = 0; k < indices.length; k++) {
-			result[indices[k]] = disambiguated[k];
-		}
-
-		// Final fallback if shortened forms still collide (e.g. only parentheticals differed).
-		const seen = new Set<string>();
-		let stillCollides = false;
-		for (const idx of indices) {
-			if (seen.has(result[idx])) {
-				stillCollides = true;
-				break;
-			}
-			seen.add(result[idx]);
-		}
-		if (stillCollides) {
+		const parens = new Set(indices.map((idx) => split[idx].paren.toLowerCase()));
+		if (parens.size >= 2) {
 			for (const idx of indices) {
 				result[idx] = labels[idx].trim();
 			}
 		}
 	}
 	return result;
-}
-
-/**
- * Disambiguate a group of distinct labels that shortened to the same string by
- * stripping both their longest shared word prefix and longest shared word suffix,
- * keeping the telling differing words (recursing on any sub-group that still collides).
- */
-export function disambiguateWordCollisionGroup(bases: readonly string[], maxChars: number): string[] {
-	const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
-	const minLen = Math.min(...wordLists.map((w) => w.length));
-	let sharedPrefix = 0;
-	while (
-		sharedPrefix < minLen &&
-		wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
-	) {
-		sharedPrefix += 1;
-	}
-	let sharedSuffix = 0;
-	while (
-		sharedPrefix + sharedSuffix < minLen &&
-		wordLists.every(
-			(w) =>
-				w[w.length - 1 - sharedSuffix].toLowerCase() ===
-				wordLists[0][wordLists[0].length - 1 - sharedSuffix].toLowerCase(),
-		)
-	) {
-		sharedSuffix += 1;
-	}
-
-	const out = bases.map((base, k) => {
-		const words = wordLists[k];
-		const diffEnd = words.length - sharedSuffix;
-		const diffWords = words.slice(sharedPrefix, diffEnd);
-		const coreSource = diffWords.length > 0 ? diffWords : words.slice(sharedPrefix);
-		if (coreSource.length === 0) return base;
-		const rawCore = coreSource.join(" ");
-		const core =
-			rawCore.length <= maxChars ? rawCore : shortenWords(rawCore, Math.max(10, maxChars - (sharedPrefix > 0 ? 2 : 0)));
-
-		let candidate = sharedPrefix > 0 ? `… ${core}` : core;
-		if (candidate.length > maxChars && sharedPrefix > 0) {
-			candidate = `… ${shortenWords(rawCore, Math.max(8, maxChars - 2))}`;
-		}
-		for (let keep = Math.min(2, sharedPrefix); keep >= 1; keep -= 1) {
-			const prefix = trimTrailingStopTokens(words.slice(0, keep)).join(" ");
-			if (!prefix) continue;
-			const attempt = `${prefix} … ${core}`;
-			if (attempt.length <= maxChars) {
-				candidate = attempt;
-				break;
-			}
-		}
-		return candidate.length <= base.length ? candidate : base;
-	});
-
-	// Refine any smaller sub-group that still collided (e.g. 3+ items where 2 diverge further in).
-	const subBuckets = new Map<string, number[]>();
-	for (let k = 0; k < out.length; k += 1) {
-		const key = out[k].toLowerCase();
-		const list = subBuckets.get(key) ?? [];
-		list.push(k);
-		subBuckets.set(key, list);
-	}
-	for (const subIndices of subBuckets.values()) {
-		if (subIndices.length < 2 || subIndices.length === bases.length) continue;
-		const subBases = subIndices.map((i) => bases[i]);
-		if (new Set(subBases.map((b) => b.toLowerCase())).size < 2) continue;
-		const refined = disambiguateWordCollisionGroup(subBases, maxChars);
-		for (let j = 0; j < subIndices.length; j += 1) {
-			out[subIndices[j]] = refined[j];
-		}
-	}
-
-	return out;
-}
-
-/**
- * Assign ellipsis-free ring labels for detail-page rings:
- * keeps any complete label that wraps cleanly into at most 2 lines of <= 20 chars
- * (total <= 34 chars, no word exceeding 20 chars) so the SVG viewBox stays compact
- * and the ring centre never squeezes; longer labels fall back to `null` (ranked
- * number key synced to the adjacent BarRow list) rather than chopping words with "…".
- * Also guarantees all non-null returned labels are pairwise distinct.
- */
-export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string | null)[] {
-	const MAX_LINE_CHARS = 24;
-	const MAX_LINES = 2;
-	const MAX_TOTAL_CHARS = 48;
-	const fitsWithoutEllipsis = (text: string): boolean => {
-		if (text.length > MAX_TOTAL_CHARS || text.includes("…")) return false;
-		const words = text.split(/\s+/).filter(Boolean);
-		if (words.length === 0) return false;
-		let lines = 1;
-		let currentLen = 0;
-		for (const word of words) {
-			if (word.length > MAX_LINE_CHARS) return false;
-			if (currentLen === 0) {
-				currentLen = word.length;
-			} else if (currentLen + 1 + word.length <= MAX_LINE_CHARS) {
-				currentLen += 1 + word.length;
-			} else {
-				lines += 1;
-				if (lines > MAX_LINES) return false;
-				currentLen = word.length;
-			}
-		}
-		return true;
-	};
-
-	const candidates = labels.map((label) => {
-		const base = stripTrailingParen(label);
-		return fitsWithoutEllipsis(base) ? base : null;
-	});
-
-	const counts = new Map<string, number>();
-	for (const c of candidates) {
-		if (c !== null) counts.set(c, (counts.get(c) ?? 0) + 1);
-	}
-	return candidates.map((c) => (c !== null && (counts.get(c) ?? 0) === 1 ? c : null));
 }
 
 export interface PreparedLevelExplorer {
@@ -1378,7 +1128,7 @@ export function prepareLevelExplorer(
 		const dupNum = seg.isOther ? undefined : duplicateNumberBySegKey.get(seg.key);
 		return dupNum && !base.includes(dupNum) ? `${base} (${dupNum})` : base;
 	});
-	const segmentShortLabels = assignRingShortLabels(segmentShortSources, Number.POSITIVE_INFINITY);
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
@@ -1622,7 +1372,7 @@ export function prepareUnitKindExplorer(
 	const hasNegativeKind = items.some((item) => item.amount < 0);
 	const unitShortSources = positiveRows.slice(0, headCount).map((r) => r.label);
 	if (overflow) unitShortSources.push(t.explorer.otherSegment);
-	const unitShortLabels = assignRingShortLabels(unitShortSources, Number.POSITIVE_INFINITY);
+	const unitShortLabels = assignRingShortLabels(unitShortSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {

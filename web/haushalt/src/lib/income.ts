@@ -354,7 +354,7 @@ export function prepareIncomeOverviewExplorer(params: {
 	const segDisplayItems = positiveItems.slice(0, headCount).map((item) => displayForKind(item));
 	const segSources = segDisplayItems.map((d) => d.label);
 	if (overflow) segSources.push(t.explorer.otherSegment);
-	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -660,7 +660,7 @@ export function prepareIncomeKindExplorer(params: {
 	}
 
 	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
-	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -1027,7 +1027,7 @@ export function prepareAccountsIncomeKindView(params: {
 		const key = it.label.trim().toLowerCase();
 		return (segNameCounts.get(key) ?? 0) > 1 && it.item ? `${it.label} (${it.item})` : it.label;
 	});
-	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {

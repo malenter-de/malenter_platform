@@ -101,7 +101,7 @@ export function findTopicYear(topic: Pick<Topic, "years">, fiscalYear: number): 
  * parenthetical pairs distinct.
  */
 function assignTopicRingShortLabels(labels: readonly string[]): string[] {
-	return assignRingShortLabels(labels, Number.POSITIVE_INFINITY);
+	return assignRingShortLabels(labels);
 }
 
 /** Format a language-neutral `TopicPartRef` into a localized display label. */

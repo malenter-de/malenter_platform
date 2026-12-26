@@ -584,7 +584,7 @@ export function prepareAccountsKindExplorer(params: {
 	});
 	// Measure-first (L1 / S2): pass full labels to LevelExplorer so names up to 3 lines
 	// render wherever room is free beside the ring instead of pre-demoting to bare numbers.
-	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
