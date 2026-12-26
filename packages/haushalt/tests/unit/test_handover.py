@@ -43,6 +43,7 @@ from haushalt.instance import (
     load_source,
 )
 from haushalt.load import (
+    LoadError,
     map_reading,
     read_document,
     resolve_reader,
@@ -1153,3 +1154,24 @@ def test_l1_refiled_away_heading_with_unfit_key_needs_no_code_at_all(tmp_path: P
     assert len(ev.summary.refiled_tables) == 1
     assert ev.summary.refiled_tables[0].from_unit_slug == "produktgruppe-999"
     assert ev.summary.refiled_tables[0].from_code is None
+
+
+def test_med1_map_reading_rejects_mismatched_plan_year_on_single_year_plan() -> None:
+    """MED-1: loading or mapping a 2026 plan reading under plan_year=2025 must raise LoadError."""
+    cols = [Column(1, "plan", 2026)]
+    tbl = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Gesamtbudget", None, None, "Gesamtbudget"),
+        parents=[],
+        columns=cols,
+        rows={
+            1: Row(1, page=1, words=["Steuern"], amounts={1: 100}),
+            10: Row(10, page=1, words=["Ordentliche Erträge"], amounts={1: 100}),
+        },
+        pages=[1],
+        overall=True,
+    )
+    reading = Reading(tables=[tbl], pages=1)
+    with pytest.raises(LoadError, match="2026"):
+        map_reading(reading, profile=SCHLESWIG_HOLSTEIN, plan_year=2025)

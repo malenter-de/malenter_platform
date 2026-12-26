@@ -2659,7 +2659,7 @@ def test_migration_0025_caveat_check_and_group_columns(database_url: str) -> Non
 @pytest.mark.system
 @pytest.mark.timeout(30)
 def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
-    """Revision 0030 keeps two plan years of one document in current_load and classifies item_no."""
+    """Revision 0030 backfills internal and published tables and supports two-year documents."""
     db.upgrade(database_url, "0029")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
@@ -2673,6 +2673,12 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
         area_id = int(area_row[0])
         conn.execute(
             """
+            INSERT INTO core.dataset (id, title, description, licence, cadence)
+            VALUES ('haushalt', 'Haushalt', 'Budget', 'CC-BY-4.0', 'yearly')
+            """
+        )
+        conn.execute(
+            """
             INSERT INTO core.source (id, title, publisher, address)
             VALUES ('s1', 'Budget', 'Teststadt', 'https://example.invalid/budget')
             """
@@ -2682,8 +2688,8 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             INSERT INTO core.document
                 (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
             VALUES
-                ('s1', 'budget_plan', 'Doppelhaushalt 2026/2027', 'https://example.invalid/d.pdf',
-                 'd.pdf', %s, 100, 10, now())
+                ('s1', 'budget_plan', 'Haushaltsplan 2026', 'https://example.invalid/p26.pdf',
+                 'p26.pdf', %s, 100, 10, now())
             RETURNING id
             """,
             ("d" * 64,),
@@ -2698,15 +2704,7 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             """,
             (doc_id, area_id),
         ).fetchone()
-        l2 = conn.execute(
-            """
-            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
-            VALUES (%s, %s, 2027, 'budget_pdf', '0.2.0')
-            RETURNING id
-            """,
-            (doc_id, area_id),
-        ).fetchone()
-        assert l1 is not None and l2 is not None
+        assert l1 is not None
         u1 = conn.execute(
             """
             INSERT INTO haushalt.unit (load_id, slug, level, key, code, name)
@@ -2739,15 +2737,86 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
                 (pt1[0], 4, 35, "35a", False, False, "Einzahlungen"),
             ],
         )
+        # Seed a full release at 0029 (LOW-2): document, amounts, dropped item,
+        # held-back table, correction, cash_check, and caveat_check.
+        rel_row = conn.execute(
+            """
+            INSERT INTO core.release (dataset_id, label, released_by, note)
+            VALUES ('haushalt', '2026-12-25.1', 'test', 'pre-0030 release')
+            RETURNING id
+            """
+        ).fetchone()
+        assert rel_row is not None
+        rel_id = int(rel_row[0])
+        conn.execute(
+            """
+            INSERT INTO published.release (release_id, dataset_id, label, released_at, licence)
+            VALUES (%s, 'haushalt', '2026-12-25.1', now(), 'CC-BY-4.0')
+            """,
+            (rel_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_document
+                (release_id, plan_year, kind, title, official_url, sha256, pages,
+                 fetched_at, tables, held_back)
+            VALUES (%s, 2026, 'budget_plan', 'Haushaltsplan 2026', 'https://example.invalid/p26.pdf',
+                    %s, 10, now(), 1, 1)
+            """,
+            (rel_id, "d" * 64),
+        )
+        conn.executemany(
+            """
+            INSERT INTO published.haushalt_amount
+                (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
+                 item_no, breakdown, is_total, account_groups, label, column_no, kind,
+                 fiscal_year, amount_eur, check_status, document_sha256, page)
+            VALUES (%s, '999990000001', 2026, 'result', 'produkt-11120', 1, %s, %s,
+                    %s, %s, false, ARRAY[]::text[], %s, 1, 'plan', 2026, 100, 'exact', %s, 1)
+            """,
+            [
+                (rel_id, 1, 1, None, None, "Steuern", "d" * 64),
+                (rel_id, 2, 1, "4012000", True, "Grundsteuer B", "d" * 64),
+                (rel_id, 3, 1, "11120", True, "Hauptamt", "d" * 64),
+                (rel_id, 4, 35, "35a", False, "Einzahlungen", "d" * 64),
+            ],
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_dropped_item
+                (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
+                 item_no, breakdown, is_total, account_groups, label, column_no, kind,
+                 fiscal_year, amount_eur, check_status, document_sha256, page,
+                 supplement, supplement_document_sha256, supplement_page)
+            VALUES (%s, '999990000001', 2026, 'result', 'produkt-11120', 1, 2, 1,
+                    '4012000', true, false, ARRAY[]::text[], 'Grundsteuer B', 1, 'plan',
+                    2026, 100, 'exact', %s, 1, 1, %s, 2)
+            """,
+            (rel_id, "d" * 64, "c" * 64),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_held_back
+                (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason)
+            VALUES (%s, %s, 'produkt-11120', 'Produkt', '11120', 'Hauptamt', 'financial', 1, 'Test')
+            """,
+            (rel_id, "d" * 64),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_correction
+                (release_id, sha256, position, kind, unit_slug, level, unit_name,
+                 statement, part, page, note)
+            VALUES (%s, %s, 1, 'amend', 'produkt-11120', 'Produkt', 'Hauptamt',
+                    'result', 1, 1, 'Korrektur')
+            """,
+            (rel_id, "d" * 64),
+        )
         conn.commit()
 
     db.upgrade(database_url, "0030")
     with psycopg.connect(database_url) as conn:
-        cur_loads = conn.execute(
-            "SELECT plan_year, id FROM haushalt.current_load WHERE document_id = %s ORDER BY plan_year",
-            (doc_id,),
-        ).fetchall()
-        assert cur_loads == [(2026, l1[0]), (2027, l2[0])]
+        # 1. Verify internal haushalt.line backfill.
         lines = conn.execute(
             """
             SELECT position, item_no, item_kind, account, product
@@ -2763,6 +2832,132 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             (3, "11120", "product", None, "11120"),
             (4, "35a", "subrow", None, None),
         ]
+        # 2. Verify published.haushalt_amount backfill (LOW-2).
+        pub_amounts = conn.execute(
+            """
+            SELECT position, item_no, item_kind, account, product
+            FROM published.haushalt_amount
+            WHERE release_id = %s
+            ORDER BY position
+            """,
+            (rel_id,),
+        ).fetchall()
+        assert pub_amounts == [
+            (1, None, None, None, None),
+            (2, "4012000", "account", "4012000", None),
+            (3, "11120", "product", None, "11120"),
+            (4, "35a", "subrow", None, None),
+        ]
+        # 3. Verify published.haushalt_dropped_item backfill (LOW-2).
+        pub_dropped = conn.execute(
+            """
+            SELECT item_no, item_kind, account, product
+            FROM published.haushalt_dropped_item
+            WHERE release_id = %s
+            """,
+            (rel_id,),
+        ).fetchall()
+        assert pub_dropped == [("4012000", "account", "4012000", None)]
+        # 4. Verify plan_year backfill on held_back and correction (LOW-2).
+        assert conn.execute(
+            "SELECT plan_year, sha256 FROM published.haushalt_held_back WHERE release_id = %s",
+            (rel_id,),
+        ).fetchall() == [(2026, "d" * 64)]
+        assert conn.execute(
+            "SELECT plan_year, sha256 FROM published.haushalt_correction WHERE release_id = %s",
+            (rel_id,),
+        ).fetchall() == [(2026, "d" * 64)]
+
+        # 5. After 0030, a two-year document keeps both plan years in haushalt.current_load.
+        doc2 = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
+            VALUES
+                ('s1', 'budget_plan', 'Doppelhaushalt 2026/2027', 'https://example.invalid/d.pdf',
+                 'd.pdf', %s, 100, 10, now())
+            RETURNING id
+            """,
+            ("f" * 64,),
+        ).fetchone()
+        assert doc2 is not None
+        l26 = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc2[0], area_id),
+        ).fetchone()
+        l27 = conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2027, 'budget_pdf', '0.2.0')
+            RETURNING id
+            """,
+            (doc2[0], area_id),
+        ).fetchone()
+        assert l26 is not None and l27 is not None
+        cur_loads = conn.execute(
+            "SELECT plan_year, id FROM haushalt.current_load WHERE document_id = %s ORDER BY plan_year",
+            (doc2[0],),
+        ).fetchall()
+        assert cur_loads == [(2026, l26[0]), (2027, l27[0])]
+
+    db.downgrade(database_url, "0029")
+    db.upgrade(database_url, "0030")
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0030_aborts_on_preexisting_multi_year_document_loads(database_url: str) -> None:
+    """MED-1: upgrading 0029->0030 refuses to silently revive a pre-0030 wrong-year load."""
+    db.upgrade(database_url, "0029")
+    with psycopg.connect(database_url) as conn:
+        area_row = conn.execute(
+            """
+            INSERT INTO core.area (level, ars, name, valid_from)
+            VALUES ('municipality', '999990000003', 'Teststadt', '2020-01-01')
+            RETURNING id
+            """
+        ).fetchone()
+        assert area_row is not None
+        conn.execute(
+            """
+            INSERT INTO core.source (id, title, publisher, address)
+            VALUES ('s3', 'Budget', 'Teststadt', 'https://example.invalid/budget3')
+            """
+        )
+        doc_row = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
+            VALUES
+                ('s3', 'budget_plan', 'Haushaltsplan 2026', 'https://example.invalid/p26.pdf',
+                 'Haushaltsplan_2026.pdf', %s, 100, 10, now())
+            RETURNING id
+            """,
+            ("a" * 64,),
+        ).fetchone()
+        assert doc_row is not None
+        conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2025, 'budget_pdf', '0.2.0')
+            """,
+            (doc_row[0], area_row[0]),
+        )
+        conn.execute(
+            """
+            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            """,
+            (doc_row[0], area_row[0]),
+        )
+        conn.commit()
+
+    with pytest.raises(Exception, match="Haushaltsplan_2026\\.pdf"):
+        db.upgrade(database_url, "0030")
 
 
 @pytest.mark.system

@@ -2448,3 +2448,18 @@ def test_migration_0030_adds_evidence_item_kinds_form_free_and_two_year_keys(
     assert "SELECT DISTINCT ON (document_id)" in downgrade_sql
     assert "DROP COLUMN IF EXISTS item_kind" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_med1_migration_0030_guards_against_preexisting_multi_year_document_loads() -> None:
+    """MED-1: migration 0030 must refuse to silently revive superseded wrong-year loads."""
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+    step_sql = step_buf.getvalue()
+
+    assert "count(DISTINCT l.plan_year) > 1" in step_sql
+    assert "Migration 0030 cannot switch haushalt.current_load" in step_sql
+    assert step_sql.index("Migration 0030 cannot switch haushalt.current_load") < (
+        step_sql.index("SELECT DISTINCT ON (document_id, plan_year)")
+    )
