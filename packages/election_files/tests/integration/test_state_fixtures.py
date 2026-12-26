@@ -100,7 +100,7 @@ def test_headerless_binary_xls_fixture_and_unknown_headerless_refusal() -> None:
         HEADERLESS_XLS, key=CITY_KEY, extra_headerless_layouts={digest: layout}
     )
     assert city.election.kind == "municipal_council"
-    assert len(city.units) == 1 and city.units[0].election_kind == "municipal_council"
+    assert len(city.units) == 1 and city.units[0].election_kind is None
 
 
 def test_headed_state_workbook_with_merged_headers_and_postal_linking(tmp_path: Path) -> None:

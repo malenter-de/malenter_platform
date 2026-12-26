@@ -9,7 +9,7 @@ the file's own columns.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from election_files.federal_columns import QueryKey
@@ -263,7 +263,15 @@ def resolve_reading_election_kind(
         return base_kind
     observed = {u.election_kind for u in (*units, *printed_totals) if u.election_kind is not None}
     if len(observed) == 1:
-        return next(iter(observed))
+        single = next(iter(observed))
+        units[:] = [
+            replace(u, election_kind=None) if u.election_kind == single else u for u in units
+        ]
+        printed_totals[:] = [
+            replace(u, election_kind=None) if u.election_kind == single else u
+            for u in printed_totals
+        ]
+        return single
     if len(observed) > 1:
         notes.append(
             ReadingNote(

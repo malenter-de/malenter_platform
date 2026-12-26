@@ -523,7 +523,7 @@ def read_municipal_table(
                     source_ref,
                     sum_areas,
                     (final_uc,),
-                    "municipal_council",
+                    None,
                 )
             )
             continue
@@ -565,7 +565,7 @@ def read_municipal_table(
                 source_ref=source_ref,
                 areas=areas,
                 contests=(final_uc,),
-                election_kind="municipal_council",
+                election_kind=None,
             )
         )
 
