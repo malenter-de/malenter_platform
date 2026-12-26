@@ -173,6 +173,7 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 	// Majority marker respects the exact number supplied by the API, clears every seat
 	// centre by at least markRadius along its drawn SVG path, and places strictly
 	// `seats.majority` seats on its left.
+	assert.equal(layout.useCompactLegend, false, "6-group fixture fits wide labels without compact fallback");
 	assertMajorityPathSeparatesAndClears(layout, "fixture (19, majority 10)");
 	const custom = computeHemicycleLayout({
 		...council.seats,
@@ -200,6 +201,24 @@ test("majority line clears every seat by at least markRadius and keeps exact maj
 		computeHemicycleLayout({ ...makeSeatsPayload([11, 6, 3, 3, 2]), majority: 15 }),
 		"custom 25 (majority 15)",
 	);
+});
+
+test("L1: seven groups with long names flag useCompactLegend when wide label columns cannot fit without overlap", () => {
+	const crowded = {
+		total: 25,
+		majority: 13,
+		groups: [
+			{ name: "CDU", party_key: "cdu", seats: 11, direct_seats: null },
+			{ name: "SPD", party_key: "spd", seats: 5, direct_seats: null },
+			{ name: "BÜNDNIS 90/DIE GRÜNEN", party_key: "gruene", seats: 3, direct_seats: null },
+			{ name: "Wählergemeinschaft Erlenhagen Nord", party_key: null, seats: 2, direct_seats: null },
+			{ name: "Wählergemeinschaft Erlenhagen Süd", party_key: null, seats: 2, direct_seats: null },
+			{ name: "Freie Demokratische Partei", party_key: "fdp", seats: 1, direct_seats: null },
+			{ name: "Südschleswigscher Wählerverband", party_key: "ssw", seats: 1, direct_seats: null },
+		],
+	};
+	const layout = computeHemicycleLayout(crowded);
+	assert.equal(layout.useCompactLegend, true, "Crowded 7-group layout must fall back to compact legend");
 });
 
 function makeSeatsPayload(groupSizes) {

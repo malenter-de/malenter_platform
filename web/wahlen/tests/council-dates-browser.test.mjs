@@ -272,6 +272,97 @@ test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncat
 	}
 });
 
+test("L1: seven groups with long names never overlap at 704 and 1280 px and fall back to the legend under the picture", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const groups = [
+		{ name: "CDU", party_key: "cdu", seats: 11, direct_seats: 10 },
+		{ name: "SPD", party_key: "spd", seats: 5, direct_seats: 2 },
+		{ name: "BÜNDNIS 90/DIE GRÜNEN", party_key: "gruene", seats: 3, direct_seats: 0 },
+		{ name: "Wählergemeinschaft Erlenhagen Nord", party_key: null, seats: 2, direct_seats: 0 },
+		{ name: "Wählergemeinschaft Erlenhagen Süd", party_key: null, seats: 2, direct_seats: 0 },
+		{ name: "Freie Demokratische Partei", party_key: "fdp", seats: 1, direct_seats: 0 },
+		{ name: "Südschleswigscher Wählerverband", party_key: "ssw", seats: 1, direct_seats: 0 },
+	];
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-seven-groups-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let sevenServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const councilPath = path.join(apiDir, "v1/elections/039990001001/council.json");
+		const council = JSON.parse(await readFile(councilPath, "utf8"));
+		council.seats = { total: 25, majority: 13, groups };
+		council.members = groups.flatMap((g, gi) =>
+			Array.from({ length: g.seats }, (_, si) => ({
+				name: `Mitglied ${gi + 1}-${si + 1}`,
+				group: g.name,
+				role: null,
+				since: "2023-05-14",
+				since_url: "https://erlenhagen.example/bekanntmachungen/gw-2023.pdf",
+				profile_url: null,
+			})),
+		);
+		council.changes = [];
+		await writeFile(councilPath, JSON.stringify(council, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `7-group build failed:\n${res.stdout}\n${res.stderr}`);
+		sevenServer = await startStaticServer(outDir);
+
+		for (const width of [704, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${sevenServer.origin}/gemeindevertretung/`);
+			const metrics = await browser.eval(`(() => {
+				const wide = document.querySelector(".hemicycle-wide");
+				const compact = document.querySelector(".hemicycle-compact");
+				const legend = document.querySelector("[data-hemicycle-compact-legend]");
+				const wideVisible = getComputedStyle(wide).display !== "none";
+				const compactVisible = getComputedStyle(compact).display !== "none";
+				const legendVisible = legend ? legend.checkVisibility() : false;
+				const labels = wideVisible
+					? [...wide.querySelectorAll(".group-label")].map((el) => {
+							const r = el.getBoundingClientRect();
+							return { text: el.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+						})
+					: [];
+				const overlaps = [];
+				for (let i = 0; i < labels.length; i++) {
+					for (let j = i + 1; j < labels.length; j++) {
+						const a = labels[i];
+						const b = labels[j];
+						if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+							overlaps.push([a.text, b.text]);
+						}
+					}
+				}
+				const legendItems = legend
+					? [...legend.querySelectorAll("li")].map((li) => li.textContent.replace(/\\s+/g, " ").trim())
+					: [];
+				return { wideVisible, compactVisible, legendVisible, overlaps, legendItems };
+			})()`);
+			assert.deepEqual(
+				metrics.overlaps,
+				[],
+				`@ ${width}px: 7-group labels overlap: ${JSON.stringify(metrics.overlaps)}`,
+			);
+			assert.equal(metrics.wideVisible, false, `@ ${width}px: crowded 7-group layout should switch off wide labels`);
+			assert.equal(metrics.compactVisible, true, `@ ${width}px: compact half circle must take over`);
+			assert.equal(metrics.legendVisible, true, `@ ${width}px: legend under the picture must take over`);
+			assert.equal(metrics.legendItems.length, 7, `@ ${width}px: legend must list all 7 groups`);
+		}
+	} finally {
+		if (sevenServer) await sevenServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
 test("council members table does not overflow or clip Since dates on phones (320 and 375 px)", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
