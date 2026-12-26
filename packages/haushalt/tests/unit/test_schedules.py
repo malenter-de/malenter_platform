@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -945,3 +946,178 @@ def test_cross_document_stock_distinguishes_plan_vs_actual_from_contradiction() 
     assert cross[0].status == "plan_vs_actual"
     assert cross[0].observed_basis == "plan"
     assert cross[0].expected_basis == "actual"
+
+
+def test_pipeline_order_and_freeze_release_populate_debt_per_resident(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Finding 2: pipeline must freeze bevoelkerung before haushalt and wire population into freeze."""
+    from malenter.datasets import discover_datasets
+
+    reg = discover_datasets()
+    bev = reg.require("bevoelkerung")
+    hh = reg.require("haushalt")
+    assert bev.order < hh.order, (
+        "bevoelkerung must run before haushalt so population is frozen first"
+    )
+    assert hh.freeze is not None
+    assert "--population-api-dir" in hh.freeze.args
+    assert "{out}" in hh.freeze.args
+
+    # Freezing into <out>/haushalt/<label>/api when <out>/bevoelkerung/<label>/api holds population
+    # must populate debt_per_resident both with --population-api-dir <out> and via sibling discovery.
+    profile = get_state_profile("SH")
+    ars = sample_release.release.ars
+    rec = reconcile_schedules(
+        [
+            LoadedScheduleTable(
+                schedule="liabilities_maturity",
+                legal_reference=profile.schedule_form("liabilities_maturity").legal_reference,
+                title="Verbindlichkeitenspiegel 2024",
+                pages=(36,),
+                source_lines=(),
+                unit_eur=1,
+                is_empty_notice=False,
+                empty_notice_text=None,
+                check_status="exact",
+                check_notes=None,
+                footnotes={},
+                source_kind="annual_accounts",
+                source_plan_year=2024,
+                source_supplement=None,
+                document_sha256="c" * 64,
+                rows=(
+                    LoadedScheduleRow(
+                        position=1,
+                        row_key="investment_loans",
+                        printed_label="4.2 Verbindlichkeiten aus Krediten für Investitionen",
+                        section=None,
+                        is_total=True,
+                        page=36,
+                        source_line=None,
+                        amounts=(
+                            LoadedScheduleAmount(
+                                column_meaning="closing_stock",
+                                basis="actual",
+                                basis_inferred=False,
+                                fiscal_year=2024,
+                                as_of_date=date(2024, 12, 31),
+                                maturity_year=None,
+                                maturity_open_ended=False,
+                                amount=Decimal("18159196.29"),
+                                unit="EUR",
+                                precision_eur=1,
+                                footnote_marks=(),
+                                page=36,
+                                source_line=None,
+                            ),
+                        ),
+                    ),
+                ),
+                sum_checks=(),
+            ),
+        ],
+        profile=profile,
+    )
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+
+    out_root = tmp_path / "releases"
+    pop_json_path = (
+        out_root / "bevoelkerung" / "2026-12-20.1" / "api" / "v1" / "population" / f"{ars}.json"
+    )
+    pop_json_path.parent.mkdir(parents=True)
+    pop_json_path.write_text(json.dumps(_sample_population(ars)), encoding="utf-8")
+
+    hh_api = out_root / "haushalt" / "2026-12-20.1" / "api"
+    freeze_release(
+        enriched,
+        hh_api,
+        spec_path=haushalt_openapi_spec,
+        population_api_dir=out_root,
+    )
+    sched_payload = json.loads(
+        (hh_api / "v1" / "budget" / ars / "schedules.json").read_text(encoding="utf-8")
+    )
+    assert sched_payload["debt_per_resident"]["population_release"]["label"] == "2026-12-20.1"
+    assert len(sched_payload["debt_per_resident"]["series"]) >= 1
+
+    # Sibling discovery without explicit population_api_dir also resolves <out>/bevoelkerung/<latest>/api
+    hh_api2 = out_root / "haushalt" / "2026-12-20.2" / "api"
+    freeze_release(enriched, hh_api2, spec_path=haushalt_openapi_spec)
+    sched_payload2 = json.loads(
+        (hh_api2 / "v1" / "budget" / ars / "schedules.json").read_text(encoding="utf-8")
+    )
+    assert sched_payload2["debt_per_resident"]["population_release"]["label"] == "2026-12-20.1"
+    assert len(sched_payload2["debt_per_resident"]["series"]) >= 1
+
+
+def test_load_published_population_from_db_connection_fallback() -> None:
+    """Finding 2: standalone DB freeze reads latest published.bevoelkerung_population when no file exists."""
+    from datetime import UTC, datetime
+
+    from haushalt import freeze as freeze_mod
+
+    loader = getattr(freeze_mod, "_load_published_population", None)
+    assert loader is not None, "freeze._load_published_population helper must exist"
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _FakeCur:
+            if "FROM published.release" in sql:
+                self._rows = [
+                    (
+                        7,
+                        "bevoelkerung",
+                        "2026-12-20.1",
+                        datetime(2026, 12, 20, 9, 0, tzinfo=UTC),
+                        "DL-DE-BY-2.0",
+                        "999990000000",
+                        "Musterstadt",
+                        None,
+                    )
+                ]
+            elif "FROM published.bevoelkerung_population" in sql:
+                self._rows = [
+                    (
+                        date(2023, 12, 31),
+                        10000,
+                        "Zensus 2022",
+                        "https://example.invalid/pop-2023.xlsx",
+                        "1" * 64,
+                    )
+                ]
+            else:
+                self._rows = []
+            return self
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            pass
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    pop = loader(_FakeConn(), "999990000000")
+    assert pop is not None
+    assert pop["release"]["label"] == "2026-12-20.1"
+    assert pop["figures"][0]["reference_date"] == "2023-12-31"
+    assert pop["figures"][0]["residents"] == 10000
