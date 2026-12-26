@@ -333,7 +333,7 @@ def test_r2_l6_l7_refused_loads_roll_back_all_tables_and_cover_two_places_and_fi
         )
     msg = str(exc_sec.value)
     assert "diff_second.xlsx" in msg and "second_source" in msg
-    assert "3" in msg and "59" in msg and "60" in msg
+    assert "unit 3" in msg and "primary 59 != second 60" in msg
     assert _table_counts(conn) == before
 
     # 3. Unmapped option also leaves all 5 table counts unchanged.

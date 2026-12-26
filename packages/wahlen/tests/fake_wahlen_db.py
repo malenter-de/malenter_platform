@@ -556,6 +556,12 @@ class FakeWahlenConn:
                         br_en,
                     )
             return _FakeResult([])
+        if q.startswith("DELETE FROM wahlen.check WHERE load_id = %s"):
+            keep = set(params[1]) if "NOT (name = ANY(%s))" in q else set()
+            self.checks = {
+                k: v for k, v in self.checks.items() if k[0] != params[0] or k[1] in keep
+            }
+            return _FakeResult([])
         if q.startswith("INSERT INTO wahlen.check "):
             _, _, _, status, accepted, reason, _ = params
             if accepted and (status != "failed" or not (reason and reason.strip())):

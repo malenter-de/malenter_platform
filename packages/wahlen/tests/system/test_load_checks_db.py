@@ -332,7 +332,7 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
             )
         msg_sec = str(exc_sec.value)
         assert "diff_second.xlsx" in msg_sec and "second_source" in msg_sec
-        assert "3" in msg_sec and "59" in msg_sec and "60" in msg_sec
+        assert "unit 3" in msg_sec and "primary 59 != second 60" in msg_sec
         assert _db_table_counts(conn) == after_primary
 
 
@@ -416,3 +416,53 @@ def test_db_out_of_order_load_refreshes_place_unit_and_metadata_propagates(
         assert src.title == "Bürgermeisterwahl 2024 – korrigiert"
         assert src.licence == "CC-BY-4.0"
         assert src.channel == "archived"
+
+
+@pytest.mark.timeout(60)
+def test_db_m1_reload_with_changed_reading_creates_new_version(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """M1 (db): reloading same SHA-256 and reader with changed reading creates version 2."""
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    grw_decl = _decl_for(bundle.cfg, "ni-grw-2021")
+
+    with psycopg.connect(database_url) as conn:
+        r1 = load_election_input(
+            conn,
+            bundle.council,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=grw_decl,
+            filename="grw21.xlsx",
+            sha256=grw_decl.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        assert (r1.action, r1.version) == ("inserted", 1)
+
+        changed_vpv = replace(
+            bundle.council,
+            contests=tuple(replace(c, votes_per_voter=4) for c in bundle.council.contests),
+        )
+        r2 = load_election_input(
+            conn,
+            changed_vpv,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=grw_decl,
+            filename="grw21.xlsx",
+            sha256=grw_decl.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        assert (r2.action, r2.version) == ("updated", 2)
+        loaded = read_election_inputs_from_db(
+            conn, ars=bundle.ars, election_slugs=("gemeinderatswahl-2021",)
+        )
+        assert loaded[0].contests[0].votes_per_voter == 4
+        vers = conn.execute(
+            "SELECT version, is_current FROM wahlen.load ORDER BY version ASC"
+        ).fetchall()
+        assert vers == [(1, False), (2, True)]

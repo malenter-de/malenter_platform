@@ -18,7 +18,6 @@ import pytest
 from malenter import db
 from malenter.areas import build_local_key, build_unit_key, find_area
 from malenter.config import DATABASE_URL_ENV
-from malenter.freeze import ContractValidator
 from wahlen.answers import prepare_wahlen_data
 from wahlen.cli import main as wahlen_main
 from wahlen.db_read import freeze_from_db, read_election_inputs_from_db
@@ -54,7 +53,6 @@ def test_db_invented_municipality_roundtrip_equals_file_freeze_byte_for_byte(
     database_url: str,
     tmp_path: Path,
     invented_municipality: Any,
-    wahlen_validator: ContractValidator,
 ) -> None:
     """Req. 2, 5, 8: all 5 invented-municipality scenarios round-trip through Postgres identically."""
     db.upgrade(database_url, "head")
@@ -154,7 +152,6 @@ def test_db_invented_municipality_roundtrip_equals_file_freeze_byte_for_byte(
         ]
         for p_db, p_dir in zip(written_db, written_direct, strict=True):
             assert p_db.read_bytes() == p_dir.read_bytes(), str(p_db.relative_to(out_db))
-        assert wahlen_validator is not None
 
 
 @pytest.mark.timeout(60)

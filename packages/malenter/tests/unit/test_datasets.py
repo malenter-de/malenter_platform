@@ -385,3 +385,43 @@ def test_command_spec_builds_default_and_named_repeat_commands(tmp_path: Path) -
         "2026-12-25",
         "/data/a.csv",
     )
+
+
+def test_manifest_without_release_is_valid_and_rejects_compare_or_freeze(tmp_path: Path) -> None:
+    """L2: commands.release and compare are optional for load-only datasets; freeze/compare require release."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+
+    load_only = (
+        'id = "loadonly"\n'
+        "order = 99\n"
+        "[commands.load]\n"
+        'module = "loadonly"\n'
+        'subcommand = ["load"]\n'
+        'args = ["--instance", "{instance}", "--source", "{source}", "--fetched-at", "{fetched_at}", "{file}"]\n'
+    )
+    valid_path = tmp_path / "valid" / "dataset.toml"
+    valid_path.parent.mkdir(parents=True)
+    valid_path.write_text(load_only, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(load_only))) == []
+    entry = datasets.load_dataset_manifest(valid_path)
+    assert entry.release is None
+    assert entry.compare is None
+
+    # compare without commands.release must be rejected by both schema and loader.
+    bad_cmp_text = load_only + '\n[compare]\nrequired = ["items.csv"]\n'
+    bad_cmp = tmp_path / "bad_cmp" / "dataset.toml"
+    bad_cmp.parent.mkdir(parents=True)
+    bad_cmp.write_text(bad_cmp_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_cmp_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="compare"):
+        datasets.load_dataset_manifest(bad_cmp)
+
+    # commands.freeze without commands.release must be rejected by both schema and loader.
+    bad_frz_text = load_only + '\n[commands.freeze]\nmodule = "loadonly"\nargs = []\n'
+    bad_frz = tmp_path / "bad_frz" / "dataset.toml"
+    bad_frz.parent.mkdir(parents=True)
+    bad_frz.write_text(bad_frz_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_frz_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="freeze"):
+        datasets.load_dataset_manifest(bad_frz)
