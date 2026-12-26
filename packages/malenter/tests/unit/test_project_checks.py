@@ -3118,7 +3118,20 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     assert any("Verbindlichkeitenspiegel" in v and "bad_sched.py" in v for v in v2), v2
     hh_file.unlink()
 
-    # 3. Clean synthetic tree -> green
+    # 3. Finding 8: hardcoded Nr. 17 or 'kameral' outside haushaltsrecht -> red
+    nr17_bad = tmp_path / "packages/haushalt/src/haushalt/bad_nr17.py"
+    nr17_bad.write_text('REF = "§ 6 Abs. 1 Nr. 17"\n', encoding="utf-8")
+    v3 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("Nr. 17" in v and "bad_nr17.py" in v for v in v3), v3
+    nr17_bad.unlink()
+
+    kam_bad = tmp_path / "packages/haushalt/src/haushalt/bad_kameral.py"
+    kam_bad.write_text('IS_OLD = "kameral" in note.lower()\n', encoding="utf-8")
+    v4 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("kameral" in v and "bad_kameral.py" in v for v in v4), v4
+    kam_bad.unlink()
+
+    # 4. Clean synthetic tree -> green
     sched_file = tmp_path / "packages/budget_pdf/src/budget_pdf/schedules.py"
     sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
     assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []

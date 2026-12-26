@@ -735,3 +735,453 @@ def test_read_tables_does_not_buffer_all_non_schedule_pages() -> None:
     assert reading.pages == 60
     # Streaming read_tables must not retain all 60 unrelated pages in memory at once.
     assert max_live_ordinary < 15, f"read_tables retained {max_live_ordinary} unrelated pages"
+
+
+def test_nr17_standalone_preceding_footnote_marks_plan_2021_style() -> None:
+    """Finding 8: Plan 2021 Nr. 17 prints '1)' on its own line above 2017 and 2018 rows."""
+    profile = get_state_profile("SH")
+    cols_x = [60 + i * 32 for i in range(21)]
+    page = Page(
+        number=53,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO-Doppik", 760)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "Übersicht über die Gesamtverschuldung der Gemeinde jeweils zum 31. Dezember",
+                        740,
+                    )
+                ]
+            ),
+            _line([_w(cols_x[1], "Mio.€", 715), _w(cols_x[9], "€/Ew.", 715)]),
+            _line([_w(cols_x[i], str(i + 1), 700) for i in range(21)]),
+            _line([_w(50, "1)", 685)]),
+            _line(
+                [
+                    _w(cols_x[0], "2017", 675),
+                    _w(cols_x[1], "7,08", 675),
+                    _w(cols_x[2], "1,00", 675),
+                    _w(cols_x[8], "8,08", 675),
+                    _w(cols_x[9], "1.254", 675),
+                    _w(cols_x[13], "8,08", 675),
+                ]
+            ),
+            _line([_w(50, "1)", 660)]),
+            _line(
+                [
+                    _w(cols_x[0], "2018", 650),
+                    _w(cols_x[1], "7,67", 650),
+                    _w(cols_x[2], "1,00", 650),
+                    _w(cols_x[8], "8,67", 650),
+                    _w(cols_x[9], "1.343", 650),
+                    _w(cols_x[13], "8,67", 650),
+                ]
+            ),
+            _line(
+                [
+                    _w(cols_x[0], "2019", 630),
+                    _w(cols_x[1], "9,09", 630),
+                    _w(cols_x[2], "2,50", 630),
+                    _w(cols_x[8], "11,59", 630),
+                    _w(cols_x[9], "1.784", 630),
+                    _w(cols_x[13], "11,59", 630),
+                ]
+            ),
+            _line([_w(50, "1)", 590)]),
+            _line([_w(50, "Zahlen gem. kameralistischem Haushalt", 575)]),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="budget_plan", document_year=2021, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "total_debt_nr17")
+    assert tbl.footnotes == {"1": "Zahlen gem. kameralistischem Haushalt"}
+    marks_2017 = {r.footnote_marks for r in tbl.rows if r.fiscal_year == 2017}
+    marks_2018 = {r.footnote_marks for r in tbl.rows if r.fiscal_year == 2018}
+    marks_2019 = {r.footnote_marks for r in tbl.rows if r.fiscal_year == 2019}
+    assert marks_2017 == {("1",)}
+    assert marks_2018 == {("1",)}
+    assert marks_2019 == {()}
+
+
+def test_ve_maturities_parses_matrix_open_ended_bucket_and_memo_borrowing() -> None:
+    """Finding 6: unit coverage for ve_maturities (§ 1 Abs. 2 Nr. 4) matrix layout."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=11,
+        lines=[
+            _line([_w(50, "§ 1 Abs. 2 Nr. 4 GemHVO-Doppik", 760)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "Übersicht über die aus Verpflichtungsermächtigungen voraussichtlich fällig werdenden Auszahlungen",
+                        740,
+                    )
+                ]
+            ),
+            _line([_w(260, "in TEUR", 720)]),
+            _line(
+                [
+                    _w(260, "2027", 700),
+                    _w(330, "2028", 700),
+                    _w(400, "2029ff", 700),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "1", 685),
+                    _w(260, "2", 685),
+                    _w(330, "3", 685),
+                    _w(400, "4", 685),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Haushaltsplan 2026", 670),
+                    _w(260, "5.000", 670),
+                    _w(330, "2.000", 670),
+                    _w(400, "500", 670),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Haushaltsplan 2025", 650),
+                    _w(260, "1.000", 650),
+                    _w(330, "0", 650),
+                    _w(400, "5", 650),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Summe", 630),
+                    _w(260, "6.000", 630),
+                    _w(330, "2.000", 630),
+                    _w(400, "505", 630),
+                ]
+            ),
+            _line([_w(50, "Nachrichtlich:", 600)]),
+            _line(
+                [
+                    _w(50, "In der mittelfristigen Finanzplanung vorgesehene Kreditaufnahmen", 580),
+                    _w(260, "8.000", 580),
+                    _w(330, "15.000", 580),
+                    _w(400, "9.000", 580),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "ve_maturities")
+    assert tbl.check_status == "exact"
+    totals = {
+        (r.maturity_year, r.maturity_open_ended): r.amount
+        for r in tbl.rows
+        if r.row_key == "ve_total"
+    }
+    assert totals == {
+        (2027, False): Decimal("6000000"),
+        (2028, False): Decimal("2000000"),
+        (2029, True): Decimal("505000"),
+    }
+    memo_rows = [r for r in tbl.rows if r.row_key == "memo_planned_borrowing"]
+    assert len(memo_rows) == 3
+
+
+def test_credit_like_nr9_parses_entries_sum_check_and_empty_notice() -> None:
+    """Finding 6: unit coverage for credit_like_nr9 (§ 6 Abs. 1 Nr. 9) populated and Fehlanzeige."""
+    profile = get_state_profile("SH")
+    empty_pg = Page(
+        number=40,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 9 GemHVO-Doppik", 760)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "Übersicht über die Verpflichtungen aus kreditähnlichen Rechtsgeschäften",
+                        740,
+                    )
+                ]
+            ),
+            _line([_w(50, "Fehlanzeige", 700)]),
+        ],
+    )
+    r_empty = read_schedules_pages(
+        [empty_pg], document_kind="budget_plan", document_year=2025, profile=profile
+    )
+    assert len(r_empty.tables) == 1
+    assert r_empty.tables[0].is_empty_notice is True
+
+    pop_pg = Page(
+        number=41,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 9 GemHVO-Doppik", 760)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "Übersicht über die Verpflichtungen aus kreditähnlichen Rechtsgeschäften",
+                        740,
+                    )
+                ]
+            ),
+            _line([_w(260, "in EUR", 720)]),
+            _line([_w(260, "2025", 700), _w(330, "2026", 700), _w(400, "2027", 700)]),
+            _line([_w(50, "Bezeichnung", 685), _w(160, "Beginn", 685), _w(210, "Ende", 685)]),
+            _line(
+                [
+                    _w(50, "Leasing Bauhof", 660),
+                    _w(260, "12.000,00", 660),
+                    _w(330, "12.000,00", 660),
+                    _w(400, "6.000,00", 660),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Mietkauf Fahrzeug", 640),
+                    _w(260, "8.000,00", 640),
+                    _w(330, "8.000,00", 640),
+                    _w(400, "4.000,00", 640),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Summe", 620),
+                    _w(260, "20.000,00", 620),
+                    _w(330, "20.000,00", 620),
+                    _w(400, "10.000,00", 620),
+                ]
+            ),
+        ],
+    )
+    r_pop = read_schedules_pages(
+        [pop_pg], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    tbl = next(t for t in r_pop.tables if t.schedule == "credit_like_nr9")
+    assert tbl.check_status == "exact"
+    totals = {r.fiscal_year: r.amount for r in tbl.rows if r.is_total}
+    assert totals == {2025: Decimal("20000"), 2026: Decimal("20000"), 2027: Decimal("10000")}
+
+
+def test_equity_reserves_5yr_parses_five_years_vertical_sum_and_yoy_change() -> None:
+    """Finding 6: unit coverage for equity_reserves_5yr (Lagebericht Rücklagenentwicklung)."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=45,
+        lines=[
+            _line([_w(50, "Rücklagenentwicklung", 760)]),
+            _line([_w(240, "in EUR", 740)]),
+            _line(
+                [
+                    _w(220, "31.12.2021", 720),
+                    _w(285, "31.12.2022", 720),
+                    _w(350, "31.12.2023", 720),
+                    _w(415, "31.12.2024", 720),
+                    _w(480, "31.12.2025", 720),
+                    _w(545, "Veränderung", 720),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Allgemeine Rücklage", 690),
+                    _w(220, "4.000.000,00", 690),
+                    _w(285, "4.500.000,00", 690),
+                    _w(350, "5.000.000,00", 690),
+                    _w(415, "4.000.000,00", 690),
+                    _w(480, "5.000.000,00", 690),
+                    _w(545, "1.000.000,00", 690),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Ergebnisrücklage", 670),
+                    _w(220, "896.509,00", 670),
+                    _w(285, "1.920.099,25", 670),
+                    _w(350, "1.767.994,20", 670),
+                    _w(415, "766.823,77", 670),
+                    _w(480, "2.299.543,40", 670),
+                    _w(545, "1.532.719,63", 670),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Summe Eigenkapital", 650),
+                    _w(220, "4.896.509,00", 650),
+                    _w(285, "6.420.099,25", 650),
+                    _w(350, "6.767.994,20", 650),
+                    _w(415, "4.766.823,77", 650),
+                    _w(480, "7.299.543,40", 650),
+                    _w(545, "2.532.719,63", 650),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "equity_reserves_5yr")
+    assert tbl.check_status == "exact"
+    eq_stocks = {
+        r.fiscal_year: r.amount
+        for r in tbl.rows
+        if r.row_key == "equity_total" and r.column_meaning == "stock_at_date"
+    }
+    assert eq_stocks[2021] == Decimal("4896509")
+    assert eq_stocks[2025] == Decimal("7299543.4")
+    eq_chg = next(
+        r for r in tbl.rows if r.row_key == "equity_total" and r.column_meaning == "change"
+    )
+    assert eq_chg.amount == Decimal("2532719.63")
+
+
+def test_debt_overview_report_parses_two_years_change_pct_and_vertical_sum() -> None:
+    """Finding 6: unit coverage for debt_overview_report (Lagebericht Schuldenübersicht)."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=54,
+        lines=[
+            _line([_w(50, "Schuldenübersicht", 760)]),
+            _line(
+                [
+                    _w(50, "Bilanzposition", 740),
+                    _w(250, "31.12.2024", 740),
+                    _w(340, "31.12.2025", 740),
+                    _w(430, "Veränderung", 740),
+                    _w(520, "in %", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Verbindlichkeiten gesamt", 710),
+                    _w(250, "21.065.761,60", 710),
+                    _w(340, "18.559.316,36", 710),
+                    _w(430, "-2.506.445,24", 710),
+                    _w(520, "-13,51", 710),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Krediten für Investitionen", 690),
+                    _w(250, "18.159.196,29", 690),
+                    _w(340, "17.906.828,92", 690),
+                    _w(430, "-252.367,37", 690),
+                    _w(520, "-1,41", 690),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Kassenkrediten", 670),
+                    _w(250, "1.500.000,00", 670),
+                    _w(340, "0,00", 670),
+                    _w(430, "-1.500.000,00", 670),
+                    _w(520, "-100,00", 670),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Andere Verbindlichkeiten", 650),
+                    _w(250, "1.406.565,31", 650),
+                    _w(340, "652.487,44", 650),
+                    _w(430, "-754.077,87", 650),
+                    _w(520, "-53,61", 650),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "debt_overview_report")
+    assert tbl.check_status == "exact"
+    tot_2025 = next(
+        r
+        for r in tbl.rows
+        if r.row_key == "total_liabilities"
+        and r.column_meaning == "stock_at_date"
+        and r.fiscal_year == 2025
+    )
+    assert tot_2025.amount == Decimal("18559316.36")
+    pct_row = next(
+        r for r in tbl.rows if r.row_key == "total_liabilities" and r.column_meaning == "change_pct"
+    )
+    assert pct_row.amount == Decimal("-13.51")
+
+
+def test_cash_flow_memo_parses_wrapped_redemption_code_and_non_exhaustive_684() -> None:
+    """Finding 6: wrapped 792.. + digit on next line and non-exhaustive 684/6842 subset."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=101,
+        lines=[
+            _line([_w(280, "Ansatz", 750), _w(360, "Ansatz", 750)]),
+            _line([_w(280, "2025", 735), _w(360, "2026", 735)]),
+            _line(
+                [
+                    _w(70, "1", 720),
+                    _w(100, "2", 720),
+                    _w(160, "3", 720),
+                    _w(280, "4", 720),
+                    _w(360, "5", 720),
+                ]
+            ),
+            _line([_w(120, "Nachrichtlich:", 700)]),
+            _line([_w(120, "Tilgung von Krediten für Investitionen", 685)]),
+            _line(
+                [
+                    _w(70, "684", 665),
+                    _w(120, "Einzahlungen aus der Veräußerung von Finanzanlagen", 665),
+                    _w(280, "500.000", 665),
+                    _w(360, "100.000", 665),
+                ]
+            ),
+            _line(
+                [
+                    _w(70, "6842", 650),
+                    _w(120, "Börsennotierte Aktien", 650),
+                    _w(280, "0", 650),
+                    _w(360, "0", 650),
+                ]
+            ),
+            _line(
+                [
+                    _w(70, "792..", 630),
+                    _w(120, "Umschuldung", 630),
+                    _w(280, "0", 630),
+                    _w(360, "200.000", 630),
+                ]
+            ),
+            _line([_w(70, "4", 620)]),
+            _line(
+                [
+                    _w(70, "792..", 600),
+                    _w(120, "Ordentliche Tilgung", 600),
+                    _w(280, "1.200.000", 600),
+                    _w(360, "1.300.000", 600),
+                ]
+            ),
+            _line([_w(70, "5", 590)]),
+            _line(
+                [
+                    _w(70, "792..", 570),
+                    _w(120, "Außerordentliche Tilgung", 570),
+                    _w(280, "0", 570),
+                    _w(360, "50.000", 570),
+                ]
+            ),
+            _line([_w(70, "6", 560)]),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "cash_flow_memo")
+    assert tbl.check_status == "exact"
+    by_key_2026 = {r.row_key: r.amount for r in tbl.rows if r.fiscal_year == 2026}
+    assert by_key_2026["financial_assets_sold"] == Decimal("100000")
+    assert by_key_2026["redemption_rescheduled"] == Decimal("200000")
+    assert by_key_2026["redemption_regular"] == Decimal("1300000")
+    assert by_key_2026["redemption_extra"] == Decimal("50000")
