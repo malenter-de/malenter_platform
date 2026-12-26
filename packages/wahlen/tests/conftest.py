@@ -102,6 +102,25 @@ def optional_state_archives() -> tuple[Path, Path] | None:
     return sn, wsh
 
 
+@pytest.fixture(scope="session")
+def optional_local_archives() -> tuple[Path, Path, Path] | None:
+    """Return ``(kreis_oh, kreis_ploen, malente_de)`` when all three env vars are set."""
+    oh_raw = os.environ.get("ELECTION_FILES_KREIS_OH_ARCHIVE", "").strip()
+    pl_raw = os.environ.get("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", "").strip()
+    ma_raw = os.environ.get("ELECTION_FILES_MALENTE_ARCHIVE", "").strip()
+    if not oh_raw or not pl_raw or not ma_raw:
+        return None
+    oh, pl, ma = Path(oh_raw), Path(pl_raw), Path(ma_raw)
+    for var_name, p in (
+        ("ELECTION_FILES_KREIS_OH_ARCHIVE", oh),
+        ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", pl),
+        ("ELECTION_FILES_MALENTE_ARCHIVE", ma),
+    ):
+        if not p.is_dir():
+            pytest.fail(f"{var_name} does not exist: {p}")
+    return oh, pl, ma
+
+
 def make_source(
     source_id: str,
     *,
