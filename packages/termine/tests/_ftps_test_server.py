@@ -7,8 +7,10 @@ import socket
 import ssl
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from ._http_test_server import CertBundle
+if TYPE_CHECKING:
+    from ._http_test_server import CertBundle
 
 
 class LocalFtpsServer:

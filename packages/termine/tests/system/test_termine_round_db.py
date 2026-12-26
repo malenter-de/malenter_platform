@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 
 import psycopg
 import pytest
@@ -13,10 +15,27 @@ from malenter.register import register_datasets
 from termine.config import FtpsSettings
 from termine.round import format_round_report, run_round
 
-from .._ftps_test_server import LocalFtpsServer
-from .._http_test_server import LocalHttpServer, MockResponse, RecordedRequest, create_test_certs
-
 pytestmark = pytest.mark.system
+
+_TESTS_DIR = Path(__file__).resolve().parents[1]
+
+
+def _load_helper(name: str) -> ModuleType:
+    path = _TESTS_DIR / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_termine_test_{name}", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_http_mod = _load_helper("_http_test_server")
+_ftps_mod = _load_helper("_ftps_test_server")
+LocalHttpServer = _http_mod.LocalHttpServer
+MockResponse = _http_mod.MockResponse
+RecordedRequest = _http_mod.RecordedRequest
+create_test_certs = _http_mod.create_test_certs
+LocalFtpsServer = _ftps_mod.LocalFtpsServer
 
 
 def _write_instance(tmp_path: Path, *, source_url: str, portal_site: str) -> Path:
