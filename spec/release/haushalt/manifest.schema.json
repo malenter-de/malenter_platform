@@ -671,6 +671,24 @@
           "reason": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "schedules_unreadable": {
+      "type": "array",
+      "description": "Statutory schedule pages detected on load whose table text could not be read (raster scans, embedded images, or undecodable coded fonts).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "document", "title", "page", "schedule", "reason"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "document": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "title": { "type": "string", "minLength": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "schedule": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   },
   "$defs": {

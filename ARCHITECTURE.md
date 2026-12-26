@@ -44,8 +44,8 @@ Inside this repository, a uv workspace under `packages/`:
 
 | Package | Holds |
 |---|---|
-| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), areas (`malenter.areas`) and organisations (`malenter.organisations`), the neutral budget and holdings handover formats and statement checks (`malenter.reading`, `malenter.statement_checks`, `malenter.holdings_reading`; contracts [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md), [`spec/readings/holdings_reading.md`](spec/readings/holdings_reading.md)), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
-| `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules, state-law organisation kind labels and statutory holdings overview forms); knows no PDF, no database and no municipality |
+| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), areas (`malenter.areas`) and organisations (`malenter.organisations`), the neutral budget, statutory schedule and holdings handover formats and statement checks (`malenter.reading`, `malenter.schedule_reading`, `malenter.statement_checks`, `malenter.holdings_reading`; contracts [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md), [`spec/readings/schedule_reading.md`](spec/readings/schedule_reading.md), [`spec/readings/holdings_reading.md`](spec/readings/holdings_reading.md)), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
+| `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules, state-law organisation kind labels, statutory holdings overview forms, and statutory budget schedule forms); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
 | one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`; later `rat`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
@@ -79,17 +79,24 @@ functions, and static dynamic imports):
 ([contract](spec/readings/election_files.md)). `haushalt` and `beteiligungen`
 import neither each other nor any reader package (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS`
 is empty): readers fill the core handover types in `malenter.reading`,
-`malenter.statement_checks` and `malenter.holdings_reading`
+`malenter.schedule_reading`, `malenter.statement_checks` and
+`malenter.holdings_reading`
 ([budget contract](spec/readings/budget_reading.md),
+[schedule contract](spec/readings/schedule_reading.md),
 [holdings contract](spec/readings/holdings_reading.md)), which are the only
 `malenter` modules `budget_pdf` may import, and `haushalt load` /
 `beteiligungen load` dispatch the reader declared under `[load].reader` in the
-source's TOML via `malenter.sandbox`.
+source's TOML via `malenter.sandbox`. Where two datasets need the same
+statutory schedule page (such as § 6 Abs. 1 Nr. 17 GemHVO for both `haushalt`
+and `beteiligungen`), `budget_pdf.schedules` is the single table reader and
+`budget_pdf.holdings` delegates to it; the `Schedule Forms` gate stage in
+`scripts/project_checks.py` refuses duplicate schedule parsers or hardcoded
+schedule form definitions outside `haushaltsrecht`.
 Packages outside `haushaltsrecht` read state rules strictly through a handed
 `StateProfile` (direct imports of `SCHLESWIG_HOLSTEIN` or
-`haushaltsrecht.{state_forms,forms,account_chart}` fail `Package Imports`, and
-hardcoded model-form rows in `packages/budget_pdf/src` or
-`packages/haushalt/src` fail `Form Rows`).
+`haushaltsrecht.{state_forms,forms,account_chart,schedule_forms}` fail
+`Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
+or `packages/haushalt/src` fail `Form Rows`).
 
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired
@@ -208,7 +215,7 @@ chain runs one way; nothing reaches back or around.
 | **State budget law** (`haushaltsrecht`) | Defines a state's `StateProfile`: model forms, row semantics, product framework, chart of accounts and strict framework-code rules | Plain data and functions handed to readers and application packages; knows no PDF, database or municipality |
 | **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into core `malenter.reading` tables (model-form or form-free) and checks them using `malenter.statement_checks` and the `StateProfile` it is given | [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md): units, tables, lines and amounts with their `page` or `source_line` evidence |
 | **Loader** (in the application package) | Dispatches the reader named in the source TOML (`[load].reader`) inside `malenter.sandbox` and writes any conforming reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
-| **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
+| **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), statutory schedule printed-sum, cross-document stock, financial-statement borrowing/redemption and third-party-money roll-forward checks (`published.haushalt_schedule_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
 | **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
 | **MCP server** | Serves agents | A client of the read API |

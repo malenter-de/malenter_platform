@@ -1,0 +1,37 @@
+table: haushalt.schedule_row
+description: >-
+  One semantic row of a loaded statutory schedule table in printed order.
+primary_key: [id]
+unique: [[schedule_table_id, position], [schedule_table_id, row_key]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: schedule_table_id
+    type: integer
+    description: The schedule table the row belongs to.
+    references: haushalt.schedule_table.id
+  - name: position
+    type: integer
+    description: "1-based printed order of the row within the schedule table."
+  - name: row_key
+    type: text
+    description: "Stable semantic key of the row declared on the state's schedule form (or deterministic slug for dynamic rows such as individual leases)."
+  - name: printed_label
+    type: text
+    description: "Row label as printed in the source document."
+  - name: section
+    type: text
+    nullable: true
+    description: "Optional statutory section heading under which the row stands."
+  - name: is_total
+    type: boolean
+    description: "Whether the row is a printed total or subtotal."
+  - name: page
+    type: integer
+    nullable: true
+    description: "1-based PDF page where the row stands (mutually exclusive with `source_line`)."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based file line where the row stands (mutually exclusive with `page`)."

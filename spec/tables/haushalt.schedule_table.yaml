@@ -1,0 +1,55 @@
+table: haushalt.schedule_table
+description: >-
+  One statutory budget schedule table (outside core result/financial statements
+  and tax overviews, for example debt, reserves, maturities, or cash-flow
+  memos) read from a budget plan, supplementary budget, or annual accounts
+  document.
+primary_key: [id]
+unique: [[load_id, schedule]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The load this schedule was read in.
+    references: haushalt.load.id
+  - name: schedule
+    type: text
+    description: "Statutory schedule key declared on the state's profile (for example `loans_nr2`, `total_debt_nr17`, `liabilities_maturity`)."
+  - name: legal_reference
+    type: text
+    description: "Statutory legal reference declared on the state's profile."
+  - name: title
+    type: text
+    description: "Printed heading or title of the schedule table."
+  - name: pages
+    type: integer[]
+    description: "1-based PDF page numbers spanned by the schedule table; empty array for line-based files."
+  - name: source_lines
+    type: integer[]
+    description: "1-based file line numbers spanned by the schedule table; empty array for PDF documents."
+  - name: unit_eur
+    type: integer
+    nullable: true
+    description: "Default monetary scale of the table's printed figures in euros (`1`, `1000`, `1000000`); null when non-monetary or mixed."
+    unit: EUR
+  - name: is_empty_notice
+    type: boolean
+    description: "Whether the document prints a statutory empty notice (`Fehlanzeige`) instead of numeric rows."
+  - name: empty_notice_text
+    type: text
+    nullable: true
+    description: "Verbatim empty-notice text printed when `is_empty_notice` is true; null otherwise."
+  - name: check_status
+    type: text
+    description: "Outcome of recomputing every printed sum and roll-forward inside the schedule table."
+    codes: [exact, rounding, failed, incomplete, empty_notice]
+  - name: check_notes
+    type: text
+    nullable: true
+    description: "Differences, problems, and reader notes recorded while checking the schedule table."
+  - name: footnotes
+    type: jsonb
+    nullable: true
+    description: "JSON object mapping footnote markers to verbatim footnote text printed below the schedule table."
