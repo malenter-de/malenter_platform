@@ -1818,3 +1818,171 @@ def test_low5_map_reading_surfaces_unproven_columns_in_check_notes() -> None:
     assert "unproven" in notes.lower()
     assert "2" in notes
     assert "3" in notes
+
+
+def test_low6_two_year_reading_records_other_plan_years_and_summary_mentions_them() -> None:
+    """LOW-6: loading one year of a two-year reading records and reports the skipped year(s)."""
+    from haushalt.__main__ import format_summary
+    from haushalt.load import LoadResult
+
+    unit = Unit("Produkt", "11120", "1.1.1.20", "Steuern")
+    reading = Reading(
+        tables=[
+            Table(
+                statement="result",
+                year=2026,
+                unit=unit,
+                parents=[],
+                columns=[Column(1, "plan", 2026)],
+                source_lines=[2],
+                form_free=True,
+                items=[
+                    Item(
+                        "4012000",
+                        None,
+                        source_line=2,
+                        words=["Grundsteuer B"],
+                        amounts={1: 100},
+                        item_kind="account",
+                        account="4012000",
+                        product="11120",
+                    )
+                ],
+                printed_totals={1: 100},
+            ),
+            Table(
+                statement="result",
+                year=2027,
+                unit=unit,
+                parents=[],
+                columns=[Column(1, "plan", 2027)],
+                source_lines=[3],
+                form_free=True,
+                items=[
+                    Item(
+                        "4012000",
+                        None,
+                        source_line=3,
+                        words=["Grundsteuer B"],
+                        amounts={1: 110},
+                        item_kind="account",
+                        account="4012000",
+                        product="11120",
+                    )
+                ],
+                printed_totals={1: 110},
+            ),
+        ],
+        source_lines=3,
+    )
+    mapped = map_reading(reading, plan_year=2026, profile=SCHLESWIG_HOLSTEIN)
+    assert mapped.other_plan_years == (2027,)
+
+    result = LoadResult(
+        load_id=1,
+        area_id=1,
+        source_id="src",
+        document_id=1,
+        units=len(mapped.units),
+        tables=len(mapped.tables),
+        lines=mapped.line_count,
+        amounts=mapped.amount_count,
+        statuses=mapped.status_counts,
+        other_plan_years=mapped.other_plan_years,
+    )
+    summary = format_summary(result)
+    assert "2027" in summary
+    assert "--plan-year" in summary
+
+
+def test_low6_reconcile_tax_overviews_deduplicates_shared_two_year_document() -> None:
+    """LOW-6: a tax overview stored under both years of a two-year document is reconciled once."""
+    from haushalt.tax_overview import (
+        AccountsSingleAccount,
+        LoadedTaxOverviewAmount,
+        LoadedTaxOverviewTable,
+        reconcile_tax_overviews,
+    )
+
+    shared_sha = "a" * 64
+    # A real SH tax-overview line (Grundsteuer B = account 4012000) whose printed result
+    # disagrees with annual accounts, plus an unlabeled column — duplicating the table
+    # would emit duplicate accounts_diffs and classified_unlabeled entries.
+    amounts = (
+        LoadedTaxOverviewAmount(
+            position=1,
+            line_code="grundsteuer_b",
+            section="revenues",
+            is_total=False,
+            label="Grundsteuer B",
+            column_pos=1,
+            fiscal_year=2023,
+            printed_kind="result",
+            raw_kind="Ergebnis",
+            footnote_marks=(),
+            amount_eur=1_500_000,
+        ),
+        LoadedTaxOverviewAmount(
+            position=1,
+            line_code="grundsteuer_b",
+            section="revenues",
+            is_total=False,
+            label="Grundsteuer B",
+            column_pos=2,
+            fiscal_year=2024,
+            printed_kind=None,
+            raw_kind=None,
+            footnote_marks=(),
+            amount_eur=1_550_000,
+        ),
+    )
+    tables = [
+        LoadedTaxOverviewTable(
+            source_kind="budget_plan",
+            source_plan_year=2026,
+            source_supplement=None,
+            document_sha256=shared_sha,
+            document_title="Doppelhaushalt 2026/2027",
+            page=12,
+            unit_eur=1000,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            amounts=amounts,
+        ),
+        LoadedTaxOverviewTable(
+            source_kind="budget_plan",
+            source_plan_year=2027,
+            source_supplement=None,
+            document_sha256=shared_sha,
+            document_title="Doppelhaushalt 2026/2027",
+            page=12,
+            unit_eur=1000,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            amounts=amounts,
+        ),
+    ]
+    accounts_by_year = {
+        2023: {
+            "4012000": AccountsSingleAccount(
+                fiscal_year=2023,
+                item_no="4012000",
+                amount_cents=1_600_000_00,
+                document_sha256="b" * 64,
+                page=5,
+            )
+        }
+    }
+    rec = reconcile_tax_overviews(
+        tables,
+        accounts_by_year=accounts_by_year,
+        column_corrections=(),
+        ars="010550028028",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert len(rec.classified_unlabeled) == 1
+    assert len(rec.accounts_diffs) == 1
+    overview_rows = [r for r in rec.rows if r.document_sha256 == shared_sha]
+    assert len(overview_rows) == 2
