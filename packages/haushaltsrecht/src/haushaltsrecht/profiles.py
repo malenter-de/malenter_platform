@@ -34,6 +34,10 @@ from haushaltsrecht.forms import (
     Rule,
     UnnumberedTotalRule,
 )
+from haushaltsrecht.schedule_forms import (
+    SH_STATUTORY_SCHEDULE_FORMS,
+    StatutoryScheduleForm,
+)
 from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
     ACCOUNTS_RESULT_FORM,
@@ -436,6 +440,27 @@ class StateProfile:
     organisation_kind_labels_de: Mapping[str, str] = MappingProxyType({})
     organisation_kind_labels_en: Mapping[str, str] = MappingProxyType({})
     holdings_overview_form: HoldingsOverviewForm | None = None
+    schedule_forms: Mapping[str, StatutoryScheduleForm] = MappingProxyType({})
+
+    def schedule_form(self, key: str) -> StatutoryScheduleForm:
+        """Return the statutory schedule form definition for ``key``."""
+        form = self.schedule_forms.get(key)
+        if form is None:
+            allowed = ", ".join(sorted(self.schedule_forms))
+            msg = (
+                f"Unknown statutory schedule {key!r} for state profile {self.code!r}; "
+                f"expected one of ({allowed})."
+            )
+            raise KeyError(msg)
+        return form
+
+    def schedule_forms_for_document_kind(
+        self, document_kind: str
+    ) -> tuple[StatutoryScheduleForm, ...]:
+        """Return every statutory schedule form applicable to ``document_kind``."""
+        return tuple(
+            form for form in self.schedule_forms.values() if document_kind in form.document_kinds
+        )
 
     def organisation_kind_label(self, kind: str, *, lang: str = "de") -> str:
         """Return the statutory label this state's law uses for neutral organisation ``kind``."""
@@ -1079,6 +1104,7 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     organisation_kind_labels_de=SH_ORGANISATION_KIND_LABELS_DE,
     organisation_kind_labels_en=SH_ORGANISATION_KIND_LABELS_EN,
     holdings_overview_form=SH_HOLDINGS_OVERVIEW_FORM,
+    schedule_forms=SH_STATUTORY_SCHEDULE_FORMS,
 )
 
 # Plain lookup table of every state profile; no plug-in system or dynamic registry.

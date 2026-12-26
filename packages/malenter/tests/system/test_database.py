@@ -425,6 +425,28 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         ).fetchone()
         assert tax_overview_table_id is not None
 
+        schedule_table_id = conn.execute(
+            """
+            INSERT INTO haushalt.schedule_table
+                (load_id, schedule, legal_reference, title, pages, check_status)
+            VALUES (%s, 'loans_nr2', '§ 6 Abs. 1 Nr. 2 GemHVO-Doppik SH', 'Probe', ARRAY[10], 'exact')
+            RETURNING id
+            """,
+            (load_id[0],),
+        ).fetchone()
+        assert schedule_table_id is not None
+
+        schedule_row_id = conn.execute(
+            """
+            INSERT INTO haushalt.schedule_row
+                (schedule_table_id, position, row_key, printed_label, is_total, page)
+            VALUES (%s, 1, 'year_2025', 'Soll - 2025', false, 10)
+            RETURNING id
+            """,
+            (schedule_table_id[0],),
+        ).fetchone()
+        assert schedule_row_id is not None
+
         plan_table_id = conn.execute(
             """
             INSERT INTO haushalt.plan_table
@@ -636,6 +658,231 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     "(line_id, column_no, kind, amount_eur, supplement_part) "
                     "VALUES (%s, 2, 'plan', 100, %s)",
                     (line_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_table", "check_status"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_table "
+                    "(load_id, schedule, legal_reference, title, pages, check_status) "
+                    "VALUES (%s, 'probe_sched', '§ 6', 'Probe', ARRAY[1], %s)",
+                    (load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_amount", "column_meaning"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_amount "
+                    "(schedule_row_id, column_meaning, amount, unit, basis, page) "
+                    "VALUES (%s, %s, 100, 'EUR', 'plan', 10)",
+                    (schedule_row_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_amount", "unit"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_amount "
+                    "(schedule_row_id, column_meaning, amount, unit, basis, page) "
+                    "VALUES (%s, 'closing_stock', 100, %s, 'plan', 10)",
+                    (schedule_row_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_amount", "basis"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_amount "
+                    "(schedule_row_id, column_meaning, amount, unit, basis, page) "
+                    "VALUES (%s, 'closing_stock', 100, 'EUR', %s, 10)",
+                    (schedule_row_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_sum_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_sum_check "
+                    "(schedule_table_id, check_kind, subject, printed_value, computed_value, tolerance, status, page) "
+                    "VALUES (%s, %s, 'probe', 100, 100, 0, 'exact', 10)",
+                    (schedule_table_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.schedule_sum_check", "status"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO haushalt.schedule_sum_check "
+                    "(schedule_table_id, check_kind, subject, printed_value, computed_value, tolerance, status, page) "
+                    "VALUES (%s, 'rollforward', 'probe', 100, 100, 0, %s, 10)",
+                    (schedule_table_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule (
+                        release_id, ars, position, schedule, legal_reference, title,
+                        source_kind, source_plan_year, document_sha256,
+                        pages, check_status
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', '§ 6', 'Probe',
+                        %s, 2026, %s, ARRAY[10], 'exact'
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule", "check_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule (
+                        release_id, ars, position, schedule, legal_reference, title,
+                        source_kind, source_plan_year, document_sha256,
+                        pages, check_status
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', '§ 6', 'Probe',
+                        'budget_plan', 2026, %s, ARRAY[10], %s
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_row", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_row (
+                        release_id, ars, position, schedule, source_kind, source_plan_year,
+                        document_sha256, row_order, row_key, printed_label, is_total, page
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', %s, 2026,
+                        %s, 1, 'year_2025', 'Soll - 2025', false, 10
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_amount", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_amount (
+                        release_id, ars, position, schedule, row_key, printed_label,
+                        column_meaning, amount, unit, basis, source_kind, source_plan_year,
+                        document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', 'year_2025', 'Soll - 2025',
+                        'closing_stock', 100, 'EUR', 'plan', %s, 2026, %s, 10
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_amount", "column_meaning"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_amount (
+                        release_id, ars, position, schedule, row_key, printed_label,
+                        column_meaning, amount, unit, basis, source_kind, source_plan_year,
+                        document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', 'year_2025', 'Soll - 2025',
+                        %s, 100, 'EUR', 'plan', 'budget_plan', 2026, %s, 10
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_amount", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_amount (
+                        release_id, ars, position, schedule, row_key, printed_label,
+                        column_meaning, amount, unit, basis, source_kind, source_plan_year,
+                        document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', 'year_2025', 'Soll - 2025',
+                        'closing_stock', 100, %s, 'plan', 'budget_plan', 2026, %s, 10
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_amount", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_amount (
+                        release_id, ars, position, schedule, row_key, printed_label,
+                        column_meaning, amount, unit, basis, source_kind, source_plan_year,
+                        document_sha256, page
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', 'year_2025', 'Soll - 2025',
+                        'closing_stock', 100, 'EUR', %s, 'budget_plan', 2026, %s, 10
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, source_kind
+                    ) VALUES (
+                        %s, '999990000001', 1, 'loans_nr2', %s,
+                        'probe', 'ok', 'EUR', 'budget_plan'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, source_kind
+                    ) VALUES (
+                        %s, '999990000001', 2, 'loans_nr2', 'printed_sum',
+                        'probe', %s, 'EUR', 'budget_plan'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_check", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, source_kind
+                    ) VALUES (
+                        %s, '999990000001', 3, 'loans_nr2', 'printed_sum',
+                        'probe', 'ok', %s, 'budget_plan'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_schedule_check", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_schedule_check (
+                        release_id, ars, position, schedule, check_kind,
+                        subject, status, unit, source_kind
+                    ) VALUES (
+                        %s, '999990000001', 4, 'loans_nr2', 'printed_sum',
+                        'probe', 'ok', 'EUR', %s
+                    )
+                    """,
+                    (release_id[0], val),
                 ),
                 None,
             )[1],

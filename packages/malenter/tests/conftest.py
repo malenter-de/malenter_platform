@@ -133,6 +133,26 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "haushalt.schedule_amount": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_row": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_sum_check": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_table": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         "haushalt.tax_overview_amount": {
             "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,
@@ -294,6 +314,26 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _READ,
         },
         "published.haushalt_accounts_column_check": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_schedule": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_schedule_amount": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_schedule_check": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_schedule_row": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
@@ -501,6 +541,26 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "haushalt.tax_overview_table_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_table_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_row_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_amount_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "haushalt.schedule_sum_check_id_seq": {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
             "malenter_api": _NONE,

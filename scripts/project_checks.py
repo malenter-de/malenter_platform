@@ -2362,6 +2362,7 @@ ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
         "malenter.reading",
         "malenter.statement_checks",
         "malenter.holdings_reading",
+        "malenter.schedule_reading",
     }
 )
 
@@ -2388,7 +2389,11 @@ ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
         "InvalidFrameworkCodeError",
         "RowBlock",
         "Rule",
+        "ScheduleColumnSpec",
+        "ScheduleRowSpec",
+        "ScheduleSumRule",
         "StateProfile",
+        "StatutoryScheduleForm",
         "TaxOverviewLineSpec",
         "UnknownStateError",
         "get_state_profile",
@@ -2418,6 +2423,11 @@ CORE_HANDOVER_SYMBOLS: frozenset[str] = frozenset(
         "Item",
         "Reading",
         "Row",
+        "ScheduleCheck",
+        "ScheduleReading",
+        "ScheduleRow",
+        "ScheduleTable",
+        "ScheduleUnreadable",
         "SubRow",
         "Table",
         "TaxOverviewColumn",

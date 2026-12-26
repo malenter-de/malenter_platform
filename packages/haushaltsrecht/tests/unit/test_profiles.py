@@ -299,3 +299,52 @@ def test_state_profile_classify_item_no_uses_profile_patterns() -> None:
     )
     assert other.classify_item_no("1234567") == ("product", None, "1234567")
     assert other.classify_item_no("401200") == ("account", "401200", None)
+
+
+def test_state_profile_declares_all_ten_sh_statutory_schedule_forms() -> None:
+    """StateProfile exposes statutory schedule forms as data (keys, headings, columns, rows, sums)."""
+    expected_keys = {
+        "loans_nr2",
+        "total_debt_nr17",
+        "liabilities_maturity",
+        "credit_like_nr9",
+        "ve_maturities",
+        "reserves_provisions_nr4",
+        "equity_reserves_5yr",
+        "debt_overview_report",
+        "third_party_funds_memo",
+        "cash_flow_memo",
+    }
+    assert set(SCHLESWIG_HOLSTEIN.schedule_forms) == expected_keys
+
+    for key in sorted(expected_keys):
+        form = SCHLESWIG_HOLSTEIN.schedule_form(key)
+        assert form.key == key
+        assert form.legal_reference.strip()
+        assert form.heading_all_tokens
+        assert form.document_kinds
+        assert form.layout.strip()
+
+    plan_keys = {f.key for f in SCHLESWIG_HOLSTEIN.schedule_forms_for_document_kind("budget_plan")}
+    assert {
+        "loans_nr2",
+        "total_debt_nr17",
+        "credit_like_nr9",
+        "ve_maturities",
+        "reserves_provisions_nr4",
+        "cash_flow_memo",
+    } <= plan_keys
+
+    ja_keys = {
+        f.key for f in SCHLESWIG_HOLSTEIN.schedule_forms_for_document_kind("annual_accounts")
+    }
+    assert {
+        "liabilities_maturity",
+        "equity_reserves_5yr",
+        "debt_overview_report",
+        "third_party_funds_memo",
+        "cash_flow_memo",
+    } <= ja_keys
+
+    with pytest.raises(KeyError, match="Unknown statutory schedule"):
+        SCHLESWIG_HOLSTEIN.schedule_form("nonexistent_schedule")
