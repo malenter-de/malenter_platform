@@ -580,15 +580,14 @@ const allTermNotes = buildTermNotes(termIds, locale);
 
 			{unitProvenanceLinks.length > 0 && (
 				<p class="income-provenance" data-income-provenance>
-					{inc.levies.sourcePrefix}{" "}
-					{unitProvenanceLinks.map((src, idx) => (
-						<>
-							{idx > 0 && " · "}
+					<span class="income-provenance-prefix">{inc.levies.sourcePrefix}</span>
+					{unitProvenanceLinks.map((src) => (
+						<span class="income-provenance-item">
 							<a class="income-unit-link" href={src.href}>
 								{src.labelLang ? <span lang={src.labelLang}>{src.label}</span> : src.label}
 							</a>
-							{src.pagesText && ` (${src.pagesText})`}
-						</>
+							{src.pagesText && <span class="income-provenance-pages">{` (${src.pagesText})`}</span>}
+						</span>
 					))}
 				</p>
 			)}
@@ -741,9 +740,21 @@ const allTermNotes = buildTermNotes(termIds, locale);
 
 .income-provenance {
 	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.75rem;
 	font-size: 0.92rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.income-provenance-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.25rem;
+	max-width: 100%;
 }
 
 .income-unit-link {

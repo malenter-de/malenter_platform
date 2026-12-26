@@ -851,15 +851,14 @@ const showBestBasisCol =
 
 			{accountProvenanceLinks.length > 0 && (
 				<p class="topic-provenance" data-topic-provenance>
-					{t.income.levies.sourcePrefix}{" "}
-					{accountProvenanceLinks.map((src, idx) => (
-						<>
-							{idx > 0 && " · "}
+					<span class="topic-provenance-prefix">{t.income.levies.sourcePrefix}</span>
+					{accountProvenanceLinks.map((src) => (
+						<span class="topic-provenance-item">
 							<a class="topic-unit-link" href={src.href}>
 								{src.labelLang ? <span lang={src.labelLang}>{src.label}</span> : src.label}
 							</a>
-							{src.pagesText && ` (${src.pagesText})`}
-						</>
+							{src.pagesText && <span class="topic-provenance-pages">{` (${src.pagesText})`}</span>}
+						</span>
 					))}
 				</p>
 			)}
@@ -1290,9 +1289,21 @@ const showBestBasisCol =
 
 .topic-provenance {
 	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.75rem;
 	font-size: 0.92rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.topic-provenance-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.25rem;
+	max-width: 100%;
 }
 
 .topic-unit-link {

@@ -53,7 +53,7 @@ const SPARK_H = 30;
 					<div class="item-summary tnum">
 						{#each item.summaryEntries as entry, idx (entry.year)}
 							{#if idx > 0}
-								<span class="item-sep" aria-hidden="true"> · </span>
+								<span class="item-sep" aria-hidden="true">{"\u00A0· "}</span>
 							{/if}
 							<span
 								class={`item-fig${entry.isOriginal ? " is-original" : ""}`}

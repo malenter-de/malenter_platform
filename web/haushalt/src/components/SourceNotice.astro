@@ -107,16 +107,21 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 	<p class="source-line" data-source-line>
 		<span class="source-prefix">{sourcePrefix}</span>{" "}
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
-		{pagesText && <span> · {pagesText}</span>}
+		{pagesText && (
+			<span>
+				{"\u00A0· "}
+				{pagesText}
+			</span>
+		)}
 		{columnText && (
 			<span class="source-column" data-source-column>
-				{" · "}
+				{"\u00A0· "}
 				{columnSegments ? <TermText segments={columnSegments} /> : columnText}
 			</span>
 		)}
 		{latestSupplementShortTag && (
 			<span class="source-supplement-tag" data-source-supplement-tag>
-				{" · "}
+				{"\u00A0· "}
 				{latestSupplementShortTagSegments ? (
 					<TermText segments={latestSupplementShortTagSegments} />
 				) : (
@@ -124,7 +129,7 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 				)}
 			</span>
 		)}
-		{" · "}
+		{"\u00A0· "}
 		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>{" "}
 		<span class="source-leaving">{`(${leavingNotice})`}</span>
 	</p>

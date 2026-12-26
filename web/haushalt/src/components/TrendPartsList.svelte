@@ -86,7 +86,7 @@ const SPARK_H = 28;
 						</span>
 					{/if}
 					{#if part.actualShort && part.plannedShort}
-						<span class="part-sep" aria-hidden="true"> · </span>
+						<span class="part-sep" aria-hidden="true">{"\u00A0· "}</span>
 					{/if}
 					{#if part.plannedLabel && part.plannedShort && part.plannedExact}
 						<span class="part-fig">
