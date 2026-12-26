@@ -44,7 +44,7 @@ def _places(*groups: tuple[str, list[str]], unresolved: list[dict[str, Any]] | N
                     {
                         "elections": {"from": date(1990, 1, 1)},
                         "numbers": nums,
-                        "evidence": f"Evidence for {slug}",
+                        "evidence": {"de": f"Beleg für {slug}", "en": f"Evidence for {slug}"},
                     }
                 ],
             }
@@ -227,13 +227,13 @@ def test_l3_prepare_wahlen_data_refuses_election_in_unexplained_period_gap(helpe
                         {
                             "elections": {"from": date(2000, 1, 1), "to": date(2010, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "early",
+                            "evidence": {"de": "Früh", "en": "early"},
                             "comparable_with_next": True,
                         },
                         {
                             "elections": {"from": date(2020, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "late",
+                            "evidence": {"de": "Spät", "en": "late"},
                         },
                     ],
                 }

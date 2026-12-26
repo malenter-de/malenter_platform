@@ -36,7 +36,7 @@ def _places(*groups: tuple[str, list[str]]) -> Any:
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": nums,
-                            "evidence": f"Evidence for {slug}",
+                            "evidence": {"de": f"Beleg für {slug}", "en": f"Evidence for {slug}"},
                         }
                     ],
                 }
@@ -224,10 +224,16 @@ def test_m3_m4_m6_malente_places_and_gaps_honesty() -> None:
     for place in raw_places["place"]:
         for period in place["units"]:
             from_d = period["elections"]["from"]
+            ev_tbl = period["evidence"]
+            assert isinstance(ev_tbl, dict) and ev_tbl.get("de") and ev_tbl.get("en")
             if from_d < date(2012, 1, 1):
-                ev = period["evidence"].lower()
-                assert "plausible" in ev and "not proven" in ev and "2012" in ev, (
-                    f"{place['slug']} pre-2012 evidence lacks research-note reservation"
+                ev_en = ev_tbl["en"].lower()
+                ev_de = ev_tbl["de"].lower()
+                assert "plausible" in ev_en and "not proven" in ev_en and "2012" in ev_en, (
+                    f"{place['slug']} pre-2012 English evidence lacks research-note reservation"
+                )
+                assert "plausibel" in ev_de and "nicht belegt" in ev_de and "2012" in ev_de, (
+                    f"{place['slug']} pre-2012 German evidence lacks research-note reservation"
                 )
 
     gaps_path = REPO_ROOT / "instances" / "malente" / "elections" / "gaps.toml"
@@ -267,7 +273,7 @@ def test_m5_declared_unit_absent_from_file_is_refused_and_single_election_overri
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "e",
+                            "evidence": {"de": "Beleg", "en": "e"},
                         }
                     ],
                 },
@@ -278,12 +284,15 @@ def test_m5_declared_unit_absent_from_file_is_refused_and_single_election_overri
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["2", "3"],
-                            "evidence": "e",
+                            "evidence": {"de": "Beleg", "en": "e"},
                         },
                         {
                             "election": "w2021",
                             "numbers": ["2"],
-                            "evidence": "2021 single-election override",
+                            "evidence": {
+                                "de": "Ausnahme für eine Wahl 2021",
+                                "en": "2021 single-election override",
+                            },
                             "comparable_with_next": True,
                         },
                     ],
@@ -295,7 +304,7 @@ def test_m5_declared_unit_absent_from_file_is_refused_and_single_election_overri
     res = resolve_election_places(e, pl_override)
     centre = next(p for p in res.places if p.place.slug == "centre")
     assert centre.unit_numbers == ("2",)
-    assert centre.period.evidence == "2021 single-election override"
+    assert centre.period.evidence.en == "2021 single-election override"
 
 
 # --- L1: Exact points over common denominator ---
@@ -332,9 +341,13 @@ def test_l2_l7_second_source_and_units_equal_total_omit_uncompared_checks(helper
         second_sources=(second_null,),
     )
     checks = run_election_checks(el_with_null_second, places_config=pl, party_registry=REG)
-    names = {c.name for c in checks}
-    assert "second_source" not in names
-    assert "units_equal_total" not in names
+    by_name = {c.name: c for c in checks}
+    assert "units_equal_total" not in by_name
+    assert "second_source" in by_name
+    assert by_name["second_source"].passed is None
+    assert by_name["second_source"].status == "not_compared"
+    assert by_name["second_source"].note is not None
+    assert by_name["second_source"].note.startswith("not compared:")
 
 
 @pytest.mark.timeout(30)
@@ -376,7 +389,7 @@ def test_l3_every_second_source_is_hashed_opened_and_compared(
     )
     (inst / "elections" / "places.toml").write_text(
         '[[place]]\nslug = "a"\nname = "A"\n[[place.units]]\n'
-        'elections = { from = 2000-01-01 }\nnumbers = ["1"]\nevidence = "e"\n',
+        'elections = { from = 2000-01-01 }\nnumbers = ["1"]\nevidence = { de = "Beleg", en = "e" }\n',
         encoding="utf-8",
     )
     (inst / "elections" / "sources.toml").write_text(

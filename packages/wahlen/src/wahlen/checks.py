@@ -20,11 +20,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
-from wahlen.math_rules import inspect_anomalies, unit_basis
-from wahlen.model import Basis, ContestRow, ElectionInput, UnitContestRow, UnitRow
+from wahlen.aggregate import active_positions_map
+from wahlen.checks_second import evaluate_second_sources
+from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
+from wahlen.model import ContestRow, ElectionInput, UnitContestRow, UnitRow
 from wahlen.parties import PartyMappingError, PartyRegistry
 from wahlen.places import PlaceAssignmentError, PlacesConfig, resolve_election_places
+
+CheckStatus = Literal["passed", "failed", "not_compared"]
 
 
 @dataclass(frozen=True)
@@ -41,16 +46,20 @@ class CheckResult:
     """Outcome of one check for one election."""
 
     name: str
-    passed: bool
+    passed: bool | None
     note: str | None = None
+    status: CheckStatus | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``ElectionDetail.checks[]`` element."""
-        return {
+        out: dict[str, object] = {
             "name": self.name,
             "passed": self.passed,
             "note": self.note,
         }
+        if self.status is not None:
+            out["status"] = self.status
+        return out
 
 
 class CheckFailureError(ValueError):
@@ -89,13 +98,21 @@ def _check_votes_equal_valid(election: ElectionInput) -> CheckResult | None:
 def _check_ballots_equal_voters(election: ElectionInput) -> CheckResult | None:
     compared_any = False
     mismatches: list[str] = []
+    vpv_by_contest = {(c.kind, c.position): c.votes_per_voter for c in election.contests}
     for unit in (*election.units, *election.printed_totals):
         for uc in unit.contests:
             t = uc.turnout
             if t.voters is None or t.valid is None or t.invalid is None:
                 continue
             compared_any = True
-            if t.valid + t.invalid != t.voters:
+            vpv = vpv_by_contest.get((uc.contest_kind, uc.contest_position))
+            if vpv is not None and vpv > 1:
+                if t.invalid > t.voters or t.valid > (t.voters - t.invalid) * vpv:
+                    mismatches.append(
+                        f"unit {unit.number or 'total'} ({unit.source_ref}) {uc.contest_kind}: "
+                        f"valid votes ({t.valid}) exceed ({t.voters} - {t.invalid}) * {vpv}"
+                    )
+            elif t.valid + t.invalid != t.voters:
                 mismatches.append(
                     f"unit {unit.number or 'total'} ({unit.source_ref}) {uc.contest_kind}: "
                     f"valid ({t.valid}) + invalid ({t.invalid}) != voters ({t.voters})"
@@ -109,11 +126,16 @@ def _check_ballots_equal_voters(election: ElectionInput) -> CheckResult | None:
     return CheckResult(name="ballots_equal_voters", passed=True, note=None)
 
 
-def _check_voters_within_entitled(election: ElectionInput) -> CheckResult | None:
+def _check_voters_within_entitled(
+    election: ElectionInput,
+    anomalies: ElectionAnomalies,
+) -> CheckResult | None:
     compared_any = False
     mismatches: list[str] = []
     for unit in (*election.units, *election.printed_totals):
         if unit.kind == "postal":
+            continue
+        if anomalies.unit_collects_other_postal(unit.source_ref):
             continue
         for uc in unit.contests:
             t = uc.turnout
@@ -132,6 +154,22 @@ def _check_voters_within_entitled(election: ElectionInput) -> CheckResult | None
             name="voters_within_entitled", passed=False, note="; ".join(mismatches[:5])
         )
     return CheckResult(name="voters_within_entitled", passed=True, note=None)
+
+
+def _check_mixed_election_kinds(election: ElectionInput) -> CheckResult | None:
+    mismatches = [
+        f"unit {u.number or 'total'} ({u.source_ref}) has election_kind={u.election_kind!r}, "
+        f"expected {election.kind!r}"
+        for u in (*election.units, *election.printed_totals)
+        if u.election_kind is not None and u.election_kind != election.kind
+    ]
+    if mismatches:
+        return CheckResult(
+            name="election_kind",
+            passed=False,
+            note="; ".join(mismatches[:5]),
+        )
+    return None
 
 
 def _strict_sum_opt(values: Sequence[int | None]) -> int | None:
@@ -194,7 +232,9 @@ def _check_units_equal_total(election: ElectionInput) -> CheckResult | None:
                 continue
             if total_unit.postal_mode is None:
                 continue
-            if anomalies.has_joint_postal and total_unit.postal_mode == "included":
+            if (
+                anomalies.has_joint_postal or anomalies.municipality_withholds_percentages
+            ) and total_unit.postal_mode == "included":
                 continue
 
             if total_unit.postal_mode == "included":
@@ -241,146 +281,20 @@ def _check_units_equal_total(election: ElectionInput) -> CheckResult | None:
     return CheckResult(name="units_equal_total", passed=True, note=None)
 
 
-def _effective_contest_summary(
-    election: ElectionInput,
-    registry: PartyRegistry,
-) -> dict[str, tuple[Basis, bool, int | None, int | None, int | None, dict[str, int]]]:
-    anomalies = inspect_anomalies(election.notes, election.units)
-    summary: dict[str, tuple[Basis, bool, int | None, int | None, int | None, dict[str, int]]] = {}
-    for contest in election.contests:
-        ckey = (contest.kind, contest.position)
-        u_with = [
-            u
-            for u in election.units
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
-        ]
-        t_with = [
-            u
-            for u in election.printed_totals
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
-        ]
-        bb_units = [u for u in u_with if u.kind == "ballot_box"]
-        postal_units = [u for u in u_with if u.kind == "postal"]
-        total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
-
-        if bb_units:
-            modes = {u.postal_mode for u in bb_units}
-            if modes == {"included"} and not postal_units and not anomalies.has_joint_postal:
-                source_units = bb_units
-                basis: Basis = "all"
-            elif postal_units and not anomalies.has_joint_postal:
-                source_units = [*bb_units, *postal_units]
-                basis = "all"
-            else:
-                source_units = bb_units
-                basis = "without_postal"
-        elif total_units:
-            primary_total = total_units[0]
-            if (
-                primary_total.postal_mode == "excluded"
-                and postal_units
-                and not anomalies.has_joint_postal
-            ):
-                source_units = [primary_total, *postal_units]
-                basis = "all"
-            else:
-                source_units = [primary_total]
-                basis = unit_basis(primary_total)
-        elif postal_units:
-            source_units = postal_units
-            basis = "postal"
-        else:
-            continue
-
-        matched = [
-            (
-                u,
-                next(
-                    (uc for uc in u.contests if (uc.contest_kind, uc.contest_position) == ckey),
-                    None,
-                ),
-            )
-            for u in source_units
-        ]
-        non_postal = [(u, uc) for u, uc in matched if u.kind != "postal"]
-        entitled = _strict_sum_opt(
-            [None if uc is None else uc.turnout.entitled for _, uc in non_postal]
-        )
-        voters = _strict_sum_opt([None if uc is None else uc.turnout.voters for _, uc in matched])
-        valid = _strict_sum_opt([None if uc is None else uc.turnout.valid for _, uc in matched])
-
-        votes_by_party: dict[str, int] = {}
-        for opt in contest.options:
-            opt_vals: list[int | None] = []
-            for _, uc in matched:
-                if uc is None:
-                    opt_vals.append(None)
-                    continue
-                found = next((v.votes for v in uc.votes if v.option_position == opt.position), None)
-                opt_vals.append(found)
-            opt_sum = _strict_sum_opt(opt_vals)
-            if opt_sum is None:
-                continue
-            pkey = registry.lookup(opt) or f"__unmapped__:{opt.printed_name}"
-            votes_by_party[pkey] = votes_by_party.get(pkey, 0) + opt_sum
-
-        summary[contest.kind] = (
-            basis,
-            anomalies.has_joint_postal,
-            entitled,
-            voters,
-            valid,
-            votes_by_party,
-        )
-    return summary
-
-
 def _check_second_sources(
     election: ElectionInput,
     registry: PartyRegistry,
 ) -> CheckResult | None:
-    if not election.second_sources:
+    outcome = evaluate_second_sources(election, registry)
+    if outcome is None:
         return None
-    primary_sum = _effective_contest_summary(election, registry)
-    compared_any = False
-    mismatches: list[str] = []
-
-    for idx, second in enumerate(election.second_sources, start=1):
-        second_sum = _effective_contest_summary(second, registry)
-        label = second.sources[0].id if second.sources else f"second_source[{idx}]"
-        for c_kind in sorted(set(primary_sum) | set(second_sum)):
-            if c_kind not in primary_sum or c_kind not in second_sum:
-                continue
-            p_basis, p_jp, p_ent, p_vot, p_val, p_votes = primary_sum[c_kind]
-            s_basis, s_jp, s_ent, s_vot, s_val, s_votes = second_sum[c_kind]
-            if p_basis == "unknown" or s_basis == "unknown" or p_jp or s_jp or p_basis != s_basis:
-                continue
-            has_ent_cmp = p_ent is not None and s_ent is not None
-            has_vot_cmp = p_vot is not None and s_vot is not None
-            has_val_cmp = p_val is not None and s_val is not None
-            shared_keys = sorted(set(p_votes) & set(s_votes))
-            has_votes_cmp = bool(shared_keys)
-            if not (has_ent_cmp or has_vot_cmp or has_val_cmp or has_votes_cmp):
-                continue
-            compared_any = True
-            if has_ent_cmp and p_ent != s_ent:
-                mismatches.append(f"{label} {c_kind} entitled: primary {p_ent} != second {s_ent}")
-            if has_vot_cmp and p_vot != s_vot:
-                mismatches.append(f"{label} {c_kind} voters: primary {p_vot} != second {s_vot}")
-            if has_val_cmp and p_val != s_val:
-                mismatches.append(f"{label} {c_kind} valid: primary {p_val} != second {s_val}")
-            if has_votes_cmp:
-                diff_keys = [k for k in shared_keys if p_votes[k] != s_votes[k]]
-                if diff_keys:
-                    mismatches.append(
-                        f"{label} {c_kind} votes differ for {', '.join(diff_keys[:5])}"
-                    )
-
-    if not compared_any:
-        return None
-    if mismatches:
-        return CheckResult(name="second_source", passed=False, note="; ".join(mismatches[:5]))
-    return CheckResult(name="second_source", passed=True, note=None)
+    status: CheckStatus | None = "not_compared" if outcome.status == "not_compared" else None
+    return CheckResult(
+        name="second_source",
+        passed=outcome.passed,
+        note=outcome.note,
+        status=status,
+    )
 
 
 def run_election_checks(
@@ -395,10 +309,15 @@ def run_election_checks(
     Structural errors (unmapped ballot option, unknown note code, unit in two
     places or missing from places) raise directly. Red data checks raise
     ``CheckFailureError`` unless listed in ``accepted_checks`` with a non-empty
-    reason. Checks that had nothing comparable to verify are omitted.
+    reason. Declared second sources that could not be compared are emitted with
+    ``passed=None`` and ``status='not_compared'``.
     """
-    inspect_anomalies(election.notes, election.units)
-    party_registry.map_contests(election.contests, election=election.slug)
+    anomalies = inspect_anomalies(election.notes, election.units)
+    party_registry.map_contests(
+        election.contests,
+        election=election.slug,
+        active_positions=active_positions_map(election),
+    )
     resolve_election_places(election, places_config)
 
     accepted_map: Mapping[str, str] = {
@@ -409,9 +328,10 @@ def run_election_checks(
 
     raw_results: list[CheckResult] = []
     for maybe in (
+        _check_mixed_election_kinds(election),
         _check_votes_equal_valid(election),
         _check_ballots_equal_voters(election),
-        _check_voters_within_entitled(election),
+        _check_voters_within_entitled(election, anomalies),
         _check_units_equal_total(election),
         _check_second_sources(election, party_registry),
     ):
@@ -426,7 +346,7 @@ def run_election_checks(
     final_results: list[CheckResult] = []
     blocking_failures: list[CheckResult] = []
     for result in raw_results:
-        if result.passed:
+        if result.passed is not False:
             final_results.append(result)
             continue
         accepted_reason = accepted_map.get(result.name)

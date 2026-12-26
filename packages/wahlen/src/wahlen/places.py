@@ -46,7 +46,7 @@ class PlacePeriod:
     from_date: date | None
     to_date: date | None
     numbers: tuple[str, ...]
-    evidence: str
+    evidence: BilingualText
     comparable_with_next: bool
     break_reason: BilingualText | None
     election: str | None = None
@@ -192,10 +192,12 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
             )
 
         parsed_periods: list[
-            tuple[date, date | None, tuple[str, ...], str, bool | None, BilingualText | None]
+            tuple[
+                date, date | None, tuple[str, ...], BilingualText, bool | None, BilingualText | None
+            ]
         ] = []
         raw_overrides: list[
-            tuple[str, tuple[str, ...], str, bool | None, BilingualText | None]
+            tuple[str, tuple[str, ...], BilingualText, bool | None, BilingualText | None]
         ] = []
         seen_override_slugs: set[str] = set()
         for u_idx, u_raw in enumerate(raw_units):
@@ -226,7 +228,7 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
                     )
                 numbers.append(num.strip())
 
-            evidence = require_non_empty_str(u_raw, "evidence", path, f"{u_prefix}.evidence")
+            evidence = _parse_bilingual_text(u_raw.get("evidence"), path, f"{u_prefix}.evidence")
 
             comp_raw = u_raw.get("comparable_with_next")
             if comp_raw is not None and not isinstance(comp_raw, bool):

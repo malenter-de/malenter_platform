@@ -39,6 +39,7 @@ class SeriesOptionEntry:
     party_key: str
     votes: int | None
     share_percent: float | None
+    printed_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class SeriesElectionSlice:
     place_break_from_prev: BilingualText | None = None
     counted_with_other: bool = False
     joint_postal: bool = False
+    extra_refusal: BilingualText | None = None
 
     def contest_basis(self, contest: ContestKind) -> Basis:
         """Return the counting basis of ``contest``, falling back to ``self.basis``."""
@@ -99,6 +101,8 @@ def _join_decision(
         curr_counted_with_other=curr.counted_with_other,
         prev_joint_postal=prev.joint_postal,
         curr_joint_postal=curr.joint_postal,
+        prev_extra_refusal=prev.extra_refusal,
+        curr_extra_refusal=curr.extra_refusal,
     )
     if refusal is not None:
         return False, refusal
@@ -185,6 +189,14 @@ def build_party_series(
                     if declared_between:
                         break_reason = reason_zero_or_not_on_ballot(area_name)
             shares.append(entry.share_percent)
+            raw_printed = entry.printed_name
+            if raw_printed is None or raw_printed.strip().casefold() in (
+                party.short_name.strip().casefold(),
+                party.name.strip().casefold(),
+            ):
+                point_printed_name: str | None = None
+            else:
+                point_printed_name = raw_printed
             points.append(
                 {
                     "election": sl.slug,
@@ -192,6 +204,7 @@ def build_party_series(
                     "basis": sl.contest_basis(c_kind),
                     "votes": entry.votes,
                     "share_percent": entry.share_percent,
+                    "printed_name": point_printed_name,
                     "joined": joined,
                     "break_reason": None if break_reason is None else break_reason.to_dict(),
                 }

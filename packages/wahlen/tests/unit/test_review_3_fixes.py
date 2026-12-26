@@ -30,7 +30,7 @@ def _places(*groups: tuple[str, list[str]]) -> Any:
                         {
                             "elections": {"from": date(1990, 1, 1)},
                             "numbers": nums,
-                            "evidence": f"Evidence for {slug}",
+                            "evidence": {"de": f"Beleg für {slug}", "en": f"Evidence for {slug}"},
                         }
                     ],
                 }
@@ -297,25 +297,25 @@ def test_l5_override_outside_periods_does_not_inherit_earlier_break(helpers: Any
                         {
                             "elections": {"from": date(2000, 1, 1), "to": date(2005, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p0",
+                            "evidence": {"de": "Abschnitt 0", "en": "p0"},
                             "comparable_with_next": False,
                             "break_reason": {"de": "Bruch 2005.", "en": "2005 break."},
                         },
                         {
                             "elections": {"from": date(2006, 1, 1), "to": date(2010, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p1",
+                            "evidence": {"de": "Abschnitt 1", "en": "p1"},
                             "comparable_with_next": True,
                         },
                         {
                             "elections": {"from": date(2015, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "p2",
+                            "evidence": {"de": "Abschnitt 2", "en": "p2"},
                         },
                         {
                             "election": "w2012",
                             "numbers": ["1"],
-                            "evidence": "override 2012",
+                            "evidence": {"de": "Ausnahme 2012", "en": "override 2012"},
                             "comparable_with_next": True,
                         },
                     ],
@@ -346,32 +346,32 @@ def test_l5_override_outside_periods_honours_break_before_and_after_override(hel
                         {
                             "elections": {"from": date(2000, 1, 1), "to": date(2005, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p0",
+                            "evidence": {"de": "Abschnitt 0", "en": "p0"},
                             "comparable_with_next": True,
                         },
                         {
                             "elections": {"from": date(2006, 1, 1), "to": date(2010, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p1",
+                            "evidence": {"de": "Abschnitt 1", "en": "p1"},
                             "comparable_with_next": False,
                             "break_reason": {"de": "Bruch 2010.", "en": "2010 break."},
                         },
                         {
                             "elections": {"from": date(2015, 1, 1), "to": date(2018, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p2",
+                            "evidence": {"de": "Abschnitt 2", "en": "p2"},
                             "comparable_with_next": False,
                             "break_reason": {"de": "Bruch 2018.", "en": "2018 break."},
                         },
                         {
                             "elections": {"from": date(2020, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "p3",
+                            "evidence": {"de": "Abschnitt 3", "en": "p3"},
                         },
                         {
                             "election": "w2012",
                             "numbers": ["1"],
-                            "evidence": "override 2012",
+                            "evidence": {"de": "Ausnahme 2012", "en": "override 2012"},
                             "comparable_with_next": True,
                         },
                     ],

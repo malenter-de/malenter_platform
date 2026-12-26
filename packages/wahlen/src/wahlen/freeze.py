@@ -12,7 +12,7 @@ instance.
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -54,7 +54,7 @@ from wahlen.instance import (
     load_elections_instance,
 )
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
-from wahlen.reader import read_federal_zip_sandboxed
+from wahlen.reader import read_election_file_sandboxed
 from wahlen.votes import DirectVotesConfig
 
 DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
@@ -72,33 +72,72 @@ class SourceHashMismatchError(ValueError):
         super().__init__(f"{path}: SHA-256 mismatch (expected {expected}, got {actual})")
 
 
+def _resolve_archive_root(
+    archives: Path | Mapping[str, Path],
+    archive_name: str | None,
+    *,
+    source_id: str,
+) -> Path:
+    if isinstance(archives, Mapping):
+        if archive_name is not None:
+            if archive_name not in archives:
+                avail = ", ".join(sorted(archives)) or "(none)"
+                raise FileNotFoundError(
+                    f"Source {source_id!r} requires archive root {archive_name!r}, "
+                    f"which was not provided (available: {avail})"
+                )
+            return archives[archive_name]
+        if "default" in archives:
+            return archives["default"]
+        raise ValueError(
+            f"Source {source_id!r} declares no archive name, but named archives were provided"
+        )
+    if archive_name is not None:
+        raise ValueError(
+            f"Source {source_id!r} requires named archive {archive_name!r}; "
+            f"pass --archive {archive_name}=<folder>"
+        )
+    return archives
+
+
+def _verify_file_sha256(file_path: Path, expected_sha256: str) -> None:
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Declared election archive not found: {file_path}")
+    actual_sha = sha256_file(file_path)
+    if actual_sha != expected_sha256:
+        raise SourceHashMismatchError(
+            file_path,
+            expected=expected_sha256,
+            actual=actual_sha,
+        )
+
+
 def _read_verified_source(
     decl: ElectionDecl,
     source_decl: ElectionSourceDecl,
     *,
-    archive_dir: Path,
+    archive_dir: Path | Mapping[str, Path],
     ars: str,
     intake_exceptions: Sequence[IntakeException] = (),
 ) -> ElectionInput:
-    file_path = archive_dir / source_decl.file
-    if not file_path.is_file():
-        raise FileNotFoundError(f"Declared election archive not found: {file_path}")
-    actual_sha = sha256_file(file_path)
-    if actual_sha != source_decl.meta.sha256:
-        raise SourceHashMismatchError(
-            file_path,
-            expected=source_decl.meta.sha256,
-            actual=actual_sha,
-        )
-    if source_decl.format == "federal_zip":
-        reading = read_federal_zip_sandboxed(
-            file_path,
-            key=ars,
-            publisher_url=source_decl.meta.official_url,
-            intake_exceptions=intake_exceptions,
-        )
-    else:
-        raise ValueError(f"Unsupported election source format: {source_decl.format!r}")
+    root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
+    file_path = root / source_decl.file
+    _verify_file_sha256(file_path, source_decl.meta.sha256)
+
+    companion_path: Path | None = None
+    if source_decl.companion is not None:
+        assert source_decl.companion_sha256 is not None
+        companion_path = root / source_decl.companion
+        _verify_file_sha256(companion_path, source_decl.companion_sha256)
+
+    reading = read_election_file_sandboxed(
+        file_path,
+        key=ars,
+        companion=companion_path,
+        publisher_url=source_decl.meta.official_url,
+        state_prefix=source_decl.state_prefix,
+        intake_exceptions=intake_exceptions,
+    )
 
     return reading_to_election_input(
         reading,
@@ -108,12 +147,14 @@ def _read_verified_source(
         round_no=decl.round,
         title=decl.title,
         sources=(source_decl.meta,),
+        votes_per_voter=decl.votes_per_voter,
+        reader_notes=(decl.note,) if decl.note is not None else (),
     )
 
 
 def load_election_inputs_from_archive(
     cfg: ElectionsInstanceConfig,
-    archive_dir: Path,
+    archive_dir: Path | Mapping[str, Path],
 ) -> tuple[ElectionInput, ...]:
     """Verify SHA-256 and read every declared election from ``archive_dir`` behind the sandbox."""
     tasks: list[tuple[ElectionDecl, ElectionSourceDecl]] = [
@@ -165,6 +206,7 @@ def load_election_inputs_from_archive(
                 notes=primary_in.notes,
                 sources=tuple(all_sources),
                 second_sources=tuple(second_inputs),
+                reader_notes=primary_in.reader_notes,
             )
         )
     return tuple(inputs)
@@ -289,7 +331,7 @@ def freeze_prepared_data(
 
 def freeze_instance(
     instance_dir: Path,
-    archive_dir: Path,
+    archive_dir: Path | Mapping[str, Path],
     out_dir: Path,
     *,
     spec_path: Path | None = None,

@@ -1,0 +1,104 @@
+"""Official seat-table extraction for ``wahlen``.
+
+Reads printed seat allocations from ``ElectionInput`` (for example municipal
+council result tables carrying regular seats, awarded seats, and women/men
+counts) without ever computing seats from vote counts. County elections never
+publish county seats in municipality answers.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from wahlen.model import (
+    ContestRow,
+    ElectionInput,
+    SeatAllocationRow,
+    SeatGroupRow,
+    SeatsRow,
+    compute_majority,
+)
+
+
+def _find_printed_seat_allocation(
+    election: ElectionInput,
+) -> tuple[ContestRow, SeatAllocationRow] | None:
+    contests_by_key = {(c.kind, c.position): c for c in election.contests}
+    for unit in (*election.printed_totals, *election.units):
+        for uc in unit.contests:
+            if uc.seats is not None:
+                contest = contests_by_key[(uc.contest_kind, uc.contest_position)]
+                return contest, uc.seats
+    return None
+
+
+def extract_election_seats(
+    election: ElectionInput,
+    option_party_map: Mapping[tuple[str, int, int], str | None],
+) -> SeatsRow | None:
+    """Return official ``SeatsRow`` for ``election``, or ``None`` when none is printed.
+
+    - County council elections (``district_council``) never emit county seats.
+    - Explicit ``election.seats`` (e.g. from curated records) is returned as is.
+    - Printed ``SeatAllocationRow`` tables preserve ``regular``, ``direct_seats``,
+      ``women`` and ``men`` verbatim. Where a table prints ``women`` and ``men``
+      without a redundant group total column, the group's seat count is
+      ``women + men`` only when both are non-null and the sum across groups
+      matches printed ``awarded``; seats are never computed from vote counts.
+    """
+    if election.kind == "district_council":
+        return None
+    if election.seats is not None:
+        return election.seats
+
+    found = _find_printed_seat_allocation(election)
+    if found is None:
+        return None
+    contest, alloc = found
+    opt_by_pos = {o.position: o for o in contest.options}
+
+    groups: list[SeatGroupRow] = []
+    for opt_seat in alloc.options:
+        if opt_seat.seats is not None:
+            seat_count = opt_seat.seats
+        elif opt_seat.women is not None and opt_seat.men is not None:
+            seat_count = opt_seat.women + opt_seat.men
+        else:
+            continue
+        if seat_count == 0:
+            continue
+        opt = opt_by_pos[opt_seat.option_position]
+        pkey = option_party_map.get((contest.kind, contest.position, opt.position))
+        groups.append(
+            SeatGroupRow(
+                name=opt.printed_name,
+                party_key=pkey,
+                seats=seat_count,
+                direct_seats=opt_seat.direct_seats,
+                women=opt_seat.women,
+                men=opt_seat.men,
+            )
+        )
+
+    if not groups:
+        return None
+
+    summed = sum(g.seats for g in groups)
+    if alloc.awarded is not None:
+        if summed != alloc.awarded:
+            msg = (
+                f"{election.slug}: printed seat groups sum to {summed}, "
+                f"which does not equal printed awarded seats {alloc.awarded}"
+            )
+            raise ValueError(msg)
+        total = alloc.awarded
+    else:
+        total = summed
+
+    groups.sort(key=lambda g: (-g.seats, g.name.casefold(), g.name))
+    return SeatsRow(
+        total=total,
+        majority=compute_majority(total),
+        groups=tuple(groups),
+        regular=alloc.regular,
+    )

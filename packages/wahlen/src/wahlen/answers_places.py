@@ -28,9 +28,12 @@ def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str
         if matched is None:
             continue
         prev_pair = last_by_kind.get(pe.election.kind)
-        if matched.counted_with_other:
+        if matched.extra_refusal is not None:
             comparable = False
-            break_reason: BilingualText | None = REASON_COUNTED_WITH_OTHER
+            break_reason: BilingualText | None = matched.extra_refusal
+        elif matched.counted_with_other:
+            comparable = False
+            break_reason = REASON_COUNTED_WITH_OTHER
         elif prev_pair is not None:
             prev_pe, prev_for_kind = prev_pair
             p_break = place_break_between(
@@ -45,6 +48,9 @@ def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str
             if p_break is not None:
                 comparable = False
                 break_reason = p_break
+            elif prev_for_kind.extra_refusal is not None:
+                comparable = False
+                break_reason = prev_for_kind.extra_refusal
             elif prev_for_kind.counted_with_other:
                 comparable = False
                 break_reason = REASON_COUNTED_WITH_OTHER
@@ -61,7 +67,7 @@ def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str
                 "unit_numbers": list(matched.unit_numbers),
                 "comparable": comparable,
                 "break_reason": None if break_reason is None else break_reason.to_dict(),
-                "evidence": matched.evidence,
+                "evidence": matched.evidence.to_dict(),
             }
         )
         last_by_kind[pe.election.kind] = (pe, matched)
@@ -174,15 +180,18 @@ def build_get_place(
                     place_period_index=matched.period_index,
                     counted_with_other=matched.counted_with_other,
                     joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
+                    extra_refusal=matched.extra_refusal,
                 )
             )
             muni_contests: Sequence[AggContest]
             if matched.basis == "ballot_box" and pe.ballot_box_contests:
                 muni_contests = pe.ballot_box_contests
                 muni_basis: Basis = "ballot_box"
+                muni_extra_refusal = pe.anomalies.ballot_box_extra_refusal()
             else:
                 muni_contests = pe.result_contests
                 muni_basis = muni_contests[0].basis if muni_contests else "unknown"
+                muni_extra_refusal = pe.anomalies.municipality_extra_refusal()
             muni_slices.append(
                 to_slice(
                     pe,
@@ -190,6 +199,7 @@ def build_get_place(
                     basis=muni_basis,
                     counted_with_other=pe.anomalies.counted_with_other_global,
                     joint_postal=(muni_basis != "ballot_box" and pe.anomalies.has_joint_postal),
+                    extra_refusal=muni_extra_refusal,
                 )
             )
 

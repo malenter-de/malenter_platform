@@ -42,6 +42,7 @@ from wahlen.math_rules import (
     round_diff_percent,
 )
 from wahlen.model import Basis, BilingualText, SourceMeta
+from wahlen.parties import is_printed_sum_group_label
 from wahlen.places import place_break_between
 from wahlen.prepare import (
     AggContest,
@@ -160,16 +161,19 @@ def _serialize_contest(
                 missing_prev_reason=missing_prev_reason,
             )
         )
+        eff_kind = (
+            "group" if is_printed_sum_group_label(opt.option.printed_name) else opt.option.kind
+        )
         options_out.append(
             {
                 "printed_name": opt.option.printed_name,
                 "printed_short": opt.option.printed_short,
-                "kind": opt.option.kind,
+                "kind": eff_kind,
                 "party_key": opt.party_key,
                 "votes": opt.votes,
                 "share_percent": opt.share_percent,
                 "comparison": comp,
-                "folded": is_option_folded(opt.option.kind, opt.share_percent),
+                "folded": is_option_folded(eff_kind, opt.share_percent),
             }
         )
     return {
@@ -203,6 +207,7 @@ def _to_series_slice(
     place_period_index: int | None = None,
     counted_with_other: bool = False,
     joint_postal: bool = False,
+    extra_refusal: BilingualText | None = None,
 ) -> SeriesElectionSlice:
     leading = next((c.contest.kind for c in contests if c.leads), None)
     return SeriesElectionSlice(
@@ -218,6 +223,7 @@ def _to_series_slice(
                     party_key=opt.party_key,
                     votes=opt.votes,
                     share_percent=opt.share_percent,
+                    printed_name=opt.option.printed_name,
                 )
                 for opt in c.options
                 if opt.party_key is not None
@@ -229,6 +235,7 @@ def _to_series_slice(
         place_period_index=place_period_index,
         counted_with_other=counted_with_other,
         joint_postal=joint_postal,
+        extra_refusal=extra_refusal,
     )
 
 
@@ -286,6 +293,8 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
                     prev_joint_postal=prev_el.anomalies.has_joint_postal,
                     curr_joint_postal=pe.anomalies.has_joint_postal,
+                    prev_extra_refusal=prev_el.anomalies.municipality_extra_refusal(),
+                    curr_extra_refusal=pe.anomalies.municipality_extra_refusal(),
                     gaps=data.gaps,
                     prev_date=prev_el.election.election_date,
                     curr_date=pe.election.election_date,
@@ -317,6 +326,8 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     curr_basis=agg.basis,
                     prev_counted_with_other=prev_el.anomalies.counted_with_other_global,
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
+                    prev_extra_refusal=prev_el.anomalies.ballot_box_extra_refusal(),
+                    curr_extra_refusal=pe.anomalies.ballot_box_extra_refusal(),
                     gaps=data.gaps,
                     prev_date=prev_el.election.election_date,
                     curr_date=pe.election.election_date,
@@ -386,6 +397,8 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 curr_joint_postal=(
                                     agg.basis != "ballot_box" and pe.anomalies.has_joint_postal
                                 ),
+                                prev_extra_refusal=prev_pp.extra_refusal,
+                                curr_extra_refusal=pp.extra_refusal,
                                 gaps=data.gaps,
                                 prev_date=prev_el.election.election_date,
                                 curr_date=pe.election.election_date,
@@ -424,7 +437,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         for unit, ub, u_contests in pe.units
     ]
 
-    return {
+    payload: dict[str, Any] = {
         "release": data.release.to_dict(),
         "area": area_dict(area.ars, area.name),
         "election": _election_ref(pe),
@@ -434,10 +447,13 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "ballot_box_result": bb_out,
         "places": places_out,
         "units": units_out,
-        "seats": None if pe.election.seats is None else pe.election.seats.to_dict(),
+        "seats": None if pe.seats is None else pe.seats.to_dict(),
         "checks": [chk.to_dict() for chk in pe.checks],
         "sources": _dedup_sources([pe]),
     }
+    if pe.reader_notes:
+        payload["notes"] = [note.to_dict() for note in pe.reader_notes]
+    return payload
 
 
 def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[str, Any]:
@@ -452,6 +468,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
             basis=pe.result_contests[0].basis,
             counted_with_other=pe.anomalies.counted_with_other_global,
             joint_postal=pe.anomalies.has_joint_postal,
+            extra_refusal=pe.anomalies.municipality_extra_refusal(),
         )
         for pe in of_kind
         if pe.result_contests
@@ -470,9 +487,9 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         ),
         "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
         "seats": [
-            {"election": pe.election.slug, "seats": pe.election.seats.to_dict()}
+            {"election": pe.election.slug, "seats": pe.seats.to_dict()}
             for pe in of_kind
-            if pe.election.seats is not None
+            if pe.seats is not None
         ],
         "gaps": [g.to_dict() for g in kind_gaps],
         "sources": _dedup_sources(of_kind),
@@ -497,6 +514,7 @@ def get_turnout_history(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
                 basis=pe.result_contests[0].basis,
                 counted_with_other=pe.anomalies.counted_with_other_global,
                 joint_postal=pe.anomalies.has_joint_postal,
+                extra_refusal=pe.anomalies.municipality_extra_refusal(),
             )
             for pe in of_kind
             if pe.result_contests

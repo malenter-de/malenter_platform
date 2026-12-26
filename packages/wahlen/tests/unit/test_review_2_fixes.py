@@ -41,7 +41,7 @@ def _places(*groups: tuple[str, list[str]]) -> Any:
                         {
                             "elections": {"from": date(1980, 1, 1)},
                             "numbers": nums,
-                            "evidence": f"Evidence for {slug}",
+                            "evidence": {"de": f"Beleg für {slug}", "en": f"Evidence for {slug}"},
                         }
                     ],
                 }
@@ -225,12 +225,15 @@ def test_m2_override_with_other_numbers_requires_explanation() -> None:
                             {
                                 "elections": {"from": date(2000, 1, 1)},
                                 "numbers": ["1"],
-                                "evidence": "base",
+                                "evidence": {"de": "Basis", "en": "base"},
                             },
                             {
                                 "election": "w2021",
                                 "numbers": ["2"],
-                                "evidence": "override without comparability note",
+                                "evidence": {
+                                    "de": "Ausnahme ohne Vergleichshinweis",
+                                    "en": "override without comparability note",
+                                },
                             },
                         ],
                     }
@@ -254,12 +257,12 @@ def test_m2_override_declared_break_is_honoured_in_detail_series_and_membership(
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "base",
+                            "evidence": {"de": "Basis", "en": "base"},
                         },
                         {
                             "election": "w2021",
                             "numbers": ["2"],
-                            "evidence": "2021 moved",
+                            "evidence": {"de": "2021 verschoben", "en": "2021 moved"},
                             "comparable_with_next": False,
                             "break_reason": {
                                 "de": "Grenze 2021 verschoben.",
@@ -427,7 +430,7 @@ def test_l4_two_ballot_boxes_with_one_number_are_refused(helpers: Any) -> None:
                         {
                             "elections": {"from": date(1980, 1, 1)},
                             "numbers": ["100000"],
-                            "evidence": "e",
+                            "evidence": {"de": "Beleg", "en": "e"},
                         }
                     ],
                 }
