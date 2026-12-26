@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,14 +14,27 @@ from malenter.config import DATABASE_URL_ENV
 from malenter.freeze import ContractValidator
 from malenter.instance import InstanceConfigError
 from malenter.load import LoadError
+from wahlen.aggregate import is_leading_contest
 from wahlen.answers import prepare_wahlen_data
 from wahlen.cli import _build_parser
 from wahlen.cli import main as wahlen_main
+from wahlen.db_read import read_election_inputs_from_db
 from wahlen.freeze import default_release_meta, freeze_prepared_data
+from wahlen.load import load_election_input
 from wahlen.load_source import (
     default_reader_label,
     load_publisher_source,
     resolve_election_file,
+)
+from wahlen.model import (
+    BilingualText,
+    ContestRow,
+    ElectionInput,
+    OptionRow,
+    TurnoutRow,
+    UnitContestRow,
+    UnitRow,
+    VoteRow,
 )
 
 pytestmark = pytest.mark.unit
@@ -282,3 +296,114 @@ def test_cli_load_and_release_argument_parsing_and_missing_db_url(
     assert rc_rel == 1
     assert "wa-release" in capsys.readouterr().err
     assert sys.executable  # keep import clean
+
+
+def test_l2_two_question_referendum_has_single_leading_contest_and_loads(
+    invented_municipality: Any,
+    fake_wahlen_conn_factory: Any,
+) -> None:
+    """L2: a two-question referendum marks only the first question as leading and loads cleanly."""
+    bundle = invented_municipality
+    decl = next(
+        s
+        for e in bundle.cfg.elections
+        if e.slug == "buergerentscheid-2024"
+        for s in e.sources
+        if s.meta.role == "primary"
+    )
+    c1 = ContestRow(
+        kind="question",
+        position=1,
+        question="Frage 1: Soll das Freibad saniert werden?",
+        options=(
+            OptionRow(1, "answer", "Ja", "Ja", "Q1 Ja"),
+            OptionRow(2, "answer", "Nein", "Nein", "Q1 Nein"),
+        ),
+    )
+    c2 = ContestRow(
+        kind="question",
+        position=2,
+        question="Frage 2: Soll der Eintritt stabil bleiben?",
+        options=(
+            OptionRow(1, "answer", "Ja", "Ja", "Q2 Ja"),
+            OptionRow(2, "answer", "Nein", "Nein", "Q2 Nein"),
+        ),
+    )
+    contests = (c1, c2)
+    leading = [is_leading_contest(c, contests) for c in contests]
+    assert leading == [True, False]
+
+    two_q = ElectionInput(
+        slug="buergerentscheid-2024",
+        kind="municipal_referendum",
+        election_date=date(2024, 10, 6),
+        round=1,
+        title=BilingualText("Bürgerentscheid 2024", "Municipal referendum 2024"),
+        result_status="final",
+        contests=contests,
+        units=(
+            UnitRow(
+                area_key=bundle.ars,
+                number="001",
+                printed_name="Norddorf Schule",
+                kind="ballot_box",
+                postal_mode="included",
+                source_ref="row 1",
+                contests=(
+                    UnitContestRow(
+                        "question",
+                        1,
+                        TurnoutRow(entitled=100, voters=60, invalid=0, valid=60),
+                        (VoteRow(1, 40), VoteRow(2, 20)),
+                    ),
+                    UnitContestRow(
+                        "question",
+                        2,
+                        TurnoutRow(entitled=100, voters=60, invalid=0, valid=60),
+                        (VoteRow(1, 35), VoteRow(2, 25)),
+                    ),
+                ),
+            ),
+            UnitRow(
+                area_key=bundle.ars,
+                number="003",
+                printed_name="Süddorf Hof",
+                kind="ballot_box",
+                postal_mode="included",
+                source_ref="row 2",
+                contests=(
+                    UnitContestRow(
+                        "question",
+                        1,
+                        TurnoutRow(entitled=100, voters=50, invalid=0, valid=50),
+                        (VoteRow(1, 25), VoteRow(2, 25)),
+                    ),
+                    UnitContestRow(
+                        "question",
+                        2,
+                        TurnoutRow(entitled=100, voters=50, invalid=0, valid=50),
+                        (VoteRow(1, 30), VoteRow(2, 20)),
+                    ),
+                ),
+            ),
+        ),
+        printed_totals=(),
+        notes=(),
+        sources=(decl.meta,),
+    )
+
+    conn = fake_wahlen_conn_factory()
+    res = load_election_input(
+        conn,
+        two_q,
+        cfg=bundle.cfg,
+        publisher_source=bundle.publisher_source,
+        source_decl=decl,
+        filename="two_q.xlsx",
+        sha256=decl.meta.sha256,
+        file_bytes=512,
+        fetched_at="2026-12-25",
+    )
+    assert res.action == "inserted"
+    assert sum(1 for c in conn.contests if c["leads"]) == 1
+    assert read_election_inputs_from_db(conn, ars=bundle.ars) == (two_q,)
