@@ -103,6 +103,29 @@ test("buildDirectVotesViewModel maps votes, gap notes, 3-option state/county res
 	assert.equal(vmDe.rules[1].steps.length, 3);
 });
 
+test("L1: unknown vote keeps its own note when it differs from the gap note", async () => {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}.json`), "utf8"));
+	const directVotes = JSON.parse(
+		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/direct-votes.json`), "utf8"),
+	);
+
+	// Identical text (case-insensitive) already inside the gap note is deduplicated.
+	assert.equal(buildDirectVotesViewModel(directVotes, catalogue, "de").votes[1].note, null);
+	assert.equal(buildDirectVotesViewModel(directVotes, catalogue, "en").votes[1].note, null);
+
+	// A distinct vote note adds provenance/context and must be preserved beside the gap note.
+	const withDistinctNote = structuredClone(directVotes);
+	withDistinctNote.votes[1].note = {
+		de: "Laut Anzeiger abgestimmt.",
+		en: "Voted on, says the gazette.",
+	};
+	const deUnknown = buildDirectVotesViewModel(withDistinctNote, catalogue, "de").votes[1];
+	const enUnknown = buildDirectVotesViewModel(withDistinctNote, catalogue, "en").votes[1];
+	assert.equal(deUnknown.note, "Laut Anzeiger abgestimmt.");
+	assert.equal(enUnknown.note, "Voted on, says the gazette.");
+	assert.ok(deUnknown.gapNote?.includes("Verkehrsberuhigung"));
+});
+
 test("Req 4: referendums are excluded from election kinds, history routes, and turnout series", async () => {
 	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}.json`), "utf8"));
 	const turnout = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/turnout.json`), "utf8"));
