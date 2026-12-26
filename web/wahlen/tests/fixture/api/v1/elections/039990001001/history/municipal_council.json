@@ -1,0 +1,228 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"kind": "municipal_council",
+	"series": [
+		{
+			"party": {
+				"key": "cdu",
+				"short_name": "CDU",
+				"name": "Christlich Demokratische Union Deutschlands",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 2214,
+					"share_percent": 30.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "spd",
+				"short_name": "SPD",
+				"name": "Sozialdemokratische Partei Deutschlands",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 1771,
+					"share_percent": 24.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "ube",
+				"short_name": "UBE",
+				"name": "Unabhängige Bürger Erlenhagen",
+				"kind": "voter_group"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 1476,
+					"share_percent": 20.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "gruene",
+				"short_name": "GRÜNE",
+				"name": "BÜNDNIS 90/DIE GRÜNEN",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 886,
+					"share_percent": 12.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "zukunft_erlen",
+				"short_name": "ZfE",
+				"name": "Zukunft für Erlenhagen",
+				"kind": "voter_group"
+			},
+			"contest": "single",
+			"folded": false,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 738,
+					"share_percent": 10.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		},
+		{
+			"party": {
+				"key": "fdp",
+				"short_name": "FDP",
+				"name": "Freie Demokratische Partei",
+				"kind": "party"
+			},
+			"contest": "single",
+			"folded": true,
+			"points": [
+				{
+					"election": "gemeindewahl-2023",
+					"date": "2023-05-14",
+					"basis": "all",
+					"votes": 295,
+					"share_percent": 4.0,
+					"joined": false,
+					"break_reason": null
+				}
+			]
+		}
+	],
+	"turnout": {
+		"kind": "municipal_council",
+		"points": [
+			{
+				"election": "gemeindewahl-2023",
+				"date": "2023-05-14",
+				"turnout": {
+					"basis": "all",
+					"entitled": 5010,
+					"voters": 2505,
+					"turnout_percent": 50.0,
+					"ballot_box_percent": null,
+					"with_card": 601,
+					"with_card_percent": 12.0,
+					"invalid": 45,
+					"valid": 7380
+				},
+				"joined": false,
+				"break_reason": null
+			}
+		]
+	},
+	"seats": [
+		{
+			"election": "gemeindewahl-2023",
+			"seats": {
+				"total": 19,
+				"majority": 10,
+				"groups": [
+					{
+						"name": "CDU",
+						"party_key": "cdu",
+						"seats": 6,
+						"direct_seats": 4
+					},
+					{
+						"name": "SPD",
+						"party_key": "spd",
+						"seats": 5,
+						"direct_seats": 3
+					},
+					{
+						"name": "UBE",
+						"party_key": "ube",
+						"seats": 4,
+						"direct_seats": 2
+					},
+					{
+						"name": "GRÜNE",
+						"party_key": "gruene",
+						"seats": 2,
+						"direct_seats": 0
+					},
+					{
+						"name": "ZfE",
+						"party_key": "zukunft_erlen",
+						"seats": 2,
+						"direct_seats": 0
+					}
+				]
+			}
+		}
+	],
+	"gaps": [
+		{
+			"kind": "municipal_council",
+			"from": "2013-05-26",
+			"to": "2018-05-06",
+			"missing": "votes",
+			"note": {
+				"de": "2013 bis 2018: nur Sitze bekannt, keine Stimmenzahlen veröffentlicht. Angefragt bei der Gemeinde Erlenhagen.",
+				"en": "2013 to 2018: seat distribution only, no vote counts published. Requested from the municipality of Erlenhagen."
+			}
+		}
+	],
+	"sources": [
+		{
+			"id": "gem-gw23",
+			"publisher": "Gemeinde Erlenhagen (Testquelle)",
+			"title": "Endgültiges Ergebnis der Gemeindewahl am 14. Mai 2023",
+			"official_url": "https://wahlen.example.org/gw23/erlenhagen.csv",
+			"sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+			"retrieved_on": "2026-02-10",
+			"licence": null,
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}

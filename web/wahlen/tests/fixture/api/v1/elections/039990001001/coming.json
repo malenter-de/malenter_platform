@@ -1,0 +1,94 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"coming": [
+		{
+			"kind": "state",
+			"title": {
+				"de": "Landtagswahl, 1. Wahlgang; Prüfung Süd",
+				"en": "State election, 1st ballot; Süd review"
+			},
+			"certainty": "fixed",
+			"year": 2027,
+			"when": {
+				"de": "Sonntag, 18. April 2027",
+				"en": "Sunday, 18 April 2027"
+			},
+			"from": "2027-04-18",
+			"to": "2027-04-18",
+			"note": null,
+			"source_url": "https://wahlen.example.org/termine/ltw-2027",
+			"checked_on": "2026-02-28"
+		},
+		{
+			"kind": "mayor",
+			"title": {
+				"de": "Bürgermeisterwahl",
+				"en": "Mayoral election"
+			},
+			"certainty": "calculated",
+			"year": 2028,
+			"when": {
+				"de": "voraussichtlich zwischen November 2027 und April 2028",
+				"en": "probably between November 2027 and April 2028"
+			},
+			"from": "2027-11-01",
+			"to": "2028-04-30",
+			"note": {
+				"de": "Berechnet aus dem Ende der Amtszeit im Juli 2028. Der Wahltag ist noch nicht festgelegt.",
+				"en": "Calculated from the end of the term in July 2028. The election day has not been set."
+			},
+			"source_url": "https://erlenhagen.example/wahlen/bm-2022.pdf",
+			"checked_on": "2026-02-28"
+		},
+		{
+			"kind": "municipal_council",
+			"title": {
+				"de": "Gemeindewahl",
+				"en": "Municipal council election"
+			},
+			"certainty": "announced",
+			"year": 2028,
+			"when": {
+				"de": "Frühjahr 2028",
+				"en": "spring 2028"
+			},
+			"from": null,
+			"to": null,
+			"note": {
+				"de": "Der Wahltag ist noch nicht festgelegt.",
+				"en": "The election day has not been set."
+			},
+			"source_url": "https://wahlen.example.org/termine",
+			"checked_on": "2026-02-28"
+		},
+		{
+			"kind": "federal",
+			"title": {
+				"de": "Bundestagswahl",
+				"en": "Federal election"
+			},
+			"certainty": "window",
+			"year": 2029,
+			"when": {
+				"de": "zwischen Ende Januar und Ende März 2029",
+				"en": "between late January and late March 2029"
+			},
+			"from": "2029-01-26",
+			"to": "2029-03-25",
+			"note": {
+				"de": "Zeitraum nach Artikel 39 des Grundgesetzes; bei einer Auflösung des Bundestages früher.",
+				"en": "Period under Article 39 of the Basic Law; earlier if the Bundestag is dissolved."
+			},
+			"source_url": "https://gesetze.example.org/gg/art_39",
+			"checked_on": "2026-02-28"
+		}
+	]
+}

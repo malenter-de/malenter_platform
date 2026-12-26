@@ -2,7 +2,7 @@
 // src/styles/party-colours.css. Any unknown party key, null key, or local voter
 // group (Party.kind === "voter_group") receives the neutral class.
 
-import type { Party } from "./api/client.ts";
+import type { ElectionKind, Party } from "./api/client.ts";
 
 export const KNOWN_PARTY_KEYS = [
 	"cdu",
@@ -40,4 +40,18 @@ export function resolvePartyColourClass(partyKey: string | null, partiesByKey: R
 	if (entry?.kind === "voter_group") return "party-neutral";
 	if (KNOWN_PARTY_SET.has(partyKey)) return `party-${partyKey}`;
 	return "party-neutral";
+}
+
+export const KIND_COLOUR_CLASSES: Readonly<Partial<Record<ElectionKind, string>>> = {
+	federal: "kind-federal",
+	european: "kind-european",
+	state: "kind-state",
+	district_council: "kind-district-council",
+	municipal_council: "kind-municipal-council",
+	mayor: "kind-mayor",
+	district_administrator: "kind-district-administrator",
+};
+
+export function resolveKindColourClass(kind: ElectionKind): string {
+	return KIND_COLOUR_CLASSES[kind] ?? "party-neutral";
 }

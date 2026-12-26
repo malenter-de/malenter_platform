@@ -2,6 +2,8 @@
 
 Usage::
 
+    python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
+        [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
     python -m wahlen freeze --instance <name> --archive <folder> --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
@@ -15,15 +17,18 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from election_files import ElectionFileError
+from election_files import ElectionFileError, reading_to_json
 from malenter.freeze import YAML_ERROR, ContractValidationError
-from malenter.instance import InstanceConfigError
+from malenter.instance import InstanceConfigError, load_instance
+from malenter.intake import IntakeError, IntakeException
+from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
 from wahlen.freeze import SourceHashMismatchError, freeze_instance
 from wahlen.instance import resolve_instance_dir
 from wahlen.model import ReadingContradictionError
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
+from wahlen.reader import read_election_file_sandboxed
 from wahlen.records import check_records_freshness
 
 
@@ -33,6 +38,52 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Build checked election answers and frozen read-API JSON files.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    read_p = sub.add_parser(
+        "read",
+        help="Read one election file inside the safe-intake sandbox and print neutral JSON.",
+    )
+    read_p.add_argument(
+        "file",
+        type=Path,
+        help="Path to the election file (.zip, .csv, .xls, or .xlsx).",
+    )
+    read_p.add_argument(
+        "--key",
+        default=None,
+        help="Official municipality key (8-digit AGS, 11-digit key, or 12-digit ARS).",
+    )
+    read_p.add_argument(
+        "--companion",
+        type=Path,
+        default=None,
+        help="Path to the companion field-name workbook (.xlsx) for coded CSV downloads.",
+    )
+    read_p.add_argument(
+        "--publisher-url",
+        default=None,
+        help="Publisher download address to record in document metadata.",
+    )
+    read_p.add_argument(
+        "--max-member-bytes",
+        type=int,
+        default=None,
+        help=(
+            "Maximum decompressed size in bytes allowed per ZIP/XLSX member "
+            "(defaults: 64 MiB for federal .zip, 128 MiB for spreadsheets)."
+        ),
+    )
+    read_p.add_argument(
+        "--indent",
+        type=int,
+        default=None,
+        help="Optional JSON indentation width for human inspection.",
+    )
+    read_p.add_argument(
+        "--instance",
+        default=None,
+        help="Optional instance directory or name for reviewed [[intake.exceptions]] entries.",
+    )
 
     freeze_p = sub.add_parser(
         "freeze",
@@ -74,7 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     records_p = sub.add_parser(
         "records",
-        help="List coming-election or council records older than 120 days or past.",
+        help="List coming-election, council or direct-votes records older than 120 days or past.",
     )
     records_p.add_argument(
         "--instance",
@@ -96,6 +147,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
+        if args.command == "read":
+            intake_exceptions: tuple[IntakeException, ...] = ()
+            if args.instance is not None:
+                intake_exceptions = load_instance(
+                    resolve_instance_dir(args.instance)
+                ).intake_exceptions
+            reading = read_election_file_sandboxed(
+                args.file,
+                key=args.key,
+                companion=args.companion,
+                publisher_url=args.publisher_url,
+                max_member_bytes=args.max_member_bytes,
+                intake_exceptions=intake_exceptions,
+            )
+            sys.stdout.write(reading_to_json(reading, indent=args.indent))
+            sys.stdout.write("\n")
+            if any(note.code == "key_not_found" for note in reading.notes):
+                print(
+                    f"wahlen error: official key {args.key!r} matched no rows in {args.file.name}",
+                    file=sys.stderr,
+                )
+                return 1
+            return 0
         if args.command == "freeze":
             instance_dir = resolve_instance_dir(args.instance)
             written = freeze_instance(
@@ -124,10 +198,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         ElectionFileError,
         FileNotFoundError,
         InstanceConfigError,
+        IntakeError,
+        OSError,
         PartyMappingError,
         PlaceAssignmentError,
         PlaceConfigError,
         ReadingContradictionError,
+        SandboxError,
         SourceHashMismatchError,
         ValueError,
         YAML_ERROR,

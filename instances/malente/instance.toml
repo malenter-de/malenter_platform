@@ -15,6 +15,46 @@ ars = "010550028028"
 name = "Malente"
 level = "municipality"
 
+# Localities of Malente seeded into core.area (key_scheme = "local") and
+# linked to the municipality in core.area_relation ("administrative").
+# Sources: instances/malente/elections/places.toml and
+# docs/research/elections-2026-12.md ("Places over time").
+[[area.localities]]
+slug = "bad-malente-gremsmuehlen"
+name = "Bad Malente-Gremsmühlen und Neversfelde"
+
+[[area.localities]]
+slug = "benz"
+name = "Benz"
+
+[[area.localities]]
+slug = "kreuzfeld"
+name = "Kreuzfeld"
+
+[[area.localities]]
+slug = "krummsee"
+name = "Krummsee"
+
+[[area.localities]]
+slug = "malkwitz-soehren"
+name = "Malkwitz und Söhren"
+
+[[area.localities]]
+slug = "neukirchen"
+name = "Neukirchen"
+
+[[area.localities]]
+slug = "nuechel"
+name = "Nüchel"
+
+[[area.localities]]
+slug = "sieversdorf"
+name = "Sieversdorf"
+
+[[area.localities]]
+slug = "timmdorf"
+name = "Timmdorf"
+
 [framework]
 # The plans before 2024 print product groups and products with their number
 # in the state's product framework as the key and no code beside it

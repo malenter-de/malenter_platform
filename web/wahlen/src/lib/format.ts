@@ -71,6 +71,25 @@ export function formatPercent(value: number | null | undefined, locale: Locale):
 	return locale === "de" ? `${num}${NBSP}%` : `${num}%`;
 }
 
+/**
+ * Format a vote share percentage. Zero means none: when the printed share rounds
+ * to 0.0 while votes are above 0, display "< 0,1 %" (de) or "< 0.1 %" (en).
+ */
+export function formatSharePercent(
+	value: number | null | undefined,
+	votes: number | null | undefined,
+	locale: Locale,
+): string {
+	if (value === null || value === undefined) return DASH;
+	const num = typographicMinus(formatters[locale].decimal.format(cleanZero(value)));
+	const zeroPrinted = formatters[locale].decimal.format(0);
+	if (num === zeroPrinted && typeof votes === "number" && votes > 0) {
+		const threshold = formatters[locale].decimal.format(0.1);
+		return `<${NBSP}${threshold}${NBSP}%`;
+	}
+	return locale === "de" ? `${num}${NBSP}%` : `${num}%`;
+}
+
 /** Format a signed change in percentage points, e.g. 3.0 -> "+3,0 Pp." (de) or "+3.0 pp" (en). */
 export function formatPoints(value: number | null | undefined, locale: Locale): string {
 	if (value === null || value === undefined) return DASH;

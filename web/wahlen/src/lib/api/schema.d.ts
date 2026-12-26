@@ -157,6 +157,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/elections/{ars}/direct-votes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Direct votes on a question, inadmissible petitions, and how a referendum comes about. */
+		get: operations["getDirectVotes"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/elections/{ars}/results": {
 		parameters: {
 			query?: never;
@@ -558,6 +575,129 @@ export interface components {
 				url: string;
 			}[];
 		};
+		/** @description One selectable choice on the ballot of a direct vote. */
+		DirectVoteOption: {
+			name: components["schemas"]["Text"];
+			text: components["schemas"]["Text"];
+		};
+		/** @description One option's printed count and derived shares inside one area's result, in the order of the vote's `options`. */
+		DirectVoteOptionResult: {
+			name: components["schemas"]["Text"];
+			/** @description Printed vote count; null when not stated, never zero. */
+			votes: number | null;
+			/** @description Share of `valid` votes, rounded once half up to one decimal; null when `votes` or `valid` is missing. */
+			share_percent: number | null;
+			/** @description Share of `entitled` voters, rounded once half up to one decimal; null when `votes` or `entitled` is missing. */
+			of_entitled_percent: number | null;
+		};
+		/** @description Official result of a direct vote for one named area and level. A county's (`county`) or the state's (`state`) figures are never the municipality's (`municipality`) and always belong to the area named here. */
+		DirectVoteResult: {
+			/** @description Name of the counted area; never assumed to be the municipality when `area_level` is `county` or `state`. */
+			area_name: components["schemas"]["Text"];
+			/**
+			 * @description Administrative level of the counted area. Figures with `county` or `state` are for that larger area, never for the municipality.
+			 * @enum {string}
+			 */
+			area_level: "municipality" | "county" | "state";
+			/** @description Entitled voters as printed; null when not stated, never zero. */
+			entitled: number | null;
+			/** @description Voters as printed; null when not stated, never zero. */
+			voters: number | null;
+			/** @description Voters by entitled, rounded once half up to one decimal; null when `voters` or `entitled` is missing. */
+			turnout_percent: number | null;
+			/** @description Invalid ballots as printed; null when not stated, never zero. */
+			invalid: number | null;
+			/** @description Valid ballots as printed; null when not stated, never zero. */
+			valid: number | null;
+			/** @description Per-option counts and shares in the order of the vote's `options`. */
+			options: components["schemas"]["DirectVoteOptionResult"][];
+			/** Format: uri */
+			source_url: string;
+			source_title: components["schemas"]["Text"];
+			/** @description Page or table reference in the official source. */
+			source_ref: string;
+		};
+		/** @description One municipal or state referendum held on a question. */
+		DirectVote: {
+			/** @enum {string} */
+			kind: "municipal_referendum" | "state_referendum";
+			/** Format: date */
+			date: string;
+			title: components["schemas"]["Text"];
+			/** @description What the vote was about, in one sentence. */
+			question_note: components["schemas"]["Text"];
+			/** @enum {string} */
+			scope: "municipality" | "state";
+			/** @enum {string} */
+			outcome: "accepted" | "rejected" | "quorum_missed" | "unknown";
+			/** @description Explanatory note in both languages (required when no official source exists), or null. */
+			note: components["schemas"]["Text"] | null;
+			/** Format: date */
+			checked_on: string;
+			/**
+			 * Format: uri
+			 * @description Official source page; null when no official source exists (`outcome` must then be `unknown`).
+			 */
+			source_url: string | null;
+			/** @description Official source title in both languages; null when `source_url` is null. */
+			source_title: components["schemas"]["Text"] | null;
+			/** @description Ballot options in printed order; empty when no official ballot wording or result is published. */
+			options: components["schemas"]["DirectVoteOption"][];
+			/** @description Official figures per counted area, each naming its own `area_name` and `area_level`. A county's or the state's figures are never the municipality's. */
+			results: components["schemas"]["DirectVoteResult"][];
+		};
+		/** @description A petition for a referendum that was officially held inadmissible. */
+		DirectVotePetition: {
+			/** @description Calendar year of the decision. */
+			year: number;
+			/**
+			 * Format: date
+			 * @description Exact decision date when known; null when only the year is given.
+			 */
+			date: string | null;
+			title: components["schemas"]["Text"];
+			note: components["schemas"]["Text"];
+			/** Format: uri */
+			source_url: string;
+			source_title: components["schemas"]["Text"];
+			/**
+			 * Format: date
+			 * @description Date a person last verified the source page, or null when omitted.
+			 */
+			checked_on: string | null;
+		};
+		/** @description How a municipal or state referendum comes about, from an official source. */
+		DirectVoteRule: {
+			/** @enum {string} */
+			level: "municipality" | "state";
+			title: components["schemas"]["Text"];
+			/** @description Procedural steps in the file's order, one sentence per item, in both languages. */
+			steps: components["schemas"]["Text"][];
+			/** Format: uri */
+			source_url: string;
+			source_title: components["schemas"]["Text"];
+			/**
+			 * Format: date
+			 * @description Date stated by the official source itself.
+			 */
+			as_of: string;
+			/**
+			 * Format: date
+			 * @description Date a person last verified the source page.
+			 */
+			checked_on: string;
+		};
+		/** @description Direct votes (newest first), inadmissible petitions (newest first), and procedural rules (in file order). Referendum gaps stay in `getElections.gaps` and are not repeated here. */
+		DirectVotes: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			/** @description Direct votes, newest first. */
+			votes: components["schemas"]["DirectVote"][];
+			/** @description Inadmissible petitions with official sources, newest first. */
+			petitions: components["schemas"]["DirectVotePetition"][];
+			/** @description Procedural rules in the file's order. */
+			rules: components["schemas"]["DirectVoteRule"][];
+		};
 		ResultRow: {
 			election: string;
 			/** @enum {string} */
@@ -814,6 +954,29 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Council"];
+				};
+			};
+		};
+	};
+	getDirectVotes: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description The municipality's 12-digit regional key. */
+				ars: components["parameters"]["Ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The direct votes */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["DirectVotes"];
 				};
 			};
 		};

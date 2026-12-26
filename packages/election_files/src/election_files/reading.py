@@ -7,6 +7,7 @@ record is a frozen dataclass; JSON encoding and strict decoding live in
 
 from __future__ import annotations
 
+import ast
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -52,6 +53,10 @@ POSTAL_MODES: frozenset[str] = frozenset({"included", "separate", "excluded"})
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHARE_RE = re.compile(r"^\d+(?:\.\d+)?$")
+_UNKNOWN_COLUMN_MSG_RE = re.compile(
+    r"^Unknown column heading (?P<heading>(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))"
+    r"(?: in (?P<member>.+))?$"
+)
 
 
 class ElectionFileError(ValueError):
@@ -66,6 +71,16 @@ class UnknownColumnError(ElectionFileError):
     """Raised when a file carries an unrecognised structural column heading."""
 
     def __init__(self, heading: str, *, member: str | None = None) -> None:
+        if member is None and (match := _UNKNOWN_COLUMN_MSG_RE.fullmatch(heading)):
+            try:
+                parsed_heading = ast.literal_eval(match.group("heading"))
+            except SyntaxError, ValueError:
+                parsed_heading = None
+            if isinstance(parsed_heading, str):
+                self.heading = parsed_heading
+                self.member = match.group("member")
+                super().__init__(heading)
+                return
         self.heading = heading
         self.member = member
         where = f" in {member}" if member else ""

@@ -6,14 +6,17 @@ import ResultBars from "../components/ResultBars.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ContestResult, ElectionDetail } from "../lib/api/client.ts";
+import type { Catalogue, ContestResult, ElectionDetail, PlaceList } from "../lib/api/client.ts";
 import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
 import {
 	contestDisplayLabel,
+	directVotesPath,
 	electionContestPath,
 	electionPath,
 	electionsPath,
+	historyPath,
 	homePath,
+	isReferendumKind,
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
@@ -34,11 +37,13 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detail: ElectionDetail;
+	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
+	hasDirectVotes?: boolean;
 }
 
-const { locale, catalogue, detail, contestKind, contestIndex } = Astro.props;
+const { locale, catalogue, detail, placeList, contestKind, contestIndex, hasDirectVotes = false } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -53,8 +58,9 @@ const bars = activeContest
 	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
 	: [];
 const foldedCount = bars.filter((item) => item.folded).length;
+const linkedPlaceSlugs = new Set((placeList?.places ?? []).map((p) => p.slug));
 const placesModel = activeContest
-	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex)
+	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex, linkedPlaceSlugs)
 	: null;
 const fallbackCsv =
 	activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale, activeIndex) : null;
@@ -130,6 +136,17 @@ const methodBody = !activeContest
 				{detail.next && nextTitle && (
 					<a class="nav-pill" href={electionPath(locale, detail.next)}>
 						{fill(t.election.nextLink, { title: nextTitle })} <span aria-hidden="true">›</span>
+					</a>
+				)}
+				{isReferendumKind(detail.election.kind) ? (
+					hasDirectVotes && (
+						<a class="nav-pill" href={directVotesPath(locale)}>
+							{t.directVotes.navLabel} <span aria-hidden="true">›</span>
+						</a>
+					)
+				) : (
+					<a class="nav-pill" href={historyPath(locale, detail.election.kind)}>
+						{fill(t.footer.links.history, { kind: t.kinds[detail.election.kind] })} <span aria-hidden="true">›</span>
 					</a>
 				)}
 				<a class="nav-pill" href={electionsPath(locale)}>

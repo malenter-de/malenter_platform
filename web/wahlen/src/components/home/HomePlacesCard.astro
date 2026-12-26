@@ -1,0 +1,89 @@
+---
+// "Wie hat dein Ort gewählt?" card for the Start page with one-tap links to
+// every place of the municipality.
+import { copy } from "../../copy/index.ts";
+import type { PlaceList } from "../../lib/api/client.ts";
+import { placePath, placesPath } from "../../lib/pages.ts";
+import type { Locale } from "../../shared/locales.ts";
+
+interface Props {
+	locale: Locale;
+	placeList: PlaceList;
+}
+
+const { locale, placeList } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+---
+
+<section class="home-places-card arbo-surface" aria-labelledby="home-places-heading" data-home-places>
+	<div class="home-places-head">
+		<h2 id="home-places-heading" class="display-md">
+			{t.home.placesHeading}
+		</h2>
+		<a class="text-link" href={placesPath(locale)}> {t.home.allPlacesLink}&#x2060;<span aria-hidden="true">›</span> </a>
+	</div>
+	<p class="home-places-lead">{t.home.placesLead}</p>
+	<ul class="home-places-list">
+		{placeList.places.map((place) => (
+			<li>
+				<a class="place-chip" href={placePath(locale, place.slug)} lang={dataLang}>
+					{place.name}
+				</a>
+			</li>
+		))}
+	</ul>
+</section>
+
+<style>
+.home-places-card {
+	padding: clamp(0.9rem, 2.4vw, 1.35rem);
+	display: grid;
+	align-content: start;
+	gap: 0.6rem;
+	min-width: 0;
+}
+
+.home-places-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.3rem 0.9rem;
+}
+
+.home-places-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.home-places-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.place-chip {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.8rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--blue);
+	font-size: 0.88rem;
+	font-weight: 590;
+	text-decoration: none;
+}
+
+.place-chip:hover {
+	background: var(--area-soft);
+	border-color: var(--area-text);
+	color: var(--area-text);
+}
+</style>

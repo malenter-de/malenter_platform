@@ -7,11 +7,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 
 from event_feeds import read_bytes, reading_to_json
+from malenter.instance import load_instance
 from malenter.register import load_instance_datasets
+from termine import cli
+from termine.catalog import (
+    build_place_lookup,
+    load_optional_categories,
+    load_optional_places,
+    resolve_place_text,
+    validate_source_categories,
+)
 from termine.load import load_readings_folder
+from termine.match import match_instance
 from termine.sources import find_unexpected_public_originals, load_all_calendar_sources
 from termine.status import get_sources_status
 
@@ -135,6 +146,139 @@ class TestMalenteCalendarDeclarations:
             assert reading.state == "ok", (
                 f"{src.id} ({src.format}) failed sample read: {reading.state}"
             )
+
+    def test_malente_places_and_categories_catalogs_validate_strictly(self) -> None:
+        """Items 13 & 14: Malente's places.toml and categories.toml validate and match sources."""
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        places = load_optional_places(MALENTE_INSTANCE)
+        categories = load_optional_categories(MALENTE_INSTANCE)
+        assert places is not None
+        assert categories is not None
+
+        validate_source_categories(sources, categories)
+        assert categories.slugs == {
+            "rathaus",
+            "kreistag",
+            "veranstaltungen",
+            "kirche",
+            "vereine",
+            "parteien",
+        }
+
+        by_slug = places.by_slug()
+        assert len(by_slug) == 25
+        # Bosau is outside (documented in calendar-2026-12.md); Timmdorf addresses carry area.
+        assert by_slug["st-petri-bosau"].outside is True
+        for slug in (
+            "feuerwehrhaus-timmdorf",
+            "landgasthof-kasch",
+            "badestelle-bolzplatz-timmdorf",
+            "traenke-timmdorf",
+        ):
+            assert by_slug[slug].area == "timmdorf"
+
+        # Plain spelling joins resolve to the same place; towns alone stay out.
+        lookup = build_place_lookup(places.places)
+        ti_a = resolve_place_text("Tourist Info Malente", lookup)
+        ti_b = resolve_place_text("Tourist Information Malente", lookup)
+        assert ti_a is not None and ti_a == ti_b
+        mm_kirche = resolve_place_text("Maria-Magdalenen-Kirche, Bahnhofstraße 64, Malente", lookup)
+        mm_tour = resolve_place_text(
+            "Maria-Magdalenen-Kirche, Bahnhofstr. 64, 23714 Malente", lookup
+        )
+        assert mm_kirche is not None and mm_kirche == mm_tour
+
+        for town_alone in (
+            "Eutin",
+            "Plön",
+            "Malente",
+            "Hutzfeld",
+            "Tröndel",
+            "Kasseedorf",
+            "Grebin",
+            "Lütjenburg",
+        ):
+            assert resolve_place_text(town_alone, lookup) is None
+
+    def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
+        """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""
+        places = load_optional_places(MALENTE_INSTANCE)
+        assert places is not None
+        lookup = build_place_lookup(places.places)
+
+        for generic in ("Gemeindehaus", "Tränke", "Badestelle / Bolzplatz"):
+            assert resolve_place_text(generic, lookup) is None, (
+                f"Bare generic name {generic!r} must not match a venue"
+            )
+
+        expected = {
+            "Gemeindehaus Scharbeutz": "gemeindehaus-scharbeutz",
+            "Gemeindehaus, Strandallee 111, Scharbeutz, 23683": "gemeindehaus-scharbeutz",
+            "Tränke Timmdorf": "traenke-timmdorf",
+            "Tränke, Dorfstraße 3, Timmdorf-Malente": "traenke-timmdorf",
+            "Badestelle / Bolzplatz Timmdorf": "badestelle-bolzplatz-timmdorf",
+            "Badestelle / Bolzplatz, Am Behlersee, Timmdorf": "badestelle-bolzplatz-timmdorf",
+        }
+        for spelling, slug in expected.items():
+            resolved = resolve_place_text(spelling, lookup)
+            assert resolved is not None and resolved.slug == slug, (spelling, resolved)
+
+    def test_f7_malente_locality_names_match_elections_places(self) -> None:
+        """F7: every [[area.localities]] entry in instance.toml matches elections/places.toml."""
+        import tomllib
+
+        inst = load_instance(MALENTE_INSTANCE)
+        elections_raw = tomllib.loads(
+            (MALENTE_INSTANCE / "elections" / "places.toml").read_text(encoding="utf-8")
+        )
+        elections_by_slug = {
+            str(entry["slug"]): str(entry["name"]) for entry in elections_raw.get("place", [])
+        }
+        assert inst.localities
+        for loc in inst.localities:
+            assert loc.slug in elections_by_slug, f"Unknown locality slug {loc.slug!r}"
+            assert loc.name == elections_by_slug[loc.slug], (
+                f"Locality {loc.slug!r}: instance.toml has {loc.name!r}, "
+                f"elections/places.toml has {elections_by_slug[loc.slug]!r}"
+            )
+
+    @pytest.mark.parametrize("command", ["match", "load"])
+    def test_malente_match_and_default_load_succeed_on_fresh_database(
+        self,
+        command: str,
+        tmp_path: Path,
+        make_termine_db: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """F1: real Malente files match and load cleanly on a database seeded only by repo code."""
+        db = make_termine_db()
+        inst = load_instance(MALENTE_INSTANCE)
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        t0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+
+        # Direct dry-run and live match_instance must succeed without pre-seeded villages.
+        dry_rep = match_instance(db, instance=inst, sources=sources, as_of=t0, dry_run=True)
+        assert dry_rep.places_loaded == 25
+        assert db.execute("SELECT count(*) FROM termine.place").fetchone() == (0,)
+
+        class _Ctx:
+            def __enter__(self) -> Any:
+                return db
+
+            def __exit__(self, *_: object) -> None:
+                return None
+
+        monkeypatch.setattr(cli.config, "database_url", lambda: "postgresql://u:p@127.0.0.1/t")
+        monkeypatch.setattr(psycopg, "connect", lambda *_a, **_k: _Ctx())
+
+        argv = [command, "--instance", str(MALENTE_INSTANCE)]
+        if command == "load":
+            argv += ["--readings", str(tmp_path)]
+        rc = cli.main(argv)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert db.execute("SELECT count(*) FROM termine.place").fetchone() == (25,)
 
 
 class TestNeubachEndToEndFolderLoad:

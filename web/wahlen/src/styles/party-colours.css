@@ -22,6 +22,16 @@
 	--wa-party-piraten: oklch(51.0% 0.15 48);
 	--wa-party-die-partei: oklch(42.0% 0.15 15);
 	--wa-party-neutral: oklch(49.0% 0.015 255);
+	--wa-kind-federal: oklch(42.0% 0.145 255);
+	--wa-kind-european: oklch(46.0% 0.145 190);
+	--wa-kind-state: oklch(48.0% 0.175 28);
+	--wa-kind-district-council: oklch(45.0% 0.14 148);
+	--wa-kind-municipal-council: oklch(44.0% 0.155 312);
+	--wa-kind-mayor: oklch(50.0% 0.145 62);
+	--wa-kind-district-administrator: oklch(43.0% 0.12 225);
+	--wa-compare-muni: oklch(46.0% 0.025 255);
+	--wa-dv-bar: oklch(39.0% 0.025 255);
+	--wa-dv-bar-stripe: oklch(96.2% 0.008 255);
 	--wa-party-color: var(--wa-party-neutral);
 }
 
@@ -42,6 +52,16 @@
 		--wa-party-piraten: oklch(74.0% 0.15 50);
 		--wa-party-die-partei: oklch(66.0% 0.15 15);
 		--wa-party-neutral: oklch(72.0% 0.015 255);
+		--wa-kind-federal: oklch(73.0% 0.14 252);
+		--wa-kind-european: oklch(74.0% 0.13 190);
+		--wa-kind-state: oklch(70.0% 0.175 28);
+		--wa-kind-district-council: oklch(73.0% 0.145 148);
+		--wa-kind-municipal-council: oklch(72.0% 0.155 312);
+		--wa-kind-mayor: oklch(78.0% 0.15 65);
+		--wa-kind-district-administrator: oklch(74.0% 0.125 225);
+		--wa-compare-muni: oklch(73.0% 0.025 255);
+		--wa-dv-bar: oklch(76.0% 0.025 255);
+		--wa-dv-bar-stripe: oklch(24.5% 0.025 259);
 	}
 }
 
@@ -61,6 +81,16 @@
 	--wa-party-piraten: oklch(74.0% 0.15 50);
 	--wa-party-die-partei: oklch(66.0% 0.15 15);
 	--wa-party-neutral: oklch(72.0% 0.015 255);
+	--wa-kind-federal: oklch(73.0% 0.14 252);
+	--wa-kind-european: oklch(74.0% 0.13 190);
+	--wa-kind-state: oklch(70.0% 0.175 28);
+	--wa-kind-district-council: oklch(73.0% 0.145 148);
+	--wa-kind-municipal-council: oklch(72.0% 0.155 312);
+	--wa-kind-mayor: oklch(78.0% 0.15 65);
+	--wa-kind-district-administrator: oklch(74.0% 0.125 225);
+	--wa-compare-muni: oklch(73.0% 0.025 255);
+	--wa-dv-bar: oklch(76.0% 0.025 255);
+	--wa-dv-bar-stripe: oklch(24.5% 0.025 259);
 }
 
 .party-cdu {
@@ -107,4 +137,62 @@
 }
 .party-neutral {
 	--wa-party-color: var(--wa-party-neutral);
+}
+
+.kind-federal {
+	--wa-party-color: var(--wa-kind-federal);
+}
+.kind-european {
+	--wa-party-color: var(--wa-kind-european);
+}
+.kind-state {
+	--wa-party-color: var(--wa-kind-state);
+}
+.kind-district-council {
+	--wa-party-color: var(--wa-kind-district-council);
+}
+.kind-municipal-council {
+	--wa-party-color: var(--wa-kind-municipal-council);
+}
+.kind-mayor {
+	--wa-party-color: var(--wa-kind-mayor);
+}
+.kind-district-administrator {
+	--wa-party-color: var(--wa-kind-district-administrator);
+}
+.compare-municipality {
+	--wa-party-color: var(--wa-compare-muni);
+}
+
+@media print {
+	/* Keep light-theme mark and line colours on paper even when printing from dark. */
+	:root,
+	:root[data-theme],
+	[data-theme] {
+		--wa-party-cdu: oklch(30.0% 0.012 255);
+		--wa-party-csu: oklch(42.0% 0.145 255);
+		--wa-party-spd: oklch(49.0% 0.195 25);
+		--wa-party-gruene: oklch(46.0% 0.145 148);
+		--wa-party-fdp: oklch(53.0% 0.14 85);
+		--wa-party-afd: oklch(49.0% 0.135 230);
+		--wa-party-die-linke: oklch(47.0% 0.19 345);
+		--wa-party-bsw: oklch(43.0% 0.155 315);
+		--wa-party-ssw: oklch(44.0% 0.135 252);
+		--wa-party-freie-waehler: oklch(52.0% 0.155 55);
+		--wa-party-volt: oklch(45.0% 0.185 295);
+		--wa-party-tierschutzpartei: oklch(46.0% 0.105 190);
+		--wa-party-piraten: oklch(51.0% 0.15 48);
+		--wa-party-die-partei: oklch(42.0% 0.15 15);
+		--wa-party-neutral: oklch(49.0% 0.015 255);
+		--wa-kind-federal: oklch(42.0% 0.145 255);
+		--wa-kind-european: oklch(46.0% 0.145 190);
+		--wa-kind-state: oklch(48.0% 0.175 28);
+		--wa-kind-district-council: oklch(45.0% 0.14 148);
+		--wa-kind-municipal-council: oklch(44.0% 0.155 312);
+		--wa-kind-mayor: oklch(50.0% 0.145 62);
+		--wa-kind-district-administrator: oklch(43.0% 0.12 225);
+		--wa-compare-muni: oklch(46.0% 0.025 255);
+		--wa-dv-bar: oklch(39.0% 0.025 255);
+		--wa-dv-bar-stripe: oklch(96.2% 0.008 255);
+	}
 }

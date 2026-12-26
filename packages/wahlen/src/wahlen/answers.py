@@ -1,6 +1,6 @@
 """Pure read-API answer builders matching ``spec/api/wahlen.openapi.yaml``.
 
-Implements all nine frozen operations without touching a database:
+Implements all ten frozen operations without touching a database:
 - ``list_election_areas`` (``listElectionAreas``)
 - ``get_elections`` (``getElections``)
 - ``get_election`` (``getElection``)
@@ -10,6 +10,7 @@ Implements all nine frozen operations without touching a database:
 - ``get_place`` (``getPlace``)
 - ``get_coming_elections`` (``getComingElections``)
 - ``get_council`` (``getCouncil``)
+- ``get_direct_votes`` (``getDirectVotes``)
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from typing import Any
 from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from wahlen.answers_places import build_get_place, build_list_places
-from wahlen.answers_records import build_coming_elections, build_council
+from wahlen.answers_records import build_coming_elections, build_council, build_direct_votes
 from wahlen.answers_series import (
     SeriesElectionSlice,
     SeriesOptionEntry,
@@ -49,6 +50,7 @@ from wahlen.prepare import (
     PreparedWahlenData,
     prepare_wahlen_data,
 )
+from wahlen.votes import DirectVotesConfig
 
 _ELECTION_KIND_ORDER: Mapping[str, int] = {
     "federal": 0,
@@ -526,10 +528,20 @@ def get_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
     return build_council(data, ars)
 
 
+def get_direct_votes(
+    data: PreparedWahlenData,
+    ars: str,
+    votes: DirectVotesConfig | None = None,
+) -> dict[str, Any]:
+    """Build ``getDirectVotes`` (``/v1/elections/{ars}/direct-votes``)."""
+    return build_direct_votes(data, ars, votes)
+
+
 __all__ = [
     "PreparedWahlenData",
     "get_coming_elections",
     "get_council",
+    "get_direct_votes",
     "get_election",
     "get_elections",
     "get_history",

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateLargeFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
+import { patience } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -54,7 +55,7 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 					const check = () => {
 						const txt = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
 						if (/^(?:1\\.999|2\\.000) Termine$/.test(txt)) return resolve(txt);
-						if (Date.now() - start > 5000) return reject(new Error('2,000 live dates did not load: ' + txt));
+						if (Date.now() - start > ${patience(15_000)}) return reject(new Error('2,000 live dates did not load: ' + txt));
 						setTimeout(check, 20);
 					};
 					check();

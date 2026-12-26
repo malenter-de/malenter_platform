@@ -303,6 +303,37 @@ def upsert_source_record(
     return (existing.id, content_changed, existing.title, existing.location_text)
 
 
+def monotonic_updated_at(existing: datetime | None, candidate: datetime) -> datetime:
+    """Return ``candidate`` clamped so ``termine.event.updated_at`` never moves backwards."""
+    if existing is None or candidate >= existing:
+        return candidate
+    return existing
+
+
+def touch_event_updated_at(
+    cur: psycopg.Cursor[Any],
+    event_id: int,
+    candidate: datetime,
+    *,
+    existing: datetime | None = None,
+) -> datetime:
+    """Write ``termine.event.updated_at`` without ever setting it earlier than the stored value."""
+    current = existing
+    if current is None:
+        row = cur.execute(
+            "SELECT updated_at FROM termine.event WHERE id = %s",
+            (event_id,),
+        ).fetchone()
+        if row is not None and isinstance(row[0], datetime):
+            current = row[0]
+    new_ts = monotonic_updated_at(current, candidate)
+    cur.execute(
+        "UPDATE termine.event SET updated_at = %s WHERE id = %s",
+        (new_ts, event_id),
+    )
+    return new_ts
+
+
 def load_event_occurrences(cur: psycopg.Cursor[Any], event_id: int) -> list[ExistingOccurrence]:
     """Fetch every ``termine.occurrence`` row belonging to ``event_id``."""
     rows = cur.execute(

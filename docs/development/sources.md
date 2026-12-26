@@ -96,8 +96,9 @@ issue reports before anyone reviewed or archived the original.
 For every archived file, the parent process checks only file size, leading
 bytes, SHA-256 and reviewed exceptions (`malenter.intake.preflight_file`); it
 never unpacks or parses the file. Every application loader, `just budget-pdf`
-(`python -m haushalt read`) and `pdftotext` in `haushalt.proof` then starts a
-single `bwrap` sandbox (`malenter.sandbox`) with no network, empty environment
+(`python -m haushalt read`), `python -m wahlen read` / `freeze`, and
+`pdftotext` in `haushalt.proof` then starts a single `bwrap` sandbox
+(`malenter.sandbox`) with no network, empty environment
 and home, only that one file read-only, `--size`-bounded tmpfs mounts (`/tmp`
 64 MiB, `/sandbox-home` 4 MiB, `/dev/shm` 1 MiB), `/dev` and `/` remounted
 read-only, OS limits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_FSIZE`, and

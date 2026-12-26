@@ -4,43 +4,127 @@
 import Layout from "../layouts/Layout.astro";
 import {
 	type Catalogue,
+	type ComingList,
+	type Council,
+	type DirectVotes,
 	type ElectionDetail,
+	type ElectionKind,
 	getElection,
 	getElections,
+	getHistory,
+	getOptionalComingElections,
+	getOptionalCouncil,
+	getOptionalDirectVotes,
+	getOptionalPlaces,
+	getPlace,
+	getTurnoutHistory,
+	type History,
+	type PlaceDetail,
+	type PlaceList,
 	resolveMunicipality,
+	type TurnoutHistory,
 } from "../lib/api/client.ts";
-import { buildPageList, type PageDefinition, pathToRouteParam } from "../lib/pages.ts";
+import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
 import { type Locale, locales } from "../shared/locales.ts";
+import CouncilView from "../views/CouncilView.astro";
+import DatesView from "../views/DatesView.astro";
+import DirectVotesView from "../views/DirectVotesView.astro";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
+import HistoryView from "../views/HistoryView.astro";
 import HomeView from "../views/HomeView.astro";
+import PlacesView from "../views/PlacesView.astro";
+import PlaceView from "../views/PlaceView.astro";
+import TurnoutView from "../views/TurnoutView.astro";
 
 interface Props {
 	locale: Locale;
 	page: PageDefinition;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	placeList: PlaceList | null;
+	placesBySlug: ReadonlyMap<string, PlaceDetail>;
+	historiesByKind: ReadonlyMap<ElectionKind, History>;
+	turnoutHistory: TurnoutHistory;
+	council: Council | null;
+	coming: ComingList | null;
+	directVotes: DirectVotes | null;
 }
 
 export async function getStaticPaths() {
 	const selected = await resolveMunicipality();
-	const catalogue = await getElections(selected.area.ars, selected.release.label);
-	const details = await Promise.all(
-		catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug, catalogue.release.label)),
-	);
+	const ars = selected.area.ars;
+	const releaseLabel = selected.release.label;
+	const [catalogue, placeList, turnoutHistory] = await Promise.all([
+		getElections(ars, releaseLabel),
+		getOptionalPlaces(ars, releaseLabel),
+		getTurnoutHistory(ars, releaseLabel),
+	]);
+	const kinds = publishedElectionKinds(catalogue);
+	const [details, placeDetails, histories, council, coming, directVotes] = await Promise.all([
+		Promise.all(catalogue.elections.map((ref) => getElection(ars, ref.slug, catalogue.release.label))),
+		Promise.all((placeList?.places ?? []).map((entry) => getPlace(ars, entry.slug, catalogue.release.label))),
+		Promise.all(kinds.map((kind) => getHistory(ars, kind, catalogue.release.label))),
+		getOptionalCouncil(ars, catalogue.release.label),
+		getOptionalComingElections(ars, catalogue.release.label),
+		getOptionalDirectVotes(ars, catalogue.release.label),
+	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
-	const pages = buildPageList(catalogue, detailsBySlug);
+	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
+	const historiesByKind = new Map(histories.map((history) => [history.kind, history]));
+	const pages = buildPageList(catalogue, detailsBySlug, {
+		placeList,
+		placesBySlug,
+		historiesByKind,
+		turnoutHistory,
+		hasCouncil: council !== null,
+		hasComing: coming !== null,
+		hasDirectVotes: directVotes !== null,
+	});
 
 	return pages.flatMap((page) =>
 		locales.map((locale) => ({
 			params: { route: pathToRouteParam(page.paths[locale]) },
-			props: { locale, page, catalogue, detailsBySlug },
+			props: {
+				locale,
+				page,
+				catalogue,
+				detailsBySlug,
+				placeList,
+				placesBySlug,
+				historiesByKind,
+				turnoutHistory,
+				council,
+				coming,
+				directVotes,
+			},
 		})),
 	);
 }
 
-const { locale, page, catalogue, detailsBySlug } = Astro.props;
+const {
+	locale,
+	page,
+	catalogue,
+	detailsBySlug,
+	placeList,
+	placesBySlug,
+	historiesByKind,
+	turnoutHistory,
+	council,
+	coming,
+	directVotes,
+} = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
+const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
+const activeHistory = page.seriesKind ? historiesByKind.get(page.seriesKind) : undefined;
+const activeSeriesContest =
+	page.contestKind === "first_vote" || page.contestKind === "second_vote" || page.contestKind === "single"
+		? page.contestKind
+		: undefined;
+const footerKinds = publishedElectionKinds(catalogue);
+const hasPlaces = placeList !== null;
+const hasDirectVotes = directVotes !== null;
 ---
 
 <Layout
@@ -51,18 +135,63 @@ const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : 
 	description={page.descriptions[locale]}
 	municipality={catalogue.area.name}
 	release={catalogue.release}
+	historyKinds={footerKinds}
+	hasPlaces={hasPlaces}
+	hasCouncil={council !== null}
+	hasComing={coming !== null}
+	hasDirectVotes={hasDirectVotes}
 >
-	{page.view === "home" && <HomeView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />}
+	{page.view === "home" && (
+		<HomeView
+			locale={locale}
+			catalogue={catalogue}
+			detailsBySlug={detailsBySlug}
+			placeList={placeList}
+			turnoutHistory={turnoutHistory}
+			council={council}
+			coming={coming}
+		/>
+	)}
 	{page.view === "elections" && (
-		<ElectionsView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} filterKind={page.filterKind} />
+		<ElectionsView
+			locale={locale}
+			catalogue={catalogue}
+			detailsBySlug={detailsBySlug}
+			filterKind={page.filterKind}
+			hasDirectVotes={hasDirectVotes}
+		/>
 	)}
 	{page.view === "election" && activeDetail && (
 		<ElectionView
 			locale={locale}
 			catalogue={catalogue}
 			detail={activeDetail}
+			placeList={placeList ?? undefined}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
+			hasDirectVotes={hasDirectVotes}
 		/>
+	)}
+	{page.view === "places" && placeList && <PlacesView locale={locale} catalogue={catalogue} placeList={placeList} />}
+	{page.view === "place" && placeList && activePlace && (
+		<PlaceView
+			locale={locale}
+			catalogue={catalogue}
+			detailsBySlug={detailsBySlug}
+			placeList={placeList}
+			placeDetail={activePlace}
+			turnoutHistory={turnoutHistory}
+			activeKind={page.seriesKind}
+			activeContest={activeSeriesContest}
+		/>
+	)}
+	{page.view === "history" && activeHistory && (
+		<HistoryView locale={locale} catalogue={catalogue} history={activeHistory} activeContest={activeSeriesContest} />
+	)}
+	{page.view === "turnout" && <TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} />}
+	{page.view === "council" && council && <CouncilView locale={locale} catalogue={catalogue} council={council} />}
+	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
+	{page.view === "directVotes" && directVotes && (
+		<DirectVotesView locale={locale} catalogue={catalogue} directVotes={directVotes} />
 	)}
 </Layout>

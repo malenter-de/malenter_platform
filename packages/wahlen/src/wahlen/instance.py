@@ -1,8 +1,8 @@
 """Instance configuration readers for ``instances/<name>/elections/``.
 
 Reads ``sources.toml``, ``places.toml``, ``gaps.toml`` and optional
-``parties.toml``, ``checks.toml``, ``coming.toml`` and ``council.toml`` beside
-an instance's ``instance.toml``. Knows no municipality.
+``parties.toml``, ``checks.toml``, ``coming.toml``, ``council.toml`` and
+``votes.toml`` beside an instance's ``instance.toml``. Knows no municipality.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from malenter.instance import (
     require_non_empty_str,
     validate_url,
 )
+from malenter.intake import IntakeException
 from wahlen.checks import AcceptedCheck
 from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import (
@@ -39,6 +40,7 @@ from wahlen.model import (
 from wahlen.parties import PartyRegistry, load_party_registry
 from wahlen.places import PlacesConfig, load_places_config
 from wahlen.records import ComingConfig, load_coming_config
+from wahlen.votes import DirectVotesConfig, load_votes_config
 
 SourceFormat = Literal["federal_zip"]
 _SOURCE_FORMATS = frozenset({"federal_zip"})
@@ -84,6 +86,8 @@ class ElectionsInstanceConfig:
     accepted_checks: tuple[AcceptedCheck, ...]
     coming: ComingConfig | None = None
     council: CouncilConfig | None = None
+    intake_exceptions: tuple[IntakeException, ...] = ()
+    votes: DirectVotesConfig | None = None
 
 
 def _parse_iso_date(raw: Any, path: Path, field: str) -> date:
@@ -324,6 +328,7 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
     accepted_checks = _parse_checks_toml(elections_dir / "checks.toml")
     coming = load_coming_config(elections_dir / "coming.toml")
     council = load_council_config(elections_dir / "council.toml", party_registry=parties)
+    votes = load_votes_config(elections_dir / "votes.toml")
 
     return ElectionsInstanceConfig(
         root=instance_dir,
@@ -336,4 +341,6 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
         accepted_checks=accepted_checks,
         coming=coming,
         council=council,
+        intake_exceptions=inst.intake_exceptions,
+        votes=votes,
     )

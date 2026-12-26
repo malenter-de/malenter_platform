@@ -11,10 +11,11 @@ column position, supporting all three published companion layouts:
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 
 from election_files.excel_io import (
     DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
@@ -103,7 +104,7 @@ class CompanionMap:
     state_prefix: str | None = None
     global_codes: dict[str, CompanionOption] = field(default_factory=dict)
     scoped_codes: dict[str, dict[str, CompanionOption]] = field(default_factory=dict)
-    wk_overrides: dict[tuple[str, str], CompanionOption] = field(default_factory=dict)
+    wk_overrides: dict[str, dict[str, CompanionOption]] = field(default_factory=dict)
     area_names: dict[str, str] = field(default_factory=dict)
     notes: list[ReadingNote] = field(default_factory=list)
 
@@ -120,8 +121,8 @@ class CompanionMap:
         if self.scope == "global":
             if constituency:
                 wk_num = _extract_wk_num(constituency)
-                if wk_num and (wk_num, code) in self.wk_overrides:
-                    return self.wk_overrides[(wk_num, code)]
+                if wk_num and (override := self.wk_overrides.get(wk_num, {}).get(code)) is not None:
+                    return override
             return self.global_codes.get(code)
         if self.scope == "constituency":
             if constituency and constituency in self.scoped_codes:
@@ -521,12 +522,51 @@ def _parse_horizontal_companion(
             if match:
                 cand_name = match.group(1).strip()
                 wk_num = str(int(match.group(2)))
-                cmap.wk_overrides[(wk_num, code)] = CompanionOption(
+                cmap.wk_overrides.setdefault(wk_num, {})[code] = CompanionOption(
                     printed_name=cand_name,
                     printed_short=cand_name,
                     kind="candidate",
                 )
     return cmap
+
+
+def _option_from_dict(raw: Mapping[str, Any]) -> CompanionOption:
+    return CompanionOption(
+        printed_name=str(raw["printed_name"]),
+        printed_short=str(raw["printed_short"]) if raw.get("printed_short") is not None else None,
+        kind=cast(OptionKind, raw["kind"]),
+        shared_names=tuple(str(n) for n in raw.get("shared_names", ())),
+    )
+
+
+def companion_map_from_dict(data: Mapping[str, Any]) -> CompanionMap:
+    """Reconstruct a :class:`CompanionMap` from plain JSON-decoded dictionary data."""
+    return CompanionMap(
+        filename=str(data["filename"]),
+        scope=cast(CompanionScope, data["scope"]),
+        election_kind=cast(ElectionKind | None, data.get("election_kind")),
+        mixed_kreisfreie=bool(data.get("mixed_kreisfreie", False)),
+        year=int(data["year"]) if data.get("year") is not None else None,
+        state_prefix=str(data["state_prefix"]) if data.get("state_prefix") is not None else None,
+        global_codes={k: _option_from_dict(v) for k, v in data.get("global_codes", {}).items()},
+        scoped_codes={
+            sk: {ck: _option_from_dict(cv) for ck, cv in inner.items()}
+            for sk, inner in data.get("scoped_codes", {}).items()
+        },
+        wk_overrides={
+            wk: {ck: _option_from_dict(cv) for ck, cv in inner.items()}
+            for wk, inner in data.get("wk_overrides", {}).items()
+        },
+        area_names={str(k): str(v) for k, v in data.get("area_names", {}).items()},
+        notes=[
+            ReadingNote(
+                code=str(n["code"]),
+                message=str(n["message"]),
+                source_ref=str(n["source_ref"]) if n.get("source_ref") is not None else None,
+            )
+            for n in data.get("notes", ())
+        ],
+    )
 
 
 @lru_cache(maxsize=16)

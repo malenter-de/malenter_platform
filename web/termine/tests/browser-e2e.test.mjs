@@ -8,23 +8,9 @@ import { test } from "node:test";
 import { fixtureApiDir, pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
+import { waitFor } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
-
-async function waitFor(browser, expr, timeoutMs = 5000) {
-	return browser.eval(`new Promise((resolve, reject) => {
-		const start = Date.now();
-		const tick = () => {
-			const val = (${expr});
-			if (val) return resolve(val);
-			if (Date.now() - start > ${timeoutMs}) {
-				return reject(new Error("Timed out waiting for: " + ${JSON.stringify(expr)}));
-			}
-			setTimeout(tick, 20);
-		};
-		tick();
-	})`);
-}
 
 async function pressKey(browser, key, code, windowsVirtualKeyCode, text = "") {
 	await browser.send("Input.dispatchKeyEvent", {
