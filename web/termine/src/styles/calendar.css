@@ -275,6 +275,33 @@
 	justify-content: center;
 }
 
+.cal-more-dates {
+	border-top: 1px solid var(--arbo-hairline);
+	padding-top: 0.6rem;
+}
+
+.cal-more-dates > summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.25rem 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-size: 0.9rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.cal-more-dates > summary:hover {
+	background: var(--surface);
+}
+
+.cal-more-dates[open] > summary {
+	margin-bottom: 0.65rem;
+}
+
 /* Subscribe box & subscribe / sources / event cards */
 .cal-box {
 	padding: 1.15rem 1.25rem;

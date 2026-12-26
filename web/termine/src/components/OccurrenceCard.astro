@@ -1,0 +1,161 @@
+---
+// Single occurrence card on EventDetail.astro (F8 & Item 1).
+// Shows place, address, organiser, source, further sources, correction and AI
+// notices per date whenever those fields differ within a series.
+import { copy } from "../copy/index.ts";
+import type { CalendarDate, Source } from "../lib/api/types.ts";
+import { safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import type { SeriesSummary } from "../lib/event-series.ts";
+import {
+	describeChange,
+	formatCorrectedFields,
+	formatDateTimeBerlin,
+	formatDateTimeRange,
+	formatDayHeading,
+	formatMultiDayUntil,
+	formatVillageLabel,
+} from "../lib/format.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+interface Props {
+	occ: CalendarDate;
+	locale: Locale;
+	referenceYear: number;
+	seriesInfo: SeriesSummary;
+	villageLabels: Readonly<Record<string, string>>;
+	sourceMap: Readonly<Record<string, Source>>;
+}
+
+const { occ, locale, referenceYear, seriesInfo, villageLabels, sourceMap } = Astro.props;
+const t = copy[locale];
+const isStruck = occ.status === "cancelled" || occ.status === "withdrawn";
+const multiDay = formatMultiDayUntil(occ, locale, referenceYear);
+const changeItems = occ.change ? describeChange(occ, occ.change, locale) : [];
+const occVillage = formatVillageLabel(occ.place?.village, villageLabels);
+const occSourceUrl = safeHttpUrl(occ.source.url);
+const occSourceInfo = sourceMap[occ.source.id];
+---
+
+<li class="cal-card" class:list={{ "is-cancelled": isStruck, "is-changed": Boolean(occ.change) }}>
+	<div class="cal-time-col">
+		<span class="cal-time" class:list={{ "is-untimed": !occ.starts_at }}>
+			{formatDateTimeRange(occ, locale)}
+		</span>
+		{multiDay && <span class="cal-multiday">{multiDay}</span>}
+	</div>
+	<div class="cal-card-body">
+		<p class="cal-title">
+			{isStruck ? (
+				<s>{formatDayHeading(occ.starts_on, locale, referenceYear)}</s>
+			) : (
+				formatDayHeading(occ.starts_on, locale, referenceYear)
+			)}
+		</p>
+
+		<div class="cal-badges">
+			{occ.status === "cancelled" && <span class="cal-badge cal-badge-danger">{t.home.statusCancelled}</span>}
+			{occ.status === "withdrawn" && <span class="cal-badge cal-badge-danger">{t.home.statusWithdrawn}</span>}
+			{occ.status === "tentative" && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
+		</div>
+
+		{!seriesInfo.placeUniform && (
+			<p class="cal-meta-row" data-occurrence-place>
+				{occ.place ? (
+					<>
+						<span>{occ.place.name}</span>
+						{occ.place.address && (
+							<>
+								<span aria-hidden="true">·</span>
+								<span>{occ.place.address}</span>
+							</>
+						)}
+						{occVillage ? (
+							<>
+								<span aria-hidden="true">·</span>
+								<span>{occVillage}</span>
+							</>
+						) : (
+							occ.place.outside && (
+								<>
+									<span aria-hidden="true">·</span>
+									<span>{t.home.outsideMunicipality}</span>
+								</>
+							)
+						)}
+					</>
+				) : (
+					<span>{t.event.placeUnknown}</span>
+				)}
+			</p>
+		)}
+
+		{!seriesInfo.organiserUniform && occ.organiser && (
+			<p class="cal-meta-row">
+				<span>{t.home.organiserPrefix}</span>
+				<span>{occ.organiser}</span>
+			</p>
+		)}
+
+		{!seriesInfo.sourceUniform && (
+			<p class="cal-meta-row" data-occurrence-source>
+				<span>{t.home.sourcePrefix}</span>
+				{occSourceUrl ? (
+					<a class="cal-source-link" href={occSourceUrl} rel="noopener noreferrer external">
+						{occ.source.name} ({urlHost(occSourceUrl)})
+					</a>
+				) : (
+					<span>{occ.source.name}</span>
+				)}
+				{occSourceInfo?.stale && (
+					<span class="cal-stale-inline">
+						{occSourceInfo.last_good_reading
+							? fill(t.home.staleDateNote, { time: formatDateTimeBerlin(occSourceInfo.last_good_reading, locale) })
+							: t.home.staleDateUnknown}
+					</span>
+				)}
+			</p>
+		)}
+
+		{!seriesInfo.furtherSourcesUniform && occ.further_sources.length > 0 && (
+			<p class="cal-meta-row" data-further-sources>
+				<span>{t.event.furtherSourcesHeading}:</span>
+				{occ.further_sources.map((fs) => {
+					const fsUrl = safeHttpUrl(fs.url);
+					return fsUrl ? (
+						<a class="cal-source-link" href={fsUrl} rel="noopener noreferrer external">
+							{fs.name} ({urlHost(fsUrl)})
+						</a>
+					) : (
+						<span>{fs.name}</span>
+					);
+				})}
+			</p>
+		)}
+
+		{!seriesInfo.readByModelUniform && occ.read_by_model && <p class="cal-meta-line">{t.event.aiNotice}</p>}
+
+		{!seriesInfo.correctedUniform && occ.corrected.length > 0 && (
+			<p class="cal-meta-line" data-occurrence-corrected>
+				{fill(t.event.correctedNotice, { fields: formatCorrectedFields(occ.corrected, locale) })}
+			</p>
+		)}
+
+		{occ.change && changeItems.length > 0 && (
+			<div class="cal-notice" data-event-change>
+				<strong>{t.event.changeHeading}</strong>{" "}
+				<span class="cal-meta-line">
+					({fill(t.event.changeRecordedAt, { time: formatDateTimeBerlin(occ.change.at, locale) })})
+				</span>
+				<ul>
+					{changeItems.map((item) => (
+						<li>
+							{item.label}: {t.event.changePreviously} <s>{item.oldValue}</s>, {t.event.changeNow}{" "}
+							<strong>{item.newValue}</strong>
+						</li>
+					))}
+				</ul>
+			</div>
+		)}
+	</div>
+</li>

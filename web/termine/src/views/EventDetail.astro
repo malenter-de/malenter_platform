@@ -1,23 +1,22 @@
 ---
 // Single event page rendered at /termin/<event>/ and /en/event/<event>/.
-// Shows all upcoming occurrences, place, source with safe link, last good
-// reading, changes (old value struck through AND named in words), further
-// sources, .ics download, how to report a mistake, and schema.org/Event JSON-LD.
+// Place and source stand above the list of dates (Item 1); fields that differ
+// across a series appear per date while uniform fields appear once (F8); series
+// longer than 10 dates fold remaining occurrences into a script-free <details>.
+import OccurrenceCard from "../components/OccurrenceCard.astro";
 import { copy } from "../copy/index.ts";
 import { eventAlternates, eventIcsRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
-import type { CalendarDataBundle, CalendarDate, CalendarPortalConfig } from "../lib/api/index.ts";
+import type { CalendarDataBundle, CalendarDate, CalendarPortalConfig, Source } from "../lib/api/index.ts";
 import { getBerlinDateKey, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import { analyzeEventSeries } from "../lib/event-series.ts";
 import {
 	buildEventJsonLd,
 	buildVillageLabelMap,
-	describeChange,
 	formatCategoryLabel,
 	formatCorrectedFields,
 	formatDateTimeBerlin,
-	formatDateTimeRange,
 	formatDayHeading,
-	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
 import { resolveCalendarLicence } from "../lib/licences.ts";
@@ -36,19 +35,21 @@ interface Props {
 const { locale, eventId, occurrences, data, portal } = Astro.props;
 const t = copy[locale];
 const primary = occurrences[0];
+const seriesInfo = analyzeEventSeries(occurrences);
 const todayKey = getBerlinDateKey(data.buildNowIso);
 const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
 const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
-const sourceInfo = data.sources.sources.find((s) => s.id === primary.source.id);
+const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
+const primarySourceInfo = sourceMap[primary.source.id];
+const anyStaleSource = seriesInfo.uniqueSources.map((s) => sourceMap[s.id]).find((s) => s?.stale);
 
 const alternates = eventAlternates(eventId);
 const canonicalUrl = new URL(alternates[locale], Astro.site ?? portal.site).href;
-const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, sourceInfo);
+const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo);
 
-const allStruck = occurrences.every((d) => d.status === "cancelled" || d.status === "withdrawn");
 const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.feeds);
-const villageLabel = formatVillageLabel(primary.place?.village, villageLabels);
-const safeSourceUrl = safeHttpUrl(primary.source.url);
+const commonVillageLabel = formatVillageLabel(seriesInfo.commonPlace?.village, villageLabels);
+const safeCommonSourceUrl = safeHttpUrl(seriesInfo.commonSource.url);
 const feedbackUrl = portal.feedback[locale];
 const effectiveLicence = resolveCalendarLicence(primary.licence ?? data.dates.licence);
 
@@ -60,6 +61,10 @@ const trailItems = [
 	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },
 	{ label: primary.title, href: alternates[locale] },
 ];
+const moreSummary =
+	seriesInfo.foldedOccurrences.length === 1
+		? t.event.moreDatesOne
+		: fill(t.event.moreDatesMany, { count: seriesInfo.foldedOccurrences.length });
 ---
 
 <Layout {locale} {portal} {alternates} title={primary.title} {description} licenceId={data.dates.licence} {jsonLd}>
@@ -68,123 +73,71 @@ const trailItems = [
 	<header class="cal-hero">
 		<div class="cal-badges">
 			<span class="cal-badge cal-badge-category">{categoryLabel}</span>
-			{primary.series && <span class="cal-badge cal-badge-info">{t.event.seriesBadge}</span>}
-			{primary.status === "cancelled" && <span class="cal-badge cal-badge-danger">{t.home.statusCancelled}</span>}
-			{primary.status === "withdrawn" && <span class="cal-badge cal-badge-danger">{t.home.statusWithdrawn}</span>}
-			{primary.status === "tentative" && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
+			{(primary.series || occurrences.length > 1) && (
+				<span class="cal-badge cal-badge-info">{t.event.seriesBadge}</span>
+			)}
+			{seriesInfo.allCancelled && <span class="cal-badge cal-badge-danger">{t.home.statusCancelled}</span>}
+			{seriesInfo.allWithdrawn && <span class="cal-badge cal-badge-danger">{t.home.statusWithdrawn}</span>}
+			{seriesInfo.allTentative && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
 		</div>
-		<h1 class="display-lg">{allStruck ? <s>{primary.title}</s> : primary.title}</h1>
+		<h1 class="display-lg">{seriesInfo.allStruck ? <s>{primary.title}</s> : primary.title}</h1>
 		{primary.summary && <p class="lead">{primary.summary}</p>}
 	</header>
 
-	{sourceInfo?.stale && (
+	{anyStaleSource && (
 		<p class="cal-notice cal-notice-warning" data-stale-source>
 			{t.event.staleNotice}{" "}
-			{sourceInfo.last_good_reading
-				? fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(sourceInfo.last_good_reading, locale) })
+			{anyStaleSource.last_good_reading
+				? fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(anyStaleSource.last_good_reading, locale) })
 				: t.event.lastGoodReadingNever}
 		</p>
 	)}
 
-	{primary.read_by_model && <p class="cal-notice">{t.event.aiNotice}</p>}
-	{primary.corrected.length > 0 && (
+	{seriesInfo.readByModelUniform && seriesInfo.commonReadByModel && <p class="cal-notice">{t.event.aiNotice}</p>}
+	{seriesInfo.correctedUniform && seriesInfo.commonCorrected.length > 0 && (
 		<p class="cal-notice">
-			{fill(t.event.correctedNotice, { fields: formatCorrectedFields(primary.corrected, locale) })}
+			{fill(t.event.correctedNotice, { fields: formatCorrectedFields(seriesInfo.commonCorrected, locale) })}
 		</p>
 	)}
-
-	<section class="arbo-surface cal-box" aria-labelledby="event-dates-heading">
-		<h2 id="event-dates-heading" class="display-md">
-			{occurrences.length > 1 ? t.event.datesHeading : t.event.singleDateHeading}
-		</h2>
-		<ul class="cal-date-list" data-event-occurrences>
-			{occurrences.map((occ) => {
-				const isStruck = occ.status === "cancelled" || occ.status === "withdrawn";
-				const multiDay = formatMultiDayUntil(occ, locale, referenceYear);
-				const changeItems = occ.change ? describeChange(occ, occ.change, locale) : [];
-				return (
-					<li class="cal-card" class:list={{ "is-cancelled": isStruck, "is-changed": Boolean(occ.change) }}>
-						<div class="cal-time-col">
-							<span class="cal-time" class:list={{ "is-untimed": !occ.starts_at }}>
-								{formatDateTimeRange(occ, locale)}
-							</span>
-							{multiDay && <span class="cal-multiday">{multiDay}</span>}
-						</div>
-						<div class="cal-card-body">
-							<p class="cal-title">
-								{isStruck ? (
-									<s>{formatDayHeading(occ.starts_on, locale, referenceYear)}</s>
-								) : (
-									formatDayHeading(occ.starts_on, locale, referenceYear)
-								)}
-							</p>
-							{occ.status === "cancelled" && <span class="cal-badge cal-badge-danger">{t.home.statusCancelled}</span>}
-							{occ.status === "withdrawn" && <span class="cal-badge cal-badge-danger">{t.home.statusWithdrawn}</span>}
-							{occ.status === "tentative" && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
-							{occ.change && changeItems.length > 0 && (
-								<div class="cal-notice" data-event-change>
-									<strong>{t.event.changeHeading}</strong>{" "}
-									<span class="cal-meta-line">
-										({fill(t.event.changeRecordedAt, { time: formatDateTimeBerlin(occ.change.at, locale) })})
-									</span>
-									<ul>
-										{changeItems.map((item) => (
-											<li>
-												{item.label}: {t.event.changePreviously} <s>{item.oldValue}</s>, {t.event.changeNow}{" "}
-												<strong>{item.newValue}</strong>
-											</li>
-										))}
-									</ul>
-								</div>
-							)}
-						</div>
-					</li>
-				);
-			})}
-		</ul>
-
-		<div class="cal-btn-row">
-			<a class="cal-btn cal-btn-primary" href={eventIcsRoute(eventId)} data-event-ics>
-				{t.event.icsButton}
-			</a>
-			<span class="cal-meta-line">{t.event.icsHint}</span>
-		</div>
-	</section>
 
 	<div class="cal-grid-cards">
 		<section class="arbo-surface cal-box" aria-labelledby="event-place-heading">
 			<h2 id="event-place-heading" class="display-md">{t.event.placeHeading}</h2>
-			{primary.place ? (
-				<dl class="cal-dl">
-					<div class="cal-dl-row">
-						<dt>{t.event.placeHeading}</dt>
-						<dd>{primary.place.name}</dd>
-					</div>
-					{primary.place.address && (
+			{seriesInfo.placeUniform ? (
+				seriesInfo.commonPlace ? (
+					<dl class="cal-dl">
 						<div class="cal-dl-row">
-							<dt>{locale === "de" ? "Adresse" : "Address"}</dt>
-							<dd>{primary.place.address}</dd>
+							<dt>{t.event.placeHeading}</dt>
+							<dd>{seriesInfo.commonPlace.name}</dd>
 						</div>
-					)}
-					{villageLabel && (
-						<div class="cal-dl-row">
-							<dt>{t.home.villageLabel}</dt>
-							<dd>{villageLabel}</dd>
-						</div>
-					)}
-					{primary.place.outside && (
-						<p class="cal-meta-line">{fill(t.event.outsideNote, { municipality: portal.municipality })}</p>
-					)}
-				</dl>
+						{seriesInfo.commonPlace.address && (
+							<div class="cal-dl-row">
+								<dt>{locale === "de" ? "Adresse" : "Address"}</dt>
+								<dd>{seriesInfo.commonPlace.address}</dd>
+							</div>
+						)}
+						{commonVillageLabel && (
+							<div class="cal-dl-row">
+								<dt>{t.home.villageLabel}</dt>
+								<dd>{commonVillageLabel}</dd>
+							</div>
+						)}
+						{seriesInfo.commonPlace.outside && (
+							<p class="cal-meta-line">{fill(t.event.outsideNote, { municipality: portal.municipality })}</p>
+						)}
+					</dl>
+				) : (
+					<p class="cal-meta-line">{t.event.placeUnknown}</p>
+				)
 			) : (
-				<p class="cal-meta-line">{t.event.placeUnknown}</p>
+				<p class="cal-meta-line">{t.event.placeVariesNote}</p>
 			)}
 
-			{primary.organiser && (
+			{seriesInfo.organiserUniform && seriesInfo.commonOrganiser && (
 				<dl class="cal-dl">
 					<div class="cal-dl-row">
 						<dt>{t.event.organiserLabel}</dt>
-						<dd>{primary.organiser}</dd>
+						<dd>{seriesInfo.commonOrganiser}</dd>
 					</div>
 				</dl>
 			)}
@@ -192,20 +145,54 @@ const trailItems = [
 
 		<section class="arbo-surface cal-box" aria-labelledby="event-source-heading">
 			<h2 id="event-source-heading" class="display-md">{t.event.sourceHeading}</h2>
-			<p>
-				{safeSourceUrl ? (
-					<a class="cal-source-link" href={safeSourceUrl} rel="noopener noreferrer external">
-						{fill(t.event.sourceLink, { name: primary.source.name, host: urlHost(safeSourceUrl) })}
-					</a>
-				) : (
-					<span>{primary.source.name}</span>
-				)}
-			</p>
-			<p class="cal-meta-line" data-last-good-reading>
-				{sourceInfo?.last_good_reading
-					? fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(sourceInfo.last_good_reading, locale) })
-					: t.event.lastGoodReadingNever}
-			</p>
+			{seriesInfo.sourceUniform ? (
+				<>
+					<p>
+						{safeCommonSourceUrl ? (
+							<a class="cal-source-link" href={safeCommonSourceUrl} rel="noopener noreferrer external">
+								{fill(t.event.sourceLink, { name: seriesInfo.commonSource.name, host: urlHost(safeCommonSourceUrl) })}
+							</a>
+						) : (
+							<span>{seriesInfo.commonSource.name}</span>
+						)}
+					</p>
+					<p class="cal-meta-line" data-last-good-reading>
+						{primarySourceInfo?.last_good_reading
+							? fill(t.event.lastGoodReading, {
+									time: formatDateTimeBerlin(primarySourceInfo.last_good_reading, locale),
+								})
+							: t.event.lastGoodReadingNever}
+					</p>
+				</>
+			) : (
+				<>
+					<p class="cal-meta-line">{t.event.sourceVariesNote}</p>
+					<ul>
+						{seriesInfo.uniqueSources.map((src) => {
+							const srcUrl = safeHttpUrl(src.url);
+							const info = sourceMap[src.id];
+							return (
+								<li>
+									{srcUrl ? (
+										<a class="cal-source-link" href={srcUrl} rel="noopener noreferrer external">
+											{src.name} ({urlHost(srcUrl)})
+										</a>
+									) : (
+										<span>{src.name}</span>
+									)}
+									{info?.last_good_reading && (
+										<span class="cal-meta-line" data-last-good-reading>
+											{" "}
+											– {fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(info.last_good_reading, locale) })}
+										</span>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				</>
+			)}
+
 			<p class="cal-meta-line">
 				{t.event.licenceLabel}:{" "}
 				{effectiveLicence.url ? (
@@ -217,11 +204,11 @@ const trailItems = [
 				)}
 			</p>
 
-			{primary.further_sources.length > 0 && (
+			{seriesInfo.furtherSourcesUniform && seriesInfo.commonFurtherSources.length > 0 && (
 				<div data-further-sources>
 					<h3 class="foot-group-label">{t.event.furtherSourcesHeading}</h3>
 					<ul>
-						{primary.further_sources.map((fs) => {
+						{seriesInfo.commonFurtherSources.map((fs) => {
 							const fsUrl = safeHttpUrl(fs.url);
 							return (
 								<li>
@@ -240,6 +227,35 @@ const trailItems = [
 			)}
 		</section>
 	</div>
+
+	<section class="arbo-surface cal-box" aria-labelledby="event-dates-heading">
+		<h2 id="event-dates-heading" class="display-md">
+			{occurrences.length > 1 ? t.event.datesHeading : t.event.singleDateHeading}
+		</h2>
+		<ul class="cal-date-list" data-event-occurrences>
+			{seriesInfo.visibleOccurrences.map((occ) => (
+				<OccurrenceCard {occ} {locale} {referenceYear} {seriesInfo} {villageLabels} {sourceMap} />
+			))}
+		</ul>
+
+		{seriesInfo.foldedOccurrences.length > 0 && (
+			<details class="cal-more-dates" data-more-occurrences>
+				<summary>{moreSummary}</summary>
+				<ul class="cal-date-list">
+					{seriesInfo.foldedOccurrences.map((occ) => (
+						<OccurrenceCard {occ} {locale} {referenceYear} {seriesInfo} {villageLabels} {sourceMap} />
+					))}
+				</ul>
+			</details>
+		)}
+
+		<div class="cal-btn-row">
+			<a class="cal-btn cal-btn-primary" href={eventIcsRoute(eventId)} data-event-ics>
+				{t.event.icsButton}
+			</a>
+			<span class="cal-meta-line">{t.event.icsHint}</span>
+		</div>
+	</section>
 
 	<section class="arbo-surface cal-box" aria-labelledby="event-report-heading">
 		<h2 id="event-report-heading" class="display-md">{t.event.reportHeading}</h2>
