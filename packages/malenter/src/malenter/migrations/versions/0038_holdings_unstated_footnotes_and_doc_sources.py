@@ -15,11 +15,16 @@ Upgrades both existing 0037 databases and fresh databases upgraded from base:
   ``core.document.source_id``).
 - Widens ``basis`` on ``beteiligungen.holding_fact`` and
   ``published.beteiligungen_fact`` to allow ``'unstated'`` for unlabelled year
-  columns in budget plans and supplements. Pre-0038 holdings documents must be
-  loaded again before the next release so previously guessed ``actual`` rows are
-  replaced by ``unstated``.
+  columns in budget plans and supplements. Every pre-0038 holdings document —
+  budget plans, supplements and annual accounts alike — must be loaded again
+  before the next release so legacy inferred ``actual`` rows are replaced by
+  ``unstated`` (refused by ``release()`` otherwise) and annual-accounts
+  footnotes (such as JA 2024/2025) are populated.
 - Appends ``footnote text`` to ``beteiligungen.holding_fact`` and
   ``footnote text``, ``note text`` to ``published.beteiligungen_fact``.
+- Note on downgrade: ``downgrade()`` narrows both ``basis`` check constraints
+  back to ``('actual', 'plan')``; if ``'unstated'`` rows are present, PostgreSQL
+  rejects the constraint and rolls back without data loss.
 """
 
 from __future__ import annotations
