@@ -1866,7 +1866,7 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const sortedAccYears = [...inp.accountsByYear.keys()].sort((a, b) => a - b);
 	for (const yr of sortedAccYears) {
 		const acc = inp.accountsByYear.get(yr);
-		const coModel = acc ? prepareCarryoverModel(acc, locale, { statementFilter: "financial" }) : null;
+		const coModel = acc ? prepareCarryoverModel(acc, locale, { statementFilter: "all" }) : null;
 		if (!coModel || coModel.entries.length === 0) continue;
 		const rowSummaries = coModel.entries
 			.filter((e) => e.item === null)

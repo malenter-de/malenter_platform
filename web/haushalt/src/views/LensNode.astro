@@ -1442,7 +1442,7 @@ const primaryApiPath =
 								<tbody>
 									{operatingPayments.rows.map((row) => (
 										<tr class={row.isTotal ? "is-total-row" : undefined}>
-											<td class="mono op-row-num">{row.row}</td>
+											<td class="mono op-row-num">{row.row ?? ""}</td>
 											<td>{row.labelLang ? <span lang={row.labelLang}>{row.label}</span> : row.label}</td>
 											<td class="num">{row.amountText ?? "–"}</td>
 											{operatingPayments.hasUpdatedPlanCol && <td class="num">{row.updatedPlanText ?? "–"}</td>}
@@ -1731,17 +1731,6 @@ const primaryApiPath =
 	line-height: 1.45;
 	color: var(--muted);
 	max-width: 72ch;
-}
-
-.restatement-link {
-	color: var(--blue);
-	font-weight: 560;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.restatement-link:hover {
-	color: var(--blue-hover);
 }
 
 .operating-payments-lead {

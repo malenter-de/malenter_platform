@@ -119,7 +119,7 @@ const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
 const carryoverModel =
 	invView.source_kind === "accounts" && accounts
-		? prepareCarryoverModel(accounts, locale, { statementFilter: "financial" })
+		? prepareCarryoverModel(accounts, locale, { statementFilter: "all" })
 		: null;
 const carryoverTermTracker = createSectionTermTracker(locale, `inv-carryover-${fiscalYear}`);
 const carryoverLeadSegments = carryoverModel
@@ -517,6 +517,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 								<caption class="sr-only">{carryoverModel.tableCaption}</caption>
 								<thead>
 									<tr>
+										<th scope="col">{t.carryover.colStatement}</th>
 										<th scope="col">{t.carryover.colRow}</th>
 										<th scope="col">{t.carryover.colAccount}</th>
 										<th scope="col">{t.carryover.colLabel}</th>
@@ -528,6 +529,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 								<tbody>
 									{carryoverModel.entries.map((entry) => (
 										<tr class={entry.item ? "is-item-row" : undefined}>
+											<td>{entry.statementLabel}</td>
 											<td class="mono row-num">{entry.row}</td>
 											<td class="mono row-num">{entry.item ?? ""}</td>
 											<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>

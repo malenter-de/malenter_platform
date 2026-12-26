@@ -15,7 +15,7 @@ export interface TableColumnHeader {
 }
 
 export interface TableRowData {
-	row: number;
+	row: number | null;
 	item: string | null;
 	breakdown?: boolean | null;
 	page?: number;
@@ -47,8 +47,8 @@ interface Props {
 	columns: TableColumnHeader[];
 	rows: TableRowData[];
 	totalSrPrefix: string;
-	checkVerdict: string;
-	checkKind: "exact" | "rounding";
+	checkVerdict?: string | null;
+	checkKind?: "exact" | "rounding" | null;
 	csvHref: string;
 	csvFileName: string;
 	csvLabel: string;
@@ -95,7 +95,7 @@ const emptyRowFlags = $derived.by(() => {
 	// Never fold a parent row when any of its item breakdown rows holds a non-zero value.
 	const nonZeroItemRowNumbers = new Set<number>();
 	for (const r of rows) {
-		if (r.item !== null && !isAllZeroAmounts(r.amounts)) {
+		if (r.row !== null && r.item !== null && !isAllZeroAmounts(r.amounts)) {
 			nonZeroItemRowNumbers.add(r.row);
 		}
 	}
@@ -107,7 +107,7 @@ const emptyRowFlags = $derived.by(() => {
 	return rows.map((r) => {
 		if (r.block === "closing") return allClosingEmpty;
 		if (r.isTotal) return false;
-		if (r.item === null && nonZeroItemRowNumbers.has(r.row)) return false;
+		if (r.row !== null && r.item === null && nonZeroItemRowNumbers.has(r.row)) return false;
 		return isAllZeroAmounts(r.amounts);
 	});
 });
@@ -188,7 +188,7 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 						class:is-empty-row={emptyRowFlags[rowIdx]}
 						data-empty-row={emptyRowFlags[rowIdx] ? "true" : undefined}
 					>
-						<td class="cell-row mono">{row.row}</td>
+						<td class="cell-row mono">{row.row ?? ""}</td>
 						{#if hasItems}
 							<td class="cell-item mono">{row.item ?? ""}</td>
 						{/if}
@@ -238,19 +238,21 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 	{/if}
 
 	<div class="table-foot">
-		<div class={`verdict verdict-${checkKind}`} role="note">
-			<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-				<path
-					d="M4 10.5l4 4 8-9"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
-			<p>{checkVerdict}</p>
-		</div>
+		{#if checkVerdict && checkKind}
+			<div class={`verdict verdict-${checkKind}`} role="note">
+				<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+					<path
+						d="M4 10.5l4 4 8-9"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+				<p>{checkVerdict}</p>
+			</div>
+		{/if}
 
 		<p class="csv-bar">
 			<a class="csv-link" href={csvHref} download={csvFileName}>{csvLabel}</a>

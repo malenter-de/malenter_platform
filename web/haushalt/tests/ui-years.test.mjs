@@ -24,10 +24,11 @@ import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, formatStatValue, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
 import { formatEuroExact, formatEuroShort } from "../src/lib/format.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
+import { prepareTrendInvestments } from "../src/lib/investments.ts";
 import * as labelRows from "../src/lib/label-rows.ts";
 import * as yearsOverview from "../src/lib/years-overview.ts";
 
-const { buildResultAnswerSentence } = yearsOverview;
+const { buildInvestmentsAnswerSentence, buildResultAnswerSentence } = yearsOverview;
 
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -543,6 +544,31 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 			sameYearSentEn?.short.replace(/\u00a0/g, " "),
 			"Yes: in 2026, the municipality spent €999 thousand more than it took in. For 2026, it plans €500 thousand more in income than expenses.",
 			`M1 (EN): plan clause must show planned €500 thousand surplus, not actual €999 thousand deficit, got "${sameYearSentEn?.short}"`,
+		);
+
+		// Review 1 L4: when the newest non-planning investments year is an accounts actual year (2025),
+		// buildInvestmentsAnswerSentence must explicitly state actual ("tatsächlich" / "actual") and never planned.
+		const invOnlyThrough2025 = (accSeries.investments_years ?? []).filter((y) => y.fiscal_year <= 2025);
+		const invDe2025 = prepareTrendInvestments(invOnlyThrough2025, "de");
+		const invEn2025 = prepareTrendInvestments(invOnlyThrough2025, "en");
+		const invSentDe = buildInvestmentsAnswerSentence(invDe2025.rows, "de");
+		const invSentEn = buildInvestmentsAnswerSentence(invEn2025.rows, "en");
+		assert.ok(invSentDe && invSentEn, "L4: expected investments answer sentence for actual 2025");
+		assert.match(
+			invSentDe,
+			/Für 2025 \(tatsächlich\)/,
+			`L4 (DE): actual 2025 sentence must say tatsächlich: ${invSentDe}`,
+		);
+		assert.doesNotMatch(
+			invSentDe,
+			/\bgeplant\b/i,
+			`L4 (DE): actual 2025 sentence must never read geplant: ${invSentDe}`,
+		);
+		assert.match(invSentEn, /For 2025 \(actual\)/, `L4 (EN): actual 2025 sentence must say actual: ${invSentEn}`);
+		assert.doesNotMatch(
+			invSentEn,
+			/\bplanned\b/i,
+			`L4 (EN): actual 2025 sentence must never read planned: ${invSentEn}`,
 		);
 	}
 

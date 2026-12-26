@@ -413,7 +413,9 @@ export function buildYearsHeroLead(
 ): string {
 	const tr = copy[locale].trend;
 	const hasAnyStats = sections.hasDebt || sections.hasTaxes || sections.hasTaxRates || sections.hasDistrictState;
-	if (!hasAnyStats) return tr.unifiedLeadBudgetOnly;
+	if (!hasAnyStats) {
+		return sections.hasCash ? tr.unifiedLeadBudgetOnlyWithCash : tr.unifiedLeadBudgetOnly;
+	}
 
 	const items: string[] = [tr.unifiedLeadResult];
 	if (sections.hasDebt) items.push(tr.unifiedLeadDebt);

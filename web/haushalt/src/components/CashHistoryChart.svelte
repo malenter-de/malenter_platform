@@ -111,6 +111,15 @@ function buildLayout(isNarrow: boolean) {
 		return { ...s, segmentPaths, plottedPoints };
 	});
 
+	const renderedBreaks = (model.breaks ?? [])
+		.filter((brk) => years.includes(brk.toYear))
+		.map((brk) => {
+			const xTo = xScale(brk.toYear);
+			const xFrom = years.includes(brk.fromYear) ? xScale(brk.fromYear) : xTo - 24;
+			const x = Math.round(((xFrom + xTo) / 2) * 10) / 10;
+			return { ...brk, x };
+		});
+
 	return {
 		width,
 		height,
@@ -122,6 +131,7 @@ function buildLayout(isNarrow: boolean) {
 		gridTicks,
 		xTicks,
 		renderedSeries,
+		renderedBreaks,
 	};
 }
 
@@ -195,6 +205,16 @@ const descId = $derived(`${idPrefix}-desc`);
 				<text class="y-tick tnum" x={layout.padLeft - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
 			{/each}
 
+			{#each layout.renderedBreaks as brk (brk.number)}
+				<g class="cash-break" data-cash-break-line={brk.number}>
+					<title>{brk.text}</title>
+					<line x1={brk.x} x2={brk.x} y1={layout.padTop} y2={layout.plotBottom} class="cash-break-line" />
+					<text class="break-num tnum" x={brk.x} y={layout.padTop - 8} text-anchor="middle">
+						{brk.number}
+					</text>
+				</g>
+			{/each}
+
 			{#each layout.renderedSeries as s (s.id)}
 				<g class={`cash-series is-${s.id}`} data-cash-series={s.id}>
 					{#each s.segmentPaths as d, segIdx (`${s.id}-seg-${segIdx}`)}
@@ -252,6 +272,16 @@ const descId = $derived(`${idPrefix}-desc`);
 					class={gt.isZero ? "chart-zero-axis" : "chart-grid"}
 				/>
 				<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={gt.y + 4} text-anchor="end">{gt.label}</text>
+			{/each}
+
+			{#each narrowLayout.renderedBreaks as brk (brk.number)}
+				<g class="cash-break">
+					<title>{brk.text}</title>
+					<line x1={brk.x} x2={brk.x} y1={narrowLayout.padTop} y2={narrowLayout.plotBottom} class="cash-break-line" />
+					<text class="break-num tnum" x={brk.x} y={narrowLayout.padTop - 8} text-anchor="middle">
+						{brk.number}
+					</text>
+				</g>
 			{/each}
 
 			{#each narrowLayout.renderedSeries as s (s.id)}
@@ -441,5 +471,17 @@ const descId = $derived(`${idPrefix}-desc`);
 	fill: var(--surface);
 	stroke: var(--muted);
 	stroke-width: 2;
+}
+
+.cash-break-line {
+	stroke: var(--muted);
+	stroke-width: 1.4;
+	stroke-dasharray: 4 3;
+}
+
+.break-num {
+	fill: var(--muted);
+	font-size: 11px;
+	font-weight: 700;
 }
 </style>

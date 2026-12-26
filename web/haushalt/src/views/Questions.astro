@@ -73,7 +73,7 @@ const [featuredPlan, featuredAccounts, featuredIncome, featuredFlow, featuredInv
 	]);
 const cashModel = prepareCashHistoryModel(cashInputs, locale);
 const hasAnyCarryover = [...cashInputs.accountsByYear.values()].some(
-	(acc) => prepareCarryoverModel(acc, locale, { statementFilter: "financial" }) !== null,
+	(acc) => prepareCarryoverModel(acc, locale, { statementFilter: "all" }) !== null,
 );
 const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),

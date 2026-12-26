@@ -26,7 +26,13 @@ import {
 	type UnitDetail,
 } from "./api/index.ts";
 import type { ColumnRef } from "./budget.ts";
-import { formatEuroExact, formatEuroPlain, formatEuroShort, formatSignedCentsExact } from "./format.ts";
+import {
+	formatEuroExact,
+	formatEuroPlain,
+	formatEuroShort,
+	formatSignedCentsExact,
+	formatSignedChangeExact,
+} from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -81,7 +87,7 @@ export function prepareCarryoverModel(
 	if (!accounts) return null;
 	const co = copy[locale].carryover;
 	const dataLang = locale === "de" ? undefined : "de";
-	const filter = options?.statementFilter ?? "financial";
+	const filter = options?.statementFilter ?? "all";
 
 	const carryIdx = accounts.columns.findIndex((c) => c.role === "carryover" && !isColumnUnfilled(accounts, c));
 	if (carryIdx < 0) return null;
@@ -97,37 +103,42 @@ export function prepareCarryoverModel(
 		const stmtLabel = stmt === "financial" ? co.stmtFinancial : co.stmtResult;
 		for (const row of rows) {
 			const val = row.amounts[carryIdx];
-			if (val !== null && val !== undefined && val !== 0) {
-				if (row.total) {
-					if (printedTotalEur === null) printedTotalEur = val;
-				} else {
+			if (val !== null && val !== undefined && val !== 0 && row.total) {
+				if (printedTotalEur === null) printedTotalEur = val;
+				continue;
+			}
+			const nonZeroItems = (row.items ?? []).filter((item) => {
+				const itemVal = item.amounts[carryIdx];
+				return itemVal !== null && itemVal !== undefined && itemVal !== 0;
+			});
+			if (nonZeroItems.length > 0) {
+				// Emit leaf single-account items only so a row and its item are never counted twice.
+				for (const item of nonZeroItems) {
+					const itemVal = item.amounts[carryIdx] as number;
+					const formatted = formatApiAccountLabel(item, locale);
 					entries.push({
 						statement: stmt,
 						statementLabel: stmtLabel,
 						row: row.row,
-						item: null,
-						label: normalizePrintedLabel(row.label),
-						labelLang: dataLang,
-						amountEur: val,
-						amountExact: formatEuroExact(val, locale),
-						amountPlain: formatEuroPlain(val, locale),
+						item: item.item,
+						label: formatted.label,
+						labelLang: formatted.labelLang,
+						amountEur: itemVal,
+						amountExact: formatEuroExact(itemVal, locale),
+						amountPlain: formatEuroPlain(itemVal, locale),
 					});
 				}
-			}
-			for (const item of row.items ?? []) {
-				const itemVal = item.amounts[carryIdx];
-				if (itemVal === null || itemVal === undefined || itemVal === 0) continue;
-				const formatted = formatApiAccountLabel(item, locale);
+			} else if (val !== null && val !== undefined && val !== 0) {
 				entries.push({
 					statement: stmt,
 					statementLabel: stmtLabel,
 					row: row.row,
-					item: item.item,
-					label: formatted.label,
-					labelLang: formatted.labelLang,
-					amountEur: itemVal,
-					amountExact: formatEuroExact(itemVal, locale),
-					amountPlain: formatEuroPlain(itemVal, locale),
+					item: null,
+					label: normalizePrintedLabel(row.label),
+					labelLang: dataLang,
+					amountEur: val,
+					amountExact: formatEuroExact(val, locale),
+					amountPlain: formatEuroPlain(val, locale),
 				});
 			}
 		}
@@ -272,7 +283,7 @@ export async function findPreviousYearRestatement(
 }
 
 export interface OperatingPaymentRow {
-	row: number;
+	row: number | null;
 	label: string;
 	labelLang?: string;
 	isTotal: boolean;
@@ -372,12 +383,12 @@ export function prepareOperatingPaymentsModel(params: {
 			else if (block === "balance") netBalRows.push(entry);
 		}
 
-		// Printed total rows 9, 16, 17 and 36 come verbatim from `AccountsSummary.financial`
-		// because `getAccounts.financial` carries non-total kind rows only.
+		// Printed summary totals come verbatim from `AccountsSummary.financial`
+		// because `getAccounts.financial` carries non-total kind rows only (no hardcoded row numbers).
 		const fin = accountsFinancialSummary;
 		if (!opInRows.some((r) => r.isTotal) && fin?.operating_in !== null && fin?.operating_in !== undefined) {
 			opInRows.push({
-				row: 9,
+				row: null,
 				label: op.totalOperatingInLabel,
 				isTotal: true,
 				amountEur: fin.operating_in,
@@ -388,7 +399,7 @@ export function prepareOperatingPaymentsModel(params: {
 		}
 		if (!opOutRows.some((r) => r.isTotal) && fin?.operating_out !== null && fin?.operating_out !== undefined) {
 			opOutRows.push({
-				row: 16,
+				row: null,
 				label: op.totalOperatingOutLabel,
 				isTotal: true,
 				amountEur: fin.operating_out,
@@ -400,7 +411,7 @@ export function prepareOperatingPaymentsModel(params: {
 		if (operatingBalanceEur === null && fin?.operating !== null && fin?.operating !== undefined) {
 			operatingBalanceEur = fin.operating;
 			opBalRows.push({
-				row: 17,
+				row: null,
 				label: op.totalOperatingBalanceLabel,
 				isTotal: true,
 				amountEur: fin.operating,
@@ -411,7 +422,7 @@ export function prepareOperatingPaymentsModel(params: {
 		}
 		if (!netBalRows.some((r) => r.isTotal) && fin?.balance !== null && fin?.balance !== undefined) {
 			netBalRows.push({
-				row: 36,
+				row: null,
 				label: op.totalNetBalanceLabel,
 				isTotal: true,
 				amountEur: fin.balance,
@@ -471,7 +482,7 @@ export function prepareOperatingPaymentsModel(params: {
 		...(hasUpdatedPlanCol ? [fill(op.colUpdatedPlan, { year: fiscalYear })] : []),
 	];
 	const csvRows = rows.map((r) => [
-		String(r.row),
+		r.row !== null ? String(r.row) : "",
 		r.label,
 		r.amountEur !== null ? String(r.amountEur) : "",
 		...(hasUpdatedPlanCol ? [r.updatedPlanEur !== null ? String(r.updatedPlanEur) : ""] : []),
@@ -505,22 +516,72 @@ export interface PreparedAccountsWholeTable {
 	glossaryLinkLabel: string;
 	columns: TableColumnHeader[];
 	rows: TableRowData[];
-	checkKind: "exact" | "rounding";
-	checkVerdict: string;
+	checkKind: "exact" | "rounding" | null;
+	checkVerdict: string | null;
 	csvHref: string;
 	csvFileName: string;
 	csvLabel: string;
 }
 
+export interface AccountsInvestmentsLine {
+	prefix: string;
+	summaryText: string;
+	linkHref: string;
+	linkLabel: string;
+}
+
+/**
+ * Build one compact investments-and-loans line from `AccountsSummary.financial`
+ * for the whole-budget unit page of an accounts year so annual-accounts
+ * investment receipts/outflows (never the plan's) stand beside the summary.
+ */
+export function prepareAccountsInvestmentsLine(
+	accountsSummary: AccountsSummary | null,
+	fiscalYear: number,
+	investmentsHref: string,
+	locale: Locale,
+): AccountsInvestmentsLine | null {
+	const fin = accountsSummary?.financial;
+	if (!fin) return null;
+	if (
+		fin.investing_in === null &&
+		fin.investing_out === null &&
+		fin.investing === null &&
+		fin.borrowing === null &&
+		fin.repayment === null
+	) {
+		return null;
+	}
+	const t = copy[locale];
+	const inv = t.investments;
+	const missing = t.lensView.notReported;
+	return {
+		prefix: fill(inv.lowerLevelPrefix, { year: fiscalYear, basis: t.totalsStrip.basisActual }),
+		summaryText: fill(inv.lowerLevelSummary, {
+			investingIn: fin.investing_in !== null ? formatEuroExact(fin.investing_in, locale) : missing,
+			investingOut: fin.investing_out !== null ? formatEuroExact(fin.investing_out, locale) : missing,
+			investing: fin.investing !== null ? formatSignedChangeExact(fin.investing, locale) : missing,
+			borrowing: fin.borrowing !== null ? formatEuroExact(fin.borrowing, locale) : missing,
+			repayment: fin.repayment !== null ? formatEuroExact(fin.repayment, locale) : missing,
+		}),
+		linkHref: investmentsHref,
+		linkLabel: fill(inv.lowerLevelLinkLabel, { year: fiscalYear }),
+	};
+}
+
 /**
  * Prepare BudgetTable-compatible whole-budget statement tables directly from an
- * annual-accounts answer (`Gesamtergebnisrechnung` and `Gesamtfinanzrechnung`).
- * Skips unfilled columns and prior-year `actual` columns (deferred to
- * `hh-api-complete`), and leaves 0 blank in the `carryover` column so zero is
- * said nowhere.
+ * annual-accounts answer (`Gesamtergebnisrechnung` and `Gesamtfinanzrechnung`),
+ * including printed summary total rows from `AccountsSummary` and `cash_check`
+ * without inventing a per-table check verdict or hardcoding state-law row numbers.
  */
-export function prepareAccountsStatementTables(accounts: AnnualAccounts, locale: Locale): PreparedAccountsWholeTable[] {
+export function prepareAccountsStatementTables(
+	accounts: AnnualAccounts,
+	locale: Locale,
+	accountsSummary: AccountsSummary | null = null,
+): PreparedAccountsWholeTable[] {
 	const t = copy[locale];
+	const totLbl = t.wholeBudget.accountsTotalLabels;
 	const dataLang = locale === "de" ? undefined : "de";
 
 	// Keep filled columns of the closing year (actual, updated_plan, carryover).
@@ -538,6 +599,37 @@ export function prepareAccountsStatementTables(accounts: AnnualAccounts, locale:
 		isActive: col.role === "actual" && col.fiscal_year === accounts.fiscal_year,
 	}));
 
+	const pushSummaryRow = (
+		rows: TableRowData[],
+		csvRows: string[][],
+		label: string,
+		block: string,
+		valForCol: (col: Column) => number | null | undefined,
+	) => {
+		const rawVals = keptCols.map(({ col }) => {
+			const v = valForCol(col);
+			return v === undefined ? null : v;
+		});
+		if (rawVals.every((v) => v === null)) return;
+		rows.push({
+			row: null,
+			item: null,
+			isTotal: true,
+			block,
+			groups: [],
+			label,
+			amounts: rawVals.map((v) => (v !== null ? formatEuroPlain(v, locale) : null)),
+		});
+		csvRows.push(["", "", label, ...rawVals.map((v) => (v !== null ? String(v) : ""))]);
+	};
+
+	const cashCol =
+		accounts.cash_check && accounts.cash_check.status !== "not_comparable" && accounts.cash_check.status !== "absent"
+			? (accounts.cash_check.columns.find(
+					(c) => c.fiscal_year === accounts.fiscal_year && c.role === "actual" && c.comparable,
+				) ?? null)
+			: null;
+
 	const statements: Statement[] = ["result", "financial"];
 	const tables: PreparedAccountsWholeTable[] = [];
 
@@ -548,8 +640,67 @@ export function prepareAccountsStatementTables(accounts: AnnualAccounts, locale:
 		const rows: TableRowData[] = [];
 		const csvRows: string[][] = [];
 
+		// Append printed kind/item rows grouped by block so summary totals stand at each block boundary.
+		let lastBlock: string | null = null;
+		const flushBlockTotals = (prevBlock: string | null) => {
+			if (!prevBlock || !accountsSummary) return;
+			if (stmt === "result") {
+				if (prevBlock === "ordinary_income") {
+					pushSummaryRow(rows, csvRows, totLbl.income, "ordinary_income", (col) =>
+						col.role === "actual"
+							? accountsSummary.totals.income
+							: col.role === "updated_plan"
+								? accountsSummary.updated_plan?.income
+								: null,
+					);
+				} else if (prevBlock === "ordinary_expenses") {
+					pushSummaryRow(rows, csvRows, totLbl.expenses, "ordinary_expenses", (col) =>
+						col.role === "actual"
+							? accountsSummary.totals.expenses
+							: col.role === "updated_plan"
+								? accountsSummary.updated_plan?.expenses
+								: null,
+					);
+				}
+			} else if (stmt === "financial" && accountsSummary.financial) {
+				const fin = accountsSummary.financial;
+				if (prevBlock === "operating_in") {
+					pushSummaryRow(rows, csvRows, totLbl.operating_in, "operating_in", (col) =>
+						col.role === "actual" ? fin.operating_in : null,
+					);
+				} else if (prevBlock === "operating_out") {
+					pushSummaryRow(rows, csvRows, totLbl.operating_out, "operating_out", (col) =>
+						col.role === "actual" ? fin.operating_out : null,
+					);
+					pushSummaryRow(rows, csvRows, totLbl.operating, "operating", (col) =>
+						col.role === "actual" ? fin.operating : null,
+					);
+				} else if (prevBlock === "investing_in") {
+					pushSummaryRow(rows, csvRows, totLbl.investing_in, "investing_in", (col) =>
+						col.role === "actual" ? fin.investing_in : null,
+					);
+				} else if (prevBlock === "investing_out") {
+					pushSummaryRow(rows, csvRows, totLbl.investing_out, "investing_out", (col) =>
+						col.role === "actual" ? fin.investing_out : null,
+					);
+					pushSummaryRow(rows, csvRows, totLbl.investing, "investing", (col) =>
+						col.role === "actual" ? fin.investing : null,
+					);
+					pushSummaryRow(rows, csvRows, totLbl.balance, "balance", (col) =>
+						col.role === "actual" ? fin.balance : null,
+					);
+				}
+			}
+		};
+
+		const flushedBlocks = new Set<string>();
 		for (const row of srcRows) {
 			const block = requireRowBlock(row, `accounts/${accounts.fiscal_year} ${stmt} row ${row.row}`);
+			if (lastBlock && lastBlock !== block && !flushedBlocks.has(lastBlock)) {
+				flushBlockTotals(lastBlock);
+				flushedBlocks.add(lastBlock);
+			}
+			lastBlock = block;
 			const amounts = keptCols.map(({ col, index }) => {
 				const raw = row.amounts[index];
 				if (raw === null || raw === undefined) return null;
@@ -611,6 +762,34 @@ export function prepareAccountsStatementTables(accounts: AnnualAccounts, locale:
 				]);
 			}
 		}
+		if (lastBlock && !flushedBlocks.has(lastBlock)) {
+			flushBlockTotals(lastBlock);
+			flushedBlocks.add(lastBlock);
+		}
+		// Ensure key summary totals appear even if a statement had no non-zero rows in a given block.
+		if (stmt === "result" && accountsSummary) {
+			if (!flushedBlocks.has("ordinary_income")) flushBlockTotals("ordinary_income");
+			if (!flushedBlocks.has("ordinary_expenses")) flushBlockTotals("ordinary_expenses");
+			pushSummaryRow(rows, csvRows, totLbl.result, "result", (col) =>
+				col.role === "actual"
+					? accountsSummary.totals.result
+					: col.role === "updated_plan"
+						? accountsSummary.updated_plan?.result
+						: null,
+			);
+		} else if (stmt === "financial" && accountsSummary?.financial) {
+			for (const blk of ["operating_in", "operating_out", "investing_in", "investing_out"]) {
+				if (!flushedBlocks.has(blk)) flushBlockTotals(blk);
+			}
+			if (cashCol) {
+				pushSummaryRow(rows, csvRows, totLbl.opening_cash, "cash", (col) =>
+					col.role === "actual" ? cashCol.opening_eur : null,
+				);
+				pushSummaryRow(rows, csvRows, totLbl.closing_cash, "cash", (col) =>
+					col.role === "actual" ? cashCol.closing_eur : null,
+				);
+			}
+		}
 
 		const captionTitle = `${t.overallAccountsStatements[stmt]} ${accounts.fiscal_year}`;
 		const glossaryId = stmt === "result" ? "ergebnisplan" : "finanzplan";
@@ -635,8 +814,8 @@ export function prepareAccountsStatementTables(accounts: AnnualAccounts, locale:
 			glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
 			columns,
 			rows,
-			checkKind: "rounding",
-			checkVerdict: t.unitView.checks.rounding,
+			checkKind: null,
+			checkVerdict: null,
 			csvHref: tableCsvDataHref(csvText),
 			csvFileName: accountsWholeStatementCsvFileName(locale, accounts.fiscal_year, stmt),
 			csvLabel: fill(t.unitView.csvLabelTable, { caption: captionTitle }),

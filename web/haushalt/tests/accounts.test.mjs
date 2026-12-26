@@ -21,6 +21,7 @@ import { buildSyntheticComparisons, buildSyntheticFlow } from "./helpers/series.
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 
 function runAstroBuild(apiDir, outDir) {
 	buildSiteToOutDir(apiDir, outDir);
@@ -787,4 +788,31 @@ test("Requirement 4 unit: backend getFlow accepts cent-to-euro rounding drift an
 	});
 	assert.equal(bad.default.available, false);
 	assert.equal(bad.default.check.status, "mismatch");
+});
+
+test("Requirement 5 (review_1 L4): previous-year exact match renders checksPrevYearMatches verbatim", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const distDir = await mkdtemp(path.join(astroCache, "test-accounts-match-"));
+
+	try {
+		runAstroBuild(taxesApiRoot, distDir);
+		for (const [locale, route] of [
+			["de", "/daten/"],
+			["en", "/en/data/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const checksTable = html.match(/<table\b[^>]*data-accounts-checks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const checkRow2025 = checksTable.match(/<tr\b[^>]*data-check-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const cells2025 = [...checkRow2025.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => stripTags(m[1]));
+			assert.equal(cells2025.length, 5, `${locale} fixture-taxes checks row 2025 must have 5 <td> cells`);
+			assert.equal(
+				cells2025[4],
+				fill(copy[locale].pages.data.checksPrevYearMatches, { priorYear: 2024 }),
+				`${locale} fixture-taxes checks row 2025 must render checksPrevYearMatches verbatim`,
+			);
+		}
+	} finally {
+		await rm(distDir, { recursive: true, force: true });
+	}
 });

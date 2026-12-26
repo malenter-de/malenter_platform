@@ -982,7 +982,8 @@ export const en: Copy = {
 		unifiedLeadTaxRatesOnly: "tax rates",
 		unifiedLeadDistrictState: "district and state",
 		unifiedLeadTasks: "individual tasks",
-		unifiedLeadBudgetOnly:
+		unifiedLeadBudgetOnly: "Income, expenses, result and individual tasks across all released fiscal years.",
+		unifiedLeadBudgetOnlyWithCash:
 			"Income, expenses, result, cash balance and individual tasks across all released fiscal years.",
 		jumpResult: "Budget result",
 		jumpCash: "Cash",
@@ -3523,11 +3524,20 @@ export const en: Copy = {
 		colStatus: "Status / source",
 		colRow44: "Row 44 (change in cash)",
 		colRow45: "Row 45 (opening cash)",
-		colRow46: "Row 46 (change in third-party funds)",
-		colRow47: "Row 47 (opening third-party funds)",
+		colRow46: "Row 46 (other non-budgetary outflows)",
+		colRow47: "Row 47 (other non-budgetary inflows)",
 		colRow48: "Row 48 (closing cash balance)",
 		colNote: "Note",
 		noteOriginalPlan: "based on the original plan",
+		breaksHeading: "Notes on breaks in the series:",
+		breakPreSupplement:
+			"{fromYear} to {toYear}: opening cash for {toYear} was updated with the supplementary budget ({prevClosing} → {nextOpening}).",
+		breakPostSupplementOriginal:
+			"{fromYear} to {toYear}: from {toYear} onwards the series rests on the original plan ({prevClosing} → {nextOpening}).",
+		breakUnpopulatedOpening:
+			"{fromYear} to {toYear}: opening cash for {toYear} was not populated in the document ({prevClosing} → {nextOpening}).",
+		breakGeneric:
+			"{fromYear} to {toYear}: opening cash for {toYear} differs from closing cash of {fromYear} ({prevClosing} → {nextOpening}).",
 		noteNonComparableHeading: "Documents without a comparable cash balance (omitted from chart):",
 		noteNonComparableUnpopulated:
 			"{docLabel}: no point in the chart – the opening cash balance (row 45) is not populated in this plan.",
@@ -3582,10 +3592,9 @@ export const en: Copy = {
 		sentencePlan:
 			"The planned {year} result ({result}) differs from the planned operating cash balance ({operatingBalance}) because the result plan also includes non-cash entries such as depreciation and provisions.",
 		sentenceNoResult:
-			"The operating cash balance (row 17) is {operatingBalance} in {year}; the result plan additionally includes non-cash entries such as depreciation.",
-		detailsSummary: "Show operating receipts and payments as a table (rows 1 to 17 and 36)",
-		tableCaption:
-			"Operating receipts and payments (rows 1 to 17) and net cash change (row 36) for {year} (whole euros).",
+			"The operating cash balance is {operatingBalance} in {year}; the result plan additionally includes non-cash entries such as depreciation.",
+		detailsSummary: "Show operating receipts and payments as a table",
+		tableCaption: "Operating receipts and payments and net financing balance for {year} (whole euros).",
 		tableRegionLabel: "Table of operating receipts and payments {year}",
 		colRow: "Row",
 		colLabel: "Description",
@@ -3594,20 +3603,33 @@ export const en: Copy = {
 		totalOperatingInLabel: "Total operating receipts",
 		totalOperatingOutLabel: "Total operating payments",
 		totalOperatingBalanceLabel: "Operating cash balance",
-		totalNetBalanceLabel: "Net cash surplus / shortfall",
+		totalNetBalanceLabel: "Net financing balance",
 		csvLabel: "Download operating payments {year} as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 	},
 	wholeBudget: {
 		yearLinkLabel: "All lines of the whole budget",
 		dataCellLink: "All lines",
-		dataSectionHeading: "Complete tables of the whole budget",
-		dataSectionLead: "Every line of the overall result plan and overall financial plan by fiscal year:",
 		dataYearLink: "All lines of the whole budget {year}",
 		accountsTablesHeading: "Tables from the {year} annual accounts",
 		planTablesHeading: "Tables from the {planYear} budget plan",
 		accountsBasisNote:
 			"The headline figures and the annual-accounts tables above come from the {year} annual accounts; the tables from the {planYear} budget plan stay below with their own columns.",
+		sourcePlanTablesNote: "The tables of the {planYear} budget plan below come from {planTitle}.",
+		accountsTotalLabels: {
+			income: "Income",
+			expenses: "Expenses",
+			result: "Annual result",
+			operating_in: "Operating receipts",
+			operating_out: "Operating payments",
+			operating: "Operating balance",
+			investing_in: "Investment receipts",
+			investing_out: "Investment outflows",
+			investing: "Investing balance",
+			balance: "Net financing balance",
+			opening_cash: "Opening cash balance",
+			closing_cash: "Closing cash balance",
+		},
 	},
 	questions: {
 		heading: "Common questions",

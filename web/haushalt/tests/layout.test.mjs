@@ -284,12 +284,13 @@ async function createRealisticApiFixture(targetDir) {
 		});
 	}
 
-	// Add budget_plan & supplementary_budget docs so total documents >= 14 and corrections >= 35.
+	// Add budget_plan & supplementary_budget docs so total documents == 14 and corrections >= 35.
 	const baseDoc = docs.documents[0];
-	for (let i = 0; i < 6; i++) {
+	const extraPlanDocCount = Math.max(0, 14 - docs.documents.length - extraDocs.length);
+	for (let i = 0; i < extraPlanDocCount; i++) {
 		const yr = 2019 + i;
 		const corrList = [];
-		for (let c = 0; c < 4; c++) {
+		for (let c = 0; c < 5; c++) {
 			corrList.push({
 				kind: "refile",
 				statement: "result",

@@ -841,6 +841,7 @@ span.other-swatch {
 			.chart-zero-axis,
 			.cash-path,
 			.cash-plan-halo,
+			.cash-break-line,
 			.leg-line
 		) {
 		stroke: CanvasText;

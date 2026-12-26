@@ -75,6 +75,14 @@ export interface CashNonComparableNote {
 	text: string;
 }
 
+export interface CashBreakNote {
+	number: number;
+	fromYear: number;
+	toYear: number;
+	kind: string;
+	text: string;
+}
+
 export interface CashChartYTick {
 	value: number;
 	label: string;
@@ -97,6 +105,7 @@ export interface CashChartModel {
 	hasNegativeValues: boolean;
 	series: CashChartSeries[];
 	breakYears: number[];
+	breaks: CashBreakNote[];
 	legendAccounts: string;
 	legendPlanInForce: string;
 	legendOriginalPlan: string;
@@ -123,6 +132,7 @@ export interface CashHistoryModel {
 	tableCaption: string;
 	tableRegionLabel: string;
 	rows: CashTableRow[];
+	breaks: CashBreakNote[];
 	nonComparableNotes: CashNonComparableNote[];
 	sources: CashSourceItem[];
 	csvHref: string;
@@ -395,7 +405,26 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	}
 
 	const sortedAccYears = [...accountsByClosingYear.keys()].sort((a, b) => a - b);
-	let prevAccClosing: number | null = null;
+	const rawBreaksByToYear = new Map<
+		number,
+		{ fromYear: number; toYear: number; prevClosingEur: number; nextOpeningEur: number; kind: string }
+	>();
+	for (const acc of sortedAccounts) {
+		const cc = acc.cash_check;
+		if (!cc || cc.status === "absent" || cc.status === "not_comparable") continue;
+		for (const brk of cc.breaks) {
+			if (!rawBreaksByToYear.has(brk.to_year)) {
+				rawBreaksByToYear.set(brk.to_year, {
+					fromYear: brk.from_year,
+					toYear: brk.to_year,
+					prevClosingEur: brk.prev_closing_eur,
+					nextOpeningEur: brk.next_opening_eur,
+					kind: brk.kind,
+				});
+			}
+		}
+	}
+
 	for (const yr of sortedAccYears) {
 		const entry = accountsByClosingYear.get(yr);
 		if (!entry) continue;
@@ -404,11 +433,9 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		const docLabel = `${t.documentKinds.annual_accounts} ${acc.fiscal_year}`;
 		addSource(acc.document.sha256, docLabel);
 		const rows44 = extractCashRowsFromAccounts(acc, col);
-		const rollsBreak =
-			col.rolls_forward_from_prev === false ||
-			(prevAccClosing !== null && col.opening_eur !== null && Math.abs(col.opening_eur - prevAccClosing) > 1);
+		// Strictly obey API `cash_check` (`rolls_forward_from_prev` and `breaks`); never invent cross-doc breaks.
+		const rollsBreak = col.rolls_forward_from_prev === false || breakYearsSet.has(yr);
 		if (rollsBreak) breakYearsSet.add(yr);
-		prevAccClosing = col.closing_eur;
 
 		const displayShort = formatEuroShort(col.closing_eur, locale);
 		const displayExact = formatEuroExact(col.closing_eur, locale);
@@ -474,6 +501,15 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		const docLabel = formatPlanDocLabel(newestComparablePlan, locale);
 		const wholeUnit = inputs.wholeBudgetUnitsByPlanYear.get(planYear);
 		const planBreakToYears = new Set(cc.breaks.map((b) => b.to_year));
+		for (const brk of cc.breaks) {
+			rawBreaksByToYear.set(brk.to_year, {
+				fromYear: brk.from_year,
+				toYear: brk.to_year,
+				prevClosingEur: brk.prev_closing_eur,
+				nextOpeningEur: brk.next_opening_eur,
+				kind: brk.kind,
+			});
+		}
 
 		const comparablePlanCols = cc.columns
 			.filter(
@@ -589,6 +625,46 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	);
 
 	const years = [...new Set(allPoints.map((p) => p.year))].sort((a, b) => a - b);
+	const plottedYearSet = new Set(years);
+	const formatBreakText = (brk: {
+		fromYear: number;
+		toYear: number;
+		prevClosingEur: number;
+		nextOpeningEur: number;
+		kind: string;
+	}): string => {
+		const tpl =
+			brk.kind === "pre_supplement_opening_update"
+				? c.breakPreSupplement
+				: brk.kind === "post_supplement_original_basis"
+					? c.breakPostSupplementOriginal
+					: brk.kind === "unpopulated_opening"
+						? c.breakUnpopulatedOpening
+						: c.breakGeneric;
+		return fill(tpl, {
+			fromYear: brk.fromYear,
+			toYear: brk.toYear,
+			prevClosing: formatEuroExact(brk.prevClosingEur, locale),
+			nextOpening: formatEuroExact(brk.nextOpeningEur, locale),
+		});
+	};
+	const breaks: CashBreakNote[] = [...rawBreaksByToYear.values()]
+		.filter((brk) => plottedYearSet.has(brk.toYear))
+		.sort((a, b) => a.toYear - b.toYear)
+		.map((brk, idx) => ({
+			number: idx + 1,
+			fromYear: brk.fromYear,
+			toYear: brk.toYear,
+			kind: brk.kind,
+			text: formatBreakText(brk),
+		}));
+	const breakByToYear = new Map(breaks.map((b) => [b.toYear, b]));
+	for (const row of allRows) {
+		const brk = breakByToYear.get(row.year);
+		if (brk) {
+			row.note = row.note ? `${row.note}; [${brk.number}] ${brk.text}` : `[${brk.number}] ${brk.text}`;
+		}
+	}
 	const firstYear = years[0] ?? 0;
 	const lastYear = years[years.length - 1] ?? firstYear;
 	const vals = allPoints.map((p) => p.value);
@@ -619,6 +695,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		hasNegativeValues,
 		series,
 		breakYears: [...breakYearsSet].sort((a, b) => a - b),
+		breaks,
 		legendAccounts: c.legendAccounts,
 		legendPlanInForce: c.legendPlanInForce,
 		legendOriginalPlan: c.legendOriginalPlan,
@@ -661,6 +738,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		tableCaption: c.tableCaption,
 		tableRegionLabel: c.tableRegionLabel,
 		rows: allRows,
+		breaks,
 		nonComparableNotes,
 		sources: [...sourcesBySha.values()],
 		csvHref: tableCsvDataHref(csvText),

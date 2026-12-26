@@ -367,6 +367,16 @@ const ACCOUNTS_2024 = {
 		opening_unpopulated: false,
 		columns: [
 			{
+				column: 1,
+				fiscal_year: 2023,
+				role: "actual",
+				opening_eur: 0,
+				closing_eur: 0,
+				comparable: true,
+				basis: "in_force",
+				rolls_forward_from_prev: null,
+			},
+			{
 				column: 3,
 				fiscal_year: 2024,
 				role: "actual",

@@ -1058,6 +1058,8 @@ export const de = {
 		unifiedLeadDistrictState: "Kreis und Land",
 		unifiedLeadTasks: "die einzelnen Aufgaben",
 		unifiedLeadBudgetOnly:
+			"Einnahmen, Ausgaben, Ergebnis und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
+		unifiedLeadBudgetOnlyWithCash:
 			"Einnahmen, Ausgaben, Ergebnis, Kassenbestand und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
 		jumpResult: "Haushaltsergebnis",
 		jumpCash: "Kasse",
@@ -3644,11 +3646,20 @@ export const de = {
 		colStatus: "Stand / Quelle",
 		colRow44: "Zeile 44 (Änderung Finanzmittel)",
 		colRow45: "Zeile 45 (Anfangsbestand)",
-		colRow46: "Zeile 46 (Änderung fremde Mittel)",
-		colRow47: "Zeile 47 (Anfangsbestand fremde Mittel)",
+		colRow46: "Zeile 46 (Sonstige haushaltsunwirksame Auszahlungen)",
+		colRow47: "Zeile 47 (Sonstige haushaltsunwirksame Einzahlungen)",
 		colRow48: "Zeile 48 (Endbestand Kasse)",
 		colNote: "Hinweis",
 		noteOriginalPlan: "beruht auf dem ursprünglichen Plan",
+		breaksHeading: "Hinweise zu Brüchen im Verlauf:",
+		breakPreSupplement:
+			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} wurde mit dem Nachtrag angepasst ({prevClosing} → {nextOpening}).",
+		breakPostSupplementOriginal:
+			"{fromYear} auf {toYear}: Ab {toYear} beruht der Verlauf auf dem ursprünglichen Plan ({prevClosing} → {nextOpening}).",
+		breakUnpopulatedOpening:
+			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} war im Dokument nicht ausgefüllt ({prevClosing} → {nextOpening}).",
+		breakGeneric:
+			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} weicht vom Endbestand {fromYear} ab ({prevClosing} → {nextOpening}).",
 		noteNonComparableHeading: "Dokumente ohne vergleichbaren Kassenbestand (nicht im Diagramm):",
 		noteNonComparableUnpopulated:
 			"{docLabel}: kein Punkt im Diagramm – der Anfangsbestand (Zeile 45) ist in diesem Plan nicht ausgefüllt.",
@@ -3704,10 +3715,9 @@ export const de = {
 		sentencePlan:
 			"Das geplante Ergebnis {year} ({result}) weicht vom geplanten Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnisplan auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
 		sentenceNoResult:
-			"Der Saldo der laufenden Ein- und Auszahlungen (Zeile 17) liegt {year} bei {operatingBalance}; im Ergebnisplan stehen zusätzlich Buchungen ohne Geldfluss wie Abschreibungen.",
-		detailsSummary: "Laufende Ein- und Auszahlungen als Tabelle anzeigen (Zeilen 1 bis 17 und 36)",
-		tableCaption:
-			"Laufende Ein- und Auszahlungen (Zeilen 1 bis 17) und Finanzmittelüberschuss/-fehlbetrag (Zeile 36) für {year} (ganze Euro).",
+			"Der Saldo der laufenden Ein- und Auszahlungen liegt {year} bei {operatingBalance}; im Ergebnisplan stehen zusätzlich Buchungen ohne Geldfluss wie Abschreibungen.",
+		detailsSummary: "Laufende Ein- und Auszahlungen als Tabelle anzeigen",
+		tableCaption: "Laufende Ein- und Auszahlungen und Finanzmittelüberschuss/-fehlbetrag für {year} (ganze Euro).",
 		tableRegionLabel: "Tabelle der laufenden Ein- und Auszahlungen {year}",
 		colRow: "Zeile",
 		colLabel: "Bezeichnung",
@@ -3723,13 +3733,26 @@ export const de = {
 	wholeBudget: {
 		yearLinkLabel: "Alle Zeilen des Gesamthaushalts",
 		dataCellLink: "Alle Zeilen",
-		dataSectionHeading: "Vollständige Tabellen des Gesamthaushalts",
-		dataSectionLead: "Alle Zeilen des Gesamtergebnisplans und Gesamtfinanzplans je Haushaltsjahr:",
 		dataYearLink: "Alle Zeilen des Gesamthaushalts {year}",
 		accountsTablesHeading: "Tabellen aus dem Jahresabschluss {year}",
 		planTablesHeading: "Tabellen aus dem Haushaltsplan {planYear}",
 		accountsBasisNote:
 			"Die Hauptzahlen und die Jahresabschluss-Tabellen oben stammen aus dem Jahresabschluss {year}; darunter bleiben die Tabellen des Haushaltsplans {planYear} mit ihren eigenen Spalten erhalten.",
+		sourcePlanTablesNote: "Die Tabellen des Haushaltsplans {planYear} darunter stammen aus dem {planTitle}.",
+		accountsTotalLabels: {
+			income: "Erträge",
+			expenses: "Aufwendungen",
+			result: "Jahresergebnis",
+			operating_in: "Einzahlungen aus laufender Verwaltungstätigkeit",
+			operating_out: "Auszahlungen aus laufender Verwaltungstätigkeit",
+			operating: "Saldo aus laufender Verwaltungstätigkeit",
+			investing_in: "Einzahlungen aus Investitionstätigkeit",
+			investing_out: "Auszahlungen aus Investitionstätigkeit",
+			investing: "Saldo aus Investitionstätigkeit",
+			balance: "Finanzmittelüberschuss / -fehlbetrag",
+			opening_cash: "Anfangsbestand an Finanzmitteln",
+			closing_cash: "Endbestand an Finanzmitteln",
+		},
 	},
 	questions: {
 		heading: "Häufige Fragen",
