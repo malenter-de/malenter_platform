@@ -360,4 +360,22 @@ test("R2-F7: wrapped end labels break at hyphen or space instead of cutting and 
 	);
 	assert.equal(unbreakableLayout.series[0].endLabel?.nameLines.length, 1);
 	assert.ok(unbreakableLayout.series[0].endLabel?.nameLines[0].endsWith("…"));
+
+	const narrowPairedLayout = computeLineChartLayout(
+		[
+			{ id: "place", label: "Bad Malente-Gremsmühlen und Neversfelde", colourClass: "x", points: pts },
+			{ id: "muni", label: "Malente", colourClass: "y", points: pts },
+		],
+		{
+			...BASE_OPTS,
+			width: 266,
+			padRight: 152,
+			minLabelGap: 20,
+			maxLabelChars: 16,
+			maxLabelSecondLineChars: 12,
+			wrapLabels: true,
+		},
+	);
+	assert.deepEqual(narrowPairedLayout.series[0].endLabel?.nameLines, ["Bad Malente-", "Gremsmühlen…"]);
+	assert.deepEqual(narrowPairedLayout.series[1].endLabel?.nameLines, ["Malente"]);
 });

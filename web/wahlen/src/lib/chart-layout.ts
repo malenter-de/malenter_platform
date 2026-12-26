@@ -43,6 +43,7 @@ export interface ChartLayoutOptions {
 	readonly minLabelGap: number;
 	readonly minTickGap: number;
 	readonly maxLabelChars?: number;
+	readonly maxLabelSecondLineChars?: number;
 	readonly wrapLabels?: boolean;
 	readonly yMaxFloor?: number;
 	readonly forceYMax?: number;
@@ -162,22 +163,26 @@ function clipLabel(text: string, maxChars?: number): string {
 	return `${text.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
 }
 
-function wrapLabelName(text: string, maxChars?: number, wrap?: boolean): readonly string[] {
-	if (!maxChars || text.length <= maxChars) return [text];
+function wrapLabelName(text: string, maxChars?: number, wrap?: boolean, secondLineMax?: number): readonly string[] {
+	const singleLimit =
+		wrap && secondLineMax !== undefined ? Math.min(maxChars ?? secondLineMax, secondLineMax) : maxChars;
+	if (!singleLimit || text.length <= singleLimit) return [text];
 	if (!wrap) return [clipLabel(text, maxChars)];
+	const line1Max = maxChars ?? singleLimit;
+	const line2Max = secondLineMax ?? line1Max;
 	const breaks: { end1: number; start2: number }[] = [];
 	for (let i = 1; i < text.length - 1; i++) {
 		if (text[i] === " ") breaks.push({ end1: i, start2: i + 1 });
 		else if (text[i] === "-") breaks.push({ end1: i + 1, start2: i + 1 });
 	}
-	if (breaks.length === 0) return [clipLabel(text, maxChars)];
+	if (breaks.length === 0) return [clipLabel(text, line2Max)];
 	let chosen = breaks[0];
 	for (const b of breaks) {
-		if (b.end1 <= maxChars) chosen = b;
+		if (b.end1 <= line1Max) chosen = b;
 	}
 	return [
-		clipLabel(text.slice(0, chosen.end1).trimEnd(), maxChars),
-		clipLabel(text.slice(chosen.start2).trimStart(), maxChars),
+		clipLabel(text.slice(0, chosen.end1).trimEnd(), line1Max),
+		clipLabel(text.slice(chosen.start2).trimStart(), line2Max),
 	];
 }
 
@@ -232,7 +237,7 @@ interface PendingLabel {
 	y: number;
 }
 
-const WRAP_EXTRA_Y = 13;
+const WRAP_EXTRA_Y = 15;
 
 function resolveEndLabels(
 	pending: PendingLabel[],
@@ -450,7 +455,11 @@ export function computeLineChartLayout(
 				options.maxLabelChars !== undefined && yearSuffix
 					? Math.max(6, options.maxLabelChars - 3)
 					: options.maxLabelChars;
-			const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels);
+			const secondLineMax =
+				options.maxLabelSecondLineChars !== undefined && yearSuffix
+					? Math.max(6, options.maxLabelSecondLineChars - 3)
+					: options.maxLabelSecondLineChars;
+			const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels, secondLineMax);
 			pendingLabels.push({
 				seriesIndex: sIdx,
 				name: nameLines.join(" "),

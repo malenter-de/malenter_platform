@@ -170,11 +170,10 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 			<div class="chart-card arbo-surface" data-place-series-card>
 				<div class="card-head">
 					<h2 class="display-md">
-						{fill(t.place.seriesHeading, {
+						{`${fill(t.place.seriesHeading, {
 							kind: t.kinds[seriesModel.kind],
 							place: placeDetail.name,
-						})}
-						{seriesModel.availableContests.length > 1 && `: ${t.contests[seriesModel.contest] ?? seriesModel.contest}`}
+						})}${seriesModel.availableContests.length > 1 ? `: ${t.contests[seriesModel.contest] ?? seriesModel.contest}` : ""}`}
 					</h2>
 					<span class="badge">{seriesModel.basisLabel}</span>
 				</div>
