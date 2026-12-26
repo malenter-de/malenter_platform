@@ -309,8 +309,11 @@ for each `--plan-year` (the load summary notes the remaining plan year(s) in the
 document); both loads then stand side by side in `haushalt.current_load` and in
 every released `published.haushalt_*` table. Every table is stored regardless of
 its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
-`incomplete`); form-free readings receive `sums_only` or `unchecked` (never
-`exact`), and the release decides what is published.
+`incomplete`); if an item omits `item_kind` and cannot be classified by the
+state profile's rule, that item's line and amounts are left out (not stored in
+`haushalt.line` or `haushalt.amount`), named in `haushalt.plan_table.check_notes`,
+and the table is marked `incomplete`. Form-free readings receive `sums_only` or
+`unchecked` (never `exact`), and the release decides what is published.
 
 If upgrading from revision `0031` to `0032` aborts because an existing
 `core.document` carries pre-`0032` `haushalt.load` rows under more than one
