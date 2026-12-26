@@ -1,0 +1,155 @@
+---
+// Subscribing page rendered at /abonnieren/ and /en/subscribe/ (Requirement 10).
+// Lists all feeds in their three groups (all, topic, village), each with Apple
+// (webcal://), Google and Outlook buttons, copyable address, RSS link and the
+// honest notice that the calendar app decides how often it checks.
+import { copy } from "../copy/index.ts";
+import { PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarPortalConfig, FeedGroup } from "../lib/api/index.ts";
+import { googleCalendarUrl, outlookCalendarUrl, safeHttpUrl, toWebcalUrl } from "../lib/calendar-logic.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+}
+
+const { locale, data, portal } = Astro.props;
+const t = copy[locale];
+const entry = PAGE_BY_KEY.subscribe;
+
+const groups: FeedGroup[] = ["all", "topic", "village"];
+const feedsByGroup = groups
+	.map((group) => ({
+		group,
+		heading: t.subscribe.groups[group],
+		feeds: data.feeds.feeds.filter((f) => f.group === group),
+	}))
+	.filter((g) => g.feeds.length > 0);
+
+const trailItems = [
+	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },
+	{ label: entry.titles[locale], href: entry.paths[locale] },
+];
+
+function aheadText(count: number): string {
+	if (count === 0) return t.subscribe.aheadCountZero;
+	if (count === 1) return t.subscribe.aheadCountOne;
+	return fill(t.subscribe.aheadCountMany, { count });
+}
+---
+
+<Layout
+	{locale}
+	{portal}
+	navCurrent="subscribe"
+	alternates={entry.paths}
+	title={entry.titles[locale]}
+	description={entry.descriptions[locale]}
+	licenceId={data.dates.licence}
+>
+	<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+	<header class="cal-hero">
+		<h1 class="display-lg">{t.subscribe.heading}</h1>
+		<p class="lead">{t.subscribe.lead}</p>
+		<p class="cal-notice" data-honest-refresh-notice>{t.subscribe.honestNotice}</p>
+	</header>
+
+	{feedsByGroup.map(({ group, heading, feeds }) => (
+		<section class="cal-days" aria-labelledby={`feed-group-${group}`} data-feed-group={group}>
+			<h2 id={`feed-group-${group}`} class="display-lg">
+				{heading}
+			</h2>
+			<div class="cal-grid-cards">
+				{feeds.map((feed) => {
+					const safeIcs = safeHttpUrl(feed.ics);
+					const safeRss = safeHttpUrl(feed.rss);
+					const webcal = toWebcalUrl(feed.ics);
+					const google = googleCalendarUrl(feed.ics);
+					const outlook = outlookCalendarUrl(feed.ics, feed.title[locale]);
+					return (
+						<article id={`feed-${feed.slug}`} class="arbo-surface cal-box" data-feed-card={feed.slug}>
+							<h3>{feed.title[locale]}</h3>
+							<p class="cal-meta-line">{feed.description[locale]}</p>
+							<p class="cal-meta-line tnum">{aheadText(feed.ahead)}</p>
+
+							{safeIcs && (
+								<>
+									<div class="cal-btn-row">
+										{webcal && (
+											<a class="cal-btn cal-btn-primary" href={webcal} data-subscribe-apple>
+												{t.subscribe.appleButton}
+											</a>
+										)}
+										{google && (
+											<a class="cal-btn" href={google} rel="noopener noreferrer external" data-subscribe-google>
+												{t.subscribe.googleButton}
+											</a>
+										)}
+										{outlook && (
+											<a class="cal-btn" href={outlook} rel="noopener noreferrer external" data-subscribe-outlook>
+												{t.subscribe.outlookButton}
+											</a>
+										)}
+									</div>
+
+									<div class="cal-copy-row">
+										<code class="cal-copy-url">{safeIcs}</code>
+										<button
+											type="button"
+											class="cal-btn"
+											data-copy-url={safeIcs}
+											data-copied-label={t.subscribe.copiedFeedback}
+											data-default-label={t.subscribe.copyButton}
+											aria-label={`${t.subscribe.copyButton}: ${feed.title[locale]}`}
+										>
+											{t.subscribe.copyButton}
+										</button>
+									</div>
+								</>
+							)}
+
+							{safeRss && (
+								<p>
+									<a class="cal-source-link" href={safeRss}>
+										{t.subscribe.rssLink} ({feed.title[locale]})
+									</a>
+								</p>
+							)}
+						</article>
+					);
+				})}
+			</div>
+		</section>
+	))}
+
+	<p class="sr-only" role="status" aria-live="polite" data-copy-live></p>
+
+	<script is:inline>
+	(() => {
+		const live = document.querySelector("[data-copy-live]");
+		document.addEventListener("click", async (event) => {
+			const target = event.target instanceof Element ? event.target.closest("[data-copy-url]") : null;
+			if (!(target instanceof HTMLButtonElement)) return;
+			const url = target.dataset.copyUrl;
+			if (!url) return;
+			try {
+				await navigator.clipboard.writeText(url);
+				const copied = target.dataset.copiedLabel || "Copied";
+				target.textContent = copied;
+				if (live) live.textContent = copied;
+				setTimeout(() => {
+					if (target.dataset.defaultLabel) target.textContent = target.dataset.defaultLabel;
+				}, 2500);
+			} catch {
+				// URL remains visibly selectable in <code>.
+			}
+		});
+	})();
+	</script>
+</Layout>

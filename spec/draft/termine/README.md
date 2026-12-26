@@ -1,7 +1,9 @@
 # Draft: the contract of the calendar
 
-> **Status: TO-BE, draft of 2026-12-25.** No code follows what remains in this
-> draft. The table tests read `spec/tables/*.yaml` only; a declaration
+> **Status: TO-BE, draft of 2026-12-25.** `web/termine` generates its
+> TypeScript types and validates build inputs against `termine.openapi.yaml`
+> (still a draft until `te-publish` moves it to `spec/api/`); no code follows
+> the other draft files here yet. The table tests read `spec/tables/*.yaml` only; a declaration
 > moves there in the commit of the migration that creates it. What has moved
 > is deleted here, and the folder goes with the last one. What it is for:
 > [calendar.md](../../../docs/ideas/calendar.md).

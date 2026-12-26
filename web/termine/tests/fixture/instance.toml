@@ -1,0 +1,40 @@
+# Synthetic test fixture instance configuration for the invented municipality Seedorf.
+state = "SH"
+
+[area]
+ars = "999990000001"
+name = "Seedorf"
+level = "municipality"
+
+[portal]
+languages = ["de", "en"]
+site = "https://haushalt.seedorf.invalid"
+project_name = "Seedorf Offen"
+source_code = "https://code.seedorf.invalid/platform"
+
+[portal.project]
+de = "https://seedorf.invalid/"
+en = "https://seedorf.invalid/en/"
+
+[portal.imprint]
+de = "https://seedorf.invalid/impressum/"
+en = "https://seedorf.invalid/en/legal-notice/"
+
+[portal.privacy]
+de = "https://seedorf.invalid/datenschutz/"
+en = "https://seedorf.invalid/en/privacy/"
+
+[portal.accessibility]
+de = "https://seedorf.invalid/barrierefreiheit/"
+en = "https://seedorf.invalid/en/accessibility/"
+
+[portal.feedback]
+de = "https://seedorf.invalid/#haushalt"
+en = "https://seedorf.invalid/en/#budget"
+
+[portals.termine]
+site = "https://kalender.seedorf.invalid"
+
+[portals.termine.feedback]
+de = "https://seedorf.invalid/#kalender"
+en = "https://seedorf.invalid/en/#calendar"
