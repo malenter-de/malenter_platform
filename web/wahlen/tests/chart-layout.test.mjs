@@ -1,0 +1,233 @@
+// Unit tests for src/lib/chart-layout.ts (Requirement 5 & 7):
+// - Straight segments only (M/L), never smoothed curves
+// - Proportional date spacing on X (not equal steps)
+// - Non-overlapping end labels even when series finish at identical values
+// - Breaks split segments and deduplicate shared break reasons
+// - Distinct stroke dash patterns and marker shapes across series.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { computeLineChartLayout } from "../src/lib/chart-layout.ts";
+
+const BASE_OPTS = {
+	width: 680,
+	height: 280,
+	padLeft: 34,
+	padRight: 180,
+	padTop: 24,
+	padBottom: 28,
+	minLabelGap: 18,
+	minTickGap: 36,
+};
+
+test("points are placed proportionally by date, not at equal steps, with straight M/L segments only", () => {
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "cdu",
+				label: "CDU",
+				colourClass: "party-cdu",
+				points: [
+					{
+						election: "btw-2017",
+						date: "2017-09-24",
+						value: 35.4,
+						valueText: "35,4 %",
+						joined: false,
+						breakReason: null,
+					},
+					{
+						election: "btw-2021",
+						date: "2021-09-26",
+						value: 28.0,
+						valueText: "28,0 %",
+						joined: true,
+						breakReason: null,
+					},
+					{
+						election: "btw-2025",
+						date: "2025-02-23",
+						value: 31.0,
+						valueText: "31,0 %",
+						joined: true,
+						breakReason: null,
+					},
+				],
+			},
+		],
+		BASE_OPTS,
+	);
+
+	const s = layout.series[0];
+	assert.equal(s.points.length, 3);
+	const dx1 = s.points[1].x - s.points[0].x; // 4.01 years (2017-09-24 -> 2021-09-26)
+	const dx2 = s.points[2].x - s.points[1].x; // 3.41 years (2021-09-26 -> 2025-02-23)
+	assert.ok(dx1 > dx2 * 1.1, `Expected 4.01-year span (${dx1}) > 3.41-year span (${dx2}) proportionally`);
+
+	assert.equal(s.segments.length, 1);
+	assert.match(s.segments[0], /^M [\d.]+ [\d.]+ L [\d.]+ [\d.]+ L [\d.]+ [\d.]+$/);
+	assert.doesNotMatch(s.segments[0], /[CQST]/i, "Line segments must never be smoothed curves");
+});
+
+test("breaks stop the line, split segments, and deduplicate shared break reasons", () => {
+	const reason = "Polling district boundaries redrawn.";
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "cdu",
+				label: "CDU",
+				colourClass: "party-cdu",
+				points: [
+					{
+						election: "btw-2017",
+						date: "2017-09-24",
+						value: 36.1,
+						valueText: "36,1 %",
+						joined: false,
+						breakReason: null,
+					},
+					{
+						election: "btw-2021",
+						date: "2021-09-26",
+						value: 28.7,
+						valueText: "28,7 %",
+						joined: false,
+						breakReason: reason,
+					},
+					{
+						election: "btw-2025",
+						date: "2025-02-23",
+						value: 32.0,
+						valueText: "32,0 %",
+						joined: true,
+						breakReason: null,
+					},
+				],
+			},
+			{
+				id: "spd",
+				label: "SPD",
+				colourClass: "party-spd",
+				points: [
+					{
+						election: "btw-2017",
+						date: "2017-09-24",
+						value: 25.1,
+						valueText: "25,1 %",
+						joined: false,
+						breakReason: null,
+					},
+					{
+						election: "btw-2021",
+						date: "2021-09-26",
+						value: 29.7,
+						valueText: "29,7 %",
+						joined: false,
+						breakReason: reason,
+					},
+					{
+						election: "btw-2025",
+						date: "2025-02-23",
+						value: 21.0,
+						valueText: "21,0 %",
+						joined: true,
+						breakReason: null,
+					},
+				],
+			},
+		],
+		BASE_OPTS,
+	);
+
+	// 2017 is isolated (not joined to 2021); 2021->2025 is 1 joined segment of 2 points.
+	assert.equal(layout.series[0].segments.length, 1);
+	assert.equal(layout.series[0].points.length, 3);
+	// Shared break is deduplicated into a single numbered break entry.
+	assert.equal(layout.breaks.length, 1);
+	assert.equal(layout.breaks[0].number, 1);
+	assert.equal(layout.breaks[0].isShared, true);
+	assert.equal(layout.breaks[0].reason, reason);
+	assert.deepEqual(layout.breaks[0].seriesLabels, ["CDU", "SPD"]);
+});
+
+test("end labels never overlap even when multiple series finish at identical percentages", () => {
+	const series = ["CDU", "SPD", "AfD", "GRÜNE", "FDP", "Die Linke"].map((name, idx) => ({
+		id: `p-${idx}`,
+		label: name,
+		colourClass: "party-neutral",
+		points: [
+			{ election: "btw-2021", date: "2021-09-26", value: 15.0, valueText: "15,0 %", joined: false, breakReason: null },
+			{ election: "btw-2025", date: "2025-02-23", value: 15.0, valueText: "15,0 %", joined: true, breakReason: null },
+		],
+	}));
+
+	const layout = computeLineChartLayout(series, BASE_OPTS);
+	const ys = layout.series
+		.map((s) => s.endLabel?.labelY)
+		.filter((y) => y !== undefined)
+		.sort((a, b) => a - b);
+
+	assert.equal(ys.length, 6);
+	for (let i = 1; i < ys.length; i++) {
+		assert.ok(
+			ys[i] - ys[i - 1] >= BASE_OPTS.minLabelGap - 0.1,
+			`Expected label gap >= ${BASE_OPTS.minLabelGap}, got ${ys[i] - ys[i - 1]}`,
+		);
+	}
+
+	// Distinct dash patterns and marker shapes differentiate series beyond colour.
+	const styles = new Set(layout.series.map((s) => `${s.dashArray ?? "solid"}|${s.markerShape}`));
+	assert.equal(styles.size, 6, "Each series must receive a distinct dash + marker combination");
+});
+
+test("a series ending before the latest date keeps its year suffix and a leader line to the right column", () => {
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "cdu",
+				label: "CDU",
+				colourClass: "party-cdu",
+				points: [
+					{
+						election: "btw-2017",
+						date: "2017-09-24",
+						value: 35.0,
+						valueText: "35,0 %",
+						joined: false,
+						breakReason: null,
+					},
+					{
+						election: "btw-2025",
+						date: "2025-02-23",
+						value: 31.0,
+						valueText: "31,0 %",
+						joined: true,
+						breakReason: null,
+					},
+				],
+			},
+			{
+				id: "piraten",
+				label: "PIRATEN",
+				colourClass: "party-piraten",
+				points: [
+					{
+						election: "btw-2017",
+						date: "2017-09-24",
+						value: 2.0,
+						valueText: "2,0 %",
+						joined: false,
+						breakReason: null,
+					},
+					{ election: "btw-2021", date: "2021-09-26", value: 0.5, valueText: "0,5 %", joined: true, breakReason: null },
+				],
+			},
+		],
+		BASE_OPTS,
+	);
+
+	const piraten = layout.series[1];
+	assert.equal(piraten.endLabel?.yearSuffix, "(2021)");
+	assert.equal(piraten.endLabel?.needsLeader, true);
+	assert.ok(piraten.endLabel?.leaderPath.startsWith("M "));
+});

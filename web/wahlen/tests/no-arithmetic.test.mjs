@@ -5,10 +5,40 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkNoArithmeticInSource, findArithmeticViolations } from "../scripts/check-no-arithmetic.mjs";
+import {
+	ALLOWED_GEOMETRY_FILE,
+	checkGeometryFileGuard,
+	checkNoArithmeticInSource,
+	findArithmeticViolations,
+} from "../scripts/check-no-arithmetic.mjs";
 
 test("web/wahlen/src/ passes AST zero-arithmetic check with zero violations", () => {
+	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
 	assert.deepEqual(findArithmeticViolations(), []);
+});
+
+test("geometry file guard allows SVG position math in chart-layout.ts but refuses API figure fields or client imports", () => {
+	assert.deepEqual(
+		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", ALLOWED_GEOMETRY_FILE),
+		[],
+	);
+	assert.ok(
+		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", "src/lib/other.ts")
+			.length > 0,
+		"Arithmetic must remain forbidden in every file outside chart-layout.ts",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const bad = (p: any) => p.votes + 1;\n").length > 0,
+		"Geometry file must not access .votes",
+	);
+	assert.ok(
+		checkGeometryFileGuard("export const bad = (p: any) => p.entitled;\n").length > 0,
+		"Geometry file must not access .entitled",
+	);
+	assert.ok(
+		checkGeometryFileGuard('import type { History } from "./api/client.ts";\nexport const x = 1;\n').length > 0,
+		"Geometry file must not import api/client",
+	);
 });
 
 const MUST_REFUSE_CASES = [
