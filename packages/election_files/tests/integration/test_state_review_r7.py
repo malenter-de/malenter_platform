@@ -118,3 +118,18 @@ def test_l2_extra_heading_right_of_last_code_is_refused(tmp_path: Path) -> None:
     p = write_minimal_xlsx(tmp_path / "extra_xyz.xlsx", [("T", rows, None, None)])
     with pytest.raises(UnknownColumnError, match="XYZ"):
         read_election_file(p, state_prefix="990")
+
+
+def test_l3_votes_beside_blank_valid_emit_note(tmp_path: Path) -> None:
+    """L3: option votes beside a blank 'valid' cell must emit a votes_sum_mismatch note."""
+    data = [list(r) for r in _WB_DATA]
+    data[1][8] = None  # blank 'Gültige Stimmen' (D) while ALP=90 and BVP=58
+    p = write_minimal_xlsx(
+        tmp_path / "blank_valid.xlsx",
+        [("T", [_WB_TITLE, _WB_HEADING, _WB_CODES, *data], None, None)],
+    )
+    reading = read_election_file(p, state_prefix="990")
+    mm = [n for n in reading.notes if n.code == "votes_sum_mismatch"]
+    assert len(mm) == 1
+    assert mm[0].source_ref == "T:row 5"
+    assert "148" in mm[0].message
