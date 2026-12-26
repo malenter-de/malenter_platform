@@ -471,20 +471,19 @@ def _resolve_item_fields(
 
     Trusts the reader's explicit ``item_kind``/``account``/``product`` when set;
     falls back to ``profile.classify_item_no`` only when a reader omitted them.
+    Raises ``ValueError`` when neither the reader nor the state profile can
+    classify ``item.number``.
     """
     if item.item_kind is not None:
         return (item.item_kind, item.account, item.product)
-    try:
-        return profile.classify_item_no(item.number)
-    except ValueError as exc:
-        raise LoadError(str(exc)) from exc
+    return profile.classify_item_no(item.number)
 
 
 def _map_table_lines(
     table: Table,
     *,
     profile: StateProfile,
-) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
+) -> tuple[tuple[MappedLine, ...], tuple[int, ...], tuple[str, ...]]:
     if table.statement not in ALLOWED_STATEMENTS:
         allowed = ", ".join(sorted(ALLOWED_STATEMENTS))
         msg = f"Unsupported table statement {table.statement!r}; expected one of ({allowed})"
@@ -499,6 +498,7 @@ def _map_table_lines(
     )
     lines: list[MappedLine] = []
     unknown_kind_columns: set[int] = set()
+    unclassified_items: list[str] = []
 
     def build_line(
         entry: Row | Item | SubRow,
@@ -574,22 +574,34 @@ def _map_table_lines(
             amounts=tuple(amounts),
         )
 
+    def append_item_line(
+        item: Item,
+        *,
+        row_no: int | None,
+        breakdown: bool | None,
+    ) -> None:
+        try:
+            kind, acct, prod = _resolve_item_fields(item, profile=profile)
+        except ValueError as exc:
+            unclassified_items.append(str(exc))
+            return
+        lines.append(
+            build_line(
+                item,
+                row_no=row_no,
+                item_no=item.number,
+                item_kind=kind,
+                account=acct,
+                product=prod,
+                breakdown=breakdown,
+                is_total=False,
+            )
+        )
+
     if table.form_free:
         for item in table.items:
-            kind, acct, prod = _resolve_item_fields(item, profile=profile)
-            lines.append(
-                build_line(
-                    item,
-                    row_no=item.row,
-                    item_no=item.number,
-                    item_kind=kind,
-                    account=acct,
-                    product=prod,
-                    breakdown=None,
-                    is_total=False,
-                )
-            )
-        return tuple(lines), tuple(sorted(unknown_kind_columns))
+            append_item_line(item, row_no=item.row, breakdown=None)
+        return tuple(lines), tuple(sorted(unknown_kind_columns)), tuple(unclassified_items)
 
     subrows_by_row: dict[int, list[SubRow]] = {}
     for code in sorted(table.subrows):
@@ -630,38 +642,14 @@ def _map_table_lines(
             )
         )
         for item in row.items:
-            kind, acct, prod = _resolve_item_fields(item, profile=profile)
-            lines.append(
-                build_line(
-                    item,
-                    row_no=row.number,
-                    item_no=item.number,
-                    item_kind=kind,
-                    account=acct,
-                    product=prod,
-                    breakdown=True,
-                    is_total=False,
-                )
-            )
+            append_item_line(item, row_no=row.number, breakdown=True)
         if row.number in subrows_by_row:
             append_subrows(row.number, subrows_by_row.pop(row.number))
     for parent_no in sorted(subrows_by_row):
         append_subrows(parent_no, subrows_by_row[parent_no])
     for item in table.extra:
-        kind, acct, prod = _resolve_item_fields(item, profile=profile)
-        lines.append(
-            build_line(
-                item,
-                row_no=item.row,
-                item_no=item.number,
-                item_kind=kind,
-                account=acct,
-                product=prod,
-                breakdown=False,
-                is_total=False,
-            )
-        )
-    return tuple(lines), tuple(sorted(unknown_kind_columns))
+        append_item_line(item, row_no=item.row, breakdown=False)
+    return tuple(lines), tuple(sorted(unknown_kind_columns)), tuple(unclassified_items)
 
 
 def map_reading(
@@ -767,11 +755,17 @@ def map_reading(
         unit_idx = unit_index_by_path[_unit_chain(table)]
         # Check exact cent arithmetic BEFORE rounding to whole euros in _map_table_lines.
         verdict = check(table, profile=profile)
-        lines, unknown_kind_columns = _map_table_lines(table, profile=profile)
+        lines, unknown_kind_columns, unclassified_items = _map_table_lines(table, profile=profile)
         extra_notes = [
             f"column {col_no}: unknown kind (amounts skipped)" for col_no in unknown_kind_columns
         ]
-        check_status = "incomplete" if unknown_kind_columns else verdict.status
+        existing_problems = "; ".join(table.problems)
+        for reason in unclassified_items:
+            if reason not in existing_problems:
+                extra_notes.append(f"{reason} (item skipped)")
+        check_status = (
+            "incomplete" if (unknown_kind_columns or unclassified_items) else verdict.status
+        )
         mapped_tables.append(
             MappedTable(
                 unit_index=unit_idx,

@@ -2038,40 +2038,22 @@ def test_med1_r3_system_release_tests_find_documents_in_state(tmp_path: Path) ->
 def test_low2_r3_undecidable_item_marks_table_incomplete_without_refusing_document() -> None:
     """LOW-2 (r3): an undecidable item number marks only its table incomplete so good tables still load."""
     cols = [Column(6, "plan", 2026)]
+    good_amounts = {1: 100, 10: 100, 11: 40, 18: 40, 19: 60, 23: 60, 26: 60}
     good_rows = {
-        1: Row(1, page=2, groups=["40"], words=["Steuern"], amounts={6: 100}),
-        10: Row(10, page=2, words=["Ordentliche Erträge"], amounts={6: 100}),
-        11: Row(11, page=2, groups=["50"], words=["Personal"], amounts={6: 40}),
-        18: Row(18, page=2, words=["Ordentliche Aufwendungen"], amounts={6: 40}),
-        19: Row(19, page=2, words=["Ergebnis lfd."], amounts={6: 60}),
-        20: Row(20, page=2, words=["Finanzerträge"], amounts={6: 0}),
-        21: Row(21, page=2, words=["Zinsen"], amounts={6: 0}),
-        22: Row(22, page=2, words=["Finanzergebnis"], amounts={6: 0}),
-        23: Row(23, page=2, words=["Teilergebnis"], amounts={6: 60}),
-        24: Row(24, page=2, words=["Interne Erträge"], amounts={6: 0}),
-        25: Row(25, page=2, words=["Interne Aufwendungen"], amounts={6: 0}),
-        26: Row(26, page=2, words=["Teilergebnis nach internen"], amounts={6: 60}),
+        r: Row(r, page=2, words=[f"Zeile {r}"], amounts={6: good_amounts.get(r, 0)})
+        for r in range(1, 27)
     }
     bad_rows = {
-        1: Row(
-            1,
+        r: Row(
+            r,
             page=5,
-            groups=["40"],
-            words=["Steuern"],
-            amounts={6: 100},
-            items=[Item("401200", 1, page=5, words=["Unbekannt"], amounts={6: 100})],
-        ),
-        10: Row(10, page=5, words=["Ordentliche Erträge"], amounts={6: 100}),
-        11: Row(11, page=5, groups=["50"], words=["Personal"], amounts={6: 40}),
-        18: Row(18, page=5, words=["Ordentliche Aufwendungen"], amounts={6: 40}),
-        19: Row(19, page=5, words=["Ergebnis lfd."], amounts={6: 60}),
-        20: Row(20, page=5, words=["Finanzerträge"], amounts={6: 0}),
-        21: Row(21, page=5, words=["Zinsen"], amounts={6: 0}),
-        22: Row(22, page=5, words=["Finanzergebnis"], amounts={6: 0}),
-        23: Row(23, page=5, words=["Teilergebnis"], amounts={6: 60}),
-        24: Row(24, page=5, words=["Interne Erträge"], amounts={6: 0}),
-        25: Row(25, page=5, words=["Interne Aufwendungen"], amounts={6: 0}),
-        26: Row(26, page=5, words=["Teilergebnis nach internen"], amounts={6: 60}),
+            words=[f"Zeile {r}"],
+            amounts={6: good_amounts.get(r, 0)},
+            items=[Item("401200", 1, page=5, words=["Unbekannt"], amounts={6: 100})]
+            if r == 1
+            else [],
+        )
+        for r in range(1, 27)
     }
     reading = Reading(
         pages=10,
