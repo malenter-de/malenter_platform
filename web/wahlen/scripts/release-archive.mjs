@@ -5,8 +5,9 @@
 //   node web/wahlen/scripts/release-archive.mjs unpack <archive> --out <new-dir> [--expected-label <label>] [--spec <openapi>]
 //
 // Archive layout:
-//   SHA256SUMS               sorted "<sha256>  api/v1/..." lines
-//   api/v1/...               frozen read-API answers written by `python -m wahlen freeze`
+//   SHA256SUMS               sorted "<sha256>  <path>" lines for api/v1/... and daten/...
+//   api/v1/...               frozen read-API answers written by `wahlen freeze` or `wahlen release`
+//   daten/...                optional open release files (CSVs, Parquet, datapackage.json, LICENSE.txt, manifest.json)
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -28,6 +29,16 @@ export const RELEASE_TAG_RE = /^wahlen-data-([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)
 const SPEC_DOC_ID = "https://wahlen.malenter.local/spec/wahlen.openapi.json";
 const DEFAULT_SPEC_REL = "spec/api/wahlen.openapi.yaml";
 const SHA256_LINE_RE = /^([0-9a-f]{64}) {2}(.+)$/;
+const MANIFEST_FILENAME = "manifest.json";
+const DATEN_PREFIX = "daten/";
+const SAFE_FLAT_DATA_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|parquet|json|txt)$/;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
+function isSafeDatenArchivePath(relPath) {
+	if (!relPath.startsWith(DATEN_PREFIX)) return false;
+	const base = relPath.slice(DATEN_PREFIX.length);
+	return SAFE_FLAT_DATA_FILE_RE.test(base);
+}
 
 function byCodePoint(a, b) {
 	return a < b ? -1 : a > b ? 1 : 0;
@@ -182,8 +193,90 @@ export async function validateFrozenApiDir(apiDir, options = {}) {
 }
 
 /**
- * Pack frozen election answers from `sourceDir` (either `<dir>/v1/` or `<dir>/api/v1/`)
- * into a deterministic `wahlen-release.tar.gz` with `api/v1/...` and `SHA256SUMS`.
+ * Read and verify open release files described by `<dataDir>/manifest.json`
+ * and return sorted `{ rel: "daten/<file>", data: Buffer }` entries.
+ * @param {string} dataDir
+ * @param {{ expectedLabel: string; strictDir: boolean }} options
+ */
+async function collectAndValidateOpenDataFiles(dataDir, { expectedLabel, strictDir }) {
+	const manifestFull = path.join(dataDir, MANIFEST_FILENAME);
+	if (!existsSync(manifestFull)) {
+		throw new Error(`Open data directory "${dataDir}" is missing required ${MANIFEST_FILENAME}.`);
+	}
+	const manifestStat = await lstat(manifestFull);
+	if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) {
+		throw new Error(`Refusing non-regular ${MANIFEST_FILENAME}: ${manifestFull}`);
+	}
+	const manifestBuf = await readFile(manifestFull);
+	let manifest;
+	try {
+		manifest = JSON.parse(manifestBuf.toString("utf8"));
+	} catch (err) {
+		throw new Error(`Invalid JSON in ${MANIFEST_FILENAME}: ${err instanceof Error ? err.message : String(err)}`);
+	}
+	if (manifest?.dataset !== "wahlen") {
+		throw new Error(`${MANIFEST_FILENAME}: expected dataset "wahlen", got ${JSON.stringify(manifest?.dataset)}`);
+	}
+	if (manifest?.release !== expectedLabel) {
+		throw new Error(
+			`${MANIFEST_FILENAME}: release "${manifest?.release}" does not match frozen API label "${expectedLabel}".`,
+		);
+	}
+	if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
+		throw new Error(`${MANIFEST_FILENAME}: files must be a non-empty array.`);
+	}
+
+	const entries = [{ rel: `${DATEN_PREFIX}${MANIFEST_FILENAME}`, data: manifestBuf }];
+	const listed = new Set([MANIFEST_FILENAME]);
+	for (const item of manifest.files) {
+		const name = item?.path;
+		if (typeof name !== "string" || !SAFE_FLAT_DATA_FILE_RE.test(name) || name === MANIFEST_FILENAME) {
+			throw new Error(`${MANIFEST_FILENAME}: invalid data file path ${JSON.stringify(name)}`);
+		}
+		if (listed.has(name)) {
+			throw new Error(`${MANIFEST_FILENAME}: duplicate data file entry ${JSON.stringify(name)}`);
+		}
+		if (typeof item.sha256 !== "string" || !SHA256_HEX_RE.test(item.sha256)) {
+			throw new Error(`${MANIFEST_FILENAME}: invalid sha256 for ${name}`);
+		}
+		if (!Number.isInteger(item.bytes) || item.bytes < 0) {
+			throw new Error(`${MANIFEST_FILENAME}: invalid byte count for ${name}`);
+		}
+		const full = path.join(dataDir, name);
+		if (!existsSync(full)) {
+			throw new Error(`${MANIFEST_FILENAME} lists missing open data file: ${name}`);
+		}
+		const info = await lstat(full);
+		if (info.isSymbolicLink() || !info.isFile()) {
+			throw new Error(`Refusing non-regular open data file: ${full}`);
+		}
+		const data = await readFile(full);
+		if (data.length !== item.bytes) {
+			throw new Error(`Size mismatch for ${name}: manifest has ${item.bytes}, actual is ${data.length}`);
+		}
+		const actualHex = sha256Hex(data);
+		if (actualHex !== item.sha256) {
+			throw new Error(`SHA-256 mismatch for ${name}: manifest has ${item.sha256}, actual is ${actualHex}`);
+		}
+		listed.add(name);
+		entries.push({ rel: `${DATEN_PREFIX}${name}`, data });
+	}
+
+	if (strictDir) {
+		for (const dirent of await readdir(dataDir, { withFileTypes: true })) {
+			if (!listed.has(dirent.name)) {
+				throw new Error(`Open data directory "${dataDir}" contains unlisted entry: ${dirent.name}`);
+			}
+		}
+	}
+
+	return entries.sort((a, b) => byCodePoint(a.rel, b.rel));
+}
+
+/**
+ * Pack frozen election answers from `sourceDir` (`<dir>/v1/`, `<dir>/api/v1/`, or a full
+ * release folder with `manifest.json` or `daten/` beside `api/v1/`) into a deterministic
+ * `wahlen-release.tar.gz` with `api/v1/...`, optional `daten/...`, and `SHA256SUMS`.
  * @param {{ sourceDir: string; outFile?: string; specPath?: string }} options
  */
 export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
@@ -199,11 +292,36 @@ export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
 	const apiRoot = hasApiV1 ? path.join(resolvedSource, "api") : resolvedSource;
 	const validation = await validateFrozenApiDir(apiRoot, { specPath });
 
+	const hasRootManifest = existsSync(path.join(resolvedSource, MANIFEST_FILENAME));
+	const hasDatenDir = existsSync(path.join(resolvedSource, "daten"));
+	if (hasRootManifest && hasDatenDir) {
+		throw new Error(`Ambiguous release folder "${resolvedSource}": contains both ${MANIFEST_FILENAME} and daten/.`);
+	}
+	if ((hasRootManifest || hasDatenDir) && !hasApiV1) {
+		throw new Error(`Release folder "${resolvedSource}" with open data files must place frozen answers under api/v1/.`);
+	}
+
+	const datenEntries = hasRootManifest
+		? await collectAndValidateOpenDataFiles(resolvedSource, {
+				expectedLabel: validation.releaseLabel,
+				strictDir: false,
+			})
+		: hasDatenDir
+			? await collectAndValidateOpenDataFiles(path.join(resolvedSource, "daten"), {
+					expectedLabel: validation.releaseLabel,
+					strictDir: true,
+				})
+			: [];
+
 	const v1Files = await walkRegularFiles(path.join(apiRoot, "v1"), path.join(apiRoot, "v1"), "api/v1");
+	const payloadFiles = [
+		...(await Promise.all(v1Files.map(async ({ rel, full }) => ({ rel, data: await readFile(full) })))),
+		...datenEntries,
+	].sort((a, b) => byCodePoint(a.rel, b.rel));
+
 	const entries = [];
 	const sumLines = [];
-	for (const { rel, full } of v1Files) {
-		const data = await readFile(full);
+	for (const { rel, data } of payloadFiles) {
 		sumLines.push(`${sha256Hex(data)}  ${rel}`);
 		entries.push({ name: rel, data });
 	}
@@ -220,12 +338,14 @@ export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
 		releaseLabel: validation.releaseLabel,
 		tag: `wahlen-data-${validation.releaseLabel}`,
 		fileCount: validation.fileCount,
+		dataFileCount: datenEntries.length,
 	};
 }
 
 /**
  * Safely unpack `archivePath` into a new/empty `outDir`, verify `SHA256SUMS`,
- * and validate every frozen answer against `spec/api/wahlen.openapi.yaml`.
+ * validate every frozen answer against `spec/api/wahlen.openapi.yaml`, and
+ * verify optional `daten/` open release files against `daten/manifest.json`.
  * @param {{ archivePath: string; outDir: string; expectedLabel?: string; specPath?: string }} options
  */
 export async function unpackAndVerifyReleaseArchive({ archivePath, outDir, expectedLabel, specPath }) {
@@ -244,14 +364,18 @@ export async function unpackAndVerifyReleaseArchive({ archivePath, outDir, expec
 	if (!sumsRaw) throw new Error(`Release archive is missing required ${CHECKSUM_FILENAME}.`);
 
 	const expectedSums = new Map();
+	let hasDatenMembers = false;
 	for (const rawLine of sumsRaw.toString("utf8").split(/\r?\n/)) {
 		if (!rawLine) continue;
 		const m = SHA256_LINE_RE.exec(rawLine);
 		if (!m) throw new Error(`Malformed line in ${CHECKSUM_FILENAME}: ${JSON.stringify(rawLine)}`);
 		const relPath = normalizeSafeArchivePath(m[2]);
-		if (!relPath.startsWith("api/v1/") || !relPath.endsWith(".json")) {
-			throw new Error(`Refusing unexpected checksum entry outside api/v1/*.json: ${relPath}`);
+		const isApiJson = relPath.startsWith("api/v1/") && relPath.endsWith(".json");
+		const isDatenFile = isSafeDatenArchivePath(relPath);
+		if (!isApiJson && !isDatenFile) {
+			throw new Error(`Refusing unexpected checksum entry outside api/v1/*.json and daten/*: ${relPath}`);
 		}
+		if (isDatenFile) hasDatenMembers = true;
 		if (expectedSums.has(relPath)) throw new Error(`Duplicate path in ${CHECKSUM_FILENAME}: ${relPath}`);
 		expectedSums.set(relPath, m[1]);
 	}
@@ -282,11 +406,23 @@ export async function unpackAndVerifyReleaseArchive({ archivePath, outDir, expec
 	}
 
 	const validation = await validateFrozenApiDir(path.join(resolvedOut, "api"), { specPath, expectedLabel });
+	let dataFileCount = 0;
+	let datenDir = null;
+	if (hasDatenMembers) {
+		datenDir = path.join(resolvedOut, "daten");
+		const datenEntries = await collectAndValidateOpenDataFiles(datenDir, {
+			expectedLabel: validation.releaseLabel,
+			strictDir: true,
+		});
+		dataFileCount = datenEntries.length;
+	}
 	return {
 		outDir: resolvedOut,
 		apiDir: path.join(resolvedOut, "api"),
+		datenDir,
 		releaseLabel: validation.releaseLabel,
 		fileCount: validation.fileCount,
+		dataFileCount,
 	};
 }
 
@@ -323,6 +459,7 @@ async function main(argv) {
 		console.log(`Archive: ${result.archivePath}`);
 		console.log(`SHA-256: ${result.archiveSha256}`);
 		console.log(`Files:   ${result.fileCount}`);
+		if (result.dataFileCount > 0) console.log(`Data:    ${result.dataFileCount}`);
 		console.log(`Tag:     ${result.tag}`);
 		return;
 	}
@@ -341,7 +478,10 @@ async function main(argv) {
 			expectedLabel: typeof flags["expected-label"] === "string" ? flags["expected-label"] : undefined,
 			specPath: typeof flags.spec === "string" ? flags.spec : undefined,
 		});
-		console.log(`Verified ${result.fileCount} frozen answer(s) for release ${result.releaseLabel} in ${result.outDir}`);
+		const dataSuffix = result.dataFileCount > 0 ? ` and ${result.dataFileCount} open data file(s)` : "";
+		console.log(
+			`Verified ${result.fileCount} frozen answer(s)${dataSuffix} for release ${result.releaseLabel} in ${result.outDir}`,
+		);
 		return;
 	}
 	console.error("Usage: release-archive.mjs <pack|unpack> ...");
