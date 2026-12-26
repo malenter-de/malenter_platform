@@ -445,19 +445,16 @@ def read_workbook_sheets(
                     rno: tuple(items) for rno, items in xls_errors.get(sname, {}).items()
                 }
             sheets.append(
-                SheetData(
-                    name=sname,
-                    rows=trimmed,
-                    merges=merges,
-                    formulas_by_row=formulas_by_row,
-                    errors_by_row=errors_by_row,
-                    drawing_texts=drawing_texts,
-                )
+                SheetData(sname, trimmed, merges, formulas_by_row, errors_by_row, drawing_texts)
             )
     except ElectionFileError:
         raise
     except (CalamineError, PasswordError, XmlError, ZipError, OSError, ValueError) as exc:
         raise ElectionFileError(f"Damaged spreadsheet {path.name}: {exc}") from exc
+    except BaseException as exc:  # pyo3_runtime.PanicException inherits from BaseException
+        if type(exc).__name__ == "PanicException":
+            raise ElectionFileError(f"Damaged spreadsheet {path.name}: {exc}") from exc
+        raise
     if not sheets:
         raise ElectionFileError(f"Spreadsheet {path.name} contains no worksheets")
     return tuple(sheets)
