@@ -1,36 +1,20 @@
-// Unit tests for Requirement 3 (shared-import boundary), Requirement 4 (one page list),
-// and scripts/run-tests.mjs tier splitting.
+// Unit tests for Requirement 2 (dependency subset), Requirement 4 (one page list),
+// L7 (single boundary check in scripts/project_checks.py), and run-tests.mjs tier splitting.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findSharedBoundaryViolations } from "../scripts/check-shared.mjs";
 import { splitTests } from "../scripts/run-tests.mjs";
 import { PAGES } from "../src/i18n/pages.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
 
-test("Requirement 3: all imports from web/haushalt pass exclusively through src/shared/", async () => {
-	assert.deepEqual(findSharedBoundaryViolations(path.join(pkgRoot, "src")), []);
-
-	const tmp = await mkdtemp(path.join(os.tmpdir(), "termine-shared-"));
-	try {
-		await mkdir(path.join(tmp, "shared"), { recursive: true });
-		await mkdir(path.join(tmp, "views"), { recursive: true });
-		const okSpec = ["..", "..", "..", "haushalt", "src", "i18n", "locales.ts"].join("/");
-		const badSpec = ["..", "..", "..", "haushalt", "src", "components", "BrandMark.astro"].join("/");
-		await writeFile(path.join(tmp, "shared/ok.ts"), `export { locales } from "${okSpec}";\n`, "utf8");
-		await writeFile(path.join(tmp, "views/bad.astro"), `---\nimport BrandMark from "${badSpec}";\n---\n`, "utf8");
-		const violations = findSharedBoundaryViolations(tmp);
-		assert.equal(violations.length, 1);
-		assert.match(violations[0], /views\/bad\.astro/);
-	} finally {
-		await rm(tmp, { recursive: true, force: true });
-	}
+test("L7: no duplicate weaker scripts/check-shared.mjs exists alongside the repo gate", () => {
+	assert.equal(existsSync(path.join(pkgRoot, "scripts/check-shared.mjs")), false);
 });
 
 test("Requirement 4: single page list drives all locales and no page file exists twice", async () => {

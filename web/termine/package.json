@@ -9,8 +9,7 @@
 		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
 		"gen:api": "node scripts/gen-api.mjs",
 		"gen:api:check": "node scripts/gen-api.mjs --check",
-		"check:shared": "node scripts/check-shared.mjs",
-		"check": "biome check && pnpm run gen:api:check && pnpm run check:shared && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json && ASTRO_TELEMETRY_DISABLED=1 TERMINE_API_DIR=tests/fixture/api TERMINE_NOW=2026-05-15T10:00:00+02:00 astro build",
+		"check": "biome check && pnpm run gen:api:check && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json && ASTRO_TELEMETRY_DISABLED=1 TERMINE_API_DIR=tests/fixture/api TERMINE_NOW=2026-05-15T10:00:00+02:00 astro build",
 		"fix": "biome check --write",
 		"test:unit": "node scripts/run-tests.mjs unit",
 		"test:built": "node scripts/run-tests.mjs built"

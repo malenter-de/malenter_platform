@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
-import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
+import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateLargeFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
@@ -42,41 +42,54 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
+			const axeBundle = await loadAxeCoreSource();
 			const srv = await startTermineServer(outDir, { liveDatesFile: path.join(apiDir, "dates.json") });
 			const browser = await launchCdpBrowser(chromeBin);
 			try {
 				await browser.setViewport(1280, 900);
 				await browser.goto(`${srv.origin}/`);
-				// Wait for all 2,000 live dates to load into the browser.
-				await browser.eval(`new Promise((resolve, reject) => {
+				// M5: wait for the exact full-dataset count (never the SSR "60 von 1.999 kommenden Terminen" prefix).
+				const loadedText = await browser.eval(`new Promise((resolve, reject) => {
 					const start = Date.now();
 					const check = () => {
-						const txt = document.querySelector('[data-hit-count]')?.textContent ?? '';
-						if (txt.includes('1.999') || txt.includes('2.000')) return resolve(txt);
+						const txt = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
+						if (/^(?:1\\.999|2\\.000) Termine$/.test(txt)) return resolve(txt);
 						if (Date.now() - start > 5000) return reject(new Error('2,000 live dates did not load: ' + txt));
 						setTimeout(check, 20);
 					};
 					check();
 				})`);
+				assert.match(loadedText, /^(?:1\.999|2\.000) Termine$/);
 
-				// Measure typing a letter into #cal-search until DOM hit count updates.
+				// Measure typing a letter into #cal-search until DOM hit count updates across all 2,000 dates.
 				const timing = await browser.eval(`new Promise((resolve) => {
 					const input = document.getElementById('cal-search');
-					const before = document.querySelector('[data-hit-count]')?.textContent;
+					const before = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
 					const t0 = performance.now();
 					input.value = 'k';
 					input.dispatchEvent(new Event('input', { bubbles: true }));
 					requestAnimationFrame(() => {
-						const after = document.querySelector('[data-hit-count]')?.textContent;
+						const after = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
 						const elapsed = performance.now() - t0;
 						resolve({ elapsed, before, after });
 					});
 				})`);
+				assert.match(timing.before, /^(?:1\.999|2\.000) Termine$/);
 				assert.notEqual(timing.after, timing.before, "hit count must update after typing a letter");
 				assert.ok(
 					timing.elapsed < 100,
 					`typing a letter across 2,000 dates took ${timing.elapsed.toFixed(1)} ms (limit 100 ms)`,
 				);
+
+				// Req 18: also audit a built /monat/YYYY-MM/ archive page with axe-core.
+				if (axeBundle) {
+					await browser.goto(`${srv.origin}${monthLinks[0]}`);
+					await browser.eval(axeBundle.source);
+					const violations = await browser.eval(
+						`(async () => { const r = await axe.run(); return r.violations.map(v => ({ id: v.id, impact: v.impact })); })()`,
+					);
+					assert.deepEqual(violations, [], `axe violations on ${monthLinks[0]}: ${JSON.stringify(violations)}`);
+				}
 			} finally {
 				await browser.close();
 				await srv.close();
