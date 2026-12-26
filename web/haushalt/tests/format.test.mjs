@@ -22,6 +22,7 @@ const srcDir = path.join(pkgRoot, "src");
 
 const NBSP = "\u00A0";
 const MINUS = "\u2212";
+const WJ = "\u2060";
 
 test("formatEuroExact formats positive, negative and zero amounts in German and English", () => {
 	assert.equal(formatEuroExact(31_156_300, "de"), `31.156.300${NBSP}€`);
@@ -35,8 +36,8 @@ test("formatEuroExact formats positive, negative and zero amounts in German and 
 	assert.equal(formatEuroExact(9_999, "en"), "€9,999");
 	assert.equal(formatEuroExact(0, "en"), "€0");
 	assert.equal(formatEuroExact(-0, "en"), "€0");
-	assert.equal(formatEuroExact(-1_250, "en"), `${MINUS}€1,250`);
-	assert.equal(formatEuroExact(-31_156_300, "en"), `${MINUS}€31,156,300`);
+	assert.equal(formatEuroExact(-1_250, "en"), `${MINUS}${WJ}€1,250`);
+	assert.equal(formatEuroExact(-31_156_300, "en"), `${MINUS}${WJ}€31,156,300`);
 });
 
 test("formatEuroShort uses locale units and exact form below 10,000", () => {
@@ -60,9 +61,9 @@ test("formatEuroShort uses locale units and exact form below 10,000", () => {
 	assert.equal(formatEuroShort(9_999, "en"), "€9,999");
 	assert.equal(formatEuroShort(0, "en"), "€0");
 	assert.equal(formatEuroShort(-0, "en"), "€0");
-	assert.equal(formatEuroShort(-9_999, "en"), `${MINUS}€9,999`);
-	assert.equal(formatEuroShort(-845_000, "en"), `${MINUS}€845${NBSP}thousand`);
-	assert.equal(formatEuroShort(-31_156_300, "en"), `${MINUS}€31.2${NBSP}million`);
+	assert.equal(formatEuroShort(-9_999, "en"), `${MINUS}${WJ}€9,999`);
+	assert.equal(formatEuroShort(-845_000, "en"), `${MINUS}${WJ}€845${NBSP}thousand`);
+	assert.equal(formatEuroShort(-31_156_300, "en"), `${MINUS}${WJ}€31.2${NBSP}million`);
 	assert.equal(formatEuroShort(999_600, "en"), `€1.0${NBSP}million`);
 	assert.equal(formatEuroShort(1_250_000_000, "en"), `€1.3${NBSP}billion`);
 });
@@ -99,18 +100,18 @@ test("formatSignedChange and exact/percent variants mark direction and leave zer
 	assert.equal(formatSignedShareChange(0, "de"), `0,0${NBSP}%`);
 	assert.equal(formatSignedShareChange(-0.042, "de"), `${MINUS}4,2${NBSP}%`);
 
-	assert.equal(formatSignedChange(500_000, "en"), `+€500${NBSP}thousand`);
-	assert.equal(formatSignedChange(31_156_300, "en"), `+€31.2${NBSP}million`);
-	assert.equal(formatSignedChange(500, "en"), "+€500");
+	assert.equal(formatSignedChange(500_000, "en"), `+${WJ}€500${NBSP}thousand`);
+	assert.equal(formatSignedChange(31_156_300, "en"), `+${WJ}€31.2${NBSP}million`);
+	assert.equal(formatSignedChange(500, "en"), `+${WJ}€500`);
 	assert.equal(formatSignedChange(0, "en"), "€0");
 	assert.equal(formatSignedChange(-0, "en"), "€0");
-	assert.equal(formatSignedChange(-500, "en"), `${MINUS}€500`);
-	assert.equal(formatSignedChange(-845_000, "en"), `${MINUS}€845${NBSP}thousand`);
-	assert.equal(formatSignedChange(-2_400_000, "en"), `${MINUS}€2.4${NBSP}million`);
+	assert.equal(formatSignedChange(-500, "en"), `${MINUS}${WJ}€500`);
+	assert.equal(formatSignedChange(-845_000, "en"), `${MINUS}${WJ}€845${NBSP}thousand`);
+	assert.equal(formatSignedChange(-2_400_000, "en"), `${MINUS}${WJ}€2.4${NBSP}million`);
 
-	assert.equal(formatSignedChangeExact(500_000, "en"), "+€500,000");
+	assert.equal(formatSignedChangeExact(500_000, "en"), `+${WJ}€500,000`);
 	assert.equal(formatSignedChangeExact(0, "en"), "€0");
-	assert.equal(formatSignedChangeExact(-500_000, "en"), `${MINUS}€500,000`);
+	assert.equal(formatSignedChangeExact(-500_000, "en"), `${MINUS}${WJ}€500,000`);
 
 	assert.equal(formatSignedShareChange(0.042, "en"), "+4.2%");
 	assert.equal(formatSignedShareChange(0, "en"), "0.0%");

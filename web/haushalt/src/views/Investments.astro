@@ -12,6 +12,7 @@ import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -49,6 +50,7 @@ import {
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { buildFoldableCorrectionDisclosure, formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { prepareCarryoverModel } from "../lib/accounts-cash-flows.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
@@ -115,6 +117,14 @@ const invWholeDiffDisclosure = invWholeDiffLine
 const useAccounts = invView.source_kind === "accounts" || invView.source_kind === "accounts_held_back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
+const carryoverModel =
+	invView.source_kind === "accounts" && accounts
+		? prepareCarryoverModel(accounts, locale, { statementFilter: "financial" })
+		: null;
+const carryoverTermTracker = createSectionTermTracker(locale, `inv-carryover-${fiscalYear}`);
+const carryoverLeadSegments = carryoverModel
+	? annotateTextWithTerms(carryoverModel.leadSentence, carryoverTermTracker)
+	: undefined;
 
 const heroIsActual = invView.is_actual;
 const heroIsProvisional =
@@ -312,6 +322,9 @@ if (heroIsProvisional) {
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
+if (carryoverModel) {
+	termIds.push("uebertragene-ermaechtigungen");
+}
 const invSuppTermTracker = createSectionTermTracker(locale, `inv-page-supp-${fiscalYear}-${ctx.view}`);
 const invCaptionSegments = annotateTextWithTerms(invModel.chartCaption, invSuppTermTracker);
 const invSupplementTagSegments = invModel.supplementTag
@@ -482,6 +495,64 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			</ul>
 		</div>
 	</section>
+
+	{carryoverModel && (
+		<section class="section rule-top" aria-labelledby="carryover-heading" data-carryover-section>
+			<div class="wrap section-stack">
+				<h2 id="carryover-heading" class="display-md">
+					{carryoverModel.heading}
+				</h2>
+				<p class="carryover-lead" data-carryover-lead>
+					{carryoverLeadSegments ? <TermText segments={carryoverLeadSegments} /> : carryoverModel.leadSentence}
+				</p>
+				<details class="inv-kinds-details arbo-surface" data-print-expand data-carryover-details>
+					<summary class="inv-kinds-summary">{carryoverModel.detailsSummary}</summary>
+					<div class="inv-kinds-body">
+						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
+							{carryoverModel.tableCaption}
+						</p>
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="inv-kinds-table-wrap" tabindex="0" aria-label={carryoverModel.tableRegionLabel}>
+							<table class="inv-kinds-table tnum" data-carryover-table>
+								<caption class="sr-only">{carryoverModel.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{t.carryover.colRow}</th>
+										<th scope="col">{t.carryover.colAccount}</th>
+										<th scope="col">{t.carryover.colLabel}</th>
+										<th scope="col" class="num">
+											{fill(t.carryover.colAmount, { year: fiscalYear })}
+										</th>
+									</tr>
+								</thead>
+								<tbody>
+									{carryoverModel.entries.map((entry) => (
+										<tr class={entry.item ? "is-item-row" : undefined}>
+											<td class="mono row-num">{entry.row}</td>
+											<td class="mono row-num">{entry.item ?? ""}</td>
+											<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
+											<td class="num">{entry.amountExact}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="carryover-csv-row">
+							<a
+								class="inv-onward-link"
+								href={carryoverModel.csvHref}
+								download={carryoverModel.csvFileName}
+								data-carryover-csv
+							>
+								{fill(t.carryover.csvLabel, { year: fiscalYear })}
+							</a>
+							<span class="carryover-csv-meta">{t.carryover.csvMeta}</span>
+						</p>
+					</div>
+				</details>
+			</div>
+		</section>
+	)}
 
 	<section class="section rule-top" data-source-section>
 		<div class="wrap section-stack">
@@ -655,5 +726,28 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 
 .inv-onward-link:hover {
 	color: var(--blue-hover);
+}
+
+.carryover-lead {
+	margin: 0;
+	font-size: 1rem;
+	line-height: 1.55;
+	color: var(--ink);
+	max-width: 68ch;
+}
+
+.carryover-csv-row {
+	margin: 0;
+	padding: 0.45rem 1rem 0.7rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	font-size: 0.86rem;
+}
+
+.carryover-csv-meta {
+	color: var(--muted);
+	font-size: 0.82rem;
 }
 </style>

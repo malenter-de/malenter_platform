@@ -1018,6 +1018,7 @@ export function preparePartsCompare(
 export function formatResultSequence(values: readonly number[], locale: Locale): string {
 	if (values.length === 0) return "";
 	const MINUS = "\u2212";
+	const WJ = "\u2060";
 	const allMillions = values.every((v) => Math.abs(v) >= 1_000_000);
 	const hasMixedSigns = values.some((v) => v > 0) && values.some((v) => v < 0);
 	if (allMillions) {
@@ -1025,7 +1026,7 @@ export function formatResultSequence(values: readonly number[], locale: Locale):
 		const parts = values.map((v) => {
 			const sign = v < 0 ? MINUS : hasMixedSigns && v > 0 ? "+" : "";
 			const scaled = (Math.abs(v) / 1_000_000).toFixed(1).replace(".", dec);
-			return locale === "en" ? `${sign}€${scaled}` : `${sign}${scaled}`;
+			return locale === "en" ? `${sign}${sign ? WJ : ""}€${scaled}` : `${sign}${scaled}`;
 		});
 		const suffix = locale === "de" ? ` ${copy.de.format.million} €` : ` ${copy.en.format.million}`;
 		return `${parts.join(" → ")}${suffix}`;

@@ -87,6 +87,16 @@
 			"income": 20500000,
 			"expenses": 20000000,
 			"result": 500000,
+			"replaced": {
+				"income": 20300000,
+				"expenses": 20400000,
+				"result": -100000,
+				"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"page": 7,
+				"supplement": 1,
+				"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+				"supplement_page": 5
+			},
 			"figure_kind": "planned"
 		},
 		{
@@ -98,5 +108,80 @@
 			"figure_kind": "financial_planning"
 		}
 	],
-	"lenses": ["task", "department"]
+	"lenses": ["task", "department"],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
+		}
+	],
+	"cash_check": {
+		"status": "partial_original_basis",
+		"rolls_forward": false,
+		"opening_unpopulated": false,
+		"columns": [
+			{
+				"column": 1,
+				"fiscal_year": 2024,
+				"role": "actual",
+				"opening_eur": 1800000,
+				"closing_eur": 2350000,
+				"comparable": true,
+				"basis": "in_force",
+				"rolls_forward_from_prev": null
+			},
+			{
+				"column": 2,
+				"fiscal_year": 2025,
+				"role": "previous_plan",
+				"opening_eur": 2350000,
+				"closing_eur": 2600000,
+				"comparable": true,
+				"basis": "in_force",
+				"rolls_forward_from_prev": true
+			},
+			{
+				"column": 3,
+				"fiscal_year": 2026,
+				"role": "plan",
+				"opening_eur": 2200000,
+				"closing_eur": 2650000,
+				"comparable": true,
+				"basis": "in_force",
+				"rolls_forward_from_prev": false
+			},
+			{
+				"column": 4,
+				"fiscal_year": 2027,
+				"role": "planning",
+				"opening_eur": -400000,
+				"closing_eur": -350000,
+				"comparable": true,
+				"basis": "original_plan",
+				"rolls_forward_from_prev": false
+			}
+		],
+		"breaks": [
+			{
+				"from_year": 2025,
+				"to_year": 2026,
+				"prev_closing_eur": 2600000,
+				"next_opening_eur": 2200000,
+				"diff_eur": -400000,
+				"kind": "pre_supplement_opening_update"
+			},
+			{
+				"from_year": 2026,
+				"to_year": 2027,
+				"prev_closing_eur": 2650000,
+				"next_opening_eur": -400000,
+				"diff_eur": -3050000,
+				"kind": "post_supplement_original_basis"
+			}
+		]
+	}
 }

@@ -837,9 +837,30 @@ span.other-swatch {
 			.bridge-zero-axis,
 			.bridge-divider,
 			.bridge-connector,
-			.bridge-zero-tick
+			.bridge-zero-tick,
+			.chart-zero-axis,
+			.cash-path,
+			.cash-plan-halo,
+			.leg-line
 		) {
 		stroke: CanvasText;
+	}
+
+	#main svg .cash-negative-band {
+		fill: none;
+	}
+
+	#main svg .cash-marker {
+		forced-color-adjust: none;
+		stroke: CanvasText;
+	}
+
+	#main svg .cash-marker.is-accounts {
+		fill: CanvasText;
+	}
+
+	#main svg :is(.cash-marker.is-plan, .cash-marker.is-original_plan) {
+		fill: Canvas;
 	}
 
 	#main svg :is(.chart-grid, .bridge-track) {

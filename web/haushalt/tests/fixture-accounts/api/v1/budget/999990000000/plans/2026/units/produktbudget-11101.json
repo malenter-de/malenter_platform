@@ -124,6 +124,19 @@
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"page": 12,
 					"amounts": [500000, 500000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"plain_de": "Gebühren und Beiträge",
 					"plain_en": "Fees and contributions",
@@ -144,6 +157,19 @@
 					"label": "Summe der Erträge",
 					"page": 12,
 					"amounts": [500000, 500000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
@@ -164,6 +190,19 @@
 					"label": "Personalaufwendungen",
 					"page": 12,
 					"amounts": [2000000, 2100000, 2200000, 2300000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 2100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"plain_de": "Personal",
 					"plain_en": "Staff",
@@ -184,6 +223,19 @@
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"page": 12,
 					"amounts": [800000, 800000, 800000, 800000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 700000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"plain_de": "Sach- und Dienstleistungen",
 					"plain_en": "Goods and services",
@@ -204,6 +256,19 @@
 					"label": "Summe der Aufwendungen",
 					"page": 12,
 					"amounts": [2800000, 2900000, 3000000, 3100000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 2800000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
@@ -224,6 +289,19 @@
 					"label": "Ergebnis",
 					"page": 12,
 					"amounts": [-2300000, -2400000, -2400000, -2500000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": -2300000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "result",
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
@@ -290,6 +368,20 @@
 					"label": "Einzahlungen aus Investitionszuwendungen",
 					"page": 13,
 					"amounts": [100000, 100000, 150000, 150000, null],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					],
 					"block": "investing_in",
 					"plain_de": "Investitionszuschüsse (erhalten)",
 					"plain_en": "Investment grants received",
@@ -310,6 +402,20 @@
 					"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
 					"page": 13,
 					"amounts": [250000, 200000, 300000, 250000, 50000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 450000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					],
 					"block": "investing_out",
 					"plain_de": "Kauf von beweglichem Vermögen",
 					"plain_en": "Purchase of movable assets",
@@ -330,6 +436,20 @@
 					"label": "Saldo aus Investitionstätigkeit",
 					"page": 13,
 					"amounts": [-150000, -100000, -150000, -100000, null],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": -350000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					],
 					"block": "investing",
 					"plain_de": "Saldo Investitionen",
 					"plain_en": "Investing cash balance",
@@ -342,6 +462,16 @@
 					"chart_source": null
 				}
 			]
+		}
+	],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
 		}
 	]
 }

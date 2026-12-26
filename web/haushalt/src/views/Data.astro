@@ -37,6 +37,7 @@ import {
 	schemaOrgContext,
 	supplementRoute,
 	trendRoute,
+	unitRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
@@ -59,6 +60,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
+import { findWholeBudgetSlugForPlan } from "../lib/cash.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	collectCorrectionGlossaryIds,
@@ -251,6 +253,23 @@ interface CheckTableRow {
 
 const navigableYearSet = new Set(
 	fiscalYears.filter((fy) => fy.status === "actual" || fy.status === "plan").map((fy) => fy.fiscal_year),
+);
+const wholeBudgetSlugByPlanYear = new Map<number, string>();
+await Promise.all(
+	budget.plans.map(async (p) => {
+		const slug = await findWholeBudgetSlugForPlan(selected.area.ars, p.plan_year);
+		if (slug) wholeBudgetSlugByPlanYear.set(p.plan_year, slug);
+	}),
+);
+const wholeBudgetHrefByYear = new Map(
+	fiscalYears
+		.filter(
+			(fy) => (fy.status === "actual" || fy.status === "plan") && wholeBudgetSlugByPlanYear.has(fy.best.plan_year),
+		)
+		.map((fy) => [
+			fy.fiscal_year,
+			unitRoute(locale, fy.fiscal_year, wholeBudgetSlugByPlanYear.get(fy.best.plan_year) ?? "", "default"),
+		]),
 );
 const checkRows: CheckTableRow[] = [];
 for (const acc of accountsPayloads) {
@@ -878,6 +897,19 @@ if (supplementedPlanYears.length > 0) {
 															</a>
 														</>
 													)}
+												</>
+											)}
+											{wholeBudgetHrefByYear.has(fy.fiscal_year) && (
+												<>
+													{" · "}
+													<a
+														class="source-doc-link"
+														href={wholeBudgetHrefByYear.get(fy.fiscal_year)}
+														aria-label={fill(t.wholeBudget.dataYearLink, { year: fy.fiscal_year })}
+														data-whole-budget-data-link
+													>
+														{t.wholeBudget.dataCellLink}
+													</a>
 												</>
 											)}
 										</td>
@@ -2060,8 +2092,8 @@ if (supplementedPlanYears.length > 0) {
 	}
 
 	.data-section {
-		margin-top: 0.52rem;
-		gap: 0.2rem;
+		margin-top: 0.34rem;
+		gap: 0.14rem;
 	}
 
 	.data-section > .display-md {
@@ -2081,7 +2113,7 @@ if (supplementedPlanYears.length > 0) {
 
 	.years-table th,
 	.years-table td {
-		padding: 0.07rem 0.42rem;
+		padding: 0.04rem 0.38rem;
 	}
 
 	.doc-cell-title {
@@ -2104,8 +2136,8 @@ if (supplementedPlanYears.length > 0) {
 	}
 
 	.doc-details-list {
-		grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr));
-		gap: 0.2rem;
+		grid-template-columns: repeat(auto-fit, minmax(min(14.5rem, 100%), 1fr));
+		gap: 0.18rem;
 	}
 
 	.doc-detail-fold {
@@ -2132,7 +2164,7 @@ if (supplementedPlanYears.length > 0) {
 	}
 
 	.api-list {
-		grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(14.5rem, 100%), 1fr));
 		gap: 0.24rem;
 	}
 
@@ -2168,9 +2200,14 @@ if (supplementedPlanYears.length > 0) {
 
 	.years-table .year-link,
 	.years-table .doc-ext-link,
+	.years-table .source-doc-link,
 	.dataset-link,
 	.api-link {
 		min-height: 1.5rem;
+	}
+
+	.years-table .source-doc-link {
+		padding-block: 0.04rem;
 	}
 
 	.data-terms {

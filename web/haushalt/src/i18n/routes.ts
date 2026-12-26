@@ -16,10 +16,11 @@ export const routes = {
 	askAi: { de: "/ki-fragen/", en: "/en/ask-ai/" },
 } as const satisfies Record<string, Record<Locale, string>>;
 
-/** Stable anchor ids for the 14 questions on /fragen/ and /en/questions/. */
+/** Stable anchor ids for the questions on /fragen/ and /en/questions/. */
 export const questionIds = [
 	"haushalt-fehlbetrag",
 	"schulden",
+	"kassenbestand",
 	"steuer-euro",
 	"nachtrag",
 	"groesste-ausgaben",
@@ -139,6 +140,13 @@ export const trendPathSegment = {
 	en: "trend",
 } as const satisfies Record<Locale, string>;
 
+export const cashSectionAnchor = "kasse";
+
+/** Address of the cash-balance history section on the unified trend page. */
+export function trendCashRoute(locale: Locale): string {
+	return `${trendRoute(locale)}#${cashSectionAnchor}`;
+}
+
 export const statisticsPathSegment = {
 	de: "statistik",
 	en: "statistics",
@@ -168,6 +176,9 @@ export const glossaryTermIds = [
 	"hebesatz",
 	"umlage",
 	"schulden-kredite",
+	"kassenbestand",
+	"kassenkredit",
+	"uebertragene-ermaechtigungen",
 	"investition",
 	"zuweisung",
 	"doppik",
@@ -545,6 +556,30 @@ export function trendTasksCsvFileName(locale: Locale): string {
 /** The file name the root trend page's investments and loans over the years table is saved under as CSV. */
 export function trendInvestmentsCsvFileName(locale: Locale): string {
 	return locale === "de" ? "investitionen-verlauf.csv" : "investments-trend.csv";
+}
+
+/** The file name the cash balance over the years table is saved under as CSV. */
+export function cashHistoryCsvFileName(locale: Locale): string {
+	return locale === "de" ? "kassenbestand-verlauf.csv" : "cash-balance-trend.csv";
+}
+
+/** The file name a fiscal year's operating payments table (rows 1–17 & 36) is saved under as CSV. */
+export function operatingPaymentsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `laufende-zahlungen-${fiscalYear}.csv` : `operating-payments-${fiscalYear}.csv`;
+}
+
+/** The file name a fiscal year's carried-over authorisations table is saved under as CSV. */
+export function carryoverCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de"
+		? `uebertragene-ermaechtigungen-${fiscalYear}.csv`
+		: `carried-over-authorisations-${fiscalYear}.csv`;
+}
+
+/** The file name an annual-accounts whole-budget statement table is saved under as CSV. */
+export function accountsWholeStatementCsvFileName(locale: Locale, fiscalYear: number, statement: Statement): string {
+	return locale === "de"
+		? `jahresabschluss-${fiscalYear}-${statement === "result" ? "ergebnisrechnung" : "finanzrechnung"}.csv`
+		: `annual-accounts-${fiscalYear}-${statement}.csv`;
 }
 
 /** The file name a curated topic's multi-year table is saved under as CSV. */

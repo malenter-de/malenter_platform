@@ -104,7 +104,7 @@ test("Req 1 (unit): buildPlanningDeficitSummary derives trajectory sentences dyn
 	);
 	assert.ok(shrinkingEn);
 	assert.match(shrinkingEn, /shrinks from 2026 to 2027/);
-	assert.ok(shrinkingEn.includes("−€3.2 → −€1.5 million"), `got: ${shrinkingEn}`);
+	assert.ok(shrinkingEn.includes("−\u2060€3.2 → −\u2060€1.5 million"), `got: ${shrinkingEn}`);
 	assert.ok(shrinkingEn.includes("financial planning – not yet adopted"));
 
 	const surplusDe = buildPlanningDeficitSummary(
@@ -948,7 +948,9 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			const summaryText = stripTags(summaryMatch[1]);
 			assert.ok(
 				summaryText.includes(
-					locale === "de" ? "−2,7 → −4,6 → −5,4 → −6,1 Mio. €" : "−€2.7 → −€4.6 → −€5.4 → −€6.1 million",
+					locale === "de"
+						? "−2,7 → −4,6 → −5,4 → −6,1 Mio. €"
+						: "−\u2060€2.7 → −\u2060€4.6 → −\u2060€5.4 → −\u2060€6.1 million",
 				),
 				`${trendPath}: planning summary must show exact sequence (got "${summaryText}")`,
 			);
@@ -991,7 +993,9 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			assert.ok(planLink[1].includes(`href="${trendPath}"`), `${homePath}: planning line must link to ${trendPath}`);
 			assert.ok(
 				stripTags(planLink[1]).includes(
-					locale === "de" ? "Planung bis 2029: Fehlbetrag −6,1 Mio. €" : "Planning to 2029: deficit −€6.1 million",
+					locale === "de"
+						? "Planung bis 2029: Fehlbetrag −6,1 Mio. €"
+						: "Planning to 2029: deficit −\u2060€6.1 million",
 				),
 				`${homePath}: unexpected planning line text "${stripTags(planLink[1])}"`,
 			);
@@ -1087,7 +1091,7 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 				resDiff.includes(
 					locale === "de"
 						? "Geplant war ein Fehlbetrag von −2,1 Mio. € – das Ergebnis ist 4,7 Mio. € besser."
-						: "A deficit of −€2.1 million was planned – the result is €4.7 million better.",
+						: "A deficit of −\u2060€2.1 million was planned – the result is €4.7 million better.",
 				),
 				`${homePath}: actual card result comparison mismatch (got "${resDiff}")`,
 			);

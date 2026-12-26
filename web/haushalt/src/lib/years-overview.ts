@@ -97,7 +97,7 @@ export function buildInvestmentsAnswerSentence(rows: readonly TrendInvestmentsRo
 }
 
 function stripLeadingSign(amount: string): string {
-	return amount.replace(/^[+−-]\s*/, "");
+	return amount.replace(/^[+−-]\u2060?\s*/, "");
 }
 
 /** Build whole Ja/Nein (Yes/No) answer sentences for the result section ("Was more spent than taken in?"). */
@@ -219,6 +219,8 @@ export function buildYearsOverviewTermIds(params: {
 	hasDevModel: boolean;
 	hasPerCapita: boolean;
 	hasAnyTrendSupplement: boolean;
+	hasCash?: boolean;
+	hasNegativePlannedCash?: boolean;
 	correctionGlossaryIds: readonly GlossaryTermId[];
 }): GlossaryTermId[] {
 	const ids: GlossaryTermId[] = [
@@ -234,6 +236,7 @@ export function buildYearsOverviewTermIds(params: {
 		"produkt",
 		"ergebnisplan",
 		"finanzplan",
+		"kassenbestand",
 	];
 	if (params.hasAnyPlanning) ids.push("finanzplanung");
 	if (params.hasAnyProvisionalActual) ids.push("vorlaeufiges-ergebnis");
@@ -252,6 +255,12 @@ export function buildYearsOverviewTermIds(params: {
 	}
 	if (params.hasAnyTrendSupplement && !ids.includes("nachtragshaushalt")) {
 		ids.push("nachtragshaushalt");
+	}
+	if (params.hasCash && !ids.includes("kassenbestand")) {
+		ids.push("kassenbestand");
+	}
+	if (params.hasNegativePlannedCash && !ids.includes("kassenkredit")) {
+		ids.push("kassenkredit");
 	}
 	for (const id of params.correctionGlossaryIds) {
 		if (!ids.includes(id)) ids.push(id);
@@ -394,6 +403,7 @@ export function formatGroupedBudgetSources(names: readonly string[], locale: Loc
 export function buildYearsHeroLead(
 	sections: {
 		hasDebt: boolean;
+		hasCash?: boolean;
 		hasTaxes: boolean;
 		hasTaxRates: boolean;
 		hasDistrictState: boolean;
@@ -407,6 +417,7 @@ export function buildYearsHeroLead(
 
 	const items: string[] = [tr.unifiedLeadResult];
 	if (sections.hasDebt) items.push(tr.unifiedLeadDebt);
+	if (sections.hasCash) items.push(tr.unifiedLeadCash);
 	if (sections.hasTaxes && sections.hasTaxRates) items.push(tr.unifiedLeadTaxesBoth);
 	else if (sections.hasTaxes) items.push(tr.unifiedLeadTaxesOnly);
 	else if (sections.hasTaxRates) items.push(tr.unifiedLeadTaxRatesOnly);

@@ -248,7 +248,7 @@ describe("Internal charges in built site (Requirement 14)", () => {
 			assert.ok(rowMatch, `${c.file}: bridge must contain data-bridge-row="internal_charges"`);
 			const rowNorm = normalizeSpaces(rowMatch[1]);
 			const expectedNet = formatEuroExact(c.net, c.locale).replace("-", "\u2212");
-			const expectedWithSign = c.net > 0 ? `+${expectedNet}` : expectedNet;
+			const expectedWithSign = c.net > 0 ? `+${c.locale === "en" ? "\u2060" : ""}${expectedNet}` : expectedNet;
 			assert.ok(
 				rowNorm.includes(normalizeSpaces(expectedWithSign)),
 				`${c.file}: bridge row must contain exact internal charges balance ${expectedWithSign}`,

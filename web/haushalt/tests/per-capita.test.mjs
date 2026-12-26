@@ -156,7 +156,7 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		const enRoot2026 = await readFile(routeToDistFile(distDir, "/en/2026/"), "utf8");
 		assert.ok(enRoot2026.includes("€1,942 per resident"), "/en/2026/: expenses per resident");
 		assert.ok(enRoot2026.includes('title="€1,941.75 per resident"'), "/en/2026/: exact quotient in title");
-		assert.ok(enRoot2026.includes("+€49 per resident"), "/en/2026/: result per resident");
+		assert.ok(enRoot2026.includes("+\u2060€49 per resident"), "/en/2026/: result per resident");
 		assert.doesNotMatch(enRoot2026, /data-per-capita-note/, "/en/2026/ must not repeat Stage 3 per-capita note");
 		const enFooter2026 =
 			enRoot2026.match(/<p\b[^>]*data-footer-population-attribution[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";

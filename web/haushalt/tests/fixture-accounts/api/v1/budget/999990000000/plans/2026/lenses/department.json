@@ -41,6 +41,16 @@
 					"income": 20500000,
 					"expenses": 20000000,
 					"result": 500000,
+					"replaced": {
+						"income": 20300000,
+						"expenses": 20400000,
+						"result": -100000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 7,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 5
+					},
 					"figure_kind": "planned"
 				},
 				{
@@ -72,6 +82,19 @@
 					"sign": 1,
 					"feeds": 10,
 					"amounts": [5590000, 5770000, 6100000, 6200000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 6000000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"total": false,
 					"plain_de": "Zuweisungen und Zuschüsse",
@@ -85,6 +108,19 @@
 					"sign": 1,
 					"feeds": 10,
 					"amounts": [1080000, 1090000, 1200000, 1200000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 1100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"total": false,
 					"plain_de": "Gebühren und Beiträge",
@@ -137,6 +173,19 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [9120000, 9600000, 9875000, 10260000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 9925000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Personal",
@@ -163,6 +212,489 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [5040000, 5280000, 5450000, 5630000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 5800000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1120000, 1190000, 1230000, 1270000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2700000, 2790000, 3005000, 3130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [330000, 340000, 320000, 380000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 20,
+					"label": "Finanzerträge",
+					"sign": 1,
+					"feeds": 22,
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
+				},
+				{
+					"row": 21,
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"sign": -1,
+					"feeds": 22,
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [140000, 140000, 140000, 140000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [60000, 60000, 60000, 60000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 19000000,
+					"operating_out": 18400000,
+					"operating": 600000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": 450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 19600000,
+					"operating_out": 19300000,
+					"operating": 300000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": 200000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 20500000,
+					"operating_out": 20000000,
+					"operating": 500000,
+					"investing_in": 150000,
+					"investing_out": 300000,
+					"investing": -150000,
+					"balance": 350000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"replaced": {
+						"operating_in": 20300000,
+						"operating_out": 20400000,
+						"operating": -100000,
+						"investing_in": 100000,
+						"investing_out": 450000,
+						"investing": -350000,
+						"balance": -450000,
+						"borrowing": 350000,
+						"repayment": 50000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 9,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 6
+					},
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 20900000,
+					"operating_out": 20800000,
+					"operating": 100000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": 0,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "unit-gesamthaushalt",
+			"parent": "root",
+			"kind": "unit",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": {
+				"slug": "gesamthaushalt",
+				"level": "Gesamthaushalt",
+				"key": null,
+				"code": null,
+				"name": "Gesamthaushalt",
+				"is_whole_budget": true
+			},
+			"is_whole_budget": true,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20500000,
+					"expenses": 20000000,
+					"result": 500000,
+					"replaced": {
+						"income": 20300000,
+						"expenses": 20400000,
+						"result": -100000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 7,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 5
+					},
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20900000,
+					"expenses": 20800000,
+					"result": 100000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 19000000,
+					"operating_out": 18400000,
+					"operating": 600000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": 450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 19600000,
+					"operating_out": 19300000,
+					"operating": 300000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": 200000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 20500000,
+					"operating_out": 20000000,
+					"operating": 500000,
+					"investing_in": 150000,
+					"investing_out": 300000,
+					"investing": -150000,
+					"balance": 350000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"replaced": {
+						"operating_in": 20300000,
+						"operating_out": 20400000,
+						"operating": -100000,
+						"investing_in": 100000,
+						"investing_out": 450000,
+						"investing": -350000,
+						"balance": -450000,
+						"borrowing": 350000,
+						"repayment": 50000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 9,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 6
+					},
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 20900000,
+					"operating_out": 20800000,
+					"operating": 100000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": 0,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 1,
+					"label": "Steuern und ähnliche Abgaben",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
+				},
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [5590000, 5770000, 6100000, 6200000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 6000000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [1080000, 1090000, 1200000, 1200000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 1100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [300000, 310000, 370000, 370000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 7,
+					"label": "Sonstige ordentliche Erträge",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [9120000, 9600000, 9875000, 10260000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 9925000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [5040000, 5280000, 5450000, 5630000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 5800000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 7,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 5
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Sach- und Dienstleistungen",
@@ -265,7 +797,7 @@
 		},
 		{
 			"id": "unit-produktbudget-11101",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Gremien und Verwaltung",
 			"code": "1.1.1",
@@ -299,6 +831,16 @@
 					"income": 600000,
 					"expenses": 3000000,
 					"result": -2400000,
+					"replaced": {
+						"income": 500000,
+						"expenses": 2800000,
+						"result": -2300000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 12,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 14
+					},
 					"figure_kind": "planned"
 				},
 				{
@@ -317,6 +859,19 @@
 					"sign": 1,
 					"feeds": 10,
 					"amounts": [500000, 500000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"total": false,
 					"plain_de": "Gebühren und Beiträge",
@@ -330,6 +885,19 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [2000000, 2100000, 2200000, 2300000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 2100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Personal",
@@ -343,6 +911,19 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [800000, 800000, 800000, 800000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 700000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Sach- und Dienstleistungen",
@@ -350,11 +931,85 @@
 					"slug_de": "sach-und-dienstleistungen",
 					"slug_en": "goods-and-services"
 				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": -2450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 500000,
+					"operating_out": 2900000,
+					"operating": -2400000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": -2500000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 600000,
+					"operating_out": 3000000,
+					"operating": -2400000,
+					"investing_in": 150000,
+					"investing_out": 300000,
+					"investing": -150000,
+					"balance": -2550000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"replaced": {
+						"operating_in": 500000,
+						"operating_out": 2800000,
+						"operating": -2300000,
+						"investing_in": 100000,
+						"investing_out": 450000,
+						"investing": -350000,
+						"balance": -2650000,
+						"borrowing": 350000,
+						"repayment": 50000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 13,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 15
+					},
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 600000,
+					"operating_out": 3100000,
+					"operating": -2500000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": -2600000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
 			]
 		},
 		{
 			"id": "unit-produktbudget-11201",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Bürgerbüro und Wahlen",
 			"code": "1.1.2",
@@ -621,7 +1276,7 @@
 		},
 		{
 			"id": "unit-produktbudget-12101",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Brandschutz und Rettung",
 			"code": "1.2.1",
@@ -762,7 +1417,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21101",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Grundschulen",
 			"code": "2.1.1",
@@ -796,6 +1451,16 @@
 					"income": 600000,
 					"expenses": 3000000,
 					"result": -2440000,
+					"replaced": {
+						"income": 500000,
+						"expenses": 3600000,
+						"result": -3140000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 64,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 19
+					},
 					"figure_kind": "planned"
 				},
 				{
@@ -814,6 +1479,19 @@
 					"sign": 1,
 					"feeds": 10,
 					"amounts": [420000, 455000, 480000, 480000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 380000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"total": false,
 					"plain_de": "Zuweisungen und Zuschüsse",
@@ -840,6 +1518,19 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [1800000, 1850000, 1820000, 1880000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 1970000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Personal",
@@ -866,6 +1557,19 @@
 					"sign": -1,
 					"feeds": 18,
 					"amounts": [680000, 710000, 690000, 710000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 1140000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"total": false,
 					"plain_de": "Sach- und Dienstleistungen",
@@ -916,7 +1620,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21102",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Gemeinschaftsschule",
 			"code": "2.1.2",
@@ -1044,7 +1748,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21103",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Schulgebäude",
 			"code": "2.1.3",
@@ -1172,7 +1876,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21104",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Offene Ganztagsschule",
 			"code": "2.1.4",
@@ -1261,7 +1965,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21105",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Schülerbeförderung",
 			"code": "2.1.5",
@@ -1350,7 +2054,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21106",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Schulsozialarbeit",
 			"code": "2.1.6",
@@ -1439,7 +2143,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21107",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Bücherei",
 			"code": "2.1.7",
@@ -1541,16 +2245,16 @@
 		},
 		{
 			"id": "unit-produktbudget-21108",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
-			"label": "Heimatmuseum",
+			"label": "Bücherei",
 			"code": "2.1.8",
 			"unit": {
 				"slug": "produktbudget-21108",
 				"level": "Produktbudget",
 				"key": "21108",
 				"code": "2.1.8",
-				"name": "Heimatmuseum"
+				"name": "Bücherei"
 			},
 			"figures": [
 				{
@@ -1643,7 +2347,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21109",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Kulturförderung",
 			"code": "2.1.9",
@@ -1732,7 +2436,7 @@
 		},
 		{
 			"id": "unit-produktbudget-90001",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Allgemeine Finanzwirtschaft",
 			"code": null,
@@ -1915,6 +2619,6 @@
 		"plan_year": 2026,
 		"status": "ok",
 		"shared_unit_count": 15,
-		"financial_unit_count": 0
+		"financial_unit_count": 1
 	}
 }

@@ -282,6 +282,14 @@ export const en: Copy = {
 		result: "Partial result plan",
 		financial: "Partial financial plan",
 	},
+	overallStatements: {
+		result: "Overall result plan",
+		financial: "Overall financial plan",
+	},
+	overallAccountsStatements: {
+		result: "Overall result statement",
+		financial: "Overall financial statement",
+	},
 	statementExplainers: {
 		result: "Result plan: What running the municipality costs and brings in over a year, including depreciation.",
 		financial:
@@ -968,13 +976,16 @@ export const en: Copy = {
 		unifiedLeadJoinPair: " and ",
 		unifiedLeadResult: "Result",
 		unifiedLeadDebt: "debt",
+		unifiedLeadCash: "cash balance",
 		unifiedLeadTaxesBoth: "taxes and tax rates",
 		unifiedLeadTaxesOnly: "taxes",
 		unifiedLeadTaxRatesOnly: "tax rates",
 		unifiedLeadDistrictState: "district and state",
 		unifiedLeadTasks: "individual tasks",
-		unifiedLeadBudgetOnly: "Income, expenses, result and individual tasks across all released fiscal years.",
+		unifiedLeadBudgetOnly:
+			"Income, expenses, result, cash balance and individual tasks across all released fiscal years.",
 		jumpResult: "Budget result",
+		jumpCash: "Cash",
 		jumpTaxesCombined: "Taxes & tax rates",
 		jumpTasks: "Tasks",
 		taxesJumpLinkLabel: "Taxes over the years",
@@ -1887,8 +1898,8 @@ export const en: Copy = {
 		foldAmendOne: "One entry in the {docShort} is corrected",
 		foldRefileOne: "A table assignment in the {docShort} is corrected",
 		foldRefileMany: "Table assignments in the {docShort} are corrected",
-		foldZeroTableOne: "One table in the {docShort} is corrected (€0)",
-		foldZeroTableMany: "{count} tables in the {docShort} are corrected (€0)",
+		foldZeroTableOne: "One table in the {docShort} is corrected: shown as €0",
+		foldZeroTableMany: "{count} tables in the {docShort} are corrected: shown as €0",
 		zeroTableBeforePage: "In the {docLabel} (",
 		zeroTableAfterPage: ") the whole budget is printed instead of €0.",
 		zeroTableTableRow: "{statement} (whole table)",
@@ -2668,6 +2679,30 @@ export const en: Copy = {
 						"Borrowed money that a municipality takes on mainly for larger investments and pays back over time (loan repayment). New borrowing and repayments appear in the financial plan, ongoing interest in the result plan, and the total debt stock in official statistics.",
 				},
 				{
+					id: "kassenbestand",
+					term: "Cash balance",
+					germanTerm: "Kassenbestand",
+					short: "The money actually held in the municipality's bank accounts and cash desk at the end of the year.",
+					definition:
+						"The money actually held in the municipality's bank accounts and cash desk at the end of the year. In the overall financial plan and overall financial statement it stands at the bottom of the table (rows 44 to 48).",
+				},
+				{
+					id: "kassenkredit",
+					term: "Cash loan",
+					germanTerm: "Kassenkredit",
+					short: "A short-term bridging loan used when the municipality's running accounts temporarily run dry.",
+					definition:
+						"A short-term bridging loan (liquidity credit) used to cover running payments when the cash balance temporarily drops below zero. It is not a long-term investment loan.",
+				},
+				{
+					id: "uebertragene-ermaechtigungen",
+					term: "Carried-over authorisations",
+					germanTerm: "Übertragene Ermächtigungen",
+					short: "Money from one year that was not spent and may still be spent for the same purpose in the next year.",
+					definition:
+						"Money from one fiscal year that was not spent and may still be spent for the same purpose in the following year. Annual accounts list these amounts in their own column.",
+				},
+				{
 					id: "investition",
 					term: "Investment",
 					germanTerm: "Investition",
@@ -2926,6 +2961,12 @@ export const en: Copy = {
 		dataEnLabel: "Sources and data (English)",
 		trendDeLabel: "Over the years (German)",
 		trendEnLabel: "Over the years (English)",
+		cashDeLabel: "Year-end cash balance over the years (German)",
+		cashEnLabel: "Year-end cash balance over the years (English)",
+		carryoverDeLabel: "Investments and carried-over authorisations {year} (German)",
+		carryoverEnLabel: "Investments and carried-over authorisations {year} (English)",
+		wholeBudgetDeLabel: "All lines of the whole budget {year} (German)",
+		wholeBudgetEnLabel: "All lines of the whole budget {year} (English)",
 		directoryDeLabel: "A–Z directory for {year} (German)",
 		directoryEnLabel: "A–Z directory for {year} (English)",
 		supplementDeLabel: "{ordinal} supplementary budget {year} – overview of all changes (German)",
@@ -3205,6 +3246,7 @@ export const en: Copy = {
 		sectionSplitIndexIntro: "This overview is split into {count} files (each within {limit} characters):",
 		overviewSections: {
 			years: "years",
+			cash: "cash balance",
 			loans: "loans/interest",
 			debt: "debt",
 			gaps: "gaps",
@@ -3251,6 +3293,16 @@ export const en: Copy = {
 		sec4ResultDeficit: "{amount} (deficit)",
 		sec4ResultBalanced: "{amount} (balanced)",
 		sec4TrendLink: "Full multi-year table: {path}",
+		secCashHeading: "Year-end cash balance",
+		secCashColYear: "Year",
+		secCashColStatus: "Status",
+		secCashColClosing: "Closing cash",
+		secCashColNote: "Note",
+		secCashPath: "Course and table (rows 44 to 48): {path}",
+		secCarryoverHeading: "Carried-over authorisations from annual accounts",
+		secCarryoverIntro:
+			"Money from an accounts year that was not spent and may still be spent in the next year (non-zero items only).",
+		secCarryoverYearLine: "{year} ({path}): {items}",
 		sec5Heading: "Taxes, levies and grants by year",
 		sec5KindsHeading: "Ordinary income by kind",
 		sec5KindsPathNote: "Page path per year: {pattern} ({years}).",
@@ -3419,7 +3471,8 @@ export const en: Copy = {
 		items: {
 			reserves: {
 				title: "Reserves and balance sheet",
-				sentence: "Reserves, equity and cash balances are not in this portal; they stand in the closing balance sheet.",
+				sentence:
+					"Reserves and equity stand in the closing balance sheet; the portal shows the cash balance separately.",
 			},
 			staffPlan: {
 				title: "Staff plan",
@@ -3442,6 +3495,119 @@ export const en: Copy = {
 					"This portal does not state reasons for changes; explanations stand in the preliminary report of the original documents.",
 			},
 		},
+	},
+	cash: {
+		heading: "How much cash is in the account at year-end?",
+		answerAccounts: "At the end of {year}, the cash balance was {amount} according to the annual accounts.",
+		answerAccountsAndPlan:
+			"At the end of {accountsYear}, the cash balance was {accountsAmount} according to the annual accounts; the {planLabel} plans {planAmount} for the end of {planYear}.",
+		answerPlanOnly: "The {planLabel} plans a cash balance of {planAmount} at the end of {planYear}.",
+		negativePlanNote:
+			"A negative planned cash balance is not long-term debt: on paper the municipality would then need a cash loan, though a budget plan is no forecast of the bank account.",
+		chartTitle: "Year-end cash balance ({firstYear}–{lastYear})",
+		chartAltPrefix: "Course of the year-end cash balance ({firstYear} to {lastYear}, not adjusted for inflation):",
+		legendAccounts: "Annual accounts",
+		legendPlanInForce: "Plan (in force)",
+		legendOriginalPlan: "based on the original plan",
+		legendZeroLine: "€0 (below this requires a cash loan)",
+		pointAlt: "{year} ({status}): {amount}",
+		statusAccounts: "Annual accounts",
+		statusPlan: "Plan {planYear}",
+		statusPlanSupp: "Plan {planYear} (incl. {ordinal} supplement)",
+		statusOriginalPlan: "based on the original plan {planYear}",
+		tableSummary: "Show as table: year-end cash balance (rows 44 to 48)",
+		tableCaption:
+			"Year-end cash balance and its components (rows 44 to 48 of the overall financial plan or overall financial statement, whole euros, not adjusted for inflation).",
+		tableRegionLabel: "Table of year-end cash balance by year",
+		colYear: "Year",
+		colStatus: "Status / source",
+		colRow44: "Row 44 (change in cash)",
+		colRow45: "Row 45 (opening cash)",
+		colRow46: "Row 46 (change in third-party funds)",
+		colRow47: "Row 47 (opening third-party funds)",
+		colRow48: "Row 48 (closing cash balance)",
+		colNote: "Note",
+		noteOriginalPlan: "based on the original plan",
+		noteNonComparableHeading: "Documents without a comparable cash balance (omitted from chart):",
+		noteNonComparableUnpopulated:
+			"{docLabel}: no point in the chart – the opening cash balance (row 45) is not populated in this plan.",
+		noteNonComparableGeneric:
+			"{docLabel}: no point in the chart – the cash balance in this document is marked not comparable by the API check.",
+		noteAccountsDetailMissing:
+			"In this API answer, annual accounts provide opening (row 45) and closing cash (row 48); intermediate rows 44, 46 and 47 stay blank there.",
+		csvLabel: "Download year-end cash balance as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+		csvColYear: "Year",
+		csvColStatus: "Status",
+		csvColRow44: "Row 44 (EUR)",
+		csvColRow45: "Row 45 (EUR)",
+		csvColRow46: "Row 46 (EUR)",
+		csvColRow47: "Row 47 (EUR)",
+		csvColRow48: "Row 48 closing cash (EUR)",
+		csvColNote: "Note",
+	},
+	carryover: {
+		heading: "Carried-over authorisations from {year}",
+		leadWithPrintedTotal:
+			"From {year}, {total} were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
+		leadNoPrintedTotal:
+			"From {year}, funds were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
+		unitLineWithTotal:
+			"Carried-over authorisations from {year}: {total} (not spent, may still be spent in the next year).",
+		unitLineItems: "Carried-over authorisations from {year} (not spent, may still be spent in the next year): {items}.",
+		detailsSummary: "Show carried-over authorisations in detail ({count})",
+		tableCaption: "Carried-over authorisations from the {year} annual accounts (non-zero items only, whole euros).",
+		tableRegionLabel: "Table of carried-over authorisations from {year}",
+		colStatement: "Statement",
+		colRow: "Row",
+		colAccount: "Account",
+		colLabel: "Description",
+		colAmount: "Carried over ({year})",
+		stmtResult: "Result statement",
+		stmtFinancial: "Financial statement",
+		csvLabel: "Download carried-over authorisations {year} as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+	},
+	accountsRestatement: {
+		line: "Note on {priorYear} totals: The later {laterYear} annual accounts differ in their previous-year column ({diffs}).",
+		diffIncome: "income {diff}",
+		diffExpenses: "expenses {diff}",
+		diffResult: "result {diff}",
+		laterDocLink: "annual accounts {laterYear}",
+	},
+	operatingPayments: {
+		heading: "Operating payments compared with the annual result",
+		sentenceAccounts:
+			"The {year} annual result ({result}) differs from the operating cash balance ({operatingBalance}) because the result also includes non-cash entries such as depreciation and provisions.",
+		sentencePlan:
+			"The planned {year} result ({result}) differs from the planned operating cash balance ({operatingBalance}) because the result plan also includes non-cash entries such as depreciation and provisions.",
+		sentenceNoResult:
+			"The operating cash balance (row 17) is {operatingBalance} in {year}; the result plan additionally includes non-cash entries such as depreciation.",
+		detailsSummary: "Show operating receipts and payments as a table (rows 1 to 17 and 36)",
+		tableCaption:
+			"Operating receipts and payments (rows 1 to 17) and net cash change (row 36) for {year} (whole euros).",
+		tableRegionLabel: "Table of operating receipts and payments {year}",
+		colRow: "Row",
+		colLabel: "Description",
+		colAmount: "Amount {year}",
+		colUpdatedPlan: "Updated plan {year}",
+		totalOperatingInLabel: "Total operating receipts",
+		totalOperatingOutLabel: "Total operating payments",
+		totalOperatingBalanceLabel: "Operating cash balance",
+		totalNetBalanceLabel: "Net cash surplus / shortfall",
+		csvLabel: "Download operating payments {year} as CSV",
+		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+	},
+	wholeBudget: {
+		yearLinkLabel: "All lines of the whole budget",
+		dataCellLink: "All lines",
+		dataSectionHeading: "Complete tables of the whole budget",
+		dataSectionLead: "Every line of the overall result plan and overall financial plan by fiscal year:",
+		dataYearLink: "All lines of the whole budget {year}",
+		accountsTablesHeading: "Tables from the {year} annual accounts",
+		planTablesHeading: "Tables from the {planYear} budget plan",
+		accountsBasisNote:
+			"The headline figures and the annual-accounts tables above come from the {year} annual accounts; the tables from the {planYear} budget plan stay below with their own columns.",
 	},
 	questions: {
 		heading: "Common questions",
@@ -3505,6 +3671,14 @@ export const en: Copy = {
 			linkDevelopment: "Debt over the years",
 			linkInvestments: "Investments and loans {year}",
 		},
+		qCash: {
+			question: "How much cash is in the account at year-end?",
+			figure: "{year} ({status}): {amount} cash balance",
+			body: "The cash balance shows the year-end money from the overall financial statement or plan.",
+			bodyNegativePlan:
+				"The cash balance shows the year-end money. A negative plan implies a cash loan on paper, not an account forecast.",
+			linkLabel: "Cash balance over the years",
+		},
 		q3: {
 			question: "Where does my tax euro go?",
 			figureFlow: "{year} ({status}): {amount} taxes ({share} of the budget)",
@@ -3550,6 +3724,8 @@ export const en: Copy = {
 			figureWithCount: "{year} ({status}): {amount} for {count} projects",
 			figureNoCount: "{year} ({status}): {amount}",
 			bodySimple: "Investments stand in the financial plan, separate from running costs.",
+			bodyWithCarryover:
+				"Investments stand in the financial plan, separate from running costs. Carried-over authorisations from accounts years stand on the investments page.",
 			linkLabel: "Investments and loans {year}",
 		},
 		q8: {
@@ -3636,6 +3812,7 @@ export const en: Copy = {
 		},
 		searchShortcuts: {
 			debt: ["debt", "debts", "loans", "borrowing", "repayment", "credit"],
+			cash: ["cash", "cash balance", "cash loan", "liquidity"],
 			reserves: [
 				"reserves",
 				"balance sheet",

@@ -28,6 +28,7 @@ import {
 	unitRoute,
 	yearRoute,
 } from "../i18n/routes.ts";
+import { prepareCarryoverModel } from "./accounts-cash-flows.ts";
 import { formatApiAccountLabel } from "./accounts-chart.ts";
 import {
 	type AnnualAccounts,
@@ -72,6 +73,7 @@ import {
 	selectOverviewHighlights,
 	sortChildrenByExpenses,
 } from "./budget.ts";
+import { type CashHistoryModel, loadCashHistoryInputs, prepareCashHistoryModel } from "./cash.ts";
 import { loadPlanSnapshots, type PlanSnapshot } from "./compare.ts";
 import { prepareFinanceStatsPageModel } from "./finance-stats.ts";
 import {
@@ -122,6 +124,7 @@ export interface CompactBriefInputs {
 	topics: readonly Topic[];
 	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
 	taxOverview?: TaxOverview | null;
+	cashModel?: CashHistoryModel | null;
 	maxChars?: number;
 }
 
@@ -483,6 +486,7 @@ function buildSectionSplittableFiles(
 	opts?: {
 		extraIndexLines?: readonly string[];
 		promptLabelForPart?: (partNum: number, sectionLabels: readonly string[]) => string;
+		descriptionForPart?: (partNum: number, sectionLabels: readonly string[]) => string;
 	},
 ): CompactBriefFile[] {
 	const meta = ctx.cb.files[topic];
@@ -502,13 +506,16 @@ function buildSectionSplittableFiles(
 		const promptLabel = opts?.promptLabelForPart
 			? opts.promptLabelForPart(idx, labels)
 			: fill(ctx.cb.sectionSplitPromptLabel, { partNum: idx, sections });
+		const description = opts?.descriptionForPart
+			? opts.descriptionForPart(idx, labels)
+			: fill(ctx.cb.sectionSplitDescription, { sections });
 		return wrapBriefFile(
 			ctx,
 			{
 				topic,
 				part: `${basePart}-${idx}`,
 				title: fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx }),
-				description: fill(ctx.cb.sectionSplitDescription, { sections }),
+				description,
 				promptLabel,
 				bodyLines: renderBlockSet(subset),
 			},
@@ -821,8 +828,37 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 
 	const makeBlocks = (debtOpts: { shortSources?: boolean; compactIntro?: boolean }): SectionBlock[] => {
 		const debtBody = buildDebtBlock(debtOpts);
+		const cashModel = ctx.inp.cashModel ?? null;
+		const cashBlock: SectionBlock[] =
+			cashModel && cashModel.rows.length > 0
+				? [
+						{
+							label: cb.overviewSections.cash,
+							lines: [
+								`## ${cb.secCashHeading}`,
+								"",
+								...(cashModel.answerSentence ? [clean(cashModel.answerSentence), ""] : []),
+								...(cashModel.negativePlanNote ? [clean(cashModel.negativePlanNote), ""] : []),
+								...renderTable(
+									[cb.secCashColYear, cb.secCashColStatus, cb.secCashColClosing, cb.secCashColNote],
+									cashModel.rows.map((r) => [
+										`${r.year}`,
+										r.seriesKind === "accounts" ? r.docLabel : r.statusLabel,
+										r.row48 !== null ? fmtEuro(r.row48, locale, dash) : dash,
+										r.note ?? dash,
+									]),
+									dash,
+								),
+								"",
+								fill(cb.secCashPath, { path: `${trendRoute(locale)}#kasse` }),
+								"",
+							],
+						},
+					]
+				: [];
 		return [
 			{ label: cb.overviewSections.years, lines: yearsBlockLines },
+			...cashBlock,
 			{ label: cb.overviewSections.loans, lines: loansBlockLines },
 			{
 				label: cb.overviewSections.debt,
@@ -1826,8 +1862,28 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 				"",
 			]
 		: [];
+	const carryoverLines: string[] = [];
+	const sortedAccYears = [...inp.accountsByYear.keys()].sort((a, b) => a - b);
+	for (const yr of sortedAccYears) {
+		const acc = inp.accountsByYear.get(yr);
+		const coModel = acc ? prepareCarryoverModel(acc, locale, { statementFilter: "financial" }) : null;
+		if (!coModel || coModel.entries.length === 0) continue;
+		const rowSummaries = coModel.entries
+			.filter((e) => e.item === null)
+			.map((e) => `${e.label}: ${clean(e.amountExact)}`);
+		const fallbackSummaries = coModel.entries.map((e) => `${e.label}: ${clean(e.amountExact)}`);
+		const listed = (rowSummaries.length > 0 ? rowSummaries : fallbackSummaries).join("; ");
+		carryoverLines.push(
+			`- ${fill(cb.secCarryoverYearLine, { year: yr, path: investmentsRoute(locale, yr, "default"), items: listed })}`,
+		);
+	}
+	const carryoverTail =
+		carryoverLines.length > 0
+			? ["", `### ${cb.secCarryoverHeading}`, "", cb.secCarryoverIntro, "", ...carryoverLines]
+			: [];
+
 	return buildAreaSplittableFiles(ctx, "investments", items, (subset) => {
-		if (!subset.length) return [heading, "", ...summary, cb.sec10NoInvestmentsNote];
+		if (!subset.length) return [heading, "", ...summary, cb.sec10NoInvestmentsNote, ...carryoverTail];
 		return [
 			heading,
 			"",
@@ -1843,6 +1899,7 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 				]),
 				dash,
 			),
+			...carryoverTail,
 		];
 	});
 }
@@ -1942,26 +1999,42 @@ function renderSupplementsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	});
 }
 
-// ── File 8: Key budget terms (one-sentence glossary definitions) ──
+// ── File 8: Key budget terms (one-sentence glossary definitions; splits cleanly if > maxChars) ──
 
-function renderTermsFile(ctx: BriefCtx): CompactBriefFile {
+function renderTermsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, t } = ctx;
-	const lines = [
-		`## ${cb.sec3Heading}`,
-		"",
-		...t.pages.glossary.terms.map((entry) =>
-			entry.germanTerm
-				? `- **${entry.term} (${entry.germanTerm})**: ${entry.short}`
-				: `- **${entry.term}**: ${entry.short}`,
-		),
-		"",
-		`- ${cb.metaGlossary}: ${routes.glossary[locale]}`,
-	];
-	return wrapBriefFile(ctx, {
-		topic: "terms",
-		part: briefTopicPart.terms[locale],
-		...cb.files.terms,
-		bodyLines: lines,
+	const entries = t.pages.glossary.terms.map((entry) =>
+		entry.germanTerm
+			? `- **${entry.term} (${entry.germanTerm})**: ${entry.short}`
+			: `- **${entry.term}**: ${entry.short}`,
+	);
+	const footer = ["", `- ${cb.metaGlossary}: ${routes.glossary[locale]}`];
+	const single = wrapBriefFile(
+		ctx,
+		{
+			topic: "terms",
+			part: briefTopicPart.terms[locale],
+			...cb.files.terms,
+			bodyLines: [`## ${cb.sec3Heading}`, "", ...entries, ...footer],
+		},
+		false,
+	);
+	if (single.chars <= ctx.maxChars) return [single];
+
+	// Pack glossary terms into alphabetical chunks when a tight maxChars forces a split.
+	const blocks: SectionBlock[] = entries.map((line, idx) => ({
+		label: t.pages.glossary.terms[idx]?.term ?? String(idx + 1),
+		lines: idx === 0 ? [`## ${cb.sec3Heading}`, "", line] : [line],
+		standaloneLines: [`## ${cb.sec3Heading}`, "", line],
+	}));
+	blocks[blocks.length - 1] = {
+		...blocks[blocks.length - 1],
+		lines: [...blocks[blocks.length - 1].lines, ...footer],
+		standaloneLines: [...(blocks[blocks.length - 1].standaloneLines ?? []), ...footer],
+	};
+	return buildSectionSplittableFiles(ctx, "terms", blocks, {
+		promptLabelForPart: (partNum) => fill(cb.splitTitle, { title: cb.files.terms.promptLabel, partNum }),
+		descriptionForPart: () => cb.files.terms.description,
 	});
 }
 
@@ -2011,7 +2084,7 @@ export function renderCompactBriefs(inputs: CompactBriefInputs): CompactBriefFil
 		...renderUnitsFiles(ctx),
 		...renderInvestmentsFiles(ctx),
 		...renderSupplementsFiles(ctx),
-		renderTermsFile(ctx),
+		...renderTermsFiles(ctx),
 	];
 	return [...renderOverviewFiles(ctx, others), ...others];
 }
@@ -2059,7 +2132,7 @@ export async function loadAndRenderCompactBriefs(
 		const snapshots = await loadPlanSnapshots(ars, budget);
 		const highlights = selectOverviewHighlights(budget);
 		const planTargetYear = (highlights.newestPlan ?? highlights.featuredYear).fiscal_year;
-		const [accountsByYear, incomeByYear, planTargetInvestments] = await Promise.all([
+		const [accountsByYear, incomeByYear, planTargetInvestments, cashInputs] = await Promise.all([
 			(async () => {
 				const map = new Map<number, AnnualAccounts>();
 				await Promise.all(
@@ -2074,7 +2147,9 @@ export async function loadAndRenderCompactBriefs(
 				(budget.years ?? []).map((fy) => fy.fiscal_year),
 			),
 			getInvestments(ars, planTargetYear),
+			loadCashHistoryInputs(ars, budget),
 		]);
+		const cashModel = prepareCashHistoryModel(cashInputs, locale);
 		return renderCompactBriefs({
 			locale,
 			site,
@@ -2092,6 +2167,7 @@ export async function loadAndRenderCompactBriefs(
 			topics,
 			wholeBudgetInterest: topicsList.whole_budget_interest,
 			taxOverview,
+			cashModel,
 			maxChars,
 		});
 	})().catch((err) => {

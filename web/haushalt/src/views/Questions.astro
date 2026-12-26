@@ -30,6 +30,8 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import { prepareCarryoverModel } from "../lib/accounts-cash-flows.ts";
+import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
@@ -60,13 +62,19 @@ const topics = topicsList.topics;
 
 const { featuredYear } = selectOverviewHighlights(budget);
 const featuredPlanYear = featuredYear.best.plan_year;
-const [featuredPlan, featuredAccounts, featuredIncome, featuredFlow, featuredInvestments] = await Promise.all([
-	getPlan(ars, featuredPlanYear),
-	hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
-	getIncome(ars, featuredYear.fiscal_year),
-	getFlow(ars, featuredYear.fiscal_year),
-	getInvestments(ars, featuredYear.fiscal_year),
-]);
+const [featuredPlan, featuredAccounts, featuredIncome, featuredFlow, featuredInvestments, cashInputs] =
+	await Promise.all([
+		getPlan(ars, featuredPlanYear),
+		hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
+		getIncome(ars, featuredYear.fiscal_year),
+		getFlow(ars, featuredYear.fiscal_year),
+		getInvestments(ars, featuredYear.fiscal_year),
+		loadCashHistoryInputs(ars, budget),
+	]);
+const cashModel = prepareCashHistoryModel(cashInputs, locale);
+const hasAnyCarryover = [...cashInputs.accountsByYear.values()].some(
+	(acc) => prepareCarryoverModel(acc, locale, { statementFilter: "financial" }) !== null,
+);
 const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),
 	featuredPlan.lenses.includes("department") ? getLens(ars, featuredPlanYear, "department") : Promise.resolve(null),
@@ -142,6 +150,8 @@ const model = prepareQuestionsPageModel({
 	unitSynonyms,
 	taxOverview,
 	areasEn,
+	cashModel,
+	hasAnyCarryover,
 	supplementedYear,
 });
 
@@ -160,6 +170,9 @@ const termIds: GlossaryTermId[] = [
 	"finanzplanung",
 	"fehlbetrag-ueberschuss",
 	"schulden-kredite",
+	"kassenbestand",
+	"kassenkredit",
+	"uebertragene-ermaechtigungen",
 	"investition",
 	"hebesatz",
 	"umlage",

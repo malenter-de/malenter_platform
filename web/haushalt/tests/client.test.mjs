@@ -109,7 +109,13 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.ok(row1 && row1.items.length === 3, "row 1 in accounts fixture must carry single-account items");
 		const row2 = accounts.result.find((r) => r.row === 2);
 		assert.deepEqual(row2?.items, []);
-		assert.ok(accounts.financial.every((r) => Array.isArray(r.items) && r.items.length === 0));
+		const row28 = accounts.financial.find((r) => r.row === 28);
+		assert.ok(row28 && row28.items.length === 1, "row 28 in accounts fixture must carry carryover item 7851000");
+		assert.ok(
+			accounts.financial.every(
+				(r) => Array.isArray(r.items) && (r.row === 28 ? r.items.length === 1 : r.items.length === 0),
+			),
+		);
 	});
 });
 

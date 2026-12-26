@@ -165,8 +165,13 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			assert.equal(cells2025.length, 5, `${locale} checks row 2025 must have 5 <td> cells`);
 			assert.equal(
 				cells2025[4],
-				fill(copy[locale].pages.data.checksPrevYearMatches, { priorYear: 2024 }),
-				`${locale} checks row 2025 must state exact previous-year cent match against 2024`,
+				fill(copy[locale].pages.data.checksPrevYearDiffers, {
+					priorYear: 2024,
+					incomeDiff: locale === "de" ? "0,00 €" : "€0.00",
+					expensesDiff: locale === "de" ? "+1,00 €" : "+\u2060€1.00",
+					resultDiff: locale === "de" ? "\u22121,00 €" : "\u2212\u2060€1.00",
+				}),
+				`${locale} checks row 2025 must state previous-year cent mismatch against 2024`,
 			);
 		}
 

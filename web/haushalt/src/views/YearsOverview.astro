@@ -15,6 +15,7 @@
 import "../styles/notices.css";
 import "../styles/years-overview.css";
 import Trail from "../components/Trail.astro";
+import YearsCashSection from "../components/years/YearsCashSection.astro";
 import YearsDebtSection from "../components/years/YearsDebtSection.astro";
 import YearsDistrictSection from "../components/years/YearsDistrictSection.astro";
 import YearsInvestmentsSection from "../components/years/YearsInvestmentsSection.astro";
@@ -45,6 +46,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, isAccountsOnlyActual } from "../lib/budget.ts";
+import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../lib/development.ts";
 import { formatDate } from "../lib/format.ts";
@@ -87,11 +89,13 @@ const [budget, seriesPayload, supplementsPayload, caveatsPayload, population, fi
 		loadAccountingSwitch(selected.area.ars),
 	]);
 const newestNavYear = getNavigableYears(budget)[0] ?? null;
-const [snapshots, accountsDocsByYear, newestIncome] = await Promise.all([
+const [snapshots, accountsDocsByYear, newestIncome, cashInputs] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
 	newestNavYear ? getIncome(selected.area.ars, newestNavYear.fiscal_year) : Promise.resolve(null),
+	loadCashHistoryInputs(selected.area.ars, budget),
 ]);
+const cashModel = prepareCashHistoryModel(cashInputs, locale);
 const hasIncomeLevies = Boolean(newestNavYear && newestIncome?.default.levies && !isAccountsOnlyActual(newestNavYear));
 const newestPlanDoc = [...snapshots.values()].sort((a, b) => b.planYear - a.planYear)[0]?.document ?? null;
 const nodeSeries = findNodeSeries(seriesPayload, "root");
@@ -210,6 +214,8 @@ const trendTermNotes = buildTermNotes(
 		hasDevModel: devModel !== null,
 		hasPerCapita: trend.hasPerCapita,
 		hasAnyTrendSupplement,
+		hasCash: cashModel !== null,
+		hasNegativePlannedCash: Boolean(cashModel?.hasNegativePlannedBalance),
 		correctionGlossaryIds: trend.correctionGlossaryIds,
 	}),
 	locale,
@@ -232,6 +238,7 @@ const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
 const heroLeadText = buildYearsHeroLead(
 	{
 		hasDebt: Boolean(devModel?.debt),
+		hasCash: cashModel !== null,
 		hasTaxes: Boolean(devModel?.taxes),
 		hasTaxRates: Boolean(devModel?.taxRates),
 		hasDistrictState: Boolean(devModel?.districtState),
@@ -298,6 +305,13 @@ const primaryApiUrl = financeStats
 							<li>
 								<a class="jump-link" href="#schulden">
 									{dev.jumpDebt}
+								</a>
+							</li>
+						)}
+						{cashModel && (
+							<li>
+								<a class="jump-link" href="#kasse">
+									{tr.jumpCash}
 								</a>
 							</li>
 						)}
@@ -371,6 +385,18 @@ const primaryApiUrl = financeStats
 				sources={debtSources}
 				statsHref={statsHref}
 				breaksIntroSegments={breaksIntroSegments}
+			/>
+		)}
+
+		{/* 2b. CASH: How much cash is in the account at year-end? */}
+		{cashModel && (
+			<YearsCashSection
+				locale={locale}
+				t={t}
+				cash={cashModel}
+				chartWidth={devModel?.chartWidth}
+				chartPadLeft={devModel?.chartPadLeft}
+				chartPadRight={devModel?.chartPadRight}
 			/>
 		)}
 

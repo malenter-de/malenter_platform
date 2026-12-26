@@ -20,6 +20,7 @@ export interface TableRowData {
 	breakdown?: boolean | null;
 	page?: number;
 	isTotal: boolean;
+	block?: string;
 	groups: string[];
 	label: string;
 	labelLang?: string;
@@ -98,7 +99,13 @@ const emptyRowFlags = $derived.by(() => {
 			nonZeroItemRowNumbers.add(r.row);
 		}
 	}
+	// Closing rows (rows 23 & 24, block === "closing") fold together under the
+	// empty-row rule if and only if every closing row is 0 in all columns (Req 6).
+	const closingRows = rows.filter((r) => r.block === "closing");
+	const allClosingEmpty = closingRows.length > 0 && closingRows.every((r) => isAllZeroAmounts(r.amounts));
+
 	return rows.map((r) => {
+		if (r.block === "closing") return allClosingEmpty;
 		if (r.isTotal) return false;
 		if (r.item === null && nonZeroItemRowNumbers.has(r.row)) return false;
 		return isAllZeroAmounts(r.amounts);

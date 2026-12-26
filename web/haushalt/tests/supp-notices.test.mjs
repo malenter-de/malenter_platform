@@ -1009,7 +1009,7 @@ test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and formatChi
 		assert.doesNotMatch(multi.compactText, /6,9\s*Mio\.|€6\.9M/i, `${locale}: got "${multi.compactText}"`);
 		assert.match(multi.compactText, /6[.,]895[.,]500/, `${locale}: must print exact inForce`);
 		assert.match(multi.compactText, /6[.,]927[.,]500/, `${locale}: must print exact original`);
-		assert.match(multi.compactText, /−€?32[.,]000/, `${locale}: must print signed difference`);
+		assert.match(multi.compactText, /−\u2060?€?32[.,]000/, `${locale}: must print signed difference`);
 
 		const planSummary = {
 			plan_year: 2026,
@@ -1057,7 +1057,7 @@ test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and formatChi
 		);
 		assert.match(childrenNotice.compactText, /1[.,]100[.,]400/, `${locale}: must print exact inForce`);
 		assert.match(childrenNotice.compactText, /1[.,]120[.,]000/, `${locale}: must print exact original`);
-		assert.match(childrenNotice.compactText, /−€?19[.,]600/, `${locale}: must print signed difference`);
+		assert.match(childrenNotice.compactText, /−\u2060?€?19[.,]600/, `${locale}: must print signed difference`);
 	}
 
 	// Build-time guard: fails when any supplement notice prints two equal strings (DE & EN).

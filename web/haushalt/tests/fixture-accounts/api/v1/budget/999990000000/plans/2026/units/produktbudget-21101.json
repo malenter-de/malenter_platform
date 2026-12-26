@@ -124,6 +124,19 @@
 					"label": "Summe der Erträge",
 					"page": 64,
 					"amounts": [520000, 565000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "ordinary_income",
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
@@ -144,6 +157,19 @@
 					"label": "Summe der Aufwendungen",
 					"page": 64,
 					"amounts": [2920000, 3030000, 3000000, 3100000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 3600000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "ordinary_expenses",
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
@@ -164,6 +190,19 @@
 					"label": "Ergebnis",
 					"page": 64,
 					"amounts": [-2440000, -2505000, -2440000, -2540000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": -3140000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 64,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 19
+						},
+						null
+					],
 					"block": "result",
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
@@ -176,6 +215,16 @@
 					"chart_source": null
 				}
 			]
+		}
+	],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
 		}
 	]
 }

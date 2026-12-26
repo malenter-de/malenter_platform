@@ -495,7 +495,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		//    figures, and notices stand directly above #bild and the years chart.
 		for (const [_locale, route, expectedTag, expectedOrig, origInc, origExp, origRes] of [
 			["de", "/", "inkl. 1. Nachtrag", "ursprünglich", "20.300.000", "20.400.000", "−100.000"],
-			["en", "/en/", "incl. 1st supplement", "originally", "€20,300,000", "€20,400,000", "−€100,000"],
+			["en", "/en/", "incl. 1st supplement", "originally", "€20,300,000", "€20,400,000", "−\u2060€100,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
@@ -555,7 +555,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				"originally",
 				"€20,300,000",
 				"€20,400,000",
-				"−€100,000",
+				"−\u2060€100,000",
 				"€450,000",
 			],
 		]) {
@@ -724,7 +724,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				"/en/2026/unit/produktbudget-21101/#bild",
 				"20,300,000",
 				"20,400,000",
-				"−€100,000",
+				"−\u2060€100,000",
 				"450,000",
 			],
 		]) {
@@ -791,7 +791,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		}
 		for (const [trendRoute, origIncome, origExpenses, origResult, expectedTag] of [
 			["/verlauf/", "20.300.000", "20.400.000", "−100.000", "inkl. 1. Nachtrag"],
-			["/en/trend/", "20,300,000", "20,400,000", "−€100,000", "incl. 1st supplement"],
+			["/en/trend/", "20,300,000", "20,400,000", "−\u2060€100,000", "incl. 1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
 			assert.equal(

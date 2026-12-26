@@ -794,7 +794,7 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			assert.doesNotMatch(allFold[1], /\bopen\b/i, `${route}: all-indicators fold must start closed`);
 			assert.match(allFold[2], /download="[^"]+\.csv"/, `${route}: all-indicators table must offer CSV download`);
 			assert.ok(
-				allFold[2].includes(locale === "de" ? `${MINUS}42` : `${MINUS}€42`),
+				allFold[2].includes(locale === "de" ? `${MINUS}42` : `${MINUS}\u2060€42`),
 				`${route}: negative value in table must use U+2212`,
 			);
 

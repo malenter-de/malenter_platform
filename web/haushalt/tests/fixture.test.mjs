@@ -523,6 +523,9 @@ test("review_2 M2: every amount carrying a year across all frozen fixture answer
 					return;
 				}
 				if (!val || typeof val !== "object") return;
+				// CashCheckColumn (OpenAPI additionalProperties: false) carries opening/closing
+				// amounts with role/basis/comparable rather than figure_kind (which lives on Column).
+				if (/\.cash_check\.columns\[\d+\]$/.test(jsonPath)) return;
 				const hasYear = typeof val.fiscal_year === "number" || typeof val.year === "number";
 				if (hasYear && carriesAmount(val)) {
 					if (!("figure_kind" in val)) {

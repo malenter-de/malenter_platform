@@ -33,15 +33,27 @@
 			"figure_kind": "annual_accounts"
 		},
 		"has_units_breakdown": true,
-		"units": [],
-		"display_sum_eur": 0,
+		"units": [
+			{
+				"id": "unit-produktbudget-11101",
+				"slug": "produktbudget-11101",
+				"label": "Gremien und Verwaltung",
+				"area_id": "area-1",
+				"area_code": "1",
+				"area_label": "Innere Verwaltung",
+				"amount_eur": 250000,
+				"is_undistributed": false,
+				"share": 0.16666666666666666
+			}
+		],
+		"display_sum_eur": 250000,
 		"check": {
-			"status": "unverified",
-			"units_sum_eur": 0,
+			"status": "accounts_diff",
+			"units_sum_eur": 250000,
 			"root_total_eur": 1500000,
 			"undistributed_eur": null,
-			"gap_eur": null,
-			"unit_count": 0
+			"gap_eur": 1250000,
+			"unit_count": 1
 		},
 		"whole_budget_financial_diffs": []
 	},
