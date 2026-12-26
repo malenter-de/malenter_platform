@@ -229,6 +229,7 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     nr16_title_tokens=(
         "übersicht über die auszahlungen für investitionen",
         "entwicklung der auszahlungen für investitionen",
+        "auszahlungen für investitionen",
     ),
     nr17_title_tokens=("übersicht über die gesamtverschuldung",),
     annex44_year_header_tokens=("jahr",),
