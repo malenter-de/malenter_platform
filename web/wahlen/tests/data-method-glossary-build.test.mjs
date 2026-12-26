@@ -255,7 +255,36 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 				en: "Seats are for the whole county council, not just Erlenhagen.",
 			},
 		];
+		// M1: Inject a bar comparison reason naming a glossary term ("Stichwahl" / "run-off")
+		// to verify ResultBars.svelte links first uses in running text in document order.
+		electionDetail.result[0].options[0].comparison = {
+			with: null,
+			points: null,
+			votes: null,
+			reason: {
+				de: "Kein Vergleich ausgewiesen: vorherige Stichwahl hatte eine andere Zählgrundlage.",
+				en: "No change shown: previous run-off used a different counting basis.",
+			},
+		};
 		await writeFile(electionJsonPath, JSON.stringify(electionDetail, null, 2), "utf8");
+
+		// M1: Enrich Oberdorf's break reason with "Briefwahlstimmen" / "postal votes" and "Zählgrundlage" / "counting basis"
+		// to verify LineChart.svelte links first uses in break headings and reasons in document order.
+		const oberdorfJsonPath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const oberdorfDetail = JSON.parse(await readFile(oberdorfJsonPath, "utf8"));
+		for (const kindEntry of oberdorfDetail.kinds ?? []) {
+			for (const series of kindEntry.series ?? []) {
+				for (const pt of series.points ?? []) {
+					if (pt.break_before && pt.break_reason) {
+						pt.break_reason = {
+							de: "Unterschiedliche Zählgrundlage: Briefwahlstimmen wurden vor 2021 anders zugeordnet.",
+							en: "Different counting basis: postal votes were assigned differently before 2021.",
+						};
+					}
+				}
+			}
+		}
+		await writeFile(oberdorfJsonPath, JSON.stringify(oberdorfDetail, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir, {
 			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
@@ -362,6 +391,42 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 				`${rel}: 0-count check must not be claimed`,
 			);
 		}
+
+		// M1: Strict document-order glossary audit across the populated build (including bar comparison
+		// reasons in ResultBars.svelte and break headings/reasons in LineChart.svelte).
+		const popAuditErrors = await auditBuiltSiteGlossaryOrder(outDir);
+		assert.deepEqual(
+			popAuditErrors,
+			[],
+			`M1 document-order glossary violations in populated build:\n${popAuditErrors.join("\n")}`,
+		);
+
+		for (const [rel, expectedTerm] of [
+			["wahl/gemeindewahl-2023/index.html", "stichwahl"],
+			["en/election/gemeindewahl-2023/index.html", "stichwahl"],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const reasonBlock = html.match(/<p[^>]*data-bar-comparison-reason[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
+			assert.ok(reasonBlock.length > 0, `${rel}: missing data-bar-comparison-reason`);
+			assert.match(
+				reasonBlock,
+				new RegExp(`data-term="${expectedTerm}"`),
+				`${rel}: ResultBars comparison reason must link ${expectedTerm}`,
+			);
+		}
+
+		for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const breaksPanel = html.match(/<div[^>]*data-chart-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
+			assert.ok(breaksPanel.length > 0, `${rel}: missing data-chart-breaks`);
+			assert.match(breaksPanel, /data-term="bruch-zeitreihe"/, `${rel}: LineChart breaks heading must link term`);
+			assert.match(
+				breaksPanel,
+				/data-term="zaehlgrundlage"/,
+				`${rel}: LineChart break reason must link counting basis`,
+			);
+			assert.match(breaksPanel, /data-term="briefwahl"/, `${rel}: LineChart break reason must link postal votes`);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -371,22 +436,24 @@ function escapeRe(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function stripNonRunningMarkup(mainHtml) {
+function extractRunningTextWithTermMarkers(mainHtml) {
 	return decodeHtml(
 		mainHtml
-			// Remove closed term popovers and term wrappers first.
-			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
-			.replace(/<span[^>]*data-term="[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
-			// Remove navigation, official source boxes (verbatim document titles), interactive controls, and group name chips.
+			// Strip closed popover bodies first so outer <span data-term="..."> has no nested <span>.
+			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
+			// Replace each inline glossary term wrapper with a document-order sentinel token.
+			.replace(/<span[^>]*data-term="([^"]+)"[^>]*>[\s\S]*?<\/span>/g, " \uE000TERM:$1\uE001 ")
+			// Remove navigation, official source boxes (verbatim document titles), SVG axis labels,
+			// headings, table headers, disclosure summaries, controls, badges, and chips.
 			.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
 			.replace(/<aside\b[^>]*\bid="quelle"[^>]*>[\s\S]*?<\/aside>/gi, " ")
 			.replace(/<li\b[^>]*class="[^"]*\bearlier-group-chip\b[^"]*"[^>]*>[\s\S]*?<\/li>/gi, " ")
 			.replace(
-				/<(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)\b[^>]*>[\s\S]*?<\/(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)>/gi,
+				/<(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th|label|legend|caption)\b[^>]*>[\s\S]*?<\/(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th|label|legend|caption)>/gi,
 				" ",
 			)
 			.replace(
-				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
+				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow|top-chip|folded-pill|csv-meta|col-basis-sub|break-num|wa-file-meta)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
 				" ",
 			)
 			.replace(/<[^>]+>/g, " ")
@@ -395,31 +462,95 @@ function stripNonRunningMarkup(mainHtml) {
 	);
 }
 
-test("M2: every glossary phrase in running text inside <main> is linked on its first use on every page", async () => {
-	const distDir = ensureFixtureDist();
-	const allHtmlFiles = await listHtmlFiles(distDir);
-	const misses = [];
+function checkNestedInteractiveControls(mainHtml, rel) {
+	const errors = [];
+	const outerRe = /<(a|button|summary)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+	for (const match of mainHtml.matchAll(outerRe)) {
+		const tag = match[1].toLowerCase();
+		const inner = match[2];
+		if (/<(?:a|button)\b/i.test(inner)) {
+			errors.push(`${rel}: nested interactive control inside <${tag}>`);
+		}
+	}
+	return errors;
+}
 
+function checkTermNoJsLinks(mainHtml, locale, rel) {
+	const errors = [];
+	const expectedPrefix = locale === "en" ? "/en/glossary/#" : "/glossar/#";
+	const strippedPops = mainHtml.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "");
+	for (const match of strippedPops.matchAll(/<span[^>]*data-term="([^"]+)"[^>]*>([\s\S]*?)<\/span>/g)) {
+		const termId = match[1];
+		const inner = match[2];
+		const expectedHref = `href="${expectedPrefix}${termId}"`;
+		if (!inner.includes("wa-term-link") || !inner.includes(expectedHref)) {
+			errors.push(`${rel}: term "${termId}" missing no-JS fallback link ${expectedHref}`);
+		}
+	}
+	return errors;
+}
+
+function auditMainGlossaryDocumentOrder(mainHtml, locale, rel) {
+	const errors = [...checkNestedInteractiveControls(mainHtml, rel), ...checkTermNoJsLinks(mainHtml, locale, rel)];
+	const stream = extractRunningTextWithTermMarkers(mainHtml);
+	const phrases = TERM_PHRASES[locale];
+	const byLower = new Map(phrases.map((entry) => [entry.phrase.toLowerCase(), entry]));
+	const phraseAlt = phrases.map((entry) => escapeRe(entry.phrase)).join("|");
+	const combinedRe = new RegExp(
+		`\uE000TERM:([a-z0-9-]+)\uE001|(?<![\\p{L}\\p{N}-])(${phraseAlt})(?![\\p{L}\\p{N}-])`,
+		"giu",
+	);
+
+	const linked = new Set();
+	const unlinkedFirst = new Map();
+
+	for (const match of stream.matchAll(combinedRe)) {
+		if (match[1]) {
+			const id = match[1];
+			if (unlinkedFirst.has(id)) {
+				errors.push(
+					`${rel}: "${unlinkedFirst.get(id)}" (${id}) appeared unlinked in running text before its data-term link`,
+				);
+			} else if (linked.has(id)) {
+				errors.push(`${rel}: term "${id}" was linked more than once in <main>`);
+			}
+			linked.add(id);
+			continue;
+		}
+		const word = match[2];
+		const entry = byLower.get(word.toLowerCase());
+		if (!entry) continue;
+		if (entry.caseSensitive && word !== entry.phrase) continue;
+		if (!linked.has(entry.termId) && !unlinkedFirst.has(entry.termId)) {
+			unlinkedFirst.set(entry.termId, word);
+		}
+	}
+
+	for (const [id, word] of unlinkedFirst.entries()) {
+		if (!linked.has(id)) {
+			errors.push(`${rel}: unlinked "${word}" (${id}) in running text`);
+		}
+	}
+	return errors;
+}
+
+async function auditBuiltSiteGlossaryOrder(distDir) {
+	const allHtmlFiles = await listHtmlFiles(distDir);
+	const errors = [];
 	for (const rel of allHtmlFiles) {
 		if (rel === "404.html" || rel === "glossar/index.html" || rel === "en/glossary/index.html") continue;
 		const locale = rel.startsWith("en/") ? "en" : "de";
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-		const linkedIds = new Set([...main.matchAll(/data-term="([^"]+)"/g)].map((m) => m[1]));
-		const runningText = stripNonRunningMarkup(main);
-
-		for (const entry of TERM_PHRASES[locale]) {
-			if (linkedIds.has(entry.termId)) continue;
-			const flags = entry.caseSensitive ? "gu" : "giu";
-			const re = new RegExp(`(?<![\\p{L}\\p{N}-])${escapeRe(entry.phrase)}(?![\\p{L}\\p{N}-])`, flags);
-			if (re.test(runningText)) {
-				misses.push(`${rel}: unlinked "${entry.phrase}" (${entry.termId})`);
-				linkedIds.add(entry.termId);
-			}
-		}
+		errors.push(...auditMainGlossaryDocumentOrder(main, locale, rel));
 	}
+	return errors;
+}
 
-	assert.deepEqual(misses, [], `Found unlinked glossary terms in running text:\n${misses.join("\n")}`);
+test("M1/M2: every glossary phrase in running text inside <main> is linked on its first use in document order", async () => {
+	const distDir = ensureFixtureDist();
+	const errors = await auditBuiltSiteGlossaryOrder(distDir);
+	assert.deepEqual(errors, [], `Found document-order glossary violations in running text:\n${errors.join("\n")}`);
 
 	// Spot-check key pages explicitly named in review_1 M2.
 	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
