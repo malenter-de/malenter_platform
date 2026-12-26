@@ -321,3 +321,73 @@ def test_rss_only_includes_newly_unfolded_date_not_existing_series_dates(tmp_pat
     rss_items = ET.fromstring(bundle2.files["abo/vereine.xml"]).findall("./channel/item")
     assert len(rss_items) == 1, f"RSS lists {len(rss_items)} items for one newly unfolded date"
     assert "2027-03-01" in (rss_items[0].findtext("title") or "")
+
+
+def test_rss_first_release_excludes_untouched_siblings_when_first_seen_is_old(
+    tmp_path: Path,
+) -> None:
+    """M1: on a first release, a series read 90d ago with 1 moved date emits only that 1 date in RSS."""
+    feeds_cat = make_test_feeds_catalog(tmp_path)
+    src = make_test_source("club", "Kulturverein Neubach", default_category="vereine")
+    pub_id = uuid.UUID("71000000-0000-5000-8000-000000000003")
+    t_old = T0 - timedelta(days=90)
+    t_change = T0 - timedelta(days=1)
+
+    ev = RawEventRow(
+        1,
+        pub_id,
+        "Orchesterprobe",
+        None,
+        "vereine",
+        None,
+        "feed",
+        False,
+        None,
+        (),
+        None,
+        t_change,
+        None,
+        "club",
+        "https://club.neubach.example/orchester",
+        first_seen_at=t_old,
+    )
+    days = [date(2027, 2, 1), date(2027, 2, 8), date(2027, 2, 15), date(2027, 2, 22)]
+    occs = [
+        RawOccurrenceRow(
+            30 + i,
+            1,
+            d,
+            time(19, 0),
+            d,
+            datetime(d.year, d.month, d.day, 20 if i == 1 else 19, 0, tzinfo=BERLIN),
+            None,
+            None,
+            "confirmed",
+            t_change if i == 1 else None,
+            {"starts_at": "2027-02-08T19:00:00+01:00"} if i == 1 else None,
+        )
+        for i, d in enumerate(days)
+    ]
+    comp = compute_published_rows(
+        ars=ARS,
+        portal_site=PORTAL_SITE,
+        as_of=T0,
+        zone="Europe/Berlin",
+        released_sources={"club": src},
+        feeds_catalog=feeds_cat,
+        events=[ev],
+        occurrences_by_event={1: occs},
+        places_by_id={},
+        occurrence_places={},
+        joined_by_leader_pub={pub_id: ()},
+        last_good_by_source={"club": T0},
+        prior_dates={},
+        prior_tombstones={},
+        prior_max_sequence={},
+        prior_feeds_history={},
+    )
+    pub = computed_to_published(comp, label="2026-12-26.1", released_at=T0, release_id=1)
+    bundle = build_published_files(pub, dtstamp=T0, as_of=T0)
+    rss_items = ET.fromstring(bundle.files["abo/vereine.xml"]).findall("./channel/item")
+    assert len(rss_items) == 1
+    assert "2027-02-08" in (rss_items[0].findtext("title") or "")

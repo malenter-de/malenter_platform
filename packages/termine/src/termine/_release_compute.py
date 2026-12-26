@@ -67,6 +67,7 @@ class RawEventRow:
     joined_into: int | None
     source_id: str
     source_url: str | None
+    first_seen_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +96,7 @@ class PriorDateState:
     feeds: tuple[str, ...]
     sequence: int
     fingerprint: tuple[Any, ...]
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,6 +301,7 @@ def compute_published_rows(
             shown_events.append(ev)
 
     date_rows: list[tuple[Any, ...]] = []
+    prior_event_pubs: frozenset[str] = frozenset(pub for pub, _slot in prior_dates)
     published_shown_pubs: set[str] = set()
     # Map (shown_pub, feed_slug) -> set of start keys for suppressing duplicate join cancellations.
     shown_starts_in_feed: dict[tuple[str, str], set[tuple[date, datetime | None]]] = defaultdict(
@@ -332,6 +335,11 @@ def compute_published_rows(
 
         council_source = src.id if ev.council_meeting is not None else None
         council_number = ev.council_meeting
+        sibling_triggered_bump = any(
+            o.changed_at is not None
+            and o.changed_at.astimezone(UTC) >= ev.updated_at.astimezone(UTC)
+            for o in ev_occs
+        )
 
         for occ in ev_occs:
             if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
@@ -386,9 +394,29 @@ def compute_published_rows(
             else:
                 seq = 0
 
-            eff_updated = ev.updated_at
-            if occ.changed_at is not None and occ.changed_at > eff_updated:
-                eff_updated = occ.changed_at
+            if prev_active is not None:
+                if prev_active.fingerprint == fp and prev_active.updated_at is not None:
+                    # Untouched occurrence keeps its prior updated_at so RSS stays quiet for siblings.
+                    eff_updated = prev_active.updated_at
+                else:
+                    eff_updated = ev.updated_at
+                    if occ.changed_at is not None and occ.changed_at > eff_updated:
+                        eff_updated = occ.changed_at
+                    if prev_active.updated_at is not None and eff_updated <= prev_active.updated_at:
+                        eff_updated = as_of
+            elif pub_str in prior_event_pubs:
+                # Newly added/unfolded occurrence of an already-published event.
+                eff_updated = ev.updated_at
+                if occ.changed_at is not None and occ.changed_at > eff_updated:
+                    eff_updated = occ.changed_at
+            else:
+                # First publication of this event: avoid attributing a sibling's change to untouched dates.
+                if occ.changed_at is not None:
+                    eff_updated = occ.changed_at
+                elif ev.first_seen_at is not None and sibling_triggered_bump:
+                    eff_updated = ev.first_seen_at
+                else:
+                    eff_updated = ev.updated_at
 
             published_shown_pubs.add(pub_str)
             sk = _start_key(occ.starts_on, occ.starts_at)

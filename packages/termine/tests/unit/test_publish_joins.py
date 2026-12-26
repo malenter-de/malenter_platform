@@ -266,6 +266,7 @@ def _extract_prior_state(
             feeds=d.feeds,
             sequence=d.sequence,
             fingerprint=fp,
+            updated_at=d.updated_at,
         )
     prior_tombstones = {
         (tb.feed_slug, tb.event_public_id, tb.slot_key): PriorTombstoneState(

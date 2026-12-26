@@ -280,18 +280,15 @@ def load_internal_state(
 ]:
     """Read internal ``termine.*`` rows needed by ``compute_published_rows``."""
     ev_rows = cur.execute(
-        """
-        SELECT DISTINCT ON (e.id)
-            e.id, e.public_id, e.title, e.summary, e.category,
-            org.name, e.origin, e.read_by_model, e.council_meeting,
-            e.corrected, e.licence, e.updated_at, e.joined_into,
-            sr.source_id, sr.url
-        FROM termine.event e
-        JOIN termine.event_record er ON er.event_id = e.id
-        JOIN termine.source_record sr ON sr.id = er.record_id
-        LEFT JOIN termine.organiser org ON org.id = e.organiser_id
-        ORDER BY e.id ASC, er.leads DESC, sr.id ASC
-        """
+        "SELECT DISTINCT ON (e.id) e.id, e.public_id, e.title, e.summary, e.category, "
+        "org.name, e.origin, e.read_by_model, e.council_meeting, e.corrected, e.licence, "
+        "e.updated_at, e.joined_into, sr.source_id, sr.url, first_run.fetched_at "
+        "FROM termine.event e "
+        "JOIN termine.event_record er ON er.event_id = e.id "
+        "JOIN termine.source_record sr ON sr.id = er.record_id "
+        "LEFT JOIN termine.run first_run ON first_run.id = sr.first_seen_run_id "
+        "LEFT JOIN termine.organiser org ON org.id = e.organiser_id "
+        "ORDER BY e.id ASC, er.leads DESC, sr.id ASC"
     ).fetchall()
     events = [
         RawEventRow(
@@ -310,6 +307,7 @@ def load_internal_state(
             joined_into=None if r[12] is None else int(r[12]),
             source_id=str(r[13]),
             source_url=None if r[14] is None else str(r[14]),
+            first_seen_at=r[15] if len(r) > 15 else None,
         )
         for r in ev_rows
     ]
@@ -414,16 +412,10 @@ def load_prior_release_state(
     prev_release_id = int(prev_rel[0])
     prior_dates: dict[tuple[str, str], PriorDateState] = {}
     for r in cur.execute(
-        """
-        SELECT
-            event_public_id, slot_key, feeds, sequence, series,
-            title, summary, starts_on, starts_at, ends_at, ends_on,
-            status, place_name, place_address, place_village,
-            place_outside, place_lat, place_lon, category, organiser,
-            source_url, licence
-        FROM published.termine_date
-        WHERE release_id = %s
-        """,
+        "SELECT event_public_id, slot_key, feeds, sequence, series, title, summary, "
+        "starts_on, starts_at, ends_at, ends_on, status, place_name, place_address, "
+        "place_village, place_outside, place_lat, place_lon, category, organiser, "
+        "source_url, licence, updated_at FROM published.termine_date WHERE release_id = %s",
         (prev_release_id,),
     ).fetchall():
         key = (str(r[0]), str(r[1]))
@@ -453,6 +445,7 @@ def load_prior_release_state(
             feeds=tuple(str(f) for f in (r[2] or ())),
             sequence=int(r[3]),
             fingerprint=fp,
+            updated_at=r[22] if len(r) > 22 else None,
         )
 
     prior_tombstones: dict[tuple[str, str, str], PriorTombstoneState] = {}
