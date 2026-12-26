@@ -77,7 +77,7 @@ def _split_content_line(line: str) -> tuple[str, dict[str, str], str]:
             colon = idx
             break
     if colon < 1:
-        msg = f"Malformed content line (missing ':'): {line!r}"
+        msg = "Malformed content line (missing ':')"
         raise WireIcsError(msg)
     head = line[:colon]
     value = line[colon + 1 :]
@@ -86,7 +86,7 @@ def _split_content_line(line: str) -> tuple[str, dict[str, str], str]:
     params: dict[str, str] = {}
     for raw_param in parts[1:]:
         if "=" not in raw_param:
-            msg = f"Malformed parameter {raw_param!r} on {name}"
+            msg = f"Malformed parameter on {name}"
             raise WireIcsError(msg)
         k, v = raw_param.split("=", 1)
         params[k.strip().upper()] = v.strip().strip('"')

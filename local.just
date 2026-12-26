@@ -180,7 +180,7 @@ termine-freeze *args:
 termine-publish *args:
     uv run --locked python -m termine publish "$@"
 
-# Run one locked calendar round: fetch, read, load, match, release, publish and upload (reads MALENTER_DATABASE_URL and TERMINE_FTPS_*)
+# Run one locked calendar round: fetch, read, load, match, release, publish and upload (reads MALENTER_DATABASE_URL, TERMINE_STATE_DIR, TERMINE_ORIGINALS_DIR and TERMINE_FTPS_*)
 [group('data')]
 [positional-arguments]
 termine-round *args:

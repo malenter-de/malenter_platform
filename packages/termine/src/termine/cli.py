@@ -31,7 +31,7 @@ from malenter.instance import InstanceConfigError, load_instance
 from malenter.load import LoadError, parse_fetched_at
 from malenter.release import ReleaseError
 from malenter.sandbox import SandboxUnavailableError
-from termine._round_helpers import register_round_subparsers
+from termine._round_helpers import register_round_subparsers, sanitize_error_detail
 from termine.catalog import (
     load_optional_categories,
     load_optional_places,
@@ -508,8 +508,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RoundStepError as exc:
         print(f"error [{exc.step}]: {exc.detail}", file=sys.stderr)
         return exc.exit_code
-    except psycopg.OperationalError:
-        print("error: database unreachable (OperationalError)", file=sys.stderr)
+    except psycopg.OperationalError as exc:
+        # Without an SQLSTATE no server answered, and the message holds its address.
+        detail = "database unreachable" if exc.sqlstate is None else sanitize_error_detail(exc)
+        print(f"error: {detail}", file=sys.stderr)
         return 1
     except (
         config.ConfigError,

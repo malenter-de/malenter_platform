@@ -25,8 +25,8 @@ uv run --locked python -m termine round --instance instances/<name>
 | `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. Passing `--out` without `--dry-run` fails with exit `1` before opening the database or lock. |
 | `--first-upload` | Allowed until one live upload has completed (`last_uploaded_release_id` recorded in `round-state.json`): skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Dry runs and failed upload attempts do not consume `--first-upload`, so a broken first upload can be retried. Once one live upload has completed, `--first-upload` is refused and the next changed round runs the portal readiness check; if the portal page is not yet live by then, that round stops with exit `16` (leaving previously uploaded files untouched) until the portal answers `301` and `text/calendar`. |
 | `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (for example, readings produced by an external job for sources with `original.public = true`). |
-| `--state-dir <dir>` | Directory holding lock and persistent JSON state files (required via `--state-dir` or `TERMINE_STATE_DIR`; must lie outside `_workspace/` and the repository). |
-| `--originals-dir <dir>` | Directory archiving timestamped fetched payloads and metadata (required via `--originals-dir` or `TERMINE_ORIGINALS_DIR`; must lie outside `_workspace/` and the repository). |
+| `--state-dir <dir>` | Directory holding lock and persistent JSON state files (required via `--state-dir` or `TERMINE_STATE_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
+| `--originals-dir <dir>` | Directory archiving timestamped fetched payloads and metadata (required via `--originals-dir` or `TERMINE_ORIGINALS_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
 | `--released-by <actor>` | Sets the release actor identifier recorded in `published.release` (default `termine-round`). |
 
 Standalone steps are also available without opening a database or reading FTPS
@@ -93,7 +93,8 @@ place.
 |---|---|
 | `0` | Round completed cleanly (including no-change rounds) |
 | `1` | Configuration (including missing `TERMINE_STATE_DIR`, `TERMINE_ORIGINALS_DIR`, or `TERMINE_FTPS_*` checked before any step runs), command-line argument (including `--out` without `--dry-run`), or unreachable database error (database host/port omitted from message) |
-| `2` | Another round already holds `<state-dir>/round.lock` or the database advisory lock |
+| `2` | Unknown or malformed command-line option |
+| `3` | Another round already holds `<state-dir>/round.lock` or the database advisory lock |
 | `10` | Step `fetch` failed |
 | `11` | Step `read` failed (for example, `bwrap` unavailable) |
 | `12` | Step `load` failed |

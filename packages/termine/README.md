@@ -46,5 +46,5 @@ python -m termine fetch --instance instances/<name> --out <dir> --state <fetch-s
 python -m termine read --instance instances/<name> --fetched <dir> --out <readings-dir>
 
 # Full locked round (fetch, read, load, match, release, publish, upload)
-python -m termine round --instance instances/<name> [--dry-run --out <dir>] [--first-upload] [--readings <dir>]
+python -m termine round --instance instances/<name> --state-dir <dir> --originals-dir <dir> [--dry-run --out <dir>] [--first-upload] [--readings <dir>]
 ```

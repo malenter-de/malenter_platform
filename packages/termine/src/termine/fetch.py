@@ -404,6 +404,10 @@ def fetch_sources(
                     "unexpected fetch error",
                 )
 
+            if kind == "not_modified" and send_etag is None and send_lm is None:
+                # Nothing was asked conditionally: the stored file may be another address's.
+                kind, detail = "unreachable", "HTTP 304 to an unconditional request"
+
             header_etag = sanitize_header_validator(resp_headers.get("etag"))
             header_lm = sanitize_header_validator(resp_headers.get("last-modified"))
             resp_etag = header_etag or (

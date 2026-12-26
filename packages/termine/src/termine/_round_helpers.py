@@ -46,7 +46,7 @@ from termine.sources import CalendarSource
 from termine.status import SourceStatus
 from termine.upload import UploadReport
 
-EXIT_LOCK = 2
+EXIT_LOCK = 3  # not 2: argparse ends with 2 on a wrong option
 STEP_EXIT_CODES: Mapping[str, int] = {
     "fetch": 10,
     "read": 11,

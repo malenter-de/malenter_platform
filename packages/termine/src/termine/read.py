@@ -255,6 +255,20 @@ def _read_one_record(
     )
 
 
+def record_to_keep(new_path: Path, pending_path: Path | None) -> Path:
+    """Return which of two fetch records of one source is to be read.
+
+    The newer one, unless it brought no file and the pending one holds a file of the
+    same address that no round has loaded yet.
+    """
+    if pending_path is None or pending_path == new_path or not pending_path.is_file():
+        return new_path
+    new, pending = read_fetch_record(new_path), read_fetch_record(pending_path)
+    if new.file is None and pending.file is not None and pending.address == new.address:
+        return pending_path
+    return new_path
+
+
 def read_fetched_folder(
     fetched_dir: Path,
     out_dir: Path,
@@ -280,7 +294,10 @@ def read_fetched_folder(
         if not extra_path.is_file():
             continue
         rec = read_fetch_record(extra_path)
-        meta_by_source.setdefault(rec.source_id, extra_path)
+        fetched = meta_by_source.get(rec.source_id)
+        meta_by_source[rec.source_id] = (
+            extra_path if fetched is None else record_to_keep(fetched, extra_path)
+        )
 
     outcomes: list[ReadSourceOutcome] = []
     for source_id in sorted(meta_by_source):

@@ -62,7 +62,7 @@ from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import match_instance
 from termine.probe import PortalCheckError, check_portal_ready
 from termine.publish import PublishedBundle, build_published_files
-from termine.read import read_fetched_folder
+from termine.read import read_fetched_folder, record_to_keep
 from termine.release import TermineReleaseResult
 from termine.release import release as release_calendar
 from termine.sources import CalendarSource, load_all_calendar_sources
@@ -171,8 +171,11 @@ def run_round(
 
             def _record_pending(source_id: str, rec_path: Path) -> None:
                 nonlocal round_state
-                resolved = str(rec_path.resolve())
-                if round_state.pending_fetch_records.get(source_id) != resolved:
+                earlier = round_state.pending_fetch_records.get(source_id)
+                resolved = str(
+                    record_to_keep(rec_path.resolve(), Path(earlier) if earlier else None)
+                )
+                if earlier != resolved:
                     updated_pending = dict(round_state.pending_fetch_records)
                     updated_pending[source_id] = resolved
                     round_state = replace(round_state, pending_fetch_records=updated_pending)
@@ -188,13 +191,6 @@ def run_round(
                 sleep_fn=sleep_fn,
                 on_record_written=_record_pending,
             )
-            pending_records = dict(round_state.pending_fetch_records)
-            for outcome in fetch_res.outcomes:
-                if outcome.record_path is not None:
-                    pending_records[outcome.source_id] = str(outcome.record_path.resolve())
-            if pending_records != round_state.pending_fetch_records:
-                round_state = replace(round_state, pending_fetch_records=pending_records)
-                save_round_state(round_state_path, round_state)
         except Exception as exc:
             raise RoundStepError("fetch", sanitize_error_detail(exc)) from None
 
