@@ -61,7 +61,7 @@ def _configure_load_parser(load_parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _prepare_load_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+def _prepare_file_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     if args.plan_year is not None:
         return {"document_kind": "budget_plan", "document_year": args.plan_year}
     if args.supplement_year is not None:
@@ -88,7 +88,7 @@ _CLI_SPEC = DatasetCliSpec(
     format_release_summary=format_holdings_release_summary,
     freeze_release_fn=freeze_release,
     configure_load_parser=_configure_load_parser,
-    prepare_load_kwargs=_prepare_load_kwargs,
+    prepare_file_kwargs=_prepare_file_kwargs,
     caught_exceptions=(OrganisationError,),
 )
 

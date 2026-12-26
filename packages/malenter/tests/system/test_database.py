@@ -487,28 +487,28 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         org_muni_id = conn.execute(
             """
             INSERT INTO core.organisation
-                (key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
             VALUES (
-                'probe-muni', 'municipality', 'Probe Municipality',
+                %s, 'probe-muni', 'municipality', 'Probe Municipality',
                 'Selbstverwaltung.', 'Self-government.', %s, %s
             )
             RETURNING id
             """,
-            (area_id[0], area_id[0]),
+            (area_id[0], area_id[0], area_id[0]),
         ).fetchone()
         assert org_muni_id is not None
 
         org_co_id = conn.execute(
             """
             INSERT INTO core.organisation
-                (key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
             VALUES (
-                'probe-co', 'company', 'Probe GmbH',
+                %s, 'probe-co', 'company', 'Probe GmbH',
                 'Versorgung.', 'Utilities.', %s, NULL
             )
             RETURNING id
             """,
-            (area_id[0],),
+            (area_id[0], area_id[0]),
         ).fetchone()
         assert org_co_id is not None
 
@@ -1589,12 +1589,13 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO core.organisation (
-                        key, kind, name, purpose_de, purpose_en, seat_area_id, area_id
+                        owner_area_id, key, kind, name, purpose_de, purpose_en,
+                        seat_area_id, area_id
                     ) VALUES (
-                        'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s
+                        %s, 'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s
                     )
                     """,
-                    (val, area_id[0], area_id[0] if val == "municipality" else None),
+                    (area_id[0], val, area_id[0], area_id[0] if val == "municipality" else None),
                 ),
                 None,
             )[1],
@@ -1602,10 +1603,10 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO core.organisation_relation (
-                        holder_id, held_id, kind, share_pct
-                    ) VALUES (%s, %s, %s, 50.0000)
+                        owner_area_id, holder_id, held_id, kind, share_pct
+                    ) VALUES (%s, %s, %s, %s, 50.0000)
                     """,
-                    (org_muni_id[0], org_co_id[0], val),
+                    (area_id[0], org_muni_id[0], org_co_id[0], val),
                 ),
                 None,
             )[1],

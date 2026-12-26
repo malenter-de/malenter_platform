@@ -353,6 +353,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             ("2" * 64,),
         ).fetchone()
         assert ja_source_date is not None and ja_source_date[0] is None
+        conn.commit()
 
         # Verify reloading after editing valid_to / register_key / valid_from and removing a relation
         # reconciles cleanly in PostgreSQL (MED-1).

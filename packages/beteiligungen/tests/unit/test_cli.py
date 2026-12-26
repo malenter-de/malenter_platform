@@ -187,16 +187,17 @@ def test_db1_cli_main_loads_all_three_document_kinds_releases_and_freezes(
     seen_reader_calls: list[tuple[str, int]] = []
 
     def _fake_sandbox(
-        target: str,
         path: Path,
         *,
-        extra_kwargs: dict[str, Any] | None = None,
+        target: str,
+        kwargs: dict[str, Any] | None = None,
         **_rest: Any,
     ) -> HoldingsReading:
+        assert path.is_file()
         assert target == "budget_pdf.holdings:read_holdings_overviews"
-        assert extra_kwargs is not None
-        kind = str(extra_kwargs["document_kind"])
-        year = int(extra_kwargs["document_year"])
+        assert kwargs is not None
+        kind = str(kwargs["document_kind"])
+        year = int(kwargs["document_year"])
         seen_reader_calls.append((kind, year))
         return _make_fake_reading(kind, year)
 
