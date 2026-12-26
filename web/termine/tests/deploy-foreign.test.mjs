@@ -24,8 +24,8 @@ const { createStatefulFakeLftp } = fakeLftpMod;
 const { buildManifest, renderLftpScript, selectDeployPlan } = plannerMod;
 
 const FEED_PATTERNS = [
-	"^abo/",
-	"^api/v1/",
+	"^abo/[a-z0-9][a-z0-9-]*\\.(ics|xml)$",
+	"^api/v1/(dates|feeds|sources)\\.json$",
 	"^termin/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.ics$",
 ];
 const FOREIGN_CLI_ARGS = FEED_PATTERNS.flatMap((rx) => ["--foreign", rx]);
@@ -126,13 +126,59 @@ test("deploy-sync.mjs refuses foreign files in dist/, ignores foreign paths in s
 		const localManifest = await buildManifest(distDir, { foreignPatterns: FEED_PATTERNS });
 		assertNoForeignInManifest(localManifest);
 
-		// Without --foreign: plan and rendered script match byte-for-byte with empty options.
-		const plainPlanA = selectDeployPlan(localManifest, null);
-		const plainPlanB = selectDeployPlan(localManifest, null, { foreignPatterns: [] });
-		const scriptA = renderLftpScript(plainPlanA, { distDir, stageDir: "/tmp/s", manifestPath: "/tmp/m" });
-		const scriptB = renderLftpScript(plainPlanB, { distDir, stageDir: "/tmp/s", manifestPath: "/tmp/m" });
-		assert.equal(scriptA, scriptB);
-		assert.doesNotMatch(scriptA, /--exclude '\^abo\/'/);
+		// Finding 6: without --foreign, rendered scripts match the exact checked-in base output byte-for-byte.
+		const plainFullPlan = selectDeployPlan(localManifest, null);
+		const plainFullScript = renderLftpScript(plainFullPlan, {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const EXPECTED_BASE_FULL_SCRIPT = [
+			"# Full upload (reason: missing)",
+			"# Remove remote file list before pages go up so an aborted run never lies",
+			"set cmd:fail-exit false",
+			"rm -f './.deploy-manifest.json'",
+			"set cmd:fail-exit true",
+			"# 2. Hashed assets under _astro/ without deleting (unconditional transfer)",
+			"mirror --reverse --transfer-all --parallel=8 --verbose '/dist/_astro/' ./_astro/",
+			"# 3. Pages and root files including daten/index.html, excluding .htaccess (unconditional transfer, no --delete)",
+			"mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' --exclude '^\\.htaccess$' '/dist/' ./",
+			"# 4. .htaccess after pages (switches /daten/.../aktuell/ rewrites only once release folders and pages are live)",
+			"put '/dist/.htaccess' -o './.htaccess'",
+			"echo deploy-sync:deletions",
+			"# 5. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)",
+			"mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/' '/dist/' ./",
+			"# Write the new file list last, after all deletions succeeded",
+			"put '/tmp/manifest.json' -o './.deploy-manifest.json'",
+			"",
+		].join("\n");
+		assert.equal(plainFullScript, EXPECTED_BASE_FULL_SCRIPT);
+
+		const plainIncRemote = {
+			version: 1,
+			files: { ...localManifest.files, "index.html": "0".repeat(64), "old/index.html": "1".repeat(64) },
+		};
+		const plainIncScript = renderLftpScript(selectDeployPlan(localManifest, plainIncRemote), {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const EXPECTED_BASE_INC_SCRIPT = [
+			"# Incremental upload (1 sent, 8 kept, 1 deleted)",
+			"# Remove remote file list before pages go up so an aborted run never lies",
+			"rm './.deploy-manifest.json'",
+			"# 3. New or changed pages and root files including daten/index.html, excluding .htaccess (unconditional transfer, no --delete)",
+			"mirror --reverse --transfer-all --parallel=8 --verbose '/stage/pages/' ./",
+			"# 5. Deletions last (retired pages and obsolete _astro/ assets; keeps daten/*/)",
+			"rm './old/index.html'",
+			"set cmd:fail-exit false",
+			"rmdir -f './old'",
+			"set cmd:fail-exit true",
+			"# Write the new file list last, after all deletions succeeded",
+			"put '/tmp/manifest.json' -o './.deploy-manifest.json'",
+			"",
+		].join("\n");
+		assert.equal(plainIncScript, EXPECTED_BASE_INC_SCRIPT);
 
 		// Corrupt remote manifest mentioning foreign paths must never schedule them for deletion or rmdir.
 		const corruptRemote = {
@@ -256,17 +302,18 @@ test("every upload mode (first, interrupted+resumed, incremental no-op, incremen
 		delete snapV3[".deploy-manifest.json"];
 		assert.deepEqual(snapV3, { ...FEED_FILES, ...v3Files });
 
-		// 5. Full upload when dist/ has zero upcoming event pages (no termin/ directory in dist/).
+		// 5. Full upload when dist/ has zero upcoming event pages (no termin/ directory in dist/):
+		//    must delete every old termin/<uuid>/index.html while keeping every feed byte-for-byte (Finding 5).
 		const distEmpty = path.join(work, "dist-empty-termin");
 		const emptyFiles = makePageDistFiles({ version: "v4", includeTermin: false });
 		await writeTree(distEmpty, emptyFiles);
 		const emptyFull = upload(distEmpty, "empty-full", ["--full"]);
 		assert.equal(emptyFull.status, 0, `0-event full upload failed:\n${emptyFull.stdout}\n${emptyFull.stderr}`);
 		const snapV4 = await snapshotTree(remoteDir);
-		for (const [feedPath, feedBody] of Object.entries(FEED_FILES)) {
-			assert.equal(snapV4[feedPath], feedBody, `0-event full upload must preserve ${feedPath}`);
-		}
-		assert.equal(snapV4["index.html"], emptyFiles["index.html"]);
+		const manifestV4 = JSON.parse(snapV4[".deploy-manifest.json"]);
+		assertNoForeignInManifest(manifestV4);
+		delete snapV4[".deploy-manifest.json"];
+		assert.deepEqual(snapV4, { ...FEED_FILES, ...emptyFiles });
 	} finally {
 		await rm(work, { recursive: true, force: true });
 	}
@@ -325,7 +372,9 @@ test("target-folder guard refuses any unknown file beside feeds (at root, under 
 		const badCases = [
 			["unknown file at root", { ...FEED_FILES, "stranger.txt": "keep\n" }],
 			["unknown folder at root", { ...FEED_FILES, "other/file.txt": "keep\n" }],
+			["unknown file under abo/", { ...FEED_FILES, "abo/stranger.txt": "keep\n" }],
 			["unknown file under api/", { ...FEED_FILES, "api/secret.txt": "keep\n" }],
+			["unknown file under api/v1/", { ...FEED_FILES, "api/v1/other.json": "keep\n" }],
 			["unknown file under termin/", { ...FEED_FILES, "termin/stranger.html": "keep\n" }],
 			["event page under termin/ without _astro/", { ...FEED_FILES, [`termin/${UUID_KEEP}/index.html`]: "keep\n" }],
 			["another portal's .portal-id", { ...FEED_FILES, ".portal-id": "haushalt\n" }],
