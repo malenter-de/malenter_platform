@@ -773,6 +773,31 @@ _WEB_NUMERIC_OBJ_DECL_RE = re.compile(
 )
 
 
+_WEB_FORM_ROW_LINE_QUICK_TOKENS: dict[str, tuple[str, ...]] = {
+    "feeds-const": ("feeds",),
+    "feeds-property": ("feeds",),
+    "form-row-const": ("row",),
+    "row-number-comparison": ("row",),
+    "row-literal-set-or-array": ("row",),
+    "row-literal-call-arg": ("kind", "row"),
+    "row-keyed-kind-symbol": ("kind",),
+    "other-income-label-regex": ("sonstige", "übrige"),
+    "internal-charges-label-regex": ("leistungsbeziehungen",),
+    "row-label-regex": ("label",),
+}
+_WEB_FORM_ROW_LINE_PREFILTERS: tuple[
+    tuple[str, re.Pattern[str], re.Pattern[str], tuple[str, ...]], ...
+] = tuple(
+    (
+        name,
+        pat,
+        re.compile(pat.pattern, pat.flags | re.MULTILINE),
+        _WEB_FORM_ROW_LINE_QUICK_TOKENS.get(name, ()),
+    )
+    for name, pat in _WEB_FORM_ROW_LINE_PATTERNS
+)
+
+
 def _scan_web_form_row_violations(
     root: Path,
     allowed_files: Mapping[str, str],
@@ -789,99 +814,118 @@ def _scan_web_form_row_violations(
         except UnicodeDecodeError:
             continue
         code_text = _strip_js_comments_preserving_lines(raw_text)
+        lower_text = code_text.lower()
         is_explain_copy_file = "/src/copy/explain-" in rel_path
 
         file_hits: list[tuple[int, str]] = []
-        for lineno, line in enumerate(code_text.splitlines(), start=1):
-            for rule_name, pattern in _WEB_FORM_ROW_LINE_PATTERNS:
-                # CalendarDate.feeds in termine.openapi.yaml names iCalendar feed slugs,
-                # not budget account-to-row feeds; every other Form Rows rule applies.
-                if rel_path.startswith("web/termine/") and rule_name == "feeds-property":
-                    continue
+        lines: list[str] | None = None
+        for rule_name, pattern, prefilter, quick_tokens in _WEB_FORM_ROW_LINE_PREFILTERS:
+            # CalendarDate.feeds in termine.openapi.yaml names iCalendar feed slugs,
+            # not budget account-to-row feeds; every other Form Rows rule applies.
+            if rel_path.startswith("web/termine/") and rule_name == "feeds-property":
+                continue
+            if quick_tokens and not any(tok in lower_text for tok in quick_tokens):
+                continue
+            if prefilter.search(code_text) is None:
+                continue
+            if lines is None:
+                lines = code_text.splitlines()
+            for lineno, line in enumerate(lines, start=1):
                 if pattern.search(line) is not None:
                     file_hits.append((lineno, rule_name))
 
         # Track file-local scalar integer bindings 1..48 compared against a row variable.
-        scalar_bindings: dict[str, int] = {}
-        for m in _WEB_NUMERIC_SCALAR_DECL_RE.finditer(code_text):
-            name = m.group(1)
-            val = int(m.group(2))
-            scalar_bindings[name] = max(scalar_bindings.get(name, 0), val)
-        for name, val in sorted(scalar_bindings.items()):
-            escaped = re.escape(name)
-            eq_re = re.compile(
-                rf"(?:{_WEB_ROW_ACCESS}\s*(?:===?|!==?)\s*\b{escaped}\b"
-                rf"|\b{escaped}\b\s*(?:===?|!==?)\s*{_WEB_ROW_TARGET})"
-            )
-            for match in eq_re.finditer(code_text):
-                lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "row-number-comparison"))
-            if val >= 2:
-                ord_re = re.compile(
-                    rf"(?:{_WEB_ROW_ACCESS}\s*(?:<=|>=|<|>)\s*\b{escaped}\b"
-                    rf"|\b{escaped}\b\s*(?:<=|>=|<|>)\s*{_WEB_ROW_TARGET})"
+        if "row" in lower_text:
+            scalar_bindings: dict[str, int] = {}
+            for m in _WEB_NUMERIC_SCALAR_DECL_RE.finditer(code_text):
+                name = m.group(1)
+                val = int(m.group(2))
+                scalar_bindings[name] = max(scalar_bindings.get(name, 0), val)
+            for name, val in sorted(scalar_bindings.items()):
+                escaped = re.escape(name)
+                eq_re = re.compile(
+                    rf"(?:{_WEB_ROW_ACCESS}\s*(?:===?|!==?)\s*\b{escaped}\b"
+                    rf"|\b{escaped}\b\s*(?:===?|!==?)\s*{_WEB_ROW_TARGET})"
                 )
-                for match in ord_re.finditer(code_text):
+                for match in eq_re.finditer(code_text):
                     lineno = code_text.count("\n", 0, match.start()) + 1
                     file_hits.append((lineno, "row-number-comparison"))
+                if val >= 2:
+                    ord_re = re.compile(
+                        rf"(?:{_WEB_ROW_ACCESS}\s*(?:<=|>=|<|>)\s*\b{escaped}\b"
+                        rf"|\b{escaped}\b\s*(?:<=|>=|<|>)\s*{_WEB_ROW_TARGET})"
+                    )
+                    for match in ord_re.finditer(code_text):
+                        lineno = code_text.count("\n", 0, match.start()) + 1
+                        file_hits.append((lineno, "row-number-comparison"))
 
         # Track file-local statutory row-heading regexes tested against a label.
-        row_label_regex_names = {
-            m.group(1) for m in _WEB_ROW_LABEL_REGEX_DECL_RE.finditer(code_text)
-        }
-        for name in sorted(row_label_regex_names):
-            escaped = re.escape(name)
-            use_re = re.compile(
-                rf"(?:\b{escaped}\b\s*\.\s*test\s*\([^)\n]*\blabel\b"
-                rf"|\blabel\b\s*\.\s*match\s*\(\s*\b{escaped}\b)"
-            )
-            for match in use_re.finditer(code_text):
-                lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "row-label-regex"))
+        if "label" in lower_text:
+            row_label_regex_names = {
+                m.group(1) for m in _WEB_ROW_LABEL_REGEX_DECL_RE.finditer(code_text)
+            }
+            for name in sorted(row_label_regex_names):
+                escaped = re.escape(name)
+                use_re = re.compile(
+                    rf"(?:\b{escaped}\b\s*\.\s*test\s*\([^)\n]*\blabel\b"
+                    rf"|\blabel\b\s*\.\s*match\s*\(\s*\b{escaped}\b)"
+                )
+                for match in use_re.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    file_hits.append((lineno, "row-label-regex"))
 
         # Track file-local Set/Array literals of row numbers 1..48 used with .has(row)/.includes(row).
-        numeric_set_names = {m.group(1) for m in _WEB_NUMERIC_SET_DECL_RE.finditer(code_text)}
-        for name in sorted(numeric_set_names):
-            use_re = re.compile(
-                rf"\b{re.escape(name)}\s*\.\s*(?:has|includes)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
-            )
-            for match in use_re.finditer(code_text):
+        if "row" in lower_text:
+            numeric_set_names = {m.group(1) for m in _WEB_NUMERIC_SET_DECL_RE.finditer(code_text)}
+            for name in sorted(numeric_set_names):
+                use_re = re.compile(
+                    rf"\b{re.escape(name)}\s*\.\s*(?:has|includes)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
+                )
+                for match in use_re.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    file_hits.append((lineno, "row-literal-set-or-array"))
+
+            # Track file-local object literals with numeric row keys 1..48 indexed by a row variable.
+            numeric_obj_names = {m.group(1) for m in _WEB_NUMERIC_OBJ_DECL_RE.finditer(code_text)}
+            for name in sorted(numeric_obj_names):
+                use_re = re.compile(
+                    rf"\b{re.escape(name)}\s*\[\s*(?:String\s*\()?\s*{_WEB_ROW_TARGET}"
+                )
+                for match in use_re.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    file_hits.append((lineno, "row-keyed-kind-map"))
+
+            if "switch" in code_text:
+                for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    file_hits.append((lineno, "row-number-switch"))
+
+            if "new Map" in code_text:
+                numeric_map_names = {
+                    m.group(1) for m in _WEB_NUMERIC_MAP_DECL_RE.finditer(code_text)
+                }
+                for name in sorted(numeric_map_names):
+                    use_re = re.compile(
+                        rf"\b{re.escape(name)}\s*\.\s*(?:get|has)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
+                    )
+                    for match in use_re.finditer(code_text):
+                        lineno = code_text.count("\n", 0, match.start()) + 1
+                        file_hits.append((lineno, "row-keyed-kind-map"))
+
+        if "enum " in code_text:
+            for match in _WEB_ROW_ENUM_RE.finditer(code_text):
                 lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "row-literal-set-or-array"))
-
-        # Track file-local object literals with numeric row keys 1..48 indexed by a row variable.
-        numeric_obj_names = {m.group(1) for m in _WEB_NUMERIC_OBJ_DECL_RE.finditer(code_text)}
-        for name in sorted(numeric_obj_names):
-            use_re = re.compile(rf"\b{re.escape(name)}\s*\[\s*(?:String\s*\()?\s*{_WEB_ROW_TARGET}")
-            for match in use_re.finditer(code_text):
-                lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "row-keyed-kind-map"))
-
-        for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
-            lineno = code_text.count("\n", 0, match.start()) + 1
-            file_hits.append((lineno, "row-number-switch"))
-
-        for match in _WEB_ROW_ENUM_RE.finditer(code_text):
-            lineno = code_text.count("\n", 0, match.start()) + 1
-            file_hits.append((lineno, "form-row-const"))
-
-        numeric_map_names = {m.group(1) for m in _WEB_NUMERIC_MAP_DECL_RE.finditer(code_text)}
-        for name in sorted(numeric_map_names):
-            use_re = re.compile(
-                rf"\b{re.escape(name)}\s*\.\s*(?:get|has)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
-            )
-            for match in use_re.finditer(code_text):
-                lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "row-keyed-kind-map"))
+                file_hits.append((lineno, "form-row-const"))
 
         if is_explain_copy_file:
             for match in _WEB_EXPLAIN_KINDS_MAP_RE.finditer(code_text):
                 lineno = code_text.count("\n", 0, match.start()) + 1
                 file_hits.append((lineno, "explain-row-kinds-map"))
 
-        for match in _WEB_ROW_KEYED_MAP_RE.finditer(code_text):
-            lineno = code_text.count("\n", 0, match.start()) + 1
-            file_hits.append((lineno, "row-keyed-kind-map"))
+        if any(tok in code_text for tok in ("KIND", "ROW", "SLUG", "LABEL", "EXPLAIN", "Record")):
+            for match in _WEB_ROW_KEYED_MAP_RE.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-keyed-kind-map"))
 
         if not file_hits:
             continue
@@ -1666,6 +1710,109 @@ ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
+_UNIT_HEURISTIC_LOWER_QUICK_TOKENS: dict[str, tuple[str, ...]] = {
+    "building-label-regex": ("geb", "liegenschaft"),
+    "district-levy-label-match": ("kreisumlage",),
+    "level-word-code-dispatch": ("produkt",),
+    "level-word-literal-or-map": (
+        "produkt",
+        "budgetgruppe",
+        "teilhaushalt",
+        "sachbereich",
+        "gesamtbudget",
+        "gesamthaushalt",
+        "sonderbudget",
+    ),
+    "copy-level-plain-names": (
+        "levelplainnames",
+        "produktbudget",
+        "budgetgruppe",
+        "teilhaushalt",
+        "sachbereich",
+    ),
+    "general-finance-product-code": ("6", "general_finance", "tax_transfer"),
+    "account-chart-table": (
+        "account_chart_entries",
+        "lookupaccountchart",
+        "formatchartaccountlabel",
+        "eob_correction_expansion",
+        "truncated_label_patterns",
+        "netaccountcorrectionpairs",
+        "summarizecasheffectdominance",
+        "correction_label_suffix_re",
+        "kontenrahmen",
+        "eöb",
+        "berichtigung",
+    ),
+    "topics-toml-read": ("topics",),
+}
+_UNIT_HEURISTIC_CODE_PREFILTERS: tuple[
+    tuple[str, re.Pattern[str], re.Pattern[str], bool, bool, tuple[str, ...]], ...
+] = tuple(
+    (
+        name,
+        pat,
+        re.compile(pat.pattern, pat.flags | re.MULTILINE),
+        skip_copy,
+        skip_terms,
+        _UNIT_HEURISTIC_LOWER_QUICK_TOKENS.get(name, ()),
+    )
+    for name, pat, skip_copy, skip_terms in _UNIT_HEURISTIC_CODE_PATTERNS
+)
+
+
+_INCOME_ANYWHERE_QUICK_TOKENS: tuple[str, ...] = (
+    "accounts",
+    "other_units",
+    "kinds",
+)
+_TOPICS_AGG_QUICK_TOKENS: tuple[str, ...] = (
+    "reduce",
+    "+=",
+    "d3.sum",
+    "sumAmounts",
+    "income_eur",
+)
+_SERIES_AGG_DIRECT_TOKENS: tuple[str, ...] = (
+    "investing_out",
+    "unitsSum",
+    "unitSum",
+    "incomeKindsSum",
+    "areasExpensesSum",
+    "expenseKindsSum",
+    "Math.abs",
+    "taskIndex",
+)
+_SERIES_AGG_SUM_TOKENS: tuple[str, ...] = (
+    "reduce",
+    "+=",
+    "d3.sum",
+    "sumAmounts",
+)
+_SUPPLEMENTS_AGG_QUICK_TOKENS: tuple[str, ...] = (
+    "replaced",
+    "Math.abs",
+    "precisionEur",
+    "precision_eur",
+    "known_accounts",
+    "originalPlan",
+    "originalTaskTree",
+    "originalDeptTree",
+    "origTaskIndex",
+    "origDeptIndex",
+    "origRootNode",
+)
+_CAVEATS_SCOPE_QUICK_TOKENS: tuple[str, ...] = (
+    "held_back_tables",
+    "corrections",
+    "is_whole_budget",
+    "column_kind",
+    "fiscal_year",
+    "fiscalYear",
+    "currentYear",
+)
+
+
 def _strip_js_comments_preserving_lines(text: str) -> str:
     """Blank out block comments and full-line ``//`` comments while keeping line numbers."""
     # Replace /* ... */ with equivalent newline count so line numbers match.
@@ -1734,6 +1881,7 @@ def find_unit_heuristics_violations(
         except UnicodeDecodeError:
             continue
         code_text = _strip_js_comments_preserving_lines(raw_text)
+        lower_text = code_text.lower()
         is_copy_file = "/src/copy/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
         is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
@@ -1744,63 +1892,73 @@ def find_unit_heuristics_violations(
             else _INCOME_ACCOUNTS_SUM_ANYWHERE_RE
         )
         if not is_copy_file:
-            for agg_match in agg_regex.finditer(code_text):
-                rule_name = "income-client-aggregation"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, agg_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
-                        "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
-                    )
-            for topic_match in _TOPICS_CLIENT_AGGREGATION_RE.finditer(code_text):
-                rule_name = "topics-client-aggregation"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, topic_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute topic "
-                        "parts, totals, subsidies, and interest sums in packages/haushalt/src/haushalt/topics.py"
-                    )
-            for series_match in _SERIES_CLIENT_AGGREGATION_RE.finditer(code_text):
-                rule_name = "series-client-aggregation"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, series_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
-                        "matching, investment sums/checks, and money-flow reconciliation in "
-                        "packages/haushalt/src/haushalt/series.py"
-                    )
-            for loop_match in _LOOP_REASSIGN_SUM_RE.finditer(code_text):
-                rule_name = "series-client-aggregation"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, loop_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not sum API "
-                        "arrays in client loops (`t = t + ...`)"
-                    )
-            for supp_match in _SUPPLEMENTS_CLIENT_AGGREGATION_RE.finditer(code_text):
-                rule_name = "supplements-client-aggregation"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, supp_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute supplement "
-                        "before/after diffs, dropped accounts, and rounding checks in "
-                        "packages/haushalt/src/haushalt/supplements_api.py"
-                    )
+            if is_income_lib_file or (
+                any(tok in code_text for tok in _INCOME_ANYWHERE_QUICK_TOKENS)
+                and any(tok in code_text for tok in _SERIES_AGG_SUM_TOKENS)
+            ):
+                for agg_match in agg_regex.finditer(code_text):
+                    rule_name = "income-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, agg_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
+                            "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
+                        )
+            if any(tok in code_text for tok in _TOPICS_AGG_QUICK_TOKENS):
+                for topic_match in _TOPICS_CLIENT_AGGREGATION_RE.finditer(code_text):
+                    rule_name = "topics-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, topic_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute topic "
+                            "parts, totals, subsidies, and interest sums in packages/haushalt/src/haushalt/topics.py"
+                        )
+            if any(tok in code_text for tok in _SERIES_AGG_DIRECT_TOKENS) or any(
+                tok in code_text for tok in _SERIES_AGG_SUM_TOKENS
+            ):
+                for series_match in _SERIES_CLIENT_AGGREGATION_RE.finditer(code_text):
+                    rule_name = "series-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, series_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
+                            "matching, investment sums/checks, and money-flow reconciliation in "
+                            "packages/haushalt/src/haushalt/series.py"
+                        )
+            if "+" in code_text and ("for" in code_text or "forEach" in code_text):
+                for loop_match in _LOOP_REASSIGN_SUM_RE.finditer(code_text):
+                    rule_name = "series-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, loop_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not sum API "
+                            "arrays in client loops (`t = t + ...`)"
+                        )
+            if any(tok in code_text for tok in _SUPPLEMENTS_AGG_QUICK_TOKENS):
+                for supp_match in _SUPPLEMENTS_CLIENT_AGGREGATION_RE.finditer(code_text):
+                    rule_name = "supplements-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, supp_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute supplement "
+                            "before/after diffs, dropped accounts, and rounding checks in "
+                            "packages/haushalt/src/haushalt/supplements_api.py"
+                        )
             for orig_match in _SUPPLEMENTS_DEPRECATED_API_CALL_RE.finditer(code_text):
                 rule_name = "supplements-deprecated-original-api"
                 allow_key = (rel_path, rule_name)
@@ -1824,18 +1982,19 @@ def find_unit_heuristics_violations(
                         f"({cav_sym_match.group(0)}); read precomputed getCaveats answers "
                         "instead of removed client-side caveat scoping/counting helpers"
                     )
-            for cav_scope_match in _CAVEATS_CLIENT_SCOPING_RE.finditer(code_text):
-                rule_name = "caveats-client-scoping"
-                allow_key = (rel_path, rule_name)
-                if allow_key in allowed_exceptions:
-                    matched_allowlist.add(allow_key)
-                else:
-                    lineno = code_text.count("\n", 0, cav_scope_match.start()) + 1
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute correction "
-                        "scoping, refile cancellation, held-back counts, and figure_kind in "
-                        "packages/haushalt/src/haushalt/caveats.py"
-                    )
+            if any(tok in code_text for tok in _CAVEATS_SCOPE_QUICK_TOKENS):
+                for cav_scope_match in _CAVEATS_CLIENT_SCOPING_RE.finditer(code_text):
+                    rule_name = "caveats-client-scoping"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, cav_scope_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute correction "
+                            "scoping, refile cancellation, held-back counts, and figure_kind in "
+                            "packages/haushalt/src/haushalt/caveats.py"
+                        )
             for hist_sym_match in _HISTORY_REMOVED_HELPERS_RE.finditer(code_text):
                 rule_name = "history-removed-helpers"
                 allow_key = (rel_path, rule_name)
@@ -1941,12 +2100,26 @@ def find_unit_heuristics_violations(
                             "packages/haushalt/src/haushalt/series.py"
                         )
 
-        for lineno, line in enumerate(code_text.splitlines(), start=1):
-            for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:
-                if is_copy_file and skip_in_copy:
-                    continue
-                if is_glossary_terms_file and skip_in_terms:
-                    continue
+        lines: list[str] | None = None
+        for (
+            rule_name,
+            pattern,
+            prefilter,
+            skip_in_copy,
+            skip_in_terms,
+            quick_tokens,
+        ) in _UNIT_HEURISTIC_CODE_PREFILTERS:
+            if is_copy_file and skip_in_copy:
+                continue
+            if is_glossary_terms_file and skip_in_terms:
+                continue
+            if quick_tokens and not any(tok in lower_text for tok in quick_tokens):
+                continue
+            if prefilter.search(code_text) is None:
+                continue
+            if lines is None:
+                lines = code_text.splitlines()
+            for lineno, line in enumerate(lines, start=1):
                 if pattern.search(line) is None:
                     continue
                 allow_key = (rel_path, rule_name)
@@ -2364,10 +2537,45 @@ def _dynamic_import_target(
     return None
 
 
-def _iter_imported_entries(tree: ast.AST) -> list[tuple[int, str, str, str | None]]:
+_DYNAMIC_IMPORT_QUICK_TOKENS: tuple[str, ...] = (
+    "import_module",
+    "find_spec",
+    "__import__",
+    "resolve_name",
+    "modules",
+)
+
+
+def _iter_imported_entries(
+    tree: ast.AST,
+    *,
+    source: str | None = None,
+) -> list[tuple[int, str, str, str | None]]:
     """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST."""
-    direct_fns, sys_aliases, sys_modules_aliases = _collect_dynamic_import_aliases(tree)
+    has_dynamic = source is None or any(tok in source for tok in _DYNAMIC_IMPORT_QUICK_TOKENS)
     found: list[tuple[int, str, str, str | None]] = []
+    if not has_dynamic:
+        # Fast single-pass static import walk: avoids visiting expression nodes
+        # on files that cannot contain dynamic imports or sys.modules lookups.
+        stack: list[ast.AST] = [tree]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    found.append((node.lineno, alias.name.split(".", 1)[0], alias.name, None))
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    top = node.module.split(".", 1)[0]
+                    for alias in node.names:
+                        found.append((node.lineno, top, node.module, alias.name))
+            else:
+                for attr in ("body", "orelse", "finalbody", "handlers", "cases"):
+                    children = getattr(node, attr, None)
+                    if isinstance(children, list):
+                        stack.extend(children)
+        return found
+
+    direct_fns, sys_aliases, sys_modules_aliases = _collect_dynamic_import_aliases(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -2604,7 +2812,8 @@ def find_package_import_violations(
             if "__pycache__" in py_file.parts:
                 continue
             rel_path = py_file.relative_to(root).as_posix()
-            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            source_text = py_file.read_text(encoding="utf-8")
+            tree = ast.parse(source_text, filename=rel_path)
             if pkg == "budget_pdf":
                 for top_node in tree.body:
                     if (
@@ -2615,7 +2824,9 @@ def find_package_import_violations(
                             f"{rel_path}:{top_node.lineno}: defines {top_node.name!r}, "
                             "which belongs in malenter.reading or malenter.statement_checks"
                         )
-            for lineno, target, full_module, symbol in _iter_imported_entries(tree):
+            for lineno, target, full_module, symbol in _iter_imported_entries(
+                tree, source=source_text
+            ):
                 if target == pkg and symbol is not None:
                     reexports = excepted_reexported_names.get((pkg, full_module))
                     if reexports and (symbol == "*" or symbol in reexports):

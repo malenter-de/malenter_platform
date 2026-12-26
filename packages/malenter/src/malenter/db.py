@@ -7,11 +7,11 @@ variables are read in :mod:`malenter.config` alone.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import text
-from sqlalchemy.engine import Connection, make_url
+if TYPE_CHECKING:
+    from alembic.config import Config
+    from sqlalchemy.engine import Connection
 
 PLATFORM_ROLES: tuple[str, ...] = (
     "malenter_owner",
@@ -66,6 +66,8 @@ def ensure_platform_roles(connection: Connection) -> None:
     Args:
         connection: Open SQLAlchemy connection to the target PostgreSQL cluster.
     """
+    from sqlalchemy import text
+
     for role in PLATFORM_ROLES:
         connection.execute(text(role_creation_sql(role)))
 
@@ -86,6 +88,8 @@ def sqlalchemy_url(database_url: str) -> str:
         A SQLAlchemy URL string with the ``postgresql+psycopg`` driver when a
         plain PostgreSQL scheme was given, otherwise unchanged.
     """
+    from sqlalchemy.engine import make_url
+
     url = make_url(database_url)
     if url.drivername in {"postgresql", "postgres"}:
         url = url.set(drivername="postgresql+psycopg")
@@ -102,6 +106,8 @@ def psycopg_url(database_url: str) -> str:
     Returns:
         A libpq-compatible ``postgresql://`` URL string.
     """
+    from sqlalchemy.engine import make_url
+
     url = make_url(database_url)
     if url.drivername in {"postgresql+psycopg", "postgres"}:
         url = url.set(drivername="postgresql")
@@ -121,6 +127,8 @@ def alembic_config(database_url: str) -> Config:
     Returns:
         A configured :class:`alembic.config.Config` instance.
     """
+    from alembic.config import Config
+
     cfg = Config()
     cfg.set_main_option("script_location", str(migrations_dir()))
     cfg.attributes["database_url"] = sqlalchemy_url(database_url)
@@ -135,6 +143,8 @@ def upgrade(database_url: str, revision: str = "head", *, sql: bool = False) -> 
         revision: Target Alembic revision identifier (default ``"head"``).
         sql: Emit DDL to stdout without connecting (Alembic offline mode).
     """
+    from alembic import command
+
     command.upgrade(alembic_config(database_url), revision, sql=sql)
 
 
@@ -146,6 +156,8 @@ def downgrade(database_url: str, revision: str, *, sql: bool = False) -> None:
         revision: Target Alembic revision identifier (explicit; no default).
         sql: Emit DDL to stdout without connecting (Alembic offline mode).
     """
+    from alembic import command
+
     command.downgrade(alembic_config(database_url), revision, sql=sql)
 
 
@@ -156,4 +168,6 @@ def current(database_url: str, *, verbose: bool = False) -> None:
         database_url: PostgreSQL connection URL for the target database.
         verbose: Include revision metadata in the output.
     """
+    from alembic import command
+
     command.current(alembic_config(database_url), verbose=verbose)
