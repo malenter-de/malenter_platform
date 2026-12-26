@@ -5,7 +5,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, glossaryAnchor } from "../i18n/routes.ts";
-import { fill } from "./text.ts";
+import { fill, glueInlineMiddots } from "./text.ts";
 
 export interface TermPopoverData {
 	/** Unique DOM id for the native popover element. */
@@ -26,6 +26,10 @@ export interface TermPopoverData {
 	linkAriaLabel: string;
 	/** Optional language tag on the visible trigger text. */
 	lang?: string;
+	/** Immediately preceding opening punctuation kept on the same line as the trigger (e.g. "("). */
+	leadingPunct?: string;
+	/** Immediately following closing/sentence punctuation kept on the same line as the trigger (e.g. ").", "."). */
+	trailingPunct?: string;
 }
 
 export type TermTextSegment = { kind: "text"; value: string } | { kind: "term"; term: TermPopoverData };
@@ -328,9 +332,14 @@ export function claimTermPopover(
 	};
 }
 
+const LEADING_TERM_PUNCT_RE = /[([„“"]+$/;
+const TRAILING_TERM_PUNCT_RE = /^(?:[.,;:!?)\]}“”"]+|[ \u00A0]·)+/;
+
 /**
  * Split plain text into text and Term segments, annotating ONLY the first
  * occurrence of each glossary term within the tracker's section.
+ * Adjacent opening/closing punctuation is bound to the TermPopoverData so
+ * a `<button>` trigger never breaks before a closing bracket or full stop.
  * Optionally restrict matching to an allowlist of term ids.
  */
 export function annotateTextWithTerms(
@@ -339,12 +348,13 @@ export function annotateTextWithTerms(
 	allowedTermIds?: ReadonlySet<GlossaryTermId>,
 ): TermTextSegment[] {
 	if (!text) return [];
+	const sourceText = glueInlineMiddots(text);
 	const { regex, byLowerPhrase } = matchers[tracker.locale];
 	regex.lastIndex = 0;
 	const segments: TermTextSegment[] = [];
 	let cursor = 0;
 
-	for (const match of text.matchAll(regex)) {
+	for (const match of sourceText.matchAll(regex)) {
 		const matchedText = match[0];
 		const start = match.index ?? 0;
 		const termId = byLowerPhrase.get(matchedText.toLowerCase());
@@ -355,17 +365,44 @@ export function annotateTextWithTerms(
 		const popover = claimTermPopover(termId, matchedText, tracker);
 		if (!popover) continue;
 
-		if (start > cursor) {
-			segments.push({ kind: "text", value: text.slice(cursor, start) });
+		let before = start > cursor ? sourceText.slice(cursor, start) : "";
+		const leadMatch = LEADING_TERM_PUNCT_RE.exec(before);
+		if (leadMatch) {
+			popover.leadingPunct = leadMatch[0];
+			before = before.slice(0, before.length - leadMatch[0].length);
 		}
+		if (before) {
+			segments.push({ kind: "text", value: before });
+		}
+
+		let nextCursor = start + matchedText.length;
+		const trailMatch = TRAILING_TERM_PUNCT_RE.exec(sourceText.slice(nextCursor));
+		if (trailMatch) {
+			popover.trailingPunct = trailMatch[0].replace(/ ·/g, "\u00A0·");
+			nextCursor += trailMatch[0].length;
+		}
+
 		segments.push({ kind: "term", term: popover });
-		cursor = start + matchedText.length;
+		cursor = nextCursor;
 	}
 
-	if (cursor < text.length) {
-		segments.push({ kind: "text", value: text.slice(cursor) });
+	if (cursor < sourceText.length) {
+		segments.push({ kind: "text", value: sourceText.slice(cursor) });
 	}
 	return segments;
+}
+
+/** Append literal trailing punctuation (such as ":") to the end of a segment list without splitting it from a trailing Term. */
+export function appendSegmentTrailingPunct(segments: readonly TermTextSegment[], punct: string): TermTextSegment[] {
+	if (!punct || segments.length === 0) return [...segments];
+	const out = segments.map((s) => (s.kind === "term" ? { kind: "term" as const, term: { ...s.term } } : { ...s }));
+	const last = out[out.length - 1];
+	if (last.kind === "term") {
+		last.term.trailingPunct = `${last.term.trailingPunct ?? ""}${punct}`;
+	} else {
+		last.value = `${last.value}${punct}`;
+	}
+	return out;
 }
 
 /** Check whether a TermTextSegment array contains at least one interactive Term popover. */

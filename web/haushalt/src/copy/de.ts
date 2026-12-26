@@ -51,6 +51,8 @@ export interface AskAiQuestionGroup {
 		files: readonly BriefTopicId[];
 		/** Standard municipal product-area codes used to pick the matching chunk if a topic list splits. */
 		areaCodes?: readonly string[];
+		/** Semantic chunk tags (e.g. rates, levies, years, debt) used to pick matching chunks if a brief splits. */
+		contentTags?: readonly string[];
 	}[];
 }
 
@@ -1823,7 +1825,7 @@ export const de = {
 		q1Heading: "Wie haben sich die Schulden entwickelt?",
 		q1ChartTitle: "Schulden ({firstYear}–{lastYear})",
 		q1PanelTotal: "Gesamt",
-		q1PanelPerResident: "Je Einwohner/in",
+		q1PanelPerResident: "Je Einwohnerin und Einwohner",
 		q1TableTitle: "Schulden im Kernhaushalt nach Jahren",
 		q1TableRegion: "Tabelle der Verschuldung im Kernhaushalt nach Jahren",
 		q1TableCaption:
@@ -1866,7 +1868,7 @@ export const de = {
 		q4Heading: "Was geht an Kreis und Land – und was kommt vom Land?",
 		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
 		q4PanelEur: "Gesamt",
-		q4PanelPerResident: "Je Einwohner/in",
+		q4PanelPerResident: "Je Einwohnerin und Einwohner",
 		q4TableTitle: "Schlüsselzuweisungen und Umlagen nach Jahren",
 		q4TableRegion: "Tabelle der Schlüsselzuweisungen und Umlagen nach Jahren",
 		q4TableCaption:
@@ -3247,10 +3249,12 @@ export const de = {
 					{
 						text: "Woher kommt das Geld im Haushalt von {municipality}, und wie hoch sind Grundsteuer und Gewerbesteuer?",
 						files: ["taxes"],
+						contentTags: ["rates", "taxes", "income-kinds"],
 					},
 					{
 						text: "Wie viel gibt {municipality} an den Kreis und das Land ab, zum Beispiel über die Kreisumlage?",
 						files: ["taxes", "topics"],
+						contentTags: ["levies"],
 					},
 				],
 			},
@@ -3261,6 +3265,7 @@ export const de = {
 					{
 						text: "Wie hoch sind die Schulden von {municipality}, wie viel Zinsen fallen an und welche neuen Kredite sind geplant?",
 						files: ["overview"],
+						contentTags: ["debt", "loans", "interest"],
 					},
 					{
 						text: "Wofür plant {municipality} im aktuellen Haushaltsplan die größten Investitionen?",
@@ -3296,6 +3301,7 @@ export const de = {
 					{
 						text: "Schließt der aktuelle Haushaltsplan mit einem Überschuss oder Fehlbetrag ab, und was hat ein Nachtragshaushalt daran geändert?",
 						files: ["overview", "supplements"],
+						contentTags: ["years"],
 					},
 				],
 			},
@@ -3368,6 +3374,7 @@ export const de = {
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitMoreSuffix: "+ {count} weitere",
 		splitIndexHeading: "Teile nach Aufgabenbereichen",
 		splitIndexIntro:
 			"Diese Liste ist auf {count} Dateien nach Aufgabenbereichen aufgeteilt, damit jede Datei unter {limit} Zeichen bleibt:",
@@ -3943,6 +3950,15 @@ export const de = {
 		},
 		q10: {
 			question: "Was kosten Verwaltung, Personal und Gemeindevertretung?",
+			questionMany: "Was kosten {list}?",
+			questionAdminOnly: "Was kostet die Verwaltung?",
+			questionStaffOnly: "Was kostet das Personal?",
+			questionCouncilOnly: "Was kostet die Gemeindevertretung?",
+			questionNames: {
+				admin: "Verwaltung",
+				staff: "Personal",
+				council: "Gemeindevertretung",
+			},
 			figureAdminCouncilStaff:
 				"{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}; Personal gesamt {staffAmount}",
 			figureAdminCouncilSeparateStaff:

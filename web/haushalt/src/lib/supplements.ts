@@ -2079,9 +2079,7 @@ export interface SourceSupplementItem {
 
 function annotateSupplementOnly(text: string, locale: Locale, scopeId: string): TermTextSegment[] {
 	const tracker = createSectionTermTracker(locale, scopeId);
-	return annotateTextWithTerms(text, tracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" ? { kind: "text", value: seg.term.label } : seg,
-	);
+	return annotateTextWithTerms(text, tracker, new Set(["nachtragshaushalt"]));
 }
 
 function withAnnotatedLead(data: SupplementNoticeData, locale: Locale, scopeId: string): SupplementNoticeData {

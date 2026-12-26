@@ -478,7 +478,16 @@ test("Req 16: overview splits cleanly into numbered parts + base index when grow
 		const mainPrompt = buildAskAiPrompt(locale, "Musterstadt", site, splitFiles);
 		assert.ok(mainPrompt.length <= 1_500, `${locale}: main prompt with split overview exceeded 1,500 chars`);
 		const q10 = copy[locale].askAi.questionGroups.flatMap((g) => g.questions).at(-1);
-		const q10Prompt = buildExampleQuestionPrompt(locale, "Musterstadt", site, splitFiles, q10.files, q10.text);
+		const q10Prompt = buildExampleQuestionPrompt(
+			locale,
+			"Musterstadt",
+			site,
+			splitFiles,
+			q10.files,
+			q10.text,
+			q10.areaCodes,
+			q10.contentTags,
+		);
 		const q10Urls = [...q10Prompt.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
 		assert.equal(
 			q10Urls.length,

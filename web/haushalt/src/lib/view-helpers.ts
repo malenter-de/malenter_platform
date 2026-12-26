@@ -110,6 +110,7 @@ import {
 	getColumnExpenses,
 	getNavigableYears,
 	getSingleUnassignedChild,
+	getTrail,
 	groupLevelChildren,
 	hasAccountsResult,
 	hasChildren,
@@ -153,7 +154,7 @@ import {
 import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { fill, INLINE_SEP, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
 	ariaLabel: string;
@@ -711,7 +712,7 @@ export function buildUnitTrail(
 	return steps;
 }
 
-const RING_SHORT_LABEL_MAX_CHARS = 26;
+export const RING_SHORT_LABEL_MAX_CHARS = 52;
 const TYPO_MINUS = "\u2212";
 const TRAILING_STOP_WORDS = new Set([
 	"und",
@@ -753,10 +754,10 @@ function trimTrailingStopTokens(words: string[]): string[] {
 }
 
 /**
- * Derive a short label for a ring segment direct label (M7):
- * drops trailing parenthetical explanations, keeps labels up to 26 characters
- * intact, and truncates longer names strictly at a word boundary with " …"
- * so no word is ever cut mid-word.
+ * Derive a short label for a ring segment direct label (M7, Brief 4):
+ * drops trailing parenthetical explanations, keeps labels up to 52 characters
+ * (two desktop lines beside the ring) intact, and truncates longer names
+ * strictly at a word boundary with " …" so no word is ever cut mid-word.
  */
 export function shortenRingLabel(label: string, maxChars = RING_SHORT_LABEL_MAX_CHARS): string {
 	const base = stripTrailingParen(label);
@@ -785,133 +786,27 @@ function splitTrailingParen(label: string): { base: string; paren: string } {
 	return { base: match[1].trim(), paren: match[2].trim() };
 }
 
-function shortenWords(text: string, maxChars: number): string {
-	const clean = text.trim();
-	if (clean.length <= maxChars) return clean;
-	const words = clean.split(/\s+/).filter(Boolean);
-	const budget = Math.max(1, maxChars - 2);
-	const kept: string[] = [];
-	for (const word of words) {
-		const candidate = kept.length === 0 ? word : `${kept.join(" ")} ${word}`;
-		if (candidate.length <= budget || kept.length === 0) {
-			kept.push(word);
-		} else {
-			break;
-		}
-	}
-	const head = trimTrailingStopTokens(kept).join(" ");
-	return head.length < clean.length ? `${head} …` : clean;
-}
-
 /**
- * Derive pairwise-distinct whole-word short labels for all segments of one ring.
- * When two distinct source labels shorten to the same text, disambiguate them
- * using their differing trailing words — or their distinguishing parenthetical
- * qualifiers when the base name is identical — without cutting inside any word.
+ * Prepare ring labels without pre-cutting against a fixed character cap (L1 / F3):
+ * strips trailing parenthetical qualifiers so LevelExplorer measures the clean name
+ * against the actual free width beside the ring, while preserving parentheticals
+ * whenever two siblings share the exact same base name (e.g. "(Gebäude)" vs "(Sport)"
+ * or S1 printed product numbers "(11101)" vs "(11102)").
  */
-export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
-	const result = labels.map((label) => shortenRingLabel(label, maxChars));
-	const groups = new Map<string, number[]>();
-	for (let i = 0; i < result.length; i++) {
-		const list = groups.get(result[i]) ?? [];
+export function assignRingShortLabels(labels: readonly string[]): string[] {
+	const split = labels.map((label) => splitTrailingParen(label));
+	const baseBuckets = new Map<string, number[]>();
+	for (let i = 0; i < split.length; i += 1) {
+		const key = split[i].base.toLowerCase();
+		const list = baseBuckets.get(key) ?? [];
 		list.push(i);
-		groups.set(result[i], list);
+		baseBuckets.set(key, list);
 	}
-
-	for (const indices of groups.values()) {
+	const result = split.map((s) => s.base);
+	for (const indices of baseBuckets.values()) {
 		if (indices.length < 2) continue;
-		const split = indices.map((idx) => splitTrailingParen(labels[idx]));
-		const bases = split.map((s) => s.base);
-		const parens = split.map((s) => s.paren);
-
-		// Equal base names distinguished only by parenthetical qualifiers
-		// (e.g. "Strandbad am Dieksee (Gebäude)" vs "Strandbad am Dieksee (Gesundheit und Sport)").
-		if (new Set(bases).size < 2 && new Set(parens).size >= 2) {
-			const parenWordLists = parens.map((p) => p.split(/\s+/).filter(Boolean));
-			let sharedParenPrefix = 0;
-			const minParenLen = Math.min(...parenWordLists.map((w) => w.length));
-			while (
-				sharedParenPrefix < minParenLen &&
-				parenWordLists.every(
-					(w) => w[sharedParenPrefix].toLowerCase() === parenWordLists[0][sharedParenPrefix].toLowerCase(),
-				)
-			) {
-				sharedParenPrefix += 1;
-			}
-			for (let k = 0; k < indices.length; k++) {
-				const idx = indices[k];
-				const full = labels[idx].trim();
-				if (full.length <= maxChars) {
-					result[idx] = full;
-					continue;
-				}
-				const paren = parens[k];
-				if (!paren) {
-					result[idx] = shortenWords(bases[k], maxChars);
-					continue;
-				}
-				const tailWords = parenWordLists[k].slice(sharedParenPrefix);
-				const distinguishing = tailWords.length > 0 ? tailWords.join(" ") : paren;
-				const shortQualifier = shortenWords(distinguishing, Math.max(10, Math.floor(maxChars / 2)));
-				const baseBudget = Math.max(8, maxChars - shortQualifier.length - 3);
-				const shortBase = shortenWords(bases[k], baseBudget);
-				result[idx] = `${shortBase} (${shortQualifier})`;
-			}
-			const seenParen = new Set<string>();
-			let parenStillCollides = false;
-			for (const idx of indices) {
-				if (seenParen.has(result[idx])) {
-					parenStillCollides = true;
-					break;
-				}
-				seenParen.add(result[idx]);
-			}
-			if (parenStillCollides) {
-				for (const idx of indices) {
-					result[idx] = labels[idx].trim();
-				}
-			}
-			continue;
-		}
-
-		// If every item in the collision group genuinely has the exact same source text, leave as-is.
-		if (new Set(bases).size < 2) continue;
-
-		const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
-		let sharedPrefix = 0;
-		const minLen = Math.min(...wordLists.map((w) => w.length));
-		while (
-			sharedPrefix < minLen &&
-			wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
-		) {
-			sharedPrefix += 1;
-		}
-
-		for (let k = 0; k < indices.length; k++) {
-			const idx = indices[k];
-			const words = wordLists[k];
-			const tail = words.slice(sharedPrefix).join(" ");
-			if (!tail) {
-				result[idx] = bases[k];
-				continue;
-			}
-			const prefixWords = trimTrailingStopTokens(words.slice(0, Math.min(2, sharedPrefix)));
-			const prefix = prefixWords.join(" ");
-			const candidate = prefix ? `${prefix} … ${tail}` : tail;
-			result[idx] = candidate.length <= bases[k].length ? candidate : bases[k];
-		}
-
-		// Final fallback if shortened forms still collide (e.g. only parentheticals differed).
-		const seen = new Set<string>();
-		let stillCollides = false;
-		for (const idx of indices) {
-			if (seen.has(result[idx])) {
-				stillCollides = true;
-				break;
-			}
-			seen.add(result[idx]);
-		}
-		if (stillCollides) {
+		const parens = new Set(indices.map((idx) => split[idx].paren.toLowerCase()));
+		if (parens.size >= 2) {
 			for (const idx of indices) {
 				result[idx] = labels[idx].trim();
 			}
@@ -921,48 +816,29 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 }
 
 /**
- * Assign ellipsis-free ring labels for detail-page rings:
- * keeps any complete label that wraps cleanly into at most 2 lines of <= 20 chars
- * (total <= 34 chars, no word exceeding 20 chars) so the SVG viewBox stays compact
- * and the ring centre never squeezes; longer labels fall back to `null` (ranked
- * number key synced to the adjacent BarRow list) rather than chopping words with "…".
- * Also guarantees all non-null returned labels are pairwise distinct.
+ * Names for a ring whose slices are accounts of several units: two units may book the
+ * same account under the same name, so equal names get the unit that tells them apart,
+ * by its name, or by its number where the units' names are equal too.
  */
-export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string | null)[] {
-	const MAX_LINE_CHARS = 20;
-	const MAX_LINES = 2;
-	const MAX_TOTAL_CHARS = 34;
-	const fitsWithoutEllipsis = (text: string): boolean => {
-		if (text.length > MAX_TOTAL_CHARS || text.includes("…")) return false;
-		const words = text.split(/\s+/).filter(Boolean);
-		if (words.length === 0) return false;
-		let lines = 1;
-		let currentLen = 0;
-		for (const word of words) {
-			if (word.length > MAX_LINE_CHARS) return false;
-			if (currentLen === 0) {
-				currentLen = word.length;
-			} else if (currentLen + 1 + word.length <= MAX_LINE_CHARS) {
-				currentLen += 1 + word.length;
-			} else {
-				lines += 1;
-				if (lines > MAX_LINES) return false;
-				currentLen = word.length;
-			}
-		}
-		return true;
-	};
-
-	const candidates = labels.map((label) => {
-		const base = stripTrailingParen(label);
-		return fitsWithoutEllipsis(base) ? base : null;
-	});
-
-	const counts = new Map<string, number>();
-	for (const c of candidates) {
-		if (c !== null) counts.set(c, (counts.get(c) ?? 0) + 1);
+export function tellApartByUnit(
+	parts: readonly { label: string; unitName?: string | null; unitCode?: string | null }[],
+): string[] {
+	const byLabel = new Map<string, number[]>();
+	for (const [i, part] of parts.entries()) {
+		const key = part.label.trim().toLowerCase();
+		byLabel.set(key, [...(byLabel.get(key) ?? []), i]);
 	}
-	return candidates.map((c) => (c !== null && (counts.get(c) ?? 0) === 1 ? c : null));
+	const names = parts.map((part) => part.label);
+	for (const indices of byLabel.values()) {
+		if (indices.length < 2) continue;
+		for (const field of ["unitName", "unitCode"] as const) {
+			const tells = indices.map((i) => normalizePrintedLabel(parts[i][field] ?? ""));
+			if (new Set(tells).size !== indices.length) continue;
+			for (const [k, i] of indices.entries()) if (tells[k]) names[i] = `${parts[i].label} (${tells[k]})`;
+			break;
+		}
+	}
+	return names;
 }
 
 export interface PreparedLevelExplorer {
@@ -1148,6 +1024,7 @@ export function prepareLevelExplorer(
 	taskIndex?: LensIndex | null,
 	isProvisional = isActual,
 	annotateProvisionalInAnswer = true,
+	deptIndex?: LensIndex | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1201,13 +1078,9 @@ export function prepareLevelExplorer(
 		// Review 4 L1: explain the first visible "vorläufig" / "provisional" in list comparison sub-lines.
 		let subLabelSegments: ReturnType<typeof annotateTextWithTerms> | undefined;
 		if (subLabel && !subLabelProvTracker.seen.has("vorlaeufiges-ergebnis")) {
-			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker);
-			if (rawSegs.some((seg) => seg.kind === "term" && seg.term.termId === "vorlaeufiges-ergebnis")) {
-				subLabelSegments = rawSegs.map((seg) =>
-					seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
-						? { kind: "text" as const, value: seg.term.label }
-						: seg,
-				);
+			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker, new Set(["vorlaeufiges-ergebnis"]));
+			if (rawSegs.some((seg) => seg.kind === "term")) {
+				subLabelSegments = rawSegs;
 			}
 		}
 		const disp = displayNodeLabel(item.node, locale, index, areasEn);
@@ -1233,29 +1106,106 @@ export function prepareLevelExplorer(
 		};
 	});
 
-	// Disambiguate accessible link names when sibling rows share a visible label
-	// (WCAG 2.4.4 & 2.5.3: Label in Name preserved by keeping the visible label first).
-	const hrefsByRowLabel = new Map<string, Set<string>>();
+	// Session S1: when two or more sibling entries carry the same full name, show the
+	// printed product number from the answers in the list's second line, beside the name
+	// in the ring's label, and in the link's accessible name (WCAG 2.4.4 & 2.5.3).
+	// Entries with unique names stay untouched.
+	const labelCounts = new Map<string, number>();
 	for (const row of rows) {
-		if (!row.href) continue;
-		const set = hrefsByRowLabel.get(row.label) ?? new Set<string>();
-		set.add(row.href);
-		hrefsByRowLabel.set(row.label, set);
+		const key = row.label.trim().toLowerCase();
+		labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
 	}
+	const resolvePrintedNumber = (itemNode: Node | undefined): string | null => {
+		if (!itemNode) return null;
+		if (itemNode.kind === "unit" && itemNode.unit) {
+			const unitKey = itemNode.unit.key?.trim();
+			const level = itemNode.unit.level?.trim() ?? "";
+			if (unitKey && unitKey.toLowerCase() !== level.toLowerCase()) return unitKey;
+		}
+		const code = itemNode.code?.trim();
+		return code || null;
+	};
+	// A plan may print the same number under several departments ("Produktgruppe 111"
+	// below 12, 21 and 43): then the number tells nothing apart. The department does: the
+	// nearest step above whose name stands above no other of these entries. The step right
+	// above may repeat the entry's name, and the whole budget stands above all of them.
+	// Two entries of one department add the number of the step that is their own, and an
+	// entry without a department shows that number beside its name.
+	const stepsAbove = (itemNode: Node | undefined): Node[] => {
+		const slug = itemNode?.unit?.slug;
+		const deptNode = slug ? deptIndex?.unitNodeBySlug.get(slug) : undefined;
+		if (!deptIndex || !deptNode) return [];
+		return getTrail(deptIndex, deptNode.id)
+			.filter((step) => step.kind !== "root" && step.id !== deptNode.id)
+			.reverse();
+	};
+	const departmentByRow = new Map<number, string>();
+	const numberAboveByRow = new Map<number, string>();
+	for (const [key, count] of labelCounts) {
+		if (count <= 1) continue;
+		const members = rows.flatMap((row, i) => (row.label.trim().toLowerCase() === key ? [i] : []));
+		const numbers = new Set(members.map((i) => resolvePrintedNumber(grouped.rows[i]?.node)));
+		if (numbers.size === members.length) continue;
+		const trails = members.map((i) => stepsAbove(grouped.rows[i]?.node));
+		const nearest = (k: number, tell: (step: Node) => string | null, alsoAbove: "none" | "some") =>
+			trails[k].map(tell).find((value) => {
+				if (!value || value.toLowerCase() === key) return false;
+				const above = trails.filter((trail) => trail.some((step) => tell(step) === value)).length;
+				return alsoAbove === "none" ? above === 1 : above < trails.length;
+			});
+		for (const [k, i] of members.entries()) {
+			const nameOf = (step: Node) => normalizePrintedLabel(step.label);
+			const own = nearest(k, nameOf, "none");
+			const shared = nearest(k, nameOf, "some");
+			const numberAbove = nearest(k, resolvePrintedNumber, "none");
+			if (own) departmentByRow.set(i, own);
+			else if (shared && numberAbove) departmentByRow.set(i, `${shared} (${numberAbove})`);
+			else if (numberAbove) numberAboveByRow.set(i, numberAbove);
+		}
+	}
+	const duplicateNumberBySegKey = new Map<string, string>();
+	const departmentBySegKey = new Map<string, string>();
 	for (let i = 0; i < rows.length; i++) {
 		const row = rows[i];
-		if (!row.href || (hrefsByRowLabel.get(row.label)?.size ?? 0) <= 1) continue;
+		const key = row.label.trim().toLowerCase();
+		if ((labelCounts.get(key) ?? 0) <= 1) continue;
 		const itemNode = grouped.rows[i]?.node;
-		const disambig = itemNode ? (formatNodeIdentifier(itemNode, locale) ?? itemNode.id) : row.id;
-		row.ariaLabel = `${row.label} (${disambig})`;
+		const printedNum = numberAboveByRow.get(i) ?? resolvePrintedNumber(itemNode);
+		const department = departmentByRow.get(i);
+		const disambig =
+			department ?? (itemNode ? (formatNodeIdentifier(itemNode, locale) ?? printedNum ?? itemNode.id) : row.id);
+		if (department) {
+			departmentBySegKey.set(row.segmentKey, department);
+		} else if (printedNum) {
+			duplicateNumberBySegKey.set(row.segmentKey, printedNum);
+		}
+		if (disambig && (!row.subLabel || !row.subLabel.includes(disambig))) {
+			row.subLabel = row.subLabel ? `${disambig}${INLINE_SEP}${row.subLabel}` : disambig;
+			if (row.subLabelSegments) {
+				row.subLabelSegments = [{ kind: "text", value: `${disambig}${INLINE_SEP}` }, ...row.subLabelSegments];
+			}
+		}
+		if (row.href) {
+			row.ariaLabel = `${row.label} (${disambig})`;
+		}
 	}
 
+	// Review 2 L1: pass uncut ring label sources to LevelExplorer so free width is
+	// measured first (up to 3 lines) before any name is shortened.
 	const segmentShortSources = grouped.segments.map((seg) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
 		const disp = segNode ? displayNodeLabel(segNode, locale, index, areasEn) : null;
-		return seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
+		const base = seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
+		const department = seg.isOther ? undefined : departmentBySegKey.get(seg.key);
+		// Where every entry carries the page's one name, the department alone says more in less room.
+		if (department) return labelCounts.size === 1 ? department : `${base} (${department})`;
+		const dupNum = seg.isOther ? undefined : duplicateNumberBySegKey.get(seg.key);
+		return dupNum && !base.includes(dupNum) ? `${base} (${dupNum})` : base;
 	});
-	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
+	// Beside departments, an entry left with the page's own name keeps its number, or it reads as the whole page.
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources).map((label, i) =>
+		labelCounts.size === 1 && departmentBySegKey.size > 0 ? segmentShortSources[i] : label,
+	);
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
@@ -1340,7 +1290,7 @@ export function prepareLevelExplorer(
 		total: allUnreported ? null : levelTotal,
 		termSectionPrefix: annotateProvisionalInAnswer ? `ring-answer-${lens}-${node.id}-${fiscalYear}` : undefined,
 		parts: grouped.rows.map((item, idx) => ({
-			label: rows[idx].label,
+			label: (labelCounts.size === 1 ? departmentByRow.get(idx) : undefined) ?? rows[idx].label,
 			labelLang: rows[idx].labelLang,
 			amount: item.reported ? item.expenses : null,
 			shareLabel: rows[idx].shareLabel,

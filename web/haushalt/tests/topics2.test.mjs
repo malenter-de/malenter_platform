@@ -2468,7 +2468,7 @@ codes = ["3.6.5"]
 	assert.equal(taxExp.rows[0].colorSlot, "8", "L1: income topic rows without accounts must use income slot");
 	assert.equal(taxExp.segments[0].colorSlot, "8", "L1: income topic ring segments must use income slot");
 
-	// L2: non-colliding ring labels keep base 24-char truncation instead of losing words globally.
+	// Brief 4 (replaces old L2 24-char mid-word slice): topic ring labels use the two-line room before cutting.
 	const kitaTopic = built.topics.find((tp) => tp.id === "kitas");
 	assert.ok(kitaTopic);
 	const kitaY = findTopicYear(kitaTopic, 2020);
@@ -2476,12 +2476,12 @@ codes = ["3.6.5"]
 	const kitaExp = prepareTopicExplorer(kitaTopic, kitaY, tree, 2020, "de", true);
 	assert.equal(
 		kitaExp.segments[0].shortLabel,
-		"Tageseinrichtungen für K…",
-		`L2: non-colliding ring label must keep base truncation, got "${kitaExp.segments[0].shortLabel}"`,
+		"Tageseinrichtungen für Kinder",
+		`Brief 4: topic ring label must stay uncut when two-line room fits, got "${kitaExp.segments[0].shortLabel}"`,
 	);
 	assert.equal(
 		taxExp.segments[0].shortLabel,
-		"Steuern, allgemeine Zuwe…",
-		`L2: non-colliding ring label must keep base truncation, got "${taxExp.segments[0].shortLabel}"`,
+		"Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+		`Brief 4: topic ring label must stay uncut when two-line room fits, got "${taxExp.segments[0].shortLabel}"`,
 	);
 });

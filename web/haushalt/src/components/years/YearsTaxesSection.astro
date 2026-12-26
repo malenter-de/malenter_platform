@@ -2,9 +2,10 @@
 import type { Locale } from "../../i18n/locales.ts";
 import type { TaxHistorySection, TaxRatesHistorySection } from "../../lib/development.ts";
 import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
-import { fill } from "../../lib/text.ts";
+import { fill, joinInlineParts } from "../../lib/text.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
 import HistoryChart from "../HistoryChart.svelte";
+import InlinePart from "../InlinePart.astro";
 import StepSeriesChart from "../StepSeriesChart.svelte";
 
 interface Props {
@@ -73,11 +74,13 @@ const dataLang = locale === "de" ? undefined : "de";
 					<p class="cross-link-row" data-dev-taxes-income-links>
 						{fill(dev.q2IncomeLinkIntro, { budgetFirstYear: taxes.budgetFirstYear })}{" "}
 						{taxes.incomeTaxesHref && (
-							<a class="source-link" href={taxes.incomeTaxesHref}>
-								{fill(dev.q2IncomeLinkTaxes, { year: taxes.incomeLinkYear })}
-							</a>
+							<InlinePart sep={Boolean(taxes.incomeOverviewHref)}>
+								<a class="source-link" href={taxes.incomeTaxesHref}>
+									{fill(dev.q2IncomeLinkTaxes, { year: taxes.incomeLinkYear })}
+								</a>
+							</InlinePart>
 						)}
-						{taxes.incomeTaxesHref && taxes.incomeOverviewHref && " · "}
+						{taxes.incomeTaxesHref && taxes.incomeOverviewHref && " "}
 						{taxes.incomeOverviewHref && (
 							<a class="source-link" href={taxes.incomeOverviewHref}>
 								{fill(dev.q2IncomeLinkOverview, { year: taxes.incomeLinkYear })}
@@ -87,16 +90,17 @@ const dataLang = locale === "de" ? undefined : "de";
 				)}
 
 				<p class="section-source-line" data-section-source="taxes">
-					<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-					{[
-						...taxesSources.flatMap((src, idx) => [
-							idx > 0 ? ", " : null,
-							dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
-						]),
-						taxesSources.length > 0 ? ", " : null,
-						`${dev.kindAccounts} / ${dev.kindPlan}`,
-					]}
-					{" · "}
+					<InlinePart sep>
+						<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+						{[
+							...taxesSources.flatMap((src, idx) => [
+								idx > 0 ? ", " : null,
+								dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+							]),
+							taxesSources.length > 0 ? ", " : null,
+							`${dev.kindAccounts} / ${dev.kindPlan}`,
+						]}
+					</InlinePart>{" "}
 					{tr.sectionSourceStatsAppendix}{" "}
 					<a class="source-link" href={statsHref}>
 						{t.nav.statistics}
@@ -181,7 +185,7 @@ const dataLang = locale === "de" ? undefined : "de";
 											{taxes.hasAnyBreaks && (
 												<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 													{row.breakNotes.length > 0 ? (
-														row.breakNotes.join(" · ")
+														joinInlineParts(row.breakNotes)
 													) : (
 														<>
 															<span aria-hidden="true">{dev.notCollectedWord}</span>
@@ -250,12 +254,13 @@ const dataLang = locale === "de" ? undefined : "de";
 				</div>
 
 				<p class="section-source-line" data-section-source="tax-rates">
-					<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-					{taxRatesSources.map((src, idx) => [
-						idx > 0 ? ", " : null,
-						dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
-					])}
-					{" · "}
+					<InlinePart sep>
+						<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+						{taxRatesSources.map((src, idx) => [
+							idx > 0 ? ", " : null,
+							dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+						])}
+					</InlinePart>{" "}
 					{tr.sectionSourceStatsAppendix}{" "}
 					<a class="source-link" href={statsHref}>
 						{t.nav.statistics}
@@ -311,7 +316,7 @@ const dataLang = locale === "de" ? undefined : "de";
 											{taxRates.chart.breakNotes.length > 0 && (
 												<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 													{row.breakNotes.length > 0 ? (
-														row.breakNotes.join(" · ")
+														joinInlineParts(row.breakNotes)
 													) : (
 														<>
 															<span aria-hidden="true">{dev.notCollectedWord}</span>

@@ -138,6 +138,8 @@ export interface CompactBriefFile {
 	chars: number;
 	headChars: number;
 	areaCodes?: readonly string[];
+	/** Content tags describing which sections or topics this chunk holds (e.g. rates, levies, topic:<id>). */
+	contentTags?: readonly string[];
 	/** True for a lightweight base index emitted alongside numbered split parts so bookmarked base URLs never 404. */
 	isIndex?: boolean;
 }
@@ -371,6 +373,7 @@ function wrapBriefFile(
 		promptLabel: string;
 		bodyLines: readonly string[];
 		areaCodes?: readonly string[];
+		contentTags?: readonly string[];
 		isIndex?: boolean;
 	},
 	enforce = true,
@@ -390,9 +393,69 @@ function wrapBriefFile(
 		text,
 		chars: text.length,
 		headChars: head.length,
-		...(spec.areaCodes ? { areaCodes: spec.areaCodes } : {}),
+		...(spec.areaCodes?.length ? { areaCodes: spec.areaCodes } : {}),
+		...(spec.contentTags?.length ? { contentTags: spec.contentTags } : {}),
 		...(spec.isIndex ? { isIndex: true } : {}),
 	};
+}
+
+/**
+ * Join a list of area/section labels for a split-chunk head description so the full
+ * brief head stays within MAX_BRIEF_HEAD_CHARS (hh-ask-short F2). Unchanged when the
+ * full list already fits; otherwise shortens with "+ N weitere" / "+ N more".
+ */
+function fitSplitDescriptionForHead(
+	ctx: BriefCtx,
+	routePath: string,
+	title: string,
+	labels: readonly string[],
+	formatDesc: (joined: string) => string,
+	fallbackDesc: string,
+): string {
+	const headFits = (description: string): boolean => {
+		const { cb } = ctx;
+		const { area, release } = ctx.inp.budget;
+		const head = [
+			`# ${fill(cb.headTitle, { municipality: area.name, title })}`,
+			"",
+			fill(cb.headMeta, {
+				municipality: area.name,
+				ars: area.ars,
+				releaseLabel: release.label,
+				releaseDate: ctx.releaseDate,
+				baseUrl: ctx.baseUrl,
+			}),
+			fill(cb.headContent, { description }),
+			"",
+			cb.headRulesHeading,
+			...cb.headRules.map((rule, i) => `${i + 1}. ${rule}`),
+			cb.headTruncatedWarning,
+		].join("\n");
+		return head.length <= MAX_BRIEF_HEAD_CHARS;
+	};
+
+	const fullDesc = formatDesc(labels.join(", "));
+	if (headFits(fullDesc)) return fullDesc;
+
+	for (let keep = labels.length - 1; keep >= 1; keep -= 1) {
+		const suffix = fill(ctx.cb.splitMoreSuffix, { count: labels.length - keep });
+		const candidate = formatDesc(`${labels.slice(0, keep).join(", ")}, ${suffix}`);
+		if (headFits(candidate)) return candidate;
+	}
+
+	if (labels.length >= 1) {
+		const suffix = labels.length > 1 ? `, ${fill(ctx.cb.splitMoreSuffix, { count: labels.length - 1 })}` : "";
+		const first = labels[0];
+		for (let len = first.length - 1; len >= 12; len -= 1) {
+			const candidate = formatDesc(`${first.slice(0, len).trimEnd()}…${suffix}`);
+			if (headFits(candidate)) return candidate;
+		}
+	}
+
+	if (headFits(fallbackDesc)) return fallbackDesc;
+	throw new Error(
+		`Brief head for ${routePath} exceeds ${MAX_BRIEF_HEAD_CHARS} characters even with fallback description.`,
+	);
 }
 
 /** Keep an area-tagged list in one file if <= maxChars; else pack whole main areas greedily into <= maxChars files. */
@@ -424,14 +487,25 @@ function buildAreaSplittableFiles<T extends AreaTag>(
 	}
 
 	const makeChunk = (gs: typeof groups, idx: number, enforce: boolean) => {
-		const areas = gs.map((g) => g.label).join(", ");
+		const labels = gs.map((g) => g.label);
+		const areas = labels.join(", ");
+		const part = `${basePart}-${idx}`;
+		const title = fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx });
+		const description = fitSplitDescriptionForHead(
+			ctx,
+			briefPartRoute(ctx.locale, part),
+			title,
+			labels,
+			(joined) => fill(ctx.cb.splitDescription, { areas: joined }),
+			meta.description,
+		);
 		return wrapBriefFile(
 			ctx,
 			{
 				topic,
-				part: `${basePart}-${idx}`,
-				title: fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx }),
-				description: fill(ctx.cb.splitDescription, { areas }),
+				part,
+				title,
+				description,
 				promptLabel: fill(ctx.cb.splitPromptLabel, { label: meta.promptLabel, areas }),
 				bodyLines: renderBody(gs.flatMap((g) => g.items)),
 				areaCodes: gs.map((g) => g.code || g.label),
@@ -472,6 +546,10 @@ interface SectionBlock {
 	lines: readonly string[];
 	/** Optional override when this block begins a new numbered part (e.g. promoting ### to ##). */
 	standaloneLines?: readonly string[];
+	/** Optional main-area codes covered by this block (e.g. for curated topics). */
+	areaCodes?: readonly string[];
+	/** Optional semantic content tags describing what figures this block holds (e.g. rates, levies, years, debt). */
+	contentTags?: readonly string[];
 }
 
 /**
@@ -503,21 +581,34 @@ function buildSectionSplittableFiles(
 	const makeChunk = (subset: readonly SectionBlock[], idx: number, enforce: boolean) => {
 		const labels = subset.map((b) => b.label);
 		const sections = labels.join(", ");
+		const part = `${basePart}-${idx}`;
+		const title = fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx });
 		const promptLabel = opts?.promptLabelForPart
 			? opts.promptLabelForPart(idx, labels)
 			: fill(ctx.cb.sectionSplitPromptLabel, { partNum: idx, sections });
 		const description = opts?.descriptionForPart
 			? opts.descriptionForPart(idx, labels)
-			: fill(ctx.cb.sectionSplitDescription, { sections });
+			: fitSplitDescriptionForHead(
+					ctx,
+					briefPartRoute(ctx.locale, part),
+					title,
+					labels,
+					(joined) => fill(ctx.cb.sectionSplitDescription, { sections: joined }),
+					meta.description,
+				);
+		const areaCodes = [...new Set(subset.flatMap((b) => b.areaCodes ?? []))];
+		const contentTags = [...new Set(subset.flatMap((b) => b.contentTags ?? []))];
 		return wrapBriefFile(
 			ctx,
 			{
 				topic,
-				part: `${basePart}-${idx}`,
-				title: fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx }),
+				part,
+				title,
 				description,
 				promptLabel,
 				bodyLines: renderBlockSet(subset),
+				...(areaCodes.length > 0 ? { areaCodes } : {}),
+				...(contentTags.length > 0 ? { contentTags } : {}),
 			},
 			enforce,
 		);
@@ -857,16 +948,17 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 					]
 				: [];
 		return [
-			{ label: cb.overviewSections.years, lines: yearsBlockLines },
-			...cashBlock,
-			{ label: cb.overviewSections.loans, lines: loansBlockLines },
+			{ label: cb.overviewSections.years, lines: yearsBlockLines, contentTags: ["years"] },
+			...cashBlock.map((b) => ({ ...b, contentTags: ["cash"] })),
+			{ label: cb.overviewSections.loans, lines: loansBlockLines, contentTags: ["loans", "interest", "debt"] },
 			{
 				label: cb.overviewSections.debt,
 				lines: [`### ${cb.sec6DebtHeading}`, "", ...debtBody],
 				standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...debtBody],
+				contentTags: ["debt"],
 			},
-			{ label: cb.overviewSections.gaps, lines: gapsBlockLines },
-			{ label: cb.overviewSections.sources, lines: sourcesBlockLines },
+			{ label: cb.overviewSections.gaps, lines: gapsBlockLines, contentTags: ["gaps"] },
+			{ label: cb.overviewSections.sources, lines: sourcesBlockLines, contentTags: ["sources"] },
 		];
 	};
 
@@ -904,12 +996,13 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 	});
 }
 
-// ── File 2: Taxes, levies and grants ──
+// ── File 2: Taxes, levies and grants (splits by section if > maxChars) ──
 
-function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
+function renderTaxesFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, t, dash, navYearsAsc, planByYear, fsModel } = ctx;
 	const { taxOverview } = ctx.inp;
-	const lines: string[] = [];
+	const blocks: SectionBlock[] = [];
+	const ratesLines: string[] = [];
 
 	// Most-asked figures first: (1) official tax assessment rates (Hebesätze),
 	// (2) individual taxes, grants and levies, (3) ordinary income by kind.
@@ -975,7 +1068,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 			const rateBreakParts = [...rateBreakGroups.values()]
 				.sort((a, b) => a.year - b.year)
 				.map((g) => `${g.year} (${g.series.join(", ")}): ${g.text}`);
-			lines.push(
+			ratesLines.push(
 				`## ${cb.sec5RatesHeading}`,
 				"",
 				fill(cb.sec5RatesPathNote, {
@@ -989,6 +1082,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				...renderTable([cb.sec5ColKind, cb.sec5ColRate], rateRows, dash),
 				"",
 			);
+			blocks.push({ label: cb.sec5RatesHeading, lines: ratesLines, contentTags: ["rates"] });
 		}
 	}
 
@@ -1273,6 +1367,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		.filter((m) => dCols.some((c) => (c.values.get(m.key) ?? 0) !== 0))
 		.sort((a, b) => catOrd[a.cat] - catOrd[b.cat] || b.latest - a.latest || a.label.localeCompare(b.label, "de-DE"));
 
+	const detailsLines: string[] = [];
 	if (dCols.length && metas.length) {
 		const yPat = (p: string) => p.replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
 		const segs = [
@@ -1301,12 +1396,12 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 					]
 				: []),
 		];
-		lines.push(`## ${cb.sec5DetailsHeading}`, "");
-		if (segs.length) lines.push(`${cb.sec5DetailsPathPrefix} ${segs.join(", ")}.`);
-		lines.push(...planPathLines);
+		detailsLines.push(`## ${cb.sec5DetailsHeading}`, "");
+		if (segs.length) detailsLines.push(`${cb.sec5DetailsPathPrefix} ${segs.join(", ")}.`);
+		detailsLines.push(...planPathLines);
 		if (accOnlyYears.length)
-			lines.push(fill(cb.sec5DetailsAccountsOnlyNote, { years: formatYearRanges(accOnlyYears) }));
-		lines.push(
+			detailsLines.push(fill(cb.sec5DetailsAccountsOnlyNote, { years: formatYearRanges(accOnlyYears) }));
+		detailsLines.push(
 			...suppNotes,
 			"",
 			...renderTable(
@@ -1321,8 +1416,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 			"",
 		);
 	} else {
-		lines.push(cb.sec5NoDetailsNote, "");
+		detailsLines.push(cb.sec5NoDetailsNote, "");
 	}
+	blocks.push({
+		label: cb.sec5DetailsHeading,
+		lines: detailsLines,
+		contentTags: ["taxes", "transfers", "levies"],
+	});
 
 	const kindCols: { year: number; header: string; supp: boolean; byRow: Map<number, number> }[] = [];
 	const kindLabels = new Map<number, string>();
@@ -1348,6 +1448,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		}
 		kindCols.push({ year: fy.fiscal_year, header, supp, byRow });
 	}
+	const kindsLines: string[] = [];
 	if (kindCols.length && kindLabels.size) {
 		const newest = kindCols[kindCols.length - 1];
 		const rows = [...kindLabels.entries()]
@@ -1357,7 +1458,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				...kindCols.map((c) => (c.byRow.has(r) ? fmtEuro(c.byRow.get(r), locale, dash) : dash)),
 			]);
 		const pat = incomeRoute(locale, SENTINEL_YEAR, "default").replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
-		lines.push(
+		kindsLines.push(
 			`## ${cb.sec5KindsHeading}`,
 			"",
 			fill(kindCols.some((c) => c.supp) ? cb.sec5KindsPathNoteSupp : cb.sec5KindsPathNote, {
@@ -1368,14 +1469,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 			...renderTable([cb.sec5ColKind, ...kindCols.map((c) => c.header)], rows, dash),
 		);
 	} else {
-		lines.push(cb.sec5NoDataNote);
+		kindsLines.push(cb.sec5NoDataNote);
 	}
+	blocks.push({ label: cb.sec5KindsHeading, lines: kindsLines, contentTags: ["income-kinds"] });
 
-	return wrapBriefFile(ctx, {
-		topic: "taxes",
-		part: briefTopicPart.taxes[locale],
-		...cb.files.taxes,
-		bodyLines: lines,
+	return buildSectionSplittableFiles(ctx, "taxes", blocks, {
+		promptLabelForPart: (_partNum, sections) =>
+			fill(cb.splitPromptLabel, { label: cb.files.taxes.promptLabel, areas: sections.join(", ") }),
 	});
 }
 
@@ -1641,120 +1741,152 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 	});
 }
 
-// ── File 4: Curated everyday topics ──
+// ── File 4: Curated everyday topics (splits by topic if > maxChars) ──
 
-function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
+function renderTopicsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, dash, navYears, planByYear } = ctx;
 	const { topics } = ctx.inp;
 	const missing = cb.notReported;
-	const taxesPath = briefTopicRoute(locale, "taxes");
-	const lines: string[] = [`## ${cb.sec8Heading}`, ""];
+	const rawTaxesPath = briefTopicRoute(locale, "taxes");
+	const taxesPath = ctx.inp.site ? new URL(rawTaxesPath, ctx.inp.site).href : rawTaxesPath;
 
 	if (!topics.length) {
-		lines.push(cb.sec8NoTopicsNote);
-	} else {
-		lines.push(cb.sec8Intro, "");
-		for (const topic of topics) {
-			const synonyms = locale === "de" ? topic.synonyms_de : topic.synonyms_en;
-			const topicYears = prepareTopicYears(topic, locale, "neutral");
-			const droppedByYear = new Map<number, { row: number; label: string; amount: number }[]>();
-			const pageYears: number[] = [];
-			let newestFy: FiscalYear | null = null;
-
-			for (const fy of navYears) {
-				const yearData = findTopicYear(topic, fy.fiscal_year);
-				if (!yearData || !yearData.has_page || yearData.parts.length === 0) continue;
-				pageYears.push(fy.fiscal_year);
-				const accParts = yearData.accounts;
-				if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
-					const rowSums = accParts.dropped_row_summaries.map((s) => ({
-						row: s.row,
-						label: normalizePrintedLabel(s.label),
-						amount: s.amount_eur,
-					}));
-					if (rowSums.length) {
-						droppedByYear.set(fy.fiscal_year, rowSums);
-						continue;
-					}
-				}
-				if (!newestFy) newestFy = fy;
-			}
-
-			lines.push(`### ${topicDisplayName(topic, locale)}`);
-			if (synonyms.length) lines.push(`- ${cb.sec8SynonymsLabel}: ${synonyms.join(", ")}`);
-			if (newestFy && !isTopicItemsMode(topic)) {
-				const newestData = findTopicYear(topic, newestFy.fiscal_year);
-				const status = fyStatus(newestFy, planByYear, locale);
-				const summary =
-					topic.measure === "interest"
-						? fill(cb.sec8NewestSummaryInterest, {
-								year: newestFy.fiscal_year,
-								status,
-								paid: fmtEuro(newestData?.interest_paid_eur ?? null, locale, missing),
-								received: fmtEuro(newestData?.interest_income_eur ?? null, locale, missing),
-								net: fmtEuro(newestData?.net_interest_eur ?? null, locale, missing, true),
-							})
-						: topic.measure === "income"
-							? fill(cb.sec8NewestSummaryIncome, {
-									year: newestFy.fiscal_year,
-									status,
-									income: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
-								})
-							: fill(cb.sec8NewestSummaryExpenses, {
-									year: newestFy.fiscal_year,
-									status,
-									expenses: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
-									income: fmtEuro(newestData?.own_income_eur ?? null, locale, missing),
-									subsidy: fmtEuro(newestData?.subsidy_eur ?? null, locale, missing, true),
-								});
-				lines.push(`- ${summary}`);
-			}
-
-			let hasPlanning = false;
-			const course = topicYears.rows.flatMap((r) => {
-				if (r.isMissing || droppedByYear.has(r.year)) return [];
-				const amt = r.isPlanning ? r.planningExact : (r.actualExact ?? r.plannedExact);
-				if (!amt) return [];
-				if (r.isPlanning) hasPlanning = true;
-				const tag = r.isPlanning
-					? cb.sec8TagPlanning
-					: r.actualExact
-						? r.actualIsProvisional
-							? cb.sec8TagProvisional
-							: cb.sec8TagActual
-						: cb.sec8TagPlanned;
-				return [`${r.year} (${tag}): ${clean(amt)}`];
-			});
-			if (course.length) {
-				const lbl =
-					topic.measure === "interest"
-						? cb.sec8CourseLabelInterest
-						: topic.measure === "income"
-							? cb.sec8CourseLabelIncome
-							: cb.sec8CourseLabelExpenses;
-				lines.push(`- ${lbl}: ${course.join("; ")}`);
-			}
-			for (const [yr, sums] of [...droppedByYear.entries()].sort((a, b) => a[0] - b[0])) {
-				const rowSums = sums
-					.map((s) => fill(cb.sec5RowSumEntry, { label: s.label, row: s.row, amount: fmtEuro(s.amount, locale, dash) }))
-					.join(", ");
-				lines.push(`- ${fill(cb.sec8SupplementDroppedNote, { year: yr, rowSums, taxesPath })}`);
-			}
-			if (pageYears.length) {
-				const pattern = topicRoute(locale, SENTINEL_YEAR, topic.id).replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
-				lines.push(
-					`- ${fill(hasPlanning ? cb.sec8PagePattern : cb.sec8PagePatternNoPlanning, { pattern, years: formatYearRanges(pageYears), trendPath: trendRoute(locale) })}`,
-				);
-			}
-			lines.push("");
-		}
+		return [
+			wrapBriefFile(ctx, {
+				topic: "topics",
+				part: briefTopicPart.topics[locale],
+				...cb.files.topics,
+				bodyLines: [`## ${cb.sec8Heading}`, "", cb.sec8NoTopicsNote],
+			}),
+		];
 	}
 
-	return wrapBriefFile(ctx, {
-		topic: "topics",
-		part: briefTopicPart.topics[locale],
-		...cb.files.topics,
-		bodyLines: lines,
+	const headerLines = [`## ${cb.sec8Heading}`, "", cb.sec8Intro, ""];
+	const blocks: SectionBlock[] = topics.map((topic, idx) => {
+		const topicLines: string[] = [];
+		const synonyms = locale === "de" ? topic.synonyms_de : topic.synonyms_en;
+		const topicYears = prepareTopicYears(topic, locale, "neutral");
+		const droppedByYear = new Map<number, { row: number; label: string; amount: number }[]>();
+		const pageYears: number[] = [];
+		let newestFy: FiscalYear | null = null;
+
+		for (const fy of navYears) {
+			const yearData = findTopicYear(topic, fy.fiscal_year);
+			if (!yearData?.has_page || yearData.parts.length === 0) continue;
+			pageYears.push(fy.fiscal_year);
+			const accParts = yearData.accounts;
+			if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
+				const rowSums = accParts.dropped_row_summaries.map((s) => ({
+					row: s.row,
+					label: normalizePrintedLabel(s.label),
+					amount: s.amount_eur,
+				}));
+				if (rowSums.length) {
+					droppedByYear.set(fy.fiscal_year, rowSums);
+					continue;
+				}
+			}
+			if (!newestFy) newestFy = fy;
+		}
+
+		const displayName = topicDisplayName(topic, locale);
+		topicLines.push(`### ${displayName}`);
+		if (synonyms.length) topicLines.push(`- ${cb.sec8SynonymsLabel}: ${synonyms.join(", ")}`);
+		if (newestFy && !isTopicItemsMode(topic)) {
+			const newestData = findTopicYear(topic, newestFy.fiscal_year);
+			const status = fyStatus(newestFy, planByYear, locale);
+			const summary =
+				topic.measure === "interest"
+					? fill(cb.sec8NewestSummaryInterest, {
+							year: newestFy.fiscal_year,
+							status,
+							paid: fmtEuro(newestData?.interest_paid_eur ?? null, locale, missing),
+							received: fmtEuro(newestData?.interest_income_eur ?? null, locale, missing),
+							net: fmtEuro(newestData?.net_interest_eur ?? null, locale, missing, true),
+						})
+					: topic.measure === "income"
+						? fill(cb.sec8NewestSummaryIncome, {
+								year: newestFy.fiscal_year,
+								status,
+								income: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
+							})
+						: fill(cb.sec8NewestSummaryExpenses, {
+								year: newestFy.fiscal_year,
+								status,
+								expenses: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
+								income: fmtEuro(newestData?.own_income_eur ?? null, locale, missing),
+								subsidy: fmtEuro(newestData?.subsidy_eur ?? null, locale, missing, true),
+							});
+			topicLines.push(`- ${summary}`);
+		}
+
+		let hasPlanning = false;
+		const course = topicYears.rows.flatMap((r) => {
+			if (r.isMissing || droppedByYear.has(r.year)) return [];
+			const amt = r.isPlanning ? r.planningExact : (r.actualExact ?? r.plannedExact);
+			if (!amt) return [];
+			if (r.isPlanning) hasPlanning = true;
+			const tag = r.isPlanning
+				? cb.sec8TagPlanning
+				: r.actualExact
+					? r.actualIsProvisional
+						? cb.sec8TagProvisional
+						: cb.sec8TagActual
+					: cb.sec8TagPlanned;
+			return [`${r.year} (${tag}): ${clean(amt)}`];
+		});
+		if (course.length) {
+			const lbl =
+				topic.measure === "interest"
+					? cb.sec8CourseLabelInterest
+					: topic.measure === "income"
+						? cb.sec8CourseLabelIncome
+						: cb.sec8CourseLabelExpenses;
+			topicLines.push(`- ${lbl}: ${course.join("; ")}`);
+		}
+		for (const [yr, sums] of [...droppedByYear.entries()].sort((a, b) => a[0] - b[0])) {
+			const rowSums = sums
+				.map((s) => fill(cb.sec5RowSumEntry, { label: s.label, row: s.row, amount: fmtEuro(s.amount, locale, dash) }))
+				.join(", ");
+			topicLines.push(`- ${fill(cb.sec8SupplementDroppedNote, { year: yr, rowSums, taxesPath })}`);
+		}
+		if (pageYears.length) {
+			const pattern = topicRoute(locale, SENTINEL_YEAR, topic.id).replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
+			topicLines.push(
+				`- ${fill(hasPlanning ? cb.sec8PagePattern : cb.sec8PagePatternNoPlanning, { pattern, years: formatYearRanges(pageYears), trendPath: trendRoute(locale) })}`,
+			);
+		}
+		topicLines.push("");
+
+		const topicAreaCodes = new Set<string>();
+		for (const code of topic.codes ?? []) {
+			const lead = code.trim().split(".")[0];
+			if (/^\d+$/.test(lead)) topicAreaCodes.add(lead);
+		}
+		for (const yr of topic.years ?? []) {
+			for (const part of yr.parts ?? []) {
+				const rawCode = ("area_code" in part && typeof part.area_code === "string" ? part.area_code : part.code) ?? "";
+				const lead = rawCode.trim().split(".")[0];
+				if (/^\d+$/.test(lead)) topicAreaCodes.add(lead);
+			}
+		}
+		const topicContentTags: string[] = [`topic:${topic.id}`];
+		if (topic.measure === "interest") topicContentTags.push("interest");
+		if (topic.measure === "income") topicContentTags.push("taxes");
+		if ((topic.items?.length ?? 0) > 0) topicContentTags.push("levies", "taxes");
+
+		return {
+			label: displayName,
+			lines: idx === 0 ? [...headerLines, ...topicLines] : topicLines,
+			standaloneLines: [...headerLines, ...topicLines],
+			...(topicAreaCodes.size > 0 ? { areaCodes: [...topicAreaCodes] } : {}),
+			contentTags: topicContentTags,
+		};
+	});
+
+	return buildSectionSplittableFiles(ctx, "topics", blocks, {
+		promptLabelForPart: (_partNum, names) =>
+			fill(cb.splitPromptLabel, { label: cb.files.topics.promptLabel, areas: names.join(", ") }),
 	});
 }
 
@@ -2084,9 +2216,9 @@ export function renderCompactBriefs(inputs: CompactBriefInputs): CompactBriefFil
 	};
 
 	const others: CompactBriefFile[] = [
-		renderTaxesFile(ctx),
+		...renderTaxesFiles(ctx),
 		...renderTasksFiles(ctx),
-		renderTopicsFile(ctx),
+		...renderTopicsFiles(ctx),
 		...renderUnitsFiles(ctx),
 		...renderInvestmentsFiles(ctx),
 		...renderSupplementsFiles(ctx),

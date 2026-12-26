@@ -5,6 +5,7 @@
 import "../styles/notices.css";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
+import InlinePart from "../components/InlinePart.astro";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import PerResidentAmount from "../components/PerResidentAmount.svelte";
@@ -133,20 +134,12 @@ const trendSuppTracker = createSectionTermTracker(locale, `trend-supp-${meta.id}
 function splitSourceSupplementLabel(label: string) {
 	const match = label.match(/^(.+?)\s+(\([^)]*(?:Nachtrag|supplement)[^)]*\))$/i);
 	if (!match) return null;
-	const segments = annotateTextWithTerms(match[2], trendSuppTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	const segments = annotateTextWithTerms(match[2], trendSuppTracker, new Set(["nachtragshaushalt"]));
 	return { base: match[1], parenSegments: segments };
 }
 
 function annotateTrendSupplementOnly(text: string) {
-	return annotateTextWithTerms(text, trendSuppTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, trendSuppTracker, new Set(["nachtragshaushalt"]));
 }
 
 const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
@@ -374,16 +367,18 @@ const distributionLink = {
 		<div class="wrap section-stack">
 			<div class="picture-head">
 				<h2 id="trend-years-heading" class="display-md">
-					{ov.yearsHeading}
+					<InlinePart sep={Boolean(trendSupplementNotice)}>{ov.yearsHeading}</InlinePart>
 					{trendSupplementNotice && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							<TermText
-								segments={annotateTrendSupplementOnly(
-									formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
-								)}
-							/>
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								<TermText
+									segments={annotateTrendSupplementOnly(
+										formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
+									)}
+								/>
+							</span>
+						</>
 					)}
 				</h2>
 				<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
@@ -712,34 +707,37 @@ const distributionLink = {
 									<td class="sources-cell">
 										{row.sources.map((src, sIdx) => {
 											const splitSupp = splitSourceSupplementLabel(src.label);
+											const hasNext = sIdx < row.sources.length - 1;
 											return (
 												<>
-													{sIdx > 0 && " · "}
-													<span class="source-item">
-														{src.href ? (
-															splitSupp ? (
-																<>
+													{sIdx > 0 && " "}
+													<InlinePart sep={hasNext}>
+														<span class="source-item">
+															{src.href ? (
+																splitSupp ? (
+																	<>
+																		<a class="source-doc-link" href={src.href}>
+																			{splitSupp.base}
+																		</a>{" "}
+																		<TermText segments={splitSupp.parenSegments} />
+																	</>
+																) : (
 																	<a class="source-doc-link" href={src.href}>
-																		{splitSupp.base}
-																	</a>{" "}
-																	<TermText segments={splitSupp.parenSegments} />
-																</>
+																		{src.label}
+																	</a>
+																)
 															) : (
-																<a class="source-doc-link" href={src.href}>
-																	{src.label}
-																</a>
-															)
-														) : (
-															<TermText segments={annotateTrendSupplementOnly(src.label)} />
-														)}
-														{src.heldBackDetail && (
-															<span class="held-back-detail" data-held-back-mark>
-																{" "}
-																<span aria-hidden="true">⚠</span>
-																<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-															</span>
-														)}
-													</span>
+																<TermText segments={annotateTrendSupplementOnly(src.label)} />
+															)}
+															{src.heldBackDetail && (
+																<span class="held-back-detail" data-held-back-mark>
+																	{" "}
+																	<span aria-hidden="true">⚠</span>
+																	<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+																</span>
+															)}
+														</span>
+													</InlinePart>
 												</>
 											);
 										})}
@@ -800,11 +798,12 @@ const distributionLink = {
 				aria-label={t.source.heading}
 			>
 				<p class="source-line" data-source-line>
-					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-					{trend.sourcePlanNames.join(", ")}
+					<InlinePart sep={Boolean(newestPlanDoc)}>
+						<span class="source-prefix">{ov.sourceLinePrefix}</span> {trend.sourcePlanNames.join(", ")}
+					</InlinePart>
 					{newestPlanDoc && (
 						<>
-							{" · "}
+							{" "}
 							<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
 								{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
 							</a>{" "}

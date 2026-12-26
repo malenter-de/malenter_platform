@@ -407,9 +407,9 @@
 [data-years-overview-page] .source-link,
 [data-years-overview-page] .source-doc-link,
 [data-years-overview-page] .planning-glossary-link {
-	display: inline-block;
-	min-height: 1.5rem;
-	padding-block: 0.15rem;
+	display: inline;
+	padding-block: 0.25rem;
+	line-height: 1.75rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

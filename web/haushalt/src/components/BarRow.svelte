@@ -41,8 +41,10 @@ interface Props {
 	colorShade?: ShadeStep;
 	/** True when a top-level area with its own colour is folded into the grey "Übrige" ring segment. */
 	foldedInOther?: boolean;
-	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
+	/** Optional visual number linking demoted ring segments to their list rows (M7 / S2). */
 	segmentNumber?: number;
+	/** Optional visual number shown only below 960 px where narrow ring uses outside number keys (< 5.6 %). */
+	narrowSegmentNumber?: number;
 	/** Optional print-only list number pairing truncated desktop ring labels to their list rows (Review 4 L5). */
 	printSegmentNumber?: number;
 	/** Optional secondary note below the row (e.g. share of the whole budget). */
@@ -75,6 +77,7 @@ const {
 	colorShade,
 	foldedInOther = false,
 	segmentNumber,
+	narrowSegmentNumber,
 	printSegmentNumber,
 	subLabel,
 	subLabelSegments,
@@ -83,6 +86,18 @@ const {
 	note,
 	reported = true,
 }: Props = $props();
+
+const INLINE_SEP_GLUE = "\u00A0·";
+const glueInlineMiddots = (text: string) => text.replace(/[ \t\r\n]+·[ \t\r\n]+/g, "\u00A0· ");
+const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] => {
+	if (segments.length === 0) return [];
+	const last = segments[segments.length - 1];
+	const nextLast: TermTextSegment =
+		last.kind === "term"
+			? { kind: "term", term: { ...last.term, trailingPunct: `${last.term.trailingPunct ?? ""}${INLINE_SEP_GLUE}` } }
+			: { kind: "text", value: `${last.value}${INLINE_SEP_GLUE}` };
+	return [...segments.slice(0, -1), nextLast];
+};
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);
@@ -115,6 +130,12 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
+		{:else if narrowSegmentNumber !== undefined && printSegmentNumber !== undefined}
+			<span class="bar-num bar-num-narrow-and-print tnum" data-bar-num data-bar-num-print aria-hidden="true"
+				>{narrowSegmentNumber}</span
+			>
+		{:else if narrowSegmentNumber !== undefined}
+			<span class="bar-num bar-num-narrow-only tnum" data-bar-num aria-hidden="true">{narrowSegmentNumber}</span>
 		{:else if printSegmentNumber !== undefined}
 			<span class="bar-num bar-num-print-only tnum" data-bar-num-print aria-hidden="true">{printSegmentNumber}</span>
 		{/if}
@@ -180,19 +201,21 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	{#if subLabel || subLabelSegments || ringSubLabel}
 		<p class={`bar-sub tnum${subLabel || subLabelSegments ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
 			{#if subLabelSegments}
-				{#each subLabelSegments as seg, idx (idx)}
+				{#each ringSubLabel ? appendSepToSegments(subLabelSegments) : subLabelSegments as seg, idx (idx)}
 					{#if seg.kind === "term"}
 						<Term data={seg.term} />
 					{:else}
-						{seg.value}
+						{glueInlineMiddots(seg.value)}
 					{/if}
 				{/each}
 			{:else if subLabel}
-				{subLabel}
+				{glueInlineMiddots(subLabel)}{#if ringSubLabel}
+					<span class="bar-sub-ring inline-sep" data-ring-only aria-hidden="true">{INLINE_SEP_GLUE}</span>
+				{/if}
 			{/if}{#if ringSubLabel}
 				<span class="bar-sub-ring" data-ring-only
 					>{#if subLabel || subLabelSegments}
-						{" · "}
+						{" "}
 					{/if}{ringSubLabel}</span
 				>
 			{/if}
@@ -453,6 +476,18 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	z-index: 2;
 }
 
+.bar-num-narrow-only,
+.bar-num-narrow-and-print {
+	display: none;
+}
+
+@media screen and (max-width: 959px) {
+	.bar-num-narrow-only,
+	.bar-num-narrow-and-print {
+		display: inline-flex;
+	}
+}
+
 @media screen {
 	.bar-num-print-only {
 		display: none;
@@ -460,7 +495,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 }
 
 @media print {
-	.bar-num-print-only {
+	.bar-num-print-only,
+	.bar-num-narrow-and-print {
 		display: inline-flex;
 	}
 }

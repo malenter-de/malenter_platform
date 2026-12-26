@@ -34,7 +34,7 @@ import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { type RowMetaLike, requireRowBlock, rowPlainName } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignEllipsisFreeRingLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
+import { assignRingShortLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
 
 export type AccountsKindSide = "income" | "expenses";
 
@@ -573,8 +573,18 @@ export function prepareAccountsKindExplorer(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveItems.slice(0, headCount).map((it) => it.label);
-	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
+	const segNameCounts = new Map<string, number>();
+	for (const it of positiveItems.slice(0, headCount)) {
+		const key = it.label.trim().toLowerCase();
+		segNameCounts.set(key, (segNameCounts.get(key) ?? 0) + 1);
+	}
+	const segSources = positiveItems.slice(0, headCount).map((it) => {
+		const key = it.label.trim().toLowerCase();
+		return (segNameCounts.get(key) ?? 0) > 1 && it.item ? `${it.label} (${it.item})` : it.label;
+	});
+	// Measure-first (L1 / S2): pass full labels to LevelExplorer so names up to 3 lines
+	// render wherever room is free beside the ring instead of pre-demoting to bare numbers.
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -586,8 +596,7 @@ export function prepareAccountsKindExplorer(params: {
 		segments.push({
 			key: String(i),
 			label: it.label,
-			shortLabel: ringLabel ?? undefined,
-			preferNumberKey: ringLabel === null,
+			shortLabel: ringLabel,
 			labelLang: it.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(amt),

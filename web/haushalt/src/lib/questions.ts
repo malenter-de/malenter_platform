@@ -89,8 +89,6 @@ import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
-/** Result-statement model-form row for whole-budget staff expenses (Personalaufwendungen). */
-
 /** Inline run for rendering German API unit/group labels with `lang="de"` on English pages. */
 export interface LocalizedTextRun {
 	text: string;
@@ -226,6 +224,7 @@ export function validateQuestionsConfig(
 	topics: readonly Topic[],
 	treesByYear: ReadonlyMap<number, LensIndex>,
 	questionTargets?: readonly QuestionCodeTarget[] | null,
+	featuredContext?: { fiscalYear: number; planYear: number },
 ): void {
 	if (!Array.isArray(questionTargets)) {
 		throw new Error(`Missing \`question_targets\` in released topics answer. ${TOPICS_REFREEZE_HINT}`);
@@ -240,8 +239,17 @@ export function validateQuestionsConfig(
 			if (node.kind !== "root") allNodes.push(node);
 		}
 	}
+	const featuredTree = featuredContext ? (treesByYear.get(featuredContext.planYear) ?? null) : null;
+	const featuredNodes: Node[] = [];
+	if (featuredTree) {
+		for (const node of featuredTree.byId.values()) {
+			if (node.kind !== "root") featuredNodes.push(node);
+		}
+	}
 
 	const dead: string[] = [];
+	// A new year may lack what a question asks for: that answer is left out and the build says so.
+	const omitted: string[] = [];
 	for (const [slot, target] of entries) {
 		if (!target) continue;
 		if ("topic" in target) {
@@ -252,6 +260,14 @@ export function validateQuestionsConfig(
 			}
 			if (treesByYear.size > 0 && topic.measure !== "interest" && !topic.years.some((y) => y.has_page)) {
 				dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
+			} else if (
+				featuredContext &&
+				topic.measure !== "interest" &&
+				!topic.years.some((y) => y.fiscal_year === featuredContext.fiscalYear && y.has_page)
+			) {
+				omitted.push(
+					`[questions].${slot}: topic "${target.topic}" has no page in featured year ${featuredContext.fiscalYear}`,
+				);
 			}
 		} else {
 			if (treesByYear.size === 0) continue;
@@ -261,11 +277,25 @@ export function validateQuestionsConfig(
 					dead.push(`[questions].${slot}: code "${code}" matched no node in any released plan`);
 				}
 			}
+			if (
+				featuredContext &&
+				featuredTree &&
+				!target.codes.some((code) =>
+					featuredNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code)),
+				)
+			) {
+				omitted.push(
+					`[questions].${slot}: codes ${JSON.stringify(target.codes)} matched no node in featured plan ${featuredContext.planYear}`,
+				);
+			}
 		}
 	}
 
 	if (dead.length > 0) {
 		throw new Error(`Dead entries in instance.toml [questions]:\n- ${dead.join("\n- ")}`);
+	}
+	if (omitted.length > 0) {
+		console.warn(`Questions left out, the featured year lacks their data:\n- ${omitted.join("\n- ")}`);
 	}
 	validateQuestionTargetsForConfig(config, questionTargets, true);
 }
@@ -1098,7 +1128,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			let question: string;
 			let body: string;
 
-			if (propPrimarySeries) {
+			if (firstSeries && propPrimarySeries) {
 				const tail = propPrimarySeries.summary.unbroken_tail;
 				const lastChange = tail.last_step_change;
 
@@ -1423,9 +1453,24 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			};
 			const q10Links = unitLink ? (hasStaff ? [unitLink, yearLink] : [unitLink]) : [yearLink];
 
+			const q10Parts: string[] = [];
+			if (hasAdmin) q10Parts.push(q.q10.questionNames.admin);
+			if (hasStaff) q10Parts.push(q.q10.questionNames.staff);
+			if (hasCouncil) q10Parts.push(q.q10.questionNames.council);
+			const q10Question =
+				q10Parts.length === 3
+					? q.q10.question
+					: q10Parts.length === 1
+						? hasAdmin
+							? q.q10.questionAdminOnly
+							: hasStaff
+								? q.q10.questionStaffOnly
+								: q.q10.questionCouncilOnly
+						: fill(q.q10.questionMany, { list: formatNaturalList(q10Parts, q.q11.listConjunction) });
+
 			items.push({
 				id: "verwaltung-personal",
-				question: q.q10.question,
+				question: q10Question,
 				figure: fill(tpl, varsShort),
 				figureRuns: needsRuns ? buildLocalizedRuns(tpl, varsShort, langByKey) : undefined,
 				figureTitle: fill(tpl, varsExact),

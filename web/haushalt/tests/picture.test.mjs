@@ -57,10 +57,13 @@ test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words
 	assert.equal(shortenRingLabel("Sach- und Dienstleistungen"), "Sach- und Dienstleistungen");
 	assert.equal(shortenRingLabel("Abschreibungen (Wertverlust von Gebäuden und Anlagen)"), "Abschreibungen");
 
-	// Long labels truncate strictly at a word boundary, never cutting mid-word.
-	const longShort = shortenRingLabel("Allgemeine Finanzwirtschaft, Steuern und Umlagen");
+	// Two-line labels that fit beside the ring stay uncut; only very long labels truncate strictly at a word boundary.
+	assert.equal(shortenRingLabel("Allgemeine Finanzwirtschaft"), "Allgemeine Finanzwirtschaft");
+	const longShort = shortenRingLabel(
+		"Allgemeine Finanzwirtschaft, Steuern, Zuweisungen und allgemeine Umlagen im Gesamthaushalt",
+	);
 	assert.doesNotMatch(longShort, /[\p{L}\p{N}]…$/u, `must not cut mid-word: "${longShort}"`);
-	assert.ok(longShort.length <= 28, `expected compact label, got "${longShort}"`);
+	assert.ok(longShort.length <= 54, `expected compact two-line label, got "${longShort}"`);
 
 	// Siblings sharing a prefix must stay pairwise distinct in prepareLevelExplorer.
 	const siblingChildren = [
@@ -601,25 +604,35 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					],
 				},
 			});
+			// Room-first on desktop (Session S2): 3 slices with free space show all 3 full names,
+			// while the narrow phone ring (< 5.6 % arcs) carries 1-based list positions ["2", "3"]
+			// synced to their list rows.
 			const ssrDesktop =
 				body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
-			const ssrRingNums = [
-				...ssrDesktop.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
+			const ssrNarrow =
+				body.match(/<svg\b[^>]*class="ring-svg ring-svg-narrow[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const ssrDesktopFull = [
+				...ssrDesktop.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi),
+			].map((m) =>
+				m[1]
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\s+/g, " ")
+					.trim(),
+			);
+			assert.equal(ssrDesktopFull.length, 3, `S2: uncrowded 3-slice desktop ring keeps all 3 full labels`);
+			const ssrNarrowNums = [
+				...ssrNarrow.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
 			].map((m) => m[1]);
 			const ssrRowNums = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
 			assert.deepEqual(
-				ssrRingNums,
+				ssrNarrowNums,
 				["2", "3"],
-				"Req 5: segments < 5.6 % must carry their 1-based list position on the ring",
+				"Req 5: segments < 5.6 % carry their 1-based list position on the narrow ring",
 			);
-			assert.deepEqual(
-				ssrRowNums,
-				["2", "3"],
-				"Req 5: matching 1-based list positions must stand before their list rows",
-			);
+			assert.deepEqual(ssrRowNums, ["2", "3"], "Req 5: matching 1-based list positions stand before their list rows");
 
 			// Six-segment case (like an income overview with 5 wide segments and a narrow 6th):
-			// the narrow 6th segment must show "6", never a stray "1".
+			// the narrow 6th segment shows "6" on the narrow ring (never a stray "1") synced to its row.
 			const sixShares = [0.32, 0.24, 0.18, 0.14, 0.09, 0.03];
 			const sixRows = sixShares.map((share, idx) => ({
 				id: `s${idx}`,
@@ -659,10 +672,10 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					segments: sixSegments,
 				},
 			});
-			const sixDesktop =
-				sixBody.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const sixNarrow =
+				sixBody.match(/<svg\b[^>]*class="ring-svg ring-svg-narrow[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 			const sixRingNums = [
-				...sixDesktop.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
+				...sixNarrow.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
 			].map((m) => m[1]);
 			const sixRowNums = [...sixBody.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
 			assert.deepEqual(sixRingNums, ["6"], "Req 5: narrow 6th segment must show '6', never '1'");

@@ -7,7 +7,9 @@
 // Never links or embeds a copy of the original document.
 // Imports no copy catalogue or formatter.
 import "../styles/notices.css";
-import type { TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/terms.ts";
+import { INLINE_SEP_GLUE } from "../lib/text.ts";
+import InlinePart from "./InlinePart.astro";
 import TermText from "./TermText.astro";
 
 interface SupplementSourceItem {
@@ -106,25 +108,36 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 <aside id={id} class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
 	<p class="source-line" data-source-line>
 		<span class="source-prefix">{sourcePrefix}</span>{" "}
-		<strong lang={documentTitleLang}>{documentTitle}</strong>
-		{pagesText && <span> · {pagesText}</span>}
-		{columnText && (
-			<span class="source-column" data-source-column>
-				{" · "}
-				{columnSegments ? <TermText segments={columnSegments} /> : columnText}
-			</span>
-		)}
-		{latestSupplementShortTag && (
-			<span class="source-supplement-tag" data-source-supplement-tag>
-				{" · "}
-				{latestSupplementShortTagSegments ? (
-					<TermText segments={latestSupplementShortTagSegments} />
-				) : (
-					latestSupplementShortTag
-				)}
-			</span>
-		)}
-		{" · "}
+		<InlinePart sep><strong lang={documentTitleLang}>{documentTitle}</strong></InlinePart>{pagesText && (
+			<>
+				{" "}
+				<InlinePart sep>
+					<span>{pagesText}</span>
+				</InlinePart>
+			</>
+		)}{columnText && (
+			<>
+				{" "}
+				<span class="source-column" data-source-column>
+					{columnSegments ? (
+						<TermText segments={appendSegmentTrailingPunct(columnSegments, INLINE_SEP_GLUE)} />
+					) : (
+						<InlinePart sep>{columnText}</InlinePart>
+					)}
+				</span>
+			</>
+		)}{latestSupplementShortTag && (
+			<>
+				{" "}
+				<span class="source-supplement-tag" data-source-supplement-tag>
+					{latestSupplementShortTagSegments ? (
+						<TermText segments={appendSegmentTrailingPunct(latestSupplementShortTagSegments, INLINE_SEP_GLUE)} />
+					) : (
+						<InlinePart sep>{latestSupplementShortTag}</InlinePart>
+					)}
+				</span>
+			</>
+		)}{" "}
 		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>{" "}
 		<span class="source-leaving">{`(${leavingNotice})`}</span>
 	</p>
@@ -148,7 +161,13 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 				<p class="source-supplements" data-source-supplements>
 					{supplements.map((s) => (
 						<span class="source-supplement-group">
-							<span>{s.labelSegments ? <TermText segments={s.labelSegments} /> : s.label}:</span>
+							<span>
+								{s.labelSegments ? (
+									<TermText segments={appendSegmentTrailingPunct(s.labelSegments, ":")} />
+								) : (
+									`${s.label}:`
+								)}
+							</span>
 							<a class="source-doc-entry" href={s.pageHref}>
 								{s.pageLinkLabel}
 							</a>

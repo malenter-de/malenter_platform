@@ -241,7 +241,8 @@ test("LevelExplorer labels segments >= 5.6% with short name + %, smaller ones wi
 	});
 
 	const desktopSvg = body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
-	// Segments >= 5.6% carry short name + percentage in <text data-ring-label="full">.
+	// S2 room-first desktop layout: every slice whose name fits cleanly beside its slice without overlapping
+	// another label, a leader line, or the ring keeps its name; only crowded slices fall back to numbers.
 	const fullLabels = [...desktopSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
 		m[1]
 			.replace(/<[^>]+>/g, " ")
@@ -254,13 +255,21 @@ test("LevelExplorer labels segments >= 5.6% with short name + %, smaller ones wi
 		"18 % Bereich 3",
 		"12 % Bereich 4",
 		"8 % Bereich 5",
+		"3 % Bereich 6",
 	]);
 
-	// Segments < 5.6% carry their 1-based list positions (6, 7, 8) on the ring and before their corresponding list rows.
+	// Crowded top slices (7, 8) fall back to 1-based list positions on desktop; all three < 5.6% slices (6, 7, 8)
+	// keep their 1-based list positions outside the narrow phone ring and on their matching list rows.
 	const numberLabels = [
 		...desktopSvg.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi),
 	].map((m) => m[1]);
-	assert.deepEqual(numberLabels, ["6", "7", "8"]);
+	assert.deepEqual(numberLabels, ["7", "8"]);
+
+	const narrowSvg = body.match(/<svg\b[^>]*class="ring-svg ring-svg-narrow[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+	const narrowNumbers = [
+		...narrowSvg.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi),
+	].map((m) => m[1]);
+	assert.deepEqual(narrowNumbers, ["6", "7", "8"]);
 
 	const rowNumbers = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*([^<]+?)\s*<\/span>/gi)].map((m) => m[1]);
 	assert.deepEqual(rowNumbers, ["6", "7", "8"]);

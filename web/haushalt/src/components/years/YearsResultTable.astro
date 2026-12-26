@@ -3,6 +3,7 @@ import type { PreparedTrendPage } from "../../lib/compare.ts";
 import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
 import { tokenize } from "../../lib/text.ts";
 import { annotateTrendSupplementOnly, splitSourceSupplementLabel, type YearsCopy } from "../../lib/years-overview.ts";
+import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 
 interface Props {
@@ -297,34 +298,37 @@ const tr = t.trend;
 								<td class="sources-cell">
 									{row.sources.map((src, sIdx) => {
 										const splitSupp = splitSourceSupplementLabel(src.label, trendSuppTracker);
+										const hasNext = sIdx < row.sources.length - 1;
 										return (
 											<>
-												{sIdx > 0 && " · "}
-												<span class="source-item">
-													{src.href ? (
-														splitSupp ? (
-															<>
+												{sIdx > 0 && " "}
+												<InlinePart sep={hasNext}>
+													<span class="source-item">
+														{src.href ? (
+															splitSupp ? (
+																<>
+																	<a class="source-doc-link" href={src.href}>
+																		{splitSupp.base}
+																	</a>{" "}
+																	<TermText segments={splitSupp.parenSegments} />
+																</>
+															) : (
 																<a class="source-doc-link" href={src.href}>
-																	{splitSupp.base}
-																</a>{" "}
-																<TermText segments={splitSupp.parenSegments} />
-															</>
+																	{src.label}
+																</a>
+															)
 														) : (
-															<a class="source-doc-link" href={src.href}>
-																{src.label}
-															</a>
-														)
-													) : (
-														<TermText segments={annotateTrendSupplementOnly(src.label, trendSuppTracker)} />
-													)}
-													{src.heldBackDetail && (
-														<span class="held-back-detail" data-held-back-mark>
-															{" "}
-															<span aria-hidden="true">⚠</span>
-															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-														</span>
-													)}
-												</span>
+															<TermText segments={annotateTrendSupplementOnly(src.label, trendSuppTracker)} />
+														)}
+														{src.heldBackDetail && (
+															<span class="held-back-detail" data-held-back-mark>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+															</span>
+														)}
+													</span>
+												</InlinePart>
 											</>
 										);
 									})}

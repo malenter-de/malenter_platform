@@ -3,9 +3,10 @@ import type { Locale } from "../../i18n/locales.ts";
 import type { DebtHistorySection } from "../../lib/development.ts";
 import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
 import type { TermTextSegment } from "../../lib/terms.ts";
-import { fill } from "../../lib/text.ts";
+import { fill, joinInlineParts } from "../../lib/text.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
 import HistoryChart from "../HistoryChart.svelte";
+import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 
 interface Props {
@@ -60,12 +61,13 @@ const dataLang = locale === "de" ? undefined : "de";
 		</div>
 
 		<p class="section-source-line" data-section-source="debt">
-			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{sources.map((src, idx) => [
-				idx > 0 ? ", " : null,
-				dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
-			])}
-			{" · "}
+			<InlinePart sep>
+				<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+				{sources.map((src, idx) => [
+					idx > 0 ? ", " : null,
+					dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+				])}
+			</InlinePart>{" "}
 			{tr.sectionSourceStatsAppendix}{" "}
 			<a class="source-link" href={statsHref}>
 				{t.nav.statistics}
@@ -195,7 +197,7 @@ const dataLang = locale === "de" ? undefined : "de";
 									{debt.hasAnyBreaks && (
 										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 											{row.breakNotes.length > 0 ? (
-												row.breakNotes.join(" · ")
+												joinInlineParts(row.breakNotes)
 											) : (
 												<>
 													<span aria-hidden="true">{dev.notCollectedWord}</span>

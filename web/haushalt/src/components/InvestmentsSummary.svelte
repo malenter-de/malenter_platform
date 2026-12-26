@@ -24,6 +24,17 @@ interface Props {
 
 const { idPrefix, model, captionSegments, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
 
+const INLINE_SEP_GLUE = "\u00A0·";
+const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] => {
+	if (segments.length === 0) return [];
+	const last = segments[segments.length - 1];
+	const nextLast: TermTextSegment =
+		last.kind === "term"
+			? { kind: "term", term: { ...last.term, trailingPunct: `${last.term.trailingPunct ?? ""}${INLINE_SEP_GLUE}` } }
+			: { kind: "text", value: `${last.value}${INLINE_SEP_GLUE}` };
+	return [...segments.slice(0, -1), nextLast];
+};
+
 const WIDTH = 560;
 const LABEL_X = 8;
 const BAR_X = 132;
@@ -89,7 +100,7 @@ const descId = $derived(`${idPrefix}-desc`);
 		<figcaption id={capId}>
 			<strong class="cap-title">
 				{#if captionSegments}
-					{#each captionSegments as seg, cIdx (cIdx)}
+					{#each model.supplementTag ? appendSepToSegments(captionSegments) : captionSegments as seg, cIdx (cIdx)}
 						{#if seg.kind === "text"}
 							{seg.value}
 						{:else}
@@ -97,11 +108,13 @@ const descId = $derived(`${idPrefix}-desc`);
 						{/if}
 					{/each}
 				{:else}
-					{model.chartCaption}
+					{model.chartCaption}{#if model.supplementTag}
+						<span class="inline-sep" aria-hidden="true">{INLINE_SEP_GLUE}</span>
+					{/if}
 				{/if}
 				{#if model.supplementTag}
+					{" "}
 					<span class="inv-supp-tag" data-supplement-tag>
-						{" · "}
 						{#if supplementTagSegments}
 							{#each supplementTagSegments as seg, sIdx (sIdx)}
 								{#if seg.kind === "text"}

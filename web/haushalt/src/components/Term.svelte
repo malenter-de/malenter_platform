@@ -11,39 +11,66 @@ interface Props {
 }
 
 const { data }: Props = $props();
+const hasPunct = $derived(Boolean(data.leadingPunct || data.trailingPunct));
 </script>
 
-<span class="term-inline" data-term={data.termId}
-	><button
-		type="button"
-		class="term-trigger"
-		popovertarget={data.id}
-		data-term-trigger={data.termId}
-		lang={data.lang}
-		style={`anchor-name: --${data.id}`}
-	>
-		{data.label}
-	</button><a class="term-fallback-link" href={data.href} data-term-fallback={data.termId} lang={data.lang}
-		>{data.label}</a
-	><span
-		id={data.id}
-		popover="auto"
-		class="term-popover arbo-surface"
-		data-term-popover={data.termId}
-		style={`position-anchor: --${data.id}`}
-		><strong class="term-popover-title">{data.term}</strong>{data.definition}<a
-			class="term-popover-link"
-			href={data.href}
-			aria-label={data.linkAriaLabel}
-			data-term-glossary-link
-			>{data.linkLabel}</a
+{#snippet termInline()}
+	<span class="term-inline" data-term={data.termId}
+		><button
+			type="button"
+			class="term-trigger"
+			popovertarget={data.id}
+			data-term-trigger={data.termId}
+			lang={data.lang}
+			style={`anchor-name: --${data.id}`}
+		>
+			{data.label}
+		</button><a class="term-fallback-link" href={data.href} data-term-fallback={data.termId} lang={data.lang}
+			>{data.label}</a
+		><span
+			id={data.id}
+			popover="auto"
+			class="term-popover arbo-surface"
+			data-term-popover={data.termId}
+			style={`position-anchor: --${data.id}`}
+			><strong class="term-popover-title">{data.term}</strong>{data.definition}<a
+				class="term-popover-link"
+				href={data.href}
+				aria-label={data.linkAriaLabel}
+				data-term-glossary-link
+				>{data.linkLabel}</a
+			></span
 		></span
-	></span
->
+	>
+{/snippet}{#if hasPunct}
+	<span class="term-punct-wrap"
+		>{#if data.leadingPunct}
+			<span class="term-punct">{data.leadingPunct}</span>
+		{/if}{@render termInline()}{#if data.trailingPunct}
+			<span class="term-punct">{data.trailingPunct}</span>
+		{/if}</span
+	>
+{:else}
+	{@render termInline()}
+{/if}
 
 <style>
 .term-inline {
 	display: inline;
+}
+
+/* Keep attached brackets and sentence punctuation glued to the atomic <button> trigger so
+   a closing bracket or full stop never starts a new line (Brief 3), while keeping .term-inline
+   itself strictly single-child (button / fallback link + popover). Inside the trigger itself
+   wrapping stays enabled with a safety cap so long multi-word terms never overflow at 320 px. */
+.term-punct-wrap {
+	white-space: nowrap;
+}
+
+.term-punct-wrap .term-trigger,
+.term-punct-wrap .term-fallback-link {
+	white-space: normal;
+	max-width: calc(100% - 1.5em);
 }
 
 /* Fallback for browsers without the Popover API (hh-web-polish Req 10):

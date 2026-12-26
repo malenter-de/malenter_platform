@@ -7,6 +7,7 @@ import type { TermTextSegment } from "../../lib/terms.ts";
 import { fill, tokenize } from "../../lib/text.ts";
 import { buildTasksCsvHref, type YearsCopy } from "../../lib/years-overview.ts";
 import DirectoryLink from "../DirectoryLink.astro";
+import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 import TrendPartsList from "../TrendPartsList.svelte";
 
@@ -71,18 +72,20 @@ const tasksCsvFileName = trendTasksCsvFileName(locale);
 		{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-root`} parts={trend.parts} />}
 
 		<p class="section-source-line" data-section-source="tasks">
-			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{budgetSourcesText}
+			<InlinePart sep>
+				<span class="source-prefix">{tr.sectionSourcePrefix}</span> {budgetSourcesText}
+			</InlinePart>
 			{newestPlanDoc && (
 				<>
-					{" · "}
-					<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-						{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
-					</a>{" "}
-					<span>{`(${t.source.leavingNotice})`}</span>
+					{" "}
+					<InlinePart sep>
+						<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+						</a>{" "}
+						<span>{`(${t.source.leavingNotice})`}</span>
+					</InlinePart>
 				</>
-			)}
-			{" · "}
+			)}{" "}
 			<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
 		</p>
 

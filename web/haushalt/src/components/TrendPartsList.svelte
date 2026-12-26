@@ -72,21 +72,19 @@ const SPARK_H = 28;
 					{#if part.actualLabel && part.actualShort && part.actualExact}
 						<span class="part-fig">
 							<span class="part-fig-lbl">{part.actualLabel}:</span>{" "}
-							<span class="part-fig-amt" title={part.actualExact}>
-								<span aria-hidden="true">{part.actualShort}</span>
-								<span class="sr-only">{part.actualExact}</span>
-							</span>
-							{#if part.actualHeldBack}
-								<span class="held-back-mark" data-held-back-mark>
-									{" "}
-									<span aria-hidden="true">⚠</span>
-									<span class="sr-only"> {part.heldBackShortAlt}</span>
-								</span>
+							<span class="part-fig-amt" title={part.actualExact}
+								><span aria-hidden="true">{part.actualShort}</span><span class="sr-only">{part.actualExact}</span></span
+							>{#if part.actualHeldBack}
+								<span class="held-back-mark" data-held-back-mark
+									>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {part.heldBackShortAlt}</span></span
+								>
+							{/if}{#if part.plannedShort}
+								<span class="part-sep" aria-hidden="true">{"\u00A0·"}</span>
 							{/if}
 						</span>
 					{/if}
 					{#if part.actualShort && part.plannedShort}
-						<span class="part-sep" aria-hidden="true"> · </span>
+						{" "}
 					{/if}
 					{#if part.plannedLabel && part.plannedShort && part.plannedExact}
 						<span class="part-fig">
