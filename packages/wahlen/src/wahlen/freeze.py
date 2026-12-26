@@ -4,8 +4,9 @@ Reads official files strictly through ``election_files`` after verifying every
 file's SHA-256 against the instance's ``sources.toml``, checks every rule,
 validates every answer against ``spec/api/wahlen.openapi.yaml``, and writes
 deterministic UTF-8 JSON via :mod:`malenter.freeze`. Also freezes
-``coming.json`` and ``council.json`` when ``coming.toml`` / ``council.toml``
-are present in the instance.
+``coming.json``, ``council.json`` and ``direct-votes.json`` when
+``coming.toml`` / ``council.toml`` / ``votes.toml`` are present in the
+instance.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from wahlen.answers import (
     PreparedWahlenData,
     get_coming_elections,
     get_council,
+    get_direct_votes,
     get_election,
     get_elections,
     get_history,
@@ -50,6 +52,7 @@ from wahlen.instance import (
     load_elections_instance,
 )
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
+from wahlen.votes import DirectVotesConfig
 
 DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
 PRUNE_SUBDIR = Path("v1/elections")
@@ -161,6 +164,8 @@ def default_release_meta(
 
 def build_frozen_answers(
     data: PreparedWahlenData,
+    *,
+    votes: DirectVotesConfig | None = None,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen answer tuple ``(operation_id, address, payload)``."""
     ars = data.area.ars
@@ -220,6 +225,15 @@ def build_frozen_answers(
             )
         )
 
+    if votes is not None:
+        answers.append(
+            (
+                "getDirectVotes",
+                f"/v1/elections/{ars}/direct-votes",
+                get_direct_votes(data, ars, votes),
+            )
+        )
+
     return answers
 
 
@@ -228,11 +242,12 @@ def freeze_prepared_data(
     out_dir: Path,
     *,
     spec_path: Path | None = None,
+    votes: DirectVotesConfig | None = None,
 ) -> list[Path]:
     """Validate and write all frozen JSON answers for ``data`` into ``out_dir``."""
     effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
     validator = load_contract_validator(effective_spec)
-    answers = build_frozen_answers(data)
+    answers = build_frozen_answers(data, votes=votes)
     written = write_frozen_answers(
         answers,
         out_dir,
@@ -275,7 +290,7 @@ def freeze_instance(
         coming=cfg.coming,
         council=cfg.council,
     )
-    return freeze_prepared_data(data, out_dir, spec_path=spec_path)
+    return freeze_prepared_data(data, out_dir, spec_path=spec_path, votes=cfg.votes)
 
 
 __all__ = [

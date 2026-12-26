@@ -18,20 +18,30 @@ export type Area = components["schemas"]["Area"];
 export type AreaList = components["schemas"]["AreaList"];
 export type Basis = components["schemas"]["Basis"];
 export type Catalogue = components["schemas"]["Catalogue"];
+export type ComingList = components["schemas"]["ComingList"];
 export type Comparison = components["schemas"]["Comparison"];
 export type ContestResult = components["schemas"]["ContestResult"];
+export type Council = components["schemas"]["Council"];
 export type ElectionDetail = components["schemas"]["ElectionDetail"];
 export type ElectionKind = components["schemas"]["ElectionKind"];
 export type ElectionRef = components["schemas"]["ElectionRef"];
 export type Gap = components["schemas"]["Gap"];
+export type History = components["schemas"]["History"];
 export type OptionResult = components["schemas"]["OptionResult"];
 export type Party = components["schemas"]["Party"];
+export type PartySeries = components["schemas"]["PartySeries"];
+export type PlaceDetail = components["schemas"]["PlaceDetail"];
+export type PlaceList = components["schemas"]["PlaceList"];
+export type PlaceMembership = components["schemas"]["PlaceMembership"];
 export type PlaceResult = components["schemas"]["PlaceResult"];
 export type Release = components["schemas"]["Release"];
 export type Seats = components["schemas"]["Seats"];
+export type SeriesPoint = components["schemas"]["SeriesPoint"];
 export type Source = components["schemas"]["Source"];
 export type Text = components["schemas"]["Text"];
 export type Turnout = components["schemas"]["Turnout"];
+export type TurnoutHistory = components["schemas"]["TurnoutHistory"];
+export type TurnoutSeries = components["schemas"]["TurnoutSeries"];
 export type UnitResult = components["schemas"]["UnitResult"];
 
 const ENV_VAR = "WAHLEN_API_DIR";
@@ -46,6 +56,22 @@ async function loadValidated<T>(operationPath: string, schemaName: string): Prom
 	const raw = await readFrozenJsonAt<unknown>(apiDir, operationPath, JSON_OPTS);
 	const filePath = path.join(apiDir, `${operationPath.replace(/^\/+/, "")}.json`);
 	return { data: assertValidAnswer<T>(schemaName, raw, filePath), filePath };
+}
+
+function assertAreaAndRelease(
+	data: { area: Area; release: Release },
+	filePath: string,
+	ars: string,
+	expectedReleaseLabel?: string,
+): void {
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
 }
 
 export async function listElectionAreas(): Promise<AreaList> {
@@ -79,14 +105,7 @@ export async function resolveMunicipality(): Promise<{ release: Release; area: A
 export async function getElections(ars: string, expectedReleaseLabel?: string): Promise<Catalogue> {
 	assertArs(ars);
 	const { data, filePath } = await loadValidated<Catalogue>(`v1/elections/${ars}`, "Catalogue");
-	if (data.area.ars !== ars) {
-		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
-	}
-	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
-		throw new Error(
-			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
-		);
-	}
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
 	return data;
 }
 
@@ -104,6 +123,96 @@ export async function getElection(ars: string, slug: string, expectedReleaseLabe
 			`Frozen wahlen answer "${filePath}" carries election.slug="${data.election.slug}", expected "${slug}".`,
 		);
 	}
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
+	return data;
+}
+
+export async function listPlaces(ars: string, expectedReleaseLabel?: string): Promise<PlaceList> {
+	assertArs(ars);
+	const { data, filePath } = await loadValidated<PlaceList>(`v1/elections/${ars}/places`, "PlaceList");
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
+	return data;
+}
+
+export async function getPlace(ars: string, slug: string, expectedReleaseLabel?: string): Promise<PlaceDetail> {
+	assertArs(ars);
+	if (!/^[a-z0-9-]+$/.test(slug)) {
+		throw new Error(`Invalid place slug "${slug}".`);
+	}
+	const { data, filePath } = await loadValidated<PlaceDetail>(`v1/elections/${ars}/places/${slug}`, "PlaceDetail");
+	if (data.slug !== slug) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries slug="${data.slug}", expected "${slug}".`);
+	}
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
+	return data;
+}
+
+export async function getHistory(ars: string, kind: ElectionKind, expectedReleaseLabel?: string): Promise<History> {
+	assertArs(ars);
+	if (!/^[a-z_]+$/.test(kind)) {
+		throw new Error(`Invalid election kind "${kind}".`);
+	}
+	const { data, filePath } = await loadValidated<History>(`v1/elections/${ars}/history/${kind}`, "History");
+	if (data.kind !== kind) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries kind="${data.kind}", expected "${kind}".`);
+	}
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
+	return data;
+}
+
+export async function getTurnoutHistory(ars: string, expectedReleaseLabel?: string): Promise<TurnoutHistory> {
+	assertArs(ars);
+	const { data, filePath } = await loadValidated<TurnoutHistory>(`v1/elections/${ars}/turnout`, "TurnoutHistory");
+	assertAreaAndRelease(data, filePath, ars, expectedReleaseLabel);
+	return data;
+}
+
+function isMissingFileError(error: unknown): boolean {
+	if (!(error instanceof Error)) return false;
+	const cause = (error as { cause?: unknown }).cause as { code?: unknown } | undefined;
+	return cause?.code === "ENOENT";
+}
+
+async function loadOptionalValidated<T>(
+	operationPath: string,
+	schemaName: string,
+): Promise<{ data: T; filePath: string } | null> {
+	const apiDir = resolveApiDir();
+	let raw: unknown;
+	try {
+		raw = await readFrozenJsonAt<unknown>(apiDir, operationPath, JSON_OPTS);
+	} catch (error) {
+		if (isMissingFileError(error)) return null;
+		throw error;
+	}
+	const filePath = path.join(apiDir, `${operationPath.replace(/^\/+/, "")}.json`);
+	return { data: assertValidAnswer<T>(schemaName, raw, filePath), filePath };
+}
+
+export async function getOptionalCouncil(ars: string, expectedReleaseLabel?: string): Promise<Council | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<Council>(`v1/elections/${ars}/council`, "Council");
+	if (!loaded) return null;
+	const { data, filePath } = loaded;
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
+	return data;
+}
+
+export async function getOptionalComingElections(
+	ars: string,
+	expectedReleaseLabel?: string,
+): Promise<ComingList | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<ComingList>(`v1/elections/${ars}/coming`, "ComingList");
+	if (!loaded) return null;
+	const { data, filePath } = loaded;
 	if (data.area.ars !== ars) {
 		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
 	}

@@ -69,6 +69,32 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		"en/election/europawahl-2024/index.html",
 		"wahl/bundestagswahl-2021/index.html",
 		"en/election/bundestagswahl-2021/index.html",
+		"wahl/bundestagswahl-2017/index.html",
+		"en/election/bundestagswahl-2017/index.html",
+		"orte/index.html",
+		"en/places/index.html",
+		"ort/oberdorf/index.html",
+		"en/place/oberdorf/index.html",
+		"ort/seefeld/index.html",
+		"en/place/seefeld/index.html",
+		"ort/erlenhagen-mitte/index.html",
+		"en/place/erlenhagen-mitte/index.html",
+		"verlauf/bundestag/index.html",
+		"en/history/federal/index.html",
+		"verlauf/bundestag/erststimme/index.html",
+		"en/history/federal/first-vote/index.html",
+		"verlauf/europa/index.html",
+		"en/history/european/index.html",
+		"verlauf/gemeinde/index.html",
+		"en/history/municipal-council/index.html",
+		"wahlbeteiligung/index.html",
+		"en/turnout/index.html",
+		"gemeindevertretung/index.html",
+		"en/municipal-council/index.html",
+		"termine/index.html",
+		"en/dates/index.html",
+		"termine/wahlen.ics",
+		"en/dates/elections.ics",
 		"404.html",
 	];
 	for (const rel of expectedPages) {
@@ -86,9 +112,10 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
 		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
 
-		// Header must not show unbuilt Orte / Gemeindevertretung links.
+		// The header leads to the elections, the places and the council.
 		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
-		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:orte|places|gemeindevertretung|council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|municipal-council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:orte|places)\//i);
 
 		// Unique named landmarks.
 		const seenLandmarks = new Set();
@@ -205,20 +232,18 @@ test("H1: building with a real repository instance.toml uses the elections host,
 	const outDir = path.join(tmpBase, "dist");
 	try {
 		await cp(fixtureApiDir, apiDir, { recursive: true });
-		// Re-key the fixture API directory to the real instance's ARS.
+		// Re-key the entire fixture API directory (elections, places, history, turnout) to the real instance's ARS.
 		const oldArs = "039990001001";
-		const indexPath = path.join(apiDir, "v1/elections.json");
-		const oldCatPath = path.join(apiDir, `v1/elections/${oldArs}.json`);
-		const newCatPath = path.join(apiDir, `v1/elections/${realArs}.json`);
-		await writeFile(indexPath, (await readFile(indexPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
-		await writeFile(newCatPath, (await readFile(oldCatPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
-		await rm(oldCatPath);
-		const oldDetailDir = path.join(apiDir, `v1/elections/${oldArs}/elections`);
-		const newDetailDir = path.join(apiDir, `v1/elections/${realArs}/elections`);
-		await mkdir(newDetailDir, { recursive: true });
-		for (const f of await readdir(oldDetailDir)) {
-			const raw = await readFile(path.join(oldDetailDir, f), "utf8");
-			await writeFile(path.join(newDetailDir, f), raw.replaceAll(oldArs, realArs), "utf8");
+		const allFixtureFiles = await collectFiles(apiDir);
+		for (const relFile of allFixtureFiles) {
+			if (!relFile.endsWith(".json")) continue;
+			const srcPath = path.join(apiDir, relFile);
+			const raw = await readFile(srcPath, "utf8");
+			const newRel = relFile.replaceAll(oldArs, realArs);
+			const dstPath = path.join(apiDir, newRel);
+			await mkdir(path.dirname(dstPath), { recursive: true });
+			await writeFile(dstPath, raw.replaceAll(oldArs, realArs), "utf8");
+			if (dstPath !== srcPath) await rm(srcPath);
 		}
 		await rm(path.join(apiDir, `v1/elections/${oldArs}`), { recursive: true, force: true });
 
@@ -383,7 +408,11 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	// L2: /wahlen/ groups elections with one heading per distinct year.
 	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
 	const yearGroups = [...wahlenHtml.matchAll(/data-year-group="(\d{4})"/g)].map((m) => m[1]);
-	assert.deepEqual(yearGroups, ["2025", "2024", "2023", "2021"], "/wahlen/ must have one heading per distinct year");
+	assert.deepEqual(
+		yearGroups,
+		["2025", "2024", "2023", "2021", "2017"],
+		"/wahlen/ must have one heading per distinct year",
+	);
 
 	// L4: Meta descriptions say only what the page actually holds.
 	const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");

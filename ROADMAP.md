@@ -448,10 +448,11 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 ## The elections portal
 
-*(In work, updated 2026-12-26: `wa-reader-federal` (`packages/election_files`),
-`wa-answers` and `wa-records` (`packages/wahlen`) and `wa-web-base`
-(`web/wahlen`) are built; the remaining readers, the database loader and the
-other views are still to do. What it is:
+*(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
+(`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
+(`packages/wahlen`), `wa-web-base` with the pages of the elections, and
+`wa-web-council` (`web/wahlen`) are built; the counties' pages, the database
+loader and the other views are still to do. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
 
@@ -502,11 +503,12 @@ session of the elections tests and reads each itself before it goes to `main`:
 |---|---|---|---|---|---|
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
-| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
-| `wa-safe-files` | Every election file through the intake and the reader sandbox | `wa-reader-local` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
+| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-safe-files` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-safe-files` | Every election file through the intake and the reader sandbox, before an answer uses the state readers | `wa-reader-state` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
 | `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
 | `wa-records` | Coming elections, council and links, from the instance | `wa-answers` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
+| `wa-votes` | Direct votes on a question, and how one comes about, from the instance | `wa-records` | | default | Every printed share of the office is met; a vote without an official source says so |
 | `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
 | `wa-proof` | Every released figure against its original, by a model that wrote no reader | `wa-release` | | proof | A dated report under `docs/reviews/` |
 
@@ -518,7 +520,8 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-web-election` | All elections, one election | `wa-web-base` | | ux | From any result to its official file in two steps |
 | `wa-web-places` | The places, one place | `wa-web-base` | | ux | Every break and gap is named on the page; a village stands beside the municipality on the same basis |
 | `wa-web-history` | One kind over the years, turnout | `wa-web-base` | | ux | No line joins what may not be compared |
-| `wa-web-home` | Start, dates, council, direct votes | `wa-web-election`, `wa-web-places` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
+| `wa-web-council` | The council, the coming elections and their calendar file | `wa-records` | | ux | Every member links to the official page; no day is shown as fixed that is not |
+| `wa-web-home` | Start, direct votes | `wa-web-places`, `wa-web-council`, `wa-votes` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
 | `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
 | `wa-deploy` | One deploy workflow for every portal, the subdomain, live checks | `wa-web-base` | `.github/workflows/`, `scripts/check-live.sh` | deep | Both portals deploy by it; no secret is readable by a pull request |
 
