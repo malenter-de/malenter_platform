@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { formatIsoDate } from "../src/lib/format.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { visibleText } from "./helpers/council-dates-html.mjs";
 
@@ -24,6 +25,9 @@ async function collectFiles(dir, baseDir = dir) {
 test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-municipal headings, unknown gap, petitions, and rules", async () => {
 	const distDir = ensureFixtureDist();
 	const files = await collectFiles(distDir);
+	const fixtureDv = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/direct-votes.json"), "utf8"),
+	);
 
 	assert.ok(files.includes("abstimmungen/index.html"), "Missing DE direct votes page");
 	assert.ok(files.includes("en/direct-votes/index.html"), "Missing EN direct votes page");
@@ -73,7 +77,44 @@ test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-m
 			const m = part.match(/data-dv-vote="(\d+)"[^>]*data-dv-outcome="([^"]+)"/);
 			return [part, m?.[1] ?? "", m?.[2] ?? "", part];
 		});
-		assert.equal(voteCards.length, 3, `${locale}: expected 3 direct vote cards`);
+		assert.equal(
+			voteCards.length,
+			fixtureDv.votes.length,
+			`${locale}: expected ${fixtureDv.votes.length} direct vote cards`,
+		);
+
+		// M2: per vote card compare formatted day and title; per result box compare area name in its heading.
+		for (const [idx, expectedVote] of fixtureDv.votes.entries()) {
+			const cardHtml = voteCards[idx][3];
+			const expectedDay = formatIsoDate(expectedVote.date, locale);
+			const timeMatch = cardHtml.match(new RegExp(`<time[^>]*datetime="${expectedVote.date}"[^>]*>([^<]+)</time>`));
+			assert.ok(timeMatch, `${locale}: vote[${idx}] missing <time datetime="${expectedVote.date}">`);
+			assert.equal(
+				visibleText(timeMatch[1]),
+				expectedDay,
+				`${locale}: vote[${idx}] day must match formatted fixture date`,
+			);
+			assert.ok(visibleText(cardHtml).includes(expectedVote.title[locale]), `${locale}: vote[${idx}] missing title`);
+
+			const resultBoxes = cardHtml
+				.split(/(?=<section\b[^>]*data-dv-area-level=")/)
+				.filter((s) => s.includes("data-dv-area-level="));
+			assert.equal(
+				resultBoxes.length,
+				expectedVote.results.length,
+				`${locale}: vote[${idx}] result box count mismatch`,
+			);
+			for (const [rIdx, expectedRes] of expectedVote.results.entries()) {
+				const headingMatch = resultBoxes[rIdx].match(
+					/<h4\b[^>]*class="[^"]*dv-area-heading[^"]*"[^>]*>([\s\S]*?)<\/h4>/,
+				);
+				assert.ok(headingMatch, `${locale}: vote[${idx}] result[${rIdx}] missing area heading`);
+				assert.ok(
+					visibleText(headingMatch[1]).includes(expectedRes.area_name[locale]),
+					`${locale}: vote[${idx}] result[${rIdx}] heading must include area name "${expectedRes.area_name[locale]}"`,
+				);
+			}
+		}
 
 		// Card 0: accepted municipal referendum with both share and votes.
 		assert.equal(voteCards[0][2], "accepted");
@@ -118,11 +159,24 @@ test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-m
 			),
 		);
 
-		// Rules as numbered steps (<ol>) with as_of date and official source.
+		// Rules as numbered steps (<ol>) with as_of date and official source href (M2).
 		const rulesSection = main.match(/data-dv-rules[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.match(rulesSection, /data-dv-rule="municipality"[\s\S]*?<ol class="dv-steps"[^>]*>/);
-		assert.match(rulesSection, /data-dv-rule="state"[\s\S]*?<ol class="dv-steps"[^>]*>/);
-		assert.ok(rulesSection.includes(locale === "de" ? "1. Juli 2025" : "1 July 2025"));
+		const ruleBlocks = rulesSection
+			.split(/(?=<article\b[^>]*data-dv-rule=")/)
+			.filter((s) => s.includes("data-dv-rule="));
+		assert.equal(ruleBlocks.length, fixtureDv.rules.length, `${locale}: rule count mismatch`);
+		for (const [rIdx, expectedRule] of fixtureDv.rules.entries()) {
+			const block = ruleBlocks[rIdx];
+			assert.match(block, new RegExp(`data-dv-rule="${expectedRule.level}"[\\s\\S]*?<ol class="dv-steps"[^>]*>`));
+			assert.ok(
+				visibleText(block).includes(formatIsoDate(expectedRule.as_of, locale)),
+				`${locale}: rule[${rIdx}] missing as_of date`,
+			);
+			assert.ok(
+				block.includes(`href="${expectedRule.source_url}"`),
+				`${locale}: rule[${rIdx}] missing official source href "${expectedRule.source_url}"`,
+			);
+		}
 
 		// Page must NOT invent a sentence about nationwide or European referendums.
 		const mainText = visibleText(main);
