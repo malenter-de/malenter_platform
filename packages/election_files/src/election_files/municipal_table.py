@@ -344,7 +344,7 @@ def read_municipal_table(
             )
             continue
 
-        ags: str | None
+        ags: str | None = None
         summary_label: str | None = None
         raw_key = cell_to_clean_str(
             cell_at(row, key_col),
@@ -353,21 +353,28 @@ def read_municipal_table(
             row_no=row_no,
             col_name="Gemeindekennziffer",
         )
+        is_digits = raw_key.isascii() and raw_key.isdigit()
         if is_summary:
-            if raw_key and raw_key.isdigit() and len(raw_key) > 2:
-                ags = raw_key.zfill(8)
-                if query_key is not None and not ags_matches_query(query_key, ags):
-                    continue
-            else:
-                ags = raw_key if (raw_key and raw_key.isdigit()) else None
+            if not raw_key:
                 summary_label = first_text
-                if query_key is not None:
-                    continue
-        else:
-            if not raw_key.isdigit():
+            elif is_digits and len(raw_key) in {1, 2}:
+                ags, summary_label = raw_key.zfill(2), first_text
+            elif is_digits and len(raw_key) in {4, 5}:
+                ags, summary_label = raw_key.zfill(5), first_text
+            elif is_digits and len(raw_key) in {7, 8}:
+                ags = raw_key.zfill(8)
+            else:
                 raise ElectionFileError(
-                    f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} "
-                    f"({sheet.name}:row {row_no})"
+                    f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} ({sheet.name}:row {row_no})"
+                )
+            if query_key is not None and (
+                summary_label is not None or ags is None or not ags_matches_query(query_key, ags)
+            ):
+                continue
+        else:
+            if not (is_digits and len(raw_key) in {7, 8}):
+                raise ElectionFileError(
+                    f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} ({sheet.name}:row {row_no})"
                 )
             ags = raw_key.zfill(8)
             seen_state_codes.add(ags[:2])
@@ -378,19 +385,20 @@ def read_municipal_table(
         assert_row_has_no_formulas(sheet, row_no, filename=path.name)
         source_ref = f"{sheet.name}:row {row_no}"
 
-        def _int_role(
-            role_name: str, _row: tuple[Any, ...] = row, _rno: int = row_no
+        def _cell_int(
+            col_i: int, col_name: str, _row: tuple[Any, ...] = row, _rno: int = row_no
         ) -> int | None:
-            idx = roles.get(role_name)
-            if idx is None:
-                return None
             return parse_excel_int(
-                cell_at(_row, idx),
+                cell_at(_row, col_i),
                 filename=path.name,
                 sheet=sheet.name,
                 row_no=_rno,
-                col_name=role_name,
+                col_name=col_name,
             )
+
+        def _int_role(role_name: str) -> int | None:
+            idx = roles.get(role_name)
+            return None if idx is None else _cell_int(idx, role_name)
 
         turnout = make_turnout(
             filename=path.name,
@@ -404,29 +412,11 @@ def read_municipal_table(
         votes: list[OptionVote] = []
         raw_seats: list[OptionSeat] = []
         for blk in blocks:
-            v_int = parse_excel_int(
-                cell_at(row, blk.votes_col),
-                filename=path.name,
-                sheet=sheet.name,
-                row_no=row_no,
-                col_name=f"{blk.option.printed_name} Stimmen",
-            )
+            v_int = _cell_int(blk.votes_col, f"{blk.option.printed_name} Stimmen")
             if v_int is not None:
                 votes.append(OptionVote(option_position=blk.option.position, votes=v_int))
-            w_int = parse_excel_int(
-                cell_at(row, blk.women_col),
-                filename=path.name,
-                sheet=sheet.name,
-                row_no=row_no,
-                col_name=f"{blk.option.printed_name} Mandate Frauen",
-            )
-            m_int = parse_excel_int(
-                cell_at(row, blk.men_col),
-                filename=path.name,
-                sheet=sheet.name,
-                row_no=row_no,
-                col_name=f"{blk.option.printed_name} Mandate Männer",
-            )
+            w_int = _cell_int(blk.women_col, f"{blk.option.printed_name} Mandate Frauen")
+            m_int = _cell_int(blk.men_col, f"{blk.option.printed_name} Mandate Männer")
             if w_int is not None or m_int is not None:
                 try:
                     raw_seats.append(
@@ -513,23 +503,27 @@ def read_municipal_table(
                     resolved_key = pfx[:2]
                 else:
                     resolved_key = summary_label
-            st_name = summary_label[:-6].strip() or None
-            sum_areas = (
-                (AreaRef(level="state", key=resolved_key, name=st_name),)
-                if resolved_key.isdigit()
-                else ()
-            )
+            area_name = summary_label[:-6].strip() or None
+            if resolved_key.isdigit() and len(resolved_key) == 5:
+                sum_areas: tuple[AreaRef, ...] = (
+                    AreaRef("state", resolved_key[:2], None),
+                    AreaRef("district", resolved_key, area_name),
+                )
+            elif resolved_key.isdigit():
+                sum_areas = (AreaRef("state", resolved_key, area_name),)
+            else:
+                sum_areas = ()
             printed_totals.append(
                 Unit(
-                    area_key=resolved_key,
-                    number="",
-                    printed_name=summary_label,
-                    kind="total",
-                    postal_mode=postal_mode,
-                    source_ref=source_ref,
-                    areas=sum_areas,
-                    contests=(final_uc,),
-                    election_kind="municipal_council",
+                    resolved_key,
+                    "",
+                    summary_label,
+                    "total",
+                    postal_mode,
+                    source_ref,
+                    sum_areas,
+                    (final_uc,),
+                    "municipal_council",
                 )
             )
             continue
