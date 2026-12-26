@@ -1,0 +1,349 @@
+"""Internal payload/check SQL write helpers for the transactional ``wahlen`` loader."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import psycopg
+
+from malenter.load import LoadError
+from wahlen._load_meta import resolve_unit_area_id
+from wahlen.aggregate import is_leading_contest
+from wahlen.checks import AcceptedCheck, CheckResult
+from wahlen.model import ElectionInput, UnitRow
+from wahlen.places import ElectionPlaceResolution, PlaceDef, place_break_between
+
+
+def _seat_totals_by_contest(
+    election_input: ElectionInput,
+) -> dict[tuple[str, int], tuple[int | None, int | None]]:
+    totals: dict[tuple[str, int], tuple[int | None, int | None]] = {}
+    for unit in (*election_input.printed_totals, *election_input.units):
+        for uc in unit.contests:
+            if uc.seats is not None:
+                totals[(uc.contest_kind, uc.contest_position)] = (
+                    uc.seats.regular,
+                    uc.seats.awarded,
+                )
+    return totals
+
+
+def _place_comparability(
+    place: PlaceDef,
+    period_idx: int,
+    election_input: ElectionInput,
+    prev_election: tuple[int, str, date] | None,
+) -> tuple[bool, str | None, str | None]:
+    curr_period = place.period_for(election_input.election_date, election_slug=election_input.slug)
+    if curr_period is None:
+        return True, None, None
+    _, period = curr_period
+    if prev_election is not None:
+        _, prev_slug, prev_date = prev_election
+        prev_found = place.period_for(prev_date, election_slug=prev_slug)
+        if prev_found is not None:
+            prev_idx, prev_period = prev_found
+            br = place_break_between(
+                place,
+                prev_idx,
+                period_idx,
+                prev_period=prev_period,
+                curr_period=period,
+                prev_date=prev_date,
+                curr_date=election_input.election_date,
+            )
+            if br is not None:
+                return False, br.de, br.en
+    elif period.election is not None and not period.comparable_with_next and period.break_reason:
+        return False, period.break_reason.de, period.break_reason.en
+    return True, None, None
+
+
+def write_load_payload(
+    cur: psycopg.Cursor[Any],
+    *,
+    load_id: int,
+    filename: str,
+    election_input: ElectionInput,
+    muni_id: int,
+    ars: str,
+    place_ids: Mapping[str, int],
+    option_party_map: Mapping[tuple[str, int, int], str | None],
+    resolution: ElectionPlaceResolution,
+    prev_election: tuple[int, str, date] | None,
+) -> None:
+    """Write notes, contests, options, units, turnout, votes, seats and place_unit rows."""
+    neg_note_by_ref: dict[str | None, int] = {}
+    first_neg_note_id: int | None = None
+    for pos, note in enumerate(election_input.notes, start=1):
+        nrow = cur.execute(
+            """
+            INSERT INTO wahlen.note (load_id, position, code, message, source_ref)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (load_id, pos, note.code, note.message, note.source_ref),
+        ).fetchone()
+        if nrow is None:
+            raise RuntimeError("INSERT INTO wahlen.note did not return an id")
+        nid = int(nrow[0])
+        if note.code == "negative_vote_count":
+            neg_note_by_ref.setdefault(note.source_ref, nid)
+            if first_neg_note_id is None:
+                first_neg_note_id = nid
+
+    seat_totals = _seat_totals_by_contest(election_input)
+    contest_ids: dict[tuple[str, int], int] = {}
+    option_ids: dict[tuple[str, int, int], int] = {}
+    for contest in election_input.contests:
+        ckey = (contest.kind, contest.position)
+        reg_seats, aw_seats = seat_totals.get(ckey, (None, None))
+        leads = is_leading_contest(contest, election_input.contests)
+        crow = cur.execute(
+            """
+            INSERT INTO wahlen.contest (
+                load_id, kind, position, votes_per_voter, question,
+                leads, regular_seats, awarded_seats
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                load_id,
+                contest.kind,
+                contest.position,
+                contest.votes_per_voter,
+                contest.question,
+                leads,
+                reg_seats,
+                aw_seats,
+            ),
+        ).fetchone()
+        if crow is None:
+            raise RuntimeError(f"INSERT INTO wahlen.contest failed for {ckey!r}")
+        cid = int(crow[0])
+        contest_ids[ckey] = cid
+
+        for opt in contest.options:
+            pkey = option_party_map.get((contest.kind, contest.position, opt.position))
+            orow = cur.execute(
+                """
+                INSERT INTO wahlen.option (
+                    contest_id, position, kind, printed_name,
+                    printed_short, source_column, party_key
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    cid,
+                    opt.position,
+                    opt.kind,
+                    opt.printed_name,
+                    opt.printed_short,
+                    opt.source_column,
+                    pkey,
+                ),
+            ).fetchone()
+            if orow is None:
+                raise RuntimeError(f"INSERT INTO wahlen.option failed for {opt.position}")
+            option_ids[(contest.kind, contest.position, opt.position)] = int(orow[0])
+
+    unit_id_by_ref: dict[str, int] = {}
+    occ_counts: dict[tuple[str, str], int] = {}
+    all_units: list[tuple[bool, UnitRow]] = [
+        *((False, u) for u in election_input.units),
+        *((True, u) for u in election_input.printed_totals),
+    ]
+    for pos, (is_total, unit) in enumerate(all_units, start=1):
+        occ: int | None = None
+        if unit.kind != "total":
+            uk = ("polling" if unit.kind == "ballot_box" else "postal", unit.number)
+            seen = occ_counts.get(uk, 0) + 1
+            occ_counts[uk] = seen
+            occ = seen if seen >= 2 else None
+
+        unit_area_id = resolve_unit_area_id(
+            cur,
+            muni_id=muni_id,
+            ars=ars,
+            election_slug=election_input.slug,
+            election_date=election_input.election_date,
+            unit=unit,
+            occurrence=occ,
+        )
+        urow = cur.execute(
+            """
+            INSERT INTO wahlen.unit (
+                load_id, area_id, position, is_printed_total, area_key,
+                kind, postal_mode, election_kind, number, printed_name, source_ref
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                load_id,
+                unit_area_id,
+                pos,
+                is_total,
+                unit.area_key,
+                unit.kind,
+                unit.postal_mode,
+                unit.election_kind,
+                unit.number,
+                unit.printed_name,
+                unit.source_ref,
+            ),
+        ).fetchone()
+        if urow is None:
+            raise RuntimeError(f"INSERT INTO wahlen.unit failed for {unit.source_ref!r}")
+        uid = int(urow[0])
+        if not is_total:
+            unit_id_by_ref[unit.source_ref] = uid
+
+        for uc in unit.contests:
+            cid = contest_ids[(uc.contest_kind, uc.contest_position)]
+            t = uc.turnout
+            cur.execute(
+                """
+                INSERT INTO wahlen.turnout (
+                    unit_id, contest_id, entitled, entitled_without_card, entitled_with_card,
+                    entitled_added, voters, voters_without_card, voters_with_card,
+                    voters_ballot_box_with_card, voters_postal, invalid, valid
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    uid,
+                    cid,
+                    t.entitled,
+                    t.entitled_without_card,
+                    t.entitled_with_card,
+                    t.entitled_added,
+                    t.voters,
+                    t.voters_without_card,
+                    t.voters_with_card,
+                    t.voters_ballot_box_with_card,
+                    t.voters_postal,
+                    t.invalid,
+                    t.valid,
+                ),
+            )
+            for vote in uc.votes:
+                oid = option_ids[(uc.contest_kind, uc.contest_position, vote.option_position)]
+                neg_note_id: int | None = None
+                if vote.votes is not None and vote.votes < 0:
+                    neg_note_id = (
+                        neg_note_by_ref.get(unit.source_ref)
+                        or neg_note_by_ref.get(None)
+                        or first_neg_note_id
+                    )
+                    if neg_note_id is None:
+                        raise LoadError(
+                            f"{filename}: unit {unit.number or 'total'} ({unit.source_ref}) "
+                            f"{uc.contest_kind} option {vote.option_position} has negative vote "
+                            f"count {vote.votes} without a negative_vote_count note"
+                        )
+                share_val = None if vote.printed_share is None else Decimal(vote.printed_share)
+                cur.execute(
+                    """
+                    INSERT INTO wahlen.vote (unit_id, option_id, votes, printed_share, negative_note_id)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (uid, oid, vote.votes, share_val, neg_note_id),
+                )
+            if uc.seats is not None:
+                for oseat in uc.seats.options:
+                    if (
+                        oseat.seats is None
+                        and oseat.direct_seats is None
+                        and oseat.women is None
+                        and oseat.men is None
+                    ):
+                        continue
+                    oid = option_ids[(uc.contest_kind, uc.contest_position, oseat.option_position)]
+                    cur.execute(
+                        """
+                        INSERT INTO wahlen.seat (
+                            load_id, option_id, unit_id, seats, direct_seats, women, men
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            load_id,
+                            oid,
+                            uid,
+                            oseat.seats,
+                            oseat.direct_seats,
+                            oseat.women,
+                            oseat.men,
+                        ),
+                    )
+
+    for rp in resolution.places:
+        pid = place_ids[rp.place.slug]
+        comparable, br_de, br_en = _place_comparability(
+            rp.place, rp.period_index, election_input, prev_election
+        )
+        for unit in rp.units:
+            uid = unit_id_by_ref[unit.source_ref]
+            cur.execute(
+                """
+                INSERT INTO wahlen.place_unit (
+                    place_id, unit_id, comparable, break_reason_de,
+                    break_reason_en, evidence, evidence_en
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    pid,
+                    uid,
+                    comparable,
+                    br_de,
+                    br_en,
+                    rp.period.evidence.de,
+                    rp.period.evidence.en,
+                ),
+            )
+
+
+def write_checks_to_db(
+    cur: psycopg.Cursor[Any],
+    *,
+    load_id: int,
+    checks: Sequence[CheckResult],
+    accepted_checks: Sequence[AcceptedCheck],
+    election_slug: str,
+) -> None:
+    """Upsert check results for ``load_id`` into ``wahlen.check``."""
+    reasons_by_check: dict[str, list[str]] = {}
+    for acc in accepted_checks:
+        if acc.election == election_slug and acc.reason.strip():
+            reasons_by_check.setdefault(acc.check, []).append(acc.reason.strip())
+
+    for chk in checks:
+        if chk.passed is True:
+            status = "passed"
+            accepted = False
+            accepted_reason = None
+        elif chk.passed is False:
+            status = "failed"
+            accepted = True
+            reasons = list(dict.fromkeys(reasons_by_check.get(chk.name, ())))
+            accepted_reason = "; ".join(reasons) if reasons else "accepted by instance"
+        else:
+            status = "not_compared"
+            accepted = False
+            accepted_reason = None
+
+        cur.execute(
+            """
+            INSERT INTO wahlen.check (
+                load_id, name, passed, status, accepted, accepted_reason, note
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (load_id, name) DO UPDATE
+            SET passed = EXCLUDED.passed,
+                status = EXCLUDED.status,
+                accepted = EXCLUDED.accepted,
+                accepted_reason = EXCLUDED.accepted_reason,
+                note = EXCLUDED.note
+            """,
+            (load_id, chk.name, chk.passed, status, accepted, accepted_reason, chk.note),
+        )

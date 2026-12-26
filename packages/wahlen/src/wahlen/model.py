@@ -138,7 +138,10 @@ class TurnoutRow:
     entitled_with_card: int | None = None
     entitled_added: int | None = None
     voters: int | None = None
+    voters_without_card: int | None = None
     voters_with_card: int | None = None
+    voters_ballot_box_with_card: int | None = None
+    voters_postal: int | None = None
     invalid: int | None = None
     valid: int | None = None
 
@@ -448,7 +451,12 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
                     entitled_with_card=uc.turnout.entitled_with_card,
                     entitled_added=uc.turnout.entitled_added,
                     voters=uc.turnout.voters,
+                    voters_without_card=getattr(uc.turnout, "voters_without_card", None),
                     voters_with_card=uc.turnout.voters_with_card,
+                    voters_ballot_box_with_card=getattr(
+                        uc.turnout, "voters_ballot_box_with_card", None
+                    ),
+                    voters_postal=getattr(uc.turnout, "voters_postal", None),
                     invalid=uc.turnout.invalid,
                     valid=uc.turnout.valid,
                 ),

@@ -4,6 +4,8 @@ Usage::
 
     python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
         [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
+    python -m wahlen load --instance <name> --source <id> --fetched-at <iso-date> \\
+        [--companion <field-names.xlsx>] <file> [<file> ...]
     python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
@@ -17,14 +19,21 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import psycopg
+
 from election_files import ElectionFileError, reading_to_json
+from malenter.areas import AreaError
+from malenter.config import ConfigError, database_url
+from malenter.db import psycopg_url
 from malenter.freeze import YAML_ERROR, ContractValidationError
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.intake import IntakeError, IntakeException
+from malenter.load import LoadError
 from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
 from wahlen.freeze import SourceHashMismatchError, freeze_instance
 from wahlen.instance import resolve_instance_dir
+from wahlen.load import load_election_files
 from wahlen.model import ReadingContradictionError
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
@@ -141,6 +150,64 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Reference date YYYY-MM-DD (defaults to today in UTC).",
     )
+
+    load_p = sub.add_parser(
+        "load",
+        help="Read archived election files inside the sandbox, check them and load into Postgres.",
+    )
+    load_p.add_argument(
+        "--instance",
+        required=True,
+        help="Instance directory path or bare instance name under instances/.",
+    )
+    load_p.add_argument(
+        "--source",
+        required=True,
+        help="Publisher source TOML id or filename stem under instances/<name>/sources/.",
+    )
+    load_p.add_argument(
+        "--fetched-at",
+        required=True,
+        help="ISO date (YYYY-MM-DD) or ISO timestamp when the archived file was fetched.",
+    )
+    load_p.add_argument(
+        "--companion",
+        type=Path,
+        default=None,
+        help="Optional explicit companion field-name workbook (.xlsx) for a coded CSV.",
+    )
+    load_p.add_argument(
+        "files",
+        nargs="+",
+        type=Path,
+        help="One or more archived election files (.zip, .csv, .xls, or .xlsx).",
+    )
+
+    release_p = sub.add_parser(
+        "release",
+        help="Release loaded elections into published (implemented in wa-release).",
+    )
+    release_p.add_argument(
+        "--instance",
+        required=True,
+        help="Instance directory path or bare instance name under instances/.",
+    )
+    release_p.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output root directory for released dataset files.",
+    )
+    release_p.add_argument(
+        "--released-by",
+        required=True,
+        help="Name of the person releasing the dataset version.",
+    )
+    release_p.add_argument(
+        "--note",
+        default=None,
+        help="Optional release note.",
+    )
     return parser
 
 
@@ -212,6 +279,30 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print(f"Wrote {len(written)} frozen election answer(s) to {args.out}")
             return 0
+        if args.command == "load":
+            instance_dir = resolve_instance_dir(args.instance)
+            conninfo = psycopg_url(database_url())
+            with psycopg.connect(conninfo) as conn:
+                results = load_election_files(
+                    conn,
+                    instance_dir=instance_dir,
+                    source_id=args.source,
+                    files=args.files,
+                    fetched_at=args.fetched_at,
+                    companion=args.companion,
+                )
+            for res in results:
+                print(
+                    f"{res.election_slug} ({res.source_key}, {res.role}): "
+                    f"{res.action} load_id={res.load_id} version={res.version}"
+                )
+            return 0
+        if args.command == "release":
+            print(
+                "wahlen error: release into published.* is not implemented yet (planned in wa-release)",
+                file=sys.stderr,
+            )
+            return 1
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
             today = args.today if args.today is not None else datetime.now(UTC).date()
@@ -223,12 +314,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"All election records for {instance_dir} are current as of {today.isoformat()}.")
             return 0
     except (
+        AreaError,
         CheckFailureError,
+        ConfigError,
         ContractValidationError,
         ElectionFileError,
         FileNotFoundError,
         InstanceConfigError,
         IntakeError,
+        LoadError,
         OSError,
         PartyMappingError,
         PlaceAssignmentError,
@@ -238,6 +332,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         SourceHashMismatchError,
         ValueError,
         YAML_ERROR,
+        psycopg.Error,
     ) as exc:
         print(f"wahlen error: {exc}", file=sys.stderr)
         return 1

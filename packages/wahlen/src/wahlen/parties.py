@@ -17,6 +17,7 @@ from typing import Any, cast
 from malenter.instance import (
     InstanceConfigError,
     field_error,
+    optional_non_empty_str,
     read_toml,
     require_non_empty_str,
 )
@@ -89,6 +90,16 @@ class PartyIdentity:
     name: str
     kind: PartyKind
     aliases: tuple[str, ...]
+    successor_of: str | None = None
+    evidence: str | None = None
+
+    def evidence_text(self) -> str:
+        """Return explicit evidence text or a concise summary of declared aliases."""
+        if self.evidence:
+            return self.evidence
+        if len(self.aliases) <= 1:
+            return "Single printed name."
+        return f"Printed names: {', '.join(self.aliases)}."
 
     def to_dict(self) -> dict[str, str]:
         """Serialise to the OpenAPI ``Party`` schema."""
@@ -225,6 +236,8 @@ def _parse_party_entries(
             if not isinstance(alias, str) or not alias.strip():
                 raise field_error(path, f"{prefix}.aliases[{a_idx}]", "must be a non-empty string")
             aliases.append(_normalize_label(alias))
+        successor_of = optional_non_empty_str(item, "successor_of", path, f"{prefix}.successor_of")
+        evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
         identities.append(
             PartyIdentity(
                 key=key,
@@ -232,6 +245,8 @@ def _parse_party_entries(
                 name=name,
                 kind=cast("PartyKind", kind_raw),
                 aliases=tuple(aliases),
+                successor_of=successor_of,
+                evidence=evidence,
             )
         )
 

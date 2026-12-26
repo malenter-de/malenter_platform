@@ -1,0 +1,167 @@
+# Official Schleswig-Holstein state, county and municipal election workbooks
+# published by Statistisches Amt für Hamburg und Schleswig-Holstein. Per-file
+# download URLs, SHA-256 digests and election metadata live solely in
+# instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# STATISTIK_NORD/WAHLEN_SH (~/code/infra/datasets).
+id = "wahlen_statistik_nord"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Wahlen in Schleswig-Holstein – Ergebnisse der Wahlbezirke und Gemeinden"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+address = "https://www.statistik-nord.de"
+licence = "other-open"
+
+[manual_check]
+month = 10
+reason = "Historical and post-election Schleswig-Holstein workbooks are published per election without a uniform file-naming scheme; archive new files in STATISTIK_NORD/WAHLEN_SH and declare them in instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_statistik_nord.toml"
+catalogue = "STATISTIK_NORD/WAHLEN_SH"
+
+[load]
+archive = "statistik_nord"
+order = 90
+
+[[load.documents]]
+path = "bundestag-2005/B05WB.xls"
+skip_reason = "State copy of 2005 federal election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "bundestag-2005/B_VII_1_5_05_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "bundestag-2005/LiesmichB05WB.pdf"
+skip_reason = "Companion field-description PDF for B05WB.xls."
+
+[[load.documents]]
+path = "bundestag-2009/B_VII_1_5_09_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "bundestag-2009/Daten_B2009_Wb.xls"
+skip_reason = "State copy of 2009 federal election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "bundestag-2009/Infodat_B2009.pdf"
+skip_reason = "Companion field-description PDF for Daten_B2009_Wb.xls."
+
+[[load.documents]]
+path = "bundestag-2013/DatenB2013Wb.xlsx"
+skip_reason = "State copy of 2013 federal election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "bundestag-2013/SH_BTW_2013_Endgueltiger_Bericht_Internet_Korr.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "europa-2004/B_VII_5_5_04_S.pdf"
+skip_reason = "Statistical report PDF (2004 European election); not yet transcribed or declared in elections/sources.toml."
+
+[[load.documents]]
+path = "europa-2004/B_VII_5_6_04_S.pdf"
+skip_reason = "Statistical report PDF (2004 European election); not yet transcribed or declared in elections/sources.toml."
+
+[[load.documents]]
+path = "europa-2009/B_VII_5_5_09_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "europa-2009/Ostholstein.pdf"
+skip_reason = "District report PDF for 2009 European election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "europa-2014/EU_SH_Standarddatei2014_mit_Bezeichnungen_KORREKTUR.xlsx"
+skip_reason = "State copy of 2014 European election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "europa-2014/EW_2014_endg_Bericht_Gesamt.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "europa-2019/EW_2019_endg_Bericht.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "europa-2019/StandarddateiEW2019Wb.xlsx"
+skip_reason = "State copy of 2019 European election; primary archive is loaded from bundeswahlleiterin."
+
+[[load.documents]]
+path = "europa-2024/e_EW2024_Wahlbezirke.xlsx"
+skip_reason = "State Excel copy of 2024 European election; primary is loaded from bundeswahlleiterin and second source from wahlen_sh."
+
+[[load.documents]]
+path = "kommunal-2008/B_VII_3_5_08_S_Korrektur.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "kommunal-2008/B_VII_3_5_08_T2_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "kommunal-2008/DatenK2008Wb.xls"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "kommunal-2008/InfodatK2008.pdf"
+skip_reason = "Companion field-description PDF for DatenK2008Wb.xls."
+
+[[load.documents]]
+path = "kommunal-2013/SH_KW_2013_Endg_Bericht_Internet.pdf"
+skip_reason = "Statistical report PDF (2013 local elections); documented gap in elections/gaps.toml."
+
+[[load.documents]]
+path = "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "kommunal-2018/KW_2018_Endgueltiger_Bericht_Korrektur3.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "landtag-2005/B_VII_2_5_05_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Datensatzbeschreibung_Ergebnisse_der_Wahlbezirke.pdf"
+skip_reason = "Companion dataset description PDF for the 2005 state election workbook."
+
+[[load.documents]]
+path = "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "landtag-2009/B_VII_2_5_09_S.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."
+
+[[load.documents]]
+path = "landtag-2009/DatenL2009Wb.xls"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "landtag-2009/InfodatL2009.pdf"
+skip_reason = "Companion field-description PDF for DatenL2009Wb.xls."
+
+[[load.documents]]
+path = "landtag-2012/InfodatL2012.pdf"
+skip_reason = "Field-description PDF for 2012 state election; results file is a documented gap in elections/gaps.toml."
+
+[[load.documents]]
+path = "landtag-2017/LTW2017_e_Inter_Down_5.csv"
+skip_reason = "Duplicate CSV export of LTW2017_e_Inter_Down_5.xlsx; the XLSX workbook is loaded instead."
+
+[[load.documents]]
+path = "landtag-2017/LTW2017_e_Inter_Down_5.xlsx"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "landtag-2017/LTW_2017_Endgueltiger_Bericht_INTERNET.pdf"
+skip_reason = "Statistical report PDF; reference documentation, not a tabular data file."

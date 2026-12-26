@@ -1,0 +1,80 @@
+# Official coded CSV polling-district downloads from wahlen-sh.de (Statistik
+# Nord). Per-file download URLs, SHA-256 digests, companion workbook hashes,
+# per-file licences and election metadata live solely in
+# instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# WAHLEN_SH/WAHLBEZIRKE (~/code/infra/datasets).
+id = "wahlen_sh"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher and portal name themselves.
+title = "Ergebnisdownloads nach Wahlbezirken (wahlen-sh.de)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+address = "https://www.wahlen-sh.de"
+
+[manual_check]
+month = 10
+reason = "Each election on wahlen-sh.de receives its own subdirectory with coded CSV and companion field-name workbook; archive new pairs in WAHLEN_SH/WAHLBEZIRKE and declare them in instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_sh.toml"
+catalogue = "WAHLEN_SH/WAHLBEZIRKE"
+
+[load]
+# Loaded after wahlen_bundeswahlleiterin (order 80) so second-source CSVs for
+# federal and European elections compare against the already-loaded primaries.
+archive = "wahlen_sh"
+order = 100
+
+[[load.documents]]
+path = "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2021/feldbezeichner_btw21-sh.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside ergebnis-download-bundestagswahl_2021_sh.csv."
+
+[[load.documents]]
+path = "landtag-2022/ergebnis-download.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside landtag-2022/ergebnis-download.csv."
+
+[[load.documents]]
+path = "kreiswahl-2023/ergebnis-download-kreiswahl.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside ergebnis-download-kreiswahl.csv."
+
+[[load.documents]]
+path = "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside ergebnis-download-gemeindewahl.csv."
+
+[[load.documents]]
+path = "europa-2024/ergebnis-download-europawahl_2024_sh.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside ergebnis-download-europawahl_2024_sh.csv."
+
+[[load.documents]]
+path = "europa-2024/gebietsstruktur_ew24_sh_stand_14052024.xlsx"
+skip_reason = "Area-structure reference workbook for the 2024 European election; not a results table."
+
+[[load.documents]]
+path = "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2025/feldbezeichner_btw25-sh.xlsx"
+skip_reason = "Companion field-name workbook read automatically alongside ergebnis-download-bundestagswahl_2025_sh.csv."
