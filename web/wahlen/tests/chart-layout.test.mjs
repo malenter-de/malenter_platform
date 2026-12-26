@@ -418,3 +418,29 @@ test("L1: kind and party end labels with year suffixes do not truncate when they
 		);
 	}
 });
+
+test("L3: a break on the last null point is kept with its mark and reason", () => {
+	const pt = (year, value, joined, breakReason) => ({
+		election: `e-${year}`,
+		date: `${year}-09-01`,
+		value,
+		valueText: value === null ? "–" : `${value}`,
+		joined,
+		breakReason,
+	});
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "turnout",
+				label: "T",
+				colourClass: "x",
+				points: [pt(2017, 60, false, null), pt(2021, 62, true, null), pt(2025, null, false, "counted another way")],
+			},
+		],
+		BASE_OPTS,
+	);
+	assert.equal(layout.breaks.length, 1, "trailing null point with breakReason must still emit a break");
+	assert.equal(layout.breaks[0].reason, "counted another way");
+	assert.equal(layout.breaks[0].fromYear, "2021");
+	assert.equal(layout.breaks[0].toYear, "2025");
+});
