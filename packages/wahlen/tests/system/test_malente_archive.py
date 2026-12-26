@@ -248,18 +248,25 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
 @pytest.mark.timeout(180)
 def test_malente_archive_sandboxed_readings_equal_direct_readings(
     federal_archive: Path,
-    statistik_nord_archive: Path,
-    wahlen_sh_archive: Path,
-    capsys: pytest.CaptureFixture[str],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 4: sandboxed readings equal direct readings across federal and state archives."""
+    """Req. 4: sandboxed readings equal direct readings across the federal archive."""
     _ = sandbox_worker_if_no_bwrap
     for rel in sorted(federal_archive.rglob("*.zip")):
         direct = read_election_file(rel, key=MALENTE_ARS)
         sandboxed = read_election_file_sandboxed(rel, key=MALENTE_ARS)
         assert sandboxed == direct, str(rel)
 
+
+@pytest.mark.timeout(180)
+def test_malente_archive_state_sandboxed_readings_equal_direct_readings(
+    statistik_nord_archive: Path,
+    wahlen_sh_archive: Path,
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Req. 4: sandboxed CLI readings equal direct readings across state archives."""
+    _ = sandbox_worker_if_no_bwrap
     sn, wsh = statistik_nord_archive, wahlen_sh_archive
     state_files: list[tuple[Path, Path | None]] = [
         (

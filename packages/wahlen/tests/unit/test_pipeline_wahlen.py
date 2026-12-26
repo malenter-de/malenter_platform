@@ -33,11 +33,16 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
     combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
     expected_loaded_by_archive: dict[str, set[str]] = {}
     expected_companions_by_archive: dict[str, set[str]] = {}
+    expected_meta: dict[tuple[str, str], tuple[str, str]] = {}
 
     for decl in cfg.elections:
         for src in decl.sources:
             assert src.archive is not None
             expected_loaded_by_archive.setdefault(src.archive, set()).add(src.file)
+            expected_meta[(src.archive, src.file)] = (
+                src.meta.retrieved_on.isoformat(),
+                src.meta.publisher,
+            )
             assert src.meta.official_url not in combined_source_text, (
                 f"Per-file URL {src.meta.official_url!r} duplicated in instances/malente/sources/"
             )
@@ -59,7 +64,17 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
         archive_key = raw["load"]["archive"]
         for doc in raw["load"]["documents"]:
             if "fetched_at" in doc:
-                actual_loaded_by_archive.setdefault(archive_key, set()).add(doc["path"])
+                rel = doc["path"]
+                actual_loaded_by_archive.setdefault(archive_key, set()).add(rel)
+                exp_retrieved_on, exp_publisher = expected_meta[(archive_key, rel)]
+                assert doc["fetched_at"] == exp_retrieved_on, (
+                    f"{path.name}: {rel} fetched_at {doc['fetched_at']!r} != "
+                    f"elections/sources.toml retrieved_on {exp_retrieved_on!r}"
+                )
+                assert raw["publisher"] == exp_publisher, (
+                    f"{path.name}: publisher {raw['publisher']!r} != "
+                    f"elections/sources.toml publisher {exp_publisher!r} for {rel}"
+                )
             elif "skip_reason" in doc:
                 actual_skipped_by_archive.setdefault(archive_key, set()).add(doc["path"])
 
