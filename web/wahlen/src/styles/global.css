@@ -106,6 +106,15 @@
 		max-width: none;
 		border: 0;
 	}
+
+	/* Chromium overlaps siblings when splitting CSS grids across print pages. */
+	.section-stack {
+		display: block;
+	}
+
+	.section-stack > * + * {
+		margin-top: 1.25rem;
+	}
 }
 
 @media (forced-colors: active) {

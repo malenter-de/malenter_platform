@@ -555,6 +555,26 @@
 		display: none;
 	}
 
+	.chart-card,
+	.compare-grid,
+	.compare-card,
+	.compare-table-fold,
+	.place-election-list {
+		display: block;
+	}
+
+	.chart-card > * + *,
+	.compare-grid > * + *,
+	.compare-card > * + *,
+	.place-election-list > * + * {
+		margin-top: 0.85rem;
+	}
+
+	.compare-card,
+	.place-election-row {
+		break-inside: avoid;
+	}
+
 	main .table-wrap {
 		overflow: visible;
 		max-width: none;

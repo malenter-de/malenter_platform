@@ -339,6 +339,22 @@
 }
 
 @media print {
+	.line-chart-block,
+	.line-chart-block .folded-box,
+	.line-chart-block .folded-inner {
+		display: block;
+	}
+
+	.line-chart-block > * + * {
+		margin-top: 0.75rem;
+	}
+
+	.line-chart-block .folded-table-wrap {
+		overflow: visible;
+		max-width: none;
+		border: 0;
+	}
+
 	.line-chart-block .chart-svg-wide {
 		display: block;
 	}
