@@ -287,3 +287,43 @@ test("Decision 7: district number never breaks away from its word in the members
 		}
 	}
 });
+
+test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with all figures intact", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(375, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+	const metrics = await browser.eval(`(() => {
+		const rows = [...document.querySelectorAll(".place-election-row")];
+		const heights = rows.map((r) => Math.round(r.getBoundingClientRect().height));
+		const maxRow = Math.max(...heights);
+		const allComplete = rows.every(
+			(r) =>
+				r.querySelector(".pe-link") &&
+				r.querySelector(".pe-open") &&
+				r.querySelectorAll(".pe-stat").length === 2 &&
+				r.querySelectorAll(".top-chip").length === 3,
+		);
+		return {
+			scrollHeight: document.documentElement.scrollHeight,
+			overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+			rowCount: rows.length,
+			maxRow,
+			allComplete,
+		};
+	})()`);
+
+	assert.equal(metrics.overflow, false, "/ort/oberdorf/ @ 375px must not overflow");
+	assert.equal(metrics.allComplete, true, "Every election row must retain title, link, stats, and strongest three");
+	assert.ok(
+		metrics.maxRow <= 210,
+		`Expected compact election row height <= 210 px at 375 px, got ${metrics.maxRow} px`,
+	);
+	assert.ok(
+		metrics.scrollHeight < 6500,
+		`Expected fixture /ort/oberdorf/ < 6500 px at 375 px, got ${metrics.scrollHeight} px`,
+	);
+});
