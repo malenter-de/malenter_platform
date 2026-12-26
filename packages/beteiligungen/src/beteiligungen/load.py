@@ -28,7 +28,6 @@ from beteiligungen.instance import (
     load_organisations_config,
 )
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
-from malenter.instance import AreaConfig
 from malenter.intake import IntakeException
 from malenter.load import (
     LoadError,
@@ -377,12 +376,28 @@ def load_holdings_reading(
         validate_instance_areas(cur, instance)
         area_id = ensure_area(cur, instance.area)
         area_id_by_ars: dict[str, int] = {instance.area.ars: area_id}
-        for org in org_config.organisations:
-            if org.kind == "municipality" and org.area_ars and org.area_ars not in area_id_by_ars:
-                area_id_by_ars[org.area_ars] = ensure_area(
-                    cur,
-                    AreaConfig(ars=org.area_ars, name=org.name, level="municipality"),
-                )
+        referenced_ars = sorted(
+            {
+                ars
+                for org in org_config.organisations
+                for ars in (org.area_ars, org.seat_ars)
+                if ars is not None and ars not in area_id_by_ars
+            }
+        )
+        if referenced_ars:
+            area_rows = cur.execute(
+                """
+                SELECT ars, id
+                FROM core.area
+                WHERE ars = ANY(%s)
+                ORDER BY valid_to IS NULL DESC, id ASC
+                """,
+                (referenced_ars,),
+            ).fetchall()
+            for ars_val, aid in area_rows:
+                ars_key = str(ars_val).strip()
+                if ars_key not in area_id_by_ars:
+                    area_id_by_ars[ars_key] = int(aid)
         ensure_source(cur, source)
         document_id = ensure_document(
             cur,

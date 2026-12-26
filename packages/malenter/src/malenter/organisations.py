@@ -729,6 +729,7 @@ def store_organisation(
     register_key: str | None = None,
     seat_area_id: int | None = None,
     area_id: int | None = None,
+    area_ars: str | None = None,
     valid_from: date | None = None,
     valid_to: date | None = None,
 ) -> int:
@@ -743,11 +744,14 @@ def store_organisation(
     if not name.strip() or not purpose_de.strip() or not purpose_en.strip():
         msg = f"Organisation {key!r} requires non-empty name, purpose_de and purpose_en."
         raise OrganisationError(msg)
-    if kind == "municipality" and area_id is None:
-        msg = f"Municipality organisation {key!r} requires area_id."
+    if area_ars is not None and not _ARS_RE.fullmatch(area_ars):
+        msg = f"Organisation {key!r} has invalid 12-digit area_ars {area_ars!r}."
         raise OrganisationError(msg)
-    if kind != "municipality" and area_id is not None:
-        msg = f"Organisation {key!r} with kind {kind!r} must have area_id=None."
+    if kind == "municipality" and area_id is None and area_ars is None:
+        msg = f"Municipality organisation {key!r} requires area_id or area_ars."
+        raise OrganisationError(msg)
+    if kind != "municipality" and (area_id is not None or area_ars is not None):
+        msg = f"Organisation {key!r} with kind {kind!r} must have area_id=None and area_ars=None."
         raise OrganisationError(msg)
     try:
         validate_date_range(valid_from, valid_to, f"Organisation {key!r}")
@@ -761,7 +765,7 @@ def store_organisation(
     existing = cur.execute(
         """
         SELECT id, register_key, kind, name, purpose_de, purpose_en,
-               seat_area_id, area_id, valid_to
+               seat_area_id, area_id, area_ars, valid_to
         FROM core.organisation
         WHERE owner_area_id = %s AND key = %s AND valid_from IS NOT DISTINCT FROM %s
         """,
@@ -777,9 +781,20 @@ def store_organisation(
             purpose_en,
             seat_area_id,
             area_id,
+            area_ars,
             valid_to,
         )
-        actual = tuple(existing[1:9])
+        actual = (
+            existing[1],
+            existing[2],
+            existing[3],
+            existing[4],
+            existing[5],
+            existing[6],
+            existing[7],
+            None if existing[8] is None else str(existing[8]).strip(),
+            existing[9],
+        )
         if actual == expected:
             return existing_id
         overlapping = cur.execute(
@@ -813,6 +828,7 @@ def store_organisation(
                 purpose_en = %s,
                 seat_area_id = %s,
                 area_id = %s,
+                area_ars = %s,
                 valid_to = %s
             WHERE id = %s
             """,
@@ -824,6 +840,7 @@ def store_organisation(
                 purpose_en,
                 seat_area_id,
                 area_id,
+                area_ars,
                 valid_to,
                 existing_id,
             ),
@@ -856,9 +873,9 @@ def store_organisation(
         """
         INSERT INTO core.organisation (
             owner_area_id, key, register_key, kind, name, purpose_de, purpose_en,
-            seat_area_id, area_id, valid_from, valid_to
+            seat_area_id, area_id, area_ars, valid_from, valid_to
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         (
@@ -871,6 +888,7 @@ def store_organisation(
             purpose_en,
             seat_area_id,
             area_id,
+            area_ars,
             valid_from,
             valid_to,
         ),
@@ -1176,11 +1194,8 @@ def sync_organisations_config(
         for org in entries:
             seat_id = area_id_by_ars.get(org.seat_ars) if org.seat_ars is not None else None
             area_id = area_id_by_ars.get(org.area_ars) if org.area_ars is not None else None
-            if org.kind == "municipality" and area_id is None:
-                msg = (
-                    f"Municipality organisation {org.key!r} references area_ars {org.area_ars!r}, "
-                    "which is not present in area_id_by_ars."
-                )
+            if org.kind == "municipality" and org.area_ars is None and area_id is None:
+                msg = f"Municipality organisation {org.key!r} must declare a 12-digit area_ars."
                 raise OrganisationError(msg)
             matched_id = existing_by_vf.get(org.valid_from)
             if matched_id is not None:
@@ -1205,6 +1220,7 @@ def sync_organisations_config(
                     purpose_en = %s,
                     seat_area_id = %s,
                     area_id = %s,
+                    area_ars = %s,
                     valid_from = %s,
                     valid_to = %s
                 WHERE id = %s
@@ -1217,6 +1233,7 @@ def sync_organisations_config(
                     org.purpose_en,
                     seat_id,
                     area_id,
+                    org.area_ars if org.kind == "municipality" else None,
                     org.valid_from,
                     org.valid_to,
                     target_id,
@@ -1238,6 +1255,7 @@ def sync_organisations_config(
                 purpose_en=org.purpose_en,
                 seat_area_id=seat_id,
                 area_id=area_id,
+                area_ars=org.area_ars if org.kind == "municipality" else None,
                 valid_from=org.valid_from,
                 valid_to=org.valid_to,
             )

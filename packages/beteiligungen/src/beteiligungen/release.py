@@ -148,7 +148,7 @@ _SELECT_LOADED_ORGS_SQL = """
         sa.key_scheme,
         sa.key,
         sa.name,
-        ma.ars,
+        COALESCE(ma.ars, o.area_ars),
         o.valid_from,
         o.valid_to
     FROM core.organisation o

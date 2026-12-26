@@ -487,10 +487,10 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         org_muni_id = conn.execute(
             """
             INSERT INTO core.organisation
-                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id, area_ars)
             VALUES (
                 %s, 'probe-muni', 'municipality', 'Probe Municipality',
-                'Selbstverwaltung.', 'Self-government.', %s, %s
+                'Selbstverwaltung.', 'Self-government.', %s, %s, '999990000001'
             )
             RETURNING id
             """,
@@ -1590,12 +1590,18 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     """
                     INSERT INTO core.organisation (
                         owner_area_id, key, kind, name, purpose_de, purpose_en,
-                        seat_area_id, area_id
+                        seat_area_id, area_id, area_ars
                     ) VALUES (
-                        %s, 'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s
+                        %s, 'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s, %s
                     )
                     """,
-                    (area_id[0], val, area_id[0], area_id[0] if val == "municipality" else None),
+                    (
+                        area_id[0],
+                        val,
+                        area_id[0],
+                        area_id[0] if val == "municipality" else None,
+                        "999990000001" if val == "municipality" else None,
+                    ),
                 ),
                 None,
             )[1],

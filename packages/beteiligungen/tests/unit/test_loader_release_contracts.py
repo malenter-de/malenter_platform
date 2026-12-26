@@ -409,6 +409,18 @@ class _FakeCursor:
             ]
             return _FakeResult(matches)
 
+        if "from core.area" in low and "where ars = any(%s)" in low:
+            wanted = set(p[0])
+            matches = [
+                (a["ars"], a["id"])
+                for a in sorted(
+                    self._db.areas.values(),
+                    key=lambda x: (x["valid_to"] is not None, x["id"]),
+                )
+                if a["ars"] in wanted
+            ]
+            return _FakeResult(matches)
+
         if "from core.area" in low and "where ars = %s" in low:
             ars = p[0]
             matches = [a for a in self._db.areas.values() if a["ars"] == ars]
@@ -506,6 +518,7 @@ class _FakeCursor:
                                 o["purpose_en"],
                                 o["seat_area_id"],
                                 o["area_id"],
+                                o.get("area_ars"),
                                 o["valid_to"],
                             )
                         ]
@@ -551,6 +564,7 @@ class _FakeCursor:
                     rec["purpose_en"],
                     rec["seat_area_id"],
                     rec["area_id"],
+                    rec["area_ars"],
                     rec["valid_from"],
                     rec["valid_to"],
                 ) = p[:-1]
@@ -563,6 +577,7 @@ class _FakeCursor:
                     rec["purpose_en"],
                     rec["seat_area_id"],
                     rec["area_id"],
+                    rec["area_ars"],
                     rec["valid_to"],
                 ) = p[:-1]
             return _FakeResult([])
@@ -3480,13 +3495,11 @@ capital_eur = 600000
         nord_inst,
         released_by="tester",
         out_dir=tmp_path / "rel_nord",
-        label="2026-12-26.1",
         released_at=datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
     )
-    nord_list = list_organisations(conn, "991620000001", release=nord_rel.label)
-    sued_in_nord = next(o for o in nord_list["organisations"] if o["key"] == "stadt-sued")
-    assert sued_in_nord["area_ars"] == "991620000002"
-    assert sued_in_nord["name"] == "Stadt Suedhausen-Muster"
+    sued_in_nord = get_organisation(conn, "991620000001", "stadt-sued", release=nord_rel.label)
+    assert sued_in_nord["current"]["area_ars"] == "991620000002"
+    assert sued_in_nord["current"]["name"] == "Stadt Suedhausen-Muster"
 
     # 2. Sued loads SECOND with [area].name = "Suedhausen-Muster" != "Stadt Suedhausen-Muster"!
     load_holdings_reading(
@@ -3513,13 +3526,11 @@ capital_eur = 600000
         sued_inst,
         released_by="tester",
         out_dir=tmp_path / "rel_sued",
-        label="2026-12-26.2",
         released_at=datetime(2026, 12, 26, 11, 0, tzinfo=UTC),
     )
-    sued_list = list_organisations(conn, "991620000002", release=sued_rel.label)
-    nord_in_sued = next(o for o in sued_list["organisations"] if o["key"] == "stadt-nord")
-    assert nord_in_sued["area_ars"] == "991620000001"
-    assert nord_in_sued["name"] == "Gemeinde Nordhausen-Muster"
+    nord_in_sued = get_organisation(conn, "991620000002", "stadt-nord", release=sued_rel.label)
+    assert nord_in_sued["current"]["area_ars"] == "991620000001"
+    assert nord_in_sued["current"]["name"] == "Gemeinde Nordhausen-Muster"
 
 
 def test_rv1_low3_release_refuses_stale_fact_and_relation_keys_absent_from_config(
