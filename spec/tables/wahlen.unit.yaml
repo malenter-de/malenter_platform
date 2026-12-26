@@ -16,7 +16,8 @@ columns:
     type: integer
     description: >-
       The area counted: the district as it was in this election, or the
-      municipality for a total.
+      municipality for a total and for a part of it that only the source's own
+      name describes.
     references: core.area.id
   - name: position
     type: integer
@@ -32,7 +33,7 @@ columns:
   - name: kind
     type: text
     description: What the unit is.
-    codes: [ballot_box, postal, total]
+    codes: [ballot_box, postal, municipality_part, total]
   - name: postal_mode
     type: text
     nullable: true
@@ -51,7 +52,7 @@ columns:
     codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
   - name: number
     type: text
-    description: "The number as printed; empty for a total."
+    description: "The number as printed; empty for a total and for a part of the municipality."
   - name: printed_name
     type: text
     nullable: true

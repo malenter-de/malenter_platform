@@ -148,8 +148,8 @@ server (`create database malenter_rebuild`) and drop it afterwards.
 
 Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
 about seven minutes, all four CSV files byte-identical to the releases of the
-time. With `wahlen` wired in with its release command, `--plan` schedules 95
-steps (the 71 existing steps plus 23 `wahlen-load` steps and 1
+time. With `wahlen` wired in with its release command, `--plan` schedules 102
+steps (the 71 existing steps plus 30 `wahlen-load` steps and 1
 `wahlen-data-release` step, and `--compare` checks `wahlen`'s 11 content and
 check CSVs alongside the other datasets).
 

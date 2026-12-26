@@ -127,6 +127,8 @@ export const en: Copy = {
 		noElections: "No election results are included in this release yet.",
 		latestNoVotes: "No vote counts are included in this release for this election.",
 		turnoutAll: "{percent} voted: {voters} of {entitled} entitled voters.",
+		turnoutUnknown:
+			"{voters} voters counted; overall turnout is withheld because the source does not state whether postal votes are included.",
 		turnoutWithoutPostal: "{voters} voters counted ({basis}); overall turnout cannot be stated.",
 		turnoutBallotBox: "{percent} voted at the ballot box ({voters} of {entitled} entitled voters).",
 		turnoutFallback: "Turnout is not stated in the official source.",
@@ -238,6 +240,8 @@ export const en: Copy = {
 		postalLead: "Share of entitled voters issued a polling card over the years according to the official files.",
 		postalAria: "Share of entitled voters with a polling card in {municipality} by election kind",
 		withoutOverallNote: "Without an overall turnout figure (postal votes omitted in source): {kinds}.",
+		withheldUnknownBasisNote:
+			"Without an overall turnout figure (the source does not state whether postal votes are included): {kinds}.",
 		withoutTurnoutNote: "The source states no turnout figure for this election kind: {kinds}.",
 		noPostalSeries: "No polling-card figures are reported in this release.",
 		tableHeading: "All elections at a glance",
@@ -327,6 +331,7 @@ export const en: Copy = {
 		districtsToggle: "Districts ({count})",
 		districtsToggleAria: "Show or hide polling districts for {place}",
 		phonePartyLegend: "Choose a party for the places table",
+		phoneCandidateLegend: "Choose a candidate for the places table",
 		csvDownloadPlaces: "Download places table as CSV",
 		csvDownloadResults: "Download results table as CSV",
 		csvDownloadSeats: "Download seat distribution as CSV",
@@ -349,10 +354,16 @@ export const en: Copy = {
 			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
 		methodAllNote:
 			"Postal votes were counted inside the polling districts. Each place therefore stands alongside the municipality total.",
+		methodUnknownPlacesNote:
+			"The official source does not state whether postal votes are included in the polling districts. Each place stands alongside the municipality total from the same source.",
 		methodMixedPlacesNote:
 			"Some places report ballot-box figures with pooled postal votes, while others count ballot box and post together. Each row states its own counting basis.",
 		methodMunicipalityAllNote:
 			"This release holds the official municipality total including postal votes; polling-district or place figures are not included.",
+		methodMunicipalityUnknownNote:
+			"This release holds the official municipality total; the source does not state whether postal votes are included. Polling-district or place figures are not included.",
+		methodShareOnlyNote:
+			"For this election, the official source reports vote shares only; absolute vote counts, turnout, and polling-district or place figures are not included.",
 		methodUnresolvedPlacesNote:
 			"Official polling-district figures are included in this release for this election, but the districts cannot be assigned to places.",
 		methodUnresolvedWithoutPostalNote:
@@ -365,11 +376,23 @@ export const en: Copy = {
 		methodComparisonNote:
 			"Changes are shown only where both elections share a comparable basis; otherwise the reason is stated beside the figure.",
 		checksPassed: "Arithmetic checks: all {count} checks passed.",
+		checksPassedWithPartial:
+			"Arithmetic checks: {passed} of {count} checks fully passed; {partial} partially compared.",
+		checksOnlyPartial: "Arithmetic checks: {partial} of {count} checks partially compared.",
+		checksPassedWithPartialAndNotCompared:
+			"Arithmetic checks: {passed} of {count} checks fully passed; {partial} partially compared; {notCompared} not compared.",
+		checksPartialAndNotCompared:
+			"Arithmetic checks: {partial} of {count} checks partially compared; {notCompared} not compared.",
 		checksPassedWithNotCompared: "Arithmetic checks: {passed} of {count} checks passed; {notCompared} not compared.",
 		checksOnlyNotCompared: "Arithmetic checks: {notCompared} of {count} checks not compared.",
 		checksFailed: "Arithmetic checks: {failed} of {count} checks failed.",
+		checksFailedWithPartial: "Arithmetic checks: {failed} of {count} checks failed; {partial} partially compared.",
 		checksFailedWithNotCompared: "Arithmetic checks: {failed} of {count} checks failed; {notCompared} not compared.",
+		checksFailedWithPartialAndNotCompared:
+			"Arithmetic checks: {failed} of {count} checks failed; {partial} partially compared; {notCompared} not compared.",
+		checkPartialLabel: "partially compared",
 		checkNotComparedLabel: "not compared",
+		checkFailedLabel: "failed",
 		checkNames: {
 			second_source: "Second source",
 			units_equal_total: "Sum of polling districts",
@@ -394,6 +417,7 @@ export const en: Copy = {
 		licencePrefix: "Licence:",
 		licenceUnknown: "no licence stated",
 		licenceOtherOpen: "open to use on the terms of the publisher",
+		licenceOtherClosed: "no open licence (rights reserved by the publisher)",
 		openOfficial: "Open official file on {host}",
 		foldSummary: "{count} official sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",

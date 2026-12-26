@@ -1,7 +1,7 @@
 """Add published.wahlen_* tables for released election datasets.
 
-Revision ID: 0034
-Revises: 0033
+Revision ID: 0035
+Revises: 0034
 Create Date: 2026-12-26
 """
 
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0034"
-down_revision: str | Sequence[str] | None = "0033"
+revision: str = "0035"
+down_revision: str | Sequence[str] | None = "0034"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -98,7 +98,7 @@ _DDL_STATEMENTS: tuple[str, ...] = (
         area_key text NOT NULL,
         unit_position integer NOT NULL CONSTRAINT ck_pub_wahlen_unit_position CHECK (unit_position >= 1),
         is_printed_total boolean NOT NULL,
-        kind text NOT NULL CONSTRAINT ck_pub_wahlen_unit_kind CHECK (kind IN ('ballot_box', 'postal', 'total')),
+        kind text NOT NULL CONSTRAINT ck_pub_wahlen_unit_kind CHECK (kind IN ('ballot_box', 'postal', 'municipality_part', 'total')),
         postal_mode text CONSTRAINT ck_pub_wahlen_unit_postal_mode CHECK (postal_mode IS NULL OR postal_mode IN ('included', 'separate', 'excluded')),
         number text,
         printed_name text,
@@ -113,6 +113,7 @@ _DDL_STATEMENTS: tuple[str, ...] = (
         CONSTRAINT ck_pub_wahlen_unit_kind_postal_mode CHECK (
             (kind = 'ballot_box' AND (postal_mode IS NULL OR postal_mode IN ('included', 'separate')))
             OR (kind = 'postal' AND postal_mode IS NULL)
+            OR kind = 'municipality_part'
             OR (kind = 'total' AND (postal_mode IS NULL OR postal_mode IN ('included', 'excluded')))
         )
     )

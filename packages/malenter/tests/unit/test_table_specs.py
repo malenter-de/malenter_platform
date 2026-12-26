@@ -2968,11 +2968,11 @@ def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
 
 
 @pytest.mark.unit
-def test_migration_0034_creates_published_wahlen_tables_and_privileges(
+def test_migration_0035_creates_published_wahlen_tables_and_privileges(
     spec_tables_dir: Path,
     role_privilege_contract: Any,
 ) -> None:
-    """Revision 0034 creates all 12 published.wahlen_* tables under malenter_owner."""
+    """Revision 0035 creates all 12 published.wahlen_* tables under malenter_owner."""
     specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     pub_tables = sorted(t for t in specs if t.startswith("published.wahlen_"))
     assert pub_tables == [
@@ -2992,12 +2992,12 @@ def test_migration_0034_creates_published_wahlen_tables_and_privileges(
 
     step_up = io.StringIO()
     with contextlib.redirect_stdout(step_up):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0034", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0035", sql=True)
     up_sql = step_up.getvalue()
 
     step_down = io.StringIO()
     with contextlib.redirect_stdout(step_down):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0033", sql=True)
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0035:0034", sql=True)
     down_sql = step_down.getvalue()
 
     assert "SET LOCAL ROLE malenter_owner;" in up_sql

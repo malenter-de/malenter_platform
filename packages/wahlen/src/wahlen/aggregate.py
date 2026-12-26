@@ -32,6 +32,7 @@ class AggContest:
     options: tuple[AggOption, ...]
     by_party: Mapping[str, AggOption]
     declared_party_keys: frozenset[str] = frozenset()
+    valid_derived_from_options: bool = False
 
 
 def is_leading_contest(contest: ContestRow, all_contests: Sequence[ContestRow]) -> bool:
@@ -164,16 +165,6 @@ def aggregate_contest(
     invalid = sum_strict([None if uc is None else uc.turnout.invalid for _, uc in matched])
     valid = sum_strict([None if uc is None else uc.turnout.valid for _, uc in matched])
 
-    turnout_dict = _build_turnout_dict(
-        basis=basis,
-        entitled=entitled,
-        with_card=with_card,
-        voters=voters,
-        invalid=invalid,
-        valid=valid,
-        suppress_percentages=suppress_percentages,
-    )
-
     unit_votes_by_opt: dict[int, list[int | None]] = {opt.position: [] for opt in contest.options}
     printed_shares: dict[int, str] = {}
     for _, uc in matched:
@@ -188,6 +179,35 @@ def aggregate_contest(
                 unit_votes_by_opt[opt.position].append(None)
                 if vote_row.printed_share is not None and len(matched) == 1:
                     printed_shares[opt.position] = vote_row.printed_share
+
+    # Sources such as PC-Wahl arrays do not store a separate valid-votes column
+    # (their rendering scripts sum all option votes). When no unit prints valid
+    # votes, every option has a complete integer count, and votes_per_voter <= 1,
+    # sum the option votes so shares and valid totals match the official page.
+    valid_derived = False
+    if (
+        valid is None
+        and matched
+        and contest.options
+        and contest.votes_per_voter in (None, 1)
+        and all(uc is not None and uc.turnout.valid is None for _, uc in matched)
+    ):
+        opt_totals = [sum_strict(unit_votes_by_opt[opt.position]) for opt in contest.options]
+        if all(total is not None for total in opt_totals):
+            derived_valid = sum(total for total in opt_totals if total is not None)
+            if voters is None or derived_valid <= voters:
+                valid = derived_valid
+                valid_derived = True
+
+    turnout_dict = _build_turnout_dict(
+        basis=basis,
+        entitled=entitled,
+        with_card=with_card,
+        voters=voters,
+        invalid=invalid,
+        valid=valid,
+        suppress_percentages=suppress_percentages,
+    )
 
     agg_options: list[AggOption] = []
     declared_pkeys: set[str] = set()
@@ -227,6 +247,7 @@ def aggregate_contest(
         options=tuple(agg_options),
         by_party=by_party,
         declared_party_keys=frozenset(declared_pkeys),
+        valid_derived_from_options=valid_derived,
     )
 
 

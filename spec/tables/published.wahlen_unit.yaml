@@ -35,7 +35,7 @@ columns:
   - name: kind
     type: text
     description: Kind of counted unit.
-    codes: [ballot_box, postal, total]
+    codes: [ballot_box, postal, municipality_part, total]
   - name: postal_mode
     type: text
     nullable: true

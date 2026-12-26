@@ -137,7 +137,7 @@ One row per counted unit of an election. Key: `(ars, election_slug, unit_key)`. 
 | `area_key` | `text` | — | Natural key in `core.area` (same as `unit_key` for districts, `<ars>` for printed totals). |
 | `unit_position` | `integer` | `position` | 1-based order of the unit in the primary reading. |
 | `is_printed_total` | `boolean` | — | True when the source printed this row as a total rather than a district. |
-| `kind` | `text` | — | Kind of unit (`ballot_box`, `postal`, `total`). |
+| `kind` | `text` | — | Kind of unit (`ballot_box`, `postal`, `municipality_part`, `total`). |
 | `postal_mode` | `text` | — | Postal coverage (`included`, `separate`, `excluded`); empty for postal units or when unstated. |
 | `number` | `text` | — | Unit number as printed; empty for a printed total without a number. |
 | `printed_name` | `text` | — | Unit name or polling room as printed; empty when unstated. |

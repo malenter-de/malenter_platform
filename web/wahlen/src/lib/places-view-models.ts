@@ -210,6 +210,7 @@ export function partySeriesToChartInput(
 
 function summarizeSeriesBasis(
 	seriesList: readonly PartySeries[],
+	fallbackBases: readonly Basis[],
 	locale: Locale,
 ): {
 	basisLabel: string;
@@ -220,6 +221,12 @@ function summarizeSeriesBasis(
 	const bases = new Set<Basis>();
 	for (const s of seriesList) {
 		for (const pt of s.points) bases.add(pt.basis);
+	}
+	if (bases.size === 0) {
+		for (const b of fallbackBases) bases.add(b);
+	}
+	if (bases.size === 0) {
+		return { basisLabel: "", compareBasisLabel: "", usesBallotBox: false };
 	}
 	if (bases.size === 1) {
 		const [only] = bases;
@@ -307,7 +314,11 @@ export function buildPlaceSeriesModel(
 	const foldedSeries = partySeriesToChartInput(foldedRaw, parties, locale);
 	const foldedTable = buildFoldedSeriesTable(foldedRaw, timelineElections, parties, locale);
 
-	const { basisLabel, compareBasisLabel, usesBallotBox } = summarizeSeriesBasis(contestSeries, locale);
+	const { basisLabel, compareBasisLabel, usesBallotBox } = summarizeSeriesBasis(
+		contestSeries,
+		timelineElections.map((e) => e.basis),
+		locale,
+	);
 	const placeBasisSummary = resolveSeriesBases(timelineElections, contestSeries, locale);
 	const compareBasisSummary = resolveSeriesBases(timelineElections, [...contestSeries, ...contestMuniSeries], locale);
 
@@ -484,6 +495,7 @@ export function buildPlaceElectionRows(
 			label: opt.printed_short ?? opt.printed_name,
 			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText: formatCount(opt.votes, locale),
+			hasVotes: opt.votes !== null,
 			colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 		}));
 
