@@ -1,22 +1,22 @@
 # Architecture
 
 > **Status: AS-IS / TO-BE (2026-12-26).** Built and live: the core
-> database with its migrations (including `core.organisation` and
-> `core.organisation_relation`), `discover` and shared release code
+> database with its migrations, `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
 > package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
 > the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
 > covering budget plans, supplementary budgets, annual accounts and statutory
-> holdings overviews), the budget, holdings, population, official
-> finance-statistics and calendar packages
-> ([`packages/haushalt/`](packages/haushalt/),
-> [`packages/beteiligungen/`](packages/beteiligungen/README.md),
+> holdings overviews), the budget, population, official finance-statistics and
+> calendar packages ([`packages/haushalt/`](packages/haushalt/),
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
 > [`packages/finanzstatistik/`](packages/finanzstatistik/),
 > [`packages/termine/`](packages/termine/README.md)), the static budget
 > portal ([`web/haushalt/`](web/haushalt/), live at
 > `haushalt.malenter.de`), and its deploy workflow
 > ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
+> Built in the repository, pending first database migration and live release:
+> `core.organisation`, `core.organisation_relation`, and the holdings dataset
+> package ([`packages/beteiligungen/`](packages/beteiligungen/README.md)).
 > Still the plan: a running API server, the MCP server, the other
 > applications (council, calendar, elections, environment), and the
 > platform host — [AGENTS.md](AGENTS.md) and [ROADMAP.md](ROADMAP.md)
