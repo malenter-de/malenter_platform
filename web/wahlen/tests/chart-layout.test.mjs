@@ -444,3 +444,41 @@ test("L3: a break on the last null point is kept with its mark and reason", () =
 	assert.equal(layout.breaks[0].fromYear, "2021");
 	assert.equal(layout.breaks[0].toYear, "2025");
 });
+
+test("L5: multiple break badges near the right edge stay separated instead of stacking", () => {
+	const pt = (date, value, joined, breakReason) => ({
+		election: `e-${date}`,
+		date,
+		value,
+		valueText: `${value}`,
+		joined,
+		breakReason,
+	});
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "s1",
+				label: "A",
+				colourClass: "x",
+				points: [
+					pt("2002-09-22", 20, false, null),
+					pt("2021-09-26", 22, true, null),
+					pt("2022-05-08", 24, false, "Break 1"),
+					pt("2023-05-14", 25, false, "Break 2"),
+					pt("2025-02-23", 26, false, "Break 3"),
+				],
+			},
+		],
+		{ ...BASE_OPTS, width: 266, padLeft: 28, padRight: 144 },
+	);
+	assert.equal(layout.breaks.length, 3);
+	for (let i = 1; i < layout.breaks.length; i++) {
+		const gap = layout.breaks[i].badgeX - layout.breaks[i - 1].badgeX;
+		assert.ok(
+			gap >= 16,
+			`Break badges #${i} and #${i + 1} must not stack (got ${layout.breaks.map((b) => b.badgeX).join(", ")})`,
+		);
+	}
+	assert.ok(layout.breaks[0].badgeX >= layout.plotLeft + 8);
+	assert.ok(layout.breaks[2].badgeX <= layout.plotRight - 8);
+});
