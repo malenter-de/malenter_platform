@@ -76,6 +76,8 @@ def test_nr13_and_annex44_wrapped_names_superscript_and_share_check() -> None:
             ]
         ),
         _line([_w(74, "gesellschaft", 522), _w(135, "mbH", 522)]),
+        _line([_w(74, "1", 108)]),
+        _line([_w(80, "Jahresergebnis des letzten Geschäftsjahres", 104)]),
     ]
     reading = read_holdings_pages(
         [Page(number=38, lines=lines)],
@@ -2874,10 +2876,16 @@ def test_rv2_low1_five_sibling_silent_losses_refused_or_reported() -> None:
                     _w(60, "Haushaltsjahre", 740),
                     _w(270, "2023", 740),
                     _w(330, "2024", 740),
+                    _w(390, "2025", 740),
                 ]
             ),
             _line(
-                [_w(60, "Kredite Kernhaushalt", 720), _w(270, "8,41", 720), _w(330, "8,50", 720)]
+                [
+                    _w(60, "Kredite Kernhaushalt", 720),
+                    _w(270, "8,41", 720),
+                    _w(330, "8,50", 720),
+                    _w(390, "8,60", 720),
+                ]
             ),
         ],
     )

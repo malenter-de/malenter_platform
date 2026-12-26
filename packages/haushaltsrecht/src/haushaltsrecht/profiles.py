@@ -153,7 +153,6 @@ class HoldingsOverviewForm:
     statute_heading_tokens: tuple[str, ...] = ()
     toc_markers: tuple[str, ...] = ()
     memo_prefixes: tuple[str, ...] = ()
-    footnote_hints: tuple[str, ...] = ()
     footnote_number_prefixes: tuple[str, ...] = ()
     section_wrap_hints: tuple[str, ...] = ()
     # Ordered (unit_token, scale_eur) pairs from most specific to least specific
@@ -256,20 +255,6 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     statute_heading_tokens=("§", "gemhvo"),
     toc_markers=("inhaltsverzeichnis",),
     memo_prefixes=("nachrichtlich:", "ist:", "soll:"),
-    footnote_hints=(
-        "zahlen",
-        "auflösung",
-        "wirtschaftsplan",
-        "jahresabschluss",
-        "ausgleich",
-        "restkredit",
-        "keine angaben",
-        "gemäß",
-        "jahresergebnis",
-        "die ",
-        "der ",
-        "es findet",
-    ),
     footnote_number_prefixes=("jahresergebnis",),
     section_wrap_hints=(
         "§",

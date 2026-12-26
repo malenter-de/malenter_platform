@@ -243,9 +243,11 @@ driven by `StateProfile.holdings_overview_form`:
   plan/position figures (such as Nr. 13 capital in a plan, unlabelled Nr. 14
   result rows, or unlabelled Nr. 16 sub-table columns) set
   `basis_inferred=True`.
-- **Footnotes:** footnote definitions at the foot of an overview are matched
-  to markers on cells, rows and column headers, attaching their verbatim text
-  to `HoldingsFact.footnote`.
+- **Footnotes:** footnote definitions at the foot of an overview (serving every
+  sub-table on the page) are matched by marker to cells, rows and column
+  headers, attaching their verbatim text to `HoldingsFact.footnote`; a marker
+  used in the table without a footnote text on the page is recorded in
+  `HoldingsReading.skipped`.
 - **Recomputed checks and refusal of silent losses:** printed sums
   (`Gesamt I`, `Gesamt II`), loan roll-forwards and capital share ratios are
   recomputed into `HoldingsSumCheck`. Unknown or mixed monetary units,
