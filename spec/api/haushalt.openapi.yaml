@@ -872,20 +872,25 @@ components:
           type: array
           description: >-
             Preliminary-report tax overview pages detected on load whose table
-            text could not be read (for example raster scans); empty when every
-            detected tax overview was readable or none was present.
+            text could not be read (for example raster scans); included on
+            `listDocuments` when non-empty and omitted on embedded document
+            summaries in plan, unit, budget, accounts, and supplement answers.
           items: {$ref: "#/components/schemas/UnreadablePage"}
         skipped_pages:
           type: array
           description: >-
             Statement-titled pages skipped by the reader on load with their
-            reason; empty when every statement page was read.
+            reason; included on `listDocuments` when non-empty and omitted on
+            embedded document summaries in plan, unit, budget, accounts, and
+            supplement answers.
           items: {$ref: "#/components/schemas/UnreadablePage"}
         outlined_pages:
           type: array
           description: >-
             1-based PDF page numbers recorded on load as vector-outlined pages
-            without a decoded statement; empty when none were present.
+            without a decoded statement; included on `listDocuments` when
+            non-empty and omitted on embedded document summaries in plan, unit,
+            budget, accounts, and supplement answers.
           items: {type: integer, minimum: 1}
     UnreadablePage:
       type: object

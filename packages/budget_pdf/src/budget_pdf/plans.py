@@ -77,6 +77,15 @@ PROJECT_LIST_TITLE = re.compile(
     r"^Teilfinanzplan(?:\s+(?:19|20)\d{2})?(?:\s*[,–-]\s*|\s+)B\.?(?:\s+.*)?$",
     re.IGNORECASE,
 )
+# Untitled continuation pages immediately following a Teilfinanzplan B opening page carry
+# statutory investment-project list headings or account blocks (Muster 4 Teil B).
+_PROJECT_LIST_CONTINUATION_RE = re.compile(
+    r"(?:Investitionsmaßnahme|Maßnahm?en?\s+(?:Nr\.\s*)?\d|Maßname\s+Nr\.\s*\d|"
+    r"Investitionsförderungsmaßnahmen|Investitionszuwend|"
+    r"Einzahlungen\s+aus\s+Inve|Auszahlungen\s+aus\s+Investitionstätigkeit|"
+    r"Summe\s+der\s+investiven)",
+    re.IGNORECASE,
+)
 MEMO_PAGE_SKIP_REASON = "memo page (nachrichtlich)"
 PROJECT_LIST_SKIP_REASON = "Teilfinanzplan B (project investment list; not yet read)"
 INTENTIONAL_SKIP_REASONS: frozenset[str] = frozenset(
@@ -1533,6 +1542,14 @@ def _is_project_list_page(lines: list[Line]) -> bool:
     return any(PROJECT_LIST_TITLE.match(ln.text.strip()) for ln in top)
 
 
+def _is_project_list_continuation(lines: list[Line]) -> bool:
+    """Return whether ``lines`` is an untitled continuation page of Teilfinanzplan B."""
+    top = lines[:12]
+    if any("inhaltsverzeichnis" in ln.text.lower() for ln in top):
+        return False
+    return any(_PROJECT_LIST_CONTINUATION_RE.search(ln.text) for ln in top)
+
+
 def _is_memo_page_without_grid(
     page: Page,
     *,
@@ -1626,6 +1643,7 @@ def read_tables(
     """
     reading = Reading()
     tables = reading.tables
+    in_project_list = False
     for page in pages:
         reading.pages += 1
         reading.repaired += page.repaired
@@ -1635,13 +1653,19 @@ def read_tables(
         if page.dropped_shapes and not reading.dropped_shapes:
             reading.dropped_shapes = list(page.dropped_shapes)
         if page.outlined:
+            in_project_list = False
             reading.outlined.append(page.number)
             continue
         if _is_project_list_page(page.lines):
+            in_project_list = True
             reading.skipped.append((page.number, PROJECT_LIST_SKIP_REASON))
             continue
         named = title(page.lines)
         if named is None:
+            if in_project_list and _is_project_list_continuation(page.lines):
+                reading.skipped.append((page.number, PROJECT_LIST_SKIP_REASON))
+                continue
+            in_project_list = False
             has_tax_heading, _ = _page_has_tax_overview_heading(page, profile=profile)
             if has_tax_heading:
                 tax_table = parse_tax_overview_page(page, profile=profile)
@@ -1657,6 +1681,7 @@ def read_tables(
             if page.decoded:
                 reading.skipped.append((page.number, "unrecognised title on outlined page"))
             continue
+        in_project_list = False
         start, statement, year, supplement, overall, accounts, bare = named
         layout = grid(
             page.lines,

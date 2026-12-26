@@ -275,7 +275,7 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   unreadable pages (`getPlan`, `getBudget`, `getAccounts`, `getUnit`,
   `getCaveats`, `listDocuments`):** during `haushalt release`, per-document
   cash roll-forward and post-supplement original-plan basis checks are
-  persisted in `published.haushalt_cash_check` (migration `0028`), annual
+  persisted in `published.haushalt_cash_check` (migration `0029`), annual
   accounts column population checks flagging unfilled all-zero result
   columns are persisted in `published.haushalt_accounts_column_check`,
   proven table-level zero replacements (`[[zero_table]]` in

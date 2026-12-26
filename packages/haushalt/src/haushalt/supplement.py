@@ -151,6 +151,7 @@ class LoadedSupplement:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    diagnostics_recorded: bool = True
 
 
 @dataclass(frozen=True)
@@ -247,6 +248,7 @@ class AppliedSupplement:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    diagnostics_recorded: bool = True
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied supplement summary for ``manifest.json``."""

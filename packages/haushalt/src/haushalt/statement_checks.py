@@ -538,15 +538,6 @@ def compute_cash_checks(
     return tuple(results)
 
 
-def cash_check_basis_by_column(
-    cash_check: CashCheckRow | None,
-) -> Mapping[int, str]:
-    """Return ``column_no -> basis`` for a document's cash check."""
-    if cash_check is None:
-        return {}
-    return {int(c["column"]): str(c["basis"]) for c in cash_check.columns}
-
-
 def cash_check_basis_by_key(
     cash_check: CashCheckRow | None,
 ) -> Mapping[tuple[int | None, str], str]:

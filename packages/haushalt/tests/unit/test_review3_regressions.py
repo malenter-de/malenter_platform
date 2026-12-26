@@ -228,16 +228,17 @@ def test_l4_pre_migration_supplement_preserves_flag_and_warns_on_release(
         diagnostics_recorded=True,
     )
     inst = InstanceConfig(
+        root=_REPO_ROOT,
         area=AreaConfig(ars="999990000000", name="Muster", level="municipality"),
+        root_levels=("Gesamthaushalt",),
+        state="SH",
         profile=SH,
-        sources=(),
-        dataset_licence="CC-BY-4.0",
     )
     cur = _StubCursor(
         rows_by_call=[
             [(10, "gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None)],
             [(100, 10, "result", 1, "exact", None, [10])],
-            [(100, 10, 1, None, "Steuern", False, 6, "plan", 2025, 1000, 10)],
+            [(100, 10, "plan", 2025, 1000)],
             [],
             [],
         ]

@@ -522,11 +522,11 @@ export interface components {
 			supplement?: number | null;
 			/** @description Date the source lists for the document (for example the official notice date from HTTP Last-Modified); null or absent when unknown. */
 			source_date?: string | null;
-			/** @description Preliminary-report tax overview pages detected on load whose table text could not be read (for example raster scans); empty when every detected tax overview was readable or none was present. */
+			/** @description Preliminary-report tax overview pages detected on load whose table text could not be read (for example raster scans); included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			tax_overview_unreadable?: components["schemas"]["UnreadablePage"][];
-			/** @description Statement-titled pages skipped by the reader on load with their reason; empty when every statement page was read. */
+			/** @description Statement-titled pages skipped by the reader on load with their reason; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			skipped_pages?: components["schemas"]["UnreadablePage"][];
-			/** @description 1-based PDF page numbers recorded on load as vector-outlined pages without a decoded statement; empty when none were present. */
+			/** @description 1-based PDF page numbers recorded on load as vector-outlined pages without a decoded statement; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			outlined_pages?: number[];
 		};
 		/** @description One document page that the reader identified by heading or title but could not read, with its reason. */

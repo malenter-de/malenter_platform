@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,8 +75,13 @@ def format_summary(result: LoadResult) -> str:
         )
         diagnostics.append(f"unreadable tax overview: {pages_desc}")
     if result.skipped_pages:
-        skipped_desc = ", ".join(f"page {p} ({reason})" for p, reason in result.skipped_pages)
-        diagnostics.append(f"skipped statement pages: {skipped_desc}")
+        if len(result.skipped_pages) <= 5:
+            skipped_desc = ", ".join(f"page {p} ({reason})" for p, reason in result.skipped_pages)
+            diagnostics.append(f"skipped statement pages: {skipped_desc}")
+        else:
+            by_reason = Counter(reason for _, reason in result.skipped_pages)
+            grouped = ", ".join(f"{count}× {reason}" for reason, count in by_reason.most_common())
+            diagnostics.append(f"{len(result.skipped_pages)} skipped statement pages ({grouped})")
     if result.outlined_pages:
         diagnostics.append(f"{len(result.outlined_pages)} outlined page(s)")
     diag_suffix = f"; {'; '.join(diagnostics)}" if diagnostics else ""

@@ -29,19 +29,19 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "COMMENT ON COLUMN haushalt.load.skipped_pages IS "
         "'JSON array of `{page, reason}` entries reported in `Reading.skipped` "
         "(statement-titled pages whose unit or columns could not be read); "
-        "null for loads written before migration 0028.'"
+        "null for loads written before migration 0029.'"
     ),
     (
         "COMMENT ON COLUMN haushalt.load.outlined_pages IS "
         "'Page numbers (1-based) reported in `Reading.outlined` whose text is "
         "drawn as vector outlines without a decoded statement; null for loads "
-        "written before migration 0028.'"
+        "written before migration 0029.'"
     ),
     (
         "COMMENT ON COLUMN haushalt.load.tax_overview_unreadable IS "
         "'JSON array of `{page, reason}` entries reported in "
         "`Reading.tax_overview_unreadable` (tax-overview headings without "
-        "readable table text); null for loads written before migration 0028.'"
+        "readable table text); null for loads written before migration 0029.'"
     ),
     """
     CREATE OR REPLACE VIEW haushalt.current_load AS
@@ -338,12 +338,12 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
 
 
 def upgrade() -> None:
-    """Apply migration 0028 under malenter_owner."""
+    """Apply migration 0029 under malenter_owner."""
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
 
 
 def downgrade() -> None:
-    """Revert migration 0028 under malenter_owner."""
+    """Revert migration 0029 under malenter_owner."""
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

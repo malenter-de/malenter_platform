@@ -1807,6 +1807,7 @@ def _build_loaded_supplement(
         skipped_pages=supp.skipped_pages,
         outlined_pages=supp.outlined_pages,
         tax_overview_unreadable=supp.tax_overview_unreadable,
+        diagnostics_recorded=supp.diagnostics_recorded,
     )
 
 
@@ -2765,6 +2766,15 @@ def _evaluate_plans(
             )
             logging.getLogger(__name__).warning("%s", warn_msg)
             plan_warnings.append(warn_msg)
+        for supp_load in plan_supplements:
+            if not supp_load.diagnostics_recorded:
+                supp_warn_msg = (
+                    f"Load {supp_load.load_id} (supplement {supp_load.supplement} of "
+                    f"{supp_load.plan_year}) has no page or tax-overview diagnostics recorded "
+                    "(loaded before migration 0029); re-load to record them."
+                )
+                logging.getLogger(__name__).warning("%s", supp_warn_msg)
+                plan_warnings.append(supp_warn_msg)
 
         summary = PlanReleaseSummary(
             plan_year=plan.plan_year,

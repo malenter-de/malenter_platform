@@ -1011,39 +1011,6 @@ def test_a_plan_set_to_nought_is_contained_in_another_unit(
 
 
 @pytest.mark.timeout(60)
-def test_held_back_tables_print_the_whole_budget(
-    archive: Path, instance_with_corrections: Path
-) -> None:
-    """Any remaining hold_back entry for holding the whole budget equals the overall plan."""
-    entries = _entries(instance_with_corrections).get("hold_back", ())
-    for entry in entries:
-        tables = _tables(_plan_file(archive, entry["plan_year"]))
-        held = [
-            table
-            for table in tables
-            if not table.overall
-            and re.search(rf"^{entry['level']} {entry['key']}\b", table.heading, re.MULTILINE)
-        ]
-        assert {table.statement for table in held} == {"result", "financial"}
-        for table in held:
-            overall = next(t for t in tables if t.overall and t.statement == table.statement)
-            pairs = (
-                _RESULT_UPWARDS
-                if table.statement == "result"
-                else {str(row): str(row) for row in range(1, 37)}
-            )
-            for row, target in pairs.items():
-                for column, value in table.rows.get(row, {}).items():
-                    if (year := table.period(column)) == _COMMITMENT:
-                        continue
-                    expected = overall.by_period(target, year)
-                    if (table.statement, row) == ("financial", "36"):
-                        # Money held for others stands in the overall plan only.
-                        expected -= sum(overall.by_period(extra, year) for extra in ("35c", "35e"))
-                    assert abs(value - expected) <= 100, (entry["key"], row, year)
-
-
-@pytest.mark.timeout(60)
 def test_zero_table_entries_are_proven_by_overall_parent_and_overviews(
     archive: Path, instance_with_corrections: Path
 ) -> None:

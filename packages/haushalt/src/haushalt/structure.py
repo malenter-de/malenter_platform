@@ -1701,6 +1701,9 @@ def prove_and_zero_table(
         )
         partial_to_overall = {partial_rn: overall_rn for overall_rn, partial_rn in row_map.items()}
         partial_to_overall[partial_form.result] = profile.overall_result.result
+        overall_to_partial = {
+            overall_rn: partial_rn for partial_rn, overall_rn in partial_to_overall.items()
+        }
         internal_rows = {partial_form.internal_income, partial_form.internal_expenses}
         for partial_rn, col_map in sorted(target_rows.items()):
             overall_rn = partial_to_overall.get(partial_rn)
@@ -1741,6 +1744,23 @@ def prove_and_zero_table(
                         f"column {ck} ({t_val}) does not match overall row {overall_rn} ({o_val})"
                     )
                     raise CorrectionsError(msg)
+        # Reverse check: every mapped non-zero cell in the overall result plan must be present
+        # in the printed partial table (only rows absent from the partial form are excused).
+        for overall_rn, partial_rn in sorted(overall_to_partial.items()):
+            ov_col_map = overall_rows.get(overall_rn)
+            if not ov_col_map:
+                continue
+            for ck in sorted(shared_col_keys, key=lambda c: (c[1] is None, c[1] or 0, c[0])):
+                o_val = ov_col_map.get(ck)
+                if o_val is None or o_val == 0:
+                    continue
+                if partial_rn not in target_rows or ck not in target_rows[partial_rn]:
+                    msg = (
+                        f"zero_table proof failed ({entry.describe()}): overall result row "
+                        f"{overall_rn} column {ck} ({o_val}) is missing from printed row "
+                        f"{partial_rn}"
+                    )
+                    raise CorrectionsError(msg)
     else:
         bal_row = profile.overall_financial.balance
         balance_subrows = profile.overall_financial.whole_only_balance_subrows
@@ -1767,6 +1787,31 @@ def prove_and_zero_table(
                     msg = (
                         f"zero_table proof failed ({entry.describe()}): printed row {rn} "
                         f"column {ck} ({t_val}) does not match overall plan ({expected})"
+                    )
+                    raise CorrectionsError(msg)
+        # Reverse check: every non-zero cell in the overall financial plan within the statutory
+        # partial form rows up to the balance row (operating + investing + balance) must be present.
+        partial_balance = profile.partial_financial.balance
+        for rn in profile.partial_financial.summable_rows:
+            if rn > partial_balance:
+                continue
+            ov_col_map = overall_rows.get(rn)
+            if not ov_col_map:
+                continue
+            for ck in sorted(shared_col_keys, key=lambda c: (c[1] is None, c[1] or 0, c[0])):
+                if ck not in ov_col_map:
+                    continue
+                expected = ov_col_map[ck]
+                if rn == bal_row:
+                    expected -= sum(
+                        overall_subrows.get(sr, {}).get(ck, 0) for sr in balance_subrows
+                    )
+                if expected == 0:
+                    continue
+                if rn not in target_rows or ck not in target_rows[rn]:
+                    msg = (
+                        f"zero_table proof failed ({entry.describe()}): overall financial row "
+                        f"{rn} column {ck} ({expected}) is missing from printed table"
                     )
                     raise CorrectionsError(msg)
 

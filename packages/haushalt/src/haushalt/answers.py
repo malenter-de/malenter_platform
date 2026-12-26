@@ -1990,6 +1990,7 @@ def _document_dict(
     *,
     profile: StateProfile,
     layout: _TableLayoutInfo | None = None,
+    include_page_diagnostics: bool = False,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "plan_year": doc.plan_year,
@@ -2013,12 +2014,13 @@ def _document_dict(
         out["supplement"] = doc.supplement
     if doc.source_date is not None:
         out["source_date"] = _format_date(doc.source_date)
-    if doc.tax_overview_unreadable:
-        out["tax_overview_unreadable"] = [dict(item) for item in doc.tax_overview_unreadable]
-    if doc.skipped_pages:
-        out["skipped_pages"] = [dict(item) for item in doc.skipped_pages]
-    if doc.outlined_pages:
-        out["outlined_pages"] = list(doc.outlined_pages)
+    if include_page_diagnostics:
+        if doc.tax_overview_unreadable:
+            out["tax_overview_unreadable"] = [dict(item) for item in doc.tax_overview_unreadable]
+        if doc.skipped_pages:
+            out["skipped_pages"] = [dict(item) for item in doc.skipped_pages]
+        if doc.outlined_pages:
+            out["outlined_pages"] = list(doc.outlined_pages)
     return out
 
 
@@ -4443,7 +4445,13 @@ def list_documents(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "documents": [
-            _document_dict(doc, profile=data.profile, layout=layout) for doc in ordered_docs
+            _document_dict(
+                doc,
+                profile=data.profile,
+                layout=layout,
+                include_page_diagnostics=True,
+            )
+            for doc in ordered_docs
         ],
     }
 
