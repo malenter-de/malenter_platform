@@ -69,25 +69,23 @@ class PcWahlHtmlExtractor(HTMLParser):
         self._stack: list[str] = []
         self._events = 0
         self._in_script = self._in_option = self._in_title = False
-        self._script_start_line = 1
-        self._script_buf: list[str] = []
+        self._script_start_line = self._title_line = self._vis_line = 1
         self._option_val: int | None = None
+        self._script_buf: list[str] = []
         self._option_buf: list[str] = []
+        self._title_buf: list[str] = []
+        self._vis_buf: list[str] = []
         self.scripts: list[tuple[int, str]] = []
         self.select_options: dict[int, str] = {}
         self.outside_texts: list[tuple[int, str]] = []
-        self._vis_buf: list[str] = []
-        self._vis_line = 1
+        self.title_text: tuple[int, str] | None = None
 
     def _count_event(self) -> None:
         self._events += 1
         if self._events > self._limits.max_tokens:
-            line = self.getpos()[0]
-            raise refusal(
-                "token_limit",
-                f"{self._filename}:line {line}",
-                f"HTML token/event count exceeds limit {self._limits.max_tokens}",
-            )
+            loc = f"{self._filename}:line {self.getpos()[0]}"
+            msg = f"HTML token/event count exceeds limit {self._limits.max_tokens}"
+            raise refusal("token_limit", loc, msg)
 
     def _flush_vis(self) -> None:
         if not self._vis_buf:
@@ -148,7 +146,7 @@ class PcWahlHtmlExtractor(HTMLParser):
         if tl in _VOID_TAGS:
             return
         if tl == "title":
-            self._in_title = True
+            self._in_title, self._title_line, self._title_buf = True, line, []
         elif tl == "script":
             raw_type = attrs_map.get("type") or ""
             if raw_type.split(";", 1)[0].strip().lower() not in _JS_SCRIPT_TYPES:
@@ -176,8 +174,11 @@ class PcWahlHtmlExtractor(HTMLParser):
         tl = tag.lower()
         if tl in _VOID_TAGS:
             return
-        if tl == "title":
-            self._in_title = False
+        if tl == "title" and self._in_title:
+            cleaned_title = " ".join(html.unescape("".join(self._title_buf)).split())
+            if cleaned_title and self.title_text is None:
+                self.title_text = (self._title_line, cleaned_title)
+            self._in_title, self._title_buf = False, []
         elif tl == "script" and self._in_script:
             self.scripts.append((self._script_start_line, "".join(self._script_buf)))
             self._in_script, self._script_buf = False, []
@@ -194,7 +195,9 @@ class PcWahlHtmlExtractor(HTMLParser):
     def _append_text(self, text: str) -> None:
         if self._in_option:
             self._option_buf.append(text)
-        elif not self._in_script and not self._in_title:
+        elif self._in_title:
+            self._title_buf.append(text)
+        elif not self._in_script:
             if not self._vis_buf:
                 self._vis_line = self.getpos()[0]
             self._vis_buf.append(text)
@@ -202,7 +205,7 @@ class PcWahlHtmlExtractor(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._in_script:
             self._script_buf.append(data)
-        elif self._in_option or (not self._in_title and data.strip()):
+        elif self._in_option or self._in_title or data.strip():
             self._append_text(data)
 
     def handle_entityref(self, name: str) -> None:

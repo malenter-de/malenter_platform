@@ -311,8 +311,9 @@ rather than guessed.
     are refused; no external `src` or URL is followed.
 - **Spreadsheet-exported HTML tables (`GW2008/malente.htm`):**
   - *Elements:* strict allowlist of document and table markup (`html`, `head`,
-    `title`, `meta`, Office metadata `<link>` with `rel` in `File-List`,
-    `Edit-Time-Data`, `OLE-Object-Data`, `style`, `body`, `table`, `col`,
+    `title`, `meta`, `<link>` with `rel` in `File-List`, `Edit-Time-Data`,
+    `OLE-Object-Data`, or `stylesheet` noted without fetching; any other
+    `<link rel>` is refused, `style`, `body`, `table`, `col`,
     `colgroup`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th`, `caption`, `span`,
     `b`, `i`, `strong`, `em`, `u`, `small`, `sup`, `sub`, `br`, `p`, `div`,
     `h1`–`h6`, `font`; `<script>` and `<iframe>` are ignored non-content
@@ -348,21 +349,26 @@ rather than guessed.
     `/OC` optional-content layers, `BMC`, `BT`, `EMC`, `ET`, `G`, `J`, `Q`,
     `S`, `TJ`, `Tj`, `Tc`, `Tf`, `Tm`, `Td`, `TD`, `T*`, `W`, `W*`, `c`, `cm`,
     `f`, `f*`, `g`, `gs`, `h`, `j`, `l`, `m`, `n`, `q`, `re`, `rg`, `RG`, `w`)
-    with default fill render mode (`0 Tr`) and
-    `DeviceGray`/`DeviceRGB`/`DeviceCMYK` colours. Any unlisted operator (such
-    as `sh`, `k`, `Tz`, `Ts`, `'`), optional-content layer (`/OC`), non-default
-    render mode (`Tr != 0`), or unsupported colour space (such as `/Separation`
-    or `/Lab`) ends the reading by rule name and page.
+    with default fill render mode (`0 Tr`) and `DeviceGray`/`DeviceRGB`
+    colours. Any unlisted operator (such as `sh`, `k`, `cs`, `Tz`, `Ts`, `'`),
+    optional-content layer (`/OC`), non-default render mode (`Tr != 0`), or
+    unsupported colour space (such as `/Separation`, `/DeviceCMYK`, or `/Lab`)
+    ends the reading by rule name and page.
   - *Graphics state (`ExtGState`):* only keys `Type`, `BM` (`/Normal`), `ca`
     (`1`), and `CA` (`1`); any other key (such as `/SMask`), blend mode, or
     opacity ends the reading with `[unsupported_graphics_state]`.
   - *Paint order, ink contrast, and stream integrity:* shaded row/header
-    backgrounds painted *before* text are accepted; any fill, thick stroke
-    (`linewidth > 2.5`), or image painted *after* text it overlaps ends the
-    reading with `[covered_text]`, page, and place; white text or text matching
-    its background fill ends the reading with `[unsupported_text_color]`;
-    corrupted `FlateDecode` streams or `pdfminer` data-loss warnings end the
-    reading with `[corrupted_pdf_stream]`.
+    backgrounds painted *before* text are accepted; any fill or thick stroke
+    (`linewidth > 2.5`) painted *after* text it overlaps ends the reading with
+    `[covered_text]`, page, and place; white text or text matching its
+    background fill ends the reading with `[unsupported_text_color]`; only
+    uncompressed or single-`FlateDecode` streams (checked across page contents,
+    fonts, and `/ToUnicode` CMaps up to `max_pdf_stream_bytes` while
+    decompressing) are accepted — any other or chained filter ends with
+    `[unsupported_pdf_filter]`, an oversized stream ends with
+    `[pdf_stream_size_limit]`, and corrupted `FlateDecode` streams or
+    `pdfminer` data-loss warnings end the reading with
+    `[corrupted_pdf_stream]`.
   - *XObjects and annotations:* neither archived PDF contains Form XObjects,
     Image XObjects, or page annotations (`/Annots`); any Form XObject ends the
     reading with `[unsupported_form_object]`, any Image XObject with
@@ -376,10 +382,10 @@ rather than guessed.
   arrays), never from its filename, a year, or a municipality name.
 - **Caller-supplied regional keys and area names.** Because these formats carry
   no official regional key, the caller passes the area's official key (`key`,
-  plus `area_name` when selecting one municipality from a multi-municipality
-  county page). Omitting `key` (or passing a municipality key without
-  `area_name` on a multi-municipality page) stops the reading with
-  `ElectionFileError`. Every unit read from a keyless file carries
+  plus `area_name` whenever passing a municipality key to a PC-Wahl page, or
+  when selecting one municipality from a multi-municipality page). Omitting
+  `key` (or passing a municipality key to a PC-Wahl page without `area_name`)
+  stops the reading with `ElectionFileError`. Every unit read from a keyless file carries
   `area_key_source = "supplied"` and a `source_remark` note stating that the
   area key was supplied. A total row keeps its printed label as `printed_name`
   (never overwritten by the caller's `area_name`); when `area_name` is handed

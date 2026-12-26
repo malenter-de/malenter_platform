@@ -440,7 +440,7 @@ def test_l6_js_cr_only_ends_single_line_comment(tmp_path: Path) -> None:
     p.write_bytes(
         (_js() + "// note\rerg = new Array(1, 2, 3, 4, 5, 6, 7, 8, 0);\n").encode("utf-8")
     )
-    with pytest.raises(ElectionFileError, match=r"\[duplicate_assignment\]"):
+    with pytest.raises(ElectionFileError, match=r"\[duplicate_js_assignment\]"):
         read_pcwahl_js(p, key=NEUBURG_ARS, area_name="Neuburg am See")
 
 

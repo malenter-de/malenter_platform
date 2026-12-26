@@ -203,19 +203,21 @@ def tokenize_js(
 
     while i < n:
         ch = text[i]
-        if ch in " \t\r\f\v":
+        if ch in " \t\f\v":
             i += 1
             continue
-        if ch == "\n":
+        if ch == "\r":
+            line += 1
+            i += 2 if i + 1 < n and text[i + 1] == "\n" else 1
+            continue
+        if ch in "\n\u2028\u2029":
             line += 1
             i += 1
             continue
         # Single-line comments and legacy HTML script comment wrappers (<!-- / -->).
         if text.startswith("//", i) or text.startswith("<!--", i) or text.startswith("-->", i):
-            nl = text.find("\n", i)
-            if nl < 0:
-                break
-            i = nl
+            while i < n and text[i] not in "\n\r\u2028\u2029":
+                i += 1
             continue
         if text.startswith("/*", i):
             end = text.find("*/", i + 2)

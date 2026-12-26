@@ -82,6 +82,7 @@ def _parse_pcwahl_core(
     publisher_url: str | None,
     limits: LocalReaderLimits,
     outside_texts: list[tuple[int, str]] | None = None,
+    title_text: tuple[int, str] | None = None,
 ) -> Reading:
     supplied_key = parse_supplied_area_key(key, filename=filename, allow_higher_level=True)
     banz = req_int_var(assigns, "banz", filename=filename, min_value=1)
@@ -115,30 +116,28 @@ def _parse_pcwahl_core(
         )
     erg, erg_line = req_int_array(assigns, "erg", filename=filename)
 
+    def _check_erg(arr: list[int], expected: int, name: str, line: int) -> None:
+        loc = f"{filename}:line {line}"
+        if len(arr) == expected + 1 and arr[-1] != 0:
+            raise refusal(
+                "invalid_trailing_sentinel", loc, f"extra {name} entry must be 0, got {arr[-1]}"
+            )
+        if len(arr) not in (expected, expected + 1):
+            raise refusal(
+                "array_length_mismatch",
+                loc,
+                f"{name} has {len(arr)} entries, expected {expected} (or +1 trailing sentinel 0)",
+            )
+
     notes: list[ReadingNote] = []
     slot_by_unit, reported_count = resolve_reporting_slots(
         assigns, banz=banz, filename=filename, notes=notes
     )
     stride1 = panz + 2
-    expected_erg = reported_count * stride1
-    if len(erg) == expected_erg + 1 and erg[-1] != 0:
-        raise refusal(
-            "invalid_trailing_sentinel",
-            f"{filename}:line {erg_line}",
-            f"extra trailing entry in erg must be sentinel 0, got {erg[-1]}",
-        )
-    if len(erg) not in (expected_erg, expected_erg + 1):
-        raise refusal(
-            "array_length_mismatch",
-            f"{filename}:line {erg_line}",
-            f"erg has {len(erg)} entries, expected {expected_erg} (or +1 trailing sentinel 0)",
-        )
+    _check_erg(erg, reported_count * stride1, "erg", erg_line)
 
     has_second = "zwerg" in assigns or "zwpanz" in assigns
-    zwpanz = 0
-    zwpnamen: list[str] = []
-    zwp_line = 1
-    zwerg: list[int] = []
+    zwpanz, zwpnamen, zwp_line, zwerg = 0, [], 1, []
     if has_second:
         zwpanz = req_int_var(assigns, "zwpanz", filename=filename, min_value=1)
         if zwpanz + 2 > limits.max_columns:
@@ -155,19 +154,7 @@ def _parse_pcwahl_core(
                 f"zwpnamen has {len(zwpnamen)} entries, expected at least zwpanz={zwpanz}",
             )
         zwerg, zwerg_line = req_int_array(assigns, "zwerg", filename=filename)
-        expected_zwerg = reported_count * (zwpanz + 2)
-        if len(zwerg) == expected_zwerg + 1 and zwerg[-1] != 0:
-            raise refusal(
-                "invalid_trailing_sentinel",
-                f"{filename}:line {zwerg_line}",
-                f"extra trailing entry in zwerg must be sentinel 0, got {zwerg[-1]}",
-            )
-        if len(zwerg) not in (expected_zwerg, expected_zwerg + 1):
-            raise refusal(
-                "array_length_mismatch",
-                f"{filename}:line {zwerg_line}",
-                f"zwerg has {len(zwerg)} entries, expected {expected_zwerg} (or +1 trailing sentinel 0)",
-            )
+        _check_erg(zwerg, reported_count * (zwpanz + 2), "zwerg", zwerg_line)
 
     titel = opt_str_var(assigns, "titel", filename=filename) or ""
     gemeinde = opt_str_var(assigns, "gemeinde", filename=filename)
@@ -189,9 +176,15 @@ def _parse_pcwahl_core(
         source_ref=f"{filename}:line {status_line}",
     )
     notes.extend(status_notes)
-    for vis_line, vis_text in outside_texts or ():
+    status_conflict = any("Result status conflict" in n.message for n in status_notes)
+    page_status_items: list[tuple[int, str, bool]] = [
+        *((vis_line, vis_text, True) for vis_line, vis_text in (outside_texts or ())),
+    ]
+    if title_text is not None:
+        page_status_items.insert(0, (title_text[0], title_text[1], False))
+    for vis_line, vis_text, emit_note in page_status_items:
         vis_ref, vis_status = f"{filename}:line {vis_line}", pure_status_from_text(vis_text)
-        if vis_status != "unstated":
+        if vis_status != "unstated" and not status_conflict:
             if result_status == "unstated":
                 result_status = vis_status
             elif result_status != vis_status:
@@ -200,8 +193,9 @@ def _parse_pcwahl_core(
                     f"disagrees with script status ({result_status}); leaving unstated"
                 )
                 notes.append(ReadingNote(code="source_remark", message=msg, source_ref=vis_ref))
-                result_status = "unstated"
-        notes.append(ReadingNote(code="source_remark", message=vis_text, source_ref=vis_ref))
+                result_status, status_conflict = "unstated", True
+        if emit_note:
+            notes.append(ReadingNote(code="source_remark", message=vis_text, source_ref=vis_ref))
 
     el_kind, el_date, el_year = infer_election_kind_and_year(
         titel, about_text=about, filename=filename
@@ -238,24 +232,24 @@ def _parse_pcwahl_core(
                 beznamen, groups, area_name=area_name, filename=filename
             )
         else:
-            if gemeinde and normalize_area_label(gemeinde) != normalize_area_label(area_name):
+            if not gemeinde or normalize_area_label(gemeinde) != normalize_area_label(area_name):
+                g_ref = (
+                    f"{filename}:line {assigns['gemeinde'].line}"
+                    if "gemeinde" in assigns
+                    else filename
+                )
                 raise refusal(
                     "area_name_mismatch",
-                    f"{filename}:line {assigns['gemeinde'].line}",
+                    g_ref,
                     f"caller area_name {area_name!r} disagrees with file gemeinde {gemeinde!r}",
                 )
             selected = list(range(banz))
     else:
-        if is_municipality_key(supplied_key) and (
-            is_multi_area
-            or not gemeinde
-            or el_kind in {"district_council", "district_administrator"}
-            or any(w in gemeinde.lower() for w in ("kreis", "wahlkreis", "land "))
-        ):
+        if is_municipality_key(supplied_key):
             raise refusal(
                 "missing_area_name",
                 filename,
-                f"page area {gemeinde!r} does not identify a single municipality; supply area_name",
+                f"municipality key {supplied_key!r} requires area_name to verify page area {gemeinde!r}",
             )
         selected = list(range(banz))
 
@@ -332,6 +326,14 @@ def _parse_pcwahl_core(
             source_ref=filename,
         )
     )
+    if area_name is not None:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Area name supplied: {area_name!r} was supplied by the caller.",
+                source_ref=filename,
+            )
+        )
 
     whole_muni_indices = find_whole_municipality_indices(beznamen, groups)
     units: list[Unit] = []
@@ -593,4 +595,5 @@ def read_pcwahl_html(
         publisher_url=publisher_url,
         limits=limits,
         outside_texts=extractor.outside_texts,
+        title_text=extractor.title_text,
     )

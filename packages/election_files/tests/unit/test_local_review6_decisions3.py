@@ -280,6 +280,7 @@ def test_l2_zusatz_is_noted(tmp_path: Path) -> None:
         _county_js(
             'zusatz="ohne Briefwahl";', gemeinde="Neuburg am See", titel="Gemeindewahl 2018"
         ),
+        area_name="Neuburg am See",
     )
     assert any("ohne Briefwahl" in n.message for n in r.notes)  # type: ignore[attr-defined]
 

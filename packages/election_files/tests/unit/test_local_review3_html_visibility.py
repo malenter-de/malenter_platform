@@ -196,7 +196,7 @@ def test_l1_html_preamble_remark_and_extra_column_preserved_as_notes(tmp_path: P
     )
     p = tmp_path / "preamble_and_extra_col.htm"
     p.write_text(doc, encoding="utf-8")
-    r = read_html_table(p, key=NEUBURG_ARS)
+    r = read_html_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
     assert r.printed_totals[0].printed_name == "Neuburg am See"
     remarks = [n.message for n in r.notes if n.code == "source_remark"]
     assert any("ohne Briefwahlbezirk 7" in m for m in remarks), (

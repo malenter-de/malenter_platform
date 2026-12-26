@@ -29,10 +29,10 @@ from election_files.local_common import (
     infer_result_status_from_texts,
     is_municipality_key,
     is_total_row_label,
-    normalize_area_label,
     parse_german_int,
     parse_german_share,
     parse_supplied_area_key,
+    pure_status_from_text,
     read_bounded_bytes,
     refusal,
 )
@@ -154,19 +154,18 @@ def read_html_table(
         raise refusal("empty_html_table", filename, "no visible HTML table rows found")
 
     hdr_idx, votes_col, share_col, seats_col = _find_header_columns(rows, filename=filename)
-    area_heading, preamble_texts, preamble_remarks = find_html_area_heading(rows[:hdr_idx])
+    area_heading, preamble_texts, preamble_remarks = find_html_area_heading(
+        rows[:hdr_idx], area_name=area_name, filename=filename
+    )
+    hdr_row = rows[hdr_idx]
+    for c_idx in range(votes_col):
+        cell_txt = hdr_row.cells[c_idx].strip()
+        if not cell_txt:
+            continue
+        preamble_texts.append(cell_txt)
+        if pure_status_from_text(cell_txt) == "unstated":
+            preamble_remarks.append((hdr_row.line, cell_txt))
     title_text = " ".join(part for part in [grid.title_text, *preamble_texts] if part)
-
-    if (
-        area_name is not None
-        and area_heading is not None
-        and normalize_area_label(area_name) != normalize_area_label(area_heading)
-    ):
-        raise refusal(
-            "area_name_mismatch",
-            filename,
-            f"caller area_name {area_name!r} disagrees with table heading {area_heading!r}",
-        )
 
     el_kind, el_date, el_year = infer_election_kind_and_year(title_text, filename=filename)
     notes: list[ReadingNote] = []
@@ -195,7 +194,7 @@ def read_html_table(
         votes_raw = _cell_at(row, votes_col)
         share_raw = _cell_at(row, share_col)
         seats_raw = _cell_at(row, seats_col)
-        if not label and not votes_raw and not share_raw and not seats_raw:
+        if not any(c.strip() for c in row.cells):
             continue
 
         if total_row is not None:
@@ -313,12 +312,12 @@ def read_html_table(
             )
             continue
 
-        if not label and votes_raw:
+        if not label and (votes_raw or seats_raw):
             raise refusal(
                 "unlabeled_vote_row",
                 ref,
-                "found vote count in HTML table row without a label",
-                snippet=votes_raw,
+                "found vote or seat count in HTML table row without a label",
+                snippet=votes_raw or seats_raw,
             )
 
         if label and (votes_raw or seats_raw):
@@ -359,19 +358,30 @@ def read_html_table(
                 ref=ref,
                 notes=notes,
             )
-        elif share_raw:
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=(
-                        f"Unchecked printed share ({label or 'unlabeled row'}): "
-                        f"{share_raw!r} (count cell is empty)"
-                    ),
-                    source_ref=ref,
+        else:
+            if share_raw:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(
+                            f"Unchecked printed share ({label or 'unlabeled row'}): "
+                            f"{share_raw!r} (count cell is empty)"
+                        ),
+                        source_ref=ref,
+                    )
                 )
+            elif label:
+                trailing_remarks.append((row.line, label))
+            collect_extra_col_notes(
+                row,
+                votes_col=votes_col,
+                share_col=share_col,
+                seats_col=seats_col,
+                header_cells=rows[hdr_idx].cells,
+                row_label=label or f"row {row.line}",
+                ref=ref,
+                notes=notes,
             )
-        elif label:
-            trailing_remarks.append((row.line, label))
 
     if not option_rows:
         raise refusal("no_options_found", filename, "no option vote rows found in HTML table")

@@ -94,7 +94,7 @@ def test_form1_pcwahl_js_two_vote_with_postal_and_mayor_preliminary(tmp_path: Pa
     )
     p_mayor = tmp_path / "mayor_prelim.js"
     p_mayor.write_bytes(mayor_js.encode("cp1252"))
-    rm = read_election_file(p_mayor, key=NEUBURG_ARS)
+    rm = read_election_file(p_mayor, key=NEUBURG_ARS, area_name="Neuburg am See")
     assert reading_from_json(reading_to_json(rm)) == rm
     assert rm.election.kind == "mayor"
     assert rm.election.year == 2016

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from election_files.local_common import (
     LocalReaderLimits,
     check_share,
+    normalize_area_label,
     parse_german_share,
     pure_status_from_text,
     refusal,
@@ -17,15 +18,6 @@ from election_files.reading import ElectionFileError, ReadingNote
 if TYPE_CHECKING:
     from election_files.html_grid import ParsedHtmlRow
 
-_PUBLISHER_HINT_RE = re.compile(
-    r"\b(?:kreis|landrat|wahlleiter|kreiswahlleiter|gemeinde\s+der|stadt|amt)\b", re.IGNORECASE
-)
-_PREAMBLE_NON_AREA_RE = re.compile(
-    r"(?:wahl|20\d{2}|19\d{2}|briefwahl|bezirk|stimmen|vorläufig|vorlaeufig|"
-    r"endergebnis|endgültig|endgueltig|zwischenergebnis|hinweis|anmerkung|bemerkung|stand\s*:)|"
-    r"^(?:ohne|inkl\.?|einschl\.?)\b",
-    re.IGNORECASE,
-)
 _BARE_HTML_TITLE_RE = re.compile(
     r"(?:(?:gemeinde|kreis|kreistags|landtags|bundestags|europa|"
     r"b(?:ü|ue)rgermeister(?:in)?-?|bm-|landrats)wahl(?:en)?"
@@ -37,6 +29,9 @@ _BARE_HTML_TITLE_RE = re.compile(
 
 def find_html_area_heading(
     header_rows: tuple[ParsedHtmlRow, ...],
+    *,
+    area_name: str | None = None,
+    filename: str = "",
 ) -> tuple[str | None, list[str], list[tuple[int, str]]]:
     """Separate the printed municipality heading from other preamble texts and remarks."""
     candidates: list[str] = []
@@ -50,9 +45,22 @@ def find_html_area_heading(
         row_texts.append((row.line, non_empty))
         if len(non_empty) == 1:
             txt = non_empty[0]
-            if not _PUBLISHER_HINT_RE.search(txt) and not _PREAMBLE_NON_AREA_RE.search(txt):
+            if not _BARE_HTML_TITLE_RE.fullmatch(txt) and pure_status_from_text(txt) == "unstated":
                 candidates.append(txt)
-    area_heading = candidates[0] if candidates else None
+    area_heading: str | None = None
+    if area_name is not None:
+        if candidates:
+            target = normalize_area_label(area_name)
+            matched = [c for c in candidates if normalize_area_label(c) == target]
+            if not matched:
+                raise refusal(
+                    "area_name_mismatch",
+                    filename,
+                    f"caller area_name {area_name!r} disagrees with table headings {candidates!r}",
+                )
+            area_heading = matched[0]
+    elif len(candidates) == 1:
+        area_heading = candidates[0]
     preamble_remarks: list[tuple[int, str]] = []
     for line, cells in row_texts:
         for txt in cells:
@@ -185,7 +193,7 @@ def verify_html_totals_and_shares(
 
 
 # ---------------------------------------------------------------------------
-# Strict real-file HTML style allowlist (derived from GW2008/malente.htm)
+# Strict real-file HTML style allowlist (archived spreadsheet-exported HTML)
 # ---------------------------------------------------------------------------
 
 _SAFE_STYLE_PROPS = frozenset(
@@ -357,7 +365,7 @@ def validate_ink_color(raw_val: str, *, filename: str, line: int) -> None:
 
 
 def _validate_light_bg(prop: str, raw_val: str, *, filename: str, line: int) -> None:
-    """Allow only transparent/white/light-pastel backgrounds (as in GW2008/malente.htm)."""
+    """Allow only transparent/white/light-pastel backgrounds used by spreadsheet exports."""
     val = _IMPORTANT_RE.sub("", raw_val).strip().lower()
     if val in {"transparent", "none", "white"}:
         return

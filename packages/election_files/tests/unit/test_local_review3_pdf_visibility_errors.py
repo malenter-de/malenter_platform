@@ -245,14 +245,14 @@ def test_l3_negative_turnout_and_empty_option_name_refused_with_rule_and_place(
     p_js_neg = tmp_path / "neg_entitled.js"
     p_js_neg.write_text(js_neg, encoding="utf-8")
     with pytest.raises(ElectionFileError, match=r"\[negative_turnout_count\].*neg_entitled\.js"):
-        read_pcwahl_js(p_js_neg, key=NEUBURG_ARS)
+        read_pcwahl_js(p_js_neg, key=NEUBURG_ARS, area_name="Neuburg am See")
 
     # 2. PC-Wahl empty option name
     js_empty_opt = js_neg.replace("-200", "200").replace('"ALP"', '"   "')
     p_js_opt = tmp_path / "empty_opt.js"
     p_js_opt.write_text(js_empty_opt, encoding="utf-8")
     with pytest.raises(ElectionFileError, match=r"\[empty_option_name\].*empty_opt\.js:line"):
-        read_pcwahl_js(p_js_opt, key=NEUBURG_ARS)
+        read_pcwahl_js(p_js_opt, key=NEUBURG_ARS, area_name="Neuburg am See")
 
     # 3. HTML table negative Wahlberechtigte
     html_neg = (
@@ -298,6 +298,6 @@ def test_l3_js_lone_surrogate_escape_refused_and_valid_pair_roundtrips(tmp_path:
     # Valid surrogate pair decodes cleanly and encodes as UTF-8 JSON without error
     p_ok = tmp_path / "surrogate_pair.js"
     p_ok.write_text(base.replace("Neuburg am See", r"Neuburg \ud83d\ude00"), encoding="utf-8")
-    r_ok = read_pcwahl_js(p_ok, key=NEUBURG_ARS)
+    r_ok = read_pcwahl_js(p_ok, key=NEUBURG_ARS, area_name="Neuburg \U0001f600")
     encoded = reading_to_json(r_ok).encode("utf-8")
     assert b"Neuburg" in encoded

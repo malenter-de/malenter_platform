@@ -111,13 +111,13 @@ def test_html_option_sum_differs_from_valid_without_total(tmp_path: Path) -> Non
 
 def test_voters_above_entitled(tmp_path: Path) -> None:
     """PC-Wahl unit with voters (100) > entitled (90) emits collects_other_postal_votes note."""
-    r = _rd(tmp_path, "a.js", _js(erg="60,40,100,90,50,30,80,150"))
+    r = _rd(tmp_path, "a.js", _js(erg="60,40,100,90,50,30,80,150"), area_name="Neuburg am See")
     assert "collects_other_postal_votes" in [n.code for n in r.notes]  # type: ignore[attr-defined]
 
 
 def test_erf_mask_gives_votes_to_the_reported_unit(tmp_path: Path) -> None:
     """PC-Wahl reporting mask erf='01' assigns the single reported slot to the second unit."""
-    r = _rd(tmp_path, "a.js", _js('erf="01";', erg="50,30,80,150"))
+    r = _rd(tmp_path, "a.js", _js('erf="01";', erg="50,30,80,150"), area_name="Neuburg am See")
     assert [
         (u.printed_name, u.contests[0].turnout.voters)
         for u in r.units  # type: ignore[attr-defined]

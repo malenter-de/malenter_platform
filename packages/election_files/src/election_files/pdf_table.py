@@ -354,9 +354,9 @@ def _extract_rows_from_pages(
             )
             if not has_numeric_cols:
                 row_text = " ".join(
-                    part
-                    for part in (left_text, *(w for ws in col_map.values() for w in ws))
-                    if part
+                    w.text
+                    for w in line.words
+                    if not (w.x0 > layout.table_x1 + 10.0 or w.x1 < layout.table_x0 - 10.0)
                 ).strip()
                 if row_text:
                     remarks.append((ref, row_text, line.y0))
@@ -464,7 +464,7 @@ def read_pdf_table(
     preamble_joined = " ".join(txt for _, txt in preamble_joined_lines)
     el_kind, el_date, el_year = infer_election_kind_and_year(preamble_joined, filename=filename)
     result_status, status_notes = infer_result_status_from_texts(
-        [*preamble_joined_lines, *remarks_joined_lines], default_ref=filename
+        [*preamble_joined_lines, *remarks_joined_lines, *side_texts], default_ref=filename
     )
     notes: list[ReadingNote] = list(status_notes)
     if total_row is None and data_rows:

@@ -1,27 +1,11 @@
 """Character-level geometry extractor for PDF election result tables.
 
-Uses ``pdfminer.six`` (already in the workspace) with a strict allowlist
-derived from the two archived PDF election tables
-(``ergebniszusammenstellung_gemeindewahl_2018_001.pdf`` and
-``finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf``):
-
-- Content-stream operators are checked against the contract allowlist; any
-  unlisted operator (such as ``sh``, ``k``, ``Tz``, ``Ts``, ``'``) ends the
-  reading with ``[unsupported_pdf_operator]``, page, and operator name.
-- Form XObjects (``/Subtype /Form``) are refused with
-  ``[unsupported_form_object]``, page, and name before ``pdfminer`` creates a
-  child interpreter.
-- Optional-content layers (``/OC ... BDC``) are refused with
-  ``[unsupported_optional_content]``.
-- Any filled shape, thick stroke (``linewidth > 2.5``), or image painted
-  *after* text it overlaps ends the reading with ``[covered_text]``, page, and
-  vertical place (using 20-pt spatial Y-bucketing).
-- Non-default text render modes (``Tr != 0``), non-device colour spaces,
-  ``ExtGState`` keys/values outside ``Type``/``BM=/Normal``/``ca=1``/``CA=1``,
-  white ink, same-colour ink on an earlier fill, and corrupted ``FlateDecode``
-  streams or ``pdfminer`` corruption warnings end the reading by rule name.
-- File-size, line-length, token (including filled shapes/images), row, and
-  nesting limits are enforced.
+Uses ``pdfminer.six`` with a strict allowlist derived from archived PDF
+election tables: only listed content-stream operators, uncompressed or single
+``FlateDecode`` streams bounded while decompressing, default render mode
+(``0 Tr``), allowed ``ExtGState`` keys, and non-covered visible device-colour
+text are accepted; Form/Image XObjects, annotations, ``/OC`` layers, and
+``pdfminer`` corruption warnings end the reading by rule name and page.
 """
 
 from __future__ import annotations
@@ -35,9 +19,11 @@ from typing import Any
 
 from pdfminer.converter import PDFLayoutAnalyzer
 from pdfminer.layout import LAParams, LTChar, LTCurve, LTLine, LTRect
+from pdfminer.pdfdocument import PDFDocument
 from pdfminer.pdfinterp import PDFContentParser, PDFPageInterpreter, PDFResourceManager
 from pdfminer.pdfpage import PDFPage
-from pdfminer.pdftypes import PDFStream, dict_value, resolve1, stream_value
+from pdfminer.pdfparser import PDFParser
+from pdfminer.pdftypes import PDFObjRef, PDFStream, dict_value, resolve1, stream_value
 from pdfminer.psparser import PSEOF, PSKeyword, keyword_name, literal_name
 from pdfminer.utils import apply_matrix_pt
 
@@ -127,42 +113,66 @@ class _PdfWarningCapture(logging.Handler):
         self.messages.append(record.getMessage())
 
 
-def _verify_page_flate_streams(
-    pdf_page: PDFPage, *, filename: str, page_num: int, max_stream_bytes: int
+def _check_one_pdf_stream(
+    obj: PDFStream, *, filename: str, place: str, max_stream_bytes: int
 ) -> None:
-    """Strictly verify ``FlateDecode`` streams while capping decompressed bytes."""
-    contents = resolve1(pdf_page.contents)
-    streams = contents if isinstance(contents, list) else [contents]
-    for item in streams:
-        obj = resolve1(item)
-        if not isinstance(obj, PDFStream):
-            continue
-        flt = resolve1(obj.attrs.get("Filter"))
-        flts = flt if isinstance(flt, list) else ([flt] if flt is not None else [])
-        names = [literal_name(f) for f in flts]
-        if names == ["FlateDecode"] and obj.rawdata is not None:
-            try:
-                decomp = zlib.decompressobj()
-                chunk = decomp.decompress(obj.rawdata, max_stream_bytes + 1)
-                if len(chunk) > max_stream_bytes or decomp.unconsumed_tail:
-                    raise refusal(
-                        "pdf_stream_size_limit",
-                        f"{filename}:page {page_num}",
-                        f"decompressed PDF stream exceeds limit {max_stream_bytes} bytes",
-                    )
-                tail = decomp.flush()
-                if len(chunk) + len(tail) > max_stream_bytes:
-                    raise refusal(
-                        "pdf_stream_size_limit",
-                        f"{filename}:page {page_num}",
-                        f"decompressed PDF stream exceeds limit {max_stream_bytes} bytes",
-                    )
-            except zlib.error as exc:
-                raise refusal(
-                    "corrupted_pdf_stream",
-                    f"{filename}:page {page_num}",
-                    f"corrupted FlateDecode content stream: {exc}",
-                ) from exc
+    """Refuse non-Flate/chained filters and bound decompressed bytes while decompressing."""
+    loc = f"{filename}:{place}"
+
+    def _too_big() -> ElectionFileError:
+        return refusal(
+            "pdf_stream_size_limit", loc, f"PDF stream exceeds limit {max_stream_bytes} bytes"
+        )
+
+    flt = resolve1(obj.attrs.get("Filter"))
+    flts = flt if isinstance(flt, list) else ([flt] if flt is not None else [])
+    names = [literal_name(f) for f in flts]
+    if names not in ([], ["FlateDecode"]):
+        raise refusal(
+            "unsupported_pdf_filter", loc, f"PDF stream filter {names!r} is not supported"
+        )
+    if obj.rawdata is None:
+        if obj.data is not None and len(obj.data) > max_stream_bytes:
+            raise _too_big()
+        return
+    if not names:
+        if len(obj.rawdata) > max_stream_bytes:
+            raise _too_big()
+        return
+    try:
+        decomp = zlib.decompressobj()
+        chunk = decomp.decompress(obj.rawdata, max_stream_bytes + 1)
+        if len(chunk) > max_stream_bytes or decomp.unconsumed_tail:
+            raise _too_big()
+        if len(chunk) + len(decomp.flush()) > max_stream_bytes:
+            raise _too_big()
+    except zlib.error as exc:
+        raise refusal("corrupted_pdf_stream", loc, f"corrupted FlateDecode stream: {exc}") from exc
+
+
+def _verify_nested_streams(
+    root: Any, *, filename: str, place: str, max_stream_bytes: int, seen: set[int]
+) -> None:
+    """Recursively verify every ``PDFStream`` reachable from ``root``."""
+    stack: list[Any] = [root]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, PDFObjRef):
+            if cur.objid in seen:
+                continue
+            seen.add(cur.objid)
+            cur = resolve1(cur)
+        if isinstance(cur, PDFStream):
+            if id(cur) not in seen:
+                seen.add(id(cur))
+                _check_one_pdf_stream(
+                    cur, filename=filename, place=place, max_stream_bytes=max_stream_bytes
+                )
+            stack.extend(cur.attrs.values())
+        elif isinstance(cur, dict):
+            stack.extend(cur.values())
+        elif isinstance(cur, list):
+            stack.extend(cur)
 
 
 class _StrictPdfDevice(PDFLayoutAnalyzer):
@@ -505,7 +515,9 @@ def extract_pdf_geometry(
 
     try:
         rsrcmgr = PDFResourceManager()
-        for pno, pdf_page in enumerate(PDFPage.get_pages(io.BytesIO(raw)), start=1):
+        doc = PDFDocument(PDFParser(io.BytesIO(raw)))
+        verified_streams: set[int] = set()
+        for pno, pdf_page in enumerate(PDFPage.create_pages(doc), start=1):
             if pno > limits.max_rows:
                 raise refusal(
                     "row_limit",
@@ -519,11 +531,12 @@ def extract_pdf_geometry(
                     f"{filename}:page {pno}",
                     "PDF page annotations are not supported",
                 )
-            _verify_page_flate_streams(
-                pdf_page,
+            _verify_nested_streams(
+                [pdf_page.contents, pdf_page.resources],
                 filename=filename,
-                page_num=pno,
+                place=f"page {pno}",
                 max_stream_bytes=limits.max_pdf_stream_bytes,
+                seen=verified_streams,
             )
             device = _StrictPdfDevice(
                 rsrcmgr,

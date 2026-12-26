@@ -11,7 +11,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from election_files.local_common import LocalReaderLimits, is_total_row_label, refusal
+from election_files.local_common import (
+    LocalReaderLimits,
+    has_turnout_or_total_word,
+    is_total_row_label,
+    refusal,
+)
 from election_files.pdf_extract import PdfLine, PdfPageGeometry, PdfWord
 
 GRID_BOUNDARY_TOLERANCE_PT = 1.5
@@ -170,6 +175,8 @@ def _classify_column(heading: str, code: str | None, *, seen_valid: bool) -> tup
     if "wahlbeteiligung" in low or "beteiligung" in low:
         return "turnout_share", None
     if _OPTION_CODE_RE.fullmatch(code_up) or seen_valid:
+        if has_turnout_or_total_word(heading):
+            return "turnout_or_total_after_valid", None
         opt_name = heading.strip() or code_up
         return "option", opt_name
     if code_up == "A1" or "ohne sperrv" in low:
@@ -252,6 +259,12 @@ def _build_gridded_columns(
         role, opt_name = _classify_column(heading, code, seen_valid=seen_valid)
         if role == "valid":
             seen_valid = True
+        if role == "turnout_or_total_after_valid":
+            raise refusal(
+                "unexpected_turnout_or_total_column",
+                f"{filename}:page 1",
+                f"unexpected turnout or total column heading after valid votes: {heading!r} (code={code!r})",
+            )
         if role == "unknown":
             raise refusal(
                 "unknown_column_heading",
@@ -393,6 +406,12 @@ def _build_ungridded_columns(
             role, opt_name = _classify_column(heading, None, seen_valid=seen_valid)
         if role == "valid":
             seen_valid = True
+        if role == "turnout_or_total_after_valid":
+            raise refusal(
+                "unexpected_turnout_or_total_column",
+                f"{filename}:page 1",
+                f"unexpected turnout or total column heading after valid votes: {heading!r}",
+            )
         if role == "unknown":
             raise refusal(
                 "unknown_column_heading",

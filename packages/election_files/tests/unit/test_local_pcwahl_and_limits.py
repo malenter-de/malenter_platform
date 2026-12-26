@@ -100,7 +100,7 @@ def test_tokenizer_ignores_non_needed_helper_scripts(tmp_path: Path) -> None:
     )
     p = tmp_path / "page.js"
     p.write_text(js, encoding="utf-8")
-    reading = read_pcwahl_js(p, key=INVENTED_ARS)
+    reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
     assert len(reading.units) == 1
     assert reading.units[0].contests[0].turnout.entitled == 200
 
@@ -118,7 +118,7 @@ def test_result_status_preliminary_final_unstated_and_conflicts(tmp_path: Path) 
     for idx, (zw, vorl, about, expected_status, expect_conflict) in enumerate(cases):
         p = tmp_path / f"status_{idx}.js"
         p.write_text(_minimal_pcwahl_js(zw=zw, vorl=vorl, about=about), encoding="utf-8")
-        reading = read_pcwahl_js(p, key=INVENTED_ARS)
+        reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
         assert reading.result_status == expected_status
         conflict_notes = [
             n
@@ -132,7 +132,7 @@ def test_pcwahl_turnout_share_mismatch_emits_note_with_both_figures(tmp_path: Pa
     """Requirement 5: printed turnout share disagreeing with recomputed share emits a note."""
     p = tmp_path / "bad_share.js"
     p.write_text(_minimal_pcwahl_js(wbges='"51,2"'), encoding="utf-8")
-    reading = read_pcwahl_js(p, key=INVENTED_ARS)
+    reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
     mismatches = [
         n for n in reading.notes if n.code == "source_remark" and "Share mismatch" in n.message
     ]
@@ -148,7 +148,7 @@ def test_supplied_key_required_and_recorded(tmp_path: Path) -> None:
     with pytest.raises(ElectionFileError, match="missing_area_key"):
         read_pcwahl_js(p, key=None)
 
-    reading = read_pcwahl_js(p, key=INVENTED_ARS)
+    reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
     assert reading.units[0].area_key == INVENTED_ARS
     assert reading.units[0].area_key_source == "supplied"
     assert any(
@@ -193,7 +193,10 @@ def test_limit_max_file_bytes_exact_passes_and_plus_one_refused(tmp_path: Path) 
     p.write_bytes(data)
 
     ok_limits = LocalReaderLimits(max_file_bytes=len(data))
-    assert len(read_pcwahl_js(p, key=INVENTED_ARS, limits=ok_limits).units) == 1
+    assert (
+        len(read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See", limits=ok_limits).units)
+        == 1
+    )
 
     tight = LocalReaderLimits(max_file_bytes=len(data) - 1)
     with pytest.raises(ElectionFileError, match="file_size_limit"):
@@ -208,7 +211,9 @@ def test_limit_max_line_chars_exact_passes_and_plus_one_refused(tmp_path: Path) 
     p.write_text(js, encoding="utf-8")
 
     ok = LocalReaderLimits(max_line_chars=max_len)
-    assert len(read_pcwahl_js(p, key=INVENTED_ARS, limits=ok).units) == 1
+    assert (
+        len(read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See", limits=ok).units) == 1
+    )
 
     tight = LocalReaderLimits(max_line_chars=max_len - 1)
     with pytest.raises(ElectionFileError, match="line_length_limit"):
@@ -223,7 +228,9 @@ def test_limit_max_tokens_exact_passes_and_plus_one_refused(tmp_path: Path) -> N
     p.write_text(js, encoding="utf-8")
 
     ok = LocalReaderLimits(max_tokens=exact_tokens)
-    assert len(read_pcwahl_js(p, key=INVENTED_ARS, limits=ok).units) == 1
+    assert (
+        len(read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See", limits=ok).units) == 1
+    )
 
     tight = LocalReaderLimits(max_tokens=exact_tokens - 1)
     with pytest.raises(ElectionFileError, match="token_limit"):
@@ -235,7 +242,15 @@ def test_limit_max_rows_exact_passes_and_plus_one_refused(tmp_path: Path) -> Non
     p_js = tmp_path / "rows.js"
     p_js.write_text(_minimal_pcwahl_js(), encoding="utf-8")
     assert (
-        len(read_pcwahl_js(p_js, key=INVENTED_ARS, limits=LocalReaderLimits(max_rows=1)).units) == 1
+        len(
+            read_pcwahl_js(
+                p_js,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_rows=1),
+            ).units
+        )
+        == 1
     )
 
     js2 = (
@@ -275,7 +290,14 @@ def test_limit_max_columns_exact_passes_and_plus_one_refused(tmp_path: Path) -> 
     p_js.write_text(_minimal_pcwahl_js(), encoding="utf-8")
     # panz=2 -> 2 options + voters + entitled = 4 columns
     assert (
-        len(read_pcwahl_js(p_js, key=INVENTED_ARS, limits=LocalReaderLimits(max_columns=4)).units)
+        len(
+            read_pcwahl_js(
+                p_js,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_columns=4),
+            ).units
+        )
         == 1
     )
     with pytest.raises(ElectionFileError, match="column_limit"):
@@ -301,7 +323,14 @@ def test_limit_max_nesting_exact_passes_and_plus_one_refused(tmp_path: Path) -> 
     p_js = tmp_path / "nest.js"
     p_js.write_text(_minimal_pcwahl_js(), encoding="utf-8")
     assert (
-        len(read_pcwahl_js(p_js, key=INVENTED_ARS, limits=LocalReaderLimits(max_nesting=1)).units)
+        len(
+            read_pcwahl_js(
+                p_js,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_nesting=1),
+            ).units
+        )
         == 1
     )
 
@@ -354,7 +383,7 @@ def test_content_based_dispatch_ignores_filename_and_extension(tmp_path: Path) -
     """Requirement 3: format detection uses file content, never filename or extension."""
     js_path = tmp_path / "opaque_payload_1.dat"
     js_path.write_text(_minimal_pcwahl_js(), encoding="utf-8")
-    r_js = read_election_file(js_path, key=INVENTED_ARS)
+    r_js = read_election_file(js_path, key=INVENTED_ARS, area_name="Neuburg am See")
     assert len(r_js.units) == 1
 
     html_path = tmp_path / "opaque_payload_2.txt"

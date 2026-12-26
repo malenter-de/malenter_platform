@@ -185,7 +185,7 @@ def test_l3_postal_zero_entitled_beats_part_name_and_single_wk_venue_is_ballot_b
     )
     p = tmp_path / "l3.js"
     p.write_text(js, encoding="utf-8")
-    reading = read_pcwahl_js(p, key=INVENTED_ARS)
+    reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
     assert [u.kind for u in reading.units] == ["postal", "ballot_box"]
 
 
@@ -202,7 +202,10 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
     assert (
         len(
             read_pcwahl_html(
-                p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_file_bytes=len(raw))
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_file_bytes=len(raw)),
             ).units
         )
         == 1
@@ -217,7 +220,10 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
     assert (
         len(
             read_pcwahl_html(
-                p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_line_chars=max_ln)
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_line_chars=max_ln),
             ).units
         )
         == 1
@@ -241,7 +247,10 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
     assert (
         len(
             read_pcwahl_html(
-                p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_tokens=exact_pc_tokens)
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_tokens=exact_pc_tokens),
             ).units
         )
         == 1
@@ -253,7 +262,14 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
 
     # 4. max_rows
     assert (
-        len(read_pcwahl_html(p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_rows=1)).units)
+        len(
+            read_pcwahl_html(
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_rows=1),
+            ).units
+        )
         == 1
     )
     p_pc2 = tmp_path / "pc_lim2.html"
@@ -269,7 +285,14 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
 
     # 5. max_columns
     assert (
-        len(read_pcwahl_html(p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_columns=4)).units)
+        len(
+            read_pcwahl_html(
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_columns=4),
+            ).units
+        )
         == 1
     )
     with pytest.raises(ElectionFileError, match="column_limit"):
@@ -277,7 +300,14 @@ def test_l4_all_six_limits_for_pcwahl_html_and_remaining_limits_for_html_table(
 
     # 6. max_nesting (html > body > script = 3)
     assert (
-        len(read_pcwahl_html(p_pc, key=INVENTED_ARS, limits=LocalReaderLimits(max_nesting=3)).units)
+        len(
+            read_pcwahl_html(
+                p_pc,
+                key=INVENTED_ARS,
+                area_name="Neuburg am See",
+                limits=LocalReaderLimits(max_nesting=3),
+            ).units
+        )
         == 1
     )
     with pytest.raises(ElectionFileError, match="nesting_limit"):
@@ -354,7 +384,7 @@ def test_l5_zw_and_origzw_disagreement_leaves_unstated_with_note(tmp_path: Path)
     js = _base_js(zw='"Endergebnis"', origzw='"Vorläufiges Endergebnis"', vorl="false")
     p = tmp_path / "l5.js"
     p.write_text(js, encoding="utf-8")
-    reading = read_pcwahl_js(p, key=INVENTED_ARS)
+    reading = read_pcwahl_js(p, key=INVENTED_ARS, area_name="Neuburg am See")
     assert reading.result_status == "unstated"
     assert any("Result status conflict" in n.message for n in reading.notes)
 

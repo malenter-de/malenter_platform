@@ -101,7 +101,7 @@ TOTAL_ROW_LABELS: frozenset[str] = frozenset(
     }
 )
 _TURNOUT_OR_TOTAL_WORD_RE = re.compile(
-    r"^\s*wähler(?:innen|/innen|\s+und\s+wählerinnen)?\s*:?\s*$|"
+    r"^\s*wähler(?:/-?innen|innen(?:\s+und\s+wähler)?|\s+und\s+wählerinnen)?\s*:?\s*$|"
     r"\b(?:wahlberechtigt\w*|wählende|stimmabgabe|abgegebene|"
     r"ungültig\w*|gültig\w*|briefwähl\w*|wahlschein\w*|sperrvermerk\w*|"
     r"wahlbeteiligung|beteiligung|davon|darunter|"

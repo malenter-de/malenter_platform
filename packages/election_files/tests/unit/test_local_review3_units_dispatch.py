@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file
+from election_files import ElectionFileError, read_election_file
 
 from .._pdf_builder import PdfPageSpec, build_pdf_bytes
 
@@ -179,12 +179,14 @@ def test_l2_single_municipality_pcwahl_keeps_seats_with_or_without_area_name(
     p = tmp_path / "single_muni_seats.js"
     p.write_text(js_doc, encoding="utf-8")
 
-    r_without = read_election_file(p, key=NEUBURG_ARS)
+    with pytest.raises(ElectionFileError, match=r"\[missing_area_name\]"):
+        read_election_file(p, key=NEUBURG_ARS)
+    r_county = read_election_file(p, key=NEUBURG_ARS[:5])
     r_with = read_election_file(p, key=NEUBURG_ARS, area_name="Neuburg am See")
-    assert len(r_without.printed_totals) == 1
+    assert len(r_county.printed_totals) == 1
     assert len(r_with.printed_totals) == 1
     assert (
-        r_without.printed_totals[0].contests[0].seats == r_with.printed_totals[0].contests[0].seats
+        r_county.printed_totals[0].contests[0].seats == r_with.printed_totals[0].contests[0].seats
     )
     seats = r_with.printed_totals[0].contests[0].seats
     assert seats is not None
@@ -236,5 +238,5 @@ def test_l8_html_and_pdf_saved_under_xls_or_csv_extension_dispatched_by_content(
     )
     p_pc_csv = tmp_path / "page.csv"
     p_pc_csv.write_text(pcwahl_html, encoding="utf-8")
-    r_pc = read_election_file(p_pc_csv, key=NEUBURG_ARS)
+    r_pc = read_election_file(p_pc_csv, key=NEUBURG_ARS, area_name="Neuburg am See")
     assert r_pc.units[0].contests[0].turnout.voters == 100

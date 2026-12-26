@@ -122,7 +122,7 @@ def test_m7_negative_vote_count_emits_contract_note_across_all_local_readers(
     )
     p_js = tmp_path / "neg_pcwahl.js"
     p_js.write_text(js_doc, encoding="utf-8")
-    r_js = read_pcwahl_js(p_js, key=NEUBURG_ARS)
+    r_js = read_pcwahl_js(p_js, key=NEUBURG_ARS, area_name="Neuburg am See")
     assert r_js.units[0].contests[0].votes[0].votes == -60
     assert r_js.units[0].contests[1].votes[1].votes == -10
     neg_js = [n for n in r_js.notes if n.code == "negative_vote_count"]
@@ -178,7 +178,7 @@ def test_m7_more_votes_than_voters_emits_note_without_refusal(tmp_path: Path) ->
     )
     p_js = tmp_path / "over_voters.js"
     p_js.write_text(js_doc, encoding="utf-8")
-    r_js = read_pcwahl_js(p_js, key=NEUBURG_ARS)
+    r_js = read_pcwahl_js(p_js, key=NEUBURG_ARS, area_name="Neuburg am See")
     assert any(
         n.code == "source_remark" and "640" in n.message and "100" in n.message for n in r_js.notes
     ), f"Expected votes>voters note, got: {[n.message for n in r_js.notes]}"
@@ -359,7 +359,7 @@ def test_l4_unparseable_wbges_and_orphan_grwbet_noted_and_wrong_type_vars_refuse
     )
     p_notes = tmp_path / "l4_shares.js"
     p_notes.write_text(js_notes, encoding="utf-8")
-    r_notes = read_election_file(p_notes, key=NEUBURG_ARS)
+    r_notes = read_election_file(p_notes, key=NEUBURG_ARS, area_name="Neuburg am See")
     remarks = [n.message for n in r_notes.notes if n.code == "source_remark"]
     assert any("ca. 99,9 %" in m for m in remarks), f"Expected wbges note, got: {remarks}"
     assert any("grwbet" in m and "50,0" in m for m in remarks), (

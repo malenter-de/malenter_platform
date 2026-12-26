@@ -1,10 +1,9 @@
 """Safe stdlib HTML table grid extractor for local election tables.
 
 Uses only Python's standard library ``html.parser`` in a single pass with a
-strict allowlist derived from ``GW2008/malente.htm``:
+strict allowlist derived from archived spreadsheet-exported HTML tables:
 
-- No external URLs are followed; ``<script>``, ``<iframe>``, ``<object>``,
-  ``<embed>``, and ``<noscript>`` are ignored.
+- No external URLs are followed; ``<script>`` and ``<iframe>`` are ignored.
 - Optional closing tags for ``td``, ``th``, ``tr``, ``thead``, ``tbody``, and
   ``tfoot`` follow the HTML standard.
 - There is no CSS cascade or hiding engine: every ``<style>`` rule and inline
@@ -207,7 +206,15 @@ class _HtmlTableExtractor(HTMLParser):
                 )
 
         if low == "link":
-            if "stylesheet" in (attrs_map.get("rel") or "").lower().split():
+            rel_tokens = (attrs_map.get("rel") or "").lower().split()
+            allowed_rels = {"file-list", "edit-time-data", "ole-object-data", "stylesheet"}
+            if not rel_tokens or any(tok not in allowed_rels for tok in rel_tokens):
+                raise style_err(
+                    self.filename,
+                    line,
+                    f"HTML <link rel={(attrs_map.get('rel') or '')!r}> is not supported",
+                )
+            if "stylesheet" in rel_tokens:
                 self._external_stylesheets.append(
                     (line, (attrs_map.get("href") or "").strip() or "(unnamed)")
                 )

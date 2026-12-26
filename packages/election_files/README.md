@@ -38,8 +38,8 @@ those changes live outside `election_files` and are tracked separately):
     PC-Wahl embedded-HTML pages, parsed by a non-executing literal/array
     tokenizer.
   - Spreadsheet-exported HTML election result tables (stdlib `html.parser`
-    only; hidden HTML/CSS content skipped; shares recomputed; column sums
-    checked).
+    only; hidden or non-allowlisted HTML/CSS content refused by rule name
+    except the empty Excel spacer row; shares recomputed; column sums checked).
   - Position-based PDF election result tables (`pdfminer.six`; gridded and
     ungridded layouts; cells between or straddling columns refused; side
     summary boxes ignored as rows and noted; remarks preserved as notes).
