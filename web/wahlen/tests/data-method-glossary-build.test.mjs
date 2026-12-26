@@ -275,7 +275,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		for (const kindEntry of oberdorfDetail.kinds ?? []) {
 			for (const series of kindEntry.series ?? []) {
 				for (const pt of series.points ?? []) {
-					if (pt.break_before && pt.break_reason) {
+					if (pt.break_reason) {
 						pt.break_reason = {
 							de: "Unterschiedliche Zählgrundlage: Briefwahlstimmen wurden vor 2021 anders zugeordnet.",
 							en: "Different counting basis: postal votes were assigned differently before 2021.",

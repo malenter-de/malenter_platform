@@ -13,6 +13,7 @@ import {
 } from "../../lib/view-models.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
+import { annotateBarItems } from "../../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import ResultBars from "../ResultBars.svelte";
 import SeatsSummary from "../SeatsSummary.svelte";
@@ -68,7 +69,7 @@ const termTracker = sharedTracker ?? createPageTermTracker(locale, "home");
 			</p>
 
 			<ResultBars
-				items={latestBars}
+				items={annotateBarItems(latestBars, termTracker)}
 				otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
 				otherAriaLabel={t.election.otherAriaLabel}
 				dataLang={dataLang}

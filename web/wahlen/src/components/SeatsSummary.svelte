@@ -4,6 +4,8 @@
 
 import type { Party, Seats } from "../lib/api/client.ts";
 import { indexParties, resolvePartyColourClass } from "../lib/party-colours.ts";
+import type { TermTextSegment } from "../lib/terms.ts";
+import TermText from "./TermText.svelte";
 
 interface Props {
 	seats: Seats;
@@ -11,6 +13,7 @@ interface Props {
 	heading: string;
 	summaryLine: string;
 	municipalNote?: string | null;
+	municipalNoteSegments?: readonly TermTextSegment[];
 	colGroup: string;
 	colSeats: string;
 	colDirectSeats: string;
@@ -28,6 +31,7 @@ const {
 	heading,
 	summaryLine,
 	municipalNote = null,
+	municipalNoteSegments,
 	colGroup,
 	colSeats,
 	colDirectSeats,
@@ -98,7 +102,13 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 	</section>
 
 	{#if municipalNote}
-		<p class="seats-note">{municipalNote}</p>
+		<p class="seats-note">
+			{#if municipalNoteSegments}
+				<TermText segments={municipalNoteSegments} />
+			{:else}
+				{municipalNote}
+			{/if}
+		</p>
 	{/if}
 
 	{#if csvHref && csvFileName && csvLabel}

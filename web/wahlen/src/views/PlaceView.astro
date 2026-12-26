@@ -27,6 +27,7 @@ import {
 	buildPlaceSeriesModel,
 	formatDistrictNumbers,
 } from "../lib/places-view-models.ts";
+import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -201,6 +202,13 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						foldedAriaLabel={t.chart.foldedPartiesAria}
 						narrowMoreToggleLabel={narrowMoreLabel}
 						breaksHeading={t.chart.breaksHeading}
+						breakAnnotations={annotateLineChartBreaks({
+							series: seriesModel.unfoldedSeries,
+							foldedSeries: seriesModel.foldedSeries,
+							timelineDates: seriesModel.timelineDates,
+							breaksHeading: t.chart.breaksHeading,
+							tracker: termTracker,
+						})}
 						foldedPartyHeader={t.chart.partyColumn}
 						dataLang={dataLang}
 					/>
@@ -311,6 +319,14 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 							timelineDates={seriesModel.timelineDates}
 							ariaLabel={pair.ariaLabel}
 							breaksHeading={t.chart.breaksHeading}
+							breakAnnotations={annotateLineChartBreaks({
+								series: pair.series,
+								timelineDates: seriesModel.timelineDates,
+								sharedBreaksId: sharedCompareBreaks.signature ? "compare-breaks" : undefined,
+								sharedBreakSignature: sharedCompareBreaks.signature || undefined,
+								breaksHeading: t.chart.breaksHeading,
+								tracker: termTracker,
+							})}
 							dataLang={dataLang}
 						/>
 					</article>
@@ -534,7 +550,11 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 								) : (
 									<div class="break-cell">
 										<span class="badge badge-accent">{t.place.comparableBreak}</span>
-										{row.breakReason && <span class="break-reason-inline">{row.breakReason}</span>}
+										{row.breakReason && (
+											<span class="break-reason-inline">
+												<TermText segments={annotateTextWithTerms(row.breakReason, termTracker)} />
+											</span>
+										)}
 									</div>
 								)}
 							</td>

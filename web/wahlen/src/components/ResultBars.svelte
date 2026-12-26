@@ -4,10 +4,11 @@
 // sharePercent (0..100) straight from the API, colour never carries meaning
 // alone, and folded options open via native <details> without JavaScript.
 
-import type { BarItem } from "../lib/view-models.ts";
+import type { AnnotatedBarItem } from "../lib/term-annotations.ts";
+import TermText from "./TermText.svelte";
 
 interface Props {
-	items: readonly BarItem[];
+	items: readonly AnnotatedBarItem[];
 	otherToggleLabel: string;
 	otherAriaLabel: string;
 	dataLang?: string;
@@ -46,7 +47,13 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 				{#if item.comparisonText}
 					<p class="bar-meta tnum" data-bar-comparison>{item.comparisonText}</p>
 				{:else if item.comparisonReason}
-					<p class="bar-meta bar-reason" data-bar-comparison-reason>{item.comparisonReason}</p>
+					<p class="bar-meta bar-reason" data-bar-comparison-reason>
+						{#if item.comparisonReasonSegments}
+							<TermText segments={item.comparisonReasonSegments} />
+						{:else}
+							{item.comparisonReason}
+						{/if}
+					</p>
 				{/if}
 			</li>
 		{/each}
@@ -88,7 +95,13 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 						{#if item.comparisonText}
 							<p class="bar-meta tnum" data-bar-comparison>{item.comparisonText}</p>
 						{:else if item.comparisonReason}
-							<p class="bar-meta bar-reason" data-bar-comparison-reason>{item.comparisonReason}</p>
+							<p class="bar-meta bar-reason" data-bar-comparison-reason>
+								{#if item.comparisonReasonSegments}
+									<TermText segments={item.comparisonReasonSegments} />
+								{:else}
+									{item.comparisonReason}
+								{/if}
+							</p>
 						{/if}
 					</li>
 				{/each}

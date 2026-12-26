@@ -23,6 +23,7 @@ import {
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
+import { annotateBarItems } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import {
 	buildBarItems,
@@ -308,7 +309,15 @@ const methodBody = !activeContest
 						<TermText segments={annotateTextWithTerms(t.basis[activeContest.turnout.basis], termTracker)} />
 					</strong>
 					{activeContest.votes_per_voter !== null && activeContest.votes_per_voter > 1 && (
-						<span> · {fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter })}</span>
+						<span>
+							{" · "}
+							<TermText
+								segments={annotateTextWithTerms(
+									fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter }),
+									termTracker,
+								)}
+							/>
+						</span>
 					)}
 				</p>
 				{comparisonBanner && (
@@ -318,7 +327,7 @@ const methodBody = !activeContest
 				)}
 
 				<ResultBars
-					items={bars}
+					items={annotateBarItems(bars, termTracker)}
 					otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
 					otherAriaLabel={t.election.otherAriaLabel}
 					dataLang={dataLang}
@@ -458,6 +467,11 @@ const methodBody = !activeContest
 						csvLabel={t.election.csvDownloadPlaces}
 						csvMeta={t.election.csvMeta}
 						csvIncludesFoldedNote={null}
+						missingYardstickSegments={
+							placesModel.missingYardstickNote
+								? annotateTextWithTerms(placesModel.missingYardstickNote, termTracker)
+								: undefined
+						}
 						dataLang={dataLang}
 					/>
 					{placesModel.csvIncludesFolded && (
@@ -504,6 +518,11 @@ const methodBody = !activeContest
 				})}
 				municipalNote={
 					detail.election.kind === "municipal_council" ? (portal.seatsMunicipalNote?.[locale] ?? null) : null
+				}
+				municipalNoteSegments={
+					detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]
+						? annotateTextWithTerms(portal.seatsMunicipalNote[locale], termTracker)
+						: undefined
 				}
 				colGroup={t.election.colGroup}
 				colSeats={t.election.colSeats}

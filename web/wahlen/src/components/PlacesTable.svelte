@@ -6,7 +6,9 @@
 // - On phones (< 48rem), one party is shown at a time via zero-JS radio buttons
 // - Every share cell also shows its vote count; CSV link downloads the exact table.
 
+import type { TermTextSegment } from "../lib/terms.ts";
 import type { PlacesTableModel } from "../lib/view-models.ts";
+import TermText from "./TermText.svelte";
 
 interface Props {
 	model: PlacesTableModel;
@@ -19,6 +21,7 @@ interface Props {
 	csvLabel: string;
 	csvMeta: string;
 	csvIncludesFoldedNote?: string;
+	missingYardstickSegments?: readonly TermTextSegment[];
 	dataLang?: string;
 }
 
@@ -33,6 +36,7 @@ const {
 	csvLabel,
 	csvMeta,
 	csvIncludesFoldedNote,
+	missingYardstickSegments,
 	dataLang,
 }: Props = $props();
 
@@ -85,7 +89,13 @@ function fillPlace(tpl: string, place: string): string {
 	</div>
 
 	{#if model.missingYardstickNote}
-		<p class="places-note" data-missing-yardstick>{model.missingYardstickNote}</p>
+		<p class="places-note" data-missing-yardstick>
+			{#if missingYardstickSegments}
+				<TermText segments={missingYardstickSegments} />
+			{:else}
+				{model.missingYardstickNote}
+			{/if}
+		</p>
 	{/if}
 
 	{#if model.parties.length === 1}
