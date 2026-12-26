@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from wahlen.aggregate import active_positions_map
 from wahlen.model import (
     ContestRow,
     ElectionInput,
@@ -18,6 +19,7 @@ from wahlen.model import (
     SeatsRow,
     compute_majority,
 )
+from wahlen.parties import PartyRegistry
 
 
 def _find_printed_seat_allocation(
@@ -35,11 +37,15 @@ def _find_printed_seat_allocation(
 def extract_election_seats(
     election: ElectionInput,
     option_party_map: Mapping[tuple[str, int, int], str | None],
+    *,
+    party_registry: PartyRegistry | None = None,
 ) -> SeatsRow | None:
     """Return official ``SeatsRow`` for ``election``, or ``None`` when none is printed.
 
     - County council elections (``district_council``) never emit county seats.
     - Explicit ``election.seats`` (e.g. from curated records) is returned as is.
+    - If the primary source carries no printed seat table, falls back to the
+      first verified ``second_source`` that prints one.
     - Printed ``SeatAllocationRow`` tables preserve ``regular``, ``direct_seats``,
       ``women`` and ``men`` verbatim. Where a table prints ``women`` and ``men``
       without a redundant group total column, the group's seat count is
@@ -51,7 +57,19 @@ def extract_election_seats(
     if election.seats is not None:
         return election.seats
 
+    effective_map = option_party_map
     found = _find_printed_seat_allocation(election)
+    if found is None and party_registry is not None:
+        for second in election.second_sources:
+            second_found = _find_printed_seat_allocation(second)
+            if second_found is not None:
+                found = second_found
+                effective_map = party_registry.map_contests(
+                    second.contests,
+                    election=election.slug,
+                    active_positions=active_positions_map(second),
+                )
+                break
     if found is None:
         return None
     contest, alloc = found
@@ -76,7 +94,7 @@ def extract_election_seats(
         if seat_count == 0:
             continue
         opt = opt_by_pos[opt_seat.option_position]
-        pkey = option_party_map.get((contest.kind, contest.position, opt.position))
+        pkey = effective_map.get((contest.kind, contest.position, opt.position))
         groups.append(
             SeatGroupRow(
                 name=opt.printed_name,

@@ -62,10 +62,19 @@ def read_federal_zip_sandboxed(
     )
 
 
+_LOCAL_SUFFIX_KINDS: dict[str, str] = {
+    ".pdf": "pdf",
+    ".html": "html",
+    ".htm": "html",
+    ".js": "js",
+}
+
+
 def read_election_file_sandboxed(
     path: Path,
     *,
     key: str | None = None,
+    area_name: str | None = None,
     companion: Path | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
@@ -73,12 +82,15 @@ def read_election_file_sandboxed(
     intake_exceptions: Sequence[IntakeException] = (),
     limits: SandboxLimits | None = None,
 ) -> Reading:
-    """Read any supported election file (``.zip``, ``.csv``, ``.xls``, ``.xlsx``) in ``bwrap``.
+    """Read any supported election file (``.zip``, ``.csv``, ``.xls``, ``.xlsx``, ``.js``, ``.html``, ``.htm``, ``.pdf``) in ``bwrap``.
 
     For coded ``.csv`` downloads, the CSV passes parent preflight first, then
     the companion ``.xlsx`` is checked and parsed in its own single-file
     sandbox, and finally the CSV is checked and parsed in a second single-file
     sandbox receiving only the validated companion mapping as plain data.
+    For local result pages and municipal tables (``.js``, ``.html``, ``.htm``,
+    ``.pdf``), ``area_name`` selects the municipality when a page covers more
+    than one area.
     """
     suffix = path.suffix.lower()
     if suffix == ".zip":
@@ -153,11 +165,28 @@ def read_election_file_sandboxed(
             limits=effective_limits,
         )
 
+    if suffix in _LOCAL_SUFFIX_KINDS:
+        local_kwargs: dict[str, Any] = {
+            "key": key,
+            "area_name": area_name,
+            "publisher_url": publisher_url,
+        }
+        return run_reader_in_sandbox(
+            path,
+            "election_files.dispatch:read_election_file",
+            Reading,
+            kind=_LOCAL_SUFFIX_KINDS[suffix],
+            kwargs=local_kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=effective_limits,
+        )
+
     # Let parent preflight refuse missing files and unsupported suffixes consistently.
     preflight_file(path, exceptions=intake_exceptions)
     raise ElectionFileError(
         f"Unsupported election file extension {path.suffix!r} for {path.name}; "
-        "expected .zip, .csv, .xls, or .xlsx"
+        "expected .zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf"
     )
 
 

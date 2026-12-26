@@ -112,6 +112,9 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> None:
         )
 
 
+_LOCAL_SOURCE_FORMATS = frozenset({"pcwahl_js", "pcwahl_html", "html_table", "pdf_table"})
+
+
 def _validate_source_format(
     source_decl: ElectionSourceDecl,
     file_path: Path,
@@ -139,6 +142,23 @@ def _validate_source_format(
             f"Source {sid!r} declares format='wahlen_sh_csv' but file is {file_path.name!r} "
             f"with companion {companion_path.name if companion_path else None!r}"
         )
+    elif fmt == "pcwahl_js":
+        if suffix != ".js" or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format='pcwahl_js' but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt in ("pcwahl_html", "html_table"):
+        if suffix not in (".html", ".htm") or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format={fmt!r} but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt == "pdf_table" and (suffix != ".pdf" or companion_path is not None):
+        raise ValueError(
+            f"Source {sid!r} declares format='pdf_table' but file is {file_path.name!r} "
+            f"(companion={'set' if companion_path else 'none'})"
+        )
 
 
 def _read_verified_source(
@@ -147,6 +167,7 @@ def _read_verified_source(
     *,
     archive_dir: Path | Mapping[str, Path],
     ars: str,
+    area_name: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
 ) -> ElectionInput:
     root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
@@ -161,9 +182,16 @@ def _read_verified_source(
 
     _validate_source_format(source_decl, file_path, companion_path)
 
+    eff_area_name = (
+        source_decl.area_name or area_name
+        if source_decl.format in _LOCAL_SOURCE_FORMATS
+        else source_decl.area_name
+    )
+
     reading = read_election_file_sandboxed(
         file_path,
         key=ars,
+        area_name=eff_area_name,
         companion=companion_path,
         publisher_url=source_decl.meta.official_url,
         state_prefix=source_decl.state_prefix,
@@ -216,6 +244,7 @@ def load_election_inputs_from_archive(
             source_decl,
             archive_dir=archive_dir,
             ars=cfg.area.ars,
+            area_name=cfg.area.name,
             intake_exceptions=cfg.intake_exceptions,
         )
 

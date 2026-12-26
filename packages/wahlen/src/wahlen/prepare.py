@@ -163,8 +163,10 @@ def _municipality_contests_for_election(
         active = None if active_by_contest is None else active_by_contest.get(ckey)
 
         all_bb = [u for u in election.units if u.kind == "ballot_box"]
+        all_parts = [u for u in election.units if u.kind == "municipality_part"]
         all_postal = [u for u in election.units if u.kind == "postal"]
         bb_units = all_bb if any(u.kind == "ballot_box" for u in u_with) else []
+        part_units = all_parts if any(u.kind == "municipality_part" for u in u_with) else []
         postal_units = all_postal if any(u.kind == "postal" for u in u_with) else []
         total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
@@ -188,7 +190,7 @@ def _municipality_contests_for_election(
             )
 
         res = resolve_postal_basis(
-            (*bb_units, *postal_units, *total_units),
+            (*bb_units, *part_units, *postal_units, *total_units),
             anomalies,
             municipality=True,
         )
@@ -233,7 +235,11 @@ def prepare_wahlen_data(
             election=election.slug,
             active_positions=active_by_contest,
         )
-        seats = extract_election_seats(election, option_party_map)
+        seats = extract_election_seats(
+            election,
+            option_party_map,
+            party_registry=party_registry,
+        )
         if seats is not None and election.seats is None:
             elections_with_seats.append(replace(election, seats=seats))
         else:

@@ -42,8 +42,28 @@ from wahlen.places import PlacesConfig, load_places_config
 from wahlen.records import ComingConfig, load_coming_config
 from wahlen.votes import DirectVotesConfig, load_votes_config
 
-SourceFormat = Literal["federal_zip", "state_workbook", "municipal_table", "wahlen_sh_csv"]
-_SOURCE_FORMATS = frozenset({"federal_zip", "state_workbook", "municipal_table", "wahlen_sh_csv"})
+SourceFormat = Literal[
+    "federal_zip",
+    "state_workbook",
+    "municipal_table",
+    "wahlen_sh_csv",
+    "pcwahl_js",
+    "pcwahl_html",
+    "html_table",
+    "pdf_table",
+]
+_SOURCE_FORMATS = frozenset(
+    {
+        "federal_zip",
+        "state_workbook",
+        "municipal_table",
+        "wahlen_sh_csv",
+        "pcwahl_js",
+        "pcwahl_html",
+        "html_table",
+        "pdf_table",
+    }
+)
 _SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
 _SOURCE_ROLES = frozenset({"primary", "second_source"})
 _GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
@@ -62,6 +82,7 @@ class ElectionSourceDecl:
     companion: str | None = None
     companion_sha256: str | None = None
     state_prefix: str | None = None
+    area_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -216,6 +237,7 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     f"must be 64 lowercase hex digits, got {companion_sha256!r}",
                 )
             state_prefix = optional_non_empty_str(s_raw, "state_prefix", path, f"{sp}.state_prefix")
+            area_name = optional_non_empty_str(s_raw, "area_name", path, f"{sp}.area_name")
             publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
             s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
             official_url = validate_url(s_raw.get("official_url"), path, f"{sp}.official_url")
@@ -262,6 +284,7 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     companion=companion,
                     companion_sha256=companion_sha256,
                     state_prefix=state_prefix,
+                    area_name=area_name,
                 )
             )
 

@@ -239,10 +239,11 @@ def test_req6_freeze_reads_at_most_four_files_concurrently(
         *,
         archive_dir: Path,
         ars: str,
+        area_name: str | None = None,
         intake_exceptions: Any = (),
     ) -> Any:
         nonlocal active, peak
-        del source_decl, archive_dir, ars, intake_exceptions
+        del source_decl, archive_dir, ars, area_name, intake_exceptions
         with lock:
             active += 1
             peak = max(peak, active)
