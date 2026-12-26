@@ -112,6 +112,75 @@ class UnknownStateError(ValueError):
         self.state = state
 
 
+@dataclass(frozen=True)
+class HoldingsOverviewForm:
+    """Statutory headings, section markers and row rules for holdings overviews of one state."""
+
+    legal_reference: str
+    nr13_heading_tokens: tuple[str, ...]
+    nr14_heading_tokens: tuple[str, ...]
+    nr15_heading_tokens: tuple[str, ...]
+    nr16_heading_tokens: tuple[str, ...]
+    nr17_heading_tokens: tuple[str, ...]
+    annex44_heading_tokens: tuple[str, ...]
+    section_prefixes: tuple[str, ...]
+    empty_markers: frozenset[str]
+    actual_tokens: frozenset[str]
+    plan_tokens: frozenset[str]
+    # Nr. 14 row-label fragments -> (metric, sign, year_role)
+    # year_role: "explicit_year" (extract YYYY from label), "opening_prev_year" (extract YYYY -> YYYY-1)
+    nr14_row_rules: tuple[tuple[str, str, int, str], ...]
+
+
+SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
+    {
+        "municipality": "Gemeinde",
+        "municipal_enterprise": "Eigenbetrieb",
+        "public_institution": "Kommunalunternehmen (AöR nach § 106a GO)",
+        "company": "Kapitalgesellschaft",
+        "cooperative": "Genossenschaft",
+        "special_purpose_association": "Zweckverband",
+        "special_fund": "Sondervermögen",
+    }
+)
+
+SH_ORGANISATION_KIND_LABELS_EN: Mapping[str, str] = MappingProxyType(
+    {
+        "municipality": "Municipality",
+        "municipal_enterprise": "Municipal enterprise (Eigenbetrieb)",
+        "public_institution": "Public-law municipal institution (AöR, § 106a GO SH)",
+        "company": "Company",
+        "cooperative": "Cooperative",
+        "special_purpose_association": "Special-purpose association (Zweckverband)",
+        "special_fund": "Special fund (Sondervermögen)",
+    }
+)
+
+SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
+    legal_reference="§ 6 Abs. 1 Nr. 13–17 GemHVO SH; Anhang Anlage 4.4",
+    nr13_heading_tokens=("nr. 13", "nr.13"),
+    nr14_heading_tokens=("nr. 14", "nr.14"),
+    nr15_heading_tokens=("nr. 15", "nr.15"),
+    nr16_heading_tokens=("nr. 16", "nr.16"),
+    nr17_heading_tokens=("nr. 17", "nr.17"),
+    annex44_heading_tokens=(
+        "4.4 übersicht über die sondervermögen",
+        "4.4 übersicht über sondervermögen",
+    ),
+    section_prefixes=("I.", "II.", "III.", "IV.", "V.", "VI."),
+    empty_markers=frozenset({"keine", "-", "--", "—", "–", "*"}),
+    actual_tokens=frozenset({"ist", "ergebnis"}),
+    plan_tokens=frozenset({"soll", "plan", "planung", "ansatz"}),
+    nr14_row_rules=(
+        ("jahresüberschuss", "result", 1, "explicit_year"),
+        ("jahresfehlbetrag", "result", -1, "explicit_year"),
+        ("eigenkapital ende", "equity", 1, "explicit_year"),
+        ("eine verschuldung anfang", "loans", 1, "opening_prev_year"),
+        ("eine verschuldung ende", "loans", 1, "explicit_year"),
+    ),
+)
+
+
 def _expand_subtracted_rows(active_rules: Sequence[Rule]) -> set[int]:
     """Return every subtracted row and all rows feeding into a subtracted total."""
     by_total = {rule.total: rule for rule in active_rules}
@@ -220,6 +289,29 @@ class StateProfile:
     account_item_pattern: re.Pattern[str] = re.compile(r"^\d{7}$")
     product_item_pattern: re.Pattern[str] = re.compile(r"^\d{5}$")
     subrow_item_pattern: re.Pattern[str] = re.compile(r"^\d{1,2}[a-f]$")
+    # State-law labels for neutral organisation kinds and statutory holdings overview form
+    organisation_kind_labels_de: Mapping[str, str] = SH_ORGANISATION_KIND_LABELS_DE
+    organisation_kind_labels_en: Mapping[str, str] = SH_ORGANISATION_KIND_LABELS_EN
+    holdings_overview_form: HoldingsOverviewForm = SH_HOLDINGS_OVERVIEW_FORM
+
+    def organisation_kind_label(self, kind: str, *, lang: str = "de") -> str:
+        """Return the statutory label this state's law uses for neutral organisation ``kind``."""
+        if lang == "de":
+            labels = self.organisation_kind_labels_de
+        elif lang == "en":
+            labels = self.organisation_kind_labels_en
+        else:
+            msg = f"Unsupported language {lang!r}; expected 'de' or 'en'."
+            raise ValueError(msg)
+        label = labels.get(kind)
+        if label is None:
+            allowed = ", ".join(sorted(labels))
+            msg = (
+                f"Unknown organisation kind {kind!r} for state profile {self.code!r}; "
+                f"expected one of ({allowed})."
+            )
+            raise ValueError(msg)
+        return label
 
     @property
     def product_area_codes(self) -> frozenset[str]:

@@ -2360,6 +2360,7 @@ ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
     {
         "malenter.reading",
         "malenter.statement_checks",
+        "malenter.holdings_reading",
     }
 )
 
@@ -2382,6 +2383,7 @@ ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
         "AccountChartInfo",
         "FormRowSpec",
         "FormattedAccountLabel",
+        "HoldingsOverviewForm",
         "InvalidFrameworkCodeError",
         "RowBlock",
         "Rule",
