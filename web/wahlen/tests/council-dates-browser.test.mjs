@@ -172,7 +172,7 @@ test("hemicycle gives way to the seats table at 320 px, shows compact SVG at 375
 	assert.deepEqual(at1280, { wideVisible: true, legendVisible: false, labelCount: 6, overlaps: [], clipped: [] });
 });
 
-test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncate cleanly with ellipsis when needed, and stay full in table & accessible name", async (t) => {
+test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncate cleanly with ellipsis when needed, and stay full in the table", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -209,11 +209,10 @@ test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncat
 				const wideRect = wide.getBoundingClientRect();
 				const labels = [...wide.querySelectorAll(".group-label")].map((el) => {
 					const r = el.getBoundingClientRect();
-					const title = el.querySelector("title")?.textContent?.trim() ?? "";
 					const tspans = [...el.querySelectorAll("tspan")].map((ts) => ts.textContent.trim());
 					return {
-						ariaLabel: el.getAttribute("aria-label") ?? "",
-						title,
+						hasAriaLabel: el.hasAttribute("aria-label"),
+						hasTitle: Boolean(el.querySelector("title")),
 						tspans,
 						text: tspans.join(" "),
 						left: r.left,
@@ -251,20 +250,12 @@ test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncat
 			);
 			assert.ok(metrics.tableText.includes(longName), `@ ${width}px: full name missing in seats table`);
 			assert.ok(metrics.tableText.includes(extraLongName), `@ ${width}px: extra-long name missing in seats table`);
-
-			const longLabel = metrics.labels.find(
-				(l) => l.ariaLabel.includes(longName) && !l.ariaLabel.includes("Gremsmühlen"),
+			assert.ok(
+				metrics.labels.every((l) => !l.hasAriaLabel && !l.hasTitle),
+				`@ ${width}px: aria-hidden SVG labels must not carry unread aria-label or <title> attributes`,
 			);
-			const extraLabel = metrics.labels.find((l) => l.ariaLabel.includes(extraLongName));
-			assert.ok(longLabel, `@ ${width}px: missing accessible name for "${longName}"`);
-			assert.ok(extraLabel, `@ ${width}px: missing accessible name for "${extraLongName}"`);
-			assert.equal(longLabel.title, `${longName} · 3`);
-			assert.equal(extraLabel.title, `${extraLongName} · 2`);
-			assert.match(
-				extraLabel.text,
-				/… · 2$/,
-				`@ ${width}px: truncated label must end with word-end ellipsis before seats`,
-			);
+			const truncated = metrics.labels.find((l) => /… · 2$/.test(l.text));
+			assert.ok(truncated, `@ ${width}px: truncated label must end with word-end ellipsis before seats`);
 		}
 	} finally {
 		if (longServer) await longServer.close();

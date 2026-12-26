@@ -93,9 +93,7 @@ function groupColour(name: string): string {
 						y={grp.labelY}
 						text-anchor={grp.labelAnchor}
 						dominant-baseline="middle"
-						aria-label={`${grp.groupName} · ${grp.seats}`}
 					>
-						<title>{grp.groupName} · {grp.seats}</title>
 						{#each grp.labelLines as line, lIdx (lIdx)}
 							<tspan x={grp.labelX} dy={lIdx === 0 ? "0" : "1.15em"}>{line}</tspan>
 						{/each}
