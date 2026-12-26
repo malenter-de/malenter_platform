@@ -11,6 +11,7 @@ import { parse as parseYaml } from "yaml";
 import { buildDataGuideModel, renderLlmsTxt } from "../src/lib/data-models.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../src/lib/election-notes.ts";
 import { formatBytes } from "../src/lib/format.ts";
+import { buildTurnoutViewModel } from "../src/lib/history-view-models.ts";
 import { buildMethodViewModel } from "../src/lib/method-models.ts";
 import {
 	bindWahlenOpenApiServer,
@@ -59,7 +60,19 @@ async function loadFixtureData() {
 	const directVotes = JSON.parse(
 		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/direct-votes.json"), "utf8"),
 	);
-	return { catalogue, detailsBySlug, placeList, placesBySlug, council, coming, directVotes };
+	const turnoutHistory = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/turnout.json"), "utf8"),
+	);
+	return { catalogue, detailsBySlug, placeList, placesBySlug, council, coming, directVotes, turnoutHistory };
+}
+
+async function readBackendValidDerivedNote() {
+	const preparePy = await readFile(path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/prepare.py"), "utf8");
+	const block = preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*BilingualText\(([\s\S]*?)\)/)?.[1] ?? "";
+	const de = block.match(/de="([^"]+)"/)?.[1] ?? "";
+	const en = block.match(/en="([^"]+)"/)?.[1] ?? "";
+	assert.ok(de.length > 0 && en.length > 0, "Could not extract READER_NOTE_VALID_DERIVED_FROM_OPTIONS from prepare.py");
+	return { de, en };
 }
 
 test("formatBytes formats byte sizes in German and English without arithmetic", () => {
@@ -199,13 +212,11 @@ test("buildDataGuideModel and renderLlmsTxt stay consistent for empty and popula
 	}
 });
 
-test("extractElectionNotes and hasSummedValidVotes identify derived valid-vote sums and preserve all notes", () => {
+test("extractElectionNotes and hasSummedValidVotes match prepare.py READER_NOTE_VALID_DERIVED_FROM_OPTIONS (L4)", async () => {
+	const realValidDerivedNote = await readBackendValidDerivedNote();
 	const detailWithNotes = {
 		notes: [
-			{
-				de: "Die amtliche Tabelle weist die gültigen Stimmen nicht getrennt aus; der gezeigte Wert ist die Summe der ausgezählten Wahlvorschläge.",
-				en: "The official table does not state valid votes separately; the figure shown is the sum of the reported options.",
-			},
+			realValidDerivedNote,
 			{
 				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für diese Gemeinde.",
 				en: "Seats are for the whole county council, not just this municipality.",
@@ -223,8 +234,31 @@ test("extractElectionNotes and hasSummedValidVotes identify derived valid-vote s
 	assert.equal(enNotes[0].isValidSummed, true);
 	assert.equal(enNotes[1].isValidSummed, false);
 
+	assert.equal(hasSummedValidVotes({ notes: [detailWithNotes.notes[1]] }), false);
 	assert.equal(hasSummedValidVotes({}), false);
 	assert.deepEqual(extractElectionNotes({}, "de"), []);
+});
+
+test("M1: buildTurnoutViewModel marks summed valid votes on the row and in its CSV", async () => {
+	const fix = await loadFixtureData();
+	const realValidDerivedNote = await readBackendValidDerivedNote();
+	const details = new Map(fix.detailsBySlug);
+	const gem = structuredClone(details.get("gemeindewahl-2023"));
+	gem.notes = [realValidDerivedNote];
+	details.set("gemeindewahl-2023", gem);
+
+	for (const [locale, expectedMark] of [
+		["de", "aus den Wahlvorschlägen aufsummiert"],
+		["en", "summed from reported options"],
+	]) {
+		const vm = buildTurnoutViewModel(fix.turnoutHistory, fix.catalogue, locale, details);
+		const gemRow = vm.rows.find((r) => r.slug === "gemeindewahl-2023");
+		const btwRow = vm.rows.find((r) => r.slug === "bundestagswahl-2025");
+		assert.equal(gemRow?.validDerived, true, `${locale}: gemeindewahl-2023 turnout row must flag validDerived`);
+		assert.equal(btwRow?.validDerived, false, `${locale}: bundestagswahl-2025 must not flag validDerived`);
+		const csvText = decodeURIComponent(vm.csvHref.slice("data:text/csv;charset=utf-8,".length));
+		assert.ok(csvText.includes(expectedMark), `${locale}: turnout CSV must mark summed valid votes`);
+	}
 });
 
 test("buildMethodViewModel emits all 8 sections with live portal links and release publishers", async () => {

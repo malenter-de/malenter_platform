@@ -235,14 +235,19 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		}
 		await writeFile(path.join(datenDir, "manifest.json"), JSON.stringify({ files: manifestFiles }, null, 2), "utf8");
 
-		// Inject reader-facing notes (summed valid votes + county council seats) on one election.
+		// Inject reader-facing notes using the real prepare.py READER_NOTE_VALID_DERIVED_FROM_OPTIONS prose (L4).
+		const preparePy = await readFile(path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/prepare.py"), "utf8");
+		const noteBlock =
+			preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*BilingualText\(([\s\S]*?)\)/)?.[1] ?? "";
+		const realValidNote = {
+			de: noteBlock.match(/de="([^"]+)"/)?.[1] ?? "",
+			en: noteBlock.match(/en="([^"]+)"/)?.[1] ?? "",
+		};
+		assert.ok(realValidNote.de.length > 0 && realValidNote.en.length > 0);
 		const electionJsonPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const electionDetail = JSON.parse(await readFile(electionJsonPath, "utf8"));
 		electionDetail.notes = [
-			{
-				de: "Die amtliche Tabelle weist die gültigen Stimmen nicht getrennt aus; der gezeigte Wert ist die Summe der ausgezählten Wahlvorschläge.",
-				en: "The official table does not state valid votes separately; the figure shown is the sum of the reported options.",
-			},
+			realValidNote,
 			{
 				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für Erlenhagen.",
 				en: "Seats are for the whole county council, not just Erlenhagen.",
@@ -318,6 +323,21 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			assert.match(html, /data-election-notes/, `${rel}: missing data-election-notes`);
 			assert.ok(html.includes(expectedNoteFragment), `${rel}: missing note "${expectedNoteFragment}"`);
 			assert.match(html, /data-valid-derived/, `${rel}: summed turnout.valid must carry data-valid-derived`);
+		}
+
+		// M1: Turnout page (/wahlbeteiligung/ and /en/turnout/) and its CSV must mark summed valid votes too.
+		for (const [rel, expectedMark] of [
+			["wahlbeteiligung/index.html", "aus den Wahlvorschlägen aufsummiert"],
+			["en/turnout/index.html", "summed from reported options"],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const rowHtml = html.match(/<tr[^>]*data-turnout-row="gemeindewahl-2023"[^>]*>[\s\S]*?<\/tr>/)?.[0] ?? "";
+			assert.ok(rowHtml.length > 0, `${rel}: missing gemeindewahl-2023 turnout row`);
+			assert.match(rowHtml, /data-valid-derived/, `${rel}: summed valid-votes cell must carry data-valid-derived`);
+			assert.ok(rowHtml.includes(expectedMark), `${rel}: summed valid-votes cell must display "${expectedMark}"`);
+			const csvHref = html.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1] ?? "";
+			const csvText = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
+			assert.ok(csvText.includes(expectedMark), `${rel}: turnout CSV must mark summed valid votes`);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
