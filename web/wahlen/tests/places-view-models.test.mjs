@@ -92,3 +92,59 @@ test("buildPlaceElectionRows and buildPlaceMembershipRows include ballot box, po
 	assert.match(mem2021?.breakReason ?? "", /Seefeld/);
 	assert.ok((mem2021?.evidence.length ?? 0) > 10);
 });
+
+test("Decision 3: buildPlaceMembershipRows collapses consecutive identical comparable runs and never spans a break", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const synthetic = structuredClone(oberdorf);
+	synthetic.membership = [
+		{
+			election: "bundestagswahl-2017",
+			unit_numbers: ["000008"],
+			comparable: true,
+			break_reason: null,
+			evidence: "Polling-district name matches the place.",
+		},
+		{
+			election: "bundestagswahl-2021",
+			unit_numbers: ["08"],
+			comparable: false,
+			break_reason: { de: "Zuschnitt geändert", en: "Boundary changed" },
+			evidence: "Polling-district name matches the place.",
+		},
+		{
+			election: "gemeindewahl-2023",
+			unit_numbers: ["007"],
+			comparable: true,
+			break_reason: null,
+			evidence: "Polling-district name matches the place.",
+		},
+		{
+			election: "bundestagswahl-2025",
+			unit_numbers: ["000007"],
+			comparable: true,
+			break_reason: null,
+			evidence: "Polling-district name matches the place.",
+		},
+	];
+
+	const rows = buildPlaceMembershipRows(synthetic, catalogue, "de");
+	assert.equal(rows.length, 3, "2023+2025 collapse (despite zero-padding), while 2021 break stays its own row");
+
+	// Newest run first: gemeindewahl-2023 .. bundestagswahl-2025
+	assert.equal(rows[0].electionSlug, "gemeindewahl-2023");
+	assert.equal(rows[0].lastElectionSlug, "bundestagswahl-2025");
+	assert.equal(rows[0].electionTitle, "Gemeindewahl 2023");
+	assert.equal(rows[0].lastElectionTitle, "Bundestagswahl 2025");
+	assert.equal(rows[0].comparable, true);
+
+	// Break row stays isolated (never merges with 2017 before or 2023 after).
+	assert.equal(rows[1].electionSlug, "bundestagswahl-2021");
+	assert.equal(rows[1].lastElectionSlug, null);
+	assert.equal(rows[1].comparable, false);
+	assert.equal(rows[1].breakReason, "Zuschnitt geändert");
+
+	// Earlier single row before break.
+	assert.equal(rows[2].electionSlug, "bundestagswahl-2017");
+	assert.equal(rows[2].lastElectionSlug, null);
+	assert.equal(rows[2].comparable, true);
+});

@@ -133,3 +133,14 @@ test("Decision 2: more than two sources fold into one closed <details> naming co
 	assert.match(turnoutEn, /<details[^>]*data-sources-fold[^>]*>/);
 	assert.match(turnoutEn, /6 official sources \([\s\S]*Die Bundeswahlleiterin/);
 });
+
+test("Decision 3: consecutive identical membership runs render as one row naming first and last election", async () => {
+	const distDir = ensureFixtureDist();
+	const mitteDe = await readFile(path.join(distDir, "ort/erlenhagen-mitte/index.html"), "utf8");
+	const membershipRows = [...mitteDe.matchAll(/data-membership-row="([^"]+)"/g)].map((m) => m[1]);
+	assert.deepEqual(membershipRows, ["bundestagswahl-2021..bundestagswahl-2025", "bundestagswahl-2017"]);
+	assert.match(mitteDe, /Bundestagswahl 2021[\s\S]*bis[\s\S]*Bundestagswahl 2025/);
+
+	const mitteEn = await readFile(path.join(distDir, "en/place/erlenhagen-mitte/index.html"), "utf8");
+	assert.match(mitteEn, /Federal election 2021[\s\S]*to[\s\S]*Federal election 2025/);
+});

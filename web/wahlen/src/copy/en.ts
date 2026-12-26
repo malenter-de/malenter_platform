@@ -193,6 +193,7 @@ export const en: Copy = {
 		colEvidence: "Evidence",
 		comparableYes: "comparable",
 		comparableBreak: "break",
+		membershipRangeTo: "to",
 		csvDownloadSeries: "Download series for {place} as CSV",
 	},
 	history: {

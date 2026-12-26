@@ -198,6 +198,7 @@ export const de = {
 		colEvidence: "Beleg",
 		comparableYes: "vergleichbar",
 		comparableBreak: "Bruch",
+		membershipRangeTo: "bis",
 		csvDownloadSeries: "Zeitreihe für {place} als CSV herunterladen",
 	},
 	history: {

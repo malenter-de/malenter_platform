@@ -104,6 +104,9 @@ export interface PlaceMembershipRow {
 	readonly electionSlug: string;
 	readonly electionHref: string | null;
 	readonly electionTitle: string;
+	readonly lastElectionSlug: string | null;
+	readonly lastElectionHref: string | null;
+	readonly lastElectionTitle: string | null;
 	readonly year: string;
 	readonly districtsText: string;
 	readonly comparable: boolean;
@@ -422,29 +425,54 @@ export function buildPlaceElectionRows(
 	return rows;
 }
 
-/** Build the year-by-year membership & evidence table for one place (newest first). */
+function normalizedUnitsKey(unitNumbers: readonly string[]): string {
+	return unitNumbers.map(readableUnitNumber).join(",");
+}
+
+/**
+ * Build the membership & evidence table for one place (newest run first).
+ * Consecutive comparable elections with identical normalized districts and
+ * identical evidence collapse into one row naming the first and last election.
+ * A row never spans a comparability break.
+ */
 export function buildPlaceMembershipRows(
 	placeDetail: PlaceDetail,
 	catalogue: Catalogue,
 	locale: Locale,
 ): PlaceMembershipRow[] {
 	const electionBySlug = new Map(catalogue.elections.map((ref) => [ref.slug, ref]));
-	return placeDetail.membership
-		.slice()
-		.reverse()
-		.map((m) => {
-			const ref = electionBySlug.get(m.election);
-			return {
-				electionSlug: m.election,
-				electionHref: ref ? electionPath(locale, ref.slug) : null,
-				electionTitle: ref ? ref.title[locale] : m.election,
-				year: ref ? isoYear(ref.date) : "",
-				districtsText: formatDistrictNumbers(m.unit_numbers, locale),
-				comparable: m.comparable,
-				breakReason: m.break_reason ? m.break_reason[locale] : null,
-				evidence: m.evidence,
-			};
-		});
+	const runs: { first: PlaceMembership; last: PlaceMembership; unitsKey: string }[] = [];
+
+	for (const m of placeDetail.membership) {
+		const unitsKey = normalizedUnitsKey(m.unit_numbers);
+		const prev = runs.at(-1);
+		const canMerge =
+			prev?.first.comparable && m.comparable && prev.unitsKey === unitsKey && prev.first.evidence === m.evidence;
+		if (canMerge) {
+			prev.last = m;
+		} else {
+			runs.push({ first: m, last: m, unitsKey });
+		}
+	}
+
+	return runs.reverse().map(({ first, last }) => {
+		const firstRef = electionBySlug.get(first.election);
+		const isRange = first.election !== last.election;
+		const lastRef = isRange ? electionBySlug.get(last.election) : undefined;
+		return {
+			electionSlug: first.election,
+			electionHref: firstRef ? electionPath(locale, firstRef.slug) : null,
+			electionTitle: firstRef ? firstRef.title[locale] : first.election,
+			lastElectionSlug: isRange ? last.election : null,
+			lastElectionHref: lastRef ? electionPath(locale, lastRef.slug) : null,
+			lastElectionTitle: isRange ? (lastRef ? lastRef.title[locale] : last.election) : null,
+			year: firstRef ? isoYear(firstRef.date) : "",
+			districtsText: formatDistrictNumbers(last.unit_numbers, locale),
+			comparable: first.comparable,
+			breakReason: first.break_reason ? first.break_reason[locale] : null,
+			evidence: first.evidence,
+		};
+	});
 }
 
 /** Format the municipality's polling-card share context line for a ballot-box place series. */

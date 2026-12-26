@@ -29,7 +29,7 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis 2021)."
+			"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
 		},
 		{
 			"election": "gemeindewahl-2023",
@@ -39,7 +39,7 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "Wahlbezirke 3 und 4 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023."
+			"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
 		},
 		{
 			"election": "bundestagswahl-2025",
@@ -49,7 +49,7 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "Wahlbezirke 3 und 4 unverändert gegenüber 2017–2023 (Straßenverzeichnis 2025)."
+			"evidence": "Wahlbezirke 3 und 4 unverändert im Kernort (Straßenverzeichnis)."
 		}
 	],
 	"kinds": [

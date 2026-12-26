@@ -351,7 +351,11 @@ const narrowMoreLabel =
 				</thead>
 				<tbody>
 					{membershipRows.map((row) => (
-						<tr data-membership-row={row.electionSlug}>
+						<tr
+							data-membership-row={
+								row.lastElectionSlug ? `${row.electionSlug}..${row.lastElectionSlug}` : row.electionSlug
+							}
+						>
 							<th scope="row" class="col-election-name">
 								{row.electionHref ? (
 									<a class="inline-link" href={row.electionHref}>
@@ -359,6 +363,19 @@ const narrowMoreLabel =
 									</a>
 								) : (
 									row.electionTitle
+								)}
+								{row.lastElectionTitle && (
+									<>
+										{" "}
+										<span class="range-connector">{t.place.membershipRangeTo}</span>{" "}
+										{row.lastElectionHref ? (
+											<a class="inline-link" href={row.lastElectionHref}>
+												{row.lastElectionTitle}
+											</a>
+										) : (
+											row.lastElectionTitle
+										)}
+									</>
 								)}
 							</th>
 							<td class="tnum">{row.districtsText}</td>

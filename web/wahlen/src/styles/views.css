@@ -406,8 +406,13 @@
 }
 
 .col-election-name {
-	white-space: nowrap;
+	min-width: 11rem;
 	font-weight: 600;
+}
+
+.range-connector {
+	font-weight: 450;
+	color: var(--muted);
 }
 
 .break-cell {
