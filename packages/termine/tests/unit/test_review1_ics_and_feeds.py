@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from malenter.instance import AreaConfig, InstanceConfig, InstanceConfigError
+from termine._release_compute import RawEventRow, RawOccurrenceRow, compute_published_rows
+from termine.feeds import validate_feeds_against_instance
 from termine.ics import (
     IcsEventSpec,
     SourceAttribution,
@@ -17,6 +22,13 @@ from termine.ics import (
 )
 from termine.ics_verify import parse_with_icalendar, verify_ics_bytes
 from termine.rss import RssDateItem, render_feed_rss
+
+from .test_publish_joins import (
+    ARS,
+    PORTAL_SITE,
+    make_test_feeds_catalog,
+    make_test_source,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -261,3 +273,84 @@ def test_vtimezone_emits_dst_transitions_for_non_berlin_zones() -> None:
         zone="America/New_York",
     )
     verify_ics_bytes(ics_ny, [winter, summer], zone="America/New_York", path_label="abo/ny.ics")
+
+
+def test_source_feeds_exclude_district_source_from_all_feed_even_when_reclassified(
+    tmp_path: Path,
+) -> None:
+    """L7: a source omitting 'alles' from its feeds list never enters group='all' feeds."""
+    feeds_cat = make_test_feeds_catalog(tmp_path)
+    district = make_test_source(
+        "kreis_rat",
+        "Kreis Neubach – Kreistag",
+        default_category="kreistag",
+        feeds=("kreistag",),
+    )
+    pub_id = uuid.UUID("60000000-0000-5000-8000-000000000099")
+    # Even if a category rule mapped this district date to 'vereine', it must NOT enter 'alles'.
+    ev = RawEventRow(
+        1,
+        pub_id,
+        "Ausschuss für Vereine",
+        None,
+        "vereine",
+        None,
+        "feed",
+        False,
+        "KT/2027/01",
+        (),
+        None,
+        T0,
+        None,
+        "kreis_rat",
+        "https://kreis_rat.neubach.example/1",
+    )
+    occ = RawOccurrenceRow(
+        901,
+        1,
+        date(2027, 4, 10),
+        time(17, 0),
+        date(2027, 4, 10),
+        datetime(2027, 4, 10, 17, 0, tzinfo=BERLIN),
+        None,
+        None,
+        "confirmed",
+        None,
+        None,
+    )
+    computed = compute_published_rows(
+        ars=ARS,
+        portal_site=PORTAL_SITE,
+        as_of=T0,
+        zone="Europe/Berlin",
+        released_sources={"kreis_rat": district},
+        feeds_catalog=feeds_cat,
+        events=[ev],
+        occurrences_by_event={1: [occ]},
+        places_by_id={},
+        occurrence_places={},
+        joined_by_leader_pub={pub_id: ()},
+        last_good_by_source={"kreis_rat": T0},
+        prior_dates={},
+        prior_tombstones={},
+        prior_max_sequence={},
+        prior_feeds_history={},
+    )
+    assert len(computed.dates) == 1
+    assert "alles" not in computed.dates[0][21]
+
+    # Contradictory source declaration (feeds=('kreistag',) with default_category='vereine') fails validation.
+    contradictory = make_test_source(
+        "bad_src",
+        "Widersprüchliche Quelle",
+        default_category="vereine",
+        feeds=("kreistag",),
+    )
+    inst_cfg = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars=ARS, name="Neubach", level="municipality"),
+    )
+    with pytest.raises(InstanceConfigError, match="default_category"):
+        validate_feeds_against_instance(
+            feeds_cat, instance=inst_cfg, sources={"bad_src": contradictory}
+        )
