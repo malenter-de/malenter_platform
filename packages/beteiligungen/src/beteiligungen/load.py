@@ -412,6 +412,7 @@ def load_holdings_reading(
             pages=reading.pages or None,
             source_date=None,
             source_lines=reading.source_lines or None,
+            dataset_id="beteiligungen",
         )
 
         rel_doc_filenames = sorted(
@@ -428,13 +429,18 @@ def load_holdings_reading(
                       d.source_id = %s
                       OR EXISTS (
                           SELECT 1
+                          FROM core.dataset_document_source ds
+                          WHERE ds.document_id = d.id AND ds.source_id = %s
+                      )
+                      OR EXISTS (
+                          SELECT 1
                           FROM beteiligungen.holding_fact f
                           WHERE f.document_id = d.id AND f.area_id = %s
                       )
                   )
                 ORDER BY d.id ASC
                 """,
-                (rel_doc_filenames, source.id, area_id),
+                (rel_doc_filenames, source.id, source.id, area_id),
             ).fetchall()
             for fname, did in doc_rows:
                 doc_ids_by_filename[str(fname)] = int(did)
@@ -527,6 +533,7 @@ def load_holdings_reading(
                     f.page,
                     f.source_line,
                     f.basis_inferred,
+                    f.footnote,
                 )
             )
 
@@ -551,9 +558,10 @@ def load_holdings_reading(
                     printed_name,
                     page,
                     source_line,
-                    basis_inferred
+                    basis_inferred,
+                    footnote
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 fact_rows,
             )

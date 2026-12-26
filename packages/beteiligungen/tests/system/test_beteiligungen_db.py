@@ -13,7 +13,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 import psycopg
 import pytest
@@ -199,7 +198,6 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
         documents_by_filename={},
     )
 
-    fact_cls: Any = HoldingsFact
     plan_reading = HoldingsReading(
         document_kind="budget_plan",
         document_year=2025,
@@ -217,7 +215,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
                 overview="nr13_overview",
                 page=30,
             ),
-            fact_cls(
+            HoldingsFact(
                 printed_name="Verbundwerk GmbH",
                 section="III. Gesellschaften",
                 fiscal_year=2024,

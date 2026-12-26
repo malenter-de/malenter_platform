@@ -709,8 +709,7 @@ def test_holdings_fact_accepts_unstated_basis_and_footnote() -> None:
     from malenter.holdings_reading import HOLDINGS_BASES, HoldingsFact
 
     assert "unstated" in HOLDINGS_BASES
-    fact_cls: Any = HoldingsFact
-    fact = fact_cls(
+    fact = HoldingsFact(
         printed_name="Musterbetrieb",
         section="I. Sondervermögen",
         fiscal_year=2021,
@@ -756,10 +755,9 @@ def test_ensure_document_records_per_dataset_source_on_insert_and_reuse() -> Non
             return self._one
 
     cur: Any = _DocSourceCur()
-    ensure_doc: Any = ensure_document
     sha = "c" * 64
     # First dataset inserts the document
-    doc_id_1 = ensure_doc(
+    doc_id_1 = ensure_document(
         cur,
         source_id="src_holdings",
         kind="budget_plan",
@@ -773,7 +771,7 @@ def test_ensure_document_records_per_dataset_source_on_insert_and_reuse() -> Non
         dataset_id="beteiligungen",
     )
     # Second dataset reuses the same document with its own source_id
-    doc_id_2 = ensure_doc(
+    doc_id_2 = ensure_document(
         cur,
         source_id="src_budget",
         kind="budget_plan",
