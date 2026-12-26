@@ -22,6 +22,7 @@ from election_files.local_common import (
     infer_election_kind_and_year,
     infer_result_status_from_texts,
     is_ballot_box_name,
+    is_joined_district_number,
     is_municipality_key,
     is_municipality_part_name,
     parse_german_int,
@@ -127,7 +128,7 @@ def _build_unit(
         kind = "total"
     elif entitled == 0:
         kind = "postal"
-    elif is_municipality_part_name(row.name):
+    elif is_municipality_part_name(row.name) or is_joined_district_number(row.number):
         kind = "municipality_part"
         unit_number = ""
     elif row.number or is_ballot_box_name(row.name):

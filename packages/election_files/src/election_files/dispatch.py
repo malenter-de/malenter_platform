@@ -55,7 +55,58 @@ def read_election_file(
     if not path.is_file():
         raise ElectionFileError(f"Election file not found: {path}")
 
+    eff_limits = DEFAULT_LOCAL_LIMITS if limits is None else limits
+    with path.open("rb") as handle:
+        head = handle.read(8)
+    if is_pdf_bytes(head):
+        return read_pdf_table(
+            path,
+            key=key,
+            area_name=area_name,
+            publisher_url=publisher_url,
+            limits=eff_limits,
+        )
+
+    is_archive_or_ole = head.startswith(
+        (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+    )
     suffix = path.suffix.lower()
+    # Sniff text-based local formats by content BEFORE suffix routing so HTML/JS
+    # tables saved under misleading extensions (such as Excel HTML saved as .xls)
+    # reach their real content reader.
+    if (
+        not is_archive_or_ole
+        and b"\x00" not in head
+        and path.stat().st_size <= eff_limits.max_file_bytes
+    ):
+        raw, _ = read_bounded_bytes(path, limits=eff_limits)
+        if b"\x00" not in raw:
+            text = decode_text_checked(raw, filename=path.name, limits=eff_limits)
+            if is_pcwahl_html(text):
+                return read_pcwahl_html(
+                    path,
+                    key=key,
+                    area_name=area_name,
+                    publisher_url=publisher_url,
+                    limits=eff_limits,
+                )
+            if is_html_election_table(text):
+                return read_html_table(
+                    path,
+                    key=key,
+                    area_name=area_name,
+                    publisher_url=publisher_url,
+                    limits=eff_limits,
+                )
+            if is_pcwahl_js(text):
+                return read_pcwahl_js(
+                    path,
+                    key=key,
+                    area_name=area_name,
+                    publisher_url=publisher_url,
+                    limits=eff_limits,
+                )
+
     if suffix == ".zip":
         zip_limit = DEFAULT_MAX_MEMBER_BYTES if max_member_bytes is None else max_member_bytes
         return read_federal_zip(
@@ -95,44 +146,6 @@ def read_election_file(
             state_prefix=state_prefix,
             extra_headerless_layouts=extra_headerless_layouts,
             _sheets=sheets,
-        )
-
-    # Local formats are dispatched strictly by content, never by filename, year
-    # or municipality name.
-    eff_limits = DEFAULT_LOCAL_LIMITS if limits is None else limits
-    raw, _ = read_bounded_bytes(path, limits=eff_limits)
-    if is_pdf_bytes(raw):
-        return read_pdf_table(
-            path,
-            key=key,
-            area_name=area_name,
-            publisher_url=publisher_url,
-            limits=eff_limits,
-        )
-    text = decode_text_checked(raw, filename=path.name, limits=eff_limits)
-    if is_pcwahl_html(text):
-        return read_pcwahl_html(
-            path,
-            key=key,
-            area_name=area_name,
-            publisher_url=publisher_url,
-            limits=eff_limits,
-        )
-    if is_html_election_table(text):
-        return read_html_table(
-            path,
-            key=key,
-            area_name=area_name,
-            publisher_url=publisher_url,
-            limits=eff_limits,
-        )
-    if is_pcwahl_js(text):
-        return read_pcwahl_js(
-            path,
-            key=key,
-            area_name=area_name,
-            publisher_url=publisher_url,
-            limits=eff_limits,
         )
 
     raise ElectionFileError(

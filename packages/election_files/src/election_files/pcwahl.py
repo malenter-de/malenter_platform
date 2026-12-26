@@ -400,7 +400,7 @@ def _parse_pcwahl_core(
 
     printed_totals: list[Unit] = []
     mitsitz = opt_bool_var(assigns, "mitsitz", filename=filename)
-    if area_name is None and mitsitz and "sitze" in assigns:
+    if (not is_multi_area or area_name is None) and mitsitz and "sitze" in assigns:
         sitze, sitze_line = req_int_array(assigns, "sitze", filename=filename)
         if len(sitze) < panz:
             raise refusal(

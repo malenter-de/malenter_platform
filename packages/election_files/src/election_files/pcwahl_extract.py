@@ -405,11 +405,16 @@ def find_whole_municipality_indices(
             if is_municipality_part_name(name):
                 has_muni_part = True
                 continue
-            if extract_unit_code_parts(name)[0] or is_ballot_box_name(name):
+            if extract_unit_code_parts(name)[0]:
                 continue
-            bare_candidates.append(u_idx)
+            # Direct match against the group's municipality names takes precedence
+            # over building-word suffixes (e.g. "Neuhaus", "Altenkrug", "Bergheim").
             if _name_matches_group_tokens(name, muni_tokens):
                 direct_matches.add(u_idx)
+                continue
+            if is_ballot_box_name(name):
+                continue
+            bare_candidates.append(u_idx)
 
         whole_munis.update(direct_matches)
         if has_leading_num and (direct_matches or has_muni_part):

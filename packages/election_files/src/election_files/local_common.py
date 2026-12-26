@@ -35,9 +35,15 @@ _STAND_DATE_RE = re.compile(r"Stand\s*:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", re.IGN
 _ABOUT_STATUS_RE = re.compile(r"Status\s*:\s*([^\n<;]+)", re.IGNORECASE)
 _MUNICIPALITY_PART_RE = re.compile(
     r"\bGW\s+WK\s+(?:[IVXLCDM]+|\d+)\b"
-    r"|\b(?:WK|WBZ|Wahlkreis(?:e)?|Wahlbezirk(?:e)?|Stimmbezirk(?:e)?|Bezirk(?:e)?)"
-    r"\s+(?:[IVXLCDM]+|\d+)\s*(?:bis|-|–|—|,|\bund\b|u\.|&)\s*(?:[IVXLCDM]+|\d+)\b"
-    r"|\b(?:Wahlbezirke|Stimmbezirke|Wahlkreise|Bezirke)\s+(?:[IVXLCDM]+|\d+)\b",
+    r"|\b(?:[IVXLCDM]+|\d{1,3})\s+bis\s+(?:[IVXLCDM]+|\d{1,3})\b"
+    r"|\b(Wahlbezirk|Stimmbezirk|Wahlkreis|Bezirk|WK|WBZ|Ortsteil)"
+    r"\s+(?:[IVXLCDM]+|\d{1,3})\s*(?:,|und|u\.|&|/|-|–|—)\s*(?:\1\s+)?(?:[IVXLCDM]+|\d{1,3})\b"
+    r"|\b(?:Wahlbezirke|Stimmbezirke|Wahlkreise|Bezirke|Ortsteile)\s+(?:[IVXLCDM]+|\d{1,3})\b"
+    r"|(?<![.\d])\d{1,3}\s*(?:-|–|—|/)\s*\d{1,3}(?![.\d])",
+    re.IGNORECASE,
+)
+_JOINED_NUMBER_RE = re.compile(
+    r"^\d{1,3}\s*(?:-|–|—|/|bis|,|\bund\b|u\.|&)\s*\d{1,3}$",
     re.IGNORECASE,
 )
 _BALLOT_BOX_NAME_RE = re.compile(
@@ -51,10 +57,8 @@ _BALLOT_BOX_NAME_RE = re.compile(
     r"jugend|herberge|werkstatt|werkstätten|werkstaetten|residenz|firma|center|"
     r"service|verband|stadtwerke|fahrschule|tourismus|schloß|schloss)\b"
     r"|\bkirche(?:n(?:gemeinde|raum|zentrum))?\b"
-    r"|\bkiek\s+in\b"
     r"|\b(?:str\.|straße|strasse|weg|platz|höhe|fam\.|dr\.)\b"
-    r"|[\"„“]"
-    r"|\s\d+\s*$",
+    r"|[\"„“]|,\s+[A-ZÄÖÜ]|\s\d{1,3}\s*$",
     re.IGNORECASE,
 )
 _TRAILING_ROMAN_DISTRICT_RE = re.compile(r"\s(?:I|II|III|IV|V|VI)\s*$")
@@ -107,15 +111,12 @@ def truncate_snippet(text: str, *, max_chars: int = MAX_REFUSAL_SNIPPET_CHARS) -
     cleaned = " ".join(text.replace("\r", " ").replace("\n", " ").replace("\t", " ").split())
     if len(cleaned) <= max_chars:
         return cleaned
-    if max_chars <= 3:
-        return cleaned[:max_chars]
-    return cleaned[: max_chars - 3] + "..."
+    return cleaned[:max_chars] if max_chars <= 3 else cleaned[: max_chars - 3] + "..."
 
 
 def _cap_detail(detail: str, *, max_quote_chars: int) -> tuple[str, int]:
     """Cap embedded quoted file excerpts in ``detail`` to ``max_quote_chars`` total."""
-    remaining = max_quote_chars
-    used = 0
+    remaining, used = max_quote_chars, 0
 
     def _cap_quoted(match: re.Match[str]) -> str:
         nonlocal remaining, used
@@ -135,9 +136,7 @@ def _cap_detail(detail: str, *, max_quote_chars: int) -> tuple[str, int]:
 
     capped = _PY_QUOTED_RE.sub(_cap_quoted, detail)
     capped = _LONG_RUN_RE.sub(lambda m: truncate_snippet(m.group(0), max_chars=40), capped)
-    if len(capped) > 220:
-        return truncate_snippet(capped, max_chars=200), used
-    return capped, used
+    return (truncate_snippet(capped, max_chars=200), used) if len(capped) > 220 else (capped, used)
 
 
 def refusal(rule: str, place: str, detail: str, *, snippet: str | None = None) -> ElectionFileError:
@@ -574,15 +573,17 @@ def is_municipality_part_name(name: str) -> bool:
     return _MUNICIPALITY_PART_RE.search(name) is not None
 
 
+def is_joined_district_number(number: str) -> bool:
+    """Return True when a printed district number cell holds a range or list (e.g. ``3-5``)."""
+    return _JOINED_NUMBER_RE.fullmatch(number.strip()) is not None
+
+
 def is_ballot_box_name(name: str) -> bool:
     """Return True when a unit's printed name identifies a single polling district or venue."""
     cleaned = " ".join(name.split())
-    if not cleaned:
+    if not cleaned or is_municipality_part_name(cleaned):
         return False
-    return (
-        _BALLOT_BOX_NAME_RE.search(cleaned) is not None
-        or _TRAILING_ROMAN_DISTRICT_RE.search(cleaned) is not None
-    )
+    return bool(_BALLOT_BOX_NAME_RE.search(cleaned) or _TRAILING_ROMAN_DISTRICT_RE.search(cleaned))
 
 
 def strip_html_tags(text: str) -> str:
