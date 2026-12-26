@@ -75,6 +75,7 @@ def _count_unmatched_places(
             continue
         occs = occs_by_event.get(ev.id, [])
         loc_map = occurrence_location_texts(recs, occs, tz=tz)
+        leading_norm = normalize_place(leading_rec.location_text or "")
         for occ in occs:
             if occ.status == "withdrawn":
                 continue
@@ -88,8 +89,10 @@ def _count_unmatched_places(
                 continue
             if occ.place_id is not None:
                 continue
+            if norm in place_lookup:
+                continue
             if ev.place_id is not None and (
-                "place_id" in ev.corrected or norm in place_lookup or not place_lookup
+                ("place_id" in ev.corrected and norm == leading_norm) or not place_lookup
             ):
                 continue
             missing_norms.add(norm)

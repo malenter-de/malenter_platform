@@ -46,9 +46,11 @@ from termine.load import (
 from termine.match import (
     JoinedEventRef,
     MatchReport,
+    OccurrencePlace,
     UnmatchedPlace,
     format_match_report,
     get_joined_events,
+    get_occurrence_places,
     match_instance,
     set_event_join,
 )
@@ -140,6 +142,7 @@ __all__ = [
     "MatchEvent",
     "MatchOccurrence",
     "MatchReport",
+    "OccurrencePlace",
     "OccurrenceStatus",
     "PlaceDecl",
     "PlacesCatalog",
@@ -171,6 +174,7 @@ __all__ = [
     "format_sources_status",
     "get_calendar_summary",
     "get_joined_events",
+    "get_occurrence_places",
     "get_sources_status",
     "has_place",
     "is_certain_match",

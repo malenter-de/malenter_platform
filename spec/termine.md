@@ -155,7 +155,13 @@ normalising against each place's `name` and `aliases` (no substring or partial
 guessing). Unmatched printed text keeps `place_id = NULL` and is reported with
 its count of coming dates. An event receives the place shared by most of its
 dates (`event.place_id`); a single date at another place carries its own
-`occurrence.place_id`.
+`occurrence.place_id` (even when `event.place_id` is protected in
+`event.corrected`, as long as that date's printed text differs from the
+series' printed text). Because a single date at an unmatched venue also stores
+`occurrence.place_id = NULL`, `termine.get_occurrence_places` returns per
+occurrence its resolved `place_id`, its `printed_text`, and `not_found = true`
+when that date's printed venue is unknown so `te-publish` never displays the
+event's venue or village in its place.
 
 ### `categories.toml`
 

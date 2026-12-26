@@ -18,17 +18,6 @@ from malenter.load import ensure_instance_areas
 from termine.catalog import PlacesCatalog, resolve_area_lookup_key
 from termine.normalize import normalize_place
 from termine.rules import JoinInvariantError
-from termine.sources import CalendarSource
-
-
-@dataclass(frozen=True, slots=True)
-class JoinedEventRef:
-    """One joined event returned for a shown event (for ``te-publish``)."""
-
-    event_id: int
-    public_id: uuid.UUID
-    source_id: str
-    address: str | None
 
 
 @dataclass(slots=True)
@@ -42,6 +31,7 @@ class DbSourceRecord:
     starts: dict[str, Any]
     categories_text: tuple[str, ...]
     leads: bool
+    last_seen_run_id: int = 0
 
 
 @dataclass(slots=True)
@@ -106,10 +96,16 @@ def occurrence_location_texts(
 
     override_by_slot: dict[tuple[date, time | None], str | None] = {}
     single_by_slot: dict[tuple[date, time | None], str | None] = {}
+    master_max_run = max(
+        (r.last_seen_run_id for r in records if r.starts.get("recurrence_id") is None),
+        default=None,
+    )
     for rec in records:
         rec_id_slot = _decode_starts_slot(rec.starts.get("recurrence_id"), tz)
         if rec_id_slot is not None:
-            override_by_slot[rec_id_slot] = rec.location_text
+            # Ignore a dropped RECURRENCE-ID exception once the series master moved to a newer run.
+            if master_max_run is None or rec.last_seen_run_id >= master_max_run:
+                override_by_slot[rec_id_slot] = rec.location_text
             continue
         if rec.starts.get("rule") is None and not rec.starts.get("dates"):
             start_slot = _decode_starts_slot(rec.starts.get("start"), tz)
@@ -332,7 +328,7 @@ def load_db_state(
     rec_rows = cur.execute(
         """
         SELECT er.event_id, sr.id, sr.source_id, sr.key, sr.location_text,
-               sr.starts, sr.categories_text, er.leads
+               sr.starts, sr.categories_text, er.leads, sr.last_seen_run_id
         FROM termine.event_record er
         JOIN termine.source_record sr ON sr.id = er.record_id
         ORDER BY er.event_id ASC, er.leads DESC, sr.id ASC
@@ -349,6 +345,7 @@ def load_db_state(
                 starts=dict(r[5]) if isinstance(r[5], Mapping) else {},
                 categories_text=tuple(str(c) for c in (r[6] or ())),
                 leads=bool(r[7]),
+                last_seen_run_id=int(r[8]),
             )
         )
 
@@ -456,64 +453,3 @@ def set_event_join(
                 "UPDATE termine.event SET updated_at = %s WHERE id = %s",
                 (when, touched_id),
             )
-
-
-def get_joined_events(
-    conn: psycopg.Connection[Any],
-    *,
-    sources: Mapping[str, CalendarSource] | None = None,
-) -> dict[uuid.UUID, tuple[JoinedEventRef, ...]]:
-    """Return every shown event's ``public_id`` mapped to its joined events, for ``te-publish``."""
-    with conn.cursor() as cur:
-        shown_rows = cur.execute(
-            """
-            SELECT id, public_id
-            FROM termine.event
-            WHERE joined_into IS NULL
-            ORDER BY public_id ASC
-            """
-        ).fetchall()
-        shown_by_id: dict[int, uuid.UUID] = {
-            int(r[0]): (r[1] if isinstance(r[1], uuid.UUID) else uuid.UUID(str(r[1])))
-            for r in shown_rows
-        }
-        grouped: dict[uuid.UUID, list[JoinedEventRef]] = {pub: [] for pub in shown_by_id.values()}
-
-        joined_rows = cur.execute(
-            """
-            SELECT e.id, e.public_id, e.joined_into, sr.source_id, sr.url, er.leads
-            FROM termine.event e
-            JOIN termine.event_record er ON er.event_id = e.id
-            JOIN termine.source_record sr ON sr.id = er.record_id
-            WHERE e.joined_into IS NOT NULL
-            ORDER BY e.id ASC, er.leads DESC, sr.id ASC
-            """
-        ).fetchall()
-
-        seen_joined: set[int] = set()
-        for r in joined_rows:
-            ev_id = int(r[0])
-            if ev_id in seen_joined:
-                continue
-            seen_joined.add(ev_id)
-            pub_id = r[1] if isinstance(r[1], uuid.UUID) else uuid.UUID(str(r[1]))
-            leader_pub = shown_by_id.get(int(r[2]))
-            if leader_pub is None:
-                continue
-            src_id = str(r[3])
-            url = str(r[4]) if r[4] is not None else None
-            if url is None and sources is not None and src_id in sources:
-                url = sources[src_id].homepage
-            grouped[leader_pub].append(
-                JoinedEventRef(
-                    event_id=ev_id,
-                    public_id=pub_id,
-                    source_id=src_id,
-                    address=url,
-                )
-            )
-
-    return {
-        pub: tuple(sorted(items, key=lambda ref: (ref.source_id, str(ref.public_id))))
-        for pub, items in grouped.items()
-    }

@@ -18,14 +18,18 @@ import psycopg
 
 from malenter.instance import InstanceConfig
 from termine._match_store import (
-    JoinedEventRef,
     apply_checked_join,
     event_key_from_records,
-    get_joined_events,
     load_db_state,
     occurrence_location_texts,
     set_event_join,
     sync_places,
+)
+from termine._match_views import (
+    JoinedEventRef,
+    OccurrencePlace,
+    get_joined_events,
+    get_occurrence_places,
 )
 from termine.catalog import (
     CategoriesCatalog,
@@ -51,9 +55,11 @@ from termine.sources import CalendarSource
 __all__ = [
     "JoinedEventRef",
     "MatchReport",
+    "OccurrencePlace",
     "UnmatchedPlace",
     "format_match_report",
     "get_joined_events",
+    "get_occurrence_places",
     "match_instance",
     "set_event_join",
 ]
@@ -141,8 +147,10 @@ def match_instance(
             loc_map = occurrence_location_texts(recs, occs, tz=tz)
             occ_loc_by_event[ev.id] = loc_map
 
-            # Item 2: places (skip if protected by corrected or no places catalog/rows exist).
-            if "place_id" in ev.corrected or (places_catalog is None and not place_lookup):
+            # Item 2 & 3: places. When event.place_id is protected by corrected, keep it,
+            # while still resolving single-date exceptions whose printed text differs from
+            # the series' printed text.
+            if places_catalog is None and not place_lookup:
                 ev_place = ev.place_id
                 new_event_place[ev.id] = ev_place
                 for occ in occs:
@@ -150,6 +158,29 @@ def match_instance(
                     resolved_occ_place[occ.id] = (
                         occ.place_id if occ.place_id is not None else ev_place
                     )
+            elif "place_id" in ev.corrected:
+                ev_place = ev.place_id
+                new_event_place[ev.id] = ev_place
+                leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
+                series_norm = (
+                    normalize_place(leading_rec.location_text or "") if leading_rec else ""
+                )
+                for occ in occs:
+                    occ_text = loc_map.get(occ.id)
+                    if normalize_place(occ_text or "") == series_norm:
+                        desired_occ_pid: int | None = None
+                        resolved_occ_place[occ.id] = ev_place
+                    else:
+                        resolved_pid = resolve_place_text(occ_text, place_lookup)
+                        resolved_occ_place[occ.id] = resolved_pid
+                        desired_occ_pid = (
+                            resolved_pid
+                            if resolved_pid is not None and resolved_pid != ev_place
+                            else None
+                        )
+                    new_occ_place[occ.id] = desired_occ_pid
+                    if desired_occ_pid != occ.place_id:
+                        visible_changed_events.add(ev.id)
             else:
                 leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
                 leading_place = (
