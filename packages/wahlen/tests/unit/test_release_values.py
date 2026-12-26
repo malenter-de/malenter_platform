@@ -346,6 +346,13 @@ def test_m3_share_only_reading_and_negative_vote_with_note_roundtrip(
     invented_municipality: Any,
 ) -> None:
     """M3: non-null printed_share (with votes=NULL) and negative vote with negative_note round-trip."""
+    sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
+    parts = sources_toml.read_text(encoding="utf-8").split("[[election]]\n")
+    sources_toml.write_text(
+        parts[0]
+        + "".join("[[election]]\n" + b for b in parts[1:] if '"gemeinderatswahl-2021"' in b),
+        encoding="utf-8",
+    )
     conn = FakeWahlenReleaseConn()
     conn.register_dataset("wahlen", "CC-BY-4.0")
     cfg = load_elections_instance(invented_municipality.instance_dir)

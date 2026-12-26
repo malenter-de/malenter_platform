@@ -187,8 +187,14 @@ def test_h1_foreign_zero_candidate_is_not_published_and_options_match_api(
                 r.out_dir / "api" / "v1" / "elections" / b.ars / "elections" / f"{slug}.json"
             ).read_text(encoding="utf-8")
         )
-        api_names = sorted(o["name"] for c_obj in api_doc["contests"] for o in c_obj["options"])
-        csv_names = sorted(o["printed_name"] for o in opt_rows if o["election_slug"] == slug)
+        api_names = sorted(
+            (c_obj["kind"], o["printed_name"])
+            for c_obj in api_doc["result"]
+            for o in c_obj["options"]
+        )
+        csv_names = sorted(
+            (o["contest_kind"], o["printed_name"]) for o in opt_rows if o["election_slug"] == slug
+        )
         assert csv_names == api_names, f"options.csv != api/ for {slug}"
 
 

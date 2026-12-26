@@ -34,9 +34,10 @@ args = [
 ]
 note_args = ["--note", "{note}"]
 
-# sources.csv carries load_version (a database-lifecycle counter that resets
-# to 1 on an empty-database rebuild) and is therefore omitted from byte-for-byte
-# rebuild comparison; all eleven content and check CSVs are compared strictly.
+# sources.csv carries load_version (resets to 1 on an empty-database rebuild)
+# and dates.csv omits elections due by the release date (depends on the day),
+# so both are excluded from byte-for-byte rebuild comparison; all other ten CSVs
+# are compared strictly.
 [compare]
 required = [
   "elections.csv",
@@ -47,7 +48,6 @@ required = [
   "seats.csv",
   "places.csv",
   "gaps.csv",
-  "dates.csv",
   "council.csv",
   "checks.csv",
 ]

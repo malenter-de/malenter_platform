@@ -36,8 +36,15 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
 - **Empty is not zero:** an empty CSV cell (`""`, `null` in Parquet and
   PostgreSQL) means the source did not state the value or the field does not
   apply to that row. Zero (`0`) means the source explicitly reported zero.
-  In `votes.csv`, an option that did not stand in a unit has **no row**; an
-  option that stood and received zero votes has `votes = 0`.
+  `options.csv`, `votes.csv` and `seats.csv` publish only the active ballot
+  options of each election (by the same `active_positions_map` rule that `api/`
+  uses: options with at least one non-zero vote, a printed share, a non-zero
+  seat count, or reported on only a subset of units). Options printed in a
+  statewide or county workbook that received zero votes in every unit of this
+  municipality and won no seat did not stand here and are omitted from
+  `options.csv`, `votes.csv` and `seats.csv`. Within an active option, a unit
+  where it did not stand has **no row** in `votes.csv`; a unit where it stood
+  and received zero votes has `votes = 0`.
 - **The data files are the dataset:** their columns are the table declarations
   in `spec/tables/published.wahlen_*.yaml` without `release_id`, and every
   internal foreign key is replaced by a natural key (`ars`, `election_slug`,
@@ -55,7 +62,10 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
 - **Personal data:** `council.csv` holds public office data only — sitting
   members' names, groups, public roles, notice dates and official links, never
   an address, telephone number, e-mail address or birth year. In `options.csv`,
-  a person who stood for mayor appears by printed name and nothing more.
+  a person who stood for mayor or as an independent candidate in this
+  municipality appears by printed name (matching `api/`) and nothing more;
+  because inactive statewide/county options are omitted, no name of a person
+  who did not stand in this municipality leaves the database.
 - **Originals stay with the publisher:** `sources.csv` records every file's
   `official_url`, `sha256`, `retrieved_on`, `licence` and `channel`; original
   ZIPs, workbooks, CSVs and PDFs are archived and never redistributed.

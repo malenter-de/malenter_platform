@@ -286,7 +286,10 @@ just wahlen-release _workspace/releases/wahlen/<YYYY-MM-DD>.<n>
 writes the reproducible archive beside the release folder by default (leaving
 the release folder itself untouched, or to the explicit `out-file` outside it),
 and prints the release tag `wahlen-data-<YYYY-MM-DD>.<n>` to use. It uploads
-nothing.
+nothing. Whenever `elections/sources.toml`, `places.toml`, `parties.toml`,
+`gaps.toml` or publisher `terms` in `sources/wahlen_*.toml` have changed since
+the last load, reload the affected files with `just wahlen-load` (or run
+`just pipeline`) before cutting the release.
 
 For an API-only archive without `daten/` (without a database), freeze directly
 from the local archives via `just elections-freeze` and pack that folder the

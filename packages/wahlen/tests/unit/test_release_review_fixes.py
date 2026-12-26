@@ -52,6 +52,18 @@ def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
+def _keep_only_elections(instance_dir: Path, keep_slugs: set[str]) -> None:
+    sources_toml = instance_dir / "elections" / "sources.toml"
+    raw = sources_toml.read_text(encoding="utf-8")
+    parts = raw.split("[[election]]\n")
+    kept = [parts[0]]
+    for block in parts[1:]:
+        slug_line = next(ln for ln in block.splitlines() if ln.startswith("slug = "))
+        if slug_line.split('"', 2)[1] in keep_slugs:
+            kept.append("[[election]]\n" + block)
+    sources_toml.write_text("".join(kept), encoding="utf-8")
+
+
 def _load_all_musterhausen(bundle: Any, conn: Any, *, skip_slugs: set[str] = frozenset()) -> Any:
     cfg = load_elections_instance(bundle.instance_dir)
     conn.register_dataset("wahlen", "CC-BY-4.0")
@@ -264,6 +276,7 @@ def test_m4_refuses_source_with_no_licence_and_no_terms(
     invented_municipality: Any,
 ) -> None:
     """M4: a source with neither SPDX licence nor declared terms must be refused."""
+    _keep_only_elections(invented_municipality.instance_dir, {"gemeinderatswahl-2021"})
     conn = FakeWahlenReleaseConn()
     sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
     sources_toml.write_text(
@@ -307,6 +320,7 @@ def test_m4_refuses_other_open_without_declared_publisher_terms(
     invented_municipality: Any,
 ) -> None:
     """M4: file licence='other-open' without core.source.terms must be refused rather than guessed."""
+    _keep_only_elections(invented_municipality.instance_dir, {"gemeinderatswahl-2021"})
     conn = FakeWahlenReleaseConn()
     sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
     sources_toml.write_text(
@@ -362,6 +376,7 @@ def test_m4_license_prints_declared_terms_only_and_malente_sources_declare_terms
             )
 
     # With declared terms and file licence='other-open', LICENSE.txt prints verbatim terms only.
+    _keep_only_elections(invented_municipality.instance_dir, {"gemeinderatswahl-2021"})
     conn = FakeWahlenReleaseConn()
     sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
     sources_toml.write_text(
@@ -447,6 +462,7 @@ def test_l4_rebuild_compare_ignores_db_load_version_counter(
     invented_municipality: Any,
 ) -> None:
     """L4: loading twice with two reader labels then rebuilding into empty DB compares identical."""
+    _keep_only_elections(invented_municipality.instance_dir, {"gemeinderatswahl-2021"})
     cfg = load_elections_instance(invented_municipality.instance_dir)
     src_decl = _decl_for(cfg, "ni-grw-2021")
     ts = datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC)

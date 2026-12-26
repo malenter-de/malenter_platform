@@ -39,6 +39,7 @@ from malenter.release import (
     ReleaseTableSpec,
     ensure_utc,
 )
+from wahlen import _release_sql as sql
 from wahlen._release_rows import (
     PublisherLicenseSummary,
     build_council_rows,
@@ -49,45 +50,14 @@ from wahlen._release_rows import (
     render_wahlen_license,
     to_published_vote_row,
     utc_date,
-    verify_loaded_matches_instance,
     verify_stored_checks_passed,
 )
 from wahlen._release_spec import DATASET_ID, RELEASE_EXPORTS
-from wahlen._release_sql import (
-    EMPTY_SELECT_SQL,
-    INSERT_CHECK_SQL,
-    INSERT_COUNCIL_SQL,
-    INSERT_DATE_SQL,
-    INSERT_ELECTION_SQL,
-    INSERT_GAP_SQL,
-    INSERT_OPTION_SQL,
-    INSERT_PLACE_SQL,
-    INSERT_SEAT_SQL,
-    INSERT_SOURCE_SQL,
-    INSERT_TURNOUT_SQL,
-    INSERT_UNIT_SQL,
-    INSERT_VOTE_SQL,
-    SELECT_LOADED_CHECKS_SQL,
-    SELECT_LOADED_ELECTIONS_SQL,
-    SELECT_LOADED_OPTIONS_SQL,
-    SELECT_LOADED_PLACES_SQL,
-    SELECT_LOADED_SEATS_SQL,
-    SELECT_LOADED_SOURCES_SQL,
-    SELECT_LOADED_TURNOUT_SQL,
-    SELECT_LOADED_UNITS_SQL,
-    SELECT_LOADED_VOTES_SQL,
-    SELECT_PUB_CHECK_SQL,
-    SELECT_PUB_COUNCIL_SQL,
-    SELECT_PUB_DATE_SQL,
-    SELECT_PUB_ELECTION_SQL,
-    SELECT_PUB_GAP_SQL,
-    SELECT_PUB_OPTION_SQL,
-    SELECT_PUB_PLACE_SQL,
-    SELECT_PUB_SEAT_SQL,
-    SELECT_PUB_SOURCE_SQL,
-    SELECT_PUB_TURNOUT_SQL,
-    SELECT_PUB_UNIT_SQL,
-    SELECT_PUB_VOTE_SQL,
+from wahlen._release_verify import (
+    compute_active_positions_by_slug,
+    filter_active_release_rows,
+    verify_declared_sources_loaded,
+    verify_loaded_matches_instance,
 )
 from wahlen.answers import prepare_wahlen_data
 from wahlen.answers_records import format_omitted_coming_notice
@@ -173,6 +143,10 @@ def _build_release_spec(
         pre_state: _WahlenPreState | None,
     ) -> PreparedDatasetRelease[tuple[PublisherLicenseSummary, ...]]:
         assert pre_state is not None
+        verify_declared_sources_loaded(
+            cfg=pre_state.cfg,
+            loaded_sources=loaded_by_table["sources"],
+        )
         verify_stored_checks_passed(loaded_by_table["checks"])
         source_rows, publishers = collect_publisher_sources(loaded_by_table["sources"])
         pre_state.unit_keys = build_unit_keys(loaded_by_table["units"])
@@ -205,17 +179,17 @@ def _build_release_spec(
 
         gap_rows = build_gap_rows(release_id, ars, cfg.gaps)
         if gap_rows:
-            cur.executemany(INSERT_GAP_SQL, gap_rows)
+            cur.executemany(sql.INSERT_GAP_SQL, gap_rows)
 
         date_rows, omitted = build_date_rows(release_id, ars, cfg.coming, as_of=as_of_date)
         if date_rows:
-            cur.executemany(INSERT_DATE_SQL, date_rows)
+            cur.executemany(sql.INSERT_DATE_SQL, date_rows)
         if omitted:
             pre_state.omitted_coming_notice = format_omitted_coming_notice(omitted, as_of_date)
 
         council_rows = build_council_rows(release_id, ars, cfg.council)
         if council_rows:
-            cur.executemany(INSERT_COUNCIL_SQL, council_rows)
+            cur.executemany(sql.INSERT_COUNCIL_SQL, council_rows)
 
         inputs = read_election_inputs_from_db(
             cur.connection,
@@ -225,11 +199,53 @@ def _build_release_spec(
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
 
+        active_by_slug = compute_active_positions_by_slug(inputs)
+        q_params = (ars, pre_state.declared_slugs)
+        raw_options = cur.execute(sql.SELECT_LOADED_OPTIONS_SQL, q_params).fetchall()
+        raw_votes = cur.execute(sql.SELECT_LOADED_VOTES_SQL, q_params).fetchall()
+        raw_seats = cur.execute(sql.SELECT_LOADED_SEATS_SQL, q_params).fetchall()
+        active_options, active_votes, active_seats = filter_active_release_rows(
+            active_by_slug=active_by_slug,
+            options_rows=raw_options,
+            votes_rows=raw_votes,
+            seats_rows=raw_seats,
+        )
+        if not active_options:
+            raise ReleaseError(f"No active ballot options found for area {ars}; cannot release.")
+
         verify_loaded_matches_instance(
             cfg=cfg,
             inputs=inputs,
-            loaded_by_table=loaded_by_table,
+            loaded_by_table={**loaded_by_table, "options": active_options},
+            active_by_slug=active_by_slug,
         )
+
+        cur.executemany(
+            sql.INSERT_OPTION_SQL,
+            [(release_id, str(r[0]).strip(), *r[1:]) for r in active_options],
+        )
+        if active_votes:
+            cur.executemany(
+                sql.INSERT_VOTE_SQL,
+                [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
+            )
+        if active_seats:
+            cur.executemany(
+                sql.INSERT_SEAT_SQL,
+                [
+                    (
+                        release_id,
+                        str(r[1]).strip(),
+                        str(r[2]),
+                        str(r[3]),
+                        int(r[4]),
+                        int(r[5]),
+                        _opt_unit_key(r[0]),
+                        *r[6:12],
+                    )
+                    for r in active_seats
+                ],
+            )
 
         release_meta = ReleaseMeta(
             label=label,
@@ -282,9 +298,9 @@ def _build_release_spec(
     tables = (
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["elections"],
-            select_loaded_sql=SELECT_LOADED_ELECTIONS_SQL,
-            insert_published_sql=INSERT_ELECTION_SQL,
-            select_published_sql=SELECT_PUB_ELECTION_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_ELECTIONS_SQL,
+            insert_published_sql=sql.INSERT_ELECTION_SQL,
+            select_published_sql=sql.SELECT_PUB_ELECTION_SQL,
             to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:]),
             select_loaded_params=lambda inst, pre: (
                 inst.area.ars,
@@ -297,20 +313,17 @@ def _build_release_spec(
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["options"],
-            select_loaded_sql=SELECT_LOADED_OPTIONS_SQL,
-            insert_published_sql=INSERT_OPTION_SQL,
-            select_published_sql=SELECT_PUB_OPTION_SQL,
-            to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:]),
-            select_loaded_params=lambda inst, pre: (
-                inst.area.ars,
-                pre.declared_slugs if pre else [],
-            ),
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_OPTION_SQL,
+            select_published_sql=sql.SELECT_PUB_OPTION_SQL,
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["places"],
-            select_loaded_sql=SELECT_LOADED_PLACES_SQL,
-            insert_published_sql=INSERT_PLACE_SQL,
-            select_published_sql=SELECT_PUB_PLACE_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_PLACES_SQL,
+            insert_published_sql=sql.INSERT_PLACE_SQL,
+            select_published_sql=sql.SELECT_PUB_PLACE_SQL,
             to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:]),
             select_loaded_params=lambda inst, pre: (
                 inst.area.ars,
@@ -319,9 +332,9 @@ def _build_release_spec(
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["units"],
-            select_loaded_sql=SELECT_LOADED_UNITS_SQL,
-            insert_published_sql=INSERT_UNIT_SQL,
-            select_published_sql=SELECT_PUB_UNIT_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_UNITS_SQL,
+            insert_published_sql=sql.INSERT_UNIT_SQL,
+            select_published_sql=sql.SELECT_PUB_UNIT_SQL,
             to_published_row=lambda rid, r: (
                 rid,
                 str(r[1]).strip(),
@@ -342,9 +355,9 @@ def _build_release_spec(
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["turnout"],
-            select_loaded_sql=SELECT_LOADED_TURNOUT_SQL,
-            insert_published_sql=INSERT_TURNOUT_SQL,
-            select_published_sql=SELECT_PUB_TURNOUT_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_TURNOUT_SQL,
+            insert_published_sql=sql.INSERT_TURNOUT_SQL,
+            select_published_sql=sql.SELECT_PUB_TURNOUT_SQL,
             to_published_row=lambda rid, r: (
                 rid,
                 str(r[1]).strip(),
@@ -359,64 +372,49 @@ def _build_release_spec(
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["votes"],
-            select_loaded_sql=SELECT_LOADED_VOTES_SQL,
-            insert_published_sql=INSERT_VOTE_SQL,
-            select_published_sql=SELECT_PUB_VOTE_SQL,
-            to_published_row=lambda rid, r: to_published_vote_row(rid, r, state_box[0].unit_keys),
-            select_loaded_params=lambda inst, pre: (
-                inst.area.ars,
-                pre.declared_slugs if pre else [],
-            ),
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_VOTE_SQL,
+            select_published_sql=sql.SELECT_PUB_VOTE_SQL,
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["seats"],
-            select_loaded_sql=SELECT_LOADED_SEATS_SQL,
-            insert_published_sql=INSERT_SEAT_SQL,
-            select_published_sql=SELECT_PUB_SEAT_SQL,
-            to_published_row=lambda rid, r: (
-                rid,
-                str(r[1]).strip(),
-                str(r[2]),
-                str(r[3]),
-                int(r[4]),
-                int(r[5]),
-                _opt_unit_key(r[0]),
-                *r[6:12],
-            ),
-            select_loaded_params=lambda inst, pre: (
-                inst.area.ars,
-                pre.declared_slugs if pre else [],
-            ),
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_SEAT_SQL,
+            select_published_sql=sql.SELECT_PUB_SEAT_SQL,
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["gaps"],
-            select_loaded_sql=EMPTY_SELECT_SQL,
-            insert_published_sql=INSERT_GAP_SQL,
-            select_published_sql=SELECT_PUB_GAP_SQL,
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_GAP_SQL,
+            select_published_sql=sql.SELECT_PUB_GAP_SQL,
             to_published_row=lambda rid, r: (rid, *r),
             select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["dates"],
-            select_loaded_sql=EMPTY_SELECT_SQL,
-            insert_published_sql=INSERT_DATE_SQL,
-            select_published_sql=SELECT_PUB_DATE_SQL,
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_DATE_SQL,
+            select_published_sql=sql.SELECT_PUB_DATE_SQL,
             to_published_row=lambda rid, r: (rid, *r),
             select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["council"],
-            select_loaded_sql=EMPTY_SELECT_SQL,
-            insert_published_sql=INSERT_COUNCIL_SQL,
-            select_published_sql=SELECT_PUB_COUNCIL_SQL,
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_COUNCIL_SQL,
+            select_published_sql=sql.SELECT_PUB_COUNCIL_SQL,
             to_published_row=lambda rid, r: (rid, *r),
             select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["sources"],
-            select_loaded_sql=SELECT_LOADED_SOURCES_SQL,
-            insert_published_sql=INSERT_SOURCE_SQL,
-            select_published_sql=SELECT_PUB_SOURCE_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_SOURCES_SQL,
+            insert_published_sql=sql.INSERT_SOURCE_SQL,
+            select_published_sql=sql.SELECT_PUB_SOURCE_SQL,
             to_published_row=lambda rid, r: (
                 rid,
                 str(r[0]).strip(),
@@ -443,9 +441,9 @@ def _build_release_spec(
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["checks"],
-            select_loaded_sql=SELECT_LOADED_CHECKS_SQL,
-            insert_published_sql=INSERT_CHECK_SQL,
-            select_published_sql=SELECT_PUB_CHECK_SQL,
+            select_loaded_sql=sql.SELECT_LOADED_CHECKS_SQL,
+            insert_published_sql=sql.INSERT_CHECK_SQL,
+            select_published_sql=sql.SELECT_PUB_CHECK_SQL,
             to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:9]),
             select_loaded_params=lambda inst, pre: (
                 inst.area.ars,

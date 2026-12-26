@@ -471,6 +471,13 @@ def test_db_release_preserves_printed_share_and_negative_note(
 ) -> None:
     """M3: real PostgreSQL release preserves printed_share (numeric(9,6)) and negative_note."""
     db.upgrade(database_url, "head")
+    sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
+    parts = sources_toml.read_text(encoding="utf-8").split("[[election]]\n")
+    sources_toml.write_text(
+        parts[0]
+        + "".join("[[election]]\n" + b for b in parts[1:] if '"gemeinderatswahl-2021"' in b),
+        encoding="utf-8",
+    )
     places_toml = invented_municipality.instance_dir / "elections" / "places.toml"
     places_toml.write_text(
         places_toml.read_text(encoding="utf-8")

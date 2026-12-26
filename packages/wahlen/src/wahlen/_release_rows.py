@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from election_files import ElectionKind
 from malenter.freeze import is_valid_uri
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
@@ -17,17 +16,11 @@ from malenter.release import (
 from malenter.release import (
     render_license_text as _render_shared_license_text,
 )
-from wahlen._load_db import _place_comparability_for
 from wahlen._release_spec import DATASET_ID, normalize_printed_share
-from wahlen.aggregate import active_positions_map
 from wahlen.answers import _ELECTION_KIND_ORDER
 from wahlen.answers_records import split_coming_elections
 from wahlen.council import CouncilConfig
-from wahlen.instance import ElectionsInstanceConfig
-from wahlen.math_rules import gap_between
-from wahlen.model import ElectionInput, GapDef
-from wahlen.parties import PartyMappingError
-from wahlen.places import PlaceAssignmentError, resolve_election_places
+from wahlen.model import GapDef
 from wahlen.records import ComingConfig, ComingElection
 
 
@@ -129,15 +122,17 @@ def collect_publisher_sources(
         if not core_title or not publisher:
             raise ReleaseError(f"Publisher source {core_id!r} has empty title or publisher.")
 
-        if file_licence == "other-open" and core_terms is None:
+        if file_licence in ("other-open", "other-closed") and core_terms is None:
             raise ReleaseError(
-                f"Source {source_key!r} (publisher {core_id!r}) states licence='other-open' "
-                "without declared terms on core.source; declare explicit terms before releasing."
+                f"Source {source_key!r} (publisher {core_id!r}) states licence={file_licence!r} "
+                "without declared terms in core.source; declare terms in "
+                f"sources/{core_id}.toml and reload with `just wahlen-load` before releasing."
             )
         if file_licence is None and core_licence is None and core_terms is None:
             raise ReleaseError(
                 f"Source {source_key!r} (publisher {core_id!r}) has neither a declared licence "
-                "nor declared terms; declare licence or terms before releasing."
+                f"nor declared terms in core.source; declare licence or terms in "
+                f"sources/{core_id}.toml and reload with `just wahlen-load` before releasing."
             )
 
         entry = (core_title, publisher, core_address, core_licence, core_terms)
@@ -215,7 +210,7 @@ def _describe_licence_terms(summary: PublisherLicenseSummary) -> str:
             seen_lics.append(lic)
 
     for lic in seen_lics:
-        if lic == "other-open":
+        if lic in ("other-open", "other-closed"):
             continue
         if lic == "DL-DE-BY-2.0":
             parts.append("DL-DE-BY-2.0 (Datenlizenz Deutschland – Namensnennung 2.0)")
@@ -227,7 +222,8 @@ def _describe_licence_terms(summary: PublisherLicenseSummary) -> str:
         parts.append(summary.terms)
     if not parts:
         raise ReleaseError(
-            f"Publisher source {summary.source_id!r} has neither declared licence nor terms."
+            f"Publisher source {summary.source_id!r} has neither declared licence nor terms "
+            "in core.source; declare terms and reload with `just wahlen-load` before releasing."
         )
     return "; ".join(parts)
 
@@ -248,7 +244,7 @@ def render_wahlen_license(
     project_label = project_name or DEFAULT_PROJECT_NAME
     lines = ["Sources and terms per publisher:"]
     for pub in publishers:
-        terms = _describe_licence_terms(pub)
+        terms = _describe_licence_terms(pub).rstrip(".")
         lines.append(f"   - {pub.publisher}, {pub.title} ({pub.address}) — {terms}.")
     lines.append(
         "   Each row in sources.csv records the publisher's official URL, SHA-256, retrieval date,"
@@ -369,138 +365,3 @@ def to_published_vote_row(
         normalize_printed_share(row[7]),
         None if row[8] is None else str(row[8]),
     )
-
-
-def verify_loaded_matches_instance(
-    *,
-    cfg: ElectionsInstanceConfig,
-    inputs: Sequence[ElectionInput],
-    loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
-) -> None:
-    """Refuse release when load-time DB links/places/parties disagree with current instance TOML."""
-    # 1. Declared places (slug, name, position) must match loaded wahlen.place rows.
-    expected_places = [(p.slug, p.name, pos) for pos, p in enumerate(cfg.places.places, start=1)]
-    stored_places = [(str(r[1]), str(r[3]), int(r[4])) for r in loaded_by_table["places"]]
-    if stored_places != expected_places:
-        raise ReleaseError(
-            "Stored places in database disagree with current places.toml "
-            f"(stored={stored_places!r}, current={expected_places!r}); "
-            "reload elections before releasing."
-        )
-
-    # 2. Predecessor links (runs_after_slug) must match current gaps.toml and declared elections.
-    expected_prev_by_slug: dict[str, tuple[int, str, date] | None] = {}
-    by_kind: dict[ElectionKind, list[ElectionInput]] = {}
-    for inp in inputs:
-        by_kind.setdefault(inp.kind, []).append(inp)
-    for kind, group in by_kind.items():
-        ordered = sorted(group, key=lambda e: (e.election_date, e.round, e.slug))
-        prev_entry: tuple[int, str, date] | None = None
-        for idx, inp in enumerate(ordered, start=1):
-            if (
-                prev_entry is not None
-                and gap_between(cfg.gaps, kind, prev_entry[2], inp.election_date, place_level=False)
-                is None
-            ):
-                expected_prev_by_slug[inp.slug] = prev_entry
-            else:
-                expected_prev_by_slug[inp.slug] = None
-            prev_entry = (idx, inp.slug, inp.election_date)
-
-    for row in loaded_by_table["elections"]:
-        slug = str(row[1])
-        stored_prev = None if row[9] is None else str(row[9])
-        exp_prev_entry = expected_prev_by_slug.get(slug)
-        exp_prev = None if exp_prev_entry is None else exp_prev_entry[1]
-        if stored_prev != exp_prev:
-            raise ReleaseError(
-                f"Election {slug!r} stored predecessor {stored_prev!r} disagrees with current "
-                f"sources.toml/gaps.toml ({exp_prev!r}); reload {slug!r} before releasing."
-            )
-
-    # 3. Unit-to-place assignments, comparability and evidence must match current places.toml.
-    units_by_slug: dict[str, dict[str, tuple[Any, ...]]] = {}
-    for row in loaded_by_table["units"]:
-        slug = str(row[2])
-        is_total = bool(row[5])
-        if is_total:
-            continue
-        source_ref = str(row[16])
-        units_by_slug.setdefault(slug, {})[source_ref] = (
-            None if row[10] is None else str(row[10]),
-            None if row[11] is None else bool(row[11]),
-            None if row[12] is None else str(row[12]),
-            None if row[13] is None else str(row[13]),
-            None if row[14] is None else str(row[14]),
-            None if row[15] is None else str(row[15]),
-        )
-
-    for inp in inputs:
-        try:
-            resolution = resolve_election_places(inp, cfg.places)
-        except PlaceAssignmentError as exc:
-            raise ReleaseError(
-                f"Election {inp.slug!r} cannot be matched against current places.toml ({exc}); "
-                f"reload {inp.slug!r} before releasing."
-            ) from exc
-        expected_by_ref: dict[str, tuple[Any, ...]] = {}
-        prev_entry = expected_prev_by_slug.get(inp.slug)
-        for rp in resolution.places:
-            comp, br_de, br_en = _place_comparability_for(
-                rp.place, rp.period_index, inp.slug, inp.election_date, prev_entry
-            )
-            val = (rp.place.slug, comp, br_de, br_en, rp.period.evidence.de, rp.period.evidence.en)
-            for unit in rp.units:
-                expected_by_ref[unit.source_ref] = val
-        stored_map = units_by_slug.get(inp.slug, {})
-        for unit in inp.units:
-            exp_val = expected_by_ref.get(unit.source_ref, (None, None, None, None, None, None))
-            got_val = stored_map.get(unit.source_ref, (None, None, None, None, None, None))
-            if got_val != exp_val:
-                raise ReleaseError(
-                    f"Election {inp.slug!r} unit {unit.number or unit.source_ref!r} stored place "
-                    f"assignment {got_val[0]!r} (comparable={got_val[1]!r}) disagrees with current "
-                    f"places.toml ({exp_val[0]!r}, comparable={exp_val[1]!r}); "
-                    f"reload {inp.slug!r} before releasing."
-                )
-
-    # 4. Option party mappings must match current parties.toml.
-    opts_by_slug: dict[str, dict[tuple[str, int, int], tuple[Any, ...]]] = {}
-    for row in loaded_by_table["options"]:
-        slug = str(row[1])
-        key = (str(row[2]), int(row[3]), int(row[7]))
-        opts_by_slug.setdefault(slug, {})[key] = (
-            None if row[12] is None else str(row[12]),
-            None if row[13] is None else str(row[13]),
-            None if row[14] is None else str(row[14]),
-            None if row[15] is None else str(row[15]),
-            None if row[16] is None else str(row[16]),
-        )
-
-    for inp in inputs:
-        try:
-            mapped = cfg.parties.map_contests(
-                inp.contests,
-                election=inp.slug,
-                active_positions=active_positions_map(inp),
-            )
-        except PartyMappingError as exc:
-            raise ReleaseError(
-                f"Election {inp.slug!r} party mapping disagrees with current parties.toml ({exc}); "
-                f"reload {inp.slug!r} before releasing."
-            ) from exc
-        stored_opts = opts_by_slug.get(inp.slug, {})
-        for opt_key, pkey in mapped.items():
-            ident = cfg.parties.parties_by_key.get(pkey) if pkey is not None else None
-            exp_party = (
-                (ident.key, ident.name, ident.short_name, ident.kind, ident.successor_of)
-                if ident is not None
-                else (None, None, None, None, None)
-            )
-            got_party = stored_opts.get(opt_key, (None, None, None, None, None))
-            if got_party != exp_party:
-                raise ReleaseError(
-                    f"Election {inp.slug!r} option {opt_key} stored party {got_party[0]!r} "
-                    f"disagrees with current parties.toml ({exp_party[0]!r}); "
-                    f"reload {inp.slug!r} before releasing."
-                )

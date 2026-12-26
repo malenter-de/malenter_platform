@@ -179,7 +179,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     inst, _ = _materialize_synthetic_malente(tmp_path)
     reg = datasets.discover_datasets()
 
-    # Create a baseline release root holding all four released datasets (including wahlen's 11 compared CSVs).
+    # Create a baseline release root holding all four released datasets (including wahlen's 10 compared CSVs).
     baseline_root = tmp_path / "baseline"
     wahlen_csvs = dict.fromkeys(
         (
@@ -191,7 +191,6 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
             "votes.csv",
             "seats.csv",
             "gaps.csv",
-            "dates.csv",
             "council.csv",
             "checks.csv",
         ),
@@ -255,7 +254,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
         "haushalt",
         "wahlen",
     ]
-    assert len(live_res.comparisons) == 14
+    assert len(live_res.comparisons) == 13
     assert {c.dataset for c in live_res.comparisons} == {
         "bevoelkerung",
         "finanzstatistik",
