@@ -339,6 +339,19 @@ def _is_prose_line(text: str, form: HoldingsOverviewForm) -> bool:
     return bool(re.search(r"[A-Za-zÄÖÜäöüß]{2,}", clean))
 
 
+def _is_numeric_cell_token(raw: str, empty_markers: frozenset[str]) -> bool:
+    """Return True when ``raw`` has the syntax of a German numeric table cell token."""
+    token = raw.strip()
+    if not token or token.lower() in empty_markers:
+        return False
+    token = token.lstrip("*").rstrip("*").strip()
+    if not token or token.lower() in empty_markers:
+        return False
+    if token.endswith("%"):
+        token = token[:-1].strip()
+    return _NUMERIC_TOKEN_RE.fullmatch(token) is not None
+
+
 def _is_valid_cell_row_words(
     right_words: Sequence[Word],
     empty_markers: frozenset[str],
@@ -350,7 +363,7 @@ def _is_valid_cell_row_words(
         tok = w.text.strip()
         if not tok or tok.lower() in empty_markers or _PURE_FOOTNOTE_MARKER_RE.fullmatch(tok):
             continue
-        if _parse_german_decimal(tok, empty_markers) is not None:
+        if _is_numeric_cell_token(tok, empty_markers):
             continue
         if _parse_year_token_with_markers(tok) is not None:
             continue
@@ -427,12 +440,11 @@ def _is_standalone_footnote_marker_line(
         return None
     next_low = next_text.lower()
     # Require prose (not a bare org name or section title) for bare digits `1`, `2`
-    if text.isdigit():
-        if not (
-            any(next_low.startswith(p) for p in form.footnote_number_prefixes)
-            or len(next_text.split()) >= 3
-        ):
-            return None
+    if text.isdigit() and not (
+        any(next_low.startswith(p) for p in form.footnote_number_prefixes)
+        or len(next_text.split()) >= 3
+    ):
+        return None
     return _norm_fn_marker(m.group(1))
 
 
@@ -830,10 +842,9 @@ def _section_line_has_numeric_values(
             continue
         if idx_w > 0 and clean_words[idx_w - 1].text == "§":
             continue
-        if (
-            _assign_word_to_anchor(w, anchors, max_dist=max_dist) is not None
-            and _parse_german_decimal(w.text, empty_markers) is not None
-        ):
+        if _assign_word_to_anchor(
+            w, anchors, max_dist=max_dist
+        ) is not None and _is_numeric_cell_token(w.text, empty_markers):
             return True
     return False
 
