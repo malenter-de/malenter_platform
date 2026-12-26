@@ -123,3 +123,78 @@ test("buildComingIcs produces a valid empty calendar when no coming election has
 	assert.match(ics, /\r\nEND:STANDARD\r\n/);
 	assert.match(ics, /\r\nEND:VTIMEZONE\r\n/);
 });
+
+test("L3: buildComingIcs labels archived source URLs with the same archive wording as the pages", async () => {
+	const coming = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001/coming.json"), "utf8"));
+	const archivedUrl = "https://web.archive.org/web/20260201000000/https://wahlen.example.org/termine/ltw-2027";
+	const withArchive = {
+		...coming,
+		coming: coming.coming.map((entry, idx) => (idx === 0 ? { ...entry, source_url: archivedUrl } : entry)),
+	};
+
+	const deUnfolded = unfoldIcs(
+		buildComingIcs({
+			coming: withArchive,
+			locale: "de",
+			siteOrigin: "https://wahlen.erlenhagen.example",
+			datesPagePath: "/termine/",
+		}),
+	);
+	assert.match(deUnfolded, /Archivierte amtliche Seite: https:\/\/web\.archive\.org\//);
+	assert.doesNotMatch(deUnfolded, /Amtliche Quelle: https:\/\/web\.archive\.org\//);
+
+	const enUnfolded = unfoldIcs(
+		buildComingIcs({
+			coming: withArchive,
+			locale: "en",
+			siteOrigin: "https://wahlen.erlenhagen.example",
+			datesPagePath: "/en/dates/",
+		}),
+	);
+	assert.match(enUnfolded, /Archived official page: https:\/\/web\.archive\.org\//);
+	assert.doesNotMatch(enUnfolded, /Official source: https:\/\/web\.archive\.org\//);
+});
+
+test("L4: two fixed entries of the same kind on the same day receive stable distinct UIDs", async () => {
+	const coming = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001/coming.json"), "utf8"));
+	const baseFixed = coming.coming.find((entry) => entry.certainty === "fixed");
+	const duplicateDay = {
+		...coming,
+		coming: [
+			{
+				...baseFixed,
+				kind: "municipal_referendum",
+				from: "2027-06-13",
+				to: "2027-06-13",
+				title: { de: "Bürgerentscheid A", en: "Municipal referendum A" },
+			},
+			{
+				...baseFixed,
+				kind: "municipal_referendum",
+				from: "2027-06-13",
+				to: "2027-06-13",
+				title: { de: "Bürgerentscheid B", en: "Municipal referendum B" },
+			},
+		],
+	};
+
+	const firstRun = buildComingIcs({
+		coming: duplicateDay,
+		locale: "de",
+		siteOrigin: "https://wahlen.erlenhagen.example",
+		datesPagePath: "/termine/",
+	});
+	const secondRun = buildComingIcs({
+		coming: duplicateDay,
+		locale: "de",
+		siteOrigin: "https://wahlen.erlenhagen.example",
+		datesPagePath: "/termine/",
+	});
+	assert.equal(firstRun, secondRun, "Same-day UID suffixes must be deterministic across builds");
+
+	const uids = [...unfoldIcs(firstRun).matchAll(/^UID:(.+)$/gm)].map((m) => m[1]);
+	assert.deepEqual(uids, [
+		"municipal_referendum-2027-06-13@wahlen.erlenhagen.example",
+		"municipal_referendum-2027-06-13-2@wahlen.erlenhagen.example",
+	]);
+});
