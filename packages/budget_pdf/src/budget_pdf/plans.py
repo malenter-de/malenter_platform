@@ -1155,6 +1155,11 @@ def read_rows(
                         f"page {page.number}: item {parsed.item}: unknown shape in label "
                         f"({' '.join(bad_label)})"
                     )
+            try:
+                item_kind, item_account, item_product = profile.classify_item_no(parsed.item)
+            except ValueError as exc:
+                table.problems.append(f"page {page.number}: {exc}")
+                item_kind, item_account, item_product = None, None, None
             current = Item(
                 parsed.item,
                 table.row.number,
@@ -1164,6 +1169,9 @@ def read_rows(
                 parsed.amounts,
                 comparison=parsed.comparison,
                 dashes=parsed.dashes,
+                item_kind=item_kind,
+                account=item_account,
+                product=item_product,
             )
             if table.row.number in form_totals:
                 table.extra.append(current)

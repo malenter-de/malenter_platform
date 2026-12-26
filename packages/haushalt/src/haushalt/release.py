@@ -145,7 +145,6 @@ from haushalt.topics import TopicsValidationError, validate_topics_against_relea
 from haushaltsrecht import InvalidFrameworkCodeError, StateProfile
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
-from malenter.reading import classify_item_no
 from malenter.release import (
     CC_BY_4_0_URL as CC_BY_4_0_URL,
 )
@@ -2996,11 +2995,13 @@ def _resolve_item_fields(
     item_kind: str | None,
     account: str | None,
     product: str | None,
+    *,
+    profile: StateProfile,
 ) -> tuple[str | None, str | None, str | None]:
     if item_kind is not None:
         return item_kind, account, product
     if item_no is not None:
-        kind, acct, prod = classify_item_no(item_no)
+        kind, acct, prod = profile.classify_item_no(item_no)
         return kind, acct, product if product is not None else prod
     return None, None, product
 
@@ -3370,7 +3371,13 @@ def _insert_published_plan(
                 cell.replaced_document_sha256,
                 cell.replaced_page,
                 cell.supplement_derived,
-                *_resolve_item_fields(line.item_no, line.item_kind, line.account, line.product),
+                *_resolve_item_fields(
+                    line.item_no,
+                    line.item_kind,
+                    line.account,
+                    line.product,
+                    profile=instance.profile,
+                ),
                 cell.source_line,
                 cell.replaced_source_line,
             )
@@ -3450,7 +3457,13 @@ def _insert_published_plan(
                     d.supplement,
                     d.supplement_document_sha256,
                     d.supplement_page,
-                    *_resolve_item_fields(d.item_no, d.item_kind, d.account, d.product),
+                    *_resolve_item_fields(
+                        d.item_no,
+                        d.item_kind,
+                        d.account,
+                        d.product,
+                        profile=instance.profile,
+                    ),
                     d.source_line,
                     d.supplement_source_line,
                 )
@@ -3649,7 +3662,11 @@ def _insert_published_plan(
                         None,
                         None,
                         *_resolve_item_fields(
-                            line.item_no, line.item_kind, line.account, line.product
+                            line.item_no,
+                            line.item_kind,
+                            line.account,
+                            line.product,
+                            profile=instance.profile,
                         ),
                         line.source_line,
                         None,

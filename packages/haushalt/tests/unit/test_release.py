@@ -2011,14 +2011,12 @@ def test_write_release_files_defaults_manifest_held_back_to_empty_list(tmp_path:
 def _sample_release_export_rows(
     sample_release: PublishedRelease,
 ) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]], list[tuple[Any, ...]]]:
-    from malenter.reading import classify_item_no
-
     def _item_cols(a: Any) -> tuple[str | None, str | None, str | None]:
         ik = getattr(a, "item_kind", None)
         acct = getattr(a, "account", None)
         prod = getattr(a, "product", None)
         if ik is None and a.item_no is not None:
-            ik, acct, derived_prod = classify_item_no(a.item_no)
+            ik, acct, derived_prod = sample_release.profile.classify_item_no(a.item_no)
             if prod is None:
                 prod = derived_prod
         return ik, acct, prod

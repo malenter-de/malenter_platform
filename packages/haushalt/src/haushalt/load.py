@@ -42,7 +42,6 @@ from malenter.reading import (
     SubRow,
     Table,
     Unit,
-    classify_item_no,
     validate_evidence,
 )
 from malenter.sandbox import SandboxError, run_reader_in_sandbox
@@ -460,12 +459,20 @@ def format_check_notes(
     return "; ".join(parts) if parts else None
 
 
-def _resolve_item_fields(item: Item) -> tuple[str, str | None, str | None]:
-    """Return ``(item_kind, account, product)`` for one :class:`Item`."""
+def _resolve_item_fields(
+    item: Item,
+    *,
+    profile: StateProfile,
+) -> tuple[str, str | None, str | None]:
+    """Return ``(item_kind, account, product)`` for one :class:`Item`.
+
+    Trusts the reader's explicit ``item_kind``/``account``/``product`` when set;
+    falls back to ``profile.classify_item_no`` only when a reader omitted them.
+    """
     if item.item_kind is not None:
         return (item.item_kind, item.account, item.product)
     try:
-        return classify_item_no(item.number)
+        return profile.classify_item_no(item.number)
     except ValueError as exc:
         raise LoadError(str(exc)) from exc
 
@@ -566,7 +573,7 @@ def _map_table_lines(
 
     if table.form_free:
         for item in table.items:
-            kind, acct, prod = _resolve_item_fields(item)
+            kind, acct, prod = _resolve_item_fields(item, profile=profile)
             lines.append(
                 build_line(
                     item,
@@ -620,7 +627,7 @@ def _map_table_lines(
             )
         )
         for item in row.items:
-            kind, acct, prod = _resolve_item_fields(item)
+            kind, acct, prod = _resolve_item_fields(item, profile=profile)
             lines.append(
                 build_line(
                     item,
@@ -638,7 +645,7 @@ def _map_table_lines(
     for parent_no in sorted(subrows_by_row):
         append_subrows(parent_no, subrows_by_row[parent_no])
     for item in table.extra:
-        kind, acct, prod = _resolve_item_fields(item)
+        kind, acct, prod = _resolve_item_fields(item, profile=profile)
         lines.append(
             build_line(
                 item,

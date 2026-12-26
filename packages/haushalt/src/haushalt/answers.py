@@ -49,7 +49,6 @@ from malenter.freeze import (
     load_published_release_row,
     release_dict,
 )
-from malenter.reading import classify_item_no
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
@@ -3627,7 +3626,7 @@ def _build_unit_tables(
                 account = first_row.account
                 product = first_row.product
                 if item_kind is None and item_no is not None:
-                    item_kind, account, derived_product = classify_item_no(item_no)
+                    item_kind, account, derived_product = profile.classify_item_no(item_no)
                     if product is None:
                         product = derived_product
                 breakdown = first_row.breakdown
@@ -3644,7 +3643,7 @@ def _build_unit_tables(
                 account = first_drop.account
                 product = first_drop.product
                 if item_kind is None and item_no is not None:
-                    item_kind, account, derived_product = classify_item_no(item_no)
+                    item_kind, account, derived_product = profile.classify_item_no(item_no)
                     if product is None:
                         product = derived_product
                 breakdown = first_drop.breakdown

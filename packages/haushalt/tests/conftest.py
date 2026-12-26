@@ -305,13 +305,12 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 for unit in sample.units
             ],
         )
-        from malenter.reading import classify_item_no
 
         def _seed_item_fields(amt: AmountRow) -> tuple[str | None, str | None, str | None]:
             if amt.item_kind is not None:
                 return amt.item_kind, amt.account, amt.product
             if amt.item_no is not None:
-                kind, acct, prod = classify_item_no(amt.item_no)
+                kind, acct, prod = sample.profile.classify_item_no(amt.item_no)
                 return kind, acct, amt.product if amt.product is not None else prod
             return None, None, amt.product
 

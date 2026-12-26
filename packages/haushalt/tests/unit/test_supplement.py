@@ -452,8 +452,6 @@ class _FakeReleaseDB:
                     tid_list = tids if isinstance(tids, list) else [tids]
                     unit_slug_by_id = {u[0]: u[1] for units in db._units.values() for u in units}
                     table_by_id = {t[0]: t for tables in db._tables.values() for t in tables}
-                    from malenter.reading import classify_item_no
-
                     for tid in tid_list:
                         t = table_by_id[tid]
                         u_slug = unit_slug_by_id[t[1]]
@@ -461,7 +459,7 @@ class _FakeReleaseDB:
                             if r[10] is None:
                                 continue
                             ik, acct, prod = (
-                                classify_item_no(str(r[4]))
+                                SCHLESWIG_HOLSTEIN.classify_item_no(str(r[4]))
                                 if r[4] is not None
                                 else (None, None, None)
                             )

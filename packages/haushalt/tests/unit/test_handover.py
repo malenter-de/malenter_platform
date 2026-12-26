@@ -1217,13 +1217,15 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
     now = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
     release = PublishedRelease(
         release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
             label="2026-12-26.1",
             released_at=now,
             licence="CC-BY-4.0",
             note="LOW-3 test",
+            ars="999990000001",
+            area_name="Musterdorf",
         ),
-        ars="999990000001",
-        area_name="Musterdorf",
         documents=(
             DocumentRow(
                 plan_year=2026,
@@ -1278,7 +1280,7 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
         ),
         profile=SCHLESWIG_HOLSTEIN,
     )
-    ans = get_unit(release, 2026, "produkt-11100")
+    ans = get_unit(release, "999990000001", 2026, "produkt-11100")
     line = ans["tables"][0]["lines"][0]
     assert line["item_kind"] == "product"
     assert line["account"] is None
@@ -1286,11 +1288,10 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
 
     out_dir = tmp_path / "rel"
     out_dir.mkdir()
-    write_release_files(
+    export_dir = write_release_files(
         out_dir,
-        release_label="2026-12-26.1",
+        label="2026-12-26.1",
         released_at=now,
-        released_by="test",
         licence="CC-BY-4.0",
         note=None,
         ars="999990000001",
@@ -1308,10 +1309,27 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
                 0,
                 None,
                 None,
+                "[]",
+                "[]",
+                [],
                 6,
             )
         ],
-        units_rows=[(2026, "produkt-11100", "Produkt", "11100", "1.1.1.00", "Steuerung", None)],
+        units_rows=[
+            (
+                2026,
+                "produkt-11100",
+                "Produkt",
+                "11100",
+                "1.1.1.00",
+                "Steuerung",
+                None,
+                False,
+                None,
+                None,
+                None,
+            )
+        ],
         amounts_rows=[
             (
                 "999990000001",
@@ -1345,15 +1363,13 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
                 None,
             )
         ],
-        sources_rows=[],
-        extra_manifest={},
     )
-    with (out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
+    with (export_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
     assert rows[0]["item_kind"] == "product"
     assert rows[0]["account"] == ""
     assert rows[0]["product"] == "1234567"
-    df = pl.read_parquet(out_dir / "amounts.parquet")
+    df = pl.read_parquet(export_dir / "amounts.parquet")
     assert df["item_kind"].to_list() == ["product"]
     assert df["account"].to_list() == [None]
     assert df["product"].to_list() == ["1234567"]

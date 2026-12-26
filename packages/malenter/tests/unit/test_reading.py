@@ -14,8 +14,8 @@ from malenter.reading import (
     Row,
     SubRow,
     Table,
+    TaxOverviewTable,
     Unit,
-    classify_item_no,
     validate_evidence,
 )
 from malenter.statement_checks import check
@@ -58,20 +58,8 @@ def test_evidence_invariant_requires_exactly_one_of_page_or_source_line() -> Non
         validate_evidence(None, 0)
     with pytest.raises(ValueError, match="positive integer"):
         validate_evidence(True, None)
-
-
-def test_classify_item_no_covers_accounts_products_subrows_and_refuses_unknown() -> None:
-    """classify_item_no decides accounts, products, and sub-rows, and raises on undecidable values."""
-    assert classify_item_no("4012000") == ("account", "4012000", None)
-    assert classify_item_no("6927000") == ("account", "6927000", None)
-    assert classify_item_no("11120") == ("product", None, "11120")
-    assert classify_item_no("61100") == ("product", None, "61100")
-    assert classify_item_no("35a") == ("subrow", None, None)
-    assert classify_item_no("35e") == ("subrow", None, None)
-
-    for bad in ("", "1234", "123456", "12345678", "abc", "35z"):
-        with pytest.raises(ValueError, match="Cannot decide item_kind"):
-            classify_item_no(bad)
+    with pytest.raises(ValueError, match="positive integer"):
+        TaxOverviewTable(page=0, unit_eur=1000, columns=[])
 
 
 def test_item_validates_item_kind_and_populates_account_or_product() -> None:

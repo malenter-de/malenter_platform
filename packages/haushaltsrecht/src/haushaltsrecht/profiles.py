@@ -8,6 +8,7 @@ registry beyond :data:`STATE_PROFILES`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -214,6 +215,11 @@ class StateProfile:
     proof_overall_outflow_total_row: Mapping[str, str]
     proof_partial_total_rows: Mapping[str, frozenset[str]]
     proof_partial_outflow_rows: Mapping[str, frozenset[str]]
+    # Printed item-number classification patterns (state chart of accounts, product
+    # framework, and model-form sub-rows)
+    account_item_pattern: re.Pattern[str] = re.compile(r"^\d{7}$")
+    product_item_pattern: re.Pattern[str] = re.compile(r"^\d{5}$")
+    subrow_item_pattern: re.Pattern[str] = re.compile(r"^\d{1,2}[a-f]$")
 
     @property
     def product_area_codes(self) -> frozenset[str]:
@@ -741,6 +747,30 @@ class StateProfile:
     def is_tax_overview_percent_line(self, label: str) -> bool:
         """Return whether ``label`` is a percentage-change line skipped by the reader."""
         return is_tax_overview_percent_line(label, prefixes=self.tax_overview_percent_line_prefixes)
+
+    # --- Item-number classification -----------------------------------------
+
+    def classify_item_no(self, item_no: str) -> tuple[str, str | None, str | None]:
+        """Classify a printed ``item_no`` under this state's chart and product framework.
+
+        Returns ``(item_kind, account, product)`` where ``item_kind`` is
+        ``'account'``, ``'product'``, or ``'subrow'``.
+
+        Raises:
+            ValueError: If ``item_no`` matches none of this profile's item patterns.
+        """
+        cleaned = item_no.strip()
+        if self.subrow_item_pattern.fullmatch(cleaned):
+            return ("subrow", None, None)
+        if self.account_item_pattern.fullmatch(cleaned):
+            return ("account", cleaned, None)
+        if self.product_item_pattern.fullmatch(cleaned):
+            return ("product", None, cleaned)
+        msg = (
+            f"Cannot decide item_kind for item_no {item_no!r} under {self.name_en} "
+            f"({self.code}) rules: does not match account, product, or model-form sub-row pattern"
+        )
+        raise ValueError(msg)
 
 
 SCHLESWIG_HOLSTEIN = StateProfile(

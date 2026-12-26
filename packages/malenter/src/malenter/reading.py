@@ -17,8 +17,6 @@ from dataclasses import dataclass, field
 
 ITEM_KINDS: frozenset[str] = frozenset({"account", "product", "subrow"})
 SUBROW = re.compile(r"^(\d{1,2})([a-f])$")
-ACCOUNT_ITEM_RE = re.compile(r"^\d{7}$")
-PRODUCT_ITEM_RE = re.compile(r"^\d{5}$")
 
 
 def validate_evidence(
@@ -42,31 +40,6 @@ def validate_evidence(
             f"(got page={page!r}, source_line={source_line!r})"
         )
         raise ValueError(msg)
-
-
-def classify_item_no(item_no: str) -> tuple[str, str | None, str | None]:
-    """Classify a printed ``item_no`` into ``(item_kind, account, product)``.
-
-    Proven across all archived municipal budget documents:
-    - ``^\\d{1,2}[a-f]$`` (e.g. ``35a``..``35e``): model-form sub-row (``subrow``)
-    - ``^\\d{7}$`` (e.g. ``4012000``, ``6927000``): single account (``account``)
-    - ``^\\d{5}$`` (e.g. ``11120``, ``61100``): budget product (``product``)
-
-    Raises:
-        ValueError: If ``item_no`` does not match any of the three proven forms.
-    """
-    cleaned = item_no.strip()
-    if SUBROW.fullmatch(cleaned):
-        return ("subrow", None, None)
-    if ACCOUNT_ITEM_RE.fullmatch(cleaned):
-        return ("account", cleaned, None)
-    if PRODUCT_ITEM_RE.fullmatch(cleaned):
-        return ("product", None, cleaned)
-    msg = (
-        f"Cannot decide item_kind for item_no {item_no!r}: expected a 7-digit account, "
-        "a 5-digit product, or a model-form sub-row code (such as '35a')"
-    )
-    raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -290,6 +263,9 @@ class TaxOverviewTable:
     footnotes: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        validate_evidence(self.page, None, context="TaxOverviewTable")
 
 
 @dataclass
