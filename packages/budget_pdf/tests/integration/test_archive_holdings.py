@@ -192,7 +192,15 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             "investments",
             "actual",
         ): Decimal("2000"),
-        # Nr. 17 total debt horizontal (Plan 2021 p. 53) and transposed (Plan 2026 p. 74)
+        # Nr. 17 total debt horizontal (Plan 2020 p. 68 MED-2 footnoted 2018, Plan 2021 p. 53) and transposed (Plan 2026 p. 74)
+        (
+            "haushaltsplan_2020.pdf",
+            "nr17_total_debt",
+            "",
+            2018,
+            "total_debt_i",
+            "actual",
+        ): Decimal("14300000"),
         (
             "Haushaltsplan_2021.pdf",
             "nr17_total_debt",
