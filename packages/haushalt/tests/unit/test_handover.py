@@ -2299,3 +2299,76 @@ def test_low6_r3_reconcile_tax_overviews_merges_corrections_from_second_plan_yea
     assert not rec.unapplied_corrections
     assert len(rec.accounts_diffs) == 1
     assert [c.kind for c in rec.corrections] == ["accounts_override", "column_head"]
+
+
+def test_low7_r3_load_reading_rejects_unknown_parser_without_version(tmp_path: Path) -> None:
+    """LOW-7 (r3): load_reading refuses an unknown parser name instead of falling back to budget_pdf."""
+    from haushalt.instance import SourceConfig, StateDocument
+    from haushalt.load import load_reading
+
+    instance = _make_instance(tmp_path)
+    source = SourceConfig(
+        id="budget_documents",
+        title="Budget",
+        publisher="Musterstadt",
+        address="https://example.invalid/budget",
+        licence="CC-BY-4.0",
+        terms="",
+        toml_path=tmp_path / "budget_documents.toml",
+        state_path=tmp_path / "budget_documents.state.json",
+        documents=(
+            StateDocument(
+                url="https://example.invalid/Haushaltsplan_2026.pdf",
+                title="Haushaltsplan 2026",
+                kind="budget_plan",
+                year=2026,
+                bytes=2000,
+            ),
+        ),
+    )
+    reading = Reading(
+        tables=[
+            Table(
+                statement="result",
+                year=2026,
+                unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+                parents=[],
+                columns=[Column(1, "plan", 2026)],
+                source_lines=[2],
+                form_free=True,
+                items=[
+                    Item(
+                        "4012000",
+                        None,
+                        source_line=2,
+                        words=["Grundsteuer B"],
+                        amounts={1: 100},
+                        item_kind="account",
+                        account="4012000",
+                        product="11120",
+                    )
+                ],
+                printed_totals={1: 100},
+            )
+        ],
+        source_lines=2,
+    )
+
+    class _FailIfTouchedConn:
+        def transaction(self) -> Any:
+            raise AssertionError("database must not be touched for unknown parser")
+
+    with pytest.raises(LoadError, match="unknown_reader"):
+        load_reading(
+            _FailIfTouchedConn(),  # type: ignore[arg-type]
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="1" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-26T10:00:00Z",
+            parser="unknown_reader",
+            parser_version=None,
+        )

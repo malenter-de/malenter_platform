@@ -436,3 +436,12 @@ def test_low4_r3_form_free_unknown_column_kind_is_incomplete_in_check() -> None:
     verdict = check(table)
     assert verdict.status == "incomplete"
     assert any("kind" in m.lower() and "1" in m for m in verdict.missing)
+
+
+def test_low7_r3_table_has_no_pdf_parser_state_fields() -> None:
+    """LOW-7 (r3): core Table carries no PDF-parser-internal state fields (last, row)."""
+    import dataclasses
+
+    field_names = {f.name for f in dataclasses.fields(Table)}
+    assert "last" not in field_names
+    assert "row" not in field_names
