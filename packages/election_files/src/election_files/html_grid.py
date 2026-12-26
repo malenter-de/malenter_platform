@@ -159,7 +159,7 @@ class _HtmlTableExtractor(HTMLParser):
         if raw is None or not raw.strip():
             return 1
         cleaned = raw.strip()
-        if not cleaned.isdigit():
+        if not (cleaned.isascii() and cleaned.isdigit()) or len(cleaned) > 10:
             raise refusal(
                 "invalid_html_span", f"{self.filename}:line {line}", f"non-integer {attr}={raw!r}"
             )

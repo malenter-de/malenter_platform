@@ -51,6 +51,19 @@ _VOID_TAGS = frozenset(
 )
 
 
+_REFUSED_PCWAHL_HTML_TAGS = frozenset({"template", "noscript", "details", "dialog", "noframes"})
+_JS_SCRIPT_TYPES = frozenset(
+    {
+        "",
+        "text/javascript",
+        "application/javascript",
+        "application/x-javascript",
+        "text/ecmascript",
+        "application/ecmascript",
+    }
+)
+
+
 def is_pcwahl_js(text: str) -> bool:
     """Return True when plain text holds PC-Wahl JS data arrays (not wrapped in HTML)."""
     if _HTML_SNIFF_RE.search(text[:2048]):
@@ -70,14 +83,12 @@ class PcWahlHtmlExtractor(HTMLParser):
 
     def __init__(self, *, filename: str, limits: LocalReaderLimits) -> None:
         super().__init__(convert_charrefs=False)
-        self._filename = filename
-        self._limits = limits
+        self._filename, self._limits = filename, limits
         self._stack: list[tuple[str, bool]] = []
         self._events = 0
-        self._in_script = False
+        self._in_script = self._in_option = False
         self._script_start_line = 1
         self._script_buf: list[str] = []
-        self._in_option = False
         self._option_val: int | None = None
         self._option_buf: list[str] = []
         self.scripts: list[tuple[int, str]] = []
@@ -119,6 +130,13 @@ class PcWahlHtmlExtractor(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._count_event()
         tl = tag.lower()
+        line = self.getpos()[0]
+        if tl in _REFUSED_PCWAHL_HTML_TAGS:
+            raise refusal(
+                "unsupported_html_element",
+                f"{self._filename}:line {line}",
+                f"HTML element <{tl}> is not supported in PC-Wahl HTML",
+            )
         if tl == "option":
             self._flush_option()
         is_void = tl in _VOID_TAGS
@@ -128,32 +146,35 @@ class PcWahlHtmlExtractor(HTMLParser):
             if len(self._stack) > self._limits.max_nesting:
                 raise refusal(
                     "nesting_limit",
-                    f"{self._filename}:line {self.getpos()[0]}",
+                    f"{self._filename}:line {line}",
                     f"HTML nesting depth {len(self._stack)} exceeds limit {self._limits.max_nesting}",
                 )
         if is_void or hidden_here or self._is_hidden():
             return
         if tl == "script":
-            has_src = any(k.lower() == "src" and v for k, v in attrs)
-            if not has_src:
-                self._in_script = True
-                self._script_start_line = self.getpos()[0]
-                self._script_buf = []
+            attrs_low = {k.lower(): (v or "") for k, v in attrs}
+            raw_type = attrs_low.get("type", "")
+            media = raw_type.split(";", 1)[0].strip().lower()
+            if media not in _JS_SCRIPT_TYPES:
+                raise refusal(
+                    "unsupported_script_type",
+                    f"{self._filename}:line {line}",
+                    f"unsupported <script type={raw_type!r}>",
+                )
+            if not attrs_low.get("src"):
+                self._in_script, self._script_start_line, self._script_buf = True, line, []
         elif tl == "option":
             raw_val = next((v for k, v in attrs if k.lower() == "value"), None)
-            if raw_val is not None and re.fullmatch(r"-?\d+", raw_val.strip()):
-                try:
-                    parsed_val = int(raw_val.strip())
-                except ValueError as exc:
+            cleaned = raw_val.strip() if raw_val is not None else ""
+            if cleaned and re.fullmatch(r"-?[0-9]+", cleaned):
+                if len(cleaned.lstrip("-")) > 18:
                     raise refusal(
                         "invalid_integer",
-                        f"{self._filename}:line {self.getpos()[0]}",
-                        f"option value cannot be parsed as integer: {exc}",
+                        f"{self._filename}:line {line}",
+                        "option value exceeds maximum supported digit length",
                         snippet=raw_val,
-                    ) from exc
-                self._in_option = True
-                self._option_val = parsed_val
-                self._option_buf = []
+                    )
+                self._in_option, self._option_val, self._option_buf = True, int(cleaned), []
 
     def handle_endtag(self, tag: str) -> None:
         self._count_event()
@@ -187,13 +208,18 @@ class PcWahlHtmlExtractor(HTMLParser):
             self._option_buf.append(f"&#{name};")
 
 
+def _req_entry(assigns: dict[str, ParsedAssignment], name: str, filename: str) -> ParsedAssignment:
+    entry = assigns.get(name)
+    if entry is None:
+        raise refusal("missing_required_variable", filename, f"missing required variable {name!r}")
+    return entry
+
+
 def req_int_var(
     assigns: dict[str, ParsedAssignment], name: str, *, filename: str, min_value: int = 0
 ) -> int:
     """Require an integer assignment ``>= min_value`` for ``name``."""
-    entry = assigns.get(name)
-    if entry is None:
-        raise refusal("missing_required_variable", filename, f"missing required variable {name!r}")
+    entry = _req_entry(assigns, name, filename)
     val = entry.value
     if isinstance(val, bool) or not isinstance(val, int) or val < min_value:
         raise refusal(
@@ -211,9 +237,7 @@ def opt_str_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: st
         return None
     if not isinstance(entry.value, str):
         raise refusal(
-            "invalid_variable_type",
-            f"{filename}:line {entry.line}",
-            f"variable {name!r} must be a string",
+            "invalid_variable_type", f"{filename}:line {entry.line}", f"{name!r} must be string"
         )
     return entry.value
 
@@ -225,9 +249,7 @@ def opt_bool_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: s
         return None
     if not isinstance(entry.value, bool):
         raise refusal(
-            "invalid_variable_type",
-            f"{filename}:line {entry.line}",
-            f"variable {name!r} must be boolean",
+            "invalid_variable_type", f"{filename}:line {entry.line}", f"{name!r} must be boolean"
         )
     return entry.value
 
@@ -236,14 +258,10 @@ def req_str_array(
     assigns: dict[str, ParsedAssignment], name: str, *, filename: str
 ) -> tuple[list[str], int]:
     """Require an array of strings (HTML-unescaped) for ``name``."""
-    entry = assigns.get(name)
-    if entry is None:
-        raise refusal("missing_required_variable", filename, f"missing required array {name!r}")
+    entry = _req_entry(assigns, name, filename)
     if not isinstance(entry.value, list) or not all(isinstance(x, str) for x in entry.value):
         raise refusal(
-            "invalid_variable_type",
-            f"{filename}:line {entry.line}",
-            f"variable {name!r} must be an Array of strings",
+            "invalid_variable_type", f"{filename}:line {entry.line}", f"{name!r} must be str Array"
         )
     return [html.unescape(str(x)) for x in entry.value], entry.line
 
@@ -252,16 +270,12 @@ def req_int_array(
     assigns: dict[str, ParsedAssignment], name: str, *, filename: str
 ) -> tuple[list[int], int]:
     """Require an array of integers (rejecting booleans) for ``name``."""
-    entry = assigns.get(name)
-    if entry is None:
-        raise refusal("missing_required_variable", filename, f"missing required array {name!r}")
+    entry = _req_entry(assigns, name, filename)
     if not isinstance(entry.value, list) or not all(
         isinstance(x, int) and not isinstance(x, bool) for x in entry.value
     ):
         raise refusal(
-            "invalid_variable_type",
-            f"{filename}:line {entry.line}",
-            f"variable {name!r} must be an Array of integers",
+            "invalid_variable_type", f"{filename}:line {entry.line}", f"{name!r} must be int Array"
         )
     return [int(x) for x in entry.value], entry.line
 
@@ -511,6 +525,9 @@ def check_printed_turnout_shares(
     prozform = req_int_var(assigns, "prozform", filename=filename) if "prozform" in assigns else 0
     share_dp = 2 if prozform == 1 else 1
 
+    def _note(msg: str, ref: str) -> None:
+        notes.append(ReadingNote(code="source_remark", message=msg, source_ref=ref))
+
     wbges = opt_str_var(assigns, "wbges", filename=filename)
     if wbges and wbges.strip():
         wbges_ref = f"{filename}:line {assigns['wbges'].line}"
@@ -529,13 +546,7 @@ def check_printed_turnout_shares(
             if note is not None:
                 notes.append(note)
         else:
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=f"Unchecked printed turnout share (wbges): {wbges.strip()!r}",
-                    source_ref=wbges_ref,
-                )
-            )
+            _note(f"Unchecked printed turnout share (wbges): {wbges.strip()!r}", wbges_ref)
 
     if "grwbet" in assigns:
         grwbet, grwbet_line = req_str_array(assigns, "grwbet", filename=filename)
@@ -543,15 +554,10 @@ def check_printed_turnout_shares(
         if not groups:
             non_empty = [x.strip() for x in grwbet if x.strip()]
             if non_empty:
-                notes.append(
-                    ReadingNote(
-                        code="source_remark",
-                        message=(
-                            "Unchecked group turnout shares (grwbet): "
-                            f"{', '.join(repr(x) for x in non_empty)} (file defines no groups)"
-                        ),
-                        source_ref=grwbet_ref,
-                    )
+                joined = ", ".join(repr(x) for x in non_empty)
+                _note(
+                    f"Unchecked group turnout shares (grwbet): {joined} (file defines no groups)",
+                    grwbet_ref,
                 )
             return
         checked_indices: set[int] = set()
@@ -564,13 +570,7 @@ def check_printed_turnout_shares(
                 continue
             m_share = _LEADING_SHARE_RE.match(raw_gr)
             if m_share is None:
-                notes.append(
-                    ReadingNote(
-                        code="source_remark",
-                        message=(f"Unchecked group turnout share ({gname or gid}): {raw_gr!r}"),
-                        source_ref=grwbet_ref,
-                    )
-                )
+                _note(f"Unchecked group turnout share ({gname or gid}): {raw_gr!r}", grwbet_ref)
                 continue
             gv = sum(erg[slot_by_unit[u] * stride + panz] for u in members if u in slot_by_unit)
             ge = sum(erg[slot_by_unit[u] * stride + panz + 1] for u in members if u in slot_by_unit)
@@ -591,10 +591,6 @@ def check_printed_turnout_shares(
         ]
         if extras:
             joined = ", ".join(repr(x) for x in extras)
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=f"Unchecked group turnout shares (grwbet): {joined} (no matching group)",
-                    source_ref=grwbet_ref,
-                )
+            _note(
+                f"Unchecked group turnout shares (grwbet): {joined} (no matching group)", grwbet_ref
             )

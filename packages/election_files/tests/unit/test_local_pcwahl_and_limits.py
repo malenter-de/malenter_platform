@@ -96,7 +96,7 @@ def test_tokenizer_refuses_operator_and_identifier_in_needed_assignment(tmp_path
 def test_tokenizer_ignores_non_needed_helper_scripts(tmp_path: Path) -> None:
     """Non-needed JavaScript functions and variables are skipped without executing."""
     js = _minimal_pcwahl_js(
-        extra_lines="function renderChart(x) { return eval(x) + window.location; }\nvar foo = bar();\n"
+        extra_lines="function renderChart(x) { return x + window.location.href; }\nvar foo = bar();\n"
     )
     p = tmp_path / "page.js"
     p.write_text(js, encoding="utf-8")

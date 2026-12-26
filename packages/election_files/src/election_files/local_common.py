@@ -243,7 +243,7 @@ def parse_supplied_area_key(
         raise refusal("missing_area_key", filename, "file carries no regional key; supply key")
     cleaned = key.strip()
     allowed = {2, 5, 8, 11, 12} if allow_higher_level else {8, 11, 12}
-    if not cleaned.isdigit() or len(cleaned) not in allowed:
+    if not cleaned.isascii() or not cleaned.isdigit() or len(cleaned) not in allowed:
         expected = "2, 5, 8, 11, or 12 digits" if allow_higher_level else "8, 11, or 12 digits"
         raise refusal(
             "invalid_area_key", filename, f"supplied area key must be {expected}", snippet=cleaned
@@ -253,7 +253,7 @@ def parse_supplied_area_key(
 
 def is_municipality_key(key: str) -> bool:
     """Return True when ``key`` is an 8-, 11-, or 12-digit municipality key."""
-    return key.isdigit() and len(key) in {8, 11, 12}
+    return key.isascii() and key.isdigit() and len(key) in {8, 11, 12}
 
 
 def parse_german_int(text: str, *, place: str) -> int:
@@ -265,12 +265,9 @@ def parse_german_int(text: str, *, place: str) -> int:
         raw_digits = cleaned.replace(".", "")
     else:
         raise refusal("invalid_integer", place, "expected integer vote/turnout count", snippet=text)
-    try:
-        return int(raw_digits)
-    except ValueError as exc:
-        raise refusal(
-            "invalid_integer", place, "integer exceeds digit limit", snippet=text
-        ) from exc
+    if len(raw_digits.lstrip("-")) > 100:
+        raise refusal("invalid_integer", place, "integer exceeds digit limit", snippet=text)
+    return int(raw_digits)
 
 
 def check_option_vote_counts(

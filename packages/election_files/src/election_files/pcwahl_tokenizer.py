@@ -250,6 +250,13 @@ def tokenize_js(
                     "leading-zero numeric literal is ambiguous in JavaScript",
                     snippet=raw,
                 )
+            if not has_dot and len(raw) > 100:
+                raise refusal(
+                    "invalid_number",
+                    f"{filename}:line {line}",
+                    "integer literal exceeds maximum supported digit length",
+                    snippet=raw,
+                )
             try:
                 num_val: int | float = float(raw) if has_dot else int(raw)
             except ValueError as exc:
@@ -442,6 +449,29 @@ def parse_pcwahl_assignments(
     needed_vars: frozenset[str] = NEEDED_PCWAHL_VARS,
 ) -> dict[str, ParsedAssignment]:
     """Extract literal/array assignments for ``needed_vars``, refusing disallowed expressions."""
+    for idx, tok in enumerate(tokens):
+        if tok.kind != "ID" or idx + 1 >= len(tokens):
+            continue
+        nxt = tokens[idx + 1]
+        if tok.value in {"eval", "Function"} and nxt.kind == "SYM" and nxt.value == "(":
+            raise refusal(
+                "disallowed_js_expression",
+                f"{filename}:line {tok.line}",
+                f"disallowed dynamic script call {tok.value!r}",
+                snippet=tok.raw,
+            )
+        if (
+            tok.value in {"window", "self", "top", "parent", "globalThis", "this"}
+            and nxt.kind == "SYM"
+            and nxt.value == "["
+        ):
+            raise refusal(
+                "disallowed_js_expression",
+                f"{filename}:line {tok.line}",
+                f"disallowed bracket access on {tok.value!r}",
+                snippet=tok.raw,
+            )
+
     parsed: dict[str, ParsedAssignment] = {}
     i = 0
     n = len(tokens)
@@ -477,7 +507,11 @@ def parse_pcwahl_assignments(
                         next_i += 1
                     elif in_var_decl and after.kind == "SYM" and after.value == ",":
                         next_i += 1
-                    elif after.line > prev_line:
+                    elif (
+                        after.line > prev_line
+                        and after.kind == "ID"
+                        and after.value not in {"in", "instanceof"}
+                    ):
                         in_var_decl = False
                     else:
                         raise refusal(

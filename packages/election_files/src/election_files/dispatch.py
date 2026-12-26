@@ -15,6 +15,7 @@ from election_files.local_common import (
     LocalReaderLimits,
     decode_text_checked,
     read_bounded_bytes,
+    refusal,
 )
 from election_files.municipal_table import is_municipal_seat_table, read_municipal_table
 from election_files.pcwahl import read_pcwahl_html, read_pcwahl_js
@@ -74,38 +75,52 @@ def read_election_file(
     # Sniff text-based local formats by content BEFORE suffix routing so HTML/JS
     # tables saved under misleading extensions (such as Excel HTML saved as .xls)
     # reach their real content reader.
-    if (
-        not is_archive_or_ole
-        and b"\x00" not in head
-        and path.stat().st_size <= eff_limits.max_file_bytes
-    ):
-        raw, _ = read_bounded_bytes(path, limits=eff_limits)
-        if b"\x00" not in raw:
-            text = decode_text_checked(raw, filename=path.name, limits=eff_limits)
-            if is_pcwahl_html(text):
-                return read_pcwahl_html(
-                    path,
-                    key=key,
-                    area_name=area_name,
-                    publisher_url=publisher_url,
-                    limits=eff_limits,
-                )
-            if is_html_election_table(text):
-                return read_html_table(
-                    path,
-                    key=key,
-                    area_name=area_name,
-                    publisher_url=publisher_url,
-                    limits=eff_limits,
-                )
-            if is_pcwahl_js(text):
-                return read_pcwahl_js(
-                    path,
-                    key=key,
-                    area_name=area_name,
-                    publisher_url=publisher_url,
-                    limits=eff_limits,
-                )
+    if not is_archive_or_ole and b"\x00" not in head:
+        size = path.stat().st_size
+        if size > eff_limits.max_file_bytes:
+            with path.open("rb") as handle:
+                sample = handle.read(65_536)
+            if b"\x00" not in sample:
+                sample_text = sample.decode("utf-8", errors="ignore")
+                if (
+                    suffix in {".js", ".html", ".htm"}
+                    or is_pcwahl_html(sample_text)
+                    or is_html_election_table(sample_text)
+                    or is_pcwahl_js(sample_text)
+                ):
+                    raise refusal(
+                        "file_size_limit",
+                        path.name,
+                        f"file size {size} exceeds limit {eff_limits.max_file_bytes}",
+                    )
+        else:
+            raw, _ = read_bounded_bytes(path, limits=eff_limits)
+            if b"\x00" not in raw:
+                text = decode_text_checked(raw, filename=path.name, limits=eff_limits)
+                if is_pcwahl_html(text):
+                    return read_pcwahl_html(
+                        path,
+                        key=key,
+                        area_name=area_name,
+                        publisher_url=publisher_url,
+                        limits=eff_limits,
+                    )
+                if is_html_election_table(text):
+                    return read_html_table(
+                        path,
+                        key=key,
+                        area_name=area_name,
+                        publisher_url=publisher_url,
+                        limits=eff_limits,
+                    )
+                if is_pcwahl_js(text):
+                    return read_pcwahl_js(
+                        path,
+                        key=key,
+                        area_name=area_name,
+                        publisher_url=publisher_url,
+                        limits=eff_limits,
+                    )
 
     if suffix == ".zip":
         zip_limit = DEFAULT_MAX_MEMBER_BYTES if max_member_bytes is None else max_member_bytes
