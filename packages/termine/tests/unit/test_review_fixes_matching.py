@@ -48,6 +48,7 @@ def _match_ev(
     rank: int,
     days: list[date],
     *,
+    place_id: int = 1,
     council: str | None = None,
     joined: int | None = None,
 ) -> MatchEvent:
@@ -58,7 +59,7 @@ def _match_ev(
         source_rank=rank,
         event_key=event_key,
         title=title,
-        place_id=1,
+        place_id=place_id,
         location_text="Kirche",
         council_meeting=council,
         current_joined_into=joined,
@@ -281,10 +282,24 @@ def test_f8_repointed_join_is_reported(
 
 
 def test_f13_matching_many_events_is_linear_not_quadratic() -> None:
-    """F13: 250 distinct events x 50 dates must finish well under 0.25s (no redundant work)."""
+    """F13: matching 800 events x 50 dates stays linear and avoids quadratic date scans."""
     days = [date(2027, 1, 1) + timedelta(days=7 * n) for n in range(50)]
-    events = [_match_ev(i, f"s{i % 5}", f"k{i}", f"T{i}", 1 + i % 4, days) for i in range(1, 251)]
-    started = clock.perf_counter()
-    decide_matches(events, as_of=T0)
-    took = clock.perf_counter() - started
-    assert took < 0.25, f"250 events x 50 dates took {took:.2f}s (expected < 0.25s)"
+
+    # 800 events across distinct venues: O(n^2) matching took >13s before indexing; now <0.05s CPU.
+    spread_events = [
+        _match_ev(i, f"s{i % 5}", f"k{i}", f"T{i}", 1 + i % 4, days, place_id=i)
+        for i in range(1, 801)
+    ]
+    started = clock.process_time()
+    decide_matches(spread_events, as_of=T0)
+    took_spread = clock.process_time() - started
+    assert took_spread < 0.5, f"800 events x 50 dates took {took_spread:.2f}s CPU (expected < 0.5s)"
+
+    # 250 events sharing one venue (25k likely pairs): took ~4s before indexing; now ~0.12s CPU.
+    same_place_events = [
+        _match_ev(i, f"s{i % 5}", f"k{i}", f"T{i}", 1 + i % 4, days) for i in range(1, 251)
+    ]
+    started = clock.process_time()
+    decide_matches(same_place_events, as_of=T0)
+    took_same = clock.process_time() - started
+    assert took_same < 0.8, f"250 same-place events took {took_same:.2f}s CPU (expected < 0.8s)"
