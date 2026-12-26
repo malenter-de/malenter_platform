@@ -17,6 +17,7 @@ import {
 } from "../scripts/live-build.mjs";
 import { de } from "../src/copy/de.ts";
 import { briefTopicRoute } from "../src/i18n/routes.ts";
+import { prepareAccountsKindExplorer } from "../src/lib/accounts-items.ts";
 import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
@@ -25,7 +26,7 @@ import { prepareQuestionsPageModel, validateQuestionsConfig } from "../src/lib/q
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
 import { buildEuroBarYTicks, prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
-import { assignRingShortLabels, shortenRingLabel } from "../src/lib/view-helpers.ts";
+import { assignRingShortLabels, prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -1710,5 +1711,445 @@ test("Review 2 L2 (unit): compacted main prompt never cuts German compounds like
 			false,
 			`L2: prompt label must never end a word with a dangling hyphen: "${labelPart}"`,
 		);
+	}
+});
+
+async function loadLevelExplorerComponent() {
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
+	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
+		"d3-scale": import.meta.resolve("d3-scale"),
+		"./Term.svelte": termUrl,
+	});
+	const levelExplorerUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), {
+		"d3-shape": import.meta.resolve("d3-shape"),
+		"./BarRow.svelte": barRowUrl,
+		"./PerResidentAmount.svelte": perResUrl,
+		"./Term.svelte": termUrl,
+	});
+	return (await import(levelExplorerUrl)).default;
+}
+
+test("Review 2 L1 (unit): 70-character names on a 3-slice ring render complete without ellipsis", async () => {
+	const LevelExplorer = await loadLevelExplorerComponent();
+	const release = { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+	const longA = "Kinder-, Jugend- und Familienhilfe sowie Tageseinrichtungen für Kinder";
+	const longB = "Zentrale Verwaltung, Finanzen, Sicherheit, Ordnung und Bürgerdienste";
+	const shortC = "Bauen und Wohnen";
+	const idx = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 1_000_000, result: -1_000_000 }],
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: longA,
+				code: "3",
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 450_000, result: -450_000 }],
+			},
+			{
+				id: "area-2",
+				parent: "root",
+				kind: "area",
+				label: longB,
+				code: "1",
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 350_000, result: -350_000 }],
+			},
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: shortC,
+				code: "5",
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 200_000, result: -200_000 }],
+			},
+		],
+	});
+	const prepared = prepareLevelExplorer(idx, idx.root, "de", 2026, "task", { fiscalYear: 2026, role: "plan" });
+	const { body } = render(LevelExplorer, {
+		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "1,0 Mio. €",
+			centreAmountExact: "1.000.000 €",
+			centreLabel: "Gesamthaushalt",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "1,0 Mio. €",
+			sumSummaryDetail: "(1.000.000 €)",
+			rows: prepared.rows,
+			segments: prepared.segments,
+		},
+	});
+	const desktopSvg = body.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+	const fullLabels = [...desktopSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	assert.equal(fullLabels.length, 3, `expected 3 full labels, got ${JSON.stringify(fullLabels)}`);
+	assert.ok(
+		fullLabels.some((l) => l.includes(longA) && !l.includes("…")),
+		`L1: 70-char name must render uncut without "…", got ${JSON.stringify(fullLabels)}`,
+	);
+	assert.ok(
+		fullLabels.some((l) => l.includes(longB) && !l.includes("…")),
+		`L1: 68-char name must render uncut without "…", got ${JSON.stringify(fullLabels)}`,
+	);
+});
+
+test("Session S2 (unit): desktop ring shows up to 3-line names wherever room is free (Personal 55/11/11/8/6 and Gesamthaushalt 39/26/16/5/4/8)", async () => {
+	const LevelExplorer = await loadLevelExplorerComponent();
+
+	// Shape A: /2019/ausgaben/personal/ (55, 11, 11, 8, 6 % + 9 % other, long account names).
+	const personalItems = [
+		["5012000", "Dienstaufwendungen Arbeitnehmer", 2_915_000],
+		["5032000", "Beiträge Sozialversicherungen Arbeitnehmer", 583_000],
+		["5022000", "Beiträge Zusatzversorgung Arbeitnehmer", 583_000],
+		["5011000", "Dienstaufwendungen Beamte", 424_000],
+		["5021000", "Beiträge Versorgungskasse Beamte", 318_000],
+		["5041000", "Beihilfen und Unterstützungsleistungen", 150_000],
+		["5051000", "Zuführungen zu Pensionsrückstellungen", 120_000],
+		["5061000", "Zuführungen zu Beihilferückstellungen", 90_000],
+		["5071000", "Aufwendungen für sonstige Beschäftigte", 67_000],
+		["5091000", "Sonstige Personalaufwendungen", 50_000],
+	].map(([item, label, actual]) => ({
+		item,
+		mergedItems: [item],
+		label,
+		labelLang: undefined,
+		actual,
+		plan: actual,
+		diff: 0,
+		page: 97,
+		cashEffectNote: null,
+	}));
+	const personalExplorer = prepareAccountsKindExplorer({
+		locale: "de",
+		accounts: {
+			fiscal_year: 2019,
+			area: { ars: "999990000000", name: "Musterstadt" },
+			columns: [{ fiscal_year: 2019, role: "actual" }],
+			result: [],
+		},
+		drilldownRows: new Set([11]),
+		breakdown: {
+			row: 11,
+			side: "expenses",
+			slug: "personal",
+			plainLabel: "Personal",
+			printedLabel: "Personalaufwendungen",
+			rowActual: 5_300_000,
+			rowPlan: 5_300_000,
+			itemsActualSum: 5_300_000,
+			nettedItems: personalItems,
+			rawItems: personalItems,
+			hasMergedPairs: false,
+		},
+	});
+	const { body: persBody } = render(LevelExplorer, {
+		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "5,3 Mio. €",
+			centreAmountExact: "5.300.000 €",
+			centreLabel: "Personal",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "5,3 Mio. €",
+			sumSummaryDetail: "(5.300.000 €)",
+			rows: personalExplorer.rows,
+			segments: personalExplorer.segments,
+		},
+	});
+	const persSvg = persBody.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+	const persFull = [...persSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	const persNums = [...persSvg.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
+		(m) => m[1],
+	);
+	assert.deepEqual(persNums, [], `S2 Personal: slices 2 and 3 have free space and must not be bare numbers`);
+	assert.ok(
+		persFull.some((l) => l.includes("Beiträge Sozialversicherungen Arbeitnehmer")),
+		`S2 Personal: must show full name for 11% slice 2, got ${JSON.stringify(persFull)}`,
+	);
+	assert.ok(
+		persFull.some((l) => l.includes("Beiträge Zusatzversorgung Arbeitnehmer")),
+		`S2 Personal: must show full name for 11% slice 3, got ${JSON.stringify(persFull)}`,
+	);
+
+	// Shape B: /2026/einheit/gesamthaushalt/ (39, 26, 16, 5, 4 % + 10 % other with 4 small items).
+	const release = { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+	const deptIdx = indexLensTree({
+		release,
+		area,
+		plan_year: 2026,
+		lens: "department",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 31_800_000, result: -31_800_000 }],
+			},
+			...[
+				["d1", "Sachbereich 3 Bürgerservice", 12_400_000],
+				["d2", "Sachbereich 4 Bauamt", 8_200_000],
+				["d3", "Allgemeine Finanzwirtschaft", 5_100_000],
+				["d4", "Sachbereich 1 Zentrale Dienste", 1_650_000],
+				["d5", "Sachbereich 2 Finanzen", 1_450_000],
+				["d6", "Bürgermeister und Gremien", 900_000],
+				["d7", "Rechnungsprüfung", 800_000],
+				["d8", "Gleichstellung und Archiv", 700_000],
+				["d9", "Sonstige Querschnittsaufgaben", 600_000],
+			].map(([id, label, exp]) => ({
+				id,
+				parent: "root",
+				kind: "unit",
+				label,
+				code: id,
+				unit: { slug: `unit-${id}`, level: "Sachbereich", key: id, code: id, name: label },
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: exp, result: -exp }],
+			})),
+		],
+	});
+	const deptPrepared = prepareLevelExplorer(deptIdx, deptIdx.root, "de", 2026, "department", {
+		fiscalYear: 2026,
+		role: "plan",
+	});
+	const { body: deptBody } = render(LevelExplorer, {
+		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "31,8 Mio. €",
+			centreAmountExact: "31.800.000 €",
+			centreLabel: "Gesamthaushalt",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "31,8 Mio. €",
+			sumSummaryDetail: "(31.800.000 €)",
+			rows: deptPrepared.rows,
+			segments: deptPrepared.segments,
+		},
+	});
+	const deptSvg = deptBody.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+	const deptFull = [...deptSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	const deptNums = [...deptSvg.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
+		(m) => m[1],
+	);
+	assert.deepEqual(
+		deptNums,
+		[],
+		`S2 Gesamthaushalt: slices 4 and 5 (~5%, ~4%) have free space and must show names, not bare numbers`,
+	);
+	assert.ok(
+		deptFull.some((l) => l.includes("Sachbereich 1 Zentrale Dienste")),
+		`S2 Gesamthaushalt: slice 4 must show its name, got ${JSON.stringify(deptFull)}`,
+	);
+	assert.ok(
+		deptFull.some((l) => l.includes("Sachbereich 2 Finanzen")),
+		`S2 Gesamthaushalt: slice 5 must show its name, got ${JSON.stringify(deptFull)}`,
+	);
+});
+
+test("Session S1 (unit): duplicate full names show printed product number in list sub-line, ring label and link aria-label while unique names stay unchanged", async () => {
+	const LevelExplorer = await loadLevelExplorerComponent();
+	const release = { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" };
+	const area = { ars: "999990000000", name: "Musterstadt" };
+
+	// Six products with identical name "Verwaltungssteuerung und -service" (like /2019/aufgabe/group-1-1-1/).
+	const dupEntries = [
+		["11101", 1_400_000],
+		["11102", 1_300_000],
+		["11103", 545_000],
+		["11104", 375_000],
+		["11105", 176_000],
+		["11106", 4_620],
+	];
+	const totalExp = dupEntries.reduce((s, [, e]) => s + e, 0);
+	const dupIdx = indexLensTree({
+		release,
+		area,
+		plan_year: 2019,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: 17_000_000, result: -17_000_000 }],
+			},
+			{
+				id: "group-1-1-1",
+				parent: "root",
+				kind: "group",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: null,
+				figures: [
+					{ fiscal_year: 2019, role: "actual", income: 463_000, expenses: totalExp, result: 463_000 - totalExp },
+				],
+			},
+			...dupEntries.map(([key, exp]) => ({
+				id: `unit-produkt-${key}`,
+				parent: "group-1-1-1",
+				kind: "unit",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: {
+					slug: `produkt-${key}`,
+					level: "Produkt",
+					key,
+					code: "1.1.1",
+					name: "Verwaltungssteuerung und -service",
+				},
+				figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: exp, result: -exp }],
+			})),
+		],
+	});
+
+	const dupPrepared = prepareLevelExplorer(
+		dupIdx,
+		dupIdx.byId.get("group-1-1-1"),
+		"de",
+		2019,
+		"task",
+		{ fiscalYear: 2019, role: "actual" },
+		"default",
+		true,
+	);
+	assert.equal(dupPrepared.rows.length, 6);
+	for (let i = 0; i < dupEntries.length; i += 1) {
+		const [key] = dupEntries[i];
+		const row = dupPrepared.rows[i];
+		assert.ok(
+			row.subLabel?.includes(key),
+			`S1: duplicate-name row ${i} second line must include printed number ${key}, got "${row.subLabel}"`,
+		);
+		assert.ok(
+			row.ariaLabel?.includes("Verwaltungssteuerung und -service") && row.ariaLabel?.includes(key),
+			`S1: duplicate-name row ${i} aria-label must include label + number ${key}, got "${row.ariaLabel}"`,
+		);
+	}
+	assert.equal(
+		new Set(dupPrepared.rows.map((r) => r.ariaLabel)).size,
+		6,
+		"S1: all 6 duplicate-name links must have distinct accessible names",
+	);
+
+	const { body: dupBody } = render(LevelExplorer, {
+		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "3,8 Mio. €",
+			centreAmountExact: "3.800.620 €",
+			centreLabel: "Verwaltungssteuerung und -service",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "3,8 Mio. €",
+			sumSummaryDetail: "(3.800.620 €)",
+			rows: dupPrepared.rows,
+			segments: dupPrepared.segments,
+		},
+	});
+	const dupSvg = dupBody.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/)?.[0] ?? "";
+	const dupRingLabels = [...dupSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	assert.ok(dupRingLabels.length >= 4, `S1: expected >= 4 full ring labels, got ${JSON.stringify(dupRingLabels)}`);
+	assert.equal(
+		new Set(dupRingLabels).size,
+		dupRingLabels.length,
+		`S1: duplicate-name ring labels must be pairwise distinct: ${JSON.stringify(dupRingLabels)}`,
+	);
+	for (const key of ["11101", "11102", "11103", "11104"]) {
+		assert.ok(
+			dupRingLabels.some((l) => l.includes(key)),
+			`S1: ring label must show printed product number ${key} beside the name, got ${JSON.stringify(dupRingLabels)}`,
+		);
+	}
+
+	// Unique names stay completely unchanged (no printed number appended to subLabel, ring label, or ariaLabel).
+	const uniqIdx = indexLensTree({
+		release,
+		area,
+		plan_year: 2019,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: 1_000_000, result: -1_000_000 }],
+			},
+			{
+				id: "u1",
+				parent: "root",
+				kind: "unit",
+				label: "Bürgerbüro",
+				code: "1.1.2",
+				unit: { slug: "produkt-11201", level: "Produkt", key: "11201", code: "1.1.2", name: "Bürgerbüro" },
+				figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: 600_000, result: -600_000 }],
+			},
+			{
+				id: "u2",
+				parent: "root",
+				kind: "unit",
+				label: "Ordnungsamt",
+				code: "1.2.1",
+				unit: { slug: "produkt-12101", level: "Produkt", key: "12101", code: "1.2.1", name: "Ordnungsamt" },
+				figures: [{ fiscal_year: 2019, role: "actual", income: 0, expenses: 400_000, result: -400_000 }],
+			},
+		],
+	});
+	const uniqPrepared = prepareLevelExplorer(uniqIdx, uniqIdx.root, "de", 2019, "task", {
+		fiscalYear: 2019,
+		role: "actual",
+	});
+	for (const row of uniqPrepared.rows) {
+		assert.equal(row.ariaLabel, undefined, `S1: unique row "${row.label}" must not get an ariaLabel override`);
+		assert.equal(row.subLabel?.includes("11201") || row.subLabel?.includes("12101"), false);
+	}
+	for (const seg of uniqPrepared.segments) {
+		assert.equal(seg.shortLabel?.includes("11201") || seg.shortLabel?.includes("12101"), false);
 	}
 });
