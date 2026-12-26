@@ -155,7 +155,7 @@ class _FakePopulationCursor:
 
     def fetchall(self) -> list[tuple[Any, ...]]:
         q = self._db._last_sql
-        if "SELECT DISTINCT d.source_id, d.title FROM bevoelkerung.population p" in q:
+        if "SELECT DISTINCT" in q and "FROM bevoelkerung.population p" in q:
             exclude_source = self._db._last_params[1]
             pairs = sorted(
                 {
@@ -166,7 +166,11 @@ class _FakePopulationCursor:
                 key=lambda item: (item[0], item[1] or ""),
             )
             return pairs
-        if "SELECT p.reference_date, d.source_id FROM bevoelkerung.population p" in q:
+        if (
+            "SELECT p.reference_date," in q
+            and "p.residents" not in q
+            and "FROM bevoelkerung.population p" in q
+        ):
             return [
                 (ref_date, row[6]) for ref_date, row in sorted(self._db.existing_by_date.items())
             ]
