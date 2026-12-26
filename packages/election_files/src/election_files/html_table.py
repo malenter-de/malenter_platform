@@ -11,6 +11,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from election_files.html_checks import (
+    collect_extra_col_notes,
+    find_html_area_heading,
+    verify_html_totals_and_shares,
+)
 from election_files.html_grid import ParsedHtmlRow, extract_html_grid
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
@@ -68,10 +73,6 @@ _TURNOUT_LABELS: dict[str, str] = {
 }
 _TURNOUT_SHARE_LABELS = frozenset({"wahlbeteiligung", "beteiligung"})
 _TOTAL_LABELS = frozenset({"gesamt", "insgesamt", "summe", "stimmen gesamt", "gesamtstimmen"})
-_PUBLISHER_HINT_RE = re.compile(
-    r"\b(?:kreis|landrat|wahlleiter|kreiswahlleiter|gemeinde\s+der|stadt|amt)\b",
-    re.IGNORECASE,
-)
 
 
 def is_html_election_table(text: str) -> bool:
@@ -120,111 +121,6 @@ def _label_in_row(row: ParsedHtmlRow, votes_col: int) -> str:
     return " ".join(parts)
 
 
-def _find_area_heading(header_rows: tuple[ParsedHtmlRow, ...]) -> tuple[str | None, list[str]]:
-    """Separate the printed municipality heading from other preamble texts."""
-    candidates: list[str] = []
-    all_texts: list[str] = []
-    for row in header_rows:
-        non_empty = [c.strip() for c in row.cells if c.strip()]
-        all_texts.extend(non_empty)
-        if len(non_empty) == 1:
-            txt = non_empty[0]
-            if not _PUBLISHER_HINT_RE.search(txt) and not re.search(
-                r"\b(?:wahl|20\d{2}|19\d{2})\b", txt, re.IGNORECASE
-            ):
-                candidates.append(txt)
-    return (candidates[-1] if candidates else None), all_texts
-
-
-def _verify_totals_and_shares(
-    *,
-    filename: str,
-    turnout_vals: dict[str, int],
-    turnout_shares: list[tuple[str, str, int, int, str]],
-    option_rows: list[tuple[int, str, int | None, str, int | None]],
-    total_row: tuple[int, int, str, int | None] | None,
-    notes: list[ReadingNote],
-) -> None:
-    """Verify turnout/option sums against printed totals and check printed shares."""
-    voters = turnout_vals["voters"]
-    invalid = turnout_vals.get("invalid")
-    valid = turnout_vals.get("valid")
-    if invalid is not None and valid is not None and invalid + valid != voters:
-        raise refusal(
-            "column_sum_mismatch",
-            filename,
-            f"invalid ({invalid}) + valid ({valid}) != voters ({voters})",
-        )
-
-    sum_option_votes = sum(item[2] for item in option_rows if item[2] is not None)
-    if total_row is not None:
-        tot_line, tot_votes, tot_share, tot_seats = total_row
-        tot_ref = f"{filename}:line {tot_line}"
-        if sum_option_votes != tot_votes:
-            raise refusal(
-                "column_sum_mismatch",
-                tot_ref,
-                f"sum of option votes ({sum_option_votes}) != printed total ({tot_votes})",
-            )
-        if valid is not None and tot_votes != valid:
-            raise refusal(
-                "column_sum_mismatch",
-                tot_ref,
-                f"printed total ({tot_votes}) != valid votes ({valid})",
-            )
-        if tot_seats is not None:
-            sum_option_seats = sum(item[4] or 0 for item in option_rows)
-            if sum_option_seats != tot_seats:
-                raise refusal(
-                    "column_sum_mismatch",
-                    tot_ref,
-                    f"sum of option seats ({sum_option_seats}) != printed total seats ({tot_seats})",
-                )
-        if tot_share:
-            if valid:
-                _, tot_dp = parse_german_share(tot_share, place=tot_ref)
-                mismatch = check_share(
-                    tot_share,
-                    numerator=tot_votes,
-                    denominator=valid,
-                    decimal_places=tot_dp,
-                    label="Gesamt",
-                    source_ref=tot_ref,
-                )
-                if mismatch is not None:
-                    notes.append(mismatch)
-            else:
-                notes.append(
-                    ReadingNote(
-                        code="source_remark",
-                        message=(
-                            f"Unchecked printed share (Gesamt): {tot_share!r} "
-                            "(valid votes denominator unavailable)"
-                        ),
-                        source_ref=tot_ref,
-                    )
-                )
-    elif valid is not None and sum_option_votes != valid:
-        raise refusal(
-            "column_sum_mismatch",
-            filename,
-            f"sum of option votes ({sum_option_votes}) != valid votes ({valid})",
-        )
-
-    for label, raw_share, num, den, ref in turnout_shares:
-        _, dp = parse_german_share(raw_share, place=ref)
-        mismatch = check_share(
-            raw_share,
-            numerator=num,
-            denominator=den,
-            decimal_places=dp,
-            label=label,
-            source_ref=ref,
-        )
-        if mismatch is not None:
-            notes.append(mismatch)
-
-
 def read_html_table(
     path: Path,
     *,
@@ -257,7 +153,7 @@ def read_html_table(
         raise refusal("empty_html_table", filename, "no visible HTML table rows found")
 
     hdr_idx, votes_col, share_col, seats_col = _find_header_columns(rows, filename=filename)
-    area_heading, preamble_texts = _find_area_heading(rows[:hdr_idx])
+    area_heading, preamble_texts, preamble_remarks = find_html_area_heading(rows[:hdr_idx])
     title_text = " ".join(part for part in [grid.title_text, *preamble_texts] if part)
 
     if (
@@ -356,6 +252,16 @@ def read_html_table(
                     )
             if field == "valid":
                 in_options = True
+            collect_extra_col_notes(
+                row,
+                votes_col=votes_col,
+                share_col=share_col,
+                seats_col=seats_col,
+                header_cells=rows[hdr_idx].cells,
+                row_label=label,
+                ref=ref,
+                notes=notes,
+            )
             continue
 
         if low_label in _TOTAL_LABELS:
@@ -368,6 +274,16 @@ def read_html_table(
             total_votes = parse_german_int(votes_raw, place=ref)
             total_seats = parse_german_int(seats_raw, place=ref) if seats_raw else None
             total_row = (row.line, total_votes, share_raw, total_seats)
+            collect_extra_col_notes(
+                row,
+                votes_col=votes_col,
+                share_col=share_col,
+                seats_col=seats_col,
+                header_cells=rows[hdr_idx].cells,
+                row_label=label,
+                ref=ref,
+                notes=notes,
+            )
             continue
 
         if not label and votes_raw:
@@ -389,6 +305,16 @@ def read_html_table(
             votes_val = parse_german_int(votes_raw, place=ref) if votes_raw else None
             seats_val = parse_german_int(seats_raw, place=ref) if seats_raw else None
             option_rows.append((row.line, label, votes_val, share_raw, seats_val))
+            collect_extra_col_notes(
+                row,
+                votes_col=votes_col,
+                share_col=share_col,
+                seats_col=seats_col,
+                header_cells=rows[hdr_idx].cells,
+                row_label=label,
+                ref=ref,
+                notes=notes,
+            )
         elif share_raw:
             notes.append(
                 ReadingNote(
@@ -423,7 +349,7 @@ def read_html_table(
     )
     notes.extend(status_notes)
 
-    _verify_totals_and_shares(
+    verify_html_totals_and_shares(
         filename=filename,
         turnout_vals=turnout_vals,
         turnout_shares=turnout_shares,
@@ -527,7 +453,18 @@ def read_html_table(
             source_ref=filename,
         )
     )
-    for r_line, r_text in [*grid.outside_text, *trailing_remarks]:
+    for s_line, href in grid.external_stylesheets:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=(
+                    f"External stylesheet not loaded ({href!r}): CSS visibility rules "
+                    "defined outside this file are not evaluated."
+                ),
+                source_ref=f"{filename}:line {s_line}",
+            )
+        )
+    for r_line, r_text in [*grid.outside_text, *preamble_remarks, *trailing_remarks]:
         notes.append(
             ReadingNote(
                 code="source_remark",

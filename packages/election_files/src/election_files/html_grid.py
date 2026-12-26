@@ -3,24 +3,34 @@
 Uses only Python's standard library ``html.parser``. No external URLs are
 followed, no scripts, styles or frames are evaluated, optional closing tags
 for ``td``, ``th``, ``tr``, ``thead``, ``tbody``, and ``tfoot`` follow the
-HTML standard, hidden HTML/CSS/colour text is excluded by one unified
-visibility rule, and token, nesting, row and column limits are enforced.
+HTML standard, hidden HTML/CSS/colour text (including trailing ``<style>``
+blocks and ``<template>`` elements) is excluded by one unified visibility rule,
+and token, nesting, row and column limits are enforced.
 """
 
 from __future__ import annotations
 
 import html
-import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
+from election_files.html_css import (
+    CssRule,
+    Rgb255,
+    blend_over_bg,
+    extract_css_rules,
+    matches_simple_selector,
+    parse_css_color,
+    parse_style_decl,
+)
 from election_files.local_common import LocalReaderLimits, refusal
 
-_Rgb255 = tuple[int, int, int]
-_DEFAULT_INK: _Rgb255 = (0, 0, 0)
-_DEFAULT_BG: _Rgb255 = (255, 255, 255)
+_DEFAULT_INK: Rgb255 = (0, 0, 0)
+_DEFAULT_BG: Rgb255 = (255, 255, 255)
 
-_IGNORED_ELEMENTS = frozenset({"script", "iframe", "frame", "object", "embed", "noscript"})
+_IGNORED_ELEMENTS = frozenset(
+    {"script", "iframe", "frame", "object", "embed", "noscript", "template"}
+)
 _TABLE_SECTION_TAGS = frozenset({"thead", "tbody", "tfoot"})
 _CELL_TAGS = frozenset({"td", "th"})
 _VOID_ELEMENTS = frozenset(
@@ -41,44 +51,6 @@ _VOID_ELEMENTS = frozenset(
         "wbr",
     }
 )
-_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-_CSS_RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}", re.DOTALL)
-_STRUCTURAL_HIDE_RE = re.compile(
-    r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
-    r"opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)|"
-    r"font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?:\s*;|\s*$))",
-    re.IGNORECASE,
-)
-_COLOR_DECL_RE = re.compile(r"(?<![a-z-])color\s*:\s*([^;]+)", re.IGNORECASE)
-_BG_DECL_RE = re.compile(r"background(?:-color)?\s*:\s*([^;]+)", re.IGNORECASE)
-_RGB_FUNC_RE = re.compile(
-    r"rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)",
-    re.IGNORECASE,
-)
-_HEX6_RE = re.compile(r"^#([0-9a-f]{6})$", re.IGNORECASE)
-_HEX3_RE = re.compile(r"^#([0-9a-f]{3})$", re.IGNORECASE)
-
-_NAMED_COLORS: dict[str, _Rgb255] = {
-    "white": (255, 255, 255),
-    "black": (0, 0, 0),
-    "windowtext": (0, 0, 0),
-    "navy": (0, 0, 128),
-    "blue": (0, 0, 255),
-    "red": (255, 0, 0),
-    "green": (0, 128, 0),
-    "lime": (0, 255, 0),
-    "yellow": (255, 255, 0),
-    "gray": (128, 128, 128),
-    "grey": (128, 128, 128),
-    "silver": (192, 192, 192),
-    "maroon": (128, 0, 0),
-    "purple": (128, 0, 128),
-    "teal": (0, 128, 128),
-    "aqua": (0, 255, 255),
-    "fuchsia": (255, 0, 255),
-    "olive": (128, 128, 0),
-    "orange": (255, 165, 0),
-}
 
 
 def norm_html_ws(text: str) -> str:
@@ -87,94 +59,20 @@ def norm_html_ws(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def _parse_css_color(raw: str | None) -> _Rgb255 | None:
-    """Parse a static CSS/HTML colour token into ``(r, g, b)`` or ``None`` if absent/transparent."""
-    if not raw:
-        return None
-    token = raw.strip().split("!")[0].strip().lower()
-    if not token or token in {"none", "transparent", "inherit", "initial", "auto"}:
-        return None
-    # Background shorthand like "#003366 no-repeat" -> inspect colour tokens.
-    parts = [token, *token.split()]
-    for part in parts:
-        if part in _NAMED_COLORS:
-            return _NAMED_COLORS[part]
-        m6 = _HEX6_RE.fullmatch(part)
-        if m6 is not None:
-            h = m6.group(1)
-            return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-        m3 = _HEX3_RE.fullmatch(part)
-        if m3 is not None:
-            h = m3.group(1)
-            return (int(h[0] * 2, 16), int(h[1] * 2, 16), int(h[2] * 2, 16))
-        mrgb = _RGB_FUNC_RE.search(part)
-        if mrgb is not None:
-            return (
-                min(255, int(mrgb.group(1))),
-                min(255, int(mrgb.group(2))),
-                min(255, int(mrgb.group(3))),
-            )
-    mrgb_full = _RGB_FUNC_RE.search(token)
-    if mrgb_full is not None:
-        return (
-            min(255, int(mrgb_full.group(1))),
-            min(255, int(mrgb_full.group(2))),
-            min(255, int(mrgb_full.group(3))),
-        )
-    return None
-
-
-def _strip_media_print_blocks(css_text: str) -> str:
-    """Remove ``@media print { ... }`` blocks so print-only rules do not hide screen content."""
-    out: list[str] = []
-    i = 0
-    n = len(css_text)
-    pat = re.compile(r"@media\b[^{]*", re.IGNORECASE)
-    while i < n:
-        m = pat.search(css_text, i)
-        if m is None:
-            out.append(css_text[i:])
-            break
-        out.append(css_text[i : m.start()])
-        header = m.group(0).lower()
-        brace = m.end()
-        if brace < n and css_text[brace] == "{" and "print" in header and "screen" not in header:
-            depth = 1
-            j = brace + 1
-            while j < n and depth > 0:
-                if css_text[j] == "{":
-                    depth += 1
-                elif css_text[j] == "}":
-                    depth -= 1
-                j += 1
-            i = j
-        else:
-            out.append(m.group(0))
-            i = brace
-    return "".join(out)
-
-
-@dataclass(frozen=True)
-class _CssRule:
-    """Static CSS rule affecting structural hiding or ink/background colour."""
-
-    chain: tuple[str, ...]
-    structural_hide: bool
-    ink_rgb: _Rgb255 | None
-    bg_rgb: _Rgb255 | None
-
-
 @dataclass(frozen=True)
 class _ElemState:
-    """Open HTML element frame with inherited visibility and colours."""
+    """Open HTML element frame with inherited visibility, attributes and colours."""
 
     tag: str
     elem_id: str
     classes: frozenset[str]
+    attrs: dict[str, str | None]
+    child_index: int
     structural_hidden: bool
     ignored: bool
-    ink_rgb: _Rgb255
-    bg_rgb: _Rgb255
+    ink_rgb: Rgb255
+    bg_rgb: Rgb255
+    counted_table: bool = False
 
     @property
     def is_hidden(self) -> bool:
@@ -184,85 +82,63 @@ class _ElemState:
         return max(abs(self.ink_rgb[i] - self.bg_rgb[i]) for i in range(3)) <= 8
 
 
-def _parse_style_decl(css_body: str) -> tuple[bool, _Rgb255 | None, _Rgb255 | None]:
-    """Extract ``(structural_hide, ink_rgb, bg_rgb)`` from a CSS declaration body."""
-    struct_hide = bool(_STRUCTURAL_HIDE_RE.search(css_body))
-    ink: _Rgb255 | None = None
-    for m in _COLOR_DECL_RE.finditer(css_body):
-        parsed = _parse_css_color(m.group(1))
-        if parsed is not None:
-            ink = parsed
-    bg: _Rgb255 | None = None
-    for m in _BG_DECL_RE.finditer(css_body):
-        parsed = _parse_css_color(m.group(1))
-        if parsed is not None:
-            bg = parsed
-    return struct_hide, ink, bg
-
-
-def _extract_css_rules(css_text: str) -> list[_CssRule]:
-    """Parse static screen-applicable CSS rules from a ``<style>`` block."""
-    cleaned = _CSS_COMMENT_RE.sub("", css_text).replace("<!--", "").replace("-->", "")
-    cleaned = _strip_media_print_blocks(cleaned)
-    rules: list[_CssRule] = []
-    for match in _CSS_RULE_RE.finditer(cleaned):
-        raw_sels, body = match.group(1), match.group(2)
-        if "@" in raw_sels:
-            continue
-        struct_hide, ink, bg = _parse_style_decl(body)
-        if not struct_hide and ink is None and bg is None:
-            continue
-        for sel in raw_sels.split(","):
-            tokens = [t for t in re.split(r"[\s>]+", sel.strip()) if t]
-            if tokens:
-                rules.append(_CssRule(tuple(tokens), struct_hide, ink, bg))
-    return rules
-
-
-def _match_simple_selector(sel: str, tag: str, elem_id: str, classes: frozenset[str]) -> bool:
-    part = sel.strip()
-    if not part:
-        return False
-    if part == "*":
-        return True
-    if part.startswith("."):
-        return part[1:] in classes
-    if part.startswith("#"):
-        return bool(elem_id) and elem_id == part[1:]
-    if "." in part:
-        t_part, c_part = part.split(".", 1)
-        return (not t_part or t_part.lower() == tag) and c_part in classes
-    if "#" in part:
-        t_part, i_part = part.split("#", 1)
-        return (not t_part or t_part.lower() == tag) and elem_id == i_part
-    return part.lower() == tag
-
-
 def _selector_chain_matches(
-    chain: tuple[str, ...],
+    rule: CssRule,
+    *,
     tag: str,
     elem_id: str,
     classes: frozenset[str],
+    attrs: dict[str, str | None],
+    child_index: int,
     ancestors: list[_ElemState],
 ) -> bool:
-    if not _match_simple_selector(chain[-1], tag, elem_id, classes):
+    last_sel, last_direct = rule.chain[-1]
+    if not matches_simple_selector(
+        last_sel,
+        tag=tag,
+        elem_id=elem_id,
+        classes=classes,
+        attrs=attrs,
+        child_index=child_index,
+    ):
         return False
-    if len(chain) == 1:
+    if len(rule.chain) == 1:
         return True
-    need_idx = len(chain) - 2
-    for anc in reversed(ancestors):
-        if _match_simple_selector(chain[need_idx], anc.tag, anc.elem_id, anc.classes):
-            need_idx -= 1
-            if need_idx < 0:
-                return True
-    return False
+    anc_idx = len(ancestors) - 1
+    need_direct = last_direct
+    for pos in range(len(rule.chain) - 2, -1, -1):
+        sel, prev_direct = rule.chain[pos]
+        matched = False
+        while anc_idx >= 0:
+            anc = ancestors[anc_idx]
+            anc_idx -= 1
+            if matches_simple_selector(
+                sel,
+                tag=anc.tag,
+                elem_id=anc.elem_id,
+                classes=anc.classes,
+                attrs=anc.attrs,
+                child_index=anc.child_index,
+            ):
+                matched = True
+                break
+            if need_direct:
+                return False
+        if not matched:
+            return False
+        need_direct = prev_direct
+    return True
 
 
 def _compute_elem_state(
     tag: str,
     attrs_map: dict[str, str | None],
-    css_rules: list[_CssRule],
+    css_rules: list[CssRule],
     ancestors: list[_ElemState],
+    *,
+    child_index: int,
+    filename: str,
+    line: int,
 ) -> _ElemState:
     """Compute inherited ink/background colour and visibility for an HTML element."""
     parent = ancestors[-1] if ancestors else None
@@ -282,45 +158,113 @@ def _compute_elem_state(
     ink_rgb = parent.ink_rgb if parent is not None else _DEFAULT_INK
     bg_rgb = parent.bg_rgb if parent is not None else _DEFAULT_BG
 
-    # HTML presentational attributes (bgcolor, <font color=...>)
-    bg_attr = _parse_css_color(attrs_map.get("bgcolor"))
-    if bg_attr is not None:
-        bg_rgb = bg_attr
-    if tag == "font":
-        font_color = _parse_css_color(attrs_map.get("color"))
-        if font_color is not None:
-            ink_rgb = font_color
+    bg_attr, bg_ok = parse_css_color(attrs_map.get("bgcolor"), is_background=True)
+    if not bg_ok:
+        raise refusal(
+            "undecidable_text_visibility",
+            f"{filename}:line {line}",
+            f"unsupported HTML bgcolor value {attrs_map.get('bgcolor')!r}",
+        )
+    if bg_attr is not None and bg_attr[3] > 0.02:
+        bg_rgb = blend_over_bg(bg_attr, bg_rgb)
 
-    # Matching <style> rules
+    if tag == "font" and attrs_map.get("color"):
+        font_col, col_ok = parse_css_color(attrs_map.get("color"), is_background=False)
+        if not col_ok:
+            raise refusal(
+                "undecidable_text_visibility",
+                f"{filename}:line {line}",
+                f"unsupported <font color> value {attrs_map.get('color')!r}",
+            )
+        if font_col is not None:
+            if font_col[3] <= 0.02:
+                struct_hidden = True
+            else:
+                ink_rgb = blend_over_bg(font_col, bg_rgb)
+
     for rule in css_rules:
-        if _selector_chain_matches(rule.chain, tag, elem_id, classes, ancestors):
+        if _selector_chain_matches(
+            rule,
+            tag=tag,
+            elem_id=elem_id,
+            classes=classes,
+            attrs=attrs_map,
+            child_index=child_index,
+            ancestors=ancestors,
+        ):
             if rule.structural_hide:
                 struct_hidden = True
-            if rule.ink_rgb is not None:
-                ink_rgb = rule.ink_rgb
-            if rule.bg_rgb is not None:
-                bg_rgb = rule.bg_rgb
+            if rule.bg_rgba is not None:
+                bg_rgb = blend_over_bg(rule.bg_rgba, bg_rgb)
+            if rule.ink_rgba is not None:
+                ink_rgb = blend_over_bg(rule.ink_rgba, bg_rgb)
 
-    # Inline style overrides stylesheet rules
     inline_style = attrs_map.get("style") or ""
     if inline_style:
-        st_hide, st_ink, st_bg = _parse_style_decl(inline_style)
+        st_hide, st_ink, st_bg = parse_style_decl(inline_style, filename=filename, line=line)
         if st_hide:
             struct_hidden = True
-        if st_ink is not None:
-            ink_rgb = st_ink
         if st_bg is not None:
-            bg_rgb = st_bg
+            bg_rgb = blend_over_bg(st_bg, bg_rgb)
+        if st_ink is not None:
+            ink_rgb = blend_over_bg(st_ink, bg_rgb)
 
     return _ElemState(
         tag=tag,
         elem_id=elem_id,
         classes=classes,
+        attrs=attrs_map,
+        child_index=child_index,
         structural_hidden=struct_hidden,
         ignored=ignored,
         ink_rgb=ink_rgb,
         bg_rgb=bg_rgb,
     )
+
+
+class _StylePrescanParser(HTMLParser):
+    """Fast pre-pass collecting all ``<style>`` blocks (before or after tables) and linked CSS."""
+
+    def __init__(self, *, filename: str, limits: LocalReaderLimits) -> None:
+        super().__init__(convert_charrefs=True)
+        self.filename = filename
+        self.limits = limits
+        self._in_style = False
+        self._style_line = 1
+        self._style_chunks: list[str] = []
+        self.css_rules: list[CssRule] = []
+        self.external_stylesheets: list[tuple[int, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        low = tag.lower()
+        line, _ = self.getpos()
+        if low == "style":
+            self._in_style = True
+            self._style_line = line
+            self._style_chunks = []
+        elif low == "link":
+            attrs_map = {k.lower(): (v or "") for k, v in attrs}
+            rel_tokens = attrs_map.get("rel", "").lower().split()
+            if "stylesheet" in rel_tokens:
+                href = attrs_map.get("href", "").strip() or "(unnamed)"
+                self.external_stylesheets.append((line, href))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "style" and self._in_style:
+            rules, has_import = extract_css_rules(
+                "".join(self._style_chunks),
+                filename=self.filename,
+                line=self._style_line,
+            )
+            self.css_rules.extend(rules)
+            if has_import:
+                self.external_stylesheets.append((self._style_line, "@import"))
+            self._in_style = False
+            self._style_chunks = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_style and data:
+            self._style_chunks.append(data)
 
 
 @dataclass(frozen=True)
@@ -333,25 +277,33 @@ class ParsedHtmlRow:
 
 @dataclass(frozen=True)
 class ExtractedHtmlGrid:
-    """Extracted visible table rows plus page title and non-table visible text."""
+    """Extracted visible table rows plus page title, non-table text, and linked stylesheets."""
 
     rows: tuple[ParsedHtmlRow, ...]
     title_text: str
     outside_text: tuple[tuple[int, str], ...]
+    external_stylesheets: tuple[tuple[int, str], ...] = ()
 
 
 class _HtmlTableExtractor(HTMLParser):
     """Safe stdlib HTML parser with optional end-tag closing and unified visibility."""
 
-    def __init__(self, *, filename: str, limits: LocalReaderLimits) -> None:
+    def __init__(
+        self,
+        *,
+        filename: str,
+        limits: LocalReaderLimits,
+        css_rules: list[CssRule],
+        external_stylesheets: list[tuple[int, str]],
+    ) -> None:
         super().__init__(convert_charrefs=True)
         self.filename = filename
         self.limits = limits
         self.tokens = 0
         self._stack: list[_ElemState] = []
-        self._in_style = False
-        self._style_chunks: list[str] = []
-        self._css_rules: list[_CssRule] = []
+        self._child_counts: list[int] = [0]
+        self._css_rules = css_rules
+        self._external_stylesheets = external_stylesheets
         self._in_table_depth = 0
         self._table_rows: list[tuple[int, list[tuple[int, int, str]]]] = []
         self._current_row_line: int | None = None
@@ -380,6 +332,10 @@ class _HtmlTableExtractor(HTMLParser):
     def _is_structurally_hidden_now(self) -> bool:
         return bool(self._stack and (self._stack[-1].structural_hidden or self._stack[-1].ignored))
 
+    def _pop_stack_to(self, idx: int) -> None:
+        del self._stack[idx:]
+        del self._child_counts[idx + 1 :]
+
     def _pop_to_tag(self, targets: frozenset[str]) -> bool:
         """Pop down to the nearest matching open tag within the current table."""
         for idx in range(len(self._stack) - 1, -1, -1):
@@ -387,7 +343,7 @@ class _HtmlTableExtractor(HTMLParser):
             if t == "table":
                 return False
             if t in targets:
-                del self._stack[idx:]
+                self._pop_stack_to(idx)
                 return True
         return False
 
@@ -441,8 +397,8 @@ class _HtmlTableExtractor(HTMLParser):
         line, _ = self.getpos()
         attrs_map = {k.lower(): v for k, v in attrs}
 
-        # HTML5 optional end-tag closure rules for table elements.
-        if self._in_table_depth == 1:
+        # HTML5 optional end-tag closure rules for the active outer table only.
+        if self._in_table_depth == 1 and not self._is_structurally_hidden_now():
             if low in _CELL_TAGS:
                 self._close_open_cell()
             elif low == "tr":
@@ -450,26 +406,48 @@ class _HtmlTableExtractor(HTMLParser):
             elif low in _TABLE_SECTION_TAGS:
                 self._close_open_section()
 
+        self._child_counts[-1] += 1
+        child_idx = self._child_counts[-1]
+
         is_void = low in _VOID_ELEMENTS
-        state = _compute_elem_state(low, attrs_map, self._css_rules, self._stack)
+        state = _compute_elem_state(
+            low,
+            attrs_map,
+            self._css_rules,
+            self._stack,
+            child_index=child_idx,
+            filename=self.filename,
+            line=line,
+        )
+        will_count_table = low == "table" and not state.structural_hidden and not state.ignored
+        if will_count_table:
+            state = _ElemState(
+                tag=state.tag,
+                elem_id=state.elem_id,
+                classes=state.classes,
+                attrs=state.attrs,
+                child_index=state.child_index,
+                structural_hidden=state.structural_hidden,
+                ignored=state.ignored,
+                ink_rgb=state.ink_rgb,
+                bg_rgb=state.bg_rgb,
+                counted_table=True,
+            )
         if not is_void:
             self._stack.append(state)
+            self._child_counts.append(0)
             if len(self._stack) > self.limits.max_nesting:
                 raise refusal(
                     "nesting_limit",
                     f"{self.filename}:line {line}",
                     f"HTML nesting depth {len(self._stack)} exceeds limit {self.limits.max_nesting}",
                 )
-        if low == "style":
-            self._in_style = True
-            self._style_chunks = []
-            return
         if low == "title":
             self._in_title = True
             return
         if self._is_structurally_hidden_now():
             return
-        if low == "table":
+        if will_count_table:
             self._in_table_depth += 1
         elif low == "tr" and self._in_table_depth == 1:
             if len(self._table_rows) >= self.limits.max_rows:
@@ -497,13 +475,22 @@ class _HtmlTableExtractor(HTMLParser):
         low = tag.lower()
         if low in _VOID_ELEMENTS:
             return
-        if low == "style" and self._in_style:
-            self._css_rules.extend(_extract_css_rules("".join(self._style_chunks)))
-            self._in_style = False
-            self._style_chunks = []
         if low == "title":
             self._in_title = False
-        if self._in_table_depth == 1:
+
+        if low == "table":
+            for idx in range(len(self._stack) - 1, -1, -1):
+                if self._stack[idx].tag == "table":
+                    was_counted = self._stack[idx].counted_table
+                    if was_counted and self._in_table_depth == 1:
+                        self._close_open_section()
+                    if was_counted and self._in_table_depth > 0:
+                        self._in_table_depth -= 1
+                    self._pop_stack_to(idx)
+                    return
+            return
+
+        if self._in_table_depth == 1 and not self._is_structurally_hidden_now():
             if low in _CELL_TAGS:
                 self._close_open_cell()
                 return
@@ -513,15 +500,10 @@ class _HtmlTableExtractor(HTMLParser):
             if low in _TABLE_SECTION_TAGS:
                 self._close_open_section()
                 return
-            if low == "table":
-                self._close_open_section()
-                self._in_table_depth -= 1
-        elif low == "table" and self._in_table_depth > 0:
-            self._in_table_depth -= 1
 
         for idx in range(len(self._stack) - 1, -1, -1):
             if self._stack[idx].tag == low:
-                del self._stack[idx:]
+                self._pop_stack_to(idx)
                 break
 
     def close(self) -> None:
@@ -533,9 +515,6 @@ class _HtmlTableExtractor(HTMLParser):
         if not data:
             return
         self._bump_token()
-        if self._in_style:
-            self._style_chunks.append(data)
-            return
         if self._in_title:
             self._title_chunks.append(data)
             return
@@ -580,12 +559,21 @@ class _HtmlTableExtractor(HTMLParser):
             rows=tuple(rows),
             title_text=norm_html_ws(" ".join(self._title_chunks)),
             outside_text=tuple(self._outside_text),
+            external_stylesheets=tuple(self._external_stylesheets),
         )
 
 
 def extract_html_grid(text: str, *, filename: str, limits: LocalReaderLimits) -> ExtractedHtmlGrid:
     """Parse ``text`` with stdlib ``html.parser`` and return the visible table grid."""
-    parser = _HtmlTableExtractor(filename=filename, limits=limits)
+    prescan = _StylePrescanParser(filename=filename, limits=limits)
+    prescan.feed(text)
+    prescan.close()
+    parser = _HtmlTableExtractor(
+        filename=filename,
+        limits=limits,
+        css_rules=prescan.css_rules,
+        external_stylesheets=prescan.external_stylesheets,
+    )
     parser.feed(text)
     parser.close()
     return parser.build_grid()
