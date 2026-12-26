@@ -53,19 +53,21 @@ export const dataEn: DataCopy = {
 	fileDescriptionFallback: "Open file belonging to this release ({licence}).",
 	apiHeading: "Read API and machine-readable files",
 	apiIntro:
-		"Every frozen read-API answer is published as a static JSON file under this release. Append “.json” to any path marked x-frozen: true in the OpenAPI document.",
-	apiPrefixLabel: "Prefix of this release:",
-	apiOpenApiDesc: "OpenAPI 3.1 specification of all endpoints and fields, bound to this release's frozen prefix.",
+		"Every frozen read-API answer is published as a static JSON file under this release. Simply append “.json” to any path listed below or marked as a static file in the OpenAPI description.",
+	apiPrefixLabel: "Path prefix of this release:",
+	apiOpenApiDesc: "Machine-readable OpenAPI 3.1 description of all addresses and fields, bound to this release.",
 	apiLlmsDeDesc: "Compact German guide for AI assistants and scripts with all URLs and rules.",
 	apiLlmsEnDesc: "Compact English guide for AI assistants and scripts built from the same facts.",
 	apiRunningOnlyNote:
-		"The /v1/elections/{ars}/results endpoint returns raw rows on a running API server only; for full raw rows use votes.csv or votes.parquet.",
+		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; for all raw rows use votes.csv or votes.parquet above on this page.",
+	apiRunningOnlyEmptyNote:
+		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; in this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
 	workedHeading: "Worked example",
-	workedLead: "In two steps you first fetch the catalogue of all elections and then retrieve one full election result:",
+	workedLead: "In two steps you first fetch the list of all elections and then retrieve one full election result:",
 	workedStep1: "1. Fetch all elections and named gaps for the municipality:",
-	workedStep2: "2. Use an election's slug to fetch its complete result – here {title}:",
+	workedStep2: "2. Use an election's short key from that list to fetch its complete result – here {title}:",
 	workedFieldsNote:
-		"The JSON response holds election (metadata), result (municipality totals), places (local places), units (polling and postal districts), checks (verification results), notes (reader notes), and sources (official files).",
+		"The JSON response holds the election's key facts (field “election”), municipality totals (“result”), local places (“places”), single polling and postal districts (“units”), automated verification checks (“checks”), reader notes (“notes”), and official sources (“sources”).",
 	apiEndpointsHeading: "All frozen JSON addresses of this release",
 	apiEndpoints: {
 		areas: "All municipalities included in this release.",
@@ -101,6 +103,8 @@ export const dataEn: DataCopy = {
 		"{project}: Elections {municipality}, release {label} (published {date}), {url}, licence: {licence} – based on official election results from the respective returning officers.",
 	citePublisherNote:
 		"For specific figures please also credit the official returning officer or statistical office named at each result (and in LICENSE.txt / sources.csv). Original files are not redistributed here; the publisher's official notice remains binding.",
+	citePublisherEmptyNote:
+		"For specific figures please also credit the official returning officer or statistical office named at each result. Original files are not redistributed here; the publisher's official notice remains binding.",
 	methodLinkText: "How figures are checked and combined is explained on the method page",
 	llms: {
 		title: "Elections {municipality}",
@@ -132,11 +136,12 @@ export const dataEn: DataCopy = {
 		counterpartLlmsLabel: "German guide (llms.txt)",
 		apiHeading: "Frozen read API",
 		apiNote:
-			"Every path marked x-frozen: true in the OpenAPI file is served as a static JSON file under this release prefix (path + .json).",
-		apiPrefixLabel: "Prefix",
+			"Every path marked as a static file (x-frozen: true) in the OpenAPI description is served as a fixed JSON file under this release's path prefix (path + .json).",
+		apiPrefixLabel: "Path prefix",
+		apiEntryLabel: "Entry point",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Worked example",
-		workedIntro: "1) Fetch the election catalogue, 2) fetch a single election by its slug:",
+		workedIntro: "1) Fetch the election list, 2) fetch a single election by its short key (slug):",
 		filesHeading: "Open dataset files",
 		filesEmptyNote:
 			"This release archive holds no separate CSV/Parquet files; use the frozen JSON answers or the CSV downloads on individual pages. Release: {releaseUrl}",

@@ -82,6 +82,7 @@ export interface DataGuideModel {
 	readonly githubReleaseUrl: string;
 	readonly githubHost: string;
 	readonly datasetPrefixUrl: string;
+	readonly citeUrl: string;
 	readonly apiPrefixRoute: string;
 	readonly apiPrefixUrl: string;
 	readonly openApiUrl: string;
@@ -247,13 +248,15 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		? frozenApiUrl(site, release.label, `/v1/elections/${ars}/elections/${sampleElection.slug}`)
 		: null;
 	const workedElectionTitle = sampleElection ? sampleElection.title[locale] : null;
+	const hasManifestFile = allFiles.some((f) => f.path === "manifest.json");
+	const citeUrl = hasManifestFile ? absUrl(site, datasetFileRoute(release.label, "manifest.json")) : workedCatalogueUrl;
 
 	const citationText = fill(d.citeTemplate, {
 		project: portal.projectName,
 		municipality,
 		label: release.label,
 		date: releaseDateFormatted,
-		url: datasetPrefixUrl,
+		url: citeUrl,
 		licence: licenceName,
 	});
 
@@ -280,6 +283,7 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		githubReleaseUrl,
 		githubHost: urlHost(githubReleaseUrl),
 		datasetPrefixUrl,
+		citeUrl,
 		apiPrefixRoute,
 		apiPrefixUrl,
 		openApiUrl,
@@ -325,7 +329,7 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 	];
 
 	const apiLines = [
-		`- ${l.apiPrefixLabel}: ${model.apiPrefixUrl}`,
+		`- ${l.apiPrefixLabel}: \`${model.apiPrefixRoute}\` (${l.apiEntryLabel}: ${model.endpoints[0].url})`,
 		`- ${l.openApiLabel}: ${model.openApiUrl}`,
 		...model.endpoints.map((ep) => `- ${ep.description} ${ep.url}`),
 	];

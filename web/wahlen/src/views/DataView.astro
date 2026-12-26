@@ -142,7 +142,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 			<p class="data-prose">{d.apiIntro}</p>
 			<p class="api-prefix-line">
 				<span>{d.apiPrefixLabel}</span>{" "}
-				<code class="mono code-chip" data-api-prefix>{model.apiPrefixUrl}</code>
+				<code class="mono code-chip" data-api-prefix>{model.apiPrefixRoute}</code>
 			</p>
 		</div>
 
@@ -188,7 +188,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 
 		<div class="section-head-block">
 			<h3 class="display-md">{d.apiEndpointsHeading}</h3>
-			<p class="data-prose">{fill(d.apiRunningOnlyNote, { ars: model.ars })}</p>
+			<p class="data-prose">
+				{fill(model.allFiles.length > 0 ? d.apiRunningOnlyNote : d.apiRunningOnlyEmptyNote, { ars: model.ars })}
+			</p>
 		</div>
 
 		<dl class="api-endpoints-list">
@@ -260,7 +262,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 		<div class="cite-box arbo-surface">
 			<p class="cite-label">{d.citeExampleLabel}</p>
 			<blockquote class="cite-quote" data-cite-text>{model.citationText}</blockquote>
-			<p class="data-prose">{d.citePublisherNote}</p>
+			<p class="data-prose">{model.allFiles.length > 0 ? d.citePublisherNote : d.citePublisherEmptyNote}</p>
 		</div>
 
 		<p class="method-followup">

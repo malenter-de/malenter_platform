@@ -55,21 +55,23 @@ export const dataDe = {
 	fileDescriptionFallback: "Offene Datei dieser Veröffentlichung ({licence}).",
 	apiHeading: "Lese-Schnittstelle (API) und maschinenlesbare Dateien",
 	apiIntro:
-		"Jede Antwort der Lese-Schnittstelle liegt als feste JSON-Datei unter dieser Veröffentlichung. Hänge einfach „.json“ an einen als eingefroren markierten Pfad aus der OpenAPI-Beschreibung an.",
-	apiPrefixLabel: "Präfix dieser Veröffentlichung:",
+		"Jede Antwort der Lese-Schnittstelle liegt als feste JSON-Datei unter dieser Veröffentlichung. Hänge einfach „.json“ an einen Pfad aus der Liste unten oder aus der OpenAPI-Beschreibung an (dort als statische Datei markiert).",
+	apiPrefixLabel: "Pfad-Präfix dieser Veröffentlichung:",
 	apiOpenApiDesc:
-		"OpenAPI-3.1-Beschreibung aller Endpunkte und Felder, gebunden an das feste Präfix dieser Veröffentlichung.",
+		"Maschinenlesbare Beschreibung aller Abrufadressen und Felder (OpenAPI 3.1), gebunden an diese Veröffentlichung.",
 	apiLlmsDeDesc: "Kompakter Einstieg auf Deutsch für KI-Assistenten und Skripte mit allen Adressen und Regeln.",
 	apiLlmsEnDesc: "Kompakter Einstieg auf Englisch für KI-Assistenten und Skripte aus denselben Daten.",
 	apiRunningOnlyNote:
-		"Der Endpunkt /v1/elections/{ars}/results liefert Rohzeilen nur über einen laufenden API-Server; für alle Rohdaten nutze direkt votes.csv oder votes.parquet.",
+		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; für alle Rohdaten nutze direkt votes.csv oder votes.parquet oben auf dieser Seite.",
+	apiRunningOnlyEmptyNote:
+		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; in dieser Veröffentlichung nutzt du die festen JSON-Adressen unten oder die CSV-Tabellen direkt auf den Wahl-, Orts- und Verlaufsseiten.",
 	workedHeading: "Ein konkretes Beispiel",
 	workedLead:
 		"So holst du dir in zwei Schritten erst die Liste aller Wahlen und danach ein vollständiges Wahlergebnis:",
 	workedStep1: "1. Alle Wahlen und Lücken der Gemeinde abrufen:",
-	workedStep2: "2. Danach mit dem Schlüssel (slug) das vollständige Ergebnis einer Wahl laden – hier {title}:",
+	workedStep2: "2. Danach mit dem Wahl-Kürzel aus dieser Liste das vollständige Ergebnis laden – hier {title}:",
 	workedFieldsNote:
-		"Die Antwort liefert unter anderem election (Metadaten), result (Gesamtergebnis), places (Ortsteile), units (Wahl- und Briefwahlbezirke), checks (Prüfungen), notes (Hinweise) und sources (amtliche Quellen).",
+		"Die JSON-Antwort enthält die Eckdaten der Wahl (Feld „election“), das Gesamtergebnis („result“), die Ortsteile („places“), die einzelnen Wahl- und Briefwahlbezirke („units“), die automatischen Prüfungen („checks“), redaktionelle Hinweise („notes“) und die amtlichen Quellen („sources“).",
 	apiEndpointsHeading: "Alle eingefrorenen JSON-Adressen dieser Veröffentlichung",
 	apiEndpoints: {
 		areas: "Alle Gemeinden, für die diese Veröffentlichung Ergebnisse enthält.",
@@ -105,6 +107,8 @@ export const dataDe = {
 		"{project}: Wahlen {municipality}, Veröffentlichung {label} (Stand {date}), {url}, Lizenz: {licence} – auf Grundlage der amtlichen Wahldaten der jeweils genannten Wahlleitungen.",
 	citePublisherNote:
 		"Nenne bei konkreten Ergebnissen bitte zusätzlich die jeweilige amtliche Wahlleitung oder Statistikstelle aus der Quelle am Ergebnis (und aus LICENSE.txt / sources.csv). Originale Dateien werden hier nicht weiterverbreitet; verbindlich bleibt das Original beim Herausgeber.",
+	citePublisherEmptyNote:
+		"Nenne bei konkreten Ergebnissen bitte zusätzlich die jeweilige amtliche Wahlleitung oder Statistikstelle aus der Quelle am Ergebnis. Originale Dateien werden hier nicht weiterverbreitet; verbindlich bleibt das Original beim Herausgeber.",
 	methodLinkText: "Wie die Zahlen geprüft und zusammengeführt werden, erklärt die Methode",
 	llms: {
 		title: "Wahlen {municipality}",
@@ -136,11 +140,12 @@ export const dataDe = {
 		counterpartLlmsLabel: "Englische Übersicht (llms.txt)",
 		apiHeading: "Eingefrorene Lese-Schnittstelle (API)",
 		apiNote:
-			"Jeder mit x-frozen: true markierte Pfad in der OpenAPI-Datei liegt als statische JSON-Datei unter dem Präfix dieser Veröffentlichung (Pfad + .json).",
-		apiPrefixLabel: "Präfix",
+			"Jeder als statische Datei markierte Pfad (x-frozen: true) in der OpenAPI-Beschreibung liegt als feste JSON-Datei unter dem Pfad-Präfix dieser Veröffentlichung (Pfad + .json).",
+		apiPrefixLabel: "Pfad-Präfix",
+		apiEntryLabel: "Einstieg",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Beispielabruf",
-		workedIntro: "1) Katalog aller Wahlen abrufen, 2) gewünschte Wahl über ihren slug laden:",
+		workedIntro: "1) Liste aller Wahlen abrufen, 2) gewünschte Wahl über ihr Kürzel (slug) laden:",
 		filesHeading: "Offene Datensatz-Dateien",
 		filesEmptyNote:
 			"Diese Veröffentlichung enthält keine gesonderten CSV-/Parquet-Dateien im Archiv; nutze die eingefrorenen JSON-Antworten oder die CSV-Downloads auf den Einzelseiten. Release: {releaseUrl}",
