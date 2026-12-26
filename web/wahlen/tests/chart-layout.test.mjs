@@ -304,3 +304,30 @@ test("F6: narrow split charts preserve canonical break numbers and dash/marker s
 	assert.equal(narrowExtra.series[0].dashArray, wide.series[6].dashArray);
 	assert.equal(narrowExtra.series[0].markerShape, wide.series[6].markerShape);
 });
+
+test("R2-F3: a break on a point without a figure keeps its mark and reason at the next drawn point", () => {
+	const pt = (year, value, joined, breakReason) => ({
+		election: `e-${year}`,
+		date: `${year}-09-01`,
+		value,
+		valueText: value === null ? "–" : `${value}`,
+		joined,
+		breakReason,
+	});
+	const layout = computeLineChartLayout(
+		[
+			{
+				id: "turnout",
+				label: "T",
+				colourClass: "x",
+				points: [pt(2017, 60, false, null), pt(2021, null, false, "counted another way"), pt(2025, 62, true, null)],
+			},
+		],
+		BASE_OPTS,
+	);
+	assert.equal(layout.series[0].segments.length, 0, "line stops across the null point");
+	assert.equal(layout.breaks.length, 1, "the break reason on the null point must be listed at the next drawn point");
+	assert.equal(layout.breaks[0].reason, "counted another way");
+	assert.equal(layout.breaks[0].fromYear, "2017");
+	assert.equal(layout.breaks[0].toYear, "2025");
+});
