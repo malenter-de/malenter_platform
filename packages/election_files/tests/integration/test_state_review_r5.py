@@ -360,3 +360,78 @@ def test_ballot_box_with_postal_voters_and_separate_postal_keeps_separate_and_no
     assert len(l1_notes) == 1
     assert l1_notes[0].source_ref == bb.source_ref
     assert "2" in l1_notes[0].message
+
+
+def _to_strict_ooxml(src: Path, dst: Path) -> Path:
+    """Rewrite a transitional .xlsx into Strict Open XML Spreadsheet namespaces."""
+    with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w") as zout:
+        for name in zin.namelist():
+            data = zin.read(name)
+            data = data.replace(
+                b"http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+                b"http://purl.oclc.org/ooxml/spreadsheetml/main",
+            )
+            data = data.replace(
+                b"http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                b"http://purl.oclc.org/ooxml/officeDocument/relationships",
+            )
+            zout.writestr(name, data)
+    return dst
+
+
+def test_strict_open_xml_workbook_formulas_and_merges_are_detected(tmp_path: Path) -> None:
+    """Reproduce L4: Strict Open XML workbooks must still have formulas and merges checked."""
+    trans_formula = _write_state_wb(
+        tmp_path / "trans_f.xlsx",
+        "Landtagswahl 2017",
+        [["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88]],
+        formulas={(4, 8): "G4+H4"},
+    )
+    strict_formula = _to_strict_ooxml(trans_formula, tmp_path / "strict_formula.xlsx")
+    with pytest.raises(ElectionFileError, match=r"Formula.*strict_formula\.xlsx.*2017:I4"):
+        read_election_file(strict_formula, state_prefix="990")
+
+    trans_merge = write_minimal_xlsx(
+        tmp_path / "trans_m.xlsx",
+        [
+            (
+                "2017",
+                [
+                    ["Landtagswahl 2017"],
+                    [
+                        "Statistische Kennziffer",
+                        "Wahlberechtigte",
+                        "",
+                        "",
+                        "Wähler",
+                        "",
+                        "",
+                        "Stimmen",
+                        "",
+                        "Von den gültigen Stimmen entfielen auf",
+                        "",
+                    ],
+                    [
+                        "",
+                        "ohne Sperrvermerk",
+                        "mit Sperrvermerk",
+                        "insgesamt",
+                        "ohne Wahlschein",
+                        "Briefwähler",
+                        "insgesamt",
+                        "ungültig",
+                        "gültig",
+                        "ALP",
+                        "BVP",
+                    ],
+                    ["", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"],
+                    ["77042001", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88],
+                ],
+                ["B2:E2"],  # Shifted over B1
+                None,
+            )
+        ],
+    )
+    strict_merge = _to_strict_ooxml(trans_merge, tmp_path / "strict_merge.xlsx")
+    with pytest.raises(ElectionFileError, match=r"shifted over codes.*strict_merge\.xlsx"):
+        read_election_file(strict_merge, state_prefix="990")
