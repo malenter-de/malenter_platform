@@ -107,7 +107,9 @@ const NARROW_OPTS = $derived({
 });
 
 const wideLayout = $derived(computeLineChartLayout(series, WIDE_OPTS));
-const narrowLayout = $derived(computeLineChartLayout(narrowPrimarySeries, NARROW_OPTS));
+const narrowLayout = $derived(
+	computeLineChartLayout(narrowPrimarySeries, { ...NARROW_OPTS, canonicalBreaks: wideLayout.breaks }),
+);
 
 function safeIdSlug(raw: string): string {
 	return (
@@ -165,6 +167,7 @@ const foldedNarrowLayout = $derived(
 				maxLabelChars: 10,
 				yMaxFloor: 10,
 				timelineDates,
+				canonicalBreaks: foldedWideLayout?.breaks,
 			})
 		: null,
 );
@@ -184,6 +187,8 @@ const narrowExtraLayout = $derived(
 				yMaxFloor: 20,
 				forceYMax,
 				timelineDates,
+				styleOffset: NARROW_LIMIT,
+				canonicalBreaks: wideLayout.breaks,
 			})
 		: null,
 );

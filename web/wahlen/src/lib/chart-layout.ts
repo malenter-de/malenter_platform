@@ -46,6 +46,8 @@ export interface ChartLayoutOptions {
 	readonly yMaxFloor?: number;
 	readonly forceYMax?: number;
 	readonly timelineDates?: readonly string[];
+	readonly styleOffset?: number;
+	readonly canonicalBreaks?: readonly LayoutBreak[];
 }
 
 export interface LayoutPoint {
@@ -394,7 +396,7 @@ export function computeLineChartLayout(
 
 	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
 		const s = seriesInput[sIdx];
-		const styleIdx = (s.styleIndex ?? sIdx) % DASH_PATTERNS.length;
+		const styleIdx = (s.styleIndex ?? sIdx + (options.styleOffset ?? 0)) % DASH_PATTERNS.length;
 		const dashArray = DASH_PATTERNS[styleIdx] ?? null;
 		const markerShape = MARKER_SHAPES[styleIdx % MARKER_SHAPES.length] ?? "circle";
 
@@ -499,6 +501,9 @@ export function computeLineChartLayout(
 	const rawBreaks = [...breakAccumulator.values()].sort(
 		(a, b) => a.x - b.x || a.fromDate.localeCompare(b.fromDate) || a.reason.localeCompare(b.reason),
 	);
+	const canonicalNum = new Map(
+		(options.canonicalBreaks ?? []).map((b) => [`${b.fromDate}|${b.toDate}|${b.reason}`, b.number]),
+	);
 	const breaks: LayoutBreak[] = [];
 	const minBadgeGap = 18;
 	for (let i = 0; i < rawBreaks.length; i++) {
@@ -509,7 +514,7 @@ export function computeLineChartLayout(
 			badgeX = Math.min(plotRight - 8, prevBadgeX + minBadgeGap);
 		}
 		breaks.push({
-			number: i + 1,
+			number: canonicalNum.get(`${b.fromDate}|${b.toDate}|${b.reason}`) ?? i + 1,
 			x: b.x,
 			badgeX: round1(badgeX),
 			badgeRectX: round1(badgeX - 8),
