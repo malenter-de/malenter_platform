@@ -604,6 +604,35 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
         """
         DO $$
         DECLARE
+            bad_count integer;
+            sample_file text;
+            sample_sha text;
+            sample_years text;
+        BEGIN
+            WITH multi_year AS (
+                SELECT
+                    l.document_id,
+                    d.filename,
+                    d.sha256,
+                    string_agg(DISTINCT l.plan_year::text, ', ' ORDER BY l.plan_year::text) AS years
+                FROM haushalt.load l
+                JOIN core.document d ON d.id = l.document_id
+                GROUP BY l.document_id, d.filename, d.sha256
+                HAVING count(DISTINCT l.plan_year) > 1
+            )
+            SELECT count(*), min(filename), min(sha256), min(years)
+            INTO bad_count, sample_file, sample_sha, sample_years
+            FROM multi_year;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0030 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0030 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
+                    bad_count, sample_file, sample_sha, sample_years;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
             missing_count integer;
         BEGIN
             SELECT count(*) INTO missing_count

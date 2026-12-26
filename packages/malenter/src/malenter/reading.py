@@ -326,10 +326,10 @@ class Reading:
     @property
     def year(self) -> int | None:
         """The single fiscal year of the document's tables, or ``None`` when none or mixed."""
-        years = {table.year for table in self.tables}
+        years = {table.year for table in self.tables if table.year is not None}
         return next(iter(years)) if len(years) == 1 else None
 
     @property
     def years(self) -> tuple[int, ...]:
         """All distinct fiscal years present across the document's tables, ascending."""
-        return tuple(sorted({table.year for table in self.tables}))
+        return tuple(sorted({table.year for table in self.tables if table.year is not None}))

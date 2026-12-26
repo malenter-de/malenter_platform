@@ -669,15 +669,16 @@ def map_reading(
     multiple plan years and ``plan_year`` is given, selects only that year's
     tables.
     """
-    selected_tables = (
-        [t for t in reading.tables if t.year == plan_year]
-        if plan_year is not None and len(reading.years) > 1
-        else list(reading.tables)
-    )
-    if plan_year is not None and len(reading.years) > 1 and not selected_tables:
-        years_desc = ", ".join(str(y) for y in reading.years)
-        msg = f"Reading carries plan years ({years_desc}), none matching plan_year={plan_year}"
-        raise LoadError(msg)
+    if plan_year is not None and reading.years:
+        selected_tables = [t for t in reading.tables if t.year == plan_year]
+        if not selected_tables:
+            years_desc = ", ".join(str(y) for y in reading.years)
+            msg = (
+                f"Reading carries plan year(s) ({years_desc}), none matching plan_year={plan_year}"
+            )
+            raise LoadError(msg)
+    else:
+        selected_tables = list(reading.tables)
 
     filtered_reading = (
         Reading(
