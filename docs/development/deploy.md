@@ -265,16 +265,18 @@ origin (`[portals.wahlen].site`), imprint and privacy links come from
 
 ### 6.1 Make the data release
 
-Freeze the checked answers locally with `just elections-freeze` (passing the
-archive root that `instances/malente/elections/sources.toml` is relative to, as
-in [packages/wahlen/README.md](../../packages/wahlen/README.md)), then package
+Freeze the checked answers locally with `just elections-freeze` (passing
+the folder of each archive that `instances/malente/elections/sources.toml` names,
+as in [packages/wahlen/README.md](../../packages/wahlen/README.md)), then package
 them into a deterministic `wahlen-release.tar.gz` containing `api/v1/` and
 `SHA256SUMS`:
 
 ```bash
 just elections-freeze \
   --instance instances/malente \
-  --archive ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
+  --archive bundeswahlleiterin="$HOME/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE" \
+  --archive statistik_nord="$HOME/datasets/STATISTIK_NORD/WAHLEN_SH" \
+  --archive wahlen_sh="$HOME/datasets/WAHLEN_SH/WAHLBEZIRKE" \
   --out _workspace/wahlen-release
 just wahlen-release _workspace/wahlen-release
 ```

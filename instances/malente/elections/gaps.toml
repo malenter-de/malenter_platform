@@ -1,24 +1,22 @@
 # Documented election data gaps for Malente.
-# Source: docs/research/elections-2026-12.md ("Coverage" and "Whom to ask for what").
-# State (2005-2022), county (2008, 2018, 2023), municipal (2018, 2023) and
-# mayoral (2016 first ballot, 2022) official files are archived and await their
-# format readers in follow-up packages; listed here are every missing official
-# record since 2000 from the research note's coverage tables plus the two state
-# referendums (1997, 1998) that lack municipality-level figures.
+# Source: docs/research/elections-2026-12.md ("Coverage").
+# Lists every official election between 2000 and today that is missing or only
+# partly loaded (plus the 1997/1998 state referendums lacking municipality
+# figures), stating honestly what exists without claiming anybody was asked.
 
 [[gap]]
 kind = "state_referendum"
 from = 1997-11-30
 to = 1997-11-30
 missing = "votes"
-note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1997 state referendum: no official result is published for the municipality." }
+note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 1/1998).", en = "1997 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 1/1998)." }
 
 [[gap]]
 kind = "state_referendum"
 from = 1998-09-27
 to = 1998-09-27
 missing = "votes"
-note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1998 state referendum: no official result is published for the municipality." }
+note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 11/12 1998).", en = "1998 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 11/12 1998)." }
 
 [[gap]]
 kind = "state"
@@ -31,8 +29,8 @@ note = { de = "Landtagswahl 2000: Keine amtliche Ergebnisdatei online veröffent
 kind = "district_council"
 from = 2003-03-02
 to = 2003-03-02
-missing = "districts"
-note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 reports municipality totals only; official per-district results are not published." }
+missing = "everything"
+note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 prints the municipality total only (not read yet); official per-district results are not published." }
 
 [[gap]]
 kind = "municipal_council"
@@ -45,8 +43,8 @@ note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nen
 kind = "european"
 from = 2004-06-13
 to = 2004-06-13
-missing = "districts"
-note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only; official per-district results are not published." }
+missing = "everything"
+note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only (not read yet); official per-district results are not published." }
 
 [[gap]]
 kind = "district_administrator"
@@ -59,8 +57,8 @@ note = { de = "Landratswahl 2006: Die amtliche Bekanntmachung des Kreises Osthol
 kind = "municipal_council"
 from = 2008-05-25
 to = 2008-05-25
-missing = "districts"
-note = { de = "Gemeindewahl 2008: Das amtliche Ergebnis liegt nur für die Gesamtgemeinde vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2008 municipal council election: official results are published for the whole municipality only, not per polling district." }
+missing = "votes"
+note = { de = "Gemeindewahl 2008: Auf der Ergebnis-Seite des Kreises Ostholstein liegt das amtliche Gemeindeergebnis vor (noch nicht eingelesen), im Statistischen Bericht B VII 3/5 08 T2 die 27 Sitze; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2008 municipal council election: Kreis Ostholstein's result page holds the official municipality total (not read yet) and statistical report B VII 3/5 08 T2 prints the 27 seats; per-district results are not published." }
 
 [[gap]]
 kind = "mayor"
@@ -70,11 +68,18 @@ missing = "votes"
 note = { de = "Bürgermeisterwahl 2008: Auf einer archivierten Seite der Gemeinde ist nur der Stimmenanteil (66,84 %) überliefert; amtliche Stimmenzahlen und Wahlbezirke sind nicht veröffentlicht.", en = "2008 mayoral election: only the winner's share (66.84 %) survives on an archived municipal page; official vote counts and district figures are not published." }
 
 [[gap]]
+kind = "state"
+from = 2012-05-06
+to = 2012-05-06
+missing = "everything"
+note = { de = "Landtagswahl 2012: Die Wahlbezirksdatei des Statistikamts Nord ist nicht mehr online; die archivierte Ergebnis-Seite des Kreises Plön enthält Malentes Wahlbezirke, ist aber noch nicht eingelesen.", en = "2012 state election: Statistikamt Nord no longer serves its district file online; the archived result page of Kreis Plön holds Malente's districts and is not read yet." }
+
+[[gap]]
 kind = "district_council"
 from = 2013-05-26
 to = 2013-05-26
-missing = "districts"
-note = { de = "Kreistagswahl 2013: Beim Kreis Ostholstein liegt amtlich nur das Gemeindeergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2013 county council election: Kreis Ostholstein publishes the municipality total only; official per-district results are not published." }
+missing = "everything"
+note = { de = "Kreistagswahl 2013: Beim Kreis Ostholstein liegt amtlich nur das Gemeindeergebnis vor (noch nicht eingelesen); Wahlbezirksergebnisse sind nur als nichtamtliche Kopie in einem Forschungsarchiv bekannt.", en = "2013 county council election: Kreis Ostholstein publishes the municipality total only (not read yet); per-district figures exist only as an unofficial copy in a research archive." }
 
 [[gap]]
 kind = "municipal_council"
@@ -92,7 +97,28 @@ note = { de = "Bürgerentscheid 2014 (Schulzusammenschluss Malente/Hutzfeld): Nu
 
 [[gap]]
 kind = "mayor"
+from = 2016-05-29
+to = 2016-05-29
+missing = "everything"
+note = { de = "Bürgermeisterwahl 2016, erster Wahlgang: Auf dem archivierten Wahlserver der Gemeinde liegt nur ein vorläufiges Endergebnis nach Wahlbezirken vor (noch nicht eingelesen).", en = "2016 mayoral election, first ballot: only a preliminary per-district result survives on the archived municipal result server (not read yet)." }
+
+[[gap]]
+kind = "mayor"
 from = 2016-06-19
 to = 2016-06-19
 missing = "everything"
-note = { de = "Bürgermeisterwahl 2016, Stichwahl: Auf dem ehemaligen Wahlserver der Gemeinde nicht archiviert und kein amtliches Ergebnis veröffentlicht (erster Wahlgang vom 29. Mai 2016 nur vorläufig).", en = "2016 mayoral run-off: not archived on the former municipal result server and no official result is published (first ballot of 29 May 2016 exists only as preliminary result)." }
+note = { de = "Bürgermeisterwahl 2016, Stichwahl: Auf dem ehemaligen Wahlserver der Gemeinde nicht archiviert und kein amtliches Ergebnis veröffentlicht.", en = "2016 mayoral run-off: not archived on the former municipal result server and no official result is published." }
+
+[[gap]]
+kind = "municipal_council"
+from = 2018-05-06
+to = 2018-05-06
+missing = "districts"
+note = { de = "Gemeindewahl 2018: Die landesweite Tabelle des Statistikamts Nord enthält nur das Gemeindeergebnis und die Sitze; die Ergebnisse nach Wahlbezirken liegen in einer archivierten PDF-Tabelle der Gemeinde vor, die noch nicht eingelesen ist.", en = "2018 municipal council election: Statistikamt Nord's statewide table holds municipality totals and seats only; per-district results exist in an archived municipal PDF table that is not read yet." }
+
+[[gap]]
+kind = "mayor"
+from = 2022-05-08
+to = 2022-05-08
+missing = "everything"
+note = { de = "Bürgermeisterwahl 2022: Das amtliche Endergebnis nach Wahlbezirken liegt als PDF der Gemeinde Malente im Archiv vor, ist aber noch nicht eingelesen.", en = "2022 mayoral election: the official final per-district result exists as a PDF from Gemeinde Malente in the archive, not read yet." }

@@ -346,11 +346,17 @@ export interface components {
 			total: number;
 			/** @description Computed here as floor(total / 2) + 1, never in the page. */
 			majority: number;
+			/** @description Regular council seats by statute as printed, or null when unstated. */
+			regular?: number | null;
 			groups: {
 				name: string;
 				party_key: string | null;
 				seats: number;
 				direct_seats: number | null;
+				/** @description Elected women as printed in the official seat table; null when unstated. */
+				women?: number | null;
+				/** @description Elected men as printed in the official seat table; null when unstated. */
+				men?: number | null;
 			}[];
 		};
 		AreaList: {
@@ -378,9 +384,17 @@ export interface components {
 			/** @description Postal districts included. */
 			units: components["schemas"]["UnitResult"][];
 			seats: components["schemas"]["Seats"] | null;
+			/** @description Optional reader-facing notes in both languages explaining scope, statutory rules (such as votes per voter) or source caveats that affect how figures are read. Omitted when empty. */
+			notes?: components["schemas"]["Text"][];
 			checks: {
 				name: string;
-				passed: boolean;
+				/** @description True when passed, false when failed (accepted), or null when not compared (with status 'not_compared' and reason in note). */
+				passed: boolean | null;
+				/**
+				 * @description Explicit check outcome; present when a check could not be compared.
+				 * @enum {string}
+				 */
+				status?: "passed" | "failed" | "not_compared";
 				note: string | null;
 			}[];
 			sources: components["schemas"]["Source"][];
@@ -392,6 +406,8 @@ export interface components {
 			basis: components["schemas"]["Basis"];
 			votes: number | null;
 			share_percent: number | null;
+			/** @description Name printed on the ballot in this election when it differs from the party identity's `short_name` and `name`; null when it equals the series name. */
+			printed_name?: string | null;
 			/** @description Whether a line may join it to the point before. */
 			joined: boolean;
 			break_reason: components["schemas"]["Text"] | null;
@@ -441,7 +457,7 @@ export interface components {
 			unit_numbers: string[];
 			comparable: boolean;
 			break_reason: components["schemas"]["Text"] | null;
-			evidence: string;
+			evidence: components["schemas"]["Text"];
 		};
 		PlaceList: {
 			release: components["schemas"]["Release"];

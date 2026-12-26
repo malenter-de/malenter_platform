@@ -157,7 +157,9 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
+    _ = sandbox_worker_if_no_bwrap
     ars = helpers.invented_ars
     inst, archive = build_invented_municipality(tmp_path)
 

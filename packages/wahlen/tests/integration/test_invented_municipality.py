@@ -156,6 +156,7 @@ def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
         "bundestagswahl-2021",
     ]
     assert [p["joined"] for p in linke_series["points"]] == [False, True, True]
+    assert [p["printed_name"] for p in linke_series["points"]] == ["PDS", None, None]
 
     # 3. Merged district break on nord-sued vs comparable westfeld
     ns_21 = next(p for p in d2021["places"] if p["slug"] == "nord-sued")

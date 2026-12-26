@@ -153,13 +153,34 @@ class VoteRow:
 
 
 @dataclass(frozen=True)
+class OptionSeatRow:
+    """Printed seat counts for one option inside an official seat table."""
+
+    option_position: int
+    seats: int | None = None
+    direct_seats: int | None = None
+    women: int | None = None
+    men: int | None = None
+
+
+@dataclass(frozen=True)
+class SeatAllocationRow:
+    """Printed seat allocation table attached to a unit contest."""
+
+    regular: int | None = None
+    awarded: int | None = None
+    options: tuple[OptionSeatRow, ...] = ()
+
+
+@dataclass(frozen=True)
 class UnitContestRow:
-    """Turnout and per-option votes for one contest on one unit."""
+    """Turnout, per-option votes and optional official seats for one contest on one unit."""
 
     contest_kind: ContestKind
     contest_position: int
     turnout: TurnoutRow
     votes: tuple[VoteRow, ...]
+    seats: SeatAllocationRow | None = None
 
 
 @dataclass(frozen=True)
@@ -179,6 +200,7 @@ class UnitRow:
     postal_mode: PostalMode | None
     source_ref: str
     contests: tuple[UnitContestRow, ...]
+    election_kind: ElectionKind | None = None
 
 
 @dataclass(frozen=True)
@@ -198,15 +220,21 @@ class SeatGroupRow:
     party_key: str | None
     seats: int
     direct_seats: int | None = None
+    women: int | None = None
+    men: int | None = None
 
     def to_dict(self) -> dict[str, str | int | None]:
         """Serialise to the OpenAPI ``Seats.groups[]`` element."""
-        return {
+        out: dict[str, str | int | None] = {
             "name": self.name,
             "party_key": self.party_key,
             "seats": self.seats,
             "direct_seats": self.direct_seats,
         }
+        if self.women is not None or self.men is not None:
+            out["women"] = self.women
+            out["men"] = self.men
+        return out
 
 
 def compute_majority(total: int) -> int:
@@ -224,14 +252,18 @@ class SeatsRow:
     total: int
     majority: int
     groups: tuple[SeatGroupRow, ...]
+    regular: int | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Seats`` schema."""
-        return {
+        out: dict[str, object] = {
             "total": self.total,
             "majority": self.majority,
             "groups": [group.to_dict() for group in self.groups],
         }
+        if self.regular is not None:
+            out["regular"] = self.regular
+        return out
 
 
 @dataclass(frozen=True)
@@ -251,6 +283,7 @@ class ElectionInput:
     sources: tuple[SourceMeta, ...]
     second_sources: tuple[ElectionInput, ...] = ()
     seats: SeatsRow | None = None
+    reader_notes: tuple[BilingualText, ...] = ()
 
 
 class _ReadingOptionProto(Protocol):
@@ -376,6 +409,26 @@ class ReadingContradictionError(ValueError):
     """Raised when a reading contradicts its declared election metadata."""
 
 
+def _convert_seats(raw_seats: object) -> SeatAllocationRow | None:
+    if raw_seats is None:
+        return None
+    raw_opts = getattr(raw_seats, "options", ())
+    return SeatAllocationRow(
+        regular=getattr(raw_seats, "regular", None),
+        awarded=getattr(raw_seats, "awarded", None),
+        options=tuple(
+            OptionSeatRow(
+                option_position=o.option_position,
+                seats=o.seats,
+                direct_seats=o.direct_seats,
+                women=o.women,
+                men=o.men,
+            )
+            for o in raw_opts
+        ),
+    )
+
+
 def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
     return UnitRow(
         area_key=unit.area_key,
@@ -384,6 +437,7 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
         kind=unit.kind,
         postal_mode=unit.postal_mode,
         source_ref=unit.source_ref,
+        election_kind=getattr(unit, "election_kind", None),
         contests=tuple(
             UnitContestRow(
                 contest_kind=uc.contest_kind,
@@ -406,6 +460,7 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
                     )
                     for v in uc.votes
                 ),
+                seats=_convert_seats(getattr(uc, "seats", None)),
             )
             for uc in unit.contests
         ),
@@ -422,11 +477,15 @@ def reading_to_election_input(
     title: BilingualText,
     sources: tuple[SourceMeta, ...],
     second_sources: tuple[ElectionInput, ...] = (),
+    votes_per_voter: int | None = None,
+    reader_notes: tuple[BilingualText, ...] = (),
 ) -> ElectionInput:
     """Convert an ``election_files.Reading`` (or compatible object) into ``ElectionInput``.
 
     Checks that the reading's self-reported ``kind``, ``election_date``,
-    ``year`` and ``round`` do not contradict the source declaration.
+    ``year``, ``round`` and ``votes_per_voter`` do not contradict the source
+    declaration. For ``mixed_election_kinds`` readings, retains only units
+    belonging to ``kind``.
     """
     meta = reading.election
     if meta.kind is not None and meta.kind != kind:
@@ -447,25 +506,64 @@ def reading_to_election_input(
             f"{slug}: file reports round {meta.round}, declared {round_no}"
         )
 
-    contests = tuple(
-        ContestRow(
-            kind=c.kind,
-            position=c.position,
-            votes_per_voter=c.votes_per_voter,
-            question=c.question,
-            options=tuple(
-                OptionRow(
-                    position=o.position,
-                    kind=o.kind,
-                    printed_name=o.printed_name,
-                    printed_short=o.printed_short,
-                    source_column=o.source_column,
+    contests_list: list[ContestRow] = []
+    for c in reading.contests:
+        eff_vpv = c.votes_per_voter
+        if votes_per_voter is not None:
+            if eff_vpv is not None and eff_vpv != votes_per_voter:
+                raise ReadingContradictionError(
+                    f"{slug}: file reports votes_per_voter={eff_vpv}, declared {votes_per_voter}"
                 )
-                for o in c.options
-            ),
+            if eff_vpv is None:
+                eff_vpv = votes_per_voter
+        contests_list.append(
+            ContestRow(
+                kind=c.kind,
+                position=c.position,
+                votes_per_voter=eff_vpv,
+                question=c.question,
+                options=tuple(
+                    OptionRow(
+                        position=o.position,
+                        kind=o.kind,
+                        printed_name=o.printed_name,
+                        printed_short=o.printed_short,
+                        source_column=o.source_column,
+                    )
+                    for o in c.options
+                ),
+            )
         )
-        for c in reading.contests
+
+    all_units = tuple(_convert_unit(u) for u in reading.units)
+    all_totals = tuple(_convert_unit(u) for u in reading.printed_totals)
+    has_mixed_note = any(n.code == "mixed_election_kinds" for n in reading.notes)
+    is_mixed = has_mixed_note or (
+        meta.kind is None and any(u.election_kind is not None for u in (*all_units, *all_totals))
     )
+    if is_mixed:
+        unlabelled = [u for u in (*all_units, *all_totals) if u.election_kind is None]
+        if unlabelled:
+            sample = unlabelled[0]
+            raise ReadingContradictionError(
+                f"{slug}: mixed_election_kinds reading has unlabelled unit "
+                f"{sample.number or 'total'} ({sample.source_ref}) with missing election_kind"
+            )
+        kept_units = tuple(u for u in all_units if u.election_kind == kind)
+        kept_totals = tuple(u for u in all_totals if u.election_kind == kind)
+        kept_refs = {u.source_ref for u in (*kept_units, *kept_totals)}
+        dropped_refs = {u.source_ref for u in (*all_units, *all_totals)} - kept_refs
+        kept_notes = tuple(
+            NoteRow(code=n.code, message=n.message, source_ref=n.source_ref)
+            for n in reading.notes
+            if n.source_ref is None or n.source_ref not in dropped_refs
+        )
+    else:
+        kept_units = all_units
+        kept_totals = all_totals
+        kept_notes = tuple(
+            NoteRow(code=n.code, message=n.message, source_ref=n.source_ref) for n in reading.notes
+        )
 
     return ElectionInput(
         slug=slug,
@@ -474,12 +572,11 @@ def reading_to_election_input(
         round=round_no,
         title=title,
         result_status=reading.result_status,
-        contests=contests,
-        units=tuple(_convert_unit(u) for u in reading.units),
-        printed_totals=tuple(_convert_unit(u) for u in reading.printed_totals),
-        notes=tuple(
-            NoteRow(code=n.code, message=n.message, source_ref=n.source_ref) for n in reading.notes
-        ),
+        contests=tuple(contests_list),
+        units=kept_units,
+        printed_totals=kept_totals,
+        notes=kept_notes,
         sources=sources,
         second_sources=second_sources,
+        reader_notes=reader_notes,
     )

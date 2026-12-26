@@ -31,7 +31,11 @@ def _empty_places() -> Any:
                     "slug": "ort-a",
                     "name": "Ort A",
                     "units": [
-                        {"elections": {"from": date(2020, 1, 1)}, "numbers": ["1"], "evidence": "e"}
+                        {
+                            "elections": {"from": date(2020, 1, 1)},
+                            "numbers": ["1"],
+                            "evidence": {"de": "Beleg", "en": "e"},
+                        }
                     ],
                 }
             ]

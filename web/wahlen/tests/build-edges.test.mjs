@@ -277,3 +277,54 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("L5: not_compared check is shown as not compared with its reason in DE and EN, never failed", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l5-not-compared-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const euPath = path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json");
+		const eu = JSON.parse(await readFile(euPath, "utf8"));
+		const reason = "not compared: wsh-2024 single: different counting basis (primary all vs second without_postal)";
+		eu.checks = [
+			...eu.checks,
+			{
+				name: "second_source",
+				passed: null,
+				status: "not_compared",
+				note: reason,
+			},
+		];
+		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `L5 build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
+		const deMethod = deHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(deMethod, /nicht bestanden/, "L5 DE: must not count not_compared as failed");
+		assert.match(deMethod, /nicht verglichen/i, "L5 DE: must say nicht verglichen");
+		assert.match(
+			deMethod,
+			/different counting basis \(primary all vs second without_postal\)/,
+			"L5 DE: must render the not_compared reason",
+		);
+
+		const enHtml = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
+		const enMethod = enHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(enMethod, /\bfailed\b/i, "L5 EN: must not count not_compared as failed");
+		assert.match(enMethod, /not compared/i, "L5 EN: must say not compared");
+		assert.match(
+			enMethod,
+			/different counting basis \(primary all vs second without_postal\)/,
+			"L5 EN: must render the not_compared reason",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

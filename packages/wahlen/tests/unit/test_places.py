@@ -31,7 +31,7 @@ def _sample_places_raw() -> dict[str, object]:
                     {
                         "elections": {"from": date(2013, 1, 1), "to": date(2017, 12, 31)},
                         "numbers": ["1"],
-                        "evidence": "Street list 2017",
+                        "evidence": {"de": "Straßenverzeichnis 2017", "en": "Street list 2017"},
                         "comparable_with_next": False,
                         "break_reason": {
                             "de": "Wahlbezirk 2021 zusammengelegt.",
@@ -41,7 +41,7 @@ def _sample_places_raw() -> dict[str, object]:
                     {
                         "elections": {"from": date(2021, 1, 1)},
                         "numbers": ["1"],
-                        "evidence": "Street list 2021",
+                        "evidence": {"de": "Straßenverzeichnis 2021", "en": "Street list 2021"},
                     },
                 ],
             },
@@ -52,13 +52,13 @@ def _sample_places_raw() -> dict[str, object]:
                     {
                         "elections": {"from": date(2013, 1, 1), "to": date(2017, 12, 31)},
                         "numbers": ["2"],
-                        "evidence": "Street list 2017",
+                        "evidence": {"de": "Straßenverzeichnis 2017", "en": "Street list 2017"},
                         "comparable_with_next": True,
                     },
                     {
                         "elections": {"from": date(2021, 1, 1)},
                         "numbers": ["2"],
-                        "evidence": "Street list 2021",
+                        "evidence": {"de": "Straßenverzeichnis 2021", "en": "Street list 2021"},
                     },
                 ],
             },
@@ -121,12 +121,24 @@ def test_two_places_for_one_unit_raises_naming_unit(helpers: Any) -> None:
         {
             "slug": "alpha",
             "name": "Alpha",
-            "units": [{"elections": {"from": date(2020, 1, 1)}, "numbers": ["3"], "evidence": "e"}],
+            "units": [
+                {
+                    "elections": {"from": date(2020, 1, 1)},
+                    "numbers": ["3"],
+                    "evidence": {"de": "Beleg", "en": "e"},
+                }
+            ],
         },
         {
             "slug": "beta",
             "name": "Beta",
-            "units": [{"elections": {"from": date(2020, 1, 1)}, "numbers": ["3"], "evidence": "e"}],
+            "units": [
+                {
+                    "elections": {"from": date(2020, 1, 1)},
+                    "numbers": ["3"],
+                    "evidence": {"de": "Beleg", "en": "e"},
+                }
+            ],
         },
     ]
     cfg = parse_places_config(raw, Path("places.toml"))
@@ -168,13 +180,13 @@ def test_unexplained_break_in_places_toml_raises_naming_unit() -> None:
                     {
                         "elections": {"from": date(2013, 1, 1), "to": date(2017, 12, 31)},
                         "numbers": ["7"],
-                        "evidence": "2017 list",
+                        "evidence": {"de": "Liste 2017", "en": "2017 list"},
                         "comparable_with_next": False,
                     },
                     {
                         "elections": {"from": date(2021, 1, 1)},
                         "numbers": ["8"],
-                        "evidence": "2021 list",
+                        "evidence": {"de": "Liste 2021", "en": "2021 list"},
                     },
                 ],
             }
@@ -197,12 +209,12 @@ def test_omitted_comparable_with_next_without_reason_is_unexplained_break() -> N
                     {
                         "elections": {"from": date(2013, 1, 1), "to": date(2017, 12, 31)},
                         "numbers": ["4"],
-                        "evidence": "2017 list",
+                        "evidence": {"de": "Liste 2017", "en": "2017 list"},
                     },
                     {
                         "elections": {"from": date(2021, 1, 1)},
                         "numbers": ["5"],
-                        "evidence": "2021 list",
+                        "evidence": {"de": "Liste 2021", "en": "2021 list"},
                     },
                 ],
             }
@@ -223,13 +235,13 @@ def test_election_falling_into_unexplained_gap_raises_naming_units(helpers: Any)
                     {
                         "elections": {"from": date(2013, 1, 1), "to": date(2015, 12, 31)},
                         "numbers": ["1"],
-                        "evidence": "early",
+                        "evidence": {"de": "Früh", "en": "early"},
                         "comparable_with_next": True,
                     },
                     {
                         "elections": {"from": date(2021, 1, 1)},
                         "numbers": ["1"],
-                        "evidence": "late",
+                        "evidence": {"de": "Spät", "en": "late"},
                     },
                 ],
             }

@@ -27,7 +27,7 @@ from malenter.instance import (
     validate_url,
 )
 from malenter.intake import IntakeException
-from wahlen.checks import AcceptedCheck
+from wahlen.checks import AcceptedCheck, AcceptedDifference
 from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import (
     BilingualText,
@@ -42,8 +42,8 @@ from wahlen.places import PlacesConfig, load_places_config
 from wahlen.records import ComingConfig, load_coming_config
 from wahlen.votes import DirectVotesConfig, load_votes_config
 
-SourceFormat = Literal["federal_zip"]
-_SOURCE_FORMATS = frozenset({"federal_zip"})
+SourceFormat = Literal["federal_zip", "state_workbook", "municipal_table", "wahlen_sh_csv"]
+_SOURCE_FORMATS = frozenset({"federal_zip", "state_workbook", "municipal_table", "wahlen_sh_csv"})
 _SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
 _SOURCE_ROLES = frozenset({"primary", "second_source"})
 _GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
@@ -58,6 +58,10 @@ class ElectionSourceDecl:
     meta: SourceMeta
     format: SourceFormat
     file: str
+    archive: str | None = None
+    companion: str | None = None
+    companion_sha256: str | None = None
+    state_prefix: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,9 @@ class ElectionDecl:
     round: int
     title: BilingualText
     sources: tuple[ElectionSourceDecl, ...]
+    note: BilingualText | None = None
+    votes_per_voter: int | None = None
+    votes_per_voter_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,6 +148,28 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
         if isinstance(round_raw, bool) or not isinstance(round_raw, int) or round_raw not in (1, 2):
             raise field_error(path, f"{prefix}.round", f"must be 1 or 2, got {round_raw!r}")
         title = _parse_text(e_raw.get("title"), path, f"{prefix}.title")
+        note = (
+            _parse_text(e_raw["note"], path, f"{prefix}.note")
+            if "note" in e_raw and e_raw["note"] is not None
+            else None
+        )
+        vpv_raw = e_raw.get("votes_per_voter")
+        votes_per_voter: int | None = None
+        if vpv_raw is not None:
+            if isinstance(vpv_raw, bool) or not isinstance(vpv_raw, int) or vpv_raw < 1:
+                raise field_error(
+                    path, f"{prefix}.votes_per_voter", f"must be an integer >= 1, got {vpv_raw!r}"
+                )
+            votes_per_voter = vpv_raw
+        vpv_source = optional_non_empty_str(
+            e_raw, "votes_per_voter_source", path, f"{prefix}.votes_per_voter_source"
+        )
+        if votes_per_voter is not None and vpv_source is None and note is None:
+            raise field_error(
+                path,
+                f"{prefix}.votes_per_voter",
+                "requires 'votes_per_voter_source' or 'note' citing the statutory basis",
+            )
 
         raw_sources = e_raw.get("source")
         if not isinstance(raw_sources, list) or not raw_sources:
@@ -164,7 +193,29 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     f"{sp}.format",
                     f"must be one of {sorted(_SOURCE_FORMATS)}, got {fmt_raw!r}",
                 )
+            archive_name = optional_non_empty_str(s_raw, "archive", path, f"{sp}.archive")
             rel_file = require_non_empty_str(s_raw, "file", path, f"{sp}.file")
+            companion = optional_non_empty_str(s_raw, "companion", path, f"{sp}.companion")
+            companion_sha256 = optional_non_empty_str(
+                s_raw, "companion_sha256", path, f"{sp}.companion_sha256"
+            )
+            if fmt_raw == "wahlen_sh_csv" and companion is None:
+                raise field_error(path, f"{sp}.companion", "is required for format 'wahlen_sh_csv'")
+            if companion is not None and companion_sha256 is None:
+                raise field_error(
+                    path, f"{sp}.companion_sha256", "is required whenever 'companion' is set"
+                )
+            if companion is None and companion_sha256 is not None:
+                raise field_error(
+                    path, f"{sp}.companion", "must be set when 'companion_sha256' is provided"
+                )
+            if companion_sha256 is not None and not _SHA256_RE.fullmatch(companion_sha256):
+                raise field_error(
+                    path,
+                    f"{sp}.companion_sha256",
+                    f"must be 64 lowercase hex digits, got {companion_sha256!r}",
+                )
+            state_prefix = optional_non_empty_str(s_raw, "state_prefix", path, f"{sp}.state_prefix")
             publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
             s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
             official_url = validate_url(s_raw.get("official_url"), path, f"{sp}.official_url")
@@ -207,6 +258,10 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     ),
                     format=cast("SourceFormat", fmt_raw),
                     file=rel_file,
+                    archive=archive_name,
+                    companion=companion,
+                    companion_sha256=companion_sha256,
+                    state_prefix=state_prefix,
                 )
             )
 
@@ -224,6 +279,9 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                 round=round_raw,
                 title=title,
                 sources=tuple(parsed_sources),
+                note=note,
+                votes_per_voter=votes_per_voter,
+                votes_per_voter_source=vpv_source,
             )
         )
 
@@ -273,6 +331,16 @@ def _parse_gaps_toml(path: Path) -> tuple[GapDef, ...]:
     return tuple(gaps)
 
 
+def _parse_diff_value(raw: Any, path: Path, field: str) -> int | str:
+    if isinstance(raw, bool):
+        raise field_error(path, field, "must be an integer or non-empty string")
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    raise field_error(path, field, "must be an integer or non-empty string")
+
+
 def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
     if not path.is_file():
         return ()
@@ -285,11 +353,33 @@ def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
         prefix = f"accepted[{idx}]"
         if not isinstance(item, Mapping):
             raise field_error(path, prefix, "must be a table")
+        raw_diffs = item.get("difference", item.get("differences", []))
+        if not isinstance(raw_diffs, list):
+            raise field_error(path, f"{prefix}.difference", "must be a list of tables")
+        parsed_diffs: list[AcceptedDifference] = []
+        for d_idx, d_raw in enumerate(raw_diffs):
+            dp = f"{prefix}.difference[{d_idx}]"
+            if not isinstance(d_raw, Mapping):
+                raise field_error(path, dp, "must be a table")
+            p_val = _parse_diff_value(d_raw.get("primary"), path, f"{dp}.primary")
+            s_val = _parse_diff_value(d_raw.get("second"), path, f"{dp}.second")
+            parsed_diffs.append(
+                AcceptedDifference(
+                    unit=require_non_empty_str(d_raw, "unit", path, f"{dp}.unit"),
+                    contest=require_non_empty_str(d_raw, "contest", path, f"{dp}.contest"),
+                    field=require_non_empty_str(d_raw, "field", path, f"{dp}.field"),
+                    primary=p_val,
+                    second=s_val,
+                    source=optional_non_empty_str(d_raw, "source", path, f"{dp}.source"),
+                    reason=optional_non_empty_str(d_raw, "reason", path, f"{dp}.reason"),
+                )
+            )
         accepted.append(
             AcceptedCheck(
                 election=require_non_empty_str(item, "election", path, f"{prefix}.election"),
                 check=require_non_empty_str(item, "check", path, f"{prefix}.check"),
                 reason=require_non_empty_str(item, "reason", path, f"{prefix}.reason"),
+                differences=tuple(parsed_diffs),
             )
         )
     return tuple(accepted)

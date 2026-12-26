@@ -4,7 +4,7 @@ Usage::
 
     python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
         [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
-    python -m wahlen freeze --instance <name> --archive <folder> --out <folder> \\
+    python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
 """
@@ -96,9 +96,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     freeze_p.add_argument(
         "--archive",
-        type=Path,
+        action="append",
         required=True,
-        help="Archive root folder holding the declared election files.",
+        help=(
+            "Archive root folder as NAME=PATH (repeatable per publisher) or a "
+            "single unnamed PATH for instances without named archive roots."
+        ),
     )
     freeze_p.add_argument(
         "--out",
@@ -141,6 +144,32 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _parse_archive_args(raw_archives: Sequence[str]) -> Path | dict[str, Path]:
+    named: dict[str, Path] = {}
+    unnamed: list[Path] = []
+    for entry in raw_archives:
+        if "=" in entry:
+            name, raw_path = entry.split("=", 1)
+            name = name.strip()
+            raw_path = raw_path.strip()
+            if not name or not raw_path:
+                raise ValueError(f"Invalid --archive specification {entry!r}; expected NAME=PATH")
+            if name in named:
+                raise ValueError(f"Duplicate --archive name {name!r}")
+            named[name] = Path(raw_path).expanduser()
+        else:
+            unnamed.append(Path(entry).expanduser())
+    if named and unnamed:
+        raise ValueError(
+            "Cannot mix named (--archive NAME=PATH) and unnamed (--archive PATH) roots"
+        )
+    if named:
+        return named
+    if len(unnamed) != 1:
+        raise ValueError("Pass one unnamed --archive PATH or use --archive NAME=PATH for each root")
+    return unnamed[0]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``wahlen`` CLI; return 0 on success and 1 on error or stale/past records."""
     parser = _build_parser()
@@ -172,9 +201,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "freeze":
             instance_dir = resolve_instance_dir(args.instance)
+            archives = _parse_archive_args(args.archive)
             written = freeze_instance(
                 instance_dir,
-                args.archive,
+                archives,
                 args.out,
                 spec_path=args.spec,
                 release_label=args.release_label,

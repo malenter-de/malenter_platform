@@ -2,6 +2,21 @@
 # Each entry defines one stable identity across renames and spelling variants.
 # Local voter groups belong in instances/<name>/elections/parties.toml.
 
+# Generic independent-candidate and residual sum labels printed in official
+# state and local election files; these stay party-less and carry no series.
+no_party = [
+  "EzB",
+  "EzB 1",
+  "EzB 2",
+  "Einzelbewerber",
+  "Einzelbewerber/-in",
+  "Einzelbewerber/-innen",
+  "Einzelbewerber/in",
+  "Einzelbewerber:in",
+  "Einzelbewerber:innen",
+  "Wählergruppen",
+]
+
 parties = [
   { key = "cdu", short_name = "CDU", name = "Christlich Demokratische Union Deutschlands", kind = "party", aliases = ["CDU"] },
   { key = "csu", short_name = "CSU", name = "Christlich-Soziale Union in Bayern", kind = "party", aliases = ["CSU"] },
@@ -14,7 +29,9 @@ parties = [
   { key = "die-linke", short_name = "Die Linke", name = "Die Linke", kind = "party", aliases = ["Die Linke", "DIE LINKE", "PDS", "Die Linke."] },
   { key = "bsw", short_name = "BSW", name = "Bündnis Sahra Wagenknecht", kind = "party", aliases = ["BSW"] },
   { key = "ssw", short_name = "SSW", name = "Südschleswigscher Wählerverband", kind = "party", aliases = ["SSW"] },
-  { key = "freie-waehler", short_name = "FREIE WÄHLER", name = "FREIE WÄHLER", kind = "party", aliases = ["FREIE WÄHLER", "FW FREIE WÄHLER"] },
+  # B_VII_2_5_09_S.pdf (Statistikamt Nord, LTW 2009 final report, sec. 2.1) spells FW-SH as "Freie Wähler Schleswig-Holstein";
+  # LTW_2017_Endgueltiger_Bericht_INTERNET.pdf (Statistikamt Nord, p. 70 fn. 1): "Namensänderung: Landtagswahl 2012: Freie Wähler Schleswig-Holstein (FREIE WÄHLER)"
+  { key = "freie-waehler", short_name = "FREIE WÄHLER", name = "FREIE WÄHLER", kind = "party", aliases = ["FREIE WÄHLER", "FW FREIE WÄHLER", "FW-SH"] },
   { key = "die-partei", short_name = "Die PARTEI", name = "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative", kind = "party", aliases = ["Die PARTEI", "DIE PARTEI", "Die Partei"] },
   { key = "tierschutzpartei", short_name = "Tierschutzpartei", name = "PARTEI MENSCH UMWELT TIERSCHUTZ", kind = "party", aliases = ["Tierschutzpartei", "Die Tierschutzpartei", "Tierschutz", "TIERSCHUTZ"] },
   { key = "volt", short_name = "Volt", name = "Volt Deutschland", kind = "party", aliases = ["Volt"] },
@@ -36,7 +53,7 @@ parties = [
   { key = "pdh", short_name = "PdH", name = "Partei der Humanisten", kind = "party", aliases = ["PdH", "Die Humanisten"] },
   { key = "pdf", short_name = "PdF", name = "Partei des Fortschritts", kind = "party", aliases = ["PdF"] },
   { key = "sgp", short_name = "SGP", name = "Sozialistische Gleichheitspartei", kind = "party", aliases = ["SGP", "PSG", "BSA"] },
-  { key = "verjuengungsforschung", short_name = "Verjüngungsforschung", name = "Partei für schulmedizinische Verjüngungsforschung", kind = "party", aliases = ["Verjüngungsforschung", "Gesundheitsforschung"] },
+  { key = "verjuengungsforschung", short_name = "Verjüngungsforschung", name = "Partei für schulmedizinische Verjüngungsforschung", kind = "party", aliases = ["Verjüngungsforschung", "Gesundheitsforschung", "Partei für schulmedizinische Verjüngungsforschung"] },
   { key = "menschliche-welt", short_name = "MENSCHLICHE WELT", name = "MENSCHLICHE WELT", kind = "party", aliases = ["MENSCHLICHE WELT"] },
   { key = "mera25", short_name = "MERA25", name = "MERA25 – Gemeinsam für Europäische Unabhängigkeit", kind = "party", aliases = ["MERA25"] },
   { key = "v-partei3", short_name = "V-Partei³", name = "V-Partei³ – Partei für Veränderung, Vegetarier und Veganer", kind = "party", aliases = ["V-Partei³"] },
@@ -112,6 +129,11 @@ parties = [
   { key = "pro-dm", short_name = "Pro DM", name = "Pro Deutsche Mitte – Initiative Pro D-Mark", kind = "party", aliases = ["Pro DM"] },
   { key = "pro-nrw", short_name = "PRO NRW", name = "Bürgerbewegung pro NRW", kind = "party", aliases = ["PRO NRW"] },
   { key = "statt-partei", short_name = "STATT Partei", name = "STATT Partei DIE UNABHÄNGIGEN", kind = "party", aliases = ["STATT Partei"] },
+  # Regional / state-level parties verified from official Statistikamt Nord election reports
+  { key = "dsp", short_name = "DSP", name = "Deutsche Seniorenpartei Die Generationsverbindende", kind = "party", aliases = ["DSP"] },
+  { key = "ipd", short_name = "IPD", name = "Interim Partei Deutschland DAS REICHT!", kind = "party", aliases = ["IPD"] },
+  { key = "zukunft-sh", short_name = "Z.", name = "Zukunft. Schleswig-Holstein", kind = "party", aliases = ["Z.", "Z.SH"] },
+  { key = "verbraucherschutzpartei", short_name = "VERBRAUCHERSCHUTZPARTEI", name = "Verbraucherschutzpartei – Landesverband Schleswig-Holstein", kind = "party", aliases = ["VERBRAUCHERSCHUTZPARTEI"] },
   # Historical pre-2000 federal parties (kept ready when older archives are enabled)
   { key = "ab-2000", short_name = "AB 2000", name = "Aufbruch 2000", kind = "party", aliases = ["AB 2000"] },
   { key = "apd", short_name = "APD", name = "Autofahrer- und Bürgerinteressenpartei Deutschlands", kind = "party", aliases = ["APD"] },

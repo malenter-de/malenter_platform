@@ -37,7 +37,7 @@ def _places(*groups: tuple[str, list[str]], unresolved: list[dict[str, Any]] | N
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": nums,
-                            "evidence": f"Evidence for {slug}",
+                            "evidence": {"de": f"Beleg für {slug}", "en": f"Evidence for {slug}"},
                         }
                     ],
                 }
@@ -198,9 +198,15 @@ def test_l5_and_m7_shares_order_gaps_unresolved_and_evidence(helpers: Any) -> No
 
     # 4. Unresolved election between two resolved ones breaks getPlace & evidence is non-empty
     pl_list = list_places(data, h.invented_ars)
-    assert pl_list["places"][0]["membership"][0]["evidence"] == "Evidence for a"
+    assert pl_list["places"][0]["membership"][0]["evidence"] == {
+        "de": "Beleg für a",
+        "en": "Evidence for a",
+    }
     p_det = get_place(data, h.invented_ars, "a")
-    assert p_det["membership"][0]["evidence"] == "Evidence for a"
+    assert p_det["membership"][0]["evidence"] == {
+        "de": "Beleg für a",
+        "en": "Evidence for a",
+    }
     spd_place_pts = next(
         s["points"] for s in p_det["kinds"][0]["series"] if s["party"]["key"] == "spd"
     )
@@ -323,14 +329,14 @@ def test_m4_turnout_percents_points_folded_membership_and_newest_entitled(helper
                         {
                             "elections": {"from": date(2000, 1, 1), "to": date(2019, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "2017 border",
+                            "evidence": {"de": "Zuschnitt 2017", "en": "2017 border"},
                             "comparable_with_next": False,
                             "break_reason": {"de": "Bruch 2021.", "en": "Break 2021."},
                         },
                         {
                             "elections": {"from": date(2020, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "2021 border",
+                            "evidence": {"de": "Zuschnitt 2021", "en": "2021 border"},
                         },
                     ],
                 }
@@ -468,19 +474,19 @@ def test_m4_districts_gap_behavior_and_override_period_index(helpers: Any) -> No
                         {
                             "elections": {"from": date(2000, 1, 1), "to": date(2015, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "p0",
+                            "evidence": {"de": "Abschnitt 0", "en": "p0"},
                             "comparable_with_next": False,
                             "break_reason": {"de": "Bruch 2016.", "en": "Redrawn 2016."},
                         },
                         {
                             "elections": {"from": date(2016, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "p1",
+                            "evidence": {"de": "Abschnitt 1", "en": "p1"},
                         },
                         {
                             "election": "w2021",
                             "numbers": ["1"],
-                            "evidence": "p1 override",
+                            "evidence": {"de": "Ausnahme 1", "en": "p1 override"},
                             "comparable_with_next": True,
                         },
                     ],
