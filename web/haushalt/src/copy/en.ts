@@ -3812,6 +3812,15 @@ export const en: Copy = {
 		},
 		q10: {
 			question: "What do administration, staff and the local council cost?",
+			questionMany: "What do {list} cost?",
+			questionAdminOnly: "What does administration cost?",
+			questionStaffOnly: "What does staff cost?",
+			questionCouncilOnly: "What does the local council cost?",
+			questionNames: {
+				admin: "administration",
+				staff: "staff",
+				council: "the local council",
+			},
 			figureAdminCouncilStaff:
 				"{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}; total staff {staffAmount}",
 			figureAdminCouncilSeparateStaff:

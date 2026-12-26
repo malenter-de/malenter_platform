@@ -3941,6 +3941,15 @@ export const de = {
 		},
 		q10: {
 			question: "Was kosten Verwaltung, Personal und Gemeindevertretung?",
+			questionMany: "Was kosten {list}?",
+			questionAdminOnly: "Was kostet die Verwaltung?",
+			questionStaffOnly: "Was kostet das Personal?",
+			questionCouncilOnly: "Was kostet die Gemeindevertretung?",
+			questionNames: {
+				admin: "Verwaltung",
+				staff: "Personal",
+				council: "Gemeindevertretung",
+			},
 			figureAdminCouncilStaff:
 				"{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}; Personal gesamt {staffAmount}",
 			figureAdminCouncilSeparateStaff:

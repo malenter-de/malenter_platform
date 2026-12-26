@@ -129,6 +129,7 @@ const [taskTree, deptTree] = await Promise.all([
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
+const { featuredYear } = selectOverviewHighlights(budget);
 if (unitSynonyms.length > 0 || searchHints.length > 0 || Object.keys(questionsConfig).length > 0) {
 	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
 	if (taskIndex) treesByYear.set(sourcePlanYear, taskIndex);
@@ -146,11 +147,13 @@ if (unitSynonyms.length > 0 || searchHints.length > 0 || Object.keys(questionsCo
 		validateSearchHintsAgainstTrees(searchHints, treesByYear);
 	}
 	if (Object.keys(questionsConfig).length > 0) {
-		validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets);
+		validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets, {
+			fiscalYear: featuredYear.fiscal_year,
+			planYear: featuredYear.best.plan_year,
+		});
 	}
 }
 
-const { featuredYear } = selectOverviewHighlights(budget);
 const featuredPlan =
 	featuredYear.best.plan_year === sourcePlanYear ? plan : await getPlan(selected.area.ars, featuredYear.best.plan_year);
 const featuredTaskIndex =

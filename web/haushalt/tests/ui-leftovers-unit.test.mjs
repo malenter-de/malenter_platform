@@ -404,10 +404,7 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 	);
 	const taskIndex = indexLensTree(task2026);
 	const baseStats = JSON.parse(
-		await readFile(
-			path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"),
-			"utf8",
-		),
+		await readFile(path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"), "utf8"),
 	);
 
 	// F3: trade_tax_rate ends in 2025, property_tax_b_rate ended in 2024 with a 2023 rise.
@@ -486,6 +483,25 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 			official_url: "https://example.invalid/ja2026.pdf",
 		},
 	};
+	const adminQuestionTargets = [
+		{
+			slot: "administration",
+			codes: ["1.1"],
+			years: [
+				{
+					fiscal_year: 2026,
+					source_plan_year: 2026,
+					source_role: "plan",
+					expenses_eur: 6_600_000,
+					own_income_eur: 0,
+					subsidy_eur: 6_600_000,
+					parts: [],
+					top_unit_id: null,
+					top_node_id: "group-1-1",
+				},
+			],
+		},
+	];
 	for (const locale of ["de", "en"]) {
 		const q10Acc = prepareQuestionsPageModel({
 			locale,
@@ -498,7 +514,7 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 			financeStats: null,
 			topics: [],
 			questionsConfig: { administration: { codes: ["1.1"] } },
-			questionTargets: [],
+			questionTargets: adminQuestionTargets,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -524,11 +540,11 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 
 	// F6a: administration alone (no staff, no council) names only administration.
 	const planNoStaff = structuredClone(plan2026);
+	planNoStaff.expense_kinds = [];
 	const taskNoStaff = structuredClone(task2026);
 	const rootNode = taskNoStaff.nodes.find((n) => n.kind === "root");
 	if (rootNode) {
-		rootNode.expense_kinds = [];
-		rootNode.figures = rootNode.figures.map((f) => ({ ...f, staff_expenses: null }));
+		rootNode.kinds = [];
 	}
 	const noStaffIndex = indexLensTree(taskNoStaff);
 	for (const locale of ["de", "en"]) {
@@ -543,7 +559,7 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 			financeStats: null,
 			topics: [],
 			questionsConfig: { administration: { codes: ["1.1"] } },
-			questionTargets: [],
+			questionTargets: adminQuestionTargets,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,

@@ -433,9 +433,9 @@ const descId = $derived(`${idPrefix}-desc`);
 					{#if panel.titleLines.length > 0}
 						<text class="panel-title" x={layout.padLeft} y={panel.titleY}>
 							{#each panel.titleLines as line, lIdx (lIdx)}
-								<tspan x={layout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}
-									>{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}</tspan
-								>
+								<tspan x={layout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}>
+									{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}
+								</tspan>
 							{/each}
 						</text>
 					{/if}
@@ -591,9 +591,9 @@ const descId = $derived(`${idPrefix}-desc`);
 					{#if panel.titleLines.length > 0}
 						<text class="panel-title" x={narrowLayout.padLeft} y={panel.titleY}>
 							{#each panel.titleLines as line, lIdx (lIdx)}
-								<tspan x={narrowLayout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}
-									>{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}</tspan
-								>
+								<tspan x={narrowLayout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}>
+									{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}
+								</tspan>
 							{/each}
 						</text>
 					{/if}

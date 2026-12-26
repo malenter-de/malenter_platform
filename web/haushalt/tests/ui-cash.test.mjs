@@ -1536,9 +1536,7 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			dataDeHtml.match(/<table\b[^>]*data-accounts-checks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "",
 		);
 
-		const budgetSummary = JSON.parse(
-			await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"),
-		);
+		const budgetSummary = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
 		const accYears = budgetSummary.years
 			.filter((y) => Boolean(y.accounts))
 			.map((y) => y.fiscal_year)

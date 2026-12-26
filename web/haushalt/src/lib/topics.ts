@@ -34,6 +34,7 @@ import type {
 import { escapeCsvCell, getChildTargetHref, getTrail, type LensIndex, MIN_SEGMENT_SHARE } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
+import { deduplicateAxisTicks } from "./finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -1084,10 +1085,12 @@ export function buildEuroBarYTicks(slots: readonly OverviewChartSlotInput[], loc
 	if (top > 0) {
 		ticks.push(Math.round(top / 2), top);
 	}
-	return ticks.map((value) => ({
-		value,
-		label: formatEuroShort(value, locale),
-	}));
+	return deduplicateAxisTicks(
+		ticks.map((value) => ({
+			value,
+			label: formatEuroShort(value, locale),
+		})),
+	);
 }
 
 function formatMissingYearReason(y: TopicYear, locale: Locale): string {
