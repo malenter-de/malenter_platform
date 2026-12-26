@@ -1,0 +1,177 @@
+"""Regression tests for independent review round 5 findings (M1-M3, L1, L4)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from election_files import read_election_file
+
+from ._xlsx_helper import write_minimal_xlsx
+
+pytestmark = pytest.mark.integration
+
+_STATE_HD = [
+    "Statistische Kennziffer",
+    "Kreisname",
+    "Gemeindename",
+    "Name bzw. Bezeichnung des Wahlbezirkes",
+    "Ämterschlüssel",
+    "Ämtername",
+    "Wahlberechtigte ohne Sperrvermerk",
+    "Wahlberechtigte mit Sperrvermerk",
+    "Wahlberechtigte insgesamt",
+    "Stimmabgabevermerk",
+    "Briefwähler",
+    "Wähler insgesamt",
+    "Ungültige Stimmen",
+    "Gültige Stimmen",
+    "ALP",
+    "BVP",
+]
+_STATE_CO = ["", "", "", "", "", "", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"]
+
+
+def _write_state_wb(
+    path: Path,
+    title: str,
+    rows: list[list[object]],
+    *,
+    merges: list[str] | None = None,
+    formulas: dict[tuple[int, int], str] | None = None,
+) -> Path:
+    return write_minimal_xlsx(
+        path, [("2017", [[title], _STATE_HD, _STATE_CO, *rows], merges, formulas)]
+    )
+
+
+def test_keyed_state_workbook_single_misprint_is_note_not_unknown_column(tmp_path: Path) -> None:
+    """Reproduce M1 (state_workbook): keyed read of a single misprinted row keeps it as a note."""
+    wb_path = _write_state_wb(
+        tmp_path / "misprint_wb.xlsx",
+        "Landtagswahl 2017",
+        [
+            # Municipality 1 adds up cleanly (90 + 58 == 148).
+            [
+                "77042001",
+                "K",
+                "Neuburg",
+                "N 001",
+                43,
+                "N",
+                260,
+                40,
+                300,
+                150,
+                30,
+                180,
+                2,
+                148,
+                90,
+                58,
+            ],
+            # Municipality 2 (single row) has printed valid off by 1 (50 + 48 == 98 != 99).
+            ["77001001", "K", "Asch", "A 001", 90, "A", 160, 40, 200, 100, 20, 120, 2, 99, 50, 48],
+        ],
+    )
+    reading = read_election_file(wb_path, key="99077001", state_prefix="990")
+    assert len(reading.units) == 1
+    assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
+
+
+def test_keyed_municipal_table_single_misprint_is_note_not_unknown_column(tmp_path: Path) -> None:
+    """Reproduce M1 (municipal_table): keyed read of a misprinted municipality stays a note."""
+    xlsx = write_minimal_xlsx(
+        tmp_path / "misprint_muni.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 6. Mai 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    # Municipality 1 adds up cleanly (70 + 48 == 118).
+                    [1, 99077042, "Neuburg", 4, 4, 200, 120, 20, 2, 118, 70, 1, 1, 48, 1, 1],
+                    # Municipality 2 has printed valid off by 1 (50 + 40 == 90 != 91).
+                    [2, 99077001, "Asch", 4, 4, 180, 100, 15, 2, 91, 50, 1, 1, 40, 1, 1],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    reading = read_election_file(xlsx, key="99077001")
+    assert len(reading.printed_totals) == 1
+    assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
+
+
+def test_keyed_wahlen_sh_csv_single_misprint_is_note_not_unknown_column(tmp_path: Path) -> None:
+    """Reproduce M1 (wahlen_sh_csv): keyed read of a single misprinted row stays a note."""
+    comp = write_minimal_xlsx(
+        tmp_path / "comp_ltw.xlsx",
+        [
+            (
+                "Feldbezeichnungen",
+                [["Landtagswahl 2022"], ["ALP", "BVP"], ["D1", "D2"]],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "misprint_wsh.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "Gemeinde;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+                "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+                "Wahlberechtigte mit Wahlschein (A2);Waehlende gesamt (B);"
+                "Briefwaehlende (B2b);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2",
+                # Municipality 1 adds up cleanly (100 + 95 == 195).
+                "990770042042;77042001;STIMMBEZIRK;400;350;50;200;45;5;195;100;95",
+                # Municipality 2 (single row) has valid off by 1 (60 + 50 == 110 != 111).
+                "990770001001;77001001;STIMMBEZIRK;250;210;40;115;25;4;111;60;50",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    reading = read_election_file(csv_path, key="99077001", companion=comp)
+    assert len(reading.units) == 1
+    assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
