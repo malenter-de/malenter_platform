@@ -153,7 +153,7 @@ export const de = {
 	},
 	places: {
 		heading: "Orte in {municipality}",
-		lead: "Jeder Ortsteil mit den Wahlberechtigten der letzten Wahl und den zugehörigen Wahlbezirken – in der Reihenfolge der amtlichen Zuordnung.",
+		lead: "Jeder Ortsteil mit den Wahlberechtigten der letzten Wahl und den zugehörigen Wahlbezirken.",
 		entitledIn: "{entitled} Wahlberechtigte ({election})",
 		districtSingular: "Wahlbezirk {numbers}",
 		districtPlural: "Wahlbezirke {numbers}",
@@ -226,8 +226,7 @@ export const de = {
 		turnoutHeading: "Wahlbeteiligung nach Wahlart",
 		turnoutAria: "Wahlbeteiligung in {municipality} nach Wahlart über die Jahre",
 		postalHeading: "Anteil mit Wahlschein (Briefwahl)",
-		postalLead:
-			"Anteil der Wahlberechtigten mit erteiltem Wahlschein laut amtlicher Datei – zeigt, wie stark die Briefwahl zugenommen hat.",
+		postalLead: "Anteil der Wahlberechtigten mit erteiltem Wahlschein laut amtlicher Datei über die Jahre.",
 		postalAria: "Anteil der Wahlberechtigten mit Wahlschein in {municipality} nach Wahlart",
 		withoutOverallNote: "Ohne ausgewiesene Gesamtbeteiligung (Briefwahl fehlt in der Quelle): {kinds}.",
 		noPostalSeries: "Für keine veröffentlichte Wahl liegen Angaben zu Wahlscheinen vor.",

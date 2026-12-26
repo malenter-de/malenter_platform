@@ -147,7 +147,7 @@ export const en: Copy = {
 	},
 	places: {
 		heading: "Places in {municipality}",
-		lead: "Every village and district with the entitled voters of the latest election and its polling districts, in the order of the official assignment.",
+		lead: "Every village and district with the entitled voters of the latest election and its polling districts.",
 		entitledIn: "{entitled} entitled voters ({election})",
 		districtSingular: "Polling district {numbers}",
 		districtPlural: "Polling districts {numbers}",
@@ -221,8 +221,7 @@ export const en: Copy = {
 		turnoutHeading: "Turnout by election kind",
 		turnoutAria: "Turnout in {municipality} by election kind over the years",
 		postalHeading: "Share with polling card (postal)",
-		postalLead:
-			"Share of entitled voters issued a polling card according to the official files, showing the rise of postal voting.",
+		postalLead: "Share of entitled voters issued a polling card over the years according to the official files.",
 		postalAria: "Share of entitled voters with a polling card in {municipality} by election kind",
 		withoutOverallNote: "Without an overall turnout figure (postal votes omitted in source): {kinds}.",
 		noPostalSeries: "No polling-card figures are reported in this release.",
