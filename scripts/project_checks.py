@@ -1711,7 +1711,7 @@ ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
 
 
 _UNIT_HEURISTIC_LOWER_QUICK_TOKENS: dict[str, tuple[str, ...]] = {
-    "building-label-regex": ("geb", "liegenschaft"),
+    "building-label-regex": ("geb", "liegenschaft", "immobili", "hochbau", "grundst"),
     "district-levy-label-match": ("kreisumlage",),
     "level-word-code-dispatch": ("produkt",),
     "level-word-literal-or-map": (
