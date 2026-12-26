@@ -1234,3 +1234,85 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 		`M2: found ${allHits.length} built page(s) with a lone "·" separator on its own visual line across 320–600 px`,
 	);
 });
+
+test("Session S3 (browser): all cards in one mobile TotalsStrip share the same label/amount arrangement across 320–480 px", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const routes = [
+		"/2026/",
+		"/2026/aufgabe/area-1/",
+		"/2026/aufgabe/area-2/",
+		"/2026/einheit/produktbudget-11101/",
+		"/2025/",
+		"/2024/",
+		"/en/2026/",
+		"/en/2026/task/area-1/",
+		"/en/2025/",
+		"/en/2024/",
+	];
+	const widths = [320, 375, 390, 480];
+	const mismatches = [];
+	let checkedStrips = 0;
+
+	for (const route of routes) {
+		await browser.setViewport(390, 844);
+		await browser.goto(`${server.origin}${route}`);
+		for (const width of widths) {
+			await browser.setViewport(width, 844);
+			const res = await browser.eval(`(() => {
+				const out = [];
+				for (const strip of document.querySelectorAll("[data-totals-strip]")) {
+					const cards = [...strip.querySelectorAll(".fig-card")];
+					if (cards.length < 2) continue;
+					const rows = cards.map((card) => {
+						const cr = card.getBoundingClientRect();
+						const dt = card.querySelector("dt");
+						const amt = card.querySelector(".fig-amount, .fig-missing");
+						const orig = card.querySelector(".fig-original");
+						const dr = dt ? dt.getBoundingClientRect() : null;
+						const ar = amt ? amt.getBoundingClientRect() : null;
+						const or = orig && (orig.textContent || "").trim() ? orig.getBoundingClientRect() : null;
+						const placement = dr && ar && ar.top < dr.bottom - 2 ? "beside" : "below";
+						const xAlign = ar && ar.left - cr.left <= 24 ? "left" : "right";
+						const origPlacement = ar && or ? (or.top < ar.bottom - 2 ? "beside-amt" : "below-amt") : null;
+						return {
+							kind: card.getAttribute("data-totals-item"),
+							placement,
+							xAlign,
+							origPlacement,
+							dt: (dt?.textContent || "").replace(/\\s+/g, " ").trim(),
+							amt: (amt?.textContent || "").replace(/\\s+/g, " ").trim(),
+						};
+					});
+					out.push({ hasOriginal: strip.hasAttribute("data-has-original"), rows });
+				}
+				return out;
+			})()`);
+			for (const strip of res) {
+				checkedStrips += 1;
+				const placements = new Set(strip.rows.map((r) => r.placement));
+				const xAligns = new Set(strip.rows.map((r) => r.xAlign));
+				const origPlacements = new Set(strip.rows.map((r) => r.origPlacement).filter(Boolean));
+				if (placements.size > 1 || xAligns.size > 1 || origPlacements.size > 1) {
+					mismatches.push({
+						route,
+						width,
+						hasOriginal: strip.hasOriginal,
+						rows: strip.rows.map(
+							(r) => `${r.kind}:${r.placement}/${r.xAlign}${r.origPlacement ? `/${r.origPlacement}` : ""}`,
+						),
+					});
+				}
+			}
+		}
+	}
+
+	assert.ok(checkedStrips >= routes.length * widths.length, "expected multi-card TotalsStrip on all checked routes");
+	assert.deepEqual(
+		mismatches,
+		[],
+		`S3: cards inside the same TotalsStrip mixed arrangements across mobile widths: ${JSON.stringify(mismatches.slice(0, 6))}`,
+	);
+});
