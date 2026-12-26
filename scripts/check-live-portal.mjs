@@ -64,28 +64,14 @@ export function readPortalSiteFromInstance(targetPath, portalName = "") {
 
 function parseArgs(argv) {
 	const opts = {
-		baseUrl: "",
-		instance: "",
-		portal: "",
-		expectedLabel: "",
-		httpUrl: "",
-		sampleSize: 20,
+		baseUrl: "", instance: "", portal: "", expectedLabel: "", httpUrl: "", caFile: "",
+		sampleSize: 20, maxAttempts: 3, minCertDays: 14,
 		timeoutMs: Number(process.env.LIVE_CHECK_TIMEOUT_MS ?? 30_000),
 		retryPauseMs: Number(process.env.LIVE_CHECK_RETRY_PAUSE_MS ?? 2_000),
 		maxDurationMs: Number(process.env.LIVE_CHECK_MAX_DURATION_MS ?? 480_000),
-		maxAttempts: 3,
-		minCertDays: 14,
-		caFile: "",
 	};
 	const strFlags = { "--instance": "instance", "--portal": "portal", "--label": "expectedLabel", "--http-url": "httpUrl", "--ca-file": "caFile" };
-	const intFlags = {
-		"--sample-size": "sampleSize",
-		"--timeout-ms": "timeoutMs",
-		"--retry-pause-ms": "retryPauseMs",
-		"--max-duration-ms": "maxDurationMs",
-		"--max-attempts": "maxAttempts",
-		"--min-cert-days": "minCertDays",
-	};
+	const intFlags = { "--sample-size": "sampleSize", "--timeout-ms": "timeoutMs", "--retry-pause-ms": "retryPauseMs", "--max-duration-ms": "maxDurationMs", "--max-attempts": "maxAttempts", "--min-cert-days": "minCertDays" };
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		if (arg === "-h" || arg === "--help") usage();
@@ -95,11 +81,8 @@ function parseArgs(argv) {
 		} else if (Object.hasOwn(intFlags, arg)) {
 			if (i + 1 >= argv.length) usage();
 			opts[intFlags[arg]] = Number.parseInt(argv[++i], 10);
-		} else if (arg.startsWith("-") || opts.baseUrl) {
-			usage();
-		} else {
-			opts.baseUrl = arg.replace(/\/+$/, "");
-		}
+		} else if (arg.startsWith("-") || opts.baseUrl) usage();
+		else opts.baseUrl = arg.replace(/\/+$/, "");
 	}
 	if (!opts.baseUrl && opts.instance) opts.baseUrl = readPortalSiteFromInstance(opts.instance, opts.portal);
 	if (!opts.baseUrl) usage();
@@ -135,16 +118,18 @@ export function extractPageReleaseLabel(html) {
 	return sec ? (sec[1].match(RELEASE_LABEL_RE)?.[0] ?? null) : null;
 }
 
-/** Group a URL pathname into a portal-agnostic page kind. */
+/** Group a URL pathname into a portal-agnostic page kind (including depth-3 sub-pages). */
 export function classifyPageKind(pathname) {
 	const clean = pathname.replace(/^\/+|\/+$/g, "");
 	if (!clean) return "root";
 	const parts = clean.split("/");
 	if (parts[0] === "en") {
 		if (parts.length === 1) return "en/root";
-		return parts.length === 2 ? `en/${parts[1]}` : `en/${parts[1]}/*`;
+		if (parts.length === 2) return `en/${parts[1]}`;
+		return parts.length === 3 ? `en/${parts[1]}/*` : `en/${parts[1]}/*/*`;
 	}
-	return parts.length === 1 ? parts[0] : `${parts[0]}/*`;
+	if (parts.length === 1) return parts[0];
+	return parts.length === 2 ? `${parts[0]}/*` : `${parts[0]}/*/*`;
 }
 
 /** Select one representative page per kind plus a deterministic sample of the rest. */
@@ -259,27 +244,45 @@ export async function runLivePortalCheck(opts) {
 		new Promise((resolve, reject) => {
 			const rem = remainingMs();
 			if (rem <= 0) return reject(new Error("Overall time budget exceeded"));
-			const timeout = Math.min(opts.timeoutMs, rem);
+			const timeout = Math.max(1, Math.min(opts.timeoutMs, rem));
 			const parsed = new URL(urlStr);
 			const isHttps = parsed.protocol === "https:";
+			let settled = false;
+			let wallTimer;
+			const finish = (err, val) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(wallTimer);
+				if (err) reject(err);
+				else resolve(val);
+			};
 			const req = (isHttps ? https : http).request(
 				parsed,
 				{
 					method: "GET",
 					agent: isHttps ? httpsAgent : httpAgent,
-					timeout,
 					headers: { "user-agent": NEUTRAL_USER_AGENT, accept: "*/*" },
 				},
 				(res) => {
 					const chunks = [];
 					res.on("data", (c) => chunks.push(c));
-					res.on("end", () =>
-						resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }),
-					);
+					res.on("aborted", () => finish(new Error("Truncated HTTP response (aborted)")));
+					res.on("error", (err) => finish(err));
+					res.on("close", () => {
+						if (!res.complete) finish(new Error("Truncated HTTP response (connection closed early)"));
+					});
+					res.on("end", () => {
+						if (!res.complete) return finish(new Error("Truncated HTTP response (incomplete body)"));
+						finish(null, { status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") });
+					});
 				},
 			);
-			req.on("timeout", () => req.destroy(new Error(`Request timed out after ${timeout}ms`)));
-			req.on("error", reject);
+			wallTimer = setTimeout(() => {
+				const err = new Error(`Request timed out after ${timeout}ms`);
+				req.destroy(err);
+				finish(err);
+			}, timeout);
+			req.on("error", (err) => finish(err));
 			req.end();
 		});
 
@@ -296,10 +299,12 @@ export async function runLivePortalCheck(opts) {
 					resp.status === 429 || (resp.status >= 500 && resp.status <= 599) || (retryOn404 && resp.status === 404);
 				if (!transient && (!predicate || predicate(resp))) return { ok: true, ...resp };
 			} catch (err) {
+				lastResp = null;
 				lastErr = err instanceof Error ? err.message : String(err);
 			}
 			if (attempt < opts.maxAttempts && opts.retryPauseMs > 0) {
-				const pause = Math.min(opts.retryPauseMs * attempt, Math.max(0, remainingMs()));
+				const factor = lastResp === null ? (attempt === 1 ? 10 : 60) : attempt;
+				const pause = Math.min(opts.retryPauseMs * factor, Math.max(0, remainingMs()));
 				if (pause <= 0) break;
 				await sleep(pause);
 			}
@@ -307,37 +312,32 @@ export async function runLivePortalCheck(opts) {
 		return lastResp ? { ok: false, ...lastResp } : { ok: false, status: 0, headers: {}, body: "", error: lastErr };
 	}
 
-	function checkSecurityHeaders(label, headers, htmlBody = null) {
+	function evaluateSecurityHeaders(headers, htmlBody = null) {
 		const hsts = hdr(headers, "strict-transport-security");
-		const hstsOk = hsts.includes("max-age=31536000") && !/includesubdomains|preload/i.test(hsts);
-		(hstsOk ? pass : fail)(`${label}: Strict-Transport-Security ${hstsOk ? `(${hsts})` : `invalid: '${hsts || "<missing>"}'`}`);
-		const xctoOk = hdr(headers, "x-content-type-options").toLowerCase() === "nosniff";
-		(xctoOk ? pass : fail)(`${label}: X-Content-Type-Options ${xctoOk ? "nosniff" : "expected nosniff"}`);
-		const refOk = hdr(headers, "referrer-policy").toLowerCase() === "strict-origin-when-cross-origin";
-		(refOk ? pass : fail)(`${label}: Referrer-Policy ${refOk ? "strict-origin-when-cross-origin" : "invalid"}`);
 		const perm = hdr(headers, "permissions-policy");
-		const permOk = perm.includes("camera=()") && perm.includes("geolocation=()") && perm.includes("microphone=()");
-		(permOk ? pass : fail)(`${label}: Permissions-Policy ${permOk ? "present" : `invalid: '${perm || "<missing>"}'`}`);
 		const csp = hdr(headers, "content-security-policy");
 		const scriptSrc = csp.split(";").map((s) => s.trim()).find((d) => d.startsWith("script-src ")) ?? "";
-		const cspOk =
-			csp.includes("default-src 'self'") &&
-			scriptSrc.startsWith("script-src 'self'") &&
-			!scriptSrc.includes("'unsafe-inline'") &&
-			csp.includes("object-src 'none'") &&
-			csp.includes("frame-ancestors 'none'");
-		(cspOk ? pass : fail)(`${label}: Content-Security-Policy ${cspOk ? "valid" : `invalid: '${csp || "<missing>"}'`}`);
+		const checks = [
+			[hsts.includes("max-age=31536000") && !/includesubdomains|preload/i.test(hsts), `Strict-Transport-Security (${hsts})`, `Strict-Transport-Security invalid: '${hsts || "<missing>"}'`],
+			[hdr(headers, "x-content-type-options").toLowerCase() === "nosniff", "X-Content-Type-Options nosniff", "X-Content-Type-Options expected nosniff"],
+			[hdr(headers, "referrer-policy").toLowerCase() === "strict-origin-when-cross-origin", "Referrer-Policy strict-origin-when-cross-origin", "Referrer-Policy invalid"],
+			[perm.includes("camera=()") && perm.includes("geolocation=()") && perm.includes("microphone=()"), "Permissions-Policy present", `Permissions-Policy invalid: '${perm || "<missing>"}'`],
+			[csp.includes("default-src 'self'") && scriptSrc.startsWith("script-src 'self'") && !scriptSrc.includes("'unsafe-inline'") && csp.includes("object-src 'none'") && csp.includes("frame-ancestors 'none'"), "Content-Security-Policy valid", `Content-Security-Policy invalid: '${csp || "<missing>"}'`],
+		];
 		if (htmlBody !== null) {
 			const scripts = extractInlineScripts(htmlBody);
-			let missing = 0;
-			for (const body of scripts) {
-				const token = `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
-				if (!scriptSrc.includes(token)) {
-					fail(`${label}: CSP script-src missing hash ${token}`);
-					missing += 1;
-				}
-			}
-			if (scripts.length > 0 && missing === 0) pass(`${label}: CSP script-src matches ${scripts.length} inline script hash(es)`);
+			const missing = scripts
+				.map((b) => `'sha256-${createHash("sha256").update(b).digest("base64")}'`)
+				.filter((tok) => !scriptSrc.includes(tok));
+			if (missing.length > 0) checks.push([false, "", `CSP script-src missing hash ${missing.join(", ")}`]);
+			else if (scripts.length > 0) checks.push([true, `CSP script-src matches ${scripts.length} inline script hash(es)`, ""]);
+		}
+		return checks;
+	}
+
+	function checkSecurityHeaders(label, headers, htmlBody = null) {
+		for (const [ok, okMsg, failMsg] of evaluateSecurityHeaders(headers, htmlBody)) {
+			(ok ? pass : fail)(`${label}: ${ok ? okMsg : failMsg}`);
 		}
 	}
 
@@ -352,7 +352,9 @@ export async function runLivePortalCheck(opts) {
 	}
 
 	const labelReadyPredicate = (resp) => {
-		if (resp.status !== 200) return false;
+		const ct = hdr(resp.headers, "content-type").toLowerCase();
+		if (resp.status !== 200 || !ct.includes("text/html") || !ct.includes("utf-8")) return false;
+		if (!evaluateSecurityHeaders(resp.headers, resp.body).every(([ok]) => ok)) return false;
 		if (!opts.expectedLabel) return true;
 		const found = extractPageReleaseLabel(resp.body);
 		return found === null || found === opts.expectedLabel;
@@ -504,23 +506,17 @@ export async function runLivePortalCheck(opts) {
 		for (const icsUrl of discoveredIcs) {
 			if (!checkBudget()) break;
 			const icsPath = new URL(icsUrl).pathname;
-			const icsRes = verifiedOk.get(icsUrl) ?? (await fetchWithRetry(icsUrl, { retryOn404: true }));
+			const icsReady = (r) => r.status === 200 && hdr(r.headers, "content-type").toLowerCase().includes("text/calendar");
+			const icsRes = verifiedOk.get(icsUrl) ?? (await fetchWithRetry(icsUrl, { retryOn404: true, predicate: icsReady }));
 			const ct = hdr(icsRes.headers, "content-type").toLowerCase();
-			if (icsRes.status === 200 && ct.includes("text/calendar") && ct.includes("utf-8")) {
-				pass(`Calendar ${icsPath}: 200 (${ct})`);
-			} else {
-				fail(`Calendar ${icsPath}: expected 200 text/calendar; utf-8, got ${icsRes.status} '${ct || "<missing>"}'`);
-			}
+			if (icsRes.status === 200 && ct.includes("text/calendar") && ct.includes("utf-8")) pass(`Calendar ${icsPath}: 200 (${ct})`);
+			else fail(`Calendar ${icsPath}: expected 200 text/calendar; utf-8, got ${icsRes.status} '${ct || "<missing>"}'`);
 		}
 		if (checkBudget()) {
 			const manifestRes = await fetchWithRetry(`${origin}/.deploy-manifest.json`);
-			if (manifestRes.status === 403 || manifestRes.status === 404) {
-				pass(`GET /.deploy-manifest.json -> ${manifestRes.status} (hidden)`);
-			} else {
-				fail(`GET /.deploy-manifest.json expected 403 or 404, got ${manifestRes.status}`);
-			}
+			if (manifestRes.status === 403 || manifestRes.status === 404) pass(`GET /.deploy-manifest.json -> ${manifestRes.status} (hidden)`);
+			else fail(`GET /.deploy-manifest.json expected 403 or 404, got ${manifestRes.status}`);
 		}
-
 		if (checkBudget()) {
 			const nfRes = await fetchWithRetry(`${origin}/this-path-does-not-exist-live-check/`);
 			const nfCt = hdr(nfRes.headers, "content-type").toLowerCase();
@@ -528,51 +524,36 @@ export async function runLivePortalCheck(opts) {
 			if (nfRes.status === 404 && nfCt.includes("text/html") && nfCt.includes("utf-8") && hasChrome) {
 				pass("GET /this-path-does-not-exist-live-check/ -> 404 with portal 404 page");
 				checkSecurityHeaders("404 page", nfRes.headers);
-			} else {
-				fail(`404 check failed: status=${nfRes.status}, ct='${nfCt || "<missing>"}', chrome=${hasChrome}`);
-			}
+			} else fail(`404 check failed: status=${nfRes.status}, ct='${nfCt || "<missing>"}', chrome=${hasChrome}`);
 		}
-
 		const probePath = "/live-check-redirect/?probe=1";
 		const httpBase = opts.httpUrl ? opts.httpUrl.replace(/\/+$/, "") : base.protocol === "https:" ? `http://${base.host}` : "";
 		if (httpBase && checkBudget()) {
 			const expectedLoc = `https://${base.host}${probePath}`;
-			const redirRes = await fetchWithRetry(`${httpBase}${probePath}`);
+			const redirRes = await fetchWithRetry(`${httpBase}${probePath}`, {
+				predicate: (r) => r.status === 301 && hdr(r.headers, "location") === expectedLoc,
+			});
 			const loc = hdr(redirRes.headers, "location");
 			if (redirRes.status === 301 && loc === expectedLoc) pass(`HTTP redirect -> 301 ${loc}`);
 			else fail(`HTTP redirect expected 301 '${expectedLoc}', got ${redirRes.status} '${loc || "<missing>"}'`);
-		} else {
-			skip("HTTP -> HTTPS 301 redirect (plain HTTP target without --http-url)");
-		}
-
+		} else skip("HTTP -> HTTPS 301 redirect (plain HTTP target without --http-url)");
 		if (base.protocol === "https:" && checkBudget()) {
 			const port = base.port ? Number.parseInt(base.port, 10) : 443;
 			let certOk = false;
 			let lastErr = "";
-			for (let attempt = 1; attempt <= opts.maxAttempts; attempt += 1) {
-				if (!checkBudget()) break;
+			for (let attempt = 1; attempt <= opts.maxAttempts && checkBudget(); attempt += 1) {
 				try {
-					const info = await checkTlsCertificate({
-						host: base.hostname,
-						port,
-						ca,
-						timeoutMs: Math.min(opts.timeoutMs, Math.max(100, remainingMs())),
-						minCertDays: opts.minCertDays,
-					});
+					const info = await checkTlsCertificate({ host: base.hostname, port, ca, timeoutMs: Math.min(opts.timeoutMs, Math.max(100, remainingMs())), minCertDays: opts.minCertDays });
 					pass(`TLS certificate valid until ${info.validTo} (${info.daysLeft.toFixed(1)} days remaining)`);
 					certOk = true;
 					break;
 				} catch (err) {
 					lastErr = err instanceof Error ? err.message : String(err);
-					if (attempt < opts.maxAttempts && opts.retryPauseMs > 0) {
-						await sleep(Math.min(opts.retryPauseMs, Math.max(0, remainingMs())));
-					}
+					if (attempt < opts.maxAttempts && opts.retryPauseMs > 0) await sleep(Math.min(opts.retryPauseMs, Math.max(0, remainingMs())));
 				}
 			}
 			if (!certOk) fail(`TLS certificate check failed for ${base.hostname}:${port}: ${lastErr}`);
-		} else if (base.protocol !== "https:") {
-			skip("TLS certificate validity check (non-HTTPS target)");
-		}
+		} else if (base.protocol !== "https:") skip("TLS certificate validity check (non-HTTPS target)");
 	} finally {
 		httpAgent.destroy();
 		httpsAgent.destroy();
@@ -583,10 +564,13 @@ export async function runLivePortalCheck(opts) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	process.exitCode = 1;
 	runLivePortalCheck(parseArgs(process.argv.slice(2)))
-		.then((res) => process.exit(res.ok ? 0 : 1))
+		.then((res) => {
+			process.exitCode = res.ok ? 0 : 1;
+		})
 		.catch((err) => {
 			console.error(err instanceof Error ? err.message : String(err));
-			process.exit(1);
+			process.exitCode = 1;
 		});
 }
