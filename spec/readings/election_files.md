@@ -278,39 +278,122 @@ at construction and JSON validation):
 
 County result pages (JavaScript data files and HTML pages embedding the same
 arrays), spreadsheet-exported HTML tables, and PDF election tables carry no
-regional key and follow these additional rules:
+regional key and follow a **strict allowlist** derived from the eight archived
+files (`ltw2012.js`, `ltw2017.js`, `bw2016.js`, `KW2013/wahl.html`,
+`KW2018/wahl.html`, `GW2008/malente.htm`,
+`ergebniszusammenstellung_gemeindewahl_2018_001.pdf`, and
+`finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf`). Because those files are
+pinned by SHA-256, adopting a new publishing construct is a human decision;
+constructs outside what the real files use are refused by rule name and place
+rather than guessed.
+
+### Accepted constructs per format (verified against the eight archived files)
+
+- **PC-Wahl JavaScript and embedded HTML (`ltw2012.js`, `ltw2017.js`,
+  `bw2016.js`, `KW2013/wahl.html`, `KW2018/wahl.html`):**
+  - *Script literals:* decimal integers without leading zeros (`0` or
+    `[1-9]\d*`, optional leading `-`; leading-zero literals such as `060` are
+    refused), strings (UTF-16 surrogate pairs valid; unpaired surrogates
+    refused), `true`/`false`, and `new Array(...)` containing either literal
+    values (2+ items or 1 string) or the empty-array form `new Array(0)` used
+    for empty group arrays in `bw2016.js` (`new Array(n)` with a single
+    non-zero number is refused because JavaScript allocates `n` empty slots).
+    An optional trailing entry in `erg` or `zwerg` must be the sentinel `0`;
+    any non-zero extra entry is refused.
+  - *Embedded-HTML elements:* `html`, `head`, `title`, `meta`, `body`,
+    `script`, `table`, `tr`, `td`, `a`, `img`, `font`, `form`, `select`,
+    `option`. Only inline `<script>` bodies and `<select><option value=g>`
+    labels are read; no external `src` or URL is followed.
+- **Spreadsheet-exported HTML tables (`GW2008/malente.htm`):**
+  - *Elements:* standard document and table markup (`html`, `head`, `title`,
+    `meta`, Office metadata `<link>` with `rel` in `File-List`,
+    `Edit-Time-Data`, `OLE-Object-Data`, `style`, `body`, `table`, `col`,
+    `colgroup`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th`, `caption`, `span`,
+    `b`, `i`, `strong`, `em`, `u`, `small`, `sup`, `sub`, `br`, `p`, `div`,
+    `h1`–`h6`, `font`). Hiding/interactive elements (`<details>`, `<dialog>`,
+    `<template>`) and hiding attributes (`hidden`, `aria-hidden="true"`) are
+    refused with `[unsupported_style]`.
+  - *`<style>` rules:* only `@page` at-rules; only simple tag (`table`, `tr`,
+    `col`, `br`, `td`, `th`, …) or single-class (`.style0`, `.xl24`, …)
+    selectors; only non-hiding, non-positioning formatting declarations
+    (`color: windowtext` or non-white/non-transparent ink, `background` /
+    `background-color`, `font-family`, non-zero `font-size`, `font-style`,
+    `font-weight`, `border*`, `margin*`, `padding*`, `text-align`,
+    `text-decoration`, `vertical-align`, `white-space`, `mso-*`). Any other
+    at-rule (`@media`, `@supports`, `@layer`, `@charset`, `@import`,
+    `@namespace`), complex selector, or hiding/moving property (`display`,
+    `visibility`, `opacity`, `clip`, `clip-path`, `position`, `overflow`,
+    `text-indent`, `transform`, `font-size: 0`, `font: 0`, white or
+    transparent ink) ends the reading with `[unsupported_style]`, the
+    property/construct, and the line.
+  - *Inline `style`:* only `<tr … style="display:none">` (the empty Excel
+    column-width placeholder row in `GW2008/malente.htm`) is accepted as a
+    skipped row; no cell is ever dropped from a row that is read. All other
+    inline styles are restricted to non-hiding layout/border/size/`mso-*`
+    properties (`<col>` allows only non-zero `width` and `mso-*`); any hiding,
+    moving, or white/transparent colour property ends the reading with
+    `[unsupported_style]`, the property, and the line.
+- **PDF election tables (`ergebniszusammenstellung_gemeindewahl_2018_001.pdf`,
+  `finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf`):**
+  - *Content-stream operators:* `BDC`, `BMC`, `BT`, `EMC`, `ET`, `G`, `J`,
+    `Q`, `S`, `TJ`, `Tj`, `Tc`, `Tf`, `Tm`, `Td`, `TD`, `T*`, `W`, `W*`, `f`,
+    `f*`, `g`, `gs`, `j`, `l`, `m`, `n`, `q`, `re`, `rg`, `RG`, `w` with
+    default fill render mode (`0 Tr`) and `DeviceGray`/`DeviceRGB`/`DeviceCMYK`
+    colours. Non-default render modes (`Tr != 0`) and unsupported colour spaces
+    (such as `/Separation` or `/Lab`) end the reading by rule name and page.
+  - *Graphics state (`ExtGState`):* only `/BM /Normal`, `/ca 1`, and `/CA 1`;
+    any other blend mode or opacity ends the reading with
+    `[unsupported_graphics_state]`.
+  - *Paint order:* shaded row/header backgrounds painted *before* text are
+    accepted; any fill or image painted *after* text it overlaps ends the
+    reading with `[covered_text]`, page, and place (neither archived PDF paints
+    over text).
+  - *XObjects:* neither archived PDF contains Form or Image XObjects; any Form
+    XObject ends the reading with `[unsupported_form_object]`, page, and name.
+
+### Rules for local readers
 
 - **Format selection by content, never by filename.** A reader is chosen from
   what the file contains (PDF header, HTML table structure, or PC-Wahl script
   arrays), never from its filename, a year, or a municipality name.
-- **Caller-supplied regional keys.** Because these formats carry no official
-  regional key, the caller passes the area's official key (`key`, plus
-  `area_name` when selecting one municipality from a multi-municipality county
-  page). Omitting `key` (or passing a municipality key without `area_name` on a
-  multi-municipality page) stops the reading with `ElectionFileError`. Every
-  unit read from a keyless file carries `area_key_source = "supplied"` and the
-  reading carries a `source_remark` note stating that the area key was supplied.
-- **State of the result.** `Vorläufiges Endergebnis` (or `vorläufig`) maps to
-  `preliminary`, `Endergebnis` / `Endgültiges Ergebnis` (without `vorläufig`)
-  maps to `final`, `Berichtigt` / `Korrektur` maps to `corrected`, and nothing
-  stated maps to `unstated`. Where a page carries both a heading (`zw` /
-  `origzw`) and a boolean or status flag (`vorl`, `about` `Status:`), both must
-  agree; any disagreement leaves `result_status = "unstated"` and records a
-  `source_remark` note (`Result status conflict: ...`) naming both values.
-- **Shares are never read as votes; column sums must equal printed totals.**
-  Every printed percentage share (whether in a paired `in %` row, an inline
-  turnout/share column, or a summary `wbges`/`grwbet` field) is recomputed from
-  the read vote counts and rounded with commercial half-up rounding to the
-  file's own decimal precision; any difference records a `source_remark` note
-  (`Share mismatch ...`)
-  naming both the printed and recomputed figures. Where a table prints a total
-  row (`Gesamt` / `Gesamtstimmen`), every numeric column's sum across its data
-  rows must equal the printed total or the reading stops with
-  `ElectionFileError`.
+- **Caller-supplied regional keys and area names.** Because these formats carry
+  no official regional key, the caller passes the area's official key (`key`,
+  plus `area_name` when selecting one municipality from a multi-municipality
+  county page). Omitting `key` (or passing a municipality key without
+  `area_name` on a multi-municipality page) stops the reading with
+  `ElectionFileError`. Every unit read from a keyless file carries
+  `area_key_source = "supplied"` and a `source_remark` note stating that the
+  area key was supplied. A total row keeps its printed label as `printed_name`
+  (never overwritten by the caller's `area_name`); when `area_name` is handed
+  in, a `source_remark` note records it as caller-supplied. On a multi-area
+  PC-Wahl page, if an unselected unit mentions the caller's `area_name` outside
+  the leading position, the reading stops with `[ambiguous_area_unit]`.
+- **State of the result.** Only a text that *is* a state (matching pure state
+  wording such as `Vorläufiges Endergebnis`, `Vorläufiges Ergebnis`,
+  `Zwischenergebnis` -> `preliminary`; `Endergebnis`, `Endgültiges Ergebnis`
+  -> `final`; `Berichtigtes Ergebnis` / `Berichtigt` -> `corrected`) sets
+  `result_status`; a prose sentence that merely mentions a status word stays a
+  note. The text of one HTML heading element (across `<br>` or inline tags) or
+  of PDF heading lines directly below each other is joined first. Where a page
+  carries multiple state statements or a heading (`zw`/`origzw`) and flag
+  (`vorl`, `about` `Status:`), all must agree; any disagreement leaves
+  `result_status = "unstated"` and records a `source_remark` note
+  (`Result status conflict: ...`) naming both values.
+- **Shares are never read as votes; column sums must equal printed totals;
+  repeated turnout rows must agree.** Every printed percentage share (whether
+  in a paired `in %` row, an inline turnout/share column, or a summary
+  `wbges`/`grwbet` field) is recomputed from the read vote counts and rounded
+  with commercial half-up rounding to the file's own decimal precision; any
+  difference records a `source_remark` note (`Share mismatch ...`) naming both
+  the printed and recomputed figures. Where a table prints a total row, every
+  numeric column's sum across its data rows must equal the printed total or the
+  reading stops with `ElectionFileError`. In HTML tables, a second turnout row
+  of the same kind carrying a different count stops the reading with
+  `[duplicate_turnout_row]`.
 - **PC-Wahl JavaScript and embedded-HTML array layout.** No script is ever
-  executed; a literal-only tokenizer accepts only numbers, strings,
-  `true`/`false`, and `new Array(...)` of those in needed assignments, refusing
-  any other expression (such as a function call or operator) by variable name
+  executed; a literal-only tokenizer accepts only the literals listed above in
+  needed assignments, refusing any other expression (such as a function call,
+  operator, octal literal, or single-number `new Array(n)`) by variable name
   and 1-based line number. The layout of the PC-Wahl arrays was verified
   directly from the shared rendering scripts `wahlen.js` (PC-Wahl-Internetmodul
   v1.0.15, 137 lines) and `pcwahl.js` (PC-Wahl HTML-Modul v3, 1 line):
@@ -347,25 +430,27 @@ regional key and follow these additional rules:
     pages). When `mitsitz == true` and `sitze` is present (`wahlen.js` line 37
     `f66`, `pcwahl.js` line 1 offset 5670 `fnc22`), `sitze[0 .. panz - 1]`
     holds the whole-election seat allocation per option (emitted as a
-    seats-only `printed_totals` row when reading the whole file, never
-    synthesizing vote sums).
+    seats-only `printed_totals` row when reading the whole file or a
+    single-municipality file, never synthesizing vote sums).
 - **Spreadsheet-exported HTML tables.** Parsed strictly with Python's standard
   library `html.parser` without following any URL or evaluating any script,
-  style, or frame. Elements hidden via `hidden`, `aria-hidden="true"`, inline
-  CSS (`display:none`, `visibility:hidden`, `opacity:0`, `font-size:0`), or
-  static CSS classes declaring `display:none`/`visibility:hidden` are excluded
-  and never read as results.
+  style, or frame. Every line above the table header that is not a bare title,
+  pure state, or the printed municipality heading becomes a `source_remark`
+  note (no hint-word drop list). Only the real-file constructs listed above are
+  accepted; all other hiding, positioning, colour, selector, or at-rule
+  constructs are refused with `[unsupported_style]`.
 - **PDF election tables.** Read with `pdfminer.six` at character-position
-  level, skipping invisible/white/clipped/covered text. Column assignment is
-  strictly geometric (vertical grid lines where present, otherwise header
-  column x-intervals bounded by the main table's extent): any cell that
-  straddles two columns or falls ambiguously between columns ends the reading
-  with `ElectionFileError`. Side charts or summary boxes outside the main
-  table's horizontal extent (repeating totals in another order) are never read
-  as data rows; all non-table remarks and side-box text are preserved as notes
-  so no text on a page is lost silently.
+  level, accepting only the real-file paint constructs listed above. Column
+  assignment is strictly geometric (vertical grid lines where present,
+  otherwise header column x-intervals bounded by the main table's extent): any
+  cell that straddles two columns or falls ambiguously between columns ends the
+  reading with `ElectionFileError`. Side charts or summary boxes outside the
+  main table's horizontal extent (repeating totals in another order) are never
+  read as data rows; all non-table remarks and side-box text are preserved as
+  notes so no text on a page is lost silently.
 - **Pre-parse limits and refusal formatting.** Every HTML, JavaScript, and PDF
   reader enforces explicit limits on file size, line length, token count, row
-  count, column count, and nesting depth before/during parsing. Every refusal
-  names the violated rule and its location in the file and never repeats more
-  than 80 characters of the file's content.
+  count, column count, nesting depth, CSS rule count, and styled element count.
+  Every refusal names the violated rule and its location in the file, and one
+  central formatter ensures no refusal repeats more than 80 characters of file
+  content in total across all excerpts, numbers, and snippets.
