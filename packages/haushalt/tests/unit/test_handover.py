@@ -2526,6 +2526,158 @@ def test_low3_r3_line_based_supplement_overall_and_amend_through_snapshot_and_an
     income_row = next(r for r in res_section["rows"] if r["key"] == "income")
     assert income_row["supplement_page"] is None
     assert income_row["supplement_source_line"] == 40
+    assert income_row["original_source_line"] == 10
+    expenses_row = next(r for r in res_section["rows"] if r["key"] == "expenses")
+    assert expenses_row["supplement_page"] is None
+    assert expenses_row["supplement_source_line"] == 41
+    assert expenses_row["original_source_line"] == 11
+    result_row = next(r for r in res_section["rows"] if r["key"] == "result")
+    assert result_row["supplement_page"] is None
+    assert result_row["supplement_source_line"] == 42
+    assert result_row["original_source_line"] == 12
+
+
+def test_rv1_low7_low8_amend_and_refile_source_line_written_to_db_and_snapshot() -> None:
+    """LOW-7 & LOW-8: amend and refile with source_line (page=None) keep source_line in DB insert and snapshot."""
+    from haushalt.structure import PlanTree
+
+    executed: list[tuple[str, Any]] = []
+
+    class _RecordingCursor:
+        def execute(self, sql: str, params: Any = ()) -> _RecordingCursor:
+            executed.append((sql, params))
+            return self
+
+        def executemany(self, sql: str, seq: Any) -> _RecordingCursor:
+            executed.append((sql, list(seq)))
+            return self
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return []
+
+    instance = InstanceConfig(
+        root=Path(),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+        area=AreaConfig(ars="010550028028", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+    )
+    empty_tree = PlanTree(
+        units={},
+        parent={},
+        children={},
+        top_level=(),
+        root_slug=None,
+        has_figures=frozenset(),
+        leaves_by_unit={},
+        leaves=(),
+    )
+    line_refile = release_mod.RefiledTable(
+        plan_year=2026,
+        page=None,
+        statement="result",
+        from_unit_slug="produkt-11100",
+        from_level="Produkt",
+        from_key="11100",
+        from_unit_name="Verwaltung",
+        to_unit_slug="produkt-11200",
+        to_level="Produkt",
+        to_key="11200",
+        to_unit_name="Personal",
+        reason="wrong_unit",
+        note="Tabelle in Zeile 22 falsch zugeordnet.",
+        note_en="Table on line 22 misfiled.",
+        source_line=22,
+    )
+    line_amend = release_mod.AmendedCell(
+        plan_year=2026,
+        document_sha256="1" * 64,
+        page=None,
+        unit_slug="produkt-11100",
+        unit_level="Produkt",
+        unit_key="11100",
+        unit_name="Verwaltung",
+        statement="result",
+        part=1,
+        row=18,
+        item=None,
+        label="Summe der Aufwendungen",
+        column=4,
+        column_kind="plan",
+        fiscal_year=2026,
+        printed=90,
+        corrected=80,
+        note="Druckfehler in Zeile 16 korrigiert.",
+        note_en="Typo in line 16 corrected.",
+        source_line=16,
+    )
+    summary = release_mod.PlanReleaseSummary(
+        plan_year=2026,
+        load_id=1,
+        document_sha256="1" * 64,
+        released=True,
+        units=0,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+        kind="budget_plan",
+        refiled_tables=(line_refile,),
+        amended_cells=(line_amend,),
+    )
+    loaded = release_mod._LoadedPlan(
+        load_id=1,
+        document_id=42,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan.csv",
+        sha256="1" * 64,
+        pages=None,
+        fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        source_lines=50,
+    )
+    evaluated = release_mod._EvaluatedPlan(
+        loaded=loaded,
+        tree=empty_tree,
+        published_unit_slugs=frozenset(),
+        candidate_table_ids=(),
+        summary=summary,
+    )
+
+    # 1. DB write path (_insert_published_plan) writes source_line for BOTH refile and amend.
+    release_mod._insert_published_plan(
+        _RecordingCursor(),  # type: ignore[arg-type]
+        release_id=1,
+        ars="010550028028",
+        instance=instance,
+        evaluated=evaluated,
+    )
+    corr_rows_inserted = next(
+        rows for sql, rows in executed if "INSERT INTO published.haushalt_correction" in sql
+    )
+    by_kind = {row[4]: row for row in corr_rows_inserted}
+    assert by_kind["amend"][11] is None
+    assert by_kind["amend"][37] == 16
+    assert by_kind["refile"][11] is None
+    assert by_kind["refile"][37] == 22
+
+    # 2. Snapshot construction carries source_line for BOTH refile and amend.
+    snap_corrs = release_mod._correction_rows_from_summary(
+        summary,
+        whole_budget_levels=frozenset(("Gesamtbudget",)),
+    )
+    snap_by_kind = {c.kind: c for c in snap_corrs}
+    assert snap_by_kind["amend"].page is None
+    assert snap_by_kind["amend"].source_line == 16
+    assert snap_by_kind["refile"].page is None
+    assert snap_by_kind["refile"].source_line == 22
 
 
 def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> None:
