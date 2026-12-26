@@ -339,20 +339,24 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   per physical line, never splitting a multi-byte character), with CRLF line
   endings and RFC 5545 text escaping.
 - **Identity and updates:** each event carries `UID`
-  (`<public_id>@<portal domain>` from `[portals.termine].site`). Occurrences of
-  a series (`series = true`) additionally carry `RECURRENCE-ID` set to their
-  original slot (`original_starts_on` / `original_start_time`) so moved or
-  cancelled dates within a series stay uniquely addressable under the event's
-  `UID`. A changed date keeps its `UID` and increments `SEQUENCE`; a
-  `withdrawn` date goes out as `STATUS:CANCELLED` with a higher `SEQUENCE` and
-  a note in `DESCRIPTION` that the source no longer lists it.
+  (`<public_id>@<portal domain>` from `[portals.termine].site`). Because series
+  are unfolded into individual `VEVENT`s without an `RRULE` master component,
+  every occurrence of a series (`series = true`) carries `RECURRENCE-ID` set to
+  its original slot (`original_starts_on` / `original_start_time`) so moved,
+  cancelled, or sibling dates within the series remain uniquely addressable
+  under the event's `UID`. A changed date (including a single date gaining a
+  second occurrence and switching `series` from `false` to `true`) keeps its
+  `UID` and increments `SEQUENCE`; a `withdrawn` date goes out as
+  `STATUS:CANCELLED` with a higher `SEQUENCE` and a note in `DESCRIPTION` that
+  the source no longer lists it.
 - **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
   `DTEND` only where known (exclusive `+1 day` for multi-day `VALUE=DATE`),
   `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (the event's
-  portal page; a council meeting links to the council system's address until
-  its agenda is public), and a `DESCRIPTION` of our own naming the source and
-  address, every joined source with its name and address, and the licence where
-  required.
+  portal page `/termin/<public_id>/`; a council meeting links to its
+  `source.url` in the council system because agenda-publication status is not
+  yet tracked by the calendar dataset), and a bilingual `DESCRIPTION` of our
+  own naming the source and address, every joined source with its name and
+  address, and the licence where required.
 - **Places:** every date's place comes solely from `termine.get_occurrence_places`.
   A `not_found` result emits the printed text as `LOCATION` and as `place.name`
   in `dates.json`, with no address, no village, no `GEO`, no village-feed

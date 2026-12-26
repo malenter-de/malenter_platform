@@ -69,8 +69,8 @@ def _date_row_to_ics_spec(
     portal_domain: str,
 ) -> IcsEventSpec:
     portal_event_url = f"{portal_site}/termin/{row.event_public_id}/"
-    # Council meetings link to the council system's address until an agenda is public;
-    # every other event links to its portal page.
+    # Council meetings link to the council system's address (agenda publication status is not
+    # tracked by the calendar dataset); every other event links to its portal page.
     event_url = row.source_url if row.council_meeting_number is not None else portal_event_url
     source_attr = SourceAttribution(id=row.source_id, name=row.source_name, url=row.source_url)
     further = tuple(
@@ -336,6 +336,7 @@ def publish_release(
     uploader: FileUploader,
     *,
     release: str = "latest",
+    ars: str | None = None,
     dtstamp: datetime | None = None,
     as_of: datetime | None = None,
     zone: str = "Europe/Berlin",
@@ -345,13 +346,20 @@ def publish_release(
 ) -> tuple[PublishedBundle, UploadReport]:
     """Load (if needed), build, verify and upload a published calendar release.
 
-    When reading from a database connection, previously published paths for the
-    same municipality are derived automatically from earlier ``published.termine_*``
-    releases (under ``malenter_api`` read rights) and unioned with any explicit
-    ``previously_managed`` or ``state_path`` set, so retracted sources and removed
-    feeds are deleted on the next publish even without a local state file.
+    When reading from a database connection, pass ``ars`` (for example via
+    ``--instance`` on the CLI) in shared multi-municipality databases so the
+    release for that municipality is selected rather than whichever municipality
+    released last. Previously published paths for ``ars`` are derived
+    automatically from earlier ``published.termine_*`` releases (under
+    ``malenter_api`` read rights) and unioned with any explicit
+    ``previously_managed`` or ``state_path`` set.
     """
-    data = resolve_published_release(source_data, PublishedTermineRelease, load_release, release)
+    data = resolve_published_release(
+        source_data,
+        PublishedTermineRelease,
+        lambda conn, rel: load_release(conn, rel, ars=ars),
+        release,
+    )
     effective_prior: set[str] | None = (
         set(previously_managed) if previously_managed is not None else None
     )

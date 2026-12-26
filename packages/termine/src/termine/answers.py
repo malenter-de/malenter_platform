@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import psycopg
 
-from malenter.freeze import ReleaseRow, format_iso_utc, load_published_release_row
+from malenter.freeze import ProblemError, ReleaseRow, format_iso_utc, load_published_release_row
 from termine._release_db import (
     DATASET_ID,
     SELECT_PUBLISHED_DATE_BY_START_SQL,
@@ -182,13 +182,67 @@ def _parse_json(raw: Any) -> Any:
     return raw
 
 
+def _load_release_row_for_ars(
+    cur: psycopg.Cursor[Any],
+    release: str,
+    ars: str,
+) -> ReleaseRow:
+    if release == "latest":
+        row = cur.execute(
+            "SELECT release_id, dataset_id, label, released_at, licence, ars, area_name, note "
+            "FROM published.release WHERE dataset_id = %s AND ars = %s "
+            "ORDER BY released_at DESC, release_id DESC LIMIT 1",
+            (DATASET_ID, ars),
+        ).fetchone()
+    else:
+        row = cur.execute(
+            "SELECT release_id, dataset_id, label, released_at, licence, ars, area_name, note "
+            "FROM published.release WHERE dataset_id = %s AND ars = %s AND label = %s",
+            (DATASET_ID, ars, release),
+        ).fetchone()
+    if row is None:
+        avail = cur.execute(
+            "SELECT label FROM published.release WHERE dataset_id = %s AND ars = %s "
+            "ORDER BY released_at DESC, release_id DESC",
+            (DATASET_ID, ars),
+        ).fetchall()
+        allowed = tuple(str(r[0]) for r in avail)
+        detail = (
+            f"No release is available for dataset {DATASET_ID!r} (ars={ars})."
+            if release == "latest"
+            else f"No release {release!r} exists for dataset {DATASET_ID!r} (ars={ars})."
+        )
+        raise ProblemError(
+            code="unknown_release",
+            title="Unknown release",
+            detail=detail,
+            allowed=allowed,
+        )
+    return ReleaseRow(
+        release_id=int(row[0]),
+        dataset_id=str(row[1]),
+        label=str(row[2]),
+        released_at=row[3],
+        licence=str(row[4]),
+        ars=str(row[5]).strip(),
+        area_name=str(row[6]),
+        note=None if row[7] is None else str(row[7]),
+    )
+
+
 def load_release(
     connection: psycopg.Connection[Any],
     release: str = "latest",
+    *,
+    ars: str | None = None,
 ) -> PublishedTermineRelease:
     """Load one published calendar release reading exclusively from ``published.*``."""
     with connection.cursor() as cur:
-        rel_row = load_published_release_row(cur, DATASET_ID, release)
+        rel_row = (
+            _load_release_row_for_ars(cur, release, ars)
+            if ars is not None
+            else load_published_release_row(cur, DATASET_ID, release)
+        )
 
         raw_dates = cur.execute(
             SELECT_PUBLISHED_DATE_BY_START_SQL,

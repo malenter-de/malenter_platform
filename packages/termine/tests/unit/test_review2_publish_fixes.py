@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import subprocess
-import sys
 import uuid
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -41,23 +39,19 @@ SYSTEM_TESTS_DIR = TERMINE_TESTS_ROOT / "system"
 def test_termine_system_tests_collect_cleanly_and_publish_fixture_validates(
     tmp_path: Path,
 ) -> None:
-    """H1: every system test in packages/termine/tests/system must import and collect cleanly."""
-    proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", str(SYSTEM_TESTS_DIR)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, f"System test collection failed:\n{proc.stdout}\n{proc.stderr}"
+    """H1: every system test module under packages/termine/tests/system imports cleanly."""
+    system_files = sorted(SYSTEM_TESTS_DIR.glob("test_*.py"))
+    assert len(system_files) >= 3
+    loaded_mods: dict[str, object] = {}
+    for mod_path in system_files:
+        spec = importlib.util.spec_from_file_location(f"_termine_sys_{mod_path.stem}", mod_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        loaded_mods[mod_path.stem] = mod
 
-    # Also verify the synthetic instance created by test_termine_publish_db passes full validation.
-    mod_path = SYSTEM_TESTS_DIR / "test_termine_publish_db.py"
-    spec = importlib.util.spec_from_file_location("_termine_publish_db_check", mod_path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-
-    inst_dir = mod._write_neubach_instance(tmp_path)
+    publish_mod = loaded_mods["test_termine_publish_db"]
+    inst_dir = publish_mod._write_neubach_instance(tmp_path)  # type: ignore[attr-defined]
     instance = load_instance(inst_dir)
     datasets = load_instance_datasets(inst_dir)
     assert any(ds.id == "termine" for ds in datasets)

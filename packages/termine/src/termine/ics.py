@@ -163,8 +163,8 @@ def _find_zone_transitions(
         if nxt_key != prev_key:
             lo = cur
             hi = nxt
-            while (hi - lo) > timedelta(minutes=1):
-                mid = lo + (hi - lo) // 2
+            while (hi - lo) > timedelta(seconds=1):
+                mid = lo + timedelta(seconds=int((hi - lo).total_seconds()) // 2)
                 mid_local = mid.astimezone(tz)
                 if (mid_local.utcoffset(), mid_local.dst()) == prev_key:
                     lo = mid
@@ -172,16 +172,18 @@ def _find_zone_transitions(
                     hi = mid
             before_local = lo.astimezone(tz)
             after_local = hi.astimezone(tz)
+            before_off = before_local.utcoffset() or timedelta(0)
             dst_off = after_local.dst() or timedelta(0)
             kind = "DAYLIGHT" if dst_off > timedelta(0) else "STANDARD"
-            # RFC 5545 VTIMEZONE DTSTART is local wall time in the new offset.
+            # RFC 5545 §3.6.5: VTIMEZONE DTSTART is local wall time in TZOFFSETFROM.
+            local_dtstart = (hi + before_off).replace(tzinfo=None)
             transitions.append(
                 (
                     kind,
-                    _format_utc_offset(before_local.utcoffset()),
+                    _format_utc_offset(before_off),
                     _format_utc_offset(after_local.utcoffset()),
                     after_local.tzname() or "LOCAL",
-                    after_local.replace(tzinfo=None),
+                    local_dtstart,
                 )
             )
             prev_key = nxt_key

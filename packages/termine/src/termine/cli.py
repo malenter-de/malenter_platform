@@ -215,6 +215,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Build, verify and sync .ics, .xml and .json files from published.termine_*.",
     )
     publish_parser.add_argument(
+        "--instance",
+        type=Path,
+        default=None,
+        help="Optional instance directory to scope release selection to that municipality (ars).",
+    )
+    publish_parser.add_argument(
         "--release",
         default="latest",
         help="Release label to publish, or 'latest' (default: latest).",
@@ -287,6 +293,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         zone = _validate_zone(args.zone)
         if args.command == "publish":
             as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            ars = load_instance(args.instance).area.ars if args.instance is not None else None
             url = config.database_url()
             conninfo = db.psycopg_url(url)
             with psycopg.connect(conninfo) as conn:
@@ -294,6 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     conn,
                     LocalFolderUploader(args.out),
                     release=args.release,
+                    ars=ars,
                     as_of=as_of,
                     zone=zone,
                     spec_path=args.spec,
