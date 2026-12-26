@@ -2652,6 +2652,7 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
         "packages/election_files/src/election_files/excel_io.py",
         "packages/election_files/src/election_files/federal.py",
+        "packages/election_files/src/election_files/html_table.py",
         "packages/election_files/src/election_files/pcwahl.py",
         "packages/election_files/src/election_files/zip_io.py",
     }
@@ -2695,6 +2696,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.dispatch": frozenset({"read_election_file"}),
     "election_files.excel_io": frozenset({"read_workbook_sheets", "verify_spreadsheet_magic"}),
     "election_files.federal": frozenset({"read_federal_zip"}),
+    "election_files.html_table": frozenset({"read_html_table"}),
     "election_files.municipal_table": frozenset({"read_municipal_table"}),
     "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
     "election_files.state_workbook": frozenset({"read_state_workbook"}),

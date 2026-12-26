@@ -367,24 +367,32 @@ def infer_election_kind_and_year(
     clean_title = " ".join(html.unescape(title).split())
     low = clean_title.lower()
     kind: ElectionKind | None = None
-    if "bürgermeister" in low or "buergermeister" in low or "bm-wahl" in low:
+    if (
+        "bürgermeisterwahl" in low
+        or "buergermeisterwahl" in low
+        or "bm-wahl" in low
+        or re.search(r"wahl\s+(?:des|der)\s+b(?:ü|ue)rgermeister", low)
+    ):
         kind = "mayor"
-    elif "landrat" in low or "landrät" in low or "landraet" in low:
-        kind = "district_administrator"
-    elif "landtagswahl" in low or re.search(r"\blw\s*\d{2,4}\b", low):
-        kind = "state"
-    elif "kreistagswahl" in low or "kreiswahl" in low or re.search(r"\bkw\s*\d{2,4}\b", low):
-        kind = "district_council"
     elif (
-        "gemeindewahl" in low
-        or "gemeindevertretung" in low
-        or "stadtvertretung" in low
-        or re.search(r"\bgw\s*\d{2,4}\b", low)
+        "landratswahl" in low
+        or "landrätinwahl" in low
+        or "landraetinwahl" in low
+        or re.search(r"wahl\s+(?:des|der)\s+landr(?:a|ä|ae)t", low)
+    ):
+        kind = "district_administrator"
+    elif re.search(r"\b(?:landtagswahl|lw\s*\d{2,4})\b", low):
+        kind = "state"
+    elif re.search(r"\b(?:kreistagswahl|kreiswahl|kw\s*\d{2,4})\b", low):
+        kind = "district_council"
+    elif re.search(
+        r"\b(?:gemeindewahl|gemeindevertretungswahl|gemeindevertretung|stadtvertretung|gw\s*\d{2,4})\b",
+        low,
     ):
         kind = "municipal_council"
-    elif "bundestagswahl" in low or re.search(r"\bbtw\s*\d{2,4}\b", low):
+    elif re.search(r"\b(?:bundestagswahl|btw\s*\d{2,4})\b", low):
         kind = "federal"
-    elif "europawahl" in low or re.search(r"\bew\s*\d{2,4}\b", low):
+    elif re.search(r"\b(?:europawahl|ew\s*\d{2,4})\b", low):
         kind = "european"
 
     el_date = parse_german_date(clean_title, filename=filename or "title", sheet_name="")
