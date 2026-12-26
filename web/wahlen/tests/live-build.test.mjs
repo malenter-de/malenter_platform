@@ -41,13 +41,31 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing 301 HTTPS RewriteRule keeping path and query",
 	);
 
-	// MIME and cache rules.
+	// MIME, cache, and CORS rules (including .yaml, /llms.txt, and /daten/wahlen/<label>/).
 	assert.match(htaccess, /AddDefaultCharset utf-8/i);
 	assert.match(htaccess, /AddType "text\/calendar; charset=utf-8" \.ics/);
+	assert.match(htaccess, /AddType "application\/yaml; charset=utf-8" \.yaml/);
 	assert.match(htaccess, /<FilesMatch "\\\.\(html\|xml\|txt\|ics\)\$">[\s\S]*?Header set Cache-Control "no-cache"/);
+	assert.match(htaccess, /<FilesMatch "\\\.ya\?ml\$">[\s\S]*?Header set Cache-Control "no-cache"/);
 	assert.match(
 		htaccess,
 		/<If "%\{REQUEST_URI\} =~ m#\^\/_astro\/#">[\s\S]*?Header set Cache-Control "public, max-age=31536000, immutable"/,
+	);
+	assert.match(
+		htaccess,
+		/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/wahlen\/\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\\\.\[0-9\]\+\/#">[\s\S]*?Header set Cache-Control "public, max-age=31536000, immutable"/,
+	);
+	assert.ok(
+		htaccess.includes(
+			'<If "%{REQUEST_URI} =~ m#^/(?:openapi\\.yaml|llms\\.txt|en/llms\\.txt)$#">\n\t\tHeader set Access-Control-Allow-Origin "*"\n\t</If>',
+		),
+		"Missing CORS * rule for /openapi.yaml and /llms.txt",
+	);
+	assert.ok(
+		htaccess.includes(
+			'<If "%{REQUEST_URI} =~ m#^/daten/wahlen/.+# && %{REQUEST_URI} !~ m#(?:/|\\.html)$#">\n\t\tHeader set Access-Control-Allow-Origin "*"\n\t</If>',
+		),
+		"Missing CORS * rule for /daten/wahlen/ release files",
 	);
 
 	// Security headers matching budget portal.

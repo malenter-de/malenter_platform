@@ -1,0 +1,252 @@
+// Unit tests for release-file discovery, OpenAPI server binding, shared data-guide
+// and llms.txt generation, reader-facing election notes, and method view models.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { buildDataGuideModel, renderLlmsTxt } from "../src/lib/data-models.ts";
+import { extractElectionNotes, hasSummedValidVotes } from "../src/lib/election-notes.ts";
+import { formatBytes } from "../src/lib/format.ts";
+import { buildMethodViewModel } from "../src/lib/method-models.ts";
+import {
+	bindWahlenOpenApiServer,
+	listReleaseDataFiles,
+	PRIMARY_RELEASE_FILES,
+	readWahlenOpenApiSpec,
+} from "../src/lib/release-files.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApiDir = path.join(pkgRoot, "tests/fixture/api");
+const fixturePortal = {
+	projectName: "erlenhagen.example",
+	siteUrl: "https://wahlen.erlenhagen.example",
+	siteHost: "wahlen.erlenhagen.example",
+	projectHome: "https://erlenhagen.example",
+	sourceCode: "https://github.com/example/erlenhagen",
+	imprint: { de: "https://erlenhagen.example/impressum/", en: "https://erlenhagen.example/en/legal/" },
+	privacy: { de: "https://erlenhagen.example/datenschutz/", en: "https://erlenhagen.example/en/privacy/" },
+};
+
+async function loadFixtureData() {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApiDir, "v1/elections/039990001001.json"), "utf8"));
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(
+				await readFile(path.join(fixtureApiDir, `v1/elections/039990001001/elections/${ref.slug}.json`), "utf8"),
+			),
+		);
+	}
+	const placeList = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/places.json"), "utf8"),
+	);
+	const placesBySlug = new Map();
+	for (const p of placeList.places) {
+		placesBySlug.set(
+			p.slug,
+			JSON.parse(await readFile(path.join(fixtureApiDir, `v1/elections/039990001001/places/${p.slug}.json`), "utf8")),
+		);
+	}
+	const council = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/council.json"), "utf8"),
+	);
+	const coming = JSON.parse(await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/coming.json"), "utf8"));
+	const directVotes = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/direct-votes.json"), "utf8"),
+	);
+	return { catalogue, detailsBySlug, placeList, placesBySlug, council, coming, directVotes };
+}
+
+test("formatBytes formats byte sizes in German and English without arithmetic", () => {
+	assert.equal(formatBytes(null, "de"), "–");
+	assert.equal(formatBytes(0, "de"), "0\u00A0B");
+	assert.equal(formatBytes(512, "en"), "512\u00A0B");
+	assert.equal(formatBytes(1024, "de"), "1,0\u00A0kB");
+	assert.equal(formatBytes(1500, "en"), "1.5\u00A0kB");
+	assert.equal(formatBytes(2_500_000, "de"), "2,5\u00A0MB");
+	assert.equal(formatBytes(2_500_000, "en"), "2.5\u00A0MB");
+});
+
+test("listReleaseDataFiles returns [] without manifest and orders primary files first for both archive layouts", async () => {
+	assert.deepEqual(await listReleaseDataFiles(fixtureApiDir), []);
+
+	for (const layout of ["daten-subdir", "flat-parent"]) {
+		const root = await mkdtemp(path.join(tmpdir(), `wa-files-${layout}-`));
+		try {
+			const apiDir = path.join(root, "api");
+			const dataDir = layout === "daten-subdir" ? path.join(root, "daten") : root;
+			await mkdir(apiDir, { recursive: true });
+			await mkdir(dataDir, { recursive: true });
+			const manifest = {
+				files: [
+					{ path: "sources.csv", bytes: 420, sha256: "a".repeat(64) },
+					{ path: "elections.csv", bytes: 1200, sha256: "b".repeat(64) },
+					{ path: "../escape.csv", bytes: 10, sha256: "c".repeat(64) },
+					{ path: "votes.csv", bytes: 45_000, sha256: "d".repeat(64) },
+					{ path: "turnout.csv", bytes: 12_300, sha256: "e".repeat(64) },
+					{ path: "LICENSE.txt", bytes: 380, sha256: "f".repeat(64) },
+				],
+			};
+			await writeFile(path.join(dataDir, "manifest.json"), JSON.stringify(manifest), "utf8");
+
+			const files = await listReleaseDataFiles(apiDir);
+			assert.deepEqual(
+				files.filter((f) => f.primary).map((f) => f.path),
+				[...PRIMARY_RELEASE_FILES],
+				`${layout}: top 3 primary files must be votes.csv, turnout.csv, elections.csv`,
+			);
+			assert.equal(
+				files.some((f) => f.path.includes("..")),
+				false,
+				`${layout}: unsafe manifest paths must be ignored`,
+			);
+			assert.equal(
+				files.some((f) => f.path === "manifest.json"),
+				true,
+				`${layout}: manifest.json itself must be listed`,
+			);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}
+});
+
+test("bindWahlenOpenApiServer binds servers[0] to the concrete frozen API prefix and yields valid OpenAPI YAML", async () => {
+	const raw = await readWahlenOpenApiSpec();
+	const bound = bindWahlenOpenApiServer(
+		raw,
+		"https://wahlen.erlenhagen.example/daten/wahlen/2026-03-01.1/api/",
+		"2026-03-01.1",
+	);
+	const doc = parseYaml(bound);
+	assert.equal(doc.openapi, "3.1.0");
+	assert.equal(doc.servers[0].url, "https://wahlen.erlenhagen.example/daten/wahlen/2026-03-01.1/api");
+	assert.equal(doc.servers[1].url, "/");
+	assert.ok(doc.paths["/v1/elections"], "OpenAPI paths must stay intact");
+	assert.throws(() => bindWahlenOpenApiServer("openapi: 3.1.0\npaths: {}\n", "https://a.example", "1"), /servers:/);
+});
+
+test("buildDataGuideModel and renderLlmsTxt stay consistent for empty and populated release archives", async () => {
+	const fix = await loadFixtureData();
+	const site = new URL(fixturePortal.siteUrl);
+
+	for (const locale of ["de", "en"]) {
+		const emptyModel = buildDataGuideModel({
+			locale,
+			site,
+			portal: fixturePortal,
+			catalogue: fix.catalogue,
+			placeList: fix.placeList,
+			council: fix.council,
+			coming: fix.coming,
+			directVotes: fix.directVotes,
+			releaseFiles: [],
+		});
+		assert.equal(emptyModel.primaryFiles.length, 0);
+		assert.equal(emptyModel.allFiles.length, 0);
+		assert.equal(
+			emptyModel.githubReleaseUrl,
+			"https://github.com/example/erlenhagen/releases/tag/wahlen-data-2026-03-01.1",
+		);
+		assert.equal(emptyModel.apiPrefixUrl, "https://wahlen.erlenhagen.example/daten/wahlen/2026-03-01.1/api");
+		assert.ok(emptyModel.workedElectionUrl?.endsWith(".json"));
+
+		const llmsEmpty = renderLlmsTxt(emptyModel, locale, site);
+		assert.ok(llmsEmpty.startsWith("# "));
+		assert.ok(llmsEmpty.includes(emptyModel.releaseLabel));
+		assert.ok(llmsEmpty.includes(emptyModel.openApiUrl));
+		assert.ok(llmsEmpty.includes(emptyModel.workedCatalogueUrl));
+		assert.ok(llmsEmpty.includes(emptyModel.githubReleaseUrl));
+		assert.ok(llmsEmpty.includes(emptyModel.citationText));
+
+		const populatedFiles = [
+			{ path: "votes.csv", bytes: 45_000, sha256: null, formatKey: "csv", mediaType: "text/csv", primary: true },
+			{ path: "turnout.csv", bytes: 12_300, sha256: null, formatKey: "csv", mediaType: "text/csv", primary: true },
+			{ path: "elections.csv", bytes: 1200, sha256: null, formatKey: "csv", mediaType: "text/csv", primary: true },
+			{
+				path: "votes.parquet",
+				bytes: 19_000,
+				sha256: null,
+				formatKey: "parquet",
+				mediaType: "application/vnd.apache.parquet",
+				primary: false,
+			},
+			{ path: "LICENSE.txt", bytes: 380, sha256: null, formatKey: "txt", mediaType: "text/plain", primary: false },
+		];
+		const fullModel = buildDataGuideModel({
+			locale,
+			site,
+			portal: fixturePortal,
+			catalogue: fix.catalogue,
+			placeList: fix.placeList,
+			council: fix.council,
+			coming: fix.coming,
+			directVotes: fix.directVotes,
+			releaseFiles: populatedFiles,
+		});
+		assert.equal(fullModel.primaryFiles.length, 3);
+		assert.equal(fullModel.moreFiles.length, 2);
+		assert.equal(fullModel.hasLicenceFile, true);
+		const llmsFull = renderLlmsTxt(fullModel, locale, site);
+		for (const f of fullModel.allFiles) {
+			assert.ok(llmsFull.includes(f.fullUrl), `${locale}: llms.txt missing ${f.fullUrl}`);
+		}
+	}
+});
+
+test("extractElectionNotes and hasSummedValidVotes identify derived valid-vote sums and preserve all notes", () => {
+	const detailWithNotes = {
+		notes: [
+			{
+				de: "Die amtliche Tabelle weist die gültigen Stimmen nicht getrennt aus; der gezeigte Wert ist die Summe der ausgezählten Wahlvorschläge.",
+				en: "The official table does not state valid votes separately; the figure shown is the sum of the reported options.",
+			},
+			{
+				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für diese Gemeinde.",
+				en: "Seats are for the whole county council, not just this municipality.",
+			},
+		],
+	};
+	assert.equal(hasSummedValidVotes(detailWithNotes), true);
+	const deNotes = extractElectionNotes(detailWithNotes, "de");
+	assert.equal(deNotes.length, 2);
+	assert.equal(deNotes[0].isValidSummed, true);
+	assert.equal(deNotes[1].isValidSummed, false);
+
+	const enNotes = extractElectionNotes(detailWithNotes, "en");
+	assert.equal(enNotes.length, 2);
+	assert.equal(enNotes[0].isValidSummed, true);
+	assert.equal(enNotes[1].isValidSummed, false);
+
+	assert.equal(hasSummedValidVotes({}), false);
+	assert.deepEqual(extractElectionNotes({}, "de"), []);
+});
+
+test("buildMethodViewModel emits all 8 sections with live portal links and release publishers", async () => {
+	const fix = await loadFixtureData();
+	for (const locale of ["de", "en"]) {
+		const vm = buildMethodViewModel({
+			locale,
+			catalogue: fix.catalogue,
+			detailsBySlug: fix.detailsBySlug,
+			placeList: fix.placeList,
+			placesBySlug: fix.placesBySlug,
+			directVotes: fix.directVotes,
+		});
+		assert.equal(vm.sections.length, 8, `${locale}: expected 8 method sections`);
+		assert.ok(vm.publishers.length > 0, `${locale}: expected discovered publishers`);
+		for (const sec of vm.sections) {
+			assert.ok(sec.heading.length > 0);
+			assert.ok(sec.paragraphs.length > 0);
+			assert.ok(sec.links.length > 0, `${locale}:${sec.id}: every method rule must link to a portal page`);
+			for (const link of sec.links) {
+				assert.ok(link.href.startsWith("/"), `${locale}:${sec.id}: link must be internal: ${link.href}`);
+			}
+		}
+	}
+});
