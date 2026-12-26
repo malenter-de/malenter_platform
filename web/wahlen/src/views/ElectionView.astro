@@ -10,11 +10,13 @@ import type { Catalogue, ContestResult, ElectionDetail, PlaceList } from "../lib
 import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
 import {
 	contestDisplayLabel,
+	directVotesPath,
 	electionContestPath,
 	electionPath,
 	electionsPath,
 	historyPath,
 	homePath,
+	isReferendumKind,
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
@@ -38,9 +40,10 @@ interface Props {
 	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
+	hasDirectVotes?: boolean;
 }
 
-const { locale, catalogue, detail, placeList, contestKind, contestIndex } = Astro.props;
+const { locale, catalogue, detail, placeList, contestKind, contestIndex, hasDirectVotes = false } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -135,9 +138,17 @@ const methodBody = !activeContest
 						{fill(t.election.nextLink, { title: nextTitle })} <span aria-hidden="true">›</span>
 					</a>
 				)}
-				<a class="nav-pill" href={historyPath(locale, detail.election.kind)}>
-					{fill(t.footer.links.history, { kind: t.kinds[detail.election.kind] })} <span aria-hidden="true">›</span>
-				</a>
+				{isReferendumKind(detail.election.kind) ? (
+					hasDirectVotes && (
+						<a class="nav-pill" href={directVotesPath(locale)}>
+							{t.directVotes.navLabel} <span aria-hidden="true">›</span>
+						</a>
+					)
+				) : (
+					<a class="nav-pill" href={historyPath(locale, detail.election.kind)}>
+						{fill(t.footer.links.history, { kind: t.kinds[detail.election.kind] })} <span aria-hidden="true">›</span>
+					</a>
+				)}
 				<a class="nav-pill" href={electionsPath(locale)}>
 					{t.election.allLink} <span aria-hidden="true">›</span>
 				</a>

@@ -185,7 +185,14 @@
 	.hemicycle-figure,
 	.elsewhere-card,
 	.coming-card,
-	.earlier-group-chip {
+	.earlier-group-chip,
+	.dv-bar-track,
+	.dv-card,
+	.dv-result-box,
+	.dv-petition-card,
+	.dv-rule-card,
+	.dv-unknown-box,
+	.dv-gap-callout {
 		border: 1px solid CanvasText;
 	}
 

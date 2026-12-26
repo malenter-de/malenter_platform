@@ -22,6 +22,13 @@ export type ComingList = components["schemas"]["ComingList"];
 export type Comparison = components["schemas"]["Comparison"];
 export type ContestResult = components["schemas"]["ContestResult"];
 export type Council = components["schemas"]["Council"];
+export type DirectVote = components["schemas"]["DirectVote"];
+export type DirectVoteOption = components["schemas"]["DirectVoteOption"];
+export type DirectVoteOptionResult = components["schemas"]["DirectVoteOptionResult"];
+export type DirectVotePetition = components["schemas"]["DirectVotePetition"];
+export type DirectVoteResult = components["schemas"]["DirectVoteResult"];
+export type DirectVoteRule = components["schemas"]["DirectVoteRule"];
+export type DirectVotes = components["schemas"]["DirectVotes"];
 export type ElectionDetail = components["schemas"]["ElectionDetail"];
 export type ElectionKind = components["schemas"]["ElectionKind"];
 export type ElectionRef = components["schemas"]["ElectionRef"];
@@ -212,14 +219,22 @@ export async function getOptionalComingElections(
 	assertArs(ars);
 	const loaded = await loadOptionalValidated<ComingList>(`v1/elections/${ars}/coming`, "ComingList");
 	if (!loaded) return null;
-	const { data, filePath } = loaded;
-	if (data.area.ars !== ars) {
-		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
-	}
-	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
-		throw new Error(
-			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
-		);
-	}
-	return data;
+	assertAreaAndRelease(loaded.data, loaded.filePath, ars, expectedReleaseLabel);
+	return loaded.data;
+}
+
+export async function getOptionalDirectVotes(ars: string, expectedReleaseLabel?: string): Promise<DirectVotes | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<DirectVotes>(`v1/elections/${ars}/direct-votes`, "DirectVotes");
+	if (!loaded) return null;
+	assertAreaAndRelease(loaded.data, loaded.filePath, ars, expectedReleaseLabel);
+	return loaded.data;
+}
+
+export async function getOptionalPlaces(ars: string, expectedReleaseLabel?: string): Promise<PlaceList | null> {
+	assertArs(ars);
+	const loaded = await loadOptionalValidated<PlaceList>(`v1/elections/${ars}/places`, "PlaceList");
+	if (!loaded) return null;
+	assertAreaAndRelease(loaded.data, loaded.filePath, ars, expectedReleaseLabel);
+	return loaded.data;
 }

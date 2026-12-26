@@ -29,9 +29,9 @@
 	--wa-kind-municipal-council: oklch(44.0% 0.155 312);
 	--wa-kind-mayor: oklch(50.0% 0.145 62);
 	--wa-kind-district-administrator: oklch(43.0% 0.12 225);
-	--wa-kind-state-referendum: oklch(45.0% 0.15 350);
-	--wa-kind-municipal-referendum: oklch(48.0% 0.13 95);
 	--wa-compare-muni: oklch(46.0% 0.025 255);
+	--wa-dv-bar: oklch(39.0% 0.025 255);
+	--wa-dv-bar-stripe: oklch(96.2% 0.008 255);
 	--wa-party-color: var(--wa-party-neutral);
 }
 
@@ -59,9 +59,9 @@
 		--wa-kind-municipal-council: oklch(72.0% 0.155 312);
 		--wa-kind-mayor: oklch(78.0% 0.15 65);
 		--wa-kind-district-administrator: oklch(74.0% 0.125 225);
-		--wa-kind-state-referendum: oklch(71.0% 0.165 350);
-		--wa-kind-municipal-referendum: oklch(80.0% 0.14 95);
 		--wa-compare-muni: oklch(73.0% 0.025 255);
+		--wa-dv-bar: oklch(76.0% 0.025 255);
+		--wa-dv-bar-stripe: oklch(24.5% 0.025 259);
 	}
 }
 
@@ -88,9 +88,9 @@
 	--wa-kind-municipal-council: oklch(72.0% 0.155 312);
 	--wa-kind-mayor: oklch(78.0% 0.15 65);
 	--wa-kind-district-administrator: oklch(74.0% 0.125 225);
-	--wa-kind-state-referendum: oklch(71.0% 0.165 350);
-	--wa-kind-municipal-referendum: oklch(80.0% 0.14 95);
 	--wa-compare-muni: oklch(73.0% 0.025 255);
+	--wa-dv-bar: oklch(76.0% 0.025 255);
+	--wa-dv-bar-stripe: oklch(24.5% 0.025 259);
 }
 
 .party-cdu {
@@ -160,12 +160,6 @@
 .kind-district-administrator {
 	--wa-party-color: var(--wa-kind-district-administrator);
 }
-.kind-state-referendum {
-	--wa-party-color: var(--wa-kind-state-referendum);
-}
-.kind-municipal-referendum {
-	--wa-party-color: var(--wa-kind-municipal-referendum);
-}
 .compare-municipality {
 	--wa-party-color: var(--wa-compare-muni);
 }
@@ -197,8 +191,8 @@
 		--wa-kind-municipal-council: oklch(44.0% 0.155 312);
 		--wa-kind-mayor: oklch(50.0% 0.145 62);
 		--wa-kind-district-administrator: oklch(43.0% 0.12 225);
-		--wa-kind-state-referendum: oklch(45.0% 0.15 350);
-		--wa-kind-municipal-referendum: oklch(48.0% 0.13 95);
 		--wa-compare-muni: oklch(46.0% 0.025 255);
+		--wa-dv-bar: oklch(39.0% 0.025 255);
+		--wa-dv-bar-stripe: oklch(96.2% 0.008 255);
 	}
 }

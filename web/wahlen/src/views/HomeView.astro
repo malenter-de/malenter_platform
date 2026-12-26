@@ -8,7 +8,7 @@ import ResultBars from "../components/ResultBars.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, PlaceList, TurnoutHistory } from "../lib/api/client.ts";
+import type { Catalogue, ComingList, Council, ElectionDetail, PlaceList, TurnoutHistory } from "../lib/api/client.ts";
 import { formatIsoDate, isoYear } from "../lib/format.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
 import { electionPath, electionsPath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
@@ -26,8 +26,10 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	placeList: PlaceList;
+	placeList: PlaceList | null;
 	turnoutHistory: TurnoutHistory;
+	council?: Council | null;
+	coming?: ComingList | null;
 }
 
 const { locale, catalogue, detailsBySlug, placeList, turnoutHistory } = Astro.props;
@@ -90,7 +92,7 @@ const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
 			<p class="lead">{t.home.subtitle}</p>
 		</div>
 
-		{placeList.places.length > 0 && (
+		{placeList && placeList.places.length > 0 && (
 			<section class="home-places-card arbo-surface" aria-labelledby="home-places-heading" data-home-places>
 				<div class="home-places-head">
 					<h2 id="home-places-heading" class="display-md">

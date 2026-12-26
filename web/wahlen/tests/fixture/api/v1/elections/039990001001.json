@@ -182,6 +182,26 @@
 				"de": "Stichwahl 2016: amtliches Ergebnis nicht online archiviert.",
 				"en": "2016 run-off: official result not archived online."
 			}
+		},
+		{
+			"kind": "municipal_referendum",
+			"from": "2019-10-20",
+			"to": "2019-10-20",
+			"missing": "everything",
+			"note": {
+				"de": "Bürgerentscheid 2019 (Verkehrsberuhigung): Nur aus lokalen Berichten bekannt; ein amtliches Ergebnis ist nicht veröffentlicht.",
+				"en": "2019 municipal referendum (traffic calming): known from local reports only; no official result is published."
+			}
+		},
+		{
+			"kind": "state_referendum",
+			"from": "2012-09-16",
+			"to": "2012-09-16",
+			"missing": "votes",
+			"note": {
+				"de": "Volksentscheid 2012: Für Erlenhagen ist kein amtliches Gemeindeergebnis veröffentlicht.",
+				"en": "2012 state referendum: no official municipal result is published for Erlenhagen."
+			}
 		}
 	]
 }
