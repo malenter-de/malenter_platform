@@ -378,3 +378,11 @@ title = "Termine in Malente"
 description = "Öffentliche Termine aus der Gemeinde Malente und ihren Dörfern sowie Sitzungstermine des Kreises Ostholstein aus den Kalendern von Gemeinde, Kreis, Tourismuszentrale, Kirchengemeinde, Vereinen und Parteien, jeweils mit Quelle und Stand der letzten Abfrage."
 licence = "CC-BY-4.0"
 cadence = "daily"
+
+[datasets.beteiligungen]
+# The dataset's entry in core.dataset, written by `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Beteiligungen der Gemeinde Malente"
+description = "Eigenbetriebe, Kommunalunternehmen, Gesellschaften, Genossenschaften und Zweckverbände der Gemeinde Malente mit Beteiligungsverhältnissen und jährlichen Kennzahlen aus den gesetzlichen Übersichten der Haushaltspläne, Nachtragshaushalte und Jahresabschlüsse (§ 6 Abs. 1 Nr. 13–17 GemHVO SH und Anhang 4.4)."
+licence = "CC-BY-4.0"
+cadence = "yearly"

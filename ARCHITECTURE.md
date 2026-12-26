@@ -1,14 +1,19 @@
 # Architecture
 
-> **Status: AS-IS / TO-BE (2026-12-25).** Built and live: the core
-> database with its migrations, `discover` and shared release code
+> **Status: AS-IS / TO-BE (2026-12-26).** Built and live: the core
+> database with its migrations (including `core.organisation` and
+> `core.organisation_relation`), `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
 > package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
-> the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md)),
-> the budget, population and official finance-statistics loaders
+> the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
+> covering budget plans, supplementary budgets, annual accounts and statutory
+> holdings overviews), the budget, holdings, population, official
+> finance-statistics and calendar packages
 > ([`packages/haushalt/`](packages/haushalt/),
+> [`packages/beteiligungen/`](packages/beteiligungen/README.md),
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
-> [`packages/finanzstatistik/`](packages/finanzstatistik/)), the static budget
+> [`packages/finanzstatistik/`](packages/finanzstatistik/),
+> [`packages/termine/`](packages/termine/README.md)), the static budget
 > portal ([`web/haushalt/`](web/haushalt/), live at
 > `haushalt.malenter.de`), and its deploy workflow
 > ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
@@ -35,12 +40,12 @@ Inside this repository, a uv workspace under `packages/`:
 
 | Package | Holds |
 |---|---|
-| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), the neutral budget handover format and statement checks (`malenter.reading`, `malenter.statement_checks`; contract [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md)), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
-| `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
+| `malenter` | The core: configuration, discovery (`malenter.discover`), pre-read intake checks and `bwrap` reader sandboxing (`malenter.intake`, `malenter.sandbox`), areas (`malenter.areas`) and organisations (`malenter.organisations`), the neutral budget and holdings handover formats and statement checks (`malenter.reading`, `malenter.statement_checks`, `malenter.holdings_reading`; contracts [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md), [`spec/readings/holdings_reading.md`](spec/readings/holdings_reading.md)), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
+| `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules, state-law organisation kind labels and statutory holdings overview forms); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
-| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
-| one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
+| one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
+| one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
 Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
@@ -60,18 +65,22 @@ functions, and static dynamic imports):
 | `election_files` | *(none)* |
 | `event_feeds` | *(none)* |
 | `haushalt` | `malenter`, `haushaltsrecht` |
+| `beteiligungen` | `malenter`, `haushaltsrecht` |
 | `bevoelkerung` | `malenter` |
 | `finanzstatistik` | `malenter` |
 | `termine` | `malenter`, `event_feeds` |
 | `wahlen` | `malenter`, `election_files` |
 
 `wahlen` reads through `election_files`, whose neutral reading is its input
-([contract](spec/readings/election_files.md)). `haushalt` imports no reader
-package at all (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS` is empty): readers fill the
-core handover types in `malenter.reading` and `malenter.statement_checks`
-([contract](spec/readings/budget_reading.md)), which are the only `malenter`
-modules `budget_pdf` may import, and `haushalt load` dispatches the reader
-declared under `[load].reader` in the source's TOML via `malenter.sandbox`.
+([contract](spec/readings/election_files.md)). `haushalt` and `beteiligungen`
+import neither each other nor any reader package (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS`
+is empty): readers fill the core handover types in `malenter.reading`,
+`malenter.statement_checks` and `malenter.holdings_reading`
+([budget contract](spec/readings/budget_reading.md),
+[holdings contract](spec/readings/holdings_reading.md)), which are the only
+`malenter` modules `budget_pdf` may import, and `haushalt load` /
+`beteiligungen load` dispatch the reader declared under `[load].reader` in the
+source's TOML via `malenter.sandbox`.
 Packages outside `haushaltsrecht` read state rules strictly through a handed
 `StateProfile` (direct imports of `SCHLESWIG_HOLSTEIN` or
 `haushaltsrecht.{state_forms,forms,account_chart}` fail `Package Imports`, and
@@ -240,7 +249,7 @@ platform connects to it:
 | Schema | Holds |
 |---|---|
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
-| `haushalt`, `bevoelkerung`, `finanzstatistik`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, its source and its time |
+| `haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, organisation, source and time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
 | `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
 
@@ -368,8 +377,15 @@ polling district follows streets, not village boundaries.
 
 ## Organisations
 
-*(TO-BE, decided by Kyell on 2026-12-25; not built. Packages:
-[ROADMAP.md](ROADMAP.md), `core-organisations`, `bt-data`, `bt-ui`.)*
+*(Built for `core-organisations` on 2026-12-26: `core.organisation` and
+`core.organisation_relation`, their released counterparts
+`published.organisation` and `published.organisation_relation`, configuration
+and validation in `malenter.organisations`, state-law kind labels and
+`HoldingsOverviewForm` on `haushaltsrecht.StateProfile`, pure holdings
+overview reader `budget_pdf.holdings` returning `malenter.holdings_reading`,
+and the standalone `beteiligungen` application package with OpenAPI contract
+`spec/api/beteiligungen.openapi.yaml`. Still planned: full enterprise
+statements (`bt-data`) and portal views (`bt-ui`).)*
 
 A utility, a tourism company or a special-purpose association is no area
 and no part of the budget: it keeps accounts of its own, may belong to
@@ -456,21 +472,26 @@ is the pattern `arbosphere` already runs (`spec/tables/`, checked by its
 gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
-migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
+migrations and the platform schemas' (`core`, `haushalt`, `beteiligungen`, `bevoelkerung`,
 `finanzstatistik`, `termine`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
-`core.source` and `core.document`, and may `INSERT` new rows into `core.area`
+the domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
+`core.source`, `core.document`, `core.organisation` (with `core.organisation_id_seq`)
+and `core.organisation_relation` (with `core.organisation_relation_id_seq`), and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
+domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
 `core.release` and `published` (including `published.source`,
+`published.organisation`, `published.organisation_relation`,
+`published.beteiligungen_fact`, `published.beteiligungen_check`,
 `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and
 `published.termine_*`);
 and `malenter_api`, which has `USAGE` on `published` and `SELECT` on its tables
-(including `published.source`, `published.bevoelkerung_population`,
+(including `published.source`, `published.organisation`,
+`published.organisation_relation`, `published.beteiligungen_fact`,
+`published.beteiligungen_check`, `published.bevoelkerung_population`,
 `published.finanzstatistik_indicator` and `published.termine_*`) and nothing
 elsewhere. There is no
 public role: no reader outside the platform reaches the database, agents
