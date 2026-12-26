@@ -363,6 +363,7 @@ export const en: Copy = {
 		licencePrefix: "Licence:",
 		licenceUnknown: "no licence stated",
 		openOfficial: "Open official file on {host}",
+		foldSummary: "{count} official sources ({publishers})",
 		leavingNotice: "Leaves this portal – copies of original documents are never served here.",
 	},
 	footer: {

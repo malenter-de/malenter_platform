@@ -370,6 +370,7 @@ export const de = {
 		licencePrefix: "Lizenz:",
 		licenceUnknown: "keine Lizenz angegeben",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
+		foldSummary: "{count} amtliche Quellen ({publishers})",
 		leavingNotice: "Verlässt dieses Portal – es werden keine Kopien von Originaldateien ausgeliefert.",
 	},
 	footer: {

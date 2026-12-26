@@ -122,6 +122,11 @@ test("places, charts, folded parties, and place switcher work without JavaScript
 			if (folded) folded.querySelector("summary").click();
 			const foldedOpenAfter = Boolean(folded?.open);
 
+			const sourcesFold = document.querySelector("[data-sources-fold]");
+			const sourcesClosedBefore = Boolean(sourcesFold) && !sourcesFold.open;
+			if (sourcesFold) sourcesFold.querySelector("summary").click();
+			const sourcesOpenAfter = Boolean(sourcesFold?.open);
+
 			const breaksText = document.querySelector("[data-place-series-card] [data-chart-breaks]")?.textContent?.trim() ?? "";
 
 			return {
@@ -133,6 +138,8 @@ test("places, charts, folded parties, and place switcher work without JavaScript
 				switcherLinks,
 				foldedClosedBefore,
 				foldedOpenAfter,
+				sourcesClosedBefore,
+				sourcesOpenAfter,
 				breaksText,
 			};
 		})()`);
@@ -145,6 +152,8 @@ test("places, charts, folded parties, and place switcher work without JavaScript
 		assert.equal(placeNoJs.switcherLinks, 3);
 		assert.equal(placeNoJs.foldedClosedBefore, true);
 		assert.equal(placeNoJs.foldedOpenAfter, true, "Folded parties <details> must open without JS");
+		assert.equal(placeNoJs.sourcesClosedBefore, true, "Sources <details> must start closed");
+		assert.equal(placeNoJs.sourcesOpenAfter, true, "Sources <details> must open without JS");
 		assert.match(placeNoJs.breaksText, /Seefeld/, "Break reason must be readable without hover or JS");
 
 		// 2. Kind switch link navigates to municipal council without JS.
@@ -165,14 +174,20 @@ test("print media and forced-colors mode work cleanly on place, history, and tur
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/ort/oberdorf/`);
 
-	// Print media hides switchers and CSV bar, keeps wide SVG visible.
+	// Print media hides switchers and CSV bar, keeps wide SVG visible, and opens folded sources.
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	const printMetrics = await browser.eval(`(() => ({
 		switcherHidden: getComputedStyle(document.querySelector("[data-place-switcher]")).display === "none",
 		kindSwitchHidden: getComputedStyle(document.querySelector("[data-place-kind-switch]")).display === "none",
 		wideSvgVisible: getComputedStyle(document.querySelector("[data-place-series-card] .chart-svg-wide")).display !== "none",
+		sourcesPrintVisible: (document.querySelector("[data-sources-fold] .source-item")?.getBoundingClientRect().height ?? 0) > 0,
 	}))()`);
-	assert.deepEqual(printMetrics, { switcherHidden: true, kindSwitchHidden: true, wideSvgVisible: true });
+	assert.deepEqual(printMetrics, {
+		switcherHidden: true,
+		kindSwitchHidden: true,
+		wideSvgVisible: true,
+		sourcesPrintVisible: true,
+	});
 
 	// Forced-colors emulation (light + dark): axe-core clean & lines/markers rendered.
 	for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {

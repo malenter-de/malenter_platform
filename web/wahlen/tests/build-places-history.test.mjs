@@ -115,3 +115,21 @@ test("Req 6: Start page shows 'Wie hat dein Ort gewählt?' + compact turnout, an
 	const placesSectionEn = btw25En.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
 	assert.match(placesSectionEn, /href="\/en\/place\/oberdorf\/"/);
 });
+
+test("Decision 2: more than two sources fold into one closed <details> naming count and publishers; <= 2 stay open", async () => {
+	const distDir = ensureFixtureDist();
+
+	// Single election (2 sources) keeps its open source list with no <details> fold.
+	const btw25 = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+	assert.doesNotMatch(btw25, /data-sources-fold/, "One election with <= 2 sources must stay open");
+
+	// Place (5 sources), history (4 sources), turnout (6 sources) fold closed with count + publisher(s).
+	const oberdorf = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
+	assert.match(oberdorf, /<details[^>]*data-sources-fold[^>]*>/);
+	assert.doesNotMatch(oberdorf, /<details[^>]*data-sources-fold[^>]*\bopen\b/, "Sources fold must start closed");
+	assert.match(oberdorf, /5 amtliche Quellen \([\s\S]*Die Bundeswahlleiterin/);
+
+	const turnoutEn = await readFile(path.join(distDir, "en/turnout/index.html"), "utf8");
+	assert.match(turnoutEn, /<details[^>]*data-sources-fold[^>]*>/);
+	assert.match(turnoutEn, /6 official sources \([\s\S]*Die Bundeswahlleiterin/);
+});
