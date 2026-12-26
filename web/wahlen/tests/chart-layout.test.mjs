@@ -371,11 +371,50 @@ test("R2-F7: wrapped end labels break at hyphen or space instead of cutting and 
 			width: 266,
 			padRight: 152,
 			minLabelGap: 20,
+			maxLabelChars: 17,
+			maxLabelSecondLineChars: 12,
+			wrapLabels: true,
+		},
+	);
+	assert.deepEqual(narrowPairedLayout.series[0].endLabel?.nameLines, [
+		"Bad Malente-",
+		"Gremsmühlen und",
+		"Neversfelde",
+	]);
+	assert.equal(narrowPairedLayout.series[0].endLabel?.name.includes("…"), false);
+	assert.deepEqual(narrowPairedLayout.series[1].endLabel?.nameLines, ["Malente"]);
+});
+
+test("L1: kind and party end labels with year suffixes do not truncate when they fit or wrap", () => {
+	const oldPts = [
+		{ election: "e-2020", date: "2020-05-10", value: 60, valueText: "60.0%", joined: false, breakReason: null },
+		{ election: "e-2023", date: "2023-05-14", value: 61, valueText: "61.0%", joined: true, breakReason: null },
+	];
+	const newPts = [
+		{ election: "e-2021", date: "2021-09-26", value: 75, valueText: "75.0%", joined: false, breakReason: null },
+		{ election: "e-2025", date: "2025-02-23", value: 80, valueText: "80.0%", joined: true, breakReason: null },
+	];
+	const narrowTurnout = computeLineChartLayout(
+		[
+			{ id: "federal", label: "Federal", colourClass: "a", points: newPts },
+			{ id: "european", label: "European", colourClass: "b", points: oldPts },
+			{ id: "municipal", label: "Municipal council", colourClass: "c", points: oldPts },
+		],
+		{
+			...BASE_OPTS,
+			width: 266,
+			padRight: 152,
+			minLabelGap: 18,
 			maxLabelChars: 16,
 			maxLabelSecondLineChars: 12,
 			wrapLabels: true,
 		},
 	);
-	assert.deepEqual(narrowPairedLayout.series[0].endLabel?.nameLines, ["Bad Malente-", "Gremsmühlen…"]);
-	assert.deepEqual(narrowPairedLayout.series[1].endLabel?.nameLines, ["Malente"]);
+	for (const s of narrowTurnout.series) {
+		assert.equal(
+			s.endLabel?.name.includes("…"),
+			false,
+			`Kind label "${s.label}" must not truncate: got "${s.endLabel?.name}"`,
+		);
+	}
 });

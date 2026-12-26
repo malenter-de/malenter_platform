@@ -317,3 +317,37 @@ test("H1: printing a place page with a multi-page folded table draws no overlapp
 		await rm(scratch, { recursive: true, force: true });
 	}
 });
+
+test("L1: no kind end label on Start or Turnout contains an ellipsis in DE or EN", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+	const routes = ["/", "/en/", "/wahlbeteiligung/", "/en/turnout/"];
+	for (const width of [320, 375, 1280]) {
+		await browser.setViewport(width, 900);
+		for (const route of routes) {
+			await browser.goto(`${server.origin}${route}`);
+			const labels = await browser.eval(`(() => {
+				const out = [];
+				for (const svg of document.querySelectorAll("svg.line-chart-svg")) {
+					const svgRect = svg.getBoundingClientRect();
+					if (svgRect.width <= 0 || getComputedStyle(svg).display === "none") continue;
+					for (const el of svg.querySelectorAll("text.end-label")) {
+						const r = el.getBoundingClientRect();
+						out.push({
+							text: el.textContent.replace(/\\s+/g, " ").trim(),
+							clipped: r.right > svgRect.right + 2 || r.left < svgRect.left - 2,
+						});
+					}
+				}
+				return out;
+			})()`);
+			assert.ok(labels.length > 0, `${route} @ ${width}px: expected chart end labels`);
+			for (const lbl of labels) {
+				assert.doesNotMatch(lbl.text, /…/, `${route} @ ${width}px: kind label must not truncate: "${lbl.text}"`);
+				assert.equal(lbl.clipped, false, `${route} @ ${width}px: kind label must not clip: "${lbl.text}"`);
+			}
+		}
+	}
+});
