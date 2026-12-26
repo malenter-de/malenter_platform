@@ -8,10 +8,16 @@ Upgrades both existing 0036 databases and fresh databases upgraded from base:
 
 - Creates ``core.dataset_document_source`` so a shared document in
   ``core.document`` records each dataset's own ``core.source`` declaration
-  regardless of which dataset loaded the file first.
+  regardless of which dataset loaded the file first, and backfills
+  ``beteiligungen`` rows from ``beteiligungen.holding_fact``. Other datasets
+  whose shared documents were previously loaded after holdings populate their
+  mapping on the next load (until then, release falls back to
+  ``core.document.source_id``).
 - Widens ``basis`` on ``beteiligungen.holding_fact`` and
   ``published.beteiligungen_fact`` to allow ``'unstated'`` for unlabelled year
-  columns in budget plans and supplements.
+  columns in budget plans and supplements. Pre-0037 holdings documents must be
+  loaded again before the next release so previously guessed ``actual`` rows are
+  replaced by ``unstated``.
 - Appends ``footnote text`` to ``beteiligungen.holding_fact`` and
   ``footnote text``, ``note text`` to ``published.beteiligungen_fact``.
 """
@@ -40,6 +46,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """,
     "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE core.dataset_document_source TO malenter_loader",
     "GRANT SELECT ON TABLE core.dataset_document_source TO malenter_release",
+    """
+    INSERT INTO core.dataset_document_source (document_id, dataset_id, source_id)
+    SELECT DISTINCT document_id, 'beteiligungen', source_id
+    FROM beteiligungen.holding_fact
+    ON CONFLICT (document_id, dataset_id) DO NOTHING
+    """,
     "COMMENT ON TABLE core.dataset_document_source IS 'Maps a shared archived document in `core.document` to the `core.source` declaration under which each dataset loaded it, so releasing a dataset always cites that dataset''s own source regardless of which dataset loaded the file first.'",
     "COMMENT ON COLUMN core.dataset_document_source.document_id IS 'Archived document in `core.document`.'",
     "COMMENT ON COLUMN core.dataset_document_source.dataset_id IS 'Dataset identifier that loaded the document (for example `haushalt` or `beteiligungen`).'",
