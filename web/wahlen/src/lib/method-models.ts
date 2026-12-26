@@ -30,7 +30,11 @@ export interface MethodSectionModel {
 	readonly id: string;
 	readonly heading: string;
 	readonly paragraphs: readonly string[];
+	readonly checkCoverageLead?: string | null;
+	readonly checkItems?: readonly string[];
+	readonly afterCheckParagraphs?: readonly string[];
 	readonly extraLine?: string | null;
+	readonly extraLineLinkTerms?: boolean;
 	readonly links: readonly MethodLink[];
 }
 
@@ -48,6 +52,18 @@ export interface MethodModelInput {
 	readonly directVotes: DirectVotes | null;
 }
 
+const CANONICAL_CHECK_ORDER: readonly string[] = [
+	"votes_equal_valid",
+	"ballots_equal_voters",
+	"voters_within_entitled",
+	"units_equal_total",
+	"places_complete",
+	"options_mapped",
+	"second_source",
+];
+
+const SUM_CHECK_NAMES: readonly string[] = ["votes_equal_valid", "ballots_equal_voters", "voters_within_entitled"];
+
 function collectPublishers(detailsBySlug: ReadonlyMap<string, ElectionDetail>): string[] {
 	const out: string[] = [];
 	const seen = new Set<string>();
@@ -60,6 +76,43 @@ function collectPublishers(detailsBySlug: ReadonlyMap<string, ElectionDetail>): 
 		}
 	}
 	return out;
+}
+
+function collectElectionsByCheck(
+	catalogue: Catalogue,
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
+): ReadonlyMap<string, readonly ElectionDetail[]> {
+	const byName = new Map<string, ElectionDetail[]>();
+	for (const ref of catalogue.elections) {
+		const detail = detailsBySlug.get(ref.slug);
+		if (!detail) continue;
+		const seenForElection = new Set<string>();
+		for (const chk of detail.checks) {
+			if (chk.status === "not_compared" || chk.passed === null) continue;
+			if (seenForElection.has(chk.name)) continue;
+			seenForElection.add(chk.name);
+			const bucket = byName.get(chk.name);
+			if (bucket) {
+				bucket.push(detail);
+			} else {
+				byName.set(chk.name, [detail]);
+			}
+		}
+	}
+	return byName;
+}
+
+function collectMatchingElections(
+	catalogue: Catalogue,
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
+	predicate: (detail: ElectionDetail) => boolean,
+): ElectionDetail[] {
+	const matched: ElectionDetail[] = [];
+	for (const ref of catalogue.elections) {
+		const detail = detailsBySlug.get(ref.slug);
+		if (detail && predicate(detail)) matched.push(detail);
+	}
+	return matched;
 }
 
 function findElection(
@@ -82,12 +135,57 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 	const publishers = collectPublishers(detailsBySlug);
 
 	const newestDetail = catalogue.elections[0] ? (detailsBySlug.get(catalogue.elections[0].slug) ?? null) : null;
-	const secondSourceDetail = findElection(
-		catalogue,
-		detailsBySlug,
-		(d) => d.sources.some((s) => s.role === "second_source") || d.checks.some((c) => c.name === "second_source"),
-	);
-	const summedValidDetail = findElection(catalogue, detailsBySlug, (d) => hasSummedValidVotes(d));
+	const totalElections = catalogue.elections.length;
+	const electionsByCheck = collectElectionsByCheck(catalogue, detailsBySlug);
+	const secondSourceElections = electionsByCheck.get("second_source") ?? [];
+	const unitsTotalElections = electionsByCheck.get("units_equal_total") ?? [];
+	const firstSumCheckElection = (() => {
+		if (unitsTotalElections[0]) return unitsTotalElections[0];
+		for (const name of SUM_CHECK_NAMES) {
+			const matched = electionsByCheck.get(name);
+			if (matched?.[0]) return matched[0];
+		}
+		return null;
+	})();
+	const summedValidElections = collectMatchingElections(catalogue, detailsBySlug, (d) => hasSummedValidVotes(d));
+	const formatCheckScope = (count: number): string =>
+		fill(totalElections === 1 ? m.checks.scopeSingleTotal : m.checks.scopeMany, {
+			count: formatCount(count, locale),
+			total: formatCount(totalElections, locale),
+		});
+
+	const orderedCheckNames: string[] = [...CANONICAL_CHECK_ORDER];
+	for (const name of electionsByCheck.keys()) {
+		if (!orderedCheckNames.includes(name)) orderedCheckNames.push(name);
+	}
+	const checkItems: string[] = [];
+	if (totalElections > 0) {
+		for (const name of orderedCheckNames) {
+			const matched = electionsByCheck.get(name);
+			if (!matched || matched.length === 0) continue;
+			const label = m.checks.checkLabels[name] ?? t.election.checkNames[name] ?? name;
+			checkItems.push(
+				fill(totalElections === 1 ? m.checks.checkCoverageSingleTotal : m.checks.checkCoverageLine, {
+					label,
+					count: formatCount(matched.length, locale),
+					total: formatCount(totalElections, locale),
+				}),
+			);
+		}
+	}
+
+	const afterCheckParagraphs: string[] = [];
+	if (secondSourceElections.length > 0) {
+		afterCheckParagraphs.push(
+			fill(m.checks.secondSourceParagraph, { scope: formatCheckScope(secondSourceElections.length) }),
+		);
+	}
+	if (summedValidElections.length > 0) {
+		afterCheckParagraphs.push(
+			fill(m.checks.summedValidParagraph, { scope: formatCheckScope(summedValidElections.length) }),
+		);
+	}
+
 	const ballotBoxDetail = findElection(
 		catalogue,
 		detailsBySlug,
@@ -133,20 +231,34 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 	}
 
 	const checksLinks: MethodLink[] = [];
-	const checkTarget = secondSourceDetail ?? newestDetail;
-	if (checkTarget) {
-		checksLinks.push({
-			href: `${electionPath(locale, checkTarget.election.slug)}#method-heading`,
-			label: fill(secondSourceDetail ? m.checks.linkSecondSourceLabel : m.checks.linkFallbackLabel, {
-				title: checkTarget.election.title[locale],
-			}),
-		});
+	const seenCheckHrefs = new Set<string>();
+	const addCheckLink = (href: string, label: string) => {
+		if (seenCheckHrefs.has(href)) return;
+		seenCheckHrefs.add(href);
+		checksLinks.push({ href, label });
+	};
+	if (secondSourceElections[0]) {
+		addCheckLink(
+			`${electionPath(locale, secondSourceElections[0].election.slug)}#method-heading`,
+			fill(m.checks.linkSecondSourceLabel, { title: secondSourceElections[0].election.title[locale] }),
+		);
 	}
-	if (summedValidDetail) {
-		checksLinks.push({
-			href: electionPath(locale, summedValidDetail.election.slug),
-			label: fill(m.checks.linkSummedValidLabel, { title: summedValidDetail.election.title[locale] }),
-		});
+	if (unitsTotalElections[0]) {
+		addCheckLink(
+			`${electionPath(locale, unitsTotalElections[0].election.slug)}#method-heading`,
+			fill(m.checks.linkUnitsTotalLabel, { title: unitsTotalElections[0].election.title[locale] }),
+		);
+	} else if (firstSumCheckElection) {
+		addCheckLink(
+			`${electionPath(locale, firstSumCheckElection.election.slug)}#method-heading`,
+			fill(m.checks.linkSumCheckLabel, { title: firstSumCheckElection.election.title[locale] }),
+		);
+	}
+	if (summedValidElections[0]) {
+		addCheckLink(
+			electionPath(locale, summedValidElections[0].election.slug),
+			fill(m.checks.linkSummedValidLabel, { title: summedValidElections[0].election.title[locale] }),
+		);
 	}
 
 	const placesLinks: MethodLink[] = [];
@@ -248,7 +360,10 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 		{
 			id: m.checks.id,
 			heading: m.checks.heading,
-			paragraphs: m.checks.paragraphs,
+			paragraphs: [m.checks.introParagraph],
+			checkCoverageLead: checkItems.length > 0 ? m.checks.coverageLead : null,
+			checkItems,
+			afterCheckParagraphs,
 			links: checksLinks,
 		},
 		{
@@ -280,6 +395,7 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 			heading: m.missing.heading,
 			paragraphs: m.missing.paragraphs,
 			extraLine: gapSummaryParts.join(" "),
+			extraLineLinkTerms: true,
 			links: missingLinks,
 		},
 		{

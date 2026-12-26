@@ -21,14 +21,30 @@ export const methodEn: MethodCopy = {
 	},
 	checks: {
 		id: "checks",
-		heading: "How every figure is checked – including against a second source",
-		paragraphs: [
-			"Before an election is published, automated checks verify every sum: do all ballot options add up to valid votes, do valid and invalid votes add up to voters, do voters stay within entitled voters, and do all polling districts add up to the municipality total?",
-			"Wherever a second official publisher releases the same election – such as the federal returning officer and the state statistical office – both files are cross-checked on every overlapping figure and level. Where a second source covers only the municipality total or only a subset of figures, that narrower scope is stated directly at the check on the election page; any unexplained mismatch stops publication.",
-			"Where an official file omits a separate valid-votes column, valid votes are summed from the reported options and marked directly at the figure – on both the election page and the turnout table – as summed up.",
-		],
-		linkSecondSourceLabel: "Second-source cross-check and arithmetic checks on {title}",
-		linkFallbackLabel: "Arithmetic checks on {title}",
+		heading: "How figures are checked – and what this release checked",
+		introParagraph:
+			"Before an election is published, automated checks verify the arithmetic sums wherever the official file states the figure to compare with. Where a file omits a separate municipality total or a valid-votes count, that check does not run for that election and is never marked as passed.",
+		coverageLead: "Checks run in this release:",
+		checkLabels: {
+			votes_equal_valid: "Ballot options add up to valid votes",
+			ballots_equal_voters: "Valid and invalid votes add up to voters",
+			voters_within_entitled: "Voters stay within entitled voters",
+			units_equal_total: "All polling districts add up to the printed municipality total",
+			places_complete: "All places of the municipality are covered",
+			options_mapped: "All ballot options are mapped",
+			second_source: "Cross-check against a second official source",
+		},
+		checkCoverageLine: "{label}: in {count} of {total} elections",
+		checkCoverageSingleTotal: "{label}: in {count} of 1 election",
+		scopeMany: "in {count} of {total} elections",
+		scopeSingleTotal: "in {count} of 1 election",
+		secondSourceParagraph:
+			"Wherever a second official publisher releases the same election – in this release {scope} – both files are cross-checked on every overlapping figure and level. Where a second source covers only the municipality total or only a subset of figures, that narrower scope is stated directly at the check on the election page; any unexplained mismatch stops publication.",
+		summedValidParagraph:
+			"Where an official file omits a separate valid-votes column – in this release {scope} – valid votes are summed from the reported options and marked directly at the figure on both the election page and the turnout table as summed up.",
+		linkUnitsTotalLabel: "Polling-district sum check and checks on {title}",
+		linkSumCheckLabel: "Arithmetic checks on {title}",
+		linkSecondSourceLabel: "Second-source cross-check and checks on {title}",
 		linkSummedValidLabel: "Example of summed valid votes on {title}",
 	},
 	places: {

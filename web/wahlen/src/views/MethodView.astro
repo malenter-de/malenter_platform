@@ -54,9 +54,34 @@ const trailItems = [
 							<TermText segments={annotateTextWithTerms(paragraph, tracker)} />
 						</p>
 					))}
+					{section.checkItems && section.checkItems.length > 0 && (
+						<div class="wa-method-checks-block">
+							{section.checkCoverageLead && (
+								<p class="wa-method-extra">
+									<TermText segments={annotateTextWithTerms(section.checkCoverageLead, tracker)} />
+								</p>
+							)}
+							<ul class="wa-method-checks-list" data-method-checks-coverage>
+								{section.checkItems.map((item) => (
+									<li>
+										<TermText segments={annotateTextWithTerms(item, tracker)} />
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+					{section.afterCheckParagraphs?.map((paragraph) => (
+						<p class="wa-method-body">
+							<TermText segments={annotateTextWithTerms(paragraph, tracker)} />
+						</p>
+					))}
 					{section.extraLine && (
 						<p class="wa-method-extra" data-method-extra={section.id}>
-							{section.extraLine}
+							{section.extraLineLinkTerms ? (
+								<TermText segments={annotateTextWithTerms(section.extraLine, tracker)} />
+							) : (
+								section.extraLine
+							)}
 						</p>
 					)}
 					{section.links.length > 0 && (
@@ -133,6 +158,21 @@ const trailItems = [
 	color: var(--ink);
 	font-size: 0.92rem;
 	font-weight: 540;
+	line-height: 1.55;
+}
+
+.wa-method-checks-block {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.wa-method-checks-list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: 0.28rem;
+	color: var(--muted);
+	font-size: 0.94rem;
 	line-height: 1.55;
 }
 

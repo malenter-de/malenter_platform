@@ -20,14 +20,30 @@ export const methodDe = {
 	},
 	checks: {
 		id: "pruefungen",
-		heading: "Wie jede Zahl geprüft wird – auch gegen eine Zweitquelle",
-		paragraphs: [
-			"Bevor eine Wahl veröffentlicht wird, prüft das Programm alle Summen automatisch: Ergeben die Stimmen aller Wahlvorschläge die gültigen Stimmen? Ergeben gültige und ungültige Stimmen zusammen die Wählenden? Liegen die Wählenden nicht über den Wahlberechtigten? Und ergeben alle Wahlbezirke zusammen das Gesamtergebnis der Gemeinde?",
-			"Wo eine zweite amtliche Stelle dieselbe Wahl veröffentlicht – etwa Bundeswahlleitung und Landesstatistikamt –, gleichen wir beide Dateien über alle gemeinsam vorliegenden Zahlen und Ebenen ab. Deckt die Zweitquelle nur das Gesamtergebnis der Gemeinde oder nur einen Teil der Kennzahlen ab, steht dieser engere Umfang direkt an der Prüfung auf der Wahlseite; jede ungeklärte Abweichung stoppt die Veröffentlichung.",
-			"Fehlt in einer amtlichen Datei eine eigene Spalte für gültige Stimmen, werden die gültigen Stimmen aus den einzelnen Wahlvorschlägen aufsummiert und direkt an der Zahl – auf der Wahlseite wie in der Beteiligungstabelle – als aufsummiert markiert.",
-		],
+		heading: "Wie wir Zahlen prüfen – und was diese Veröffentlichung geprüft hat",
+		introParagraph:
+			"Bevor eine Wahl veröffentlicht wird, prüft das Programm die rechnerischen Summen überall dort, wo die amtliche Datei die Vergleichszahl nennt. Fehlt in einer Datei etwa eine eigene Summenzeile der Gemeinde oder eine Angabe zu gültigen Stimmen, läuft diese Prüfung für die Wahl nicht und wird auch nicht als bestanden gewertet.",
+		coverageLead: "In dieser Veröffentlichung liefen diese Prüfungen:",
+		checkLabels: {
+			votes_equal_valid: "Stimmen aller Wahlvorschläge ergeben die gültigen Stimmen",
+			ballots_equal_voters: "Gültige und ungültige Stimmen ergeben die Wählenden",
+			voters_within_entitled: "Wählende liegen nicht über den Wahlberechtigten",
+			units_equal_total: "Alle Wahlbezirke ergeben das gedruckte Gesamtergebnis der Gemeinde",
+			places_complete: "Alle Orte der Gemeinde sind vollständig abgedeckt",
+			options_mapped: "Alle Wahlvorschläge sind eindeutig zugeordnet",
+			second_source: "Abgleich gegen eine zweite amtliche Quelle",
+		} as Record<string, string>,
+		checkCoverageLine: "{label}: bei {count} von {total} Wahlen",
+		checkCoverageSingleTotal: "{label}: bei {count} von 1 Wahl",
+		scopeMany: "bei {count} von {total} Wahlen",
+		scopeSingleTotal: "bei {count} von 1 Wahl",
+		secondSourceParagraph:
+			"Wo eine zweite amtliche Stelle dieselbe Wahl veröffentlicht – in dieser Veröffentlichung {scope} –, gleichen wir beide Dateien über alle gemeinsam vorliegenden Zahlen und Ebenen ab. Deckt die Zweitquelle nur das Gesamtergebnis der Gemeinde oder nur einen Teil der Kennzahlen ab, steht dieser engere Umfang direkt an der Prüfung auf der Wahlseite; jede ungeklärte Abweichung stoppt die Veröffentlichung.",
+		summedValidParagraph:
+			"Fehlt in einer amtlichen Datei eine eigene Spalte für gültige Stimmen – in dieser Veröffentlichung {scope} –, werden die gültigen Stimmen aus den einzelnen Wahlvorschlägen aufsummiert und direkt an der Zahl auf der Wahlseite wie in der Beteiligungstabelle als aufsummiert markiert.",
+		linkUnitsTotalLabel: "Wahlbezirkssumme und Prüfungen bei {title}",
+		linkSumCheckLabel: "Rechnerische Prüfungen bei {title}",
 		linkSecondSourceLabel: "Zweitquellen-Abgleich und Prüfungen bei {title}",
-		linkFallbackLabel: "Prüfungen bei {title}",
 		linkSummedValidLabel: "Beispiel für aufsummierte gültige Stimmen bei {title}",
 	},
 	places: {
