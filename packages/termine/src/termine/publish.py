@@ -251,8 +251,15 @@ def build_published_files(
             )
         )
         ics_path = f"abo/{feed.slug}.ics"
+        bilingual_desc = (
+            feed.description_de
+            if feed.description_de == feed.description_en
+            else f"{feed.description_de} / {feed.description_en}"
+        )
+        # German title is the local primary calendar sidebar label; X-WR-CALDESC carries DE + EN.
         ics_bytes = render_ics_calendar(
             cal_name=feed.title_de,
+            cal_desc=bilingual_desc,
             domain=portal_domain,
             events=specs,
             dtstamp=stamp,
@@ -266,7 +273,7 @@ def build_published_files(
         files[rss_path] = render_feed_rss(
             slug=feed.slug,
             title=feed.title_de,
-            description=feed.description_de,
+            description=bilingual_desc,
             portal_site=portal_site,
             items=rss_items,
             as_of=ref_time,

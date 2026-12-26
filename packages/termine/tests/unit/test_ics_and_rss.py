@@ -258,7 +258,7 @@ def test_licences_from_research_note_propagate_correctly(
         if resolved == "CC-BY-SA-4.0":
             assert "CC-BY-4.0" not in desc
     else:
-        assert "Lizenz:" not in desc
+        assert "Lizenz / Licence:" not in desc
 
 
 def test_rss_includes_only_last_30_days_and_is_deterministic() -> None:

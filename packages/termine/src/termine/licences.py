@@ -111,9 +111,10 @@ def licence_requires_notice(spdx_id: str | None) -> bool:
 
 
 def format_licence_notice(spdx_id: str) -> str:
-    """Format a concise licence notice line for iCalendar ``DESCRIPTION`` and RSS."""
+    """Format a concise bilingual licence notice line for iCalendar ``DESCRIPTION`` and RSS."""
+    # Reader-facing German/English text per calendar contract (spec/termine.md).
     clean = spdx_id.strip()
     meta = KNOWN_LICENCES.get(clean)
     if meta is not None and meta.url is not None:
-        return f"Lizenz: {meta.spdx} ({meta.url})"
-    return f"Lizenz: {clean}"
+        return f"Lizenz / Licence: {meta.spdx} ({meta.url})"
+    return f"Lizenz / Licence: {clean}"

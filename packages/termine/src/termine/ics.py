@@ -58,9 +58,14 @@ class IcsEventSpec:
         return (self.original_starts_on, self.original_start_time)
 
 
+def normalize_ical_text(value: str) -> str:
+    """Normalize line breaks (CRLF/CR -> LF) before RFC 5545 text escaping or comparison."""
+    return value.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def escape_ical_text(value: str) -> str:
     """Escape a TEXT property value according to RFC 5545 section 3.3.11."""
-    normalized = value.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = normalize_ical_text(value)
     return (
         normalized.replace("\\", "\\\\")
         .replace(";", "\\;")
@@ -130,7 +135,63 @@ def _format_utc_offset(offset: timedelta | None) -> str:
     return f"{sign}{hours:02d}{minutes:02d}"
 
 
-def render_vtimezone(zone: str = "Europe/Berlin") -> list[str]:
+def _is_ambiguous_fold1(dt: datetime, tz: ZoneInfo) -> bool:
+    """Return True when ``dt`` is the repeated standard-time hour (fold=1) during DST fallback."""
+    local = dt.astimezone(tz) if dt.tzinfo is not None else dt.replace(tzinfo=tz)
+    if local.fold != 1:
+        return False
+    return local.replace(fold=0).utcoffset() != local.utcoffset()
+
+
+def _find_zone_transitions(
+    tz: ZoneInfo, years: Sequence[int]
+) -> list[tuple[str, str, str, str, datetime]]:
+    """Find DST/STANDARD transitions for ``tz`` across ``years`` using stdlib ``ZoneInfo``."""
+    start_year = min(years)
+    end_year = max(years)
+    cur = datetime(start_year, 1, 1, 0, 0, tzinfo=UTC)
+    limit = datetime(end_year + 1, 1, 1, 0, 0, tzinfo=UTC)
+    prev_local = cur.astimezone(tz)
+    prev_key = (prev_local.utcoffset(), prev_local.dst())
+
+    transitions: list[tuple[str, str, str, str, datetime]] = []
+    step = timedelta(days=1)
+    while cur < limit:
+        nxt = min(cur + step, limit)
+        nxt_local = nxt.astimezone(tz)
+        nxt_key = (nxt_local.utcoffset(), nxt_local.dst())
+        if nxt_key != prev_key:
+            lo = cur
+            hi = nxt
+            while (hi - lo) > timedelta(minutes=1):
+                mid = lo + (hi - lo) // 2
+                mid_local = mid.astimezone(tz)
+                if (mid_local.utcoffset(), mid_local.dst()) == prev_key:
+                    lo = mid
+                else:
+                    hi = mid
+            before_local = lo.astimezone(tz)
+            after_local = hi.astimezone(tz)
+            dst_off = after_local.dst() or timedelta(0)
+            kind = "DAYLIGHT" if dst_off > timedelta(0) else "STANDARD"
+            # RFC 5545 VTIMEZONE DTSTART is local wall time in the new offset.
+            transitions.append(
+                (
+                    kind,
+                    _format_utc_offset(before_local.utcoffset()),
+                    _format_utc_offset(after_local.utcoffset()),
+                    after_local.tzname() or "LOCAL",
+                    after_local.replace(tzinfo=None),
+                )
+            )
+            prev_key = nxt_key
+        cur = nxt
+    return transitions
+
+
+def render_vtimezone(
+    zone: str = "Europe/Berlin", *, years: Sequence[int] | None = None
+) -> list[str]:
     """Return RFC 5545 ``VTIMEZONE`` lines for ``zone``."""
     if zone == "Europe/Berlin":
         return [
@@ -155,20 +216,44 @@ def render_vtimezone(zone: str = "Europe/Berlin") -> list[str]:
         ]
 
     tz = ZoneInfo(zone)
-    sample = datetime(2026, 1, 15, 12, 0, tzinfo=tz)
-    offset_str = _format_utc_offset(sample.utcoffset())
-    tzname = sample.tzname() or "LOCAL"
-    return [
-        "BEGIN:VTIMEZONE",
-        f"TZID:{zone}",
-        "BEGIN:STANDARD",
-        f"TZOFFSETFROM:{offset_str}",
-        f"TZOFFSETTO:{offset_str}",
-        f"TZNAME:{tzname}",
-        "DTSTART:19700101T000000",
-        "END:STANDARD",
-        "END:VTIMEZONE",
-    ]
+    eff_years = tuple(sorted(set(years))) if years else (2025, 2026, 2027, 2028)
+    transitions = _find_zone_transitions(tz, eff_years)
+    if not transitions:
+        sample = datetime(eff_years[0], 1, 15, 12, 0, tzinfo=tz)
+        offset_str = _format_utc_offset(sample.utcoffset())
+        tzname = sample.tzname() or "LOCAL"
+        return [
+            "BEGIN:VTIMEZONE",
+            f"TZID:{zone}",
+            "BEGIN:STANDARD",
+            f"TZOFFSETFROM:{offset_str}",
+            f"TZOFFSETTO:{offset_str}",
+            f"TZNAME:{tzname}",
+            "DTSTART:19700101T000000",
+            "END:STANDARD",
+            "END:VTIMEZONE",
+        ]
+
+    grouped: dict[tuple[str, str, str, str], list[datetime]] = {}
+    for kind, off_from, off_to, tzname, local_dt in transitions:
+        grouped.setdefault((kind, off_from, off_to, tzname), []).append(local_dt)
+
+    lines = ["BEGIN:VTIMEZONE", f"TZID:{zone}"]
+    for (kind, off_from, off_to, tzname), dts in grouped.items():
+        lines.extend(
+            [
+                f"BEGIN:{kind}",
+                f"TZOFFSETFROM:{off_from}",
+                f"TZOFFSETTO:{off_to}",
+                f"TZNAME:{tzname}",
+                f"DTSTART:{dts[0].strftime('%Y%m%dT%H%M%S')}",
+            ]
+        )
+        for extra_dt in dts[1:]:
+            lines.append(f"RDATE:{extra_dt.strftime('%Y%m%dT%H%M%S')}")
+        lines.append(f"END:{kind}")
+    lines.append("END:VTIMEZONE")
+    return lines
 
 
 def build_event_description(
@@ -182,7 +267,8 @@ def build_event_description(
     merged_into_url: str | None = None,
     portal_event_url: str | None = None,
 ) -> str:
-    """Build our own ``DESCRIPTION`` text (never copying third-party descriptions)."""
+    """Build our own bilingual DE/EN ``DESCRIPTION`` text (never copying third-party descriptions)."""
+    # Reader-facing German/English text per calendar contract (spec/termine.md).
     parts: list[str] = []
     if summary and summary.strip():
         parts.append(summary.strip())
@@ -196,18 +282,22 @@ def build_event_description(
             "Hinweis: Steht nicht mehr in der Quelle. / Note: No longer listed by the source."
         )
     if change:
-        change_bits: list[str] = []
+        change_de: list[str] = []
+        change_en: list[str] = []
         if change.get("starts_on"):
-            change_bits.append(f"Datum vorher {change['starts_on']}")
+            change_de.append(f"Datum vorher {change['starts_on']}")
+            change_en.append(f"previously date {change['starts_on']}")
         if change.get("starts_at"):
-            change_bits.append(f"Uhrzeit vorher {change['starts_at']}")
+            change_de.append(f"Uhrzeit vorher {change['starts_at']}")
+            change_en.append(f"previously time {change['starts_at']}")
         if change.get("place"):
-            change_bits.append(f"Ort vorher {change['place']}")
-        if change_bits:
-            parts.append("Geändert: " + ", ".join(change_bits) + ".")
-    parts.append(f"Quelle: {source.name} ({source.url})")
+            change_de.append(f"Ort vorher {change['place']}")
+            change_en.append(f"previously place {change['place']}")
+        if change_de:
+            parts.append(f"Geändert: {', '.join(change_de)}. / Changed: {', '.join(change_en)}.")
+    parts.append(f"Quelle / Source: {source.name} ({source.url})")
     for extra in further_sources:
-        parts.append(f"Weitere Quelle: {extra.name} ({extra.url})")
+        parts.append(f"Weitere Quelle / Further source: {extra.name} ({extra.url})")
     if portal_event_url is not None and merged_into_url is None:
         parts.append(f"Details: {portal_event_url}")
     if licence_requires_notice(licence) and licence is not None:
@@ -240,9 +330,16 @@ def _render_vevent(ev: IcsEventSpec, *, dtstamp_str: str, tz: ZoneInfo, zone: st
             lines.append(f"RECURRENCE-ID;VALUE=DATE:{format_date_value(ev.original_starts_on)}")
 
     if ev.starts_at is not None:
-        lines.append(f"DTSTART;TZID={zone}:{format_local_datetime(ev.starts_at, tz)}")
+        if _is_ambiguous_fold1(ev.starts_at, tz):
+            # RFC 5545 §3.3.5 UTC form preserves the repeated standard-time hour (fold=1) unambiguously.
+            lines.append(f"DTSTART:{format_utc_timestamp(ev.starts_at)}")
+        else:
+            lines.append(f"DTSTART;TZID={zone}:{format_local_datetime(ev.starts_at, tz)}")
         if ev.ends_at is not None:
-            lines.append(f"DTEND;TZID={zone}:{format_local_datetime(ev.ends_at, tz)}")
+            if _is_ambiguous_fold1(ev.ends_at, tz):
+                lines.append(f"DTEND:{format_utc_timestamp(ev.ends_at)}")
+            else:
+                lines.append(f"DTEND;TZID={zone}:{format_local_datetime(ev.ends_at, tz)}")
     else:
         lines.append(f"DTSTART;VALUE=DATE:{format_date_value(ev.starts_on)}")
         if ev.ends_on is not None and ev.ends_on >= ev.starts_on:
@@ -277,11 +374,15 @@ def render_ics_calendar(
     dtstamp: datetime,
     zone: str = "Europe/Berlin",
     prodid: str | None = None,
+    cal_desc: str | None = None,
 ) -> bytes:
     """Serialize a complete RFC 5545 ``VCALENDAR`` to UTF-8 bytes with CRLF and 75-byte folding."""
     tz = ZoneInfo(zone)
     dtstamp_str = format_utc_timestamp(dtstamp)
     effective_prodid = prodid or f"-//{domain}//termine//EN"
+    tz_years = {dtstamp.year - 1, dtstamp.year, dtstamp.year + 1}
+    for ev in events:
+        tz_years.add(ev.starts_on.year)
 
     logical_lines: list[str] = [
         "BEGIN:VCALENDAR",
@@ -289,11 +390,17 @@ def render_ics_calendar(
         f"PRODID:{effective_prodid}",
         "CALSCALE:GREGORIAN",
         f"X-WR-CALNAME:{escape_ical_text(cal_name)}",
-        f"X-WR-TIMEZONE:{zone}",
-        "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
-        "X-PUBLISHED-TTL:PT1H",
-        *render_vtimezone(zone),
     ]
+    if cal_desc:
+        logical_lines.append(f"X-WR-CALDESC:{escape_ical_text(cal_desc)}")
+    logical_lines.extend(
+        [
+            f"X-WR-TIMEZONE:{zone}",
+            "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+            "X-PUBLISHED-TTL:PT1H",
+            *render_vtimezone(zone, years=sorted(tz_years)),
+        ]
+    )
     for ev in events:
         logical_lines.extend(_render_vevent(ev, dtstamp_str=dtstamp_str, tz=tz, zone=zone))
     logical_lines.append("END:VCALENDAR")

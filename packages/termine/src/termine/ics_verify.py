@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 import icalendar
 
 from termine._ics_wire_parser import WireIcsError, parse_wire_ics
-from termine.ics import IcsEventSpec
+from termine.ics import IcsEventSpec, normalize_ical_text
 
 
 class IcsVerificationError(ValueError):
@@ -78,9 +78,13 @@ def _expected_to_parsed(ev: IcsEventSpec, tz: ZoneInfo) -> ParsedIcsEvent:
         end=end,
         status=ev.status.upper(),
         sequence=ev.sequence,
-        summary=ev.summary,
-        description=ev.description,
-        location=ev.location.strip() if ev.location and ev.location.strip() else None,
+        summary=normalize_ical_text(ev.summary),
+        description=normalize_ical_text(ev.description),
+        location=(
+            normalize_ical_text(ev.location.strip())
+            if ev.location and ev.location.strip()
+            else None
+        ),
     )
 
 

@@ -61,30 +61,34 @@ def _format_when(item: RssDateItem, tz: ZoneInfo) -> str:
 
 
 def _item_title(item: RssDateItem, tz: ZoneInfo) -> str:
+    # Reader-facing German/English status prefixes per calendar contract (spec/termine.md).
     prefix = ""
     if item.status == "cancelled":
-        prefix = "[Abgesagt] "
+        prefix = "[Abgesagt / Cancelled] "
     elif item.status == "withdrawn":
-        prefix = "[Nicht mehr in der Quelle] "
+        prefix = "[Nicht mehr in der Quelle / No longer listed] "
     return f"{prefix}{_format_when(item, tz)} – {item.title}"
 
 
 def _item_description(item: RssDateItem, tz: ZoneInfo) -> str:
-    lines: list[str] = [f"Termin: {_format_when(item, tz)}"]
+    # Reader-facing German/English labels per calendar contract (spec/termine.md).
+    lines: list[str] = [f"Termin / Date: {_format_when(item, tz)}"]
     if item.summary and item.summary.strip():
         lines.append(item.summary.strip())
     if item.status == "withdrawn":
-        lines.append("Hinweis: Steht nicht mehr in der Quelle.")
+        lines.append(
+            "Hinweis: Steht nicht mehr in der Quelle. / Note: No longer listed by the source."
+        )
     elif item.status == "cancelled":
-        lines.append("Hinweis: Dieser Termin wurde abgesagt.")
+        lines.append("Hinweis: Dieser Termin wurde abgesagt. / Note: This date has been cancelled.")
     if item.place_name:
         place_line = (
             f"{item.place_name}, {item.place_address}" if item.place_address else item.place_name
         )
-        lines.append(f"Ort: {place_line}")
-    lines.append(f"Quelle: {item.source.name} ({item.source.url})")
+        lines.append(f"Ort / Place: {place_line}")
+    lines.append(f"Quelle / Source: {item.source.name} ({item.source.url})")
     for extra in item.further_sources:
-        lines.append(f"Weitere Quelle: {extra.name} ({extra.url})")
+        lines.append(f"Weitere Quelle / Further source: {extra.name} ({extra.url})")
     if licence_requires_notice(item.licence) and item.licence is not None:
         lines.append(format_licence_notice(item.licence))
     return "\n".join(lines)
