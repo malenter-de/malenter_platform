@@ -99,24 +99,53 @@ test("hemicycle gives way to the seats table at 320 px, shows compact SVG at 375
 
 	await browser.setViewport(320, 900);
 	await browser.goto(`${server.origin}/gemeindevertretung/`);
-	const at320 = await browser.eval(`(() => ({
-		figureHidden: getComputedStyle(document.querySelector("[data-hemicycle-figure]")).display === "none",
-		tableVisible: document.querySelector("[data-council-seats-table]").getBoundingClientRect().height > 50,
-	}))()`);
-	assert.deepEqual(at320, { figureHidden: true, tableVisible: true });
+	const at320 = await browser.eval(`(() => {
+		const legend = document.querySelector("[data-hemicycle-compact-legend]");
+		return {
+			figureHidden: getComputedStyle(document.querySelector("[data-hemicycle-figure]")).display === "none",
+			legendVisible: legend ? legend.checkVisibility() : false,
+			tableVisible: document.querySelector("[data-council-seats-table]").getBoundingClientRect().height > 50,
+		};
+	})()`);
+	assert.deepEqual(at320, { figureHidden: true, legendVisible: false, tableVisible: true });
 
 	await browser.setViewport(375, 900);
-	const at375 = await browser.eval(`(() => ({
-		figureVisible: getComputedStyle(document.querySelector("[data-hemicycle-figure]")).display !== "none",
-		compactVisible: getComputedStyle(document.querySelector(".hemicycle-compact")).display !== "none",
-		wideHidden: getComputedStyle(document.querySelector(".hemicycle-wide")).display === "none",
-	}))()`);
-	assert.deepEqual(at375, { figureVisible: true, compactVisible: true, wideHidden: true });
+	const at375 = await browser.eval(`(() => {
+		const legend = document.querySelector("[data-hemicycle-compact-legend]");
+		const legendItems = legend
+			? [...legend.querySelectorAll("li")].map((li) => ({
+					hasSwatch: Boolean(li.querySelector("svg.group-swatch")),
+					text: li.textContent.replace(/\\s+/g, " ").trim(),
+				}))
+			: [];
+		return {
+			figureVisible: getComputedStyle(document.querySelector("[data-hemicycle-figure]")).display !== "none",
+			compactVisible: getComputedStyle(document.querySelector(".hemicycle-compact")).display !== "none",
+			wideHidden: getComputedStyle(document.querySelector(".hemicycle-wide")).display === "none",
+			legendVisible: legend ? legend.checkVisibility() : false,
+			legendItems,
+		};
+	})()`);
+	assert.deepEqual(at375, {
+		figureVisible: true,
+		compactVisible: true,
+		wideHidden: true,
+		legendVisible: true,
+		legendItems: [
+			{ hasSwatch: true, text: "CDU 6" },
+			{ hasSwatch: true, text: "SPD 5" },
+			{ hasSwatch: true, text: "Bürgerforum Erlenhagen 3" },
+			{ hasSwatch: true, text: "UBE 2" },
+			{ hasSwatch: true, text: "GRÜNE 2" },
+			{ hasSwatch: true, text: "FDP 1" },
+		],
+	});
 
 	await browser.setViewport(1280, 900);
 	const at1280 = await browser.eval(`(() => {
 		const wide = document.querySelector(".hemicycle-wide");
 		const wideRect = wide.getBoundingClientRect();
+		const legend = document.querySelector("[data-hemicycle-compact-legend]");
 		const labels = [...wide.querySelectorAll(".group-label")].map((el) => {
 			const r = el.getBoundingClientRect();
 			return { text: el.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
@@ -134,12 +163,13 @@ test("hemicycle gives way to the seats table at 320 px, shows compact SVG at 375
 		const clipped = labels.filter((l) => l.left < wideRect.left - 2 || l.right > wideRect.right + 2);
 		return {
 			wideVisible: getComputedStyle(wide).display !== "none",
+			legendVisible: legend ? legend.checkVisibility() : false,
 			labelCount: labels.length,
 			overlaps,
 			clipped: clipped.map((l) => l.text),
 		};
 	})()`);
-	assert.deepEqual(at1280, { wideVisible: true, labelCount: 6, overlaps: [], clipped: [] });
+	assert.deepEqual(at1280, { wideVisible: true, legendVisible: false, labelCount: 6, overlaps: [], clipped: [] });
 });
 
 test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncate cleanly with ellipsis when needed, and stay full in table & accessible name", async (t) => {

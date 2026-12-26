@@ -159,6 +159,16 @@ function groupColour(name: string): string {
 				{seatsWord}
 			</text>
 		</svg>
+
+		<ul class="hemicycle-compact-legend tnum" data-hemicycle-compact-legend>
+			{#each seatRows as row (row.name)}
+				<li class="compact-legend-item">
+					<GroupShapeSwatch shape={row.shape} colourClass={row.colourClass} />
+					<span lang={dataLang}>{row.name}</span>
+					<strong>{row.seats}</strong>
+				</li>
+			{/each}
+		</ul>
 	</div>
 
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -248,6 +258,24 @@ function groupColour(name: string): string {
 .hemicycle-compact {
 	display: none;
 	max-width: 24rem;
+}
+
+.hemicycle-compact-legend {
+	display: none;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.35rem 0.7rem;
+	margin: 0.35rem 0 0.45rem;
+	padding: 0 0.25rem;
+	list-style: none;
+	font-size: 0.8rem;
+	color: var(--ink);
+}
+
+.compact-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
 }
 
 .majority-line {
@@ -389,6 +417,10 @@ function groupColour(name: string): string {
 
 	.hemicycle-compact {
 		display: block;
+	}
+
+	.hemicycle-compact-legend {
+		display: flex;
 	}
 
 	.seats-table {
