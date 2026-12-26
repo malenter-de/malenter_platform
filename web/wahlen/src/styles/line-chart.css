@@ -60,7 +60,12 @@
 .line-chart-block .chart-svg-narrow .axis-unit,
 .line-chart-block .chart-svg-narrow-extra .axis-label,
 .line-chart-block .chart-svg-narrow-extra .axis-unit {
-	font-size: 10.5px;
+	font-size: 11.5px;
+}
+
+.line-chart-block .chart-svg-narrow .break-badge-text,
+.line-chart-block .chart-svg-narrow-extra .break-badge-text {
+	font-size: 11.5px;
 }
 
 .line-chart-block .break-rule {
@@ -120,12 +125,12 @@
 
 .line-chart-block .chart-svg-narrow .end-label,
 .line-chart-block .chart-svg-narrow-extra .end-label {
-	font-size: 9.8px;
+	font-size: 11.5px;
 }
 
 .line-chart-block .chart-svg-narrow .end-label-year,
 .line-chart-block .chart-svg-narrow-extra .end-label-year {
-	font-size: 9px;
+	font-size: 11.2px;
 }
 
 .line-chart-block .end-label-name {
