@@ -66,13 +66,7 @@ function groupColour(name: string): string {
 			aria-hidden="true"
 			focusable="false"
 		>
-			<line
-				class="majority-line"
-				x1={layout.majorityMarker.x1}
-				y1={layout.majorityMarker.y1}
-				x2={layout.majorityMarker.x2}
-				y2={layout.majorityMarker.y2}
-			/>
+			<path class="majority-line" d={layout.majorityMarker.path} />
 			<text
 				class="majority-label"
 				x={layout.majorityMarker.labelX}
@@ -128,13 +122,7 @@ function groupColour(name: string): string {
 			aria-hidden="true"
 			focusable="false"
 		>
-			<line
-				class="majority-line"
-				x1={layout.majorityMarker.x1}
-				y1={layout.majorityMarker.y1}
-				x2={layout.majorityMarker.x2}
-				y2={layout.majorityMarker.y2}
-			/>
+			<path class="majority-line" d={layout.majorityMarker.path} />
 			<text
 				class="majority-label majority-label-compact"
 				x={layout.majorityMarker.labelX}
@@ -261,6 +249,7 @@ function groupColour(name: string): string {
 }
 
 .majority-line {
+	fill: none;
 	stroke: var(--ink);
 	stroke-width: 1.5;
 	stroke-dasharray: 4 3;

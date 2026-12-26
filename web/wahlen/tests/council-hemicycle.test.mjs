@@ -34,6 +34,108 @@ async function withEnv(overrides, fn) {
 	}
 }
 
+function distPointToSeg(px, py, x1, y1, x2, y2) {
+	const dx = x2 - x1;
+	const dy = y2 - y1;
+	const len2 = dx * dx + dy * dy;
+	if (len2 === 0) return Math.hypot(px - x1, py - y1);
+	const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+	return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function distPointToArc(px, py, cx, cy, r, a1, a2) {
+	const lo = Math.min(a1, a2);
+	const hi = Math.max(a1, a2);
+	const pa = Math.atan2(cy - py, px - cx);
+	if (pa >= lo && pa <= hi) return Math.abs(Math.hypot(px - cx, py - cy) - r);
+	const x1 = cx + r * Math.cos(a1);
+	const y1 = cy - r * Math.sin(a1);
+	const x2 = cx + r * Math.cos(a2);
+	const y2 = cy - r * Math.sin(a2);
+	return Math.min(Math.hypot(px - x1, py - y1), Math.hypot(px - x2, py - y2));
+}
+
+function parseMajoritySvgPath(pathStr, cx, cy) {
+	const tokens = pathStr.match(/[MLA]|-?\d+(?:\.\d+)?/g) ?? [];
+	const segments = [];
+	const arcs = [];
+	let i = 0;
+	let curX = 0;
+	let curY = 0;
+	while (i < tokens.length) {
+		const cmd = tokens[i++];
+		if (cmd === "M") {
+			curX = Number(tokens[i++]);
+			curY = Number(tokens[i++]);
+		} else if (cmd === "L") {
+			const nx = Number(tokens[i++]);
+			const ny = Number(tokens[i++]);
+			segments.push({ x1: curX, y1: curY, x2: nx, y2: ny });
+			curX = nx;
+			curY = ny;
+		} else if (cmd === "A") {
+			const rx = Number(tokens[i++]);
+			i += 4;
+			const nx = Number(tokens[i++]);
+			const ny = Number(tokens[i++]);
+			arcs.push({ r: rx, a1: Math.atan2(cy - curY, curX - cx), a2: Math.atan2(cy - ny, nx - cx) });
+			curX = nx;
+			curY = ny;
+		}
+	}
+	return { segments, arcs };
+}
+
+function assertMajorityPathSeparatesAndClears(layout, label) {
+	const { majorityMarker, seats, cx, cy, markRadius } = layout;
+	const drawnPath =
+		typeof majorityMarker.path === "string"
+			? majorityMarker.path
+			: `M${majorityMarker.x1} ${majorityMarker.y1} L${majorityMarker.x2} ${majorityMarker.y2}`;
+	const { segments, arcs } = parseMajoritySvgPath(drawnPath, cx, cy);
+	assert.ok(segments.length >= 1, `${label}: majority path must have at least one radial segment`);
+
+	let leftCount = 0;
+	let rightCount = 0;
+	for (const seat of seats) {
+		let minDist = Infinity;
+		for (const seg of segments) {
+			minDist = Math.min(minDist, distPointToSeg(seat.x, seat.y, seg.x1, seg.y1, seg.x2, seg.y2));
+		}
+		for (const arc of arcs) {
+			minDist = Math.min(minDist, distPointToArc(seat.x, seat.y, cx, cy, arc.r, arc.a1, arc.a2));
+		}
+		assert.ok(
+			minDist >= markRadius - 1e-6,
+			`${label}: seat #${seat.index} (r=${seat.radius}) is only ${minDist.toFixed(2)}px from majority path (markRadius=${markRadius})`,
+		);
+
+		const sr = Math.hypot(seat.x - cx, seat.y - cy);
+		const sa = Math.atan2(cy - seat.y, seat.x - cx);
+		const crossing = segments.find((seg) => {
+			const r1 = Math.hypot(seg.x1 - cx, seg.y1 - cy);
+			const r2 = Math.hypot(seg.x2 - cx, seg.y2 - cy);
+			return sr >= Math.min(r1, r2) - 0.5 && sr <= Math.max(r1, r2) + 0.5;
+		});
+		assert.ok(crossing, `${label}: no radial majority segment covers seat #${seat.index} at r=${sr.toFixed(2)}`);
+		const segAngle = Math.atan2(cy - (crossing.y1 + crossing.y2) / 2, (crossing.x1 + crossing.x2) / 2 - cx);
+		if (sa > segAngle) leftCount++;
+		else if (sa < segAngle) rightCount++;
+	}
+
+	assert.equal(typeof majorityMarker.path, "string", `${label}: majorityMarker.path must be a drawn SVG path`);
+	assert.equal(
+		leftCount,
+		layout.majority,
+		`${label}: expected exactly ${layout.majority} seats on the left of the majority path, got ${leftCount}`,
+	);
+	assert.equal(
+		rightCount,
+		layout.total - layout.majority,
+		`${label}: expected ${layout.total - layout.majority} seats on the right of the majority path, got ${rightCount}`,
+	);
+}
+
 test("computeHemicycleLayout places one non-overlapping mark per seat, distinct group shapes, and majority from API", async () => {
 	const council = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"));
 	const layout = computeHemicycleLayout(council.seats);
@@ -68,40 +170,35 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 		}
 	}
 
-	// Majority marker respects the exact number supplied by the API (not hardcoded to 50%)
-	// and places strictly `majority - 1` seats to its left (higher angle) and the rest to its right.
-	const assertMajoritySplit = (seatsPayload, label) => {
-		const res = computeHemicycleLayout(seatsPayload);
-		assert.equal(res.majorityMarker.majority, seatsPayload.majority, `${label}: majority number`);
-		const left = res.seats.filter((s) => s.angle > res.majorityMarker.angle + 1e-9).length;
-		const right = res.seats.filter((s) => s.angle < res.majorityMarker.angle - 1e-9).length;
-		assert.equal(
-			left,
-			seatsPayload.majority - 1,
-			`${label}: expected ${seatsPayload.majority - 1} seats strictly left of majority line, got ${left}`,
-		);
-		assert.equal(
-			right,
-			seatsPayload.total - (seatsPayload.majority - 1),
-			`${label}: expected ${seatsPayload.total - (seatsPayload.majority - 1)} seats strictly right of majority line, got ${right}`,
-		);
-	};
-
-	assertMajoritySplit(council.seats, "fixture (19, majority 10)");
-	assertMajoritySplit({ ...council.seats, majority: 15 }, "fixture custom (19, majority 15)");
-	assertMajoritySplit(makeSeatsPayload([11, 6, 3, 3, 2]), "odd 25 (majority 13)");
-	assertMajoritySplit({ ...makeSeatsPayload([11, 6, 3, 3, 2]), majority: 15 }, "custom 25 (majority 15)");
-	assertMajoritySplit(makeSeatsPayload([10, 6, 4, 4]), "even 24 (majority 13)");
-	assertMajoritySplit(makeSeatsPayload([8, 6, 4, 2]), "even 20 (majority 11)");
-
+	// Majority marker respects the exact number supplied by the API, clears every seat
+	// centre by at least markRadius along its drawn SVG path, and places strictly
+	// `seats.majority` seats on its left.
+	assertMajorityPathSeparatesAndClears(layout, "fixture (19, majority 10)");
 	const custom = computeHemicycleLayout({
 		...council.seats,
 		majority: 15,
 	});
+	assert.equal(custom.majorityMarker.majority, 15);
+	assertMajorityPathSeparatesAndClears(custom, "fixture custom (19, majority 15)");
 	assert.notEqual(
 		custom.majorityMarker.angle,
 		layout.majorityMarker.angle,
 		"Majority marker angle must move when seats.majority changes",
+	);
+});
+
+test("majority line clears every seat by at least markRadius and keeps exact majority on its left for all totals 5..60", () => {
+	let straightCount = 0;
+	for (let total = 5; total <= 60; total++) {
+		const payload = makeSeatsPayload([total]);
+		const layout = computeHemicycleLayout(payload);
+		assertMajorityPathSeparatesAndClears(layout, `total ${total} (majority ${payload.majority})`);
+		if (!layout.majorityMarker.path.includes("A")) straightCount++;
+	}
+	assert.ok(straightCount > 0, "Totals where a straight line keeps the distance must stay straight");
+	assertMajorityPathSeparatesAndClears(
+		computeHemicycleLayout({ ...makeSeatsPayload([11, 6, 3, 3, 2]), majority: 15 }),
+		"custom 25 (majority 15)",
 	);
 });
 

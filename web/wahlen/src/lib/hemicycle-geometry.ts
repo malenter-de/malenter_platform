@@ -53,6 +53,7 @@ export interface HemicycleGroupArc {
 export interface HemicycleMajorityMarker {
 	readonly majority: number;
 	readonly angle: number;
+	readonly path: string;
 	readonly x1: number;
 	readonly y1: number;
 	readonly x2: number;
@@ -246,6 +247,127 @@ function relaxLabelColumn(items: PendingLabel[]): void {
 	}
 }
 
+function distPointToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+	const dx = x2 - x1;
+	const dy = y2 - y1;
+	const len2 = dx * dx + dy * dy;
+	if (len2 === 0) return Math.hypot(px - x1, py - y1);
+	const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+	return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function buildMajorityMarker(
+	assignedSeats: readonly HemicycleSeat[],
+	radii: readonly number[],
+	markRadius: number,
+	majority: number,
+	total: number,
+): HemicycleMajorityMarker {
+	const innerMost = radii[0] - 18;
+	const outerTip = ARC_RADIUS + 16;
+	const labelDist = ARC_RADIUS + 36;
+	const clampedMaj = Math.min(Math.max(majority, 1), Math.max(total, 1));
+
+	const leftSeats = assignedSeats.slice(0, clampedMaj);
+	const rightSeats = assignedSeats.slice(clampedMaj);
+
+	let straightAngle = Math.PI / 2;
+	if (leftSeats.length > 0 && rightSeats.length > 0) {
+		straightAngle = (leftSeats[leftSeats.length - 1].angle + rightSeats[0].angle) / 2;
+	} else if (leftSeats.length > 0) {
+		straightAngle = Math.max(0.01, leftSeats[leftSeats.length - 1].angle - 0.04);
+	}
+
+	const sx1 = round2(CX + innerMost * Math.cos(straightAngle));
+	const sy1 = round2(CY - innerMost * Math.sin(straightAngle));
+	const sx2 = round2(CX + outerTip * Math.cos(straightAngle));
+	const sy2 = round2(CY - outerTip * Math.sin(straightAngle));
+
+	let straightMin = Infinity;
+	for (const seat of assignedSeats) {
+		const d = distPointToSegment(seat.x, seat.y, sx1, sy1, sx2, sy2);
+		if (d < straightMin) straightMin = d;
+	}
+
+	let path: string;
+	let x1 = sx1;
+	let y1 = sy1;
+	let x2 = sx2;
+	let y2 = sy2;
+	let outerAngle = straightAngle;
+
+	if (assignedSeats.length < 2 || straightMin >= markRadius + 1.5) {
+		path = `M${sx1} ${sy1} L${sx2} ${sy2}`;
+	} else {
+		// Step radially through each row's own gap and along mid-radius arcs between rows.
+		const rowGaps = radii.map((r) => {
+			const rl = leftSeats.filter((s) => s.radius === r);
+			const rr = rightSeats.filter((s) => s.radius === r);
+			const count = rl.length + rr.length;
+			const step = count > 0 ? Math.PI / count : 0.1;
+			if (rl.length > 0 && rr.length > 0) {
+				let minLeft = Infinity;
+				for (const s of rl) if (s.angle < minLeft) minLeft = s.angle;
+				let maxRight = -Infinity;
+				for (const s of rr) if (s.angle > maxRight) maxRight = s.angle;
+				return (minLeft + maxRight) / 2;
+			}
+			if (rr.length === 0 && rl.length > 0) {
+				let minLeft = Infinity;
+				for (const s of rl) if (s.angle < minLeft) minLeft = s.angle;
+				return Math.max(0.01, minLeft - step / 2);
+			}
+			let maxRight = -Infinity;
+			for (const s of rr) if (s.angle > maxRight) maxRight = s.angle;
+			return Math.min(Math.PI - 0.01, maxRight + step / 2);
+		});
+
+		const parts: string[] = [];
+		x1 = round2(CX + innerMost * Math.cos(rowGaps[0]));
+		y1 = round2(CY - innerMost * Math.sin(rowGaps[0]));
+		parts.push(`M${x1} ${y1}`);
+
+		for (let i = 0; i < radii.length; i++) {
+			const nextR = i < radii.length - 1 ? (radii[i] + radii[i + 1]) / 2 : outerTip;
+			const a = rowGaps[i];
+			const lx = round2(CX + nextR * Math.cos(a));
+			const ly = round2(CY - nextR * Math.sin(a));
+			parts.push(`L${lx} ${ly}`);
+
+			if (i < radii.length - 1 && Math.abs(rowGaps[i + 1] - a) > 1e-4) {
+				const na = rowGaps[i + 1];
+				const ax = round2(CX + nextR * Math.cos(na));
+				const ay = round2(CY - nextR * Math.sin(na));
+				const sweep = na < a ? 1 : 0;
+				parts.push(`A${round2(nextR)} ${round2(nextR)} 0 0 ${sweep} ${ax} ${ay}`);
+			}
+		}
+
+		outerAngle = rowGaps[radii.length - 1];
+		x2 = round2(CX + outerTip * Math.cos(outerAngle));
+		y2 = round2(CY - outerTip * Math.sin(outerAngle));
+		path = parts.join(" ");
+	}
+
+	const majLabelX = round2(CX + labelDist * Math.cos(outerAngle));
+	const majLabelY = round2(CY - labelDist * Math.sin(outerAngle));
+	const majAnchor: "start" | "middle" | "end" =
+		Math.abs(outerAngle - Math.PI / 2) < 0.18 ? "middle" : outerAngle > Math.PI / 2 ? "end" : "start";
+
+	return {
+		majority,
+		angle: outerAngle,
+		path,
+		x1,
+		y1,
+		x2,
+		y2,
+		labelX: majLabelX,
+		labelY: majLabelY,
+		labelAnchor: majAnchor,
+	};
+}
+
 /**
  * Compute all SVG coordinates for the council half-circle diagram from `seats`.
  * Preserves API group order, assigns one non-colour shape per group, and marks
@@ -268,9 +390,10 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 	for (let rIdx = 0; rIdx < nr; rIdx++) {
 		const radius = radii[rIdx];
 		const count = rowCounts[rIdx];
-		// Half-step cell angles stagger concentric rows naturally; a tiny inner-row
-		// angle offset (<= 0.5 deg, < 0.5 px) eliminates exact angle ties across
-		// rows while keeping the outer ring exactly symmetric around PI/2.
+		// Half-step cell angles stagger concentric rows naturally; a small inner-row
+		// angle offset (<= 0.72 deg, <= 0.87 px across up to five rows) eliminates
+		// exact angle ties across rows while keeping the outer ring exactly symmetric
+		// around PI/2.
 		const rowShift = (nr - 1 - rIdx) * 0.0031;
 		for (let i = 0; i < count; i++) {
 			const base = Math.PI - ((i + 0.5) / count) * Math.PI;
@@ -422,37 +545,7 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		};
 	});
 
-	// Majority marker placed strictly between seat (majority - 1) and seat (majority)
-	// so `majority - 1` seats lie strictly to its left and reaching the next seat crosses it.
-	const clampedMaj = Math.min(Math.max(seats.majority, 1), Math.max(total, 1));
-	let majAngle = Math.PI / 2;
-	if (assignedSeats.length >= 2) {
-		if (clampedMaj <= 1) {
-			majAngle = Math.min(Math.PI, assignedSeats[0].angle + 0.02);
-		} else {
-			majAngle = (assignedSeats[clampedMaj - 2].angle + assignedSeats[clampedMaj - 1].angle) / 2;
-		}
-	}
-
-	const innerMost = radii[0] - 18;
-	const outerTip = ARC_RADIUS + 16;
-	const labelDist = ARC_RADIUS + 36;
-	const majLabelX = round2(CX + labelDist * Math.cos(majAngle));
-	const majLabelY = round2(CY - labelDist * Math.sin(majAngle));
-	const majAnchor: "start" | "middle" | "end" =
-		Math.abs(majAngle - Math.PI / 2) < 0.18 ? "middle" : majAngle > Math.PI / 2 ? "end" : "start";
-
-	const majorityMarker: HemicycleMajorityMarker = {
-		majority: seats.majority,
-		angle: majAngle,
-		x1: round2(CX + innerMost * Math.cos(majAngle)),
-		y1: round2(CY - innerMost * Math.sin(majAngle)),
-		x2: round2(CX + outerTip * Math.cos(majAngle)),
-		y2: round2(CY - outerTip * Math.sin(majAngle)),
-		labelX: majLabelX,
-		labelY: majLabelY,
-		labelAnchor: majAnchor,
-	};
+	const majorityMarker = buildMajorityMarker(assignedSeats, radii, markRadius, seats.majority, total);
 
 	return {
 		wideViewBox: WIDE_VIEWBOX,
