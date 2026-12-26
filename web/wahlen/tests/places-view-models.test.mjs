@@ -173,3 +173,27 @@ test("F3: buildPlaceSeriesModel exposes municipality share and votes per electio
 	const csv = decodeURIComponent(model.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csv, /Christlich Demokratische Union Deutschlands,cdu,Erlenhagen,35\.1,1002,26,637,29\.2,840/);
 });
+
+test("R2-F5: folded parties get municipality rows in comparison table and CSV while paired charts omit them", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(model);
+
+	assert.equal(
+		model.pairedComparisons.some((p) => p.partyKey === "bsw"),
+		false,
+		"Paired charts must keep folded party BSW out of the small-multiple charts",
+	);
+	const bswPlaceRow = model.compareTableRows.find((r) => r.partyKey === "bsw" && r.level === "place");
+	const bswMuniRow = model.compareTableRows.find((r) => r.partyKey === "bsw" && r.level === "municipality");
+	assert.ok(bswPlaceRow, "Comparison table must include folded party BSW place row");
+	assert.ok(bswMuniRow, "Comparison table must include folded party BSW municipality row");
+	assert.equal(bswMuniRow.folded, true, "Folded comparison row must mark folded=true");
+
+	const csv = decodeURIComponent(model.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(
+		csv,
+		/Bündnis Sahra Wagenknecht,bsw,Erlenhagen,/,
+		"Comparison CSV must include municipality row for folded party",
+	);
+});
