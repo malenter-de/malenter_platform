@@ -28,6 +28,7 @@ _GROUPED_INT_RE = re.compile(r"^-?\d{1,3}(?:\.\d{3})+$")
 _SHARE_NUM_RE = re.compile(r"^\d+(?:[.,]\d+)?$")
 _META_CHARSET_RE = re.compile(rb"charset\s*=\s*['\"]?([A-Za-z0-9._-]+)", re.IGNORECASE)
 _FOUR_DIGIT_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+_NUMERIC_DATE_RE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(19\d{2}|20\d{2})\b")
 _SHORT_ELECTION_YEAR_RE = re.compile(r"\b(?:LW|KW|GW|EW|BTW|BW)\s*(\d{2})\b", re.IGNORECASE)
 _STAND_DATE_RE = re.compile(r"Stand\s*:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", re.IGNORECASE)
 _ABOUT_STATUS_RE = re.compile(r"Status\s*:\s*([^\n<;]+)", re.IGNORECASE)
@@ -368,9 +369,8 @@ def infer_election_kind_and_year(
     low = clean_title.lower()
     kind: ElectionKind | None = None
     if (
-        "bürgermeisterwahl" in low
-        or "buergermeisterwahl" in low
-        or "bm-wahl" in low
+        "bm-wahl" in low
+        or re.search(r"b(?:ü|ue)rgermeister(?:in)?-?wahl", low)
         or re.search(r"wahl\s+(?:des|der)\s+b(?:ü|ue)rgermeister", low)
     ):
         kind = "mayor"
@@ -396,6 +396,17 @@ def infer_election_kind_and_year(
         kind = "european"
 
     el_date = parse_german_date(clean_title, filename=filename or "title", sheet_name="")
+    if el_date is None:
+        dm = _NUMERIC_DATE_RE.search(clean_title)
+        if dm is not None:
+            try:
+                el_date = date(int(dm.group(3)), int(dm.group(2)), int(dm.group(1)))
+            except ValueError as exc:
+                raise refusal(
+                    "invalid_date",
+                    filename or "title",
+                    f"invalid election date {dm.group(0)!r}: {exc}",
+                ) from exc
     year: int | None = el_date.year if el_date is not None else None
     if year is None:
         m4 = _FOUR_DIGIT_YEAR_RE.search(clean_title)

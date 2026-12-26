@@ -2654,6 +2654,8 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/election_files/src/election_files/federal.py",
         "packages/election_files/src/election_files/html_table.py",
         "packages/election_files/src/election_files/pcwahl.py",
+        "packages/election_files/src/election_files/pdf_extract.py",
+        "packages/election_files/src/election_files/pdf_table.py",
         "packages/election_files/src/election_files/zip_io.py",
     }
 )
@@ -2699,6 +2701,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.html_table": frozenset({"read_html_table"}),
     "election_files.municipal_table": frozenset({"read_municipal_table"}),
     "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
+    "election_files.pdf_table": frozenset({"read_pdf_table"}),
     "election_files.state_workbook": frozenset({"read_state_workbook"}),
     "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
     "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
