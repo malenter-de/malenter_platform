@@ -119,15 +119,22 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
     roles: dict[str, int] = {}
     d_cols: list[tuple[int, str]] = []
     f_cols: list[tuple[int, str]] = []
+    seen_codes: set[str] = set()
 
     for idx in range(end):
         raw = header_cells[idx].strip()
         if not raw:
             raise UnknownColumnError("", member=filename)
         if _CODE_D_RE.fullmatch(raw):
+            if raw in seen_codes:
+                raise ElectionFileError(f"Duplicate coded column {raw!r} in {filename}")
+            seen_codes.add(raw)
             d_cols.append((idx, raw))
             continue
         if _CODE_F_RE.fullmatch(raw):
+            if raw in seen_codes:
+                raise ElectionFileError(f"Duplicate coded column {raw!r} in {filename}")
+            seen_codes.add(raw)
             f_cols.append((idx, raw))
             continue
         role = _STRUCTURAL_HEADINGS.get(raw.lower())
