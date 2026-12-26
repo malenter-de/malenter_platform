@@ -11,7 +11,8 @@ import csv
 import hashlib
 import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,18 @@ from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
 from wahlen.load_source import load_publisher_source
-from wahlen.model import ReleaseMeta
+from wahlen.model import (
+    BilingualText,
+    ContestRow,
+    ElectionInput,
+    NoteRow,
+    OptionRow,
+    ReleaseMeta,
+    TurnoutRow,
+    UnitContestRow,
+    UnitRow,
+    VoteRow,
+)
 from wahlen.release import release
 
 pytestmark = pytest.mark.system
@@ -108,7 +120,8 @@ checked_on = 2026-12-25
             idx += 1
             members.append(
                 f'[[member]]\nname = "Mitglied {grp} {n}"\ngroup = "{grp}"\n'
-                "since = 2021-09-12\n"
+                + ('role = { de = "Ratsvorsitzende", en = "Council chair" }\n' if idx == 1 else "")
+                + "since = 2021-09-12\n"
                 'since_url = "https://example.invalid/ni/notice-2021.pdf"\n'
                 f'profile_url = "https://example.invalid/ni/council/{idx}"\n'
             )
@@ -286,6 +299,63 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
                 direct_api / rel_path
             ).read_bytes(), str(rel_path)
 
+        # M3: assert concrete hand-written values across all 12 CSVs to verify real SQL SELECT lists.
+        elecs = {r["slug"]: r for r in _read_csv_dicts(release_dir / "elections.csv")}
+        assert (
+            elecs["buergermeisterwahl-2024-stichwahl"]["runs_after_slug"]
+            == "buergermeisterwahl-2024"
+        )
+        opts = {
+            (r["election_slug"], r["option_position"]): r
+            for r in _read_csv_dicts(release_dir / "options.csv")
+        }
+        assert opts[("gemeinderatswahl-2021", "3")]["party_key"] == "buergerliste-musterhausen"
+        assert opts[("gemeinderatswahl-2021", "3")]["printed_short"] == "BLM"
+        units = {
+            (r["election_slug"], r["number"]): r for r in _read_csv_dicts(release_dir / "units.csv")
+        }
+        u_brk = units[("buergermeisterwahl-2024-stichwahl", "003")]
+        assert (
+            u_brk["place_slug"],
+            u_brk["place_comparable"],
+            u_brk["place_break_reason_de"],
+            u_brk["place_break_reason_en"],
+        ) == (
+            "sueddorf",
+            "false",
+            "Neuer Zuschnitt vor der Stichwahl.",
+            "Boundary changed before run-off.",
+        )
+        t_grw = [r for r in turnout_rows if r["election_slug"] == "gemeinderatswahl-2021"]
+        assert (t_grw[0]["entitled"], t_grw[0]["voters"], t_grw[0]["valid"]) == (
+            "600",
+            "360",
+            "1050",
+        )
+        seats = {r["option_position"]: r for r in _read_csv_dicts(release_dir / "seats.csv")}
+        assert (seats["1"]["seats"], seats["1"]["women"], seats["1"]["men"]) == ("", "4", "6")
+        council = _read_csv_dicts(release_dir / "council.csv")
+        assert (
+            council[0]["member_name"],
+            council[0]["party_key"],
+            council[0]["role_de"],
+            council[0]["role_en"],
+        ) == ("Mitglied CDU 1", "cdu", "Ratsvorsitzende", "Council chair")
+        srcs = {r["source_id"]: r for r in _read_csv_dicts(release_dir / "sources.csv")}
+        assert (srcs["ni-btw-2025"]["role"], srcs["ni-btw-2025"]["licence"]) == ("primary", "")
+        assert (srcs["ni-btw-2025-second"]["role"], srcs["ni-btw-2025-second"]["licence"]) == (
+            "second_source",
+            "DL-DE-BY-2.0",
+        )
+        gaps = _read_csv_dicts(release_dir / "gaps.csv")
+        assert gaps[0]["note_de"] == "Europawahl 2019 fehlt im DB-Test."
+        assert gaps[0]["note_en"] == "2019 European election missing in DB test."
+        chks = {
+            (r["election_slug"], r["source_id"], r["name"]): r
+            for r in _read_csv_dicts(release_dir / "checks.csv")
+        }
+        assert chks[("bundestagswahl-2025", "ni-btw-2025", "second_source")]["note"] != ""
+
 
 @pytest.mark.timeout(60)
 def test_db_second_release_leaves_first_untouched(
@@ -391,3 +461,121 @@ def test_db_cli_wahlen_release_end_to_end(
     label = m.group(1)
     assert (out_root / "wahlen" / label / "votes.parquet").is_file()
     assert (out_root / "wahlen" / label / "api" / "v1" / "elections.json").is_file()
+
+
+@pytest.mark.timeout(60)
+def test_db_release_preserves_printed_share_and_negative_note(
+    database_url: str,
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """M3: real PostgreSQL release preserves printed_share (numeric(9,6)) and negative_note."""
+    db.upgrade(database_url, "head")
+    places_toml = invented_municipality.instance_dir / "elections" / "places.toml"
+    places_toml.write_text(
+        places_toml.read_text(encoding="utf-8")
+        + '\n[[unresolved]]\nelection = "gemeinderatswahl-2021"\n'
+        'reason = { de = "Test.", en = "Test." }\n',
+        encoding="utf-8",
+    )
+    inst = load_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(invented_municipality.instance_dir)
+    decl = _decl_for(cfg, "ni-grw-2021")
+    special_inp = ElectionInput(
+        slug="gemeinderatswahl-2021",
+        kind="municipal_council",
+        election_date=date(2021, 9, 12),
+        round=1,
+        title=BilingualText("Gemeinderatswahl 2021", "Municipal council election 2021"),
+        result_status="final",
+        contests=(
+            ContestRow(
+                "single",
+                1,
+                (
+                    OptionRow(1, "list", "CDU", "CDU", "CDU"),
+                    OptionRow(2, "list", "SPD", "SPD", "SPD"),
+                ),
+                votes_per_voter=3,
+            ),
+        ),
+        units=(
+            UnitRow(
+                area_key=invented_municipality.ars,
+                number="001",
+                printed_name="Norddorf 1",
+                kind="ballot_box",
+                postal_mode="included",
+                source_ref="grw21.xlsx:row 5",
+                contests=(
+                    UnitContestRow(
+                        contest_kind="single",
+                        contest_position=1,
+                        turnout=TurnoutRow(entitled=200, voters=100, invalid=1, valid=99),
+                        votes=(
+                            VoteRow(option_position=1, votes=100),
+                            VoteRow(option_position=2, votes=-1),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        printed_totals=(
+            UnitRow(
+                area_key=invented_municipality.ars,
+                number="",
+                printed_name="Musterhausen",
+                kind="total",
+                postal_mode="included",
+                source_ref="grw21.xlsx:row 4",
+                contests=(
+                    UnitContestRow(
+                        contest_kind="single",
+                        contest_position=1,
+                        turnout=TurnoutRow(entitled=200, voters=100),
+                        votes=(
+                            VoteRow(option_position=1, votes=None, printed_share="62.500000"),
+                            VoteRow(option_position=2, votes=None, printed_share="37.500000"),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        notes=(
+            NoteRow(
+                code="negative_vote_count",
+                message="Correction from returning officer notice",
+                source_ref="grw21.xlsx:row 5",
+            ),
+        ),
+        sources=(decl.meta,),
+    )
+    with psycopg.connect(database_url) as conn:
+        register_datasets(conn, inst)
+        load_election_input(
+            conn,
+            special_inp,
+            cfg=cfg,
+            publisher_source=invented_municipality.publisher_source,
+            source_decl=decl,
+            filename="grw21.xlsx",
+            sha256=decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+        )
+        res = release(
+            conn,
+            inst,
+            released_by="db-m3",
+            out_dir=tmp_path / "out",
+            released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        )
+    assert res.out_dir is not None
+    pq = pl.read_parquet(res.out_dir / "votes.parquet")
+    pq_map = {(r["unit_key"], r["option_position"]): r for r in pq.iter_rows(named=True)}
+    total_key = f"{invented_municipality.ars}:gemeinderatswahl-2021:total"
+    unit_key = f"{invented_municipality.ars}:gemeinderatswahl-2021:polling:001"
+    assert pq_map[(total_key, 1)]["votes"] is None
+    assert pq_map[(total_key, 1)]["printed_share"] == Decimal("62.500000")
+    assert pq_map[(unit_key, 2)]["votes"] == -1
+    assert pq_map[(unit_key, 2)]["negative_note"] == "Correction from returning officer notice"
