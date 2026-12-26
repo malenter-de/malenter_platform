@@ -1,11 +1,14 @@
 // Built-site and browser layout tests for hh-ui-leftovers (Brief items 3, 4, 5, 6 and open findings).
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { startStaticServer } from "../scripts/check-llms-urls.mjs";
+import { buildHtaccessRules } from "../scripts/live-build.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -686,4 +689,118 @@ test("hh-ui-notices L1 & hh-questions-2 F4 (browser): /en/glossary/ has zero ove
 		}));
 	})()`);
 	assert.ok(shortcutCheck.length > 0, "expected directory question shortcuts on /en/2026/index/");
+});
+
+function rawHttpGet(baseUrl, rawPath) {
+	const u = new URL(baseUrl);
+	return new Promise((resolve, reject) => {
+		const req = http.request(
+			{
+				hostname: u.hostname,
+				port: Number(u.port),
+				method: "GET",
+				path: rawPath,
+			},
+			(res) => {
+				const chunks = [];
+				res.on("data", (c) => chunks.push(c));
+				res.on("end", () =>
+					resolve({
+						status: res.statusCode ?? 0,
+						headers: res.headers,
+						body: Buffer.concat(chunks).toString("utf8"),
+					}),
+				);
+			},
+		);
+		req.on("error", reject);
+		req.end();
+	});
+}
+
+test("hh-web-latest F1 & F2 (servers): startDistServer and startStaticServer pass raw req.url, handle alternate /aktuell/ spellings and 404 no-cache", async () => {
+	const srvTmp = await mkdtemp(path.join(os.tmpdir(), "hh-web-latest-srv-"));
+	try {
+		const releaseDir = path.join(srvTmp, "daten", "2026-01-15.1");
+		await mkdir(releaseDir, { recursive: true });
+		await writeFile(path.join(releaseDir, "manifest.json"), '{"ok":true}\n', "utf8");
+		await writeFile(path.join(srvTmp, "404.html"), "<!doctype html><title>404</title>\n", "utf8");
+
+		const generated = buildHtaccessRules({
+			host: "haushalt.malenter.de",
+			scriptHashes: [],
+			rootMachineFiles: ["llms.txt"],
+			releaseLabels: { budget: "2026-01-15.1" },
+		});
+		const fullHtaccess = `ErrorDocument 404 /404.html\n\n${generated}`;
+		await writeFile(path.join(srvTmp, ".htaccess"), fullHtaccess, "utf8");
+
+		for (const [name, startFn] of [
+			["startDistServer", () => startDistServer(srvTmp)],
+			["startStaticServer", () => startStaticServer(srvTmp)],
+		]) {
+			const srv = await startFn();
+			const baseUrl = srv.origin ?? srv.baseUrl;
+			try {
+				for (const rawPath of [
+					"/daten/aktuell/manifest.json",
+					"/daten//aktuell/manifest.json",
+					"//daten/aktuell/manifest.json",
+					"/daten/%61ktuell/manifest.json",
+				]) {
+					const res = await rawHttpGet(baseUrl, rawPath);
+					assert.equal(res.status, 200, `${name} ${rawPath}: expected 200, got ${res.status}`);
+					assert.equal(
+						res.headers["cache-control"],
+						"public, max-age=300",
+						`${name} ${rawPath}: expected max-age=300, got ${res.headers["cache-control"]}`,
+					);
+				}
+				const missing = await rawHttpGet(baseUrl, "/daten/aktuell/missing.json");
+				assert.equal(missing.status, 404, `${name}: missing file must return 404`);
+				assert.equal(missing.headers["cache-control"], "no-cache", `${name}: 404 ErrorDocument must carry no-cache`);
+				assert.equal(missing.headers["access-control-allow-origin"], undefined, `${name}: 404 must not leak CORS`);
+			} finally {
+				await srv.close();
+			}
+		}
+
+		// Verify raw req.url transparency: if .htaccess uses broken %{THE_REQUEST} matching instead of REDIRECT_latest,
+		// both test servers pass the raw wire target so /daten/%61ktuell/ surfaces immutable instead of hiding the defect.
+		const brokenHtaccess = `ErrorDocument 404 /404.html
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^daten/aktuell/(.+)$ /daten/2026-01-15.1/$1 [L]
+</IfModule>
+<IfModule mod_headers.c>
+<If "%{REQUEST_URI} =~ m#^/daten/[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+/#">
+Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+<If "%{REQUEST_URI} =~ m#^/daten/# && %{THE_REQUEST} =~ m#^[A-Z]+ /daten/aktuell/#">
+Header set Cache-Control "public, max-age=300"
+</If>
+</IfModule>
+`;
+		await writeFile(path.join(srvTmp, ".htaccess"), brokenHtaccess, "utf8");
+		for (const [name, startFn] of [
+			["startDistServer", () => startDistServer(srvTmp)],
+			["startStaticServer", () => startStaticServer(srvTmp)],
+		]) {
+			const srv = await startFn();
+			const baseUrl = srv.origin ?? srv.baseUrl;
+			try {
+				const res = await rawHttpGet(baseUrl, "/daten/%61ktuell/manifest.json");
+				assert.equal(res.status, 200, `${name} broken .htaccess: expected 200`);
+				assert.equal(
+					res.headers["cache-control"],
+					"public, max-age=31536000, immutable",
+					`${name} broken .htaccess: raw req.url must expose broken %{THE_REQUEST} rule`,
+				);
+			} finally {
+				await srv.close();
+			}
+		}
+	} finally {
+		await rm(srvTmp, { recursive: true, force: true });
+	}
 });

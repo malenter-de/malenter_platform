@@ -9,6 +9,12 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
+import {
+	buildHtaccessRules,
+	evaluateHtaccessHeaders,
+	parseLatestRewritesFromHtaccess,
+	resolveLatestRewrite,
+} from "../scripts/live-build.mjs";
 import { de } from "../src/copy/de.ts";
 import { briefTopicRoute } from "../src/i18n/routes.ts";
 import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
@@ -1166,4 +1172,72 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 	assert.ok(
 		qUnmatchedSecondary.includes("/haushalt-themen.txt") && !qUnmatchedSecondary.includes("/haushalt-aufgaben-"),
 	);
+});
+
+test("hh-web-latest F1 & F2 (unit): alternate /aktuell/ spellings get max-age=300, <FilesMatch> merges before <If>, ErrorDocument 404 carries no-cache", () => {
+	const generated = buildHtaccessRules({
+		host: "haushalt.malenter.de",
+		scriptHashes: [],
+		rootMachineFiles: ["llms.txt"],
+		releaseLabels: {
+			budget: "2026-01-15.1",
+			population: "2026-01-20.1",
+			financeStats: "2026-01-25.1",
+		},
+	});
+	const fullHtaccess = `ErrorDocument 404 /404.html\n\n${generated}`;
+	const rules = parseLatestRewritesFromHtaccess(fullHtaccess);
+	assert.equal(rules.length, 3, "expected 3 latest rewrite rules");
+
+	// F1: alternate raw request spellings that Apache rewrites to /daten/<label>/... must still receive max-age=300.
+	const targetUri = "/daten/2026-01-15.1/manifest.json";
+	for (const rawSpelling of [
+		"/daten/aktuell/manifest.json",
+		"/daten//aktuell/manifest.json",
+		"//daten/aktuell/manifest.json",
+		"/daten/%61ktuell/manifest.json",
+	]) {
+		const decoded = decodeURIComponent(rawSpelling);
+		assert.equal(resolveLatestRewrite(decoded, rules), targetUri, `F1: rewrite must match ${rawSpelling}`);
+		const hdrs = evaluateHtaccessHeaders(fullHtaccess, {
+			method: "GET",
+			requestTarget: rawSpelling,
+			requestUri: targetUri,
+			status: 200,
+		});
+		assert.equal(
+			hdrs["cache-control"],
+			"public, max-age=300",
+			`F1: ${rawSpelling} must get max-age=300, got ${hdrs["cache-control"]}`,
+		);
+	}
+
+	// F2 (section merge order): moving <FilesMatch> below <If> must yield the exact same headers as Apache merges <FilesMatch> first.
+	const fmRe = /<FilesMatch "[^"]+">\r?\n[\s\S]*?<\/FilesMatch>/;
+	const fmMatch = fullHtaccess.match(fmRe);
+	assert.ok(fmMatch, "expected <FilesMatch> block");
+	const reordered = fullHtaccess
+		.replace(fmMatch[0], "")
+		.replace("</IfModule>\n\n<IfModule mod_deflate.c>", `${fmMatch[0]}\n</IfModule>\n\n<IfModule mod_deflate.c>`);
+	const licReordered = evaluateHtaccessHeaders(reordered, {
+		method: "GET",
+		requestTarget: "/daten/aktuell/LICENSE.txt",
+		requestUri: "/daten/2026-01-15.1/LICENSE.txt",
+		status: 200,
+	});
+	assert.equal(
+		licReordered["cache-control"],
+		"public, max-age=300",
+		"F2: <FilesMatch> placed after <If> must still merge before <If> and preserve max-age=300",
+	);
+
+	// F2 (ErrorDocument 404 /404.html): local 404 page runs onsuccess Header set -> no-cache, never CORS or immutable/max-age=300.
+	const h404 = evaluateHtaccessHeaders(fullHtaccess, {
+		method: "GET",
+		requestTarget: "/daten/aktuell/missing.json",
+		requestUri: "/404.html",
+		status: 404,
+	});
+	assert.equal(h404["cache-control"], "no-cache", "F2: ErrorDocument 404 /404.html must carry Cache-Control: no-cache");
+	assert.equal(h404["access-control-allow-origin"], undefined, "F2: ErrorDocument 404 must not leak CORS");
 });
