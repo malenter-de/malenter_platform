@@ -1575,9 +1575,9 @@ test("hh-web-polish Req 11 (built site): trend pages carry the A–Z directory p
 	try {
 		runAstroBuild(fixtureApiRoot, distDir);
 		for (const [route, expectedPrompt, expectedHref] of [
-			["/verlauf/aufgabe/", de.directory.prompt, "/2026/verzeichnis/"],
+			["/verlauf/", de.directory.prompt, "/2026/verzeichnis/"],
 			["/verlauf/aufgabe/area-1/", de.directory.prompt, "/2026/verzeichnis/"],
-			["/en/trend/task/", en.directory.prompt, "/en/2026/index/"],
+			["/en/trend/", en.directory.prompt, "/en/2026/index/"],
 			["/en/trend/task/area-1/", en.directory.prompt, "/en/2026/index/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");

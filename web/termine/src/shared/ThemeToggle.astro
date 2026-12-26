@@ -1,0 +1,10 @@
+---
+// Gateway wrapper for the shared ThemeToggle from web/haushalt/src/components/.
+import type { ComponentProps } from "astro/types";
+import HaushaltThemeToggle from "../../../haushalt/src/components/ThemeToggle.astro";
+
+type Props = ComponentProps<typeof HaushaltThemeToggle>;
+const props = Astro.props;
+---
+
+<HaushaltThemeToggle {...props} />

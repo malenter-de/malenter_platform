@@ -1,0 +1,441 @@
+---
+// Unified "Über die Jahre" / "Over the years" page rendered at `/verlauf/`
+// and `/en/trend/`. Replaces both `/entwicklung/` (`/en/development/`) and
+// the former `/verlauf/aufgabe/` (`/en/trend/task/`) root entry (both now
+// redirect here with hash preservation; per-task pages `/verlauf/aufgabe/[node]/`
+// stay). Answers five questions in fixed order — each in its own component
+// under `src/components/years/`:
+//   1. Result (more spent than taken in?)
+//   2. Debt (when official finance statistics are configured)
+//   3. Taxes and tax rates (when configured)
+//   4. Levies to district and state (when configured)
+//   5. Tasks (the way to `/verlauf/aufgabe/…`)
+// Followed by whole-budget investments and loans (`#investitionen` /
+// `#investments`), `#quelle`, and one closed glossary fold.
+import "../styles/notices.css";
+import "../styles/years-overview.css";
+import Trail from "../components/Trail.astro";
+import YearsDebtSection from "../components/years/YearsDebtSection.astro";
+import YearsDistrictSection from "../components/years/YearsDistrictSection.astro";
+import YearsInvestmentsSection from "../components/years/YearsInvestmentsSection.astro";
+import YearsResultSection from "../components/years/YearsResultSection.astro";
+import YearsSourceBox from "../components/years/YearsSourceBox.astro";
+import YearsTasksSection from "../components/years/YearsTasksSection.astro";
+import YearsTaxesSection from "../components/years/YearsTaxesSection.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	financeStatsLatestFrozenApiUrl,
+	routes,
+	statisticsRoute,
+	trendAlternates,
+	trendRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import {
+	getBudget,
+	getCaveats,
+	getFinanceStats,
+	getIncome,
+	getPopulation,
+	getSeries,
+	getSupplements,
+	loadAccountingSwitch,
+	loadAreaEnglishNames,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
+import { getNavigableYears, isAccountsOnlyActual } from "../lib/budget.ts";
+import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { prepareDevelopmentPageModel } from "../lib/development.ts";
+import { formatDate } from "../lib/format.ts";
+import { prepareTrendInvestments } from "../lib/investments.ts";
+import { buildTrendPlanHeader } from "../lib/plan-header.ts";
+import { collectPageSupplements, formatMultiYearSupplementEntries } from "../lib/supplements.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
+import {
+	buildResultAnswerSentence,
+	buildYearsHeroLead,
+	buildYearsOverviewTermIds,
+	formatGroupedBudgetSources,
+	resolveSectionSources,
+} from "../lib/years-overview.ts";
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = copy[locale];
+const ov = t.overview;
+const tr = t.trend;
+const cmp = t.compare;
+const dev = t.development;
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const [budget, seriesPayload, supplementsPayload, caveatsPayload, population, financeStats, areasEn, accountingSwitch] =
+	await Promise.all([
+		getBudget(selected.area.ars),
+		getSeries(selected.area.ars),
+		getSupplements(selected.area.ars),
+		getCaveats(selected.area.ars),
+		getPopulation(selected.area.ars, selected.area.name),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		loadAreaEnglishNames(selected.area.ars),
+		loadAccountingSwitch(selected.area.ars),
+	]);
+const newestNavYear = getNavigableYears(budget)[0] ?? null;
+const [snapshots, accountsDocsByYear, newestIncome] = await Promise.all([
+	loadPlanSnapshots(selected.area.ars, budget),
+	loadAccountsDocuments(selected.area.ars, budget),
+	newestNavYear ? getIncome(selected.area.ars, newestNavYear.fiscal_year) : Promise.resolve(null),
+]);
+const hasIncomeLevies = Boolean(newestNavYear && newestIncome?.default.levies && !isAccountsOnlyActual(newestNavYear));
+const newestPlanDoc = [...snapshots.values()].sort((a, b) => b.planYear - a.planYear)[0]?.document ?? null;
+const nodeSeries = findNodeSeries(seriesPayload, "root");
+if (!nodeSeries) {
+	throw new Error("Root trend node not found in getSeries answer.");
+}
+const trend = prepareTrendPage(
+	nodeSeries,
+	budget,
+	snapshots,
+	locale,
+	population,
+	accountsDocsByYear,
+	areasEn,
+	caveatsPayload,
+);
+const devModel = financeStats
+	? prepareDevelopmentPageModel({
+			financeStats,
+			population,
+			budget,
+			series: seriesPayload,
+			accountingSwitch,
+			locale,
+			hasIncomeLevies,
+		})
+	: null;
+
+const { meta, newestActual, newestPlan } = trend;
+const trendInvestments = prepareTrendInvestments(seriesPayload.investments_years, locale);
+const trendNodeSupp = supplementsPayload.trend_nodes.find((n) => n.node_id === "root") ?? null;
+const trendSupplementNotice = formatMultiYearSupplementEntries(
+	trendNodeSupp?.result_entries,
+	supplementsPayload,
+	locale,
+);
+const trendInvSupplementNotice = formatMultiYearSupplementEntries(
+	trendNodeSupp?.investment_entries,
+	supplementsPayload,
+	locale,
+);
+const fg = t.supplements.foldGroupHeadings;
+const trendPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.years, notice: trendSupplementNotice },
+		{ heading: fg.investments, notice: trendInvSupplementNotice },
+	],
+	locale,
+});
+const hasAnyTrendSupplement = Boolean(trendPageSupplementNotice);
+
+const alternates = trendAlternates();
+const trail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: tr.breadcrumbRoot, href: trendRoute(locale) },
+];
+
+const displayNodeName = t.nodeKinds.root;
+const pageTitle = tr.metaTitleRoot;
+const trendMetaRootTpl =
+	trend.actualColHeader === ov.tableColProvisional
+		? tr.metaDescriptionProvisional
+		: trend.actualColHeader === ov.tableColActualMixed
+			? tr.metaDescriptionMixed
+			: tr.metaDescription;
+const description = fill(trendMetaRootTpl, {
+	nodeName: displayNodeName,
+	municipality: budget.area.name,
+});
+
+const eyebrowText = devModel ? `${t.nav.trend} · ${devModel.firstYear}–${devModel.lastYear}` : t.nav.trend;
+const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
+
+const heroTermTracker = createSectionTermTracker(locale, "years-hero");
+const yearsTermTracker = createSectionTermTracker(locale, "years-result");
+const tasksTermTracker = createSectionTermTracker(locale, "years-tasks");
+const trendSuppTracker = createSectionTermTracker(locale, "years-supp");
+
+const breaksIntroSegments = devModel ? annotateTextWithTerms(dev.breaksIntro, heroTermTracker) : undefined;
+const newestYearNoteSegments = trend.newestYearNote
+	? annotateTextWithTerms(trend.newestYearNote.text, yearsTermTracker)
+	: undefined;
+const planningSummarySegments = trend.planningSummarySentence
+	? annotateTextWithTerms(trend.planningSummarySentence, yearsTermTracker)
+	: undefined;
+const planningNoteSegments = trend.hasAnyPlanning
+	? annotateTextWithTerms(ov.planningNote, yearsTermTracker)
+	: undefined;
+const planningPopLegendSegments = trend.planningPopLegend
+	? annotateTextWithTerms(trend.planningPopLegend, yearsTermTracker)
+	: undefined;
+
+const whyNotText = devModel
+	? devModel.whyNotFurther.body
+	: accountingSwitch
+		? fill(ov.accountingSwitchNote, {
+				year: accountingSwitch.doppikSinceYear,
+				date: formatDate(accountingSwitch.doppikSince, locale),
+				source: locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn,
+			})
+		: null;
+const whyNotSegments = whyNotText ? annotateTextWithTerms(whyNotText, tasksTermTracker) : undefined;
+
+const debtSources = devModel?.debt ? resolveSectionSources(devModel.sources, devModel.debt.sourceKeys) : [];
+const taxesSources = devModel?.taxes ? resolveSectionSources(devModel.sources, devModel.taxes.sourceKeys) : [];
+const taxRatesSources = devModel?.taxRates ? resolveSectionSources(devModel.sources, devModel.taxRates.sourceKeys) : [];
+const districtSources = devModel?.districtState
+	? resolveSectionSources(devModel.sources, devModel.districtState.sourceKeys)
+	: [];
+
+const trendTermNotes = buildTermNotes(
+	buildYearsOverviewTermIds({
+		hasAnyPlanning: trend.hasAnyPlanning,
+		hasAnyProvisionalActual: trend.hasAnyProvisionalActual,
+		hasAccountingSwitch: accountingSwitch !== null,
+		hasDevModel: devModel !== null,
+		hasPerCapita: trend.hasPerCapita,
+		hasAnyTrendSupplement,
+		correctionGlossaryIds: trend.correctionGlossaryIds,
+	}),
+	locale,
+);
+
+const leadTemplate =
+	newestActual && newestPlan
+		? newestActual.isProvisional
+			? tr.leadBothProvisional
+			: tr.leadBoth
+		: newestActual
+			? newestActual.isProvisional
+				? tr.leadActualOnlyProvisional
+				: tr.leadActualOnly
+			: newestPlan
+				? tr.leadPlanOnly
+				: null;
+
+const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
+const heroLeadText = buildYearsHeroLead(
+	{
+		hasDebt: Boolean(devModel?.debt),
+		hasTaxes: Boolean(devModel?.taxes),
+		hasTaxRates: Boolean(devModel?.taxRates),
+		hasDistrictState: Boolean(devModel?.districtState),
+		hasTasks: trend.parts.length > 0,
+	},
+	locale,
+);
+const budgetSourcesText = formatGroupedBudgetSources(trend.sourcePlanNames, locale);
+const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, "root", "root", meta.trail, locale);
+const distributionLink = {
+	href: trend.newestLevelHref,
+	label: fill(cmp.viewDistribution, { year: trend.newestLevelYear }),
+};
+const statsHref = statisticsRoute(locale);
+const taxesSectionHeading =
+	devModel?.taxes && devModel?.taxRates
+		? tr.taxesCombinedHeading
+		: (devModel?.taxes?.heading ?? devModel?.taxRates?.heading ?? dev.q2Heading);
+const primaryApiUrl = financeStats
+	? financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-stats/${financeStats.area.ars}`)
+	: undefined;
+---
+
+<Layout
+	locale={locale}
+	navCurrent="trend"
+	alternates={alternates}
+	planHeader={trendPlanHeader}
+	title={pageTitle}
+	description={description}
+	municipality={budget.area.name}
+	release={budget.release}
+	bleed={true}
+	alternateJsonHref={primaryApiUrl}
+	populationAttribution={trend.perCapitaNote && population ? population.source : null}
+>
+	<div data-years-overview-page data-dev-page={devModel ? "" : undefined}>
+		<section class="section hero">
+			<div class="wrap hero-stack">
+				<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
+				<p class="eyebrow mono">{eyebrowText}</p>
+				<h1 class="display-lg">
+					{tokenize(tr.headingRoot).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{budget.area.name}</span>
+							) : (
+								budget.area.name
+							)
+						) : null,
+					)}
+				</h1>
+				<p class="lead hero-lead" data-dev-lead>{heroLeadText}</p>
+				<p class="inflation-notice" data-inflation-notice>{dev.inflationNotice}</p>
+
+				<nav class="dev-jump-nav" aria-label={dev.jumpNavLabel} data-years-jump-nav data-dev-jump-nav>
+					<ul class="dev-jump-list">
+						<li>
+							<a class="jump-link" href="#ergebnis">{tr.jumpResult}</a>
+						</li>
+						{devModel?.debt && (
+							<li>
+								<a class="jump-link" href="#schulden">
+									{dev.jumpDebt}
+								</a>
+							</li>
+						)}
+						{(devModel?.taxes || devModel?.taxRates) && (
+							<li>
+								<a class="jump-link" href="#steuern">
+									{devModel?.taxes && devModel?.taxRates
+										? tr.jumpTaxesCombined
+										: devModel?.taxes
+											? dev.jumpTaxes
+											: dev.jumpTaxRates}
+								</a>
+							</li>
+						)}
+						{devModel?.districtState && (
+							<li>
+								<a class="jump-link" href="#kreis-und-land">
+									{dev.jumpDistrictState}
+								</a>
+							</li>
+						)}
+						{trend.parts.length > 0 && (
+							<li>
+								<a class="jump-link" href="#aufgaben">
+									{tr.jumpTasks}
+								</a>
+							</li>
+						)}
+					</ul>
+				</nav>
+
+				<p class="source-jump-row">
+					<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+						{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+					</a>
+				</p>
+			</div>
+		</section>
+
+		{/* 1. RESULT: Was more spent than taken in? */}
+		<YearsResultSection
+			locale={locale}
+			t={t}
+			trend={trend}
+			budgetSourcesText={budgetSourcesText}
+			distributionLink={distributionLink}
+			resultAnswerSentence={resultAnswerSentence}
+			leadTemplate={leadTemplate}
+			trendSupplementNotice={trendSupplementNotice}
+			trendPageSupplementNotice={trendPageSupplementNotice}
+			newestPlanDoc={newestPlanDoc}
+			displayNodeName={displayNodeName}
+			tableRegionLabel={tableRegionLabel}
+			yearsTermTracker={yearsTermTracker}
+			trendSuppTracker={trendSuppTracker}
+			newestYearNoteSegments={newestYearNoteSegments}
+			planningSummarySegments={planningSummarySegments}
+			planningNoteSegments={planningNoteSegments}
+			planningPopLegendSegments={planningPopLegendSegments}
+		/>
+
+		{/* 2. DEBT */}
+		{devModel?.debt && (
+			<YearsDebtSection
+				locale={locale}
+				t={t}
+				debt={devModel.debt}
+				chartWidth={devModel.chartWidth}
+				chartPadLeft={devModel.chartPadLeft}
+				chartPadRight={devModel.chartPadRight}
+				sources={debtSources}
+				statsHref={statsHref}
+				breaksIntroSegments={breaksIntroSegments}
+			/>
+		)}
+
+		{/* 3. TAXES AND TAX RATES */}
+		{(devModel?.taxes || devModel?.taxRates) && (
+			<YearsTaxesSection
+				locale={locale}
+				t={t}
+				heading={taxesSectionHeading}
+				taxes={devModel.taxes}
+				taxRates={devModel.taxRates}
+				chartWidth={devModel.chartWidth}
+				chartPadLeft={devModel.chartPadLeft}
+				chartPadRight={devModel.chartPadRight}
+				taxesSources={taxesSources}
+				taxRatesSources={taxRatesSources}
+				statsHref={statsHref}
+			/>
+		)}
+
+		{/* 4. LEVIES TO DISTRICT AND STATE */}
+		{devModel?.districtState && (
+			<YearsDistrictSection
+				locale={locale}
+				t={t}
+				districtState={devModel.districtState}
+				chartWidth={devModel.chartWidth}
+				chartPadLeft={devModel.chartPadLeft}
+				chartPadRight={devModel.chartPadRight}
+				sources={districtSources}
+				statsHref={statsHref}
+			/>
+		)}
+
+		{/* 5. TASKS: the way to /verlauf/aufgabe/… */}
+		<YearsTasksSection
+			locale={locale}
+			t={t}
+			trend={trend}
+			budgetSourcesText={budgetSourcesText}
+			newestPlanDoc={newestPlanDoc}
+			whyNotSegments={whyNotSegments}
+		/>
+
+		{/* INVESTMENTS AND LOANS OVER THE YEARS (keeps #investitionen / #investments) */}
+		<YearsInvestmentsSection
+			locale={locale}
+			t={t}
+			budgetSourcesText={budgetSourcesText}
+			trendInvestments={trendInvestments}
+			trendInvSupplementNotice={trendInvSupplementNotice}
+			trendPageSupplementNotice={trendPageSupplementNotice}
+			newestPlanDoc={newestPlanDoc}
+		/>
+
+		{/* SOURCES & GLOSSARY */}
+		<YearsSourceBox
+			locale={locale}
+			t={t}
+			trend={trend}
+			budgetSourcesText={budgetSourcesText}
+			devModel={devModel}
+			newestPlanDoc={newestPlanDoc}
+			statsHref={statsHref}
+			trendTermNotes={trendTermNotes}
+		/>
+	</div>
+</Layout>

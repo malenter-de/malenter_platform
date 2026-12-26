@@ -23,10 +23,15 @@ export interface TrendPartItem {
 	href: string;
 	colorSlot?: ChartSlot;
 	actualLabel: string | null;
+	actualYear?: number | null;
+	actualAmountEur?: number | null;
+	actualIsProvisional?: boolean;
 	actualShort: string | null;
 	actualExact: string | null;
 	actualHeldBack: boolean;
 	plannedLabel: string | null;
+	plannedYear?: number | null;
+	plannedAmountEur?: number | null;
 	plannedShort: string | null;
 	plannedExact: string | null;
 	plannedHeldBack: boolean;

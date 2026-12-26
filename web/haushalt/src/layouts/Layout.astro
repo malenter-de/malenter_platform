@@ -15,7 +15,6 @@ import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	directoryRoute,
 	externalLinks,
 	latestDatasetFileRoute,
@@ -33,7 +32,7 @@ import { registerIndexablePageMeta } from "../lib/page-meta.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
-export type NavKey = PageKey | "trend" | "directory" | "statistics" | "development" | "questions";
+export type NavKey = PageKey | "trend" | "directory" | "statistics" | "questions";
 
 interface Props {
 	locale: Locale;
@@ -89,7 +88,7 @@ const altUrls = alternates ?? (page ? routes[page] : routes.home);
 const currentPath = noindex ? "" : altUrls[locale];
 const activeNav: NavKey | undefined = navCurrent ?? page;
 
-const isStaticSectionPage = Boolean(page) || navCurrent === "statistics" || navCurrent === "development";
+const isStaticSectionPage = Boolean(page) || navCurrent === "statistics";
 const fullTitle = title
 	? isStaticSectionPage
 		? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
@@ -164,7 +163,6 @@ const footerGroups: FooterGroup[] = [
 			{ href: routes.askAi[locale], label: t.footer.links.askAi },
 			...(directoryHref ? [{ href: directoryHref, label: t.footer.links.directory }] : []),
 			{ href: trendRoute(locale), label: t.nav.trend },
-			...(financeStats ? [{ href: developmentRoute(locale), label: t.footer.links.development }] : []),
 			...(financeStats ? [{ href: statisticsRoute(locale), label: t.footer.links.statistics }] : []),
 			{ href: routes.glossary[locale], label: t.footer.links.glossary },
 			{ href: routes.method[locale], label: t.footer.links.method },

@@ -391,8 +391,8 @@ test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with 
 		["/2026/einheit/produktbudget-11101/", "/daten/#population", "de"],
 		["/2026/einnahmen/", "/daten/#population", "de"],
 		["/2026/investitionen/", "/daten/#population", "de"],
-		["/verlauf/aufgabe/", "/daten/#population", "de"],
-		["/en/trend/task/", "/en/data/#population", "en"],
+		["/verlauf/", "/daten/#population", "de"],
+		["/en/trend/", "/en/data/#population", "en"],
 		["/daten/", "/daten/#population", "de"],
 		["/en/data/", "/en/data/#population", "en"],
 	];

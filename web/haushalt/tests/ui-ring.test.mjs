@@ -1189,7 +1189,7 @@ ${malenteHintsRaw}
 			{ word: "Investitionen", expectedId: "shortcut-investments", expectedHref: "/2026/investitionen/" },
 			{ word: "Nachtrag", expectedId: "shortcut-supplement", expectedHref: "/2026/nachtrag/" },
 			{ word: "Überschuss", expectedId: "shortcut-result", expectedHref: "/2026/" },
-			{ word: "Abweichung", expectedId: "shortcut-deviation", expectedHref: "/verlauf/aufgabe/" },
+			{ word: "Abweichung", expectedId: "shortcut-deviation", expectedHref: "/verlauf/" },
 			{ word: "Müll", expectedId: "hint-muellabfuhr", expectedHref: null },
 			{ word: "Kurpark", expectedId: "hint-kurpark", expectedHref: null },
 			{ word: "Krummsee", expectedId: "hint-ortsteile", expectedHref: null },

@@ -117,13 +117,13 @@ own commits, not before.)*
 
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
-`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`.
+`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
+on 2026-12-26: `hh-ui-years`.
 The portal's lane:
 
 | Step | Package | What a resident gets |
 |---|---|---|
-| 1 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 2 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 1 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 

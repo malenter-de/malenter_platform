@@ -509,10 +509,10 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			);
 		}
 
-		// --- Requirement 1, 2, 7: Trend pages (/verlauf/aufgabe/ and /verlauf/aufgabe/area-1/ and area-2/) ---
+		// --- Requirement 1, 2, 7: Trend pages (/verlauf/ and /verlauf/aufgabe/area-1/ and area-2/) ---
 		for (const [locale, rootTrend, area1Trend, area2Trend] of [
-			["de", "/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/", "/verlauf/aufgabe/area-2/"],
-			["en", "/en/trend/task/", "/en/trend/task/area-1/", "/en/trend/task/area-2/"],
+			["de", "/verlauf/", "/verlauf/aufgabe/area-1/", "/verlauf/aufgabe/area-2/"],
+			["en", "/en/trend/", "/en/trend/task/area-1/", "/en/trend/task/area-2/"],
 		]) {
 			const rootTrendHtml = await readFile(routeToDistFile(distDir, rootTrend), "utf8");
 			const row2025 = rootTrendHtml.match(/<tr\b[^>]*data-trend-year="2025"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";

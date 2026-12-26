@@ -2,6 +2,7 @@
 packages:
   - haushalt
   - wahlen
+  - termine
 
 # pnpm requires an explicit decision per package with an install script.
 # sharp fetches its libvips bindings here; Astro's image service needs them.

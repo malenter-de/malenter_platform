@@ -144,11 +144,6 @@ export const statisticsPathSegment = {
 	en: "statistics",
 } as const satisfies Record<Locale, string>;
 
-export const developmentPathSegment = {
-	de: "entwicklung",
-	en: "development",
-} as const satisfies Record<Locale, string>;
-
 export const glossaryTermIds = [
 	"haushaltsplan",
 	"nachtragshaushalt",
@@ -460,14 +455,14 @@ export function topicAlternates(fiscalYear: number, topicId: string): Record<Loc
 	};
 }
 
-/** Address of a node's trend page across all fiscal years under the lens by task:
- * /verlauf/aufgabe/[{id}/] (de) or /en/trend/task/[{id}/] (en). */
+/** Address of the unified "Over the years" page (/verlauf/ or /en/trend/) or
+ * a per-task trend page under the lens by task (/verlauf/aufgabe/{id}/ or
+ * /en/trend/task/{id}/). */
 export function trendRoute(locale: Locale, nodeId?: string): string {
-	const base = `${localePrefix(locale)}/${trendPathSegment[locale]}/${lensPathSegment.task[locale]}/`;
 	if (!nodeId || nodeId === "root") {
-		return base;
+		return `${localePrefix(locale)}/${trendPathSegment[locale]}/`;
 	}
-	return `${base}${nodeId}/`;
+	return `${localePrefix(locale)}/${trendPathSegment[locale]}/${lensPathSegment.task[locale]}/${nodeId}/`;
 }
 
 /** Alternate addresses in all locales for a task-lens trend page. */
@@ -488,19 +483,6 @@ export function statisticsAlternates(): Record<Locale, string> {
 	return {
 		de: statisticsRoute("de"),
 		en: statisticsRoute("en"),
-	};
-}
-
-/** Address of the long-term development page: /entwicklung/ (de) or /en/development/ (en). */
-export function developmentRoute(locale: Locale): string {
-	return `${localePrefix(locale)}/${developmentPathSegment[locale]}/`;
-}
-
-/** Alternate addresses in all locales for the long-term development page. */
-export function developmentAlternates(): Record<Locale, string> {
-	return {
-		de: developmentRoute("de"),
-		en: developmentRoute("en"),
 	};
 }
 
@@ -553,6 +535,11 @@ export function comparePartsCsvFileName(locale: Locale, fiscalYear: number, node
 /** The file name a fiscal year's investments and loans table is saved under when downloaded as CSV. */
 export function investmentsCsvFileName(locale: Locale, fiscalYear: number): string {
 	return locale === "de" ? `investitionen-${fiscalYear}.csv` : `investments-${fiscalYear}.csv`;
+}
+
+/** The file name the root trend page's task areas table is saved under as CSV. */
+export function trendTasksCsvFileName(locale: Locale): string {
+	return locale === "de" ? "haushalt-aufgaben-verlauf.csv" : "budget-tasks-trend.csv";
 }
 
 /** The file name the root trend page's investments and loans over the years table is saved under as CSV. */

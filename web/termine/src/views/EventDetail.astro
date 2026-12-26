@@ -1,0 +1,295 @@
+---
+// Single event page rendered at /termin/<event>/ and /en/event/<event>/.
+// Place and source stand above the list of dates (Item 1); fields that differ
+// across a series appear per date while uniform fields appear once (F8); series
+// longer than 10 dates fold remaining occurrences into a script-free <details>.
+import OccurrenceCard from "../components/OccurrenceCard.astro";
+import { copy } from "../copy/index.ts";
+import { eventAlternates, eventIcsRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarDate, CalendarPortalConfig, Source } from "../lib/api/index.ts";
+import { getBerlinDateKey, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import { analyzeEventSeries } from "../lib/event-series.ts";
+import {
+	buildEventJsonLd,
+	buildVillageLabelMap,
+	formatCategoryLabel,
+	formatCorrectedFields,
+	formatDateTimeBerlin,
+	formatDayHeading,
+	formatVillageLabel,
+} from "../lib/format.ts";
+import { resolveCalendarLicence } from "../lib/licences.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	eventId: string;
+	occurrences: readonly CalendarDate[];
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+}
+
+const { locale, eventId, occurrences, data, portal } = Astro.props;
+const t = copy[locale];
+const primary = occurrences[0];
+const seriesInfo = analyzeEventSeries(occurrences);
+const todayKey = getBerlinDateKey(data.buildNowIso);
+const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
+const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
+const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
+const primarySourceInfo = sourceMap[primary.source.id];
+const anyStaleSource = seriesInfo.uniqueSources.map((s) => sourceMap[s.id]).find((s) => s?.stale);
+
+const alternates = eventAlternates(eventId);
+const canonicalUrl = new URL(alternates[locale], Astro.site ?? portal.site).href;
+const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo);
+
+const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.feeds);
+const commonVillageLabel = formatVillageLabel(seriesInfo.commonPlace?.village, villageLabels);
+const safeCommonSourceUrl = safeHttpUrl(seriesInfo.commonSource.url);
+const feedbackUrl = portal.feedback[locale];
+const effectiveLicence = seriesInfo.licenceUniform
+	? resolveCalendarLicence(seriesInfo.commonLicence ?? data.dates.licence)
+	: null;
+
+const description = primary.summary
+	? primary.summary
+	: `${primary.title} – ${formatDayHeading(primary.starts_on, locale, referenceYear)}`;
+
+const trailItems = [
+	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },
+	{ label: primary.title, href: alternates[locale] },
+];
+const moreSummary =
+	seriesInfo.foldedOccurrences.length === 1
+		? t.event.moreDatesOne
+		: fill(t.event.moreDatesMany, { count: seriesInfo.foldedOccurrences.length });
+---
+
+<Layout {locale} {portal} {alternates} title={primary.title} {description} licenceId={data.dates.licence} {jsonLd}>
+	<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+	<header class="cal-hero">
+		<div class="cal-badges">
+			<span class="cal-badge cal-badge-category">{categoryLabel}</span>
+			{(primary.series || occurrences.length > 1) && (
+				<span class="cal-badge cal-badge-info">{t.event.seriesBadge}</span>
+			)}
+			{seriesInfo.allCancelled && <span class="cal-badge cal-badge-danger">{t.home.statusCancelled}</span>}
+			{seriesInfo.allWithdrawn && <span class="cal-badge cal-badge-danger">{t.home.statusWithdrawn}</span>}
+			{seriesInfo.allTentative && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
+		</div>
+		<h1 class="display-lg">{seriesInfo.allStruck ? <s>{primary.title}</s> : primary.title}</h1>
+		{primary.summary && <p class="lead">{primary.summary}</p>}
+	</header>
+
+	{anyStaleSource && (
+		<p class="cal-notice cal-notice-warning" data-stale-source>
+			{t.event.staleNotice}{" "}
+			{anyStaleSource.last_good_reading
+				? fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(anyStaleSource.last_good_reading, locale) })
+				: t.event.lastGoodReadingNever}
+		</p>
+	)}
+
+	{seriesInfo.readByModelUniform && seriesInfo.commonReadByModel && <p class="cal-notice">{t.event.aiNotice}</p>}
+	{seriesInfo.correctedUniform && seriesInfo.commonCorrected.length > 0 && (
+		<p class="cal-notice">
+			{fill(t.event.correctedNotice, { fields: formatCorrectedFields(seriesInfo.commonCorrected, locale) })}
+		</p>
+	)}
+
+	<div class="cal-grid-cards">
+		<section class="arbo-surface cal-box" aria-labelledby="event-place-heading">
+			<h2 id="event-place-heading" class="display-md">{t.event.placeHeading}</h2>
+			{seriesInfo.placeUniform ? (
+				seriesInfo.commonPlace ? (
+					<dl class="cal-dl">
+						<div class="cal-dl-row">
+							<dt>{t.event.placeHeading}</dt>
+							<dd>{seriesInfo.commonPlace.name}</dd>
+						</div>
+						{seriesInfo.commonPlace.address && (
+							<div class="cal-dl-row">
+								<dt>{locale === "de" ? "Adresse" : "Address"}</dt>
+								<dd>{seriesInfo.commonPlace.address}</dd>
+							</div>
+						)}
+						{commonVillageLabel && (
+							<div class="cal-dl-row">
+								<dt>{t.home.villageLabel}</dt>
+								<dd>{commonVillageLabel}</dd>
+							</div>
+						)}
+						{seriesInfo.commonPlace.outside && (
+							<p class="cal-meta-line">{fill(t.event.outsideNote, { municipality: portal.municipality })}</p>
+						)}
+					</dl>
+				) : (
+					<p class="cal-meta-line">{t.event.placeUnknown}</p>
+				)
+			) : (
+				<p class="cal-meta-line">{t.event.placeVariesNote}</p>
+			)}
+
+			{seriesInfo.organiserUniform && seriesInfo.commonOrganiser && (
+				<dl class="cal-dl">
+					<div class="cal-dl-row">
+						<dt>{t.event.organiserLabel}</dt>
+						<dd>{seriesInfo.commonOrganiser}</dd>
+					</div>
+				</dl>
+			)}
+		</section>
+
+		<section class="arbo-surface cal-box" aria-labelledby="event-source-heading">
+			<h2 id="event-source-heading" class="display-md">{t.event.sourceHeading}</h2>
+			{seriesInfo.sourceUniform ? (
+				<>
+					<p>
+						{safeCommonSourceUrl ? (
+							<a class="cal-source-link" href={safeCommonSourceUrl} rel="noopener noreferrer external">
+								{fill(t.event.sourceLink, { name: seriesInfo.commonSource.name, host: urlHost(safeCommonSourceUrl) })}
+							</a>
+						) : (
+							<span>{seriesInfo.commonSource.name}</span>
+						)}
+					</p>
+					<p class="cal-meta-line" data-last-good-reading>
+						{primarySourceInfo?.last_good_reading
+							? fill(t.event.lastGoodReading, {
+									time: formatDateTimeBerlin(primarySourceInfo.last_good_reading, locale),
+								})
+							: t.event.lastGoodReadingNever}
+					</p>
+				</>
+			) : (
+				<>
+					<p class="cal-meta-line">{t.event.sourceVariesNote}</p>
+					<ul>
+						{seriesInfo.uniqueSources.map((src) => {
+							const srcUrl = safeHttpUrl(src.url);
+							const info = sourceMap[src.id];
+							return (
+								<li>
+									{srcUrl ? (
+										<a class="cal-source-link" href={srcUrl} rel="noopener noreferrer external">
+											{src.name} ({urlHost(srcUrl)})
+										</a>
+									) : (
+										<span>{src.name}</span>
+									)}
+									{info?.last_good_reading && (
+										<span class="cal-meta-line" data-last-good-reading>
+											{" "}
+											– {fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(info.last_good_reading, locale) })}
+										</span>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				</>
+			)}
+
+			{effectiveLicence ? (
+				<p class="cal-meta-line">
+					{t.event.licenceLabel}:{" "}
+					{effectiveLicence.url ? (
+						<a class="cal-source-link" href={effectiveLicence.url} rel="noopener noreferrer external">
+							{effectiveLicence.name[locale]} ({urlHost(effectiveLicence.url)})
+						</a>
+					) : (
+						effectiveLicence.name[locale]
+					)}
+				</p>
+			) : (
+				<p class="cal-meta-line">{t.event.licenceVariesNote}</p>
+			)}
+
+			{seriesInfo.furtherSourcesUniform && seriesInfo.commonFurtherSources.length > 0 && (
+				<div data-further-sources>
+					<h3 class="foot-group-label">{t.event.furtherSourcesHeading}</h3>
+					<ul>
+						{seriesInfo.commonFurtherSources.map((fs) => {
+							const fsUrl = safeHttpUrl(fs.url);
+							return (
+								<li>
+									{fsUrl ? (
+										<a class="cal-source-link" href={fsUrl} rel="noopener noreferrer external">
+											{fs.name} ({urlHost(fsUrl)})
+										</a>
+									) : (
+										<span>{fs.name}</span>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				</div>
+			)}
+		</section>
+	</div>
+
+	<section class="arbo-surface cal-box" aria-labelledby="event-dates-heading">
+		<h2 id="event-dates-heading" class="display-md">
+			{occurrences.length > 1 ? t.event.datesHeading : t.event.singleDateHeading}
+		</h2>
+		<ul class="cal-date-list" data-event-occurrences>
+			{seriesInfo.visibleOccurrences.map((occ) => (
+				<OccurrenceCard
+					{occ}
+					{locale}
+					{referenceYear}
+					{seriesInfo}
+					{villageLabels}
+					{sourceMap}
+					fileLicenceId={data.dates.licence}
+				/>
+			))}
+		</ul>
+
+		{seriesInfo.foldedOccurrences.length > 0 && (
+			<details class="cal-more-dates" data-more-occurrences>
+				<summary>{moreSummary}</summary>
+				<ul class="cal-date-list">
+					{seriesInfo.foldedOccurrences.map((occ) => (
+						<OccurrenceCard
+							{occ}
+							{locale}
+							{referenceYear}
+							{seriesInfo}
+							{villageLabels}
+							{sourceMap}
+							fileLicenceId={data.dates.licence}
+						/>
+					))}
+				</ul>
+			</details>
+		)}
+
+		<div class="cal-btn-row">
+			<a class="cal-btn cal-btn-primary" href={eventIcsRoute(eventId)} data-event-ics>
+				{t.event.icsButton}
+			</a>
+			<span class="cal-meta-line">{t.event.icsHint}</span>
+		</div>
+	</section>
+
+	<section class="arbo-surface cal-box" aria-labelledby="event-report-heading">
+		<h2 id="event-report-heading" class="display-md">{t.event.reportHeading}</h2>
+		<p>{t.event.reportBody}</p>
+		<p>
+			<a class="cal-btn" href={feedbackUrl} rel="noopener noreferrer external">
+				{fill(t.event.reportLink, { host: urlHost(feedbackUrl) })}
+			</a>
+		</p>
+	</section>
+
+	<p>
+		<a class="cal-source-link" href={PAGE_BY_KEY.home.paths[locale]}>← {t.event.backToList}</a>
+	</p>
+</Layout>

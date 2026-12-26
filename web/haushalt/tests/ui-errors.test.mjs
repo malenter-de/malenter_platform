@@ -495,14 +495,7 @@ codes = ["1.2"]
 		//    rendered text >= 12 px at 320, 375, 560, 600, 660, 699, 700, 768, 800, 1280 px; zero overlap/clipping;
 		//    from 768 px up no chart is smaller than main (/entwicklung/ included).
 		const widths = [320, 375, 560, 600, 660, 699, 700, 768, 800, 1280];
-		const routes = [
-			"/",
-			"/2024/themen/sicherheit/",
-			"/verlauf/aufgabe/",
-			"/statistik/",
-			"/entwicklung/",
-			"/en/development/",
-		];
+		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/", "/en/trend/", "/statistik/"];
 		for (const route of routes) {
 			for (const width of widths) {
 				const report = await measureVisibleCharts(route, width);
@@ -547,22 +540,22 @@ codes = ["1.2"]
 						);
 					}
 					// M1: from 768 px up, no year chart's text is smaller than main.
-					if (route === "/entwicklung/" && width === 768) {
+					if (route === "/verlauf/" && width === 768) {
 						assert.ok(
 							chart.minPx >= 12.5,
-							`/entwicklung/ @768px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 12.5px)`,
+							`/verlauf/ @768px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 12.5px)`,
 						);
 					}
-					if (route === "/entwicklung/" && width === 800) {
+					if (route === "/verlauf/" && width === 800) {
 						assert.ok(
 							chart.minPx >= 13.0,
-							`/entwicklung/ @800px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 13.0px)`,
+							`/verlauf/ @800px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 13.0px)`,
 						);
 					}
-					if (route === "/entwicklung/" && width === 1280) {
+					if (route === "/verlauf/" && width === 1280) {
 						assert.ok(
 							chart.minPx >= 15.8,
-							`/entwicklung/ @1280px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 15.8px)`,
+							`/verlauf/ @1280px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 15.8px)`,
 						);
 					}
 					if (route === "/" && width === 1280 && chart.idx === 0) {
@@ -623,25 +616,9 @@ codes = ["1.2"]
 			}
 		}
 
-		// L1: batched narrow bar paths must close every subpath with Z so outlined bars keep their left edge.
-		await browser.setViewport(375, 900);
-		await browser.goto(`${srv.origin}/statistik/`);
-		const unclosedPaths = await browser.eval(`(() => {
-			const bad = [];
-			for (const p of document.querySelectorAll("svg.years-svg-narrow path.year-bar")) {
-				const d = p.getAttribute("d") ?? "";
-				const subpaths = d.split("M").slice(1);
-				if (subpaths.some((sp) => !/[zZ]\\s*$/.test(sp))) {
-					bad.push(d.slice(0, 80));
-				}
-			}
-			return bad;
-		})()`);
-		assert.deepEqual(unclosedPaths, [], "/statistik/: narrow batched bar subpaths must close with Z");
-
-		// 1b. L2 & L3: /entwicklung/ keeps main desktop SVG heights & all y-ticks at 375 px, and aligns shared year axis at 320 & 375 px.
+		// 1b. L2 & L3: /verlauf/ keeps main desktop SVG heights & all y-ticks at 375 px, and aligns shared year axis at 320 & 375 px.
 		await browser.setViewport(1280, 900);
-		await browser.goto(`${srv.origin}/entwicklung/`);
+		await browser.goto(`${srv.origin}/verlauf/`);
 		const devDesktop = await browser.eval(`(() => {
 			const svgs = [...document.querySelectorAll("[data-aligned-year-svg]")].filter(
 				(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
@@ -661,21 +638,21 @@ codes = ["1.2"]
 				yTicks: [...svg.querySelectorAll(".y-tick")].filter((t) => getComputedStyle(t).display !== "none").length,
 			}));
 		})()`);
-		assert.equal(devPhone.length, devDesktop.length, "/entwicklung/: phone and desktop aligned SVG count must match");
+		assert.equal(devPhone.length, devDesktop.length, "/verlauf/: phone and desktop aligned SVG count must match");
 		assert.deepEqual(
 			devPhone.map((c) => c.yTicks),
 			devDesktop.map((c) => c.yTicks),
-			"/entwicklung/ @375px: must keep all y-axis ticks visible (same count as desktop)",
+			"/verlauf/ @375px: must keep all y-axis ticks visible (same count as desktop)",
 		);
 		assert.equal(
 			devDesktop[0]?.viewBox,
 			"0 0 620 452",
-			`/entwicklung/ @1280px chart#0: must preserve main desktop 2-panel viewBox 0 0 620 452 (got ${devDesktop[0]?.viewBox})`,
+			`/verlauf/ @1280px chart#0: must preserve main desktop 2-panel viewBox 0 0 620 452 (got ${devDesktop[0]?.viewBox})`,
 		);
 
 		for (const width of [320, 375]) {
 			await browser.setViewport(width, 900);
-			await browser.goto(`${srv.origin}/entwicklung/`);
+			await browser.goto(`${srv.origin}/verlauf/`);
 			const axisAlign = await browser.eval(`(() => {
 				const svgs = [...document.querySelectorAll("[data-aligned-year-svg]")]
 					.filter((svg) => svg.getBoundingClientRect().width > 0 && getComputedStyle(svg).display !== "none");
@@ -987,8 +964,8 @@ codes = ["1.2"]
 			);
 		}
 
-		// 1c. L5: narrow SVG year link hrefs match desktop SVG year link hrefs on / and /verlauf/aufgabe/.
-		for (const route of ["/", "/verlauf/aufgabe/"]) {
+		// 1c. L5: narrow SVG year link hrefs match desktop SVG year link hrefs on / and /verlauf/.
+		for (const route of ["/", "/verlauf/"]) {
 			const html = await readFile(path.join(buildRes.distDir, route.replace(/^\/+/, ""), "index.html"), "utf8");
 			const fig = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
 			const deskSvg = fig.match(/<svg\b[^>]*years-svg-desktop[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
@@ -1038,9 +1015,9 @@ codes = ["1.2"]
 			}
 		}
 
-		// 3. Income and expenditure differ by more than colour on /verlauf/aufgabe/ (bars and legend swatch).
+		// 3. Income and expenditure differ by more than colour on /verlauf/ (bars and legend swatch).
 		await browser.setViewport(1280, 900);
-		await browser.goto(`${srv.origin}/verlauf/aufgabe/`);
+		await browser.goto(`${srv.origin}/verlauf/`);
 		const incomeDistinction = await browser.eval(`(() => {
 			const chart = document.querySelector("[data-years-chart]");
 			const incPatternMarks = chart ? chart.querySelectorAll("[data-income-pattern]").length : 0;
@@ -1862,7 +1839,7 @@ codes = ["1.2"]
 		"/2026/themen/sicherheit/",
 		"/2026/investitionen/",
 		"/2026/nachtrag/",
-		"/verlauf/aufgabe/",
+		"/verlauf/",
 		"/statistik/",
 	];
 

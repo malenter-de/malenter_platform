@@ -1,0 +1,126 @@
+---
+// Single Astro page route rendering EVERY German and English page from the one
+// central registry in src/i18n/pages.ts (Requirement 4: no page file exists twice).
+import { eventRoute, monthArchiveRoute, PAGES, type PageView, pathToSlugParam } from "../i18n/pages.ts";
+import {
+	type CalendarDataBundle,
+	type CalendarDate,
+	type CalendarPortalConfig,
+	loadCalendarData,
+	loadCalendarPortalConfigSync,
+} from "../lib/api/index.ts";
+import {
+	compareDatesWithinDay,
+	getBerlinDateKey,
+	getEffectiveEndOn,
+	selectInitialSsrWindow,
+} from "../lib/calendar-logic.ts";
+import { type Locale, locales } from "../shared/locales.ts";
+import EventDetail from "../views/EventDetail.astro";
+import Home from "../views/Home.astro";
+import MonthArchive from "../views/MonthArchive.astro";
+import Sources from "../views/Sources.astro";
+import Subscribe from "../views/Subscribe.astro";
+
+interface StaticProps {
+	locale: Locale;
+	view: PageView;
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+	builtEventIds: readonly string[];
+	eventId?: string;
+	occurrences?: readonly CalendarDate[];
+	monthKey?: string;
+	allMonthKeys?: readonly string[];
+}
+
+export async function getStaticPaths() {
+	const data = await loadCalendarData();
+	const portal = loadCalendarPortalConfigSync({ apiDir: data.apiDir });
+	const todayKey = getBerlinDateKey(data.buildNowIso);
+
+	// Group upcoming occurrences per lasting event id, soonest first.
+	const eventsMap = new Map<string, CalendarDate[]>();
+	for (const d of data.dates.dates) {
+		if (getEffectiveEndOn(d) < todayKey) continue;
+		const list = eventsMap.get(d.event);
+		if (list) list.push(d);
+		else eventsMap.set(d.event, [d]);
+	}
+	for (const list of eventsMap.values()) {
+		list.sort((a, b) => a.starts_on.localeCompare(b.starts_on) || compareDatesWithinDay(a, b));
+	}
+	const builtEventIds = [...eventsMap.keys()].sort();
+
+	// Month archive pages matching Home.astro's no-script continuation links (Requirement 17).
+	const { moreMonths: allMonthKeys } = selectInitialSsrWindow(data.dates.dates, todayKey);
+
+	const paths: { params: { slug: string | undefined }; props: StaticProps }[] = [];
+
+	// 1. Static pages from the one list PAGES (de + en).
+	for (const entry of PAGES) {
+		for (const locale of locales) {
+			paths.push({
+				params: { slug: pathToSlugParam(entry.paths[locale]) },
+				props: {
+					locale,
+					view: entry.view,
+					data,
+					portal,
+					builtEventIds,
+				},
+			});
+		}
+	}
+
+	// 2. One page per upcoming event in every locale.
+	for (const eventId of builtEventIds) {
+		const occurrences = eventsMap.get(eventId) ?? [];
+		for (const locale of locales) {
+			paths.push({
+				params: { slug: pathToSlugParam(eventRoute(locale, eventId)) },
+				props: {
+					locale,
+					view: "event",
+					data,
+					portal,
+					builtEventIds,
+					eventId,
+					occurrences,
+				},
+			});
+		}
+	}
+
+	// 3. Static month pages beyond the first 60 days in every locale.
+	for (const monthKey of allMonthKeys) {
+		for (const locale of locales) {
+			paths.push({
+				params: { slug: pathToSlugParam(monthArchiveRoute(locale, monthKey)) },
+				props: {
+					locale,
+					view: "month",
+					data,
+					portal,
+					builtEventIds,
+					monthKey,
+					allMonthKeys,
+				},
+			});
+		}
+	}
+
+	return paths;
+}
+
+const { locale, view, data, portal, builtEventIds, eventId, occurrences, monthKey, allMonthKeys } =
+	Astro.props as StaticProps;
+---
+
+{view === "home" && <Home {locale} {data} {portal} {builtEventIds} />}
+{view === "subscribe" && <Subscribe {locale} {data} {portal} />}
+{view === "sources" && <Sources {locale} {data} {portal} />}
+{view === "event" && eventId && occurrences && <EventDetail {locale} {eventId} {occurrences} {data} {portal} />}
+{view === "month" && monthKey && allMonthKeys && (
+	<MonthArchive {locale} {monthKey} {allMonthKeys} {builtEventIds} {data} {portal} />
+)}

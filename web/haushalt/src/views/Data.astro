@@ -17,7 +17,6 @@ import {
 	dataDocumentRoute,
 	datasetFileRoute,
 	datasetPrefixRoute,
-	developmentRoute,
 	documentAnchorId,
 	financeStatsDatasetFileRoute,
 	financeStatsDatasetPrefixRoute,
@@ -37,6 +36,7 @@ import {
 	routes,
 	schemaOrgContext,
 	supplementRoute,
+	trendRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
@@ -1241,7 +1241,7 @@ if (supplementedPlanYears.length > 0) {
 							{financeStatsFirstYear !== null && (
 								<>
 									{" "}
-									<a class="source-doc-link" href={developmentRoute(locale)} data-data-development-link>
+									<a class="source-doc-link" href={trendRoute(locale)} data-data-development-link>
 										{fill(t.pages.data.financeStats.developmentPageLink, { firstYear: financeStatsFirstYear })}
 									</a>
 								</>

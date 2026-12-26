@@ -935,7 +935,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 		}
 
 		// --- Req 4 (M6): Trend chart & table share one chronological ascending year order ---
-		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/", "/verlauf/aufgabe/area-1/"]) {
+		for (const route of ["/verlauf/", "/en/trend/", "/verlauf/aufgabe/area-1/"]) {
 			const html = await readFile(routeToDistFile(distRealistic, route), "utf8");
 			const chartYears = [...html.matchAll(/data-year-slot="(\d{4})"/g)].map((m) => Number(m[1]));
 			// First chart is the main trend chart (years ascending).
@@ -1049,8 +1049,8 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				{ origin: srvRealistic.origin, route: "/en/2026/unit/produktbudget-11101/" },
 				{ origin: srvRealistic.origin, route: "/2026/investitionen/" },
 				{ origin: srvRealistic.origin, route: "/2026/verzeichnis/" },
-				{ origin: srvRealistic.origin, route: "/verlauf/aufgabe/" },
-				{ origin: srvRealistic.origin, route: "/en/trend/task/" },
+				{ origin: srvRealistic.origin, route: "/verlauf/" },
+				{ origin: srvRealistic.origin, route: "/en/trend/" },
 				{ origin: srvRealistic.origin, route: "/statistik/" },
 				{ origin: srvRealistic.origin, route: "/en/statistics/" },
 				{ origin: srvRealistic.origin, route: "/daten/" },
@@ -1279,7 +1279,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			}
 
 			// 4) Req 4 (M6): Trend table zero clipped column at 1,280 px
-			for (const route of ["/verlauf/aufgabe/", "/en/trend/task/", "/verlauf/aufgabe/area-1/"]) {
+			for (const route of ["/verlauf/", "/en/trend/", "/verlauf/aufgabe/area-1/"]) {
 				await browser.goto(`${srvRealistic.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const wraps = [...document.querySelectorAll(".years-table-wrap")];

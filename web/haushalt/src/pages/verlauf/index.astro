@@ -1,8 +1,5 @@
 ---
-import { copy } from "../../copy/index.ts";
-import { trendRoute } from "../../i18n/routes.ts";
-import { renderRedirectResponse } from "../../lib/redirect.ts";
-
-return renderRedirectResponse({ locale: "de", target: trendRoute("de"), linkLabel: copy.de.ui.redirectTrendLabel });
+import YearsOverview from "../../views/YearsOverview.astro";
 ---
 
+<YearsOverview locale="de" />

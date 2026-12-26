@@ -24,7 +24,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	developmentRoute,
 	directoryRoute,
 	externalLinks,
 	glossaryAnchor,
@@ -32,7 +31,6 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	routes,
-	statisticsRoute,
 	trendRoute,
 	urlHost,
 	yearRoute,
@@ -152,11 +150,7 @@ const [
 	loadAccountingSwitch(selected.area.ars),
 ]);
 const configuredTopics = topicsList.topics;
-const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
-const financeStatsYears = financeStats
-	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
-	: [];
-const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
+const newestDebtStats = selectNewestDebtPerResident(financeStats, locale, population);
 const highlights = selectOverviewHighlights(budget);
 const { newestPlan, newestActual, featuredYear } = highlights;
 const highlightYears = [
@@ -1349,6 +1343,28 @@ const homePerCapitaNote =
 					? newestDebtStats.totalSourcePublisher
 					: null,
 			].filter((p): p is string => Boolean(p));
+			const directionTpl =
+				newestDebtStats.direction === "up"
+					? t.financeStats.homeCardDirectionUp
+					: newestDebtStats.direction === "down"
+						? t.financeStats.homeCardDirectionDown
+						: newestDebtStats.direction === "same"
+							? t.financeStats.homeCardDirectionSame
+							: null;
+			const debtDirectionShort =
+				directionTpl && newestDebtStats.earlierYear !== null && newestDebtStats.earlierFormatted
+					? fill(directionTpl, {
+							year: newestDebtStats.earlierYear,
+							amount: newestDebtStats.earlierFormatted,
+						})
+					: null;
+			const debtDirectionExact =
+				directionTpl && newestDebtStats.earlierYear !== null && newestDebtStats.earlierExact
+					? fill(directionTpl, {
+							year: newestDebtStats.earlierYear,
+							amount: newestDebtStats.earlierExact,
+						})
+					: null;
 			return (
 				<section class="section rule-top stats-home-section" aria-labelledby="stats-home-heading">
 					<div class="wrap">
@@ -1380,6 +1396,12 @@ const homePerCapitaNote =
 										</>
 									)}
 								</p>
+								{debtDirectionShort && debtDirectionExact && (
+									<p class="stats-home-direction tnum" title={debtDirectionExact} data-finance-stats-direction>
+										<span aria-hidden="true">{debtDirectionShort}</span>
+										<span class="sr-only">{debtDirectionExact}</span>
+									</p>
+								)}
 								<p class="stats-home-sub" data-finance-stats-source>
 									{debtPublishers.length > 0 ? (
 										<>
@@ -1397,7 +1419,7 @@ const homePerCapitaNote =
 									)}
 								</p>
 							</div>
-							<a class="stats-home-link" href={statisticsRoute(locale)}>
+							<a class="stats-home-link" href={`${trendRoute(locale)}#schulden`}>
 								{t.financeStats.homeCardLink}
 							</a>
 						</article>
@@ -1614,15 +1636,6 @@ const homePerCapitaNote =
 					{ov.trendLink}
 				</a>
 			</p>
-
-			{financeStats && financeStatsFirstYear !== null && (
-				<p class="years-trend-row" data-overview-development-link>
-					<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
-					<a class="years-trend-link" href={developmentRoute(locale)}>
-						{t.nav.development}
-					</a>
-				</p>
-			)}
 		</div>
 	</section>
 
@@ -2078,6 +2091,13 @@ const homePerCapitaNote =
 	font-size: 1.12rem;
 	font-weight: 680;
 	letter-spacing: -0.02em;
+	color: var(--ink);
+}
+
+.stats-home-direction {
+	margin: 0;
+	font-size: 0.9rem;
+	font-weight: 560;
 	color: var(--ink);
 }
 

@@ -23,7 +23,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeKindAlternates,
@@ -32,6 +31,7 @@ import {
 	incomeRoute,
 	type KindRouteRef,
 	routes,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	type YearViewMode,
@@ -59,6 +59,7 @@ import {
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal } from "../lib/format.ts";
+import { hasFinanceStatsTaxesSection } from "../lib/finance-stats.ts";
 import {
 	findIncomeKindByRow,
 	loadIncomeByYear,
@@ -232,6 +233,7 @@ if (useAccountsMode && currentAccounts) {
 		isActual: ctx.isPartsActual,
 		rootView,
 		subpageView: incomeKindView,
+		unitSubpageView: ctx.subpageView,
 	});
 
 	if (
@@ -550,14 +552,19 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
-			{financeStats && financeStatsFirstYear !== null && (
-				<p class="income-note" data-income-kind-development-link>
-					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="income-unit-link" href={developmentRoute(locale)}>
-						{t.nav.development}
-					</a>
-				</p>
-			)}
+			{financeStats &&
+				financeStatsFirstYear !== null &&
+				(() => {
+					const hasTaxes = hasFinanceStatsTaxesSection(financeStats);
+					return (
+						<p class="income-note" data-income-kind-development-link>
+							{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
+							<a class="income-unit-link" href={hasTaxes ? `${trendRoute(locale)}#steuern` : trendRoute(locale)}>
+								{hasTaxes ? t.trend.taxesJumpLinkLabel : t.nav.trend}
+							</a>
+						</p>
+					);
+				})()}
 
 			{unitGapNote && (
 				<p class="income-note income-gap-note" data-income-unit-gap-note>
