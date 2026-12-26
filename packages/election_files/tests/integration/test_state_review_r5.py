@@ -303,3 +303,60 @@ def test_workbook_repeating_option_code_D2_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"Duplicate column code 'D2'.*dup_code_d2\.xlsx"):
         read_election_file(wb, state_prefix="990")
+
+
+def test_ballot_box_with_postal_voters_and_separate_postal_keeps_separate_and_notes(
+    tmp_path: Path,
+) -> None:
+    """Verify L1: ballot box with voters_postal > 0 beside separate postal stays separate + note."""
+    wb = _write_state_wb(
+        tmp_path / "sep_with_postal.xlsx",
+        "Endgültige Ergebnisse der Landtagswahl 2017",
+        [
+            [
+                "77042001",
+                "K",
+                "Neuburg",
+                "N 001",
+                43,
+                "Neuburg",
+                260,
+                40,
+                300,
+                150,
+                2,
+                152,
+                2,
+                150,
+                90,
+                60,
+            ],
+            [
+                "77943001",
+                "K",
+                "",
+                "Neuburg Briefwahl",
+                43,
+                "Neuburg",
+                0,
+                0,
+                0,
+                0,
+                30,
+                30,
+                1,
+                29,
+                15,
+                14,
+            ],
+        ],
+    )
+    reading = read_election_file(wb, key="99077042", state_prefix="990")
+    bb = next(u for u in reading.units if u.kind == "ballot_box")
+    assert bb.postal_mode == "separate"
+    l1_notes = [
+        n for n in reading.notes if n.code == "postal_voters_in_ballot_box_with_separate_postal"
+    ]
+    assert len(l1_notes) == 1
+    assert l1_notes[0].source_ref == bb.source_ref
+    assert "2" in l1_notes[0].message

@@ -488,6 +488,7 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
 
         all_pairs = [(b_bb[k], w_bb[k]) for k in w_bb] + po_pairs
         t_diffs = p_diffs = bb_bwl_zero_wsh_absent = bb_wsh_zero_bwl_absent = 0
+        po_bwl_zero_wsh_absent = po_wsh_zero_bwl_absent = 0
         split_present = split_bb_nonzero = split_po_nonzero = 0
         for bu, wu in all_pairs:
             bc_by = {uc.contest_kind: uc for uc in bu.contests}
@@ -524,11 +525,16 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
                     b_val, w_val = bv.get(party, 0), wv.get(party, 0)
                     if b_val != w_val:
                         p_diffs += 1
-                    elif bu.kind == "ballot_box":
-                        if party in bv and party not in wv and b_val == 0:
+                    elif party in bv and party not in wv and b_val == 0:
+                        if bu.kind == "ballot_box":
                             bb_bwl_zero_wsh_absent += 1
-                        elif party in wv and party not in bv and w_val == 0:
+                        else:
+                            po_bwl_zero_wsh_absent += 1
+                    elif party in wv and party not in bv and w_val == 0:
+                        if bu.kind == "ballot_box":
                             bb_wsh_zero_bwl_absent += 1
+                        else:
+                            po_wsh_zero_bwl_absent += 1
         assert t_diffs == expected_t_diffs, (
             f"{label}: turnout diffs {t_diffs} != {expected_t_diffs}"
         )
@@ -539,10 +545,12 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
             "europe-2024": (0, 0, 0),
         }
         assert (split_present, split_bb_nonzero, split_po_nonzero) == expected_splits[label], label
-        expected_bb_zero_absent = {
-            "federal-2021": 127664,
-            "federal-2025": 85135,
-            "europe-2024": 2457,
+        expected_zero_absent = {
+            "federal-2021": (127664, 34398),
+            "federal-2025": (85135, 21147),
+            "europe-2024": (2457, 406),
         }
-        assert bb_bwl_zero_wsh_absent == expected_bb_zero_absent[label], label
-        assert bb_wsh_zero_bwl_absent == 0, label
+        assert (bb_bwl_zero_wsh_absent, po_bwl_zero_wsh_absent) == expected_zero_absent[label], (
+            label
+        )
+        assert (bb_wsh_zero_bwl_absent, po_wsh_zero_bwl_absent) == (0, 0), label
