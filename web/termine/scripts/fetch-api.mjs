@@ -271,7 +271,7 @@ export async function fetchAndValidateCalendarApi({
 		const prevRes = await fetchWithRetry(checkUrl, netOpts);
 		if (prevRes.status === 200) {
 			prevCounts = parsePreviousCountsFromHtml(prevRes.body);
-		} else if (prevRes.status !== 404) {
+		} else if (prevRes.status !== 404 && prevRes.status !== 403) {
 			throw new Error(`Could not read previous portal start page at ${checkUrl}: HTTP ${prevRes.status}.`);
 		}
 	}

@@ -402,15 +402,20 @@ The feeds always go onto the webspace **before** the page:
    ```bash
    gh workflow run termine.yml --ref main
    ```
-   Optional inputs: `-f full=true` forces a full upload ignoring the remote
-   manifest; `-f smoke=false` skips the post-deploy live check.
+   Optional inputs: `-f api_dir=<relative-folder>` reads `dates.json`,
+   `feeds.json`, and `sources.json` from a folder in the checkout instead of
+   fetching live `/api/v1/` (useful for a first start or when repairing a broken
+   `.htaccess` that blocks `/api/v1/`); `-f full=true` forces a full upload
+   ignoring the remote manifest; `-f smoke=false` skips the post-deploy live
+   check.
 
 Because the feeds arrive first, `scripts/deploy-upload.sh`'s target-folder
 guard treats a folder containing only foreign feed paths (plus an optional
 host placeholder `index.htm` or `.portal-id` from an interrupted first run) as
-empty, while still refusing any unknown file at root or under `api/` or
-`termin/`. On that first start, it writes `.portal-id` (`termine`) before
-uploading the rest of `dist/`.
+empty, while still refusing any unknown file at root or under `abo/`, `api/`,
+or `termin/`. Likewise, `fetch-api.mjs` accepts HTTP 403 or 404 on `/` during a
+first start when no index page exists yet. On that first start, the upload
+writes `.portal-id` (`termine`) before uploading the rest of `dist/`.
 
 For local or first-start builds before `/api/v1/` is live on the webspace, pass
 a local folder instead of the portal address:
