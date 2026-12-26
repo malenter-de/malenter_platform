@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -34,9 +35,29 @@ _STAND_DATE_RE = re.compile(r"Stand\s*:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", re.IGN
 _ABOUT_STATUS_RE = re.compile(r"Status\s*:\s*([^\n<;]+)", re.IGNORECASE)
 _MUNICIPALITY_PART_RE = re.compile(
     r"\bGW\s+WK\s+(?:[IVXLCDM]+|\d+)\b"
-    r"|\b(?:Wahlbezirke|Stimmbezirke|Wahlkreise)\s+(?:[IVXLCDM]+|\d+)\b",
+    r"|\b(?:WK|WBZ|Wahlkreis(?:e)?|Wahlbezirk(?:e)?|Stimmbezirk(?:e)?|Bezirk(?:e)?)"
+    r"\s+(?:[IVXLCDM]+|\d+)\s*(?:bis|-|–|—|,|\bund\b|u\.|&)\s*(?:[IVXLCDM]+|\d+)\b"
+    r"|\b(?:Wahlbezirke|Stimmbezirke|Wahlkreise|Bezirke)\s+(?:[IVXLCDM]+|\d+)\b",
     re.IGNORECASE,
 )
+_BALLOT_BOX_NAME_RE = re.compile(
+    r"\b(?:Wahlbezirk|Stimmbezirk|Urnenwahlbezirk|Wahlkreis|Bezirk|WK|WBZ)"
+    r"\s*(?:Nr\.?\s*)?(?:[IVXLCDM]+|\d+)\b"
+    r"|(?:haus|huus|hus|halle|schule|school|gymnasium|kita|kindergarten|kinderhaus|"
+    r"rathaus|verwaltung|gasthof|gaststätte|gaststaette|krug|hotel|restaurant|caf[eé]|"
+    r"heim|pflege|klinik|senioren|zentrum|centrum|stätte|staette|treff|verein|"
+    r"raum|saal|zimmer|gebäude|gebaeude|standort|mensa|diele|pastorat|"
+    r"bücherei|buecherei|bibliothek|bahnhof|feuerwehr|sport|schießstand|schiessstand|"
+    r"jugend|herberge|werkstatt|werkstätten|werkstaetten|residenz|firma|center|"
+    r"service|verband|stadtwerke|fahrschule|tourismus|schloß|schloss)\b"
+    r"|\bkirche(?:n(?:gemeinde|raum|zentrum))?\b"
+    r"|\bkiek\s+in\b"
+    r"|\b(?:str\.|straße|strasse|weg|platz|höhe|fam\.|dr\.)\b"
+    r"|[\"„“]"
+    r"|\s\d+\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_ROMAN_DISTRICT_RE = re.compile(r"\s(?:I|II|III|IV|V|VI)\s*$")
 _LONG_QUOTED_RE = re.compile(r"(['\"])(.{41,}?)\1")
 _LONG_RUN_RE = re.compile(r"\S{75,}")
 _RESIDUAL_GROUP_NAMES: frozenset[str] = frozenset(
@@ -390,6 +411,41 @@ def infer_result_status(
     return ("unstated" if conflict else heading_status), notes
 
 
+def infer_result_status_from_texts(
+    texts: Sequence[tuple[str, str]],
+    *,
+    default_ref: str,
+) -> tuple[ResultStatus, list[ReadingNote]]:
+    """Infer ``ResultStatus`` across multiple text fragments; note any contradiction."""
+    distinct: list[tuple[ResultStatus, str, str]] = []
+    seen_statuses: set[ResultStatus] = set()
+    for ref, raw in texts:
+        cleaned = " ".join(html.unescape(raw).split())
+        if not cleaned:
+            continue
+        status = _status_from_text(cleaned)
+        if status != "unstated" and status not in seen_statuses:
+            seen_statuses.add(status)
+            distinct.append((status, cleaned, ref))
+    if not distinct:
+        return "unstated", []
+    if len(distinct) == 1:
+        return distinct[0][0], []
+    parts = ", ".join(
+        f"{truncate_snippet(txt, max_chars=40)!r} ({st}, {ref})" for st, txt, ref in distinct
+    )
+    return "unstated", [
+        ReadingNote(
+            code="source_remark",
+            message=(
+                f"Result status conflict: contradicting statements found ({parts}); "
+                "leaving result_status unstated"
+            ),
+            source_ref=distinct[0][2] or default_ref,
+        )
+    ]
+
+
 def infer_election_kind_and_year(
     title: str,
     *,
@@ -481,6 +537,17 @@ def normalize_area_label(name: str) -> str:
 def is_municipality_part_name(name: str) -> bool:
     """Return True when a unit's printed name joins multiple wards/districts of a municipality."""
     return _MUNICIPALITY_PART_RE.search(name) is not None
+
+
+def is_ballot_box_name(name: str) -> bool:
+    """Return True when a unit's printed name identifies a single polling district or venue."""
+    cleaned = " ".join(name.split())
+    if not cleaned:
+        return False
+    return (
+        _BALLOT_BOX_NAME_RE.search(cleaned) is not None
+        or _TRAILING_ROMAN_DISTRICT_RE.search(cleaned) is not None
+    )
 
 
 def strip_html_tags(text: str) -> str:

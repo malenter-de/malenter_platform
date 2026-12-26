@@ -19,7 +19,7 @@ from election_files.local_common import (
     classify_local_option_kind,
     decode_text_checked,
     infer_election_kind_and_year,
-    infer_result_status,
+    infer_result_status_from_texts,
     is_municipality_key,
     normalize_area_label,
     parse_german_int,
@@ -271,8 +271,7 @@ def read_html_table(
         )
 
     el_kind, el_date, el_year = infer_election_kind_and_year(title_text, filename=filename)
-    result_status, status_notes = infer_result_status(title_text, source_ref=filename)
-    notes: list[ReadingNote] = list(status_notes)
+    notes: list[ReadingNote] = []
 
     turnout_vals: dict[str, int] = {}
     turnout_shares: list[tuple[str, str, int, int, str]] = []
@@ -411,6 +410,17 @@ def read_html_table(
             filename,
             "HTML table is missing required Wahlberechtigte or Wähler rows",
         )
+
+    status_sources: list[tuple[str, str]] = []
+    if grid.title_text:
+        status_sources.append((filename, grid.title_text))
+    status_sources.extend((f"{filename}:line {ln}", txt) for ln, txt in grid.outside_text)
+    status_sources.extend((filename, txt) for txt in preamble_texts)
+    status_sources.extend((f"{filename}:line {ln}", txt) for ln, txt in trailing_remarks)
+    result_status, status_notes = infer_result_status_from_texts(
+        status_sources, default_ref=filename
+    )
+    notes.extend(status_notes)
 
     _verify_totals_and_shares(
         filename=filename,

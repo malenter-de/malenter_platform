@@ -19,8 +19,10 @@ from election_files.local_common import (
     LocalReaderLimits,
     classify_local_option_kind,
     infer_election_kind_and_year,
-    infer_result_status,
+    infer_result_status_from_texts,
+    is_ballot_box_name,
     is_municipality_key,
+    is_municipality_part_name,
     parse_german_int,
     parse_supplied_area_key,
     refusal,
@@ -119,12 +121,29 @@ def _build_unit(
     voters_postal = get("voters_postal")
 
     kind: UnitKind
+    unit_number = "" if row.is_total else row.number
     if row.is_total:
         kind = "total"
     elif entitled == 0:
         kind = "postal"
-    else:
+    elif is_municipality_part_name(row.name):
+        kind = "municipality_part"
+        unit_number = ""
+    elif row.number or is_ballot_box_name(row.name):
         kind = "ballot_box"
+    else:
+        kind = "municipality_part"
+        unit_number = ""
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=(
+                    f"Unclassified unit name {row.name!r}: neither district number, polling "
+                    "venue nor joined-district wording; emitted as 'municipality_part'."
+                ),
+                source_ref=row.source_ref,
+            )
+        )
 
     postal_mode: PostalMode | None
     if kind == "postal":
@@ -184,7 +203,7 @@ def _build_unit(
     printed_name = (area_name or row.name) if row.is_total else (row.name or None)
     return Unit(
         area_key=supplied_key,
-        number="" if row.is_total else row.number,
+        number=unit_number,
         printed_name=printed_name,
         kind=kind,
         postal_mode=postal_mode,
@@ -407,7 +426,9 @@ def read_pdf_table(
 
     preamble_joined = " ".join(txt for _, txt in preamble)
     el_kind, el_date, el_year = infer_election_kind_and_year(preamble_joined, filename=filename)
-    result_status, status_notes = infer_result_status(preamble_joined, source_ref=filename)
+    result_status, status_notes = infer_result_status_from_texts(
+        [*preamble, *remarks], default_ref=filename
+    )
     notes: list[ReadingNote] = list(status_notes)
 
     verify_pdf_row_shares(all_rows, layout.columns, role_to_col, notes)

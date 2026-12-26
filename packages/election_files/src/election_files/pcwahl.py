@@ -22,7 +22,6 @@ from election_files.local_common import (
     infer_election_kind_and_year,
     infer_result_status,
     is_municipality_key,
-    is_municipality_part_name,
     normalize_area_label,
     parse_supplied_area_key,
     read_bounded_bytes,
@@ -32,7 +31,9 @@ from election_files.local_common import (
 from election_files.pcwahl_extract import (
     PcWahlHtmlExtractor,
     build_groups,
+    classify_pcwahl_unit_kind,
     extract_unit_code_parts,
+    find_whole_municipality_indices,
     is_pcwahl_html,
     is_pcwahl_js,
     opt_bool_var,
@@ -63,7 +64,6 @@ from election_files.reading import (
     Turnout,
     Unit,
     UnitContestResult,
-    UnitKind,
 )
 
 __all__ = ["is_pcwahl_html", "is_pcwahl_js", "read_pcwahl_html", "read_pcwahl_js"]
@@ -368,6 +368,7 @@ def _parse_pcwahl_core(
         )
     )
 
+    whole_muni_indices = find_whole_municipality_indices(beznamen, groups)
     units: list[Unit] = []
     stride2 = zwpanz + 2
     for u_idx in selected_reported:
@@ -378,17 +379,18 @@ def _parse_pcwahl_core(
         entitled1 = row1[panz + 1]
         src_ref = f"{filename}:beznamen[{u_idx + 1}]"
 
-        number, constituency = extract_unit_code_parts(printed_name)
-        kind: UnitKind
-        postal_mode: PostalMode | None
-        if entitled1 == 0:
-            kind = "postal"
-        elif is_municipality_part_name(printed_name):
-            kind = "municipality_part"
-            number = ""
-        else:
-            kind = "ballot_box"
+        raw_number, constituency = extract_unit_code_parts(printed_name)
+        kind, number, kind_note = classify_pcwahl_unit_kind(
+            printed_name,
+            entitled=entitled1,
+            number=raw_number,
+            is_whole_municipality=u_idx in whole_muni_indices,
+            source_ref=src_ref,
+        )
+        if kind_note is not None:
+            notes.append(kind_note)
 
+        postal_mode: PostalMode | None
         if kind == "postal":
             postal_mode = None
         elif voters1 > entitled1:
@@ -401,7 +403,7 @@ def _parse_pcwahl_core(
                 )
             )
         elif any(g in group_has_postal for g in unit_groups.get(u_idx, ())):
-            postal_mode = "separate"
+            postal_mode = "excluded" if kind == "total" else "separate"
         else:
             postal_mode = None
             notes.append(

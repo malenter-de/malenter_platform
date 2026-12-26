@@ -6,11 +6,20 @@ import html
 import re
 from html.parser import HTMLParser
 
-from election_files.local_common import LocalReaderLimits, normalize_area_label, refusal
+from election_files.local_common import (
+    LocalReaderLimits,
+    is_ballot_box_name,
+    is_municipality_part_name,
+    normalize_area_label,
+    refusal,
+)
 from election_files.pcwahl_tokenizer import ParsedAssignment
+from election_files.reading import ReadingNote, UnitKind
 
 _PAREN_CODE_RE = re.compile(r"\(([^()]+)\)\s*$")
 _DOT_CODE_RE = re.compile(r"^(?:\d+\.)+(B?\d+)$")
+_LEADING_GROUP_NUM_RE = re.compile(r"^(\d+)\s+(.*)$")
+_WARD_TOKEN_RE = re.compile(r"^(?:gw\s+)?wk\b", re.IGNORECASE)
 _BEZNAMEN_SNIFF_RE = re.compile(r"\bbeznamen\s*=\s*new\s+Array\b")
 _ERG_SNIFF_RE = re.compile(r"\berg\s*=\s*new\s+Array\b")
 _HTML_SNIFF_RE = re.compile(r"<!doctype\s+html|<html\b|<script\b", re.IGNORECASE)
@@ -338,3 +347,83 @@ def select_units_for_area(
                     seen.append(idx)
         return seen
     return [idx for idx, name in enumerate(beznamen) if _unit_name_matches_area(name, area_name)]
+
+
+def _name_matches_group_tokens(unit_name: str, group_tokens: list[str]) -> bool:
+    norm_u = normalize_area_label(unit_name)
+    for tok in group_tokens:
+        if norm_u == tok:
+            return True
+        if tok.endswith(".") and len(tok[:-1].strip()) >= 4 and norm_u.startswith(tok[:-1].strip()):
+            return True
+    return False
+
+
+def find_whole_municipality_indices(
+    beznamen: list[str],
+    groups: list[tuple[int, str, list[int]]],
+) -> set[int]:
+    """Identify 0-based unit indices representing whole municipalities on a county page."""
+    whole_munis: set[int] = set()
+    for _gid, gname, members in groups:
+        cleaned = " ".join(gname.split())
+        if not cleaned:
+            continue
+        m_num = _LEADING_GROUP_NUM_RE.match(cleaned)
+        has_leading_num = m_num is not None
+        body = m_num.group(2).strip() if m_num is not None else cleaned
+        raw_tokens = [t.strip() for t in body.split(",") if t.strip()]
+        muni_tokens = [
+            normalize_area_label(t)
+            for t in raw_tokens
+            if not _WARD_TOKEN_RE.match(t) and not is_municipality_part_name(t)
+        ]
+
+        direct_matches: set[int] = set()
+        has_muni_part = False
+        bare_candidates: list[int] = []
+        for u_idx in members:
+            name = beznamen[u_idx].strip()
+            if is_municipality_part_name(name):
+                has_muni_part = True
+                continue
+            if extract_unit_code_parts(name)[0] or is_ballot_box_name(name):
+                continue
+            bare_candidates.append(u_idx)
+            if _name_matches_group_tokens(name, muni_tokens):
+                direct_matches.add(u_idx)
+
+        whole_munis.update(direct_matches)
+        if has_leading_num and (direct_matches or has_muni_part):
+            whole_munis.update(bare_candidates)
+    return whole_munis
+
+
+def classify_pcwahl_unit_kind(
+    printed_name: str,
+    *,
+    entitled: int,
+    number: str,
+    is_whole_municipality: bool,
+    source_ref: str,
+) -> tuple[UnitKind, str, ReadingNote | None]:
+    """Classify one PC-Wahl unit into its contract ``UnitKind`` without guessing."""
+    if entitled == 0:
+        return "postal", number, None
+    if is_municipality_part_name(printed_name):
+        return "municipality_part", "", None
+    if number:
+        return "ballot_box", number, None
+    if is_whole_municipality:
+        return "total", "", None
+    if is_ballot_box_name(printed_name):
+        return "ballot_box", "", None
+    note = ReadingNote(
+        code="source_remark",
+        message=(
+            f"Unclassified unit name {printed_name!r}: neither district number, polling venue, "
+            "joined-district wording nor municipality match; emitted as 'municipality_part'."
+        ),
+        source_ref=source_ref,
+    )
+    return "municipality_part", "", note
