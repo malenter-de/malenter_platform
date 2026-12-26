@@ -75,9 +75,7 @@ const trailItems = [
 							<div class="dv-unknown-box" data-dv-unknown-note>
 								{vote.gapNote && <p class="dv-gap-note">{vote.gapNote}</p>}
 								{vote.note && <p class="dv-note">{vote.note}</p>}
-								{!vote.sourceUrl && (
-									<p class="dv-meta-line">{fill(dv.unknownNoSource, { date: vote.checkedOnFormatted })}</p>
-								)}
+								{!vote.gapNote && !vote.note && <p class="dv-meta-line">{dv.unknownFallback}</p>}
 							</div>
 						) : (
 							<>

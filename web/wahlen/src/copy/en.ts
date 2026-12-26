@@ -510,7 +510,7 @@ export const en: Copy = {
 		},
 		areaNotMunicipalityNote: "Figures for {area} ({level}) – not a municipal result for {municipality}.",
 		ballotOptionsHeading: "Options on the ballot",
-		unknownNoSource: "No official result file published (checked on {date}).",
+		unknownFallback: "No official result is recorded for this vote in this release.",
 		turnoutLine: "Turnout: {percent} ({voters} of {entitled} eligible voters)",
 		votersOnlyLine: "{voters} voters counted",
 		ballotsLine: "Valid votes: {valid} · Invalid votes: {invalid}",

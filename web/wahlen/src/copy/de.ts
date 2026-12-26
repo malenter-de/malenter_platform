@@ -517,7 +517,7 @@ export const de = {
 		} as Record<"municipality" | "county" | "state", string>,
 		areaNotMunicipalityNote: "Zahlen für {area} ({level}) – kein eigenes Gemeindeergebnis für {municipality}.",
 		ballotOptionsHeading: "Zur Wahl stehende Möglichkeiten",
-		unknownNoSource: "Keine amtliche Ergebnisdatei veröffentlicht (Stand geprüft am {date}).",
+		unknownFallback: "Für diese Abstimmung liegt in dieser Veröffentlichung kein amtliches Ergebnis vor.",
 		turnoutLine: "Beteiligung: {percent} ({voters} von {entitled} Stimmberechtigten)",
 		votersOnlyLine: "{voters} Abstimmende gezählt",
 		ballotsLine: "Gültige Stimmen: {valid} · Ungültige Stimmen: {invalid}",
