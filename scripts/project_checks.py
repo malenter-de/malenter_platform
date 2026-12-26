@@ -3090,6 +3090,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
     "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
+    "budget_pdf.schedules": frozenset({"read_schedules"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
@@ -3638,10 +3639,128 @@ def check_core_dataset_names() -> None:
         sys.exit(1)
 
 
+_SCHEDULE_READER_REL = "packages/budget_pdf/src/budget_pdf/schedules.py"
+
+# Function names that belong exclusively in budget_pdf.schedules so there is
+# only one Nr. 17 / statutory-schedule reader in the entire repository.
+_SCHEDULE_READER_EXCLUSIVE_FUNCS: frozenset[str] = frozenset(
+    {
+        "_parse_nr17",
+        "_parse_nr17_horizontal",
+        "_parse_nr17_transposed",
+        "_sum_check_nr17",
+        "parse_nr17_schedule_page",
+        "read_schedules",
+        "read_schedules_pages",
+    }
+)
+
+# Statutory schedule legal references and state-specific heading phrases that
+# belong solely in packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py.
+_FORBIDDEN_SCHEDULE_FORM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("§ 6 Abs. 1 Nr. 2", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*2\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 4", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*4\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 9", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*9\b", re.IGNORECASE)),
+    ("§ 1 Abs. 2 Nr. 4", re.compile(r"§\s*1\s*Abs\.\s*2\s*Nr\.\s*4\b", re.IGNORECASE)),
+    ("§ 51 Abs. 3 Nr. 3", re.compile(r"§\s*51\s*Abs\.\s*3\s*Nr\.\s*3\b", re.IGNORECASE)),
+    ("Verbindlichkeitenspiegel", re.compile(r"\bVerbindlichkeitenspiegel\b", re.IGNORECASE)),
+    ("Rücklagenentwicklung", re.compile(r"\bRücklagenentwicklung\b", re.IGNORECASE)),
+    ("Schuldenübersicht", re.compile(r"\bSchuldenübersicht\b", re.IGNORECASE)),
+    ("Fremde Finanzmittel", re.compile(r"\bFremde\s+Finanzmittel\b", re.IGNORECASE)),
+)
+
+# Shrink-only allowlist for Schedule Forms violations: (rel_path, rule_name) -> reason.
+ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+
+def find_schedule_form_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_SCHEDULE_FORM_EXCEPTIONS,
+) -> list[str]:
+    """Refuse duplicate Nr. 17/schedule parsers and state-law schedule definitions outside haushaltsrecht."""
+    violations: list[str] = []
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_SCHEDULE_FORM_EXCEPTIONS[{key!r}] has an empty reason")
+
+    matched_allowlist: set[tuple[str, str]] = set()
+    packages_dir = root / "packages"
+    if packages_dir.is_dir():
+        # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
+        for py_file in sorted(packages_dir.glob("*/src/**/*.py")):
+            rel_path = py_file.relative_to(root).as_posix()
+            if rel_path == _SCHEDULE_READER_REL:
+                continue
+            try:
+                tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            except SyntaxError:
+                continue
+            for node in tree.body:
+                if (
+                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name in _SCHEDULE_READER_EXCLUSIVE_FUNCS
+                ):
+                    allow_key = (rel_path, node.name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        violations.append(
+                            f"{rel_path}:{node.lineno}: defines {node.name!r} outside "
+                            f"{_SCHEDULE_READER_REL}; keep one shared statutory schedule reader"
+                        )
+
+        # 2. Refuse hardcoded statutory schedule headings/legal refs in budget_pdf or haushalt
+        for pkg in ("budget_pdf", "haushalt"):
+            src_dir = packages_dir / pkg / "src" / pkg
+            if not src_dir.is_dir():
+                continue
+            for py_file in sorted(src_dir.rglob("*.py")):
+                rel_path = py_file.relative_to(root).as_posix()
+                text = py_file.read_text(encoding="utf-8")
+                try:
+                    tree = ast.parse(text, filename=rel_path)
+                except SyntaxError:
+                    continue
+                for node in ast.walk(tree):
+                    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                        continue
+                    # Ignore module/function/class docstrings
+                    for label, pattern in _FORBIDDEN_SCHEDULE_FORM_PATTERNS:
+                        if pattern.search(node.value) is None:
+                            continue
+                        allow_key = (rel_path, label)
+                        if allow_key in allowed_exceptions:
+                            matched_allowlist.add(allow_key)
+                        else:
+                            violations.append(
+                                f"{rel_path}:{node.lineno}: hardcodes statutory schedule rule "
+                                f"{label!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                            )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_SCHEDULE_FORM_EXCEPTIONS entry {stale_key[0]} ({stale_key[1]!r}) — "
+            "remove it so the list only shrinks"
+        )
+    return violations
+
+
+def check_schedule_forms() -> None:
+    """Gate stage enforcing one statutory schedule reader and state-law schedule forms in haushaltsrecht."""
+    violations = find_schedule_form_violations(PROJECT_ROOT)
+    if violations:
+        print("statutory schedule form or parser boundary violated:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
+    ("Schedule Forms", check_schedule_forms),
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
     ("Safe Intake", check_safe_intake),
@@ -3654,6 +3773,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
+    "Schedule Forms": "repo",
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
     "Safe Intake": "repo",
@@ -3691,6 +3811,12 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/budget_pdf/src/**/*.py",
         "web/*/src/**",
         "web/haushalt/tests/helpers/row-meta.json",
+    ],
+    "Schedule Forms": [
+        "scripts/project_checks.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py",
+        "packages/budget_pdf/src/**/*.py",
+        "packages/haushalt/src/**/*.py",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",

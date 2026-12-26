@@ -3089,3 +3089,36 @@ def test_package_imports_isolates_beteiligungen_haushalt_and_reader(tmp_path: Pa
             )
         finally:
             target.unlink()
+
+
+def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_law_literal(
+    tmp_path: Path,
+) -> None:
+    """Schedule Forms gate passes on repo and turns red on duplicate Nr. 17 parser or hardcoded law."""
+    mod = _load_project_checks()
+    assert mod.find_schedule_form_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Schedule Forms" in stage_names
+    assert "Schedule Forms" in mod.STAGE_INPUTS
+    assert mod.ALLOWED_SCHEDULE_FORM_EXCEPTIONS == {}
+
+    # 1. Duplicate Nr. 17 parser in holdings.py -> red
+    holdings_file = tmp_path / "packages/budget_pdf/src/budget_pdf/holdings.py"
+    holdings_file.parent.mkdir(parents=True)
+    holdings_file.write_text("def _parse_nr17(page):\n    return [], []\n", encoding="utf-8")
+    v1 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("_parse_nr17" in v and "holdings.py" in v for v in v1), v1
+    holdings_file.unlink()
+
+    # 2. Hardcoded schedule heading in haushalt -> red
+    hh_file = tmp_path / "packages/haushalt/src/haushalt/bad_sched.py"
+    hh_file.parent.mkdir(parents=True)
+    hh_file.write_text('HEADING = "Verbindlichkeitenspiegel"\n', encoding="utf-8")
+    v2 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("Verbindlichkeitenspiegel" in v and "bad_sched.py" in v for v in v2), v2
+    hh_file.unlink()
+
+    # 3. Clean synthetic tree -> green
+    sched_file = tmp_path / "packages/budget_pdf/src/budget_pdf/schedules.py"
+    sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
+    assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []

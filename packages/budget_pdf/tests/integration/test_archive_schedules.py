@@ -1,0 +1,121 @@
+"""Archive-gated integration tests for statutory schedule reading across archived PDFs.
+
+Exercises all ten statutory schedules across the real archived budget plans,
+supplementary budgets, and annual accounts, proving:
+- every readable schedule extracts its rows and runs its printed-sum checks;
+- real PDF arithmetic errors (JA 2025 p.33 -30 EUR, 1. N 2026 p.15 -4 TEUR)
+  are caught and recorded as ``failed`` rather than hidden;
+- unreadable pages (Plan 2020 p.71 raster scan, Plan 2022 p.78 image, JA 2019-2021
+  coded fonts) are reported in ``schedules_unreadable`` without hand-typed figures.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from budget_pdf.schedules import read_schedules
+
+pytestmark = pytest.mark.integration
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+@pytest.mark.timeout(180)
+def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
+    archive: Path,
+) -> None:
+    """Spot-check representative archived plan, supplement, and annual accounts PDFs."""
+    malente_dir = REPO_ROOT / "instances" / "malente"
+    inst_raw = tomllib.loads((malente_dir / "instance.toml").read_text(encoding="utf-8"))
+    state = str(inst_raw["state"])
+    by_name = {p.name: p for p in archive.rglob("*.pdf")}
+
+    # 1. Budget plan 2026: all 6 plan schedules read cleanly
+    r_p26 = read_schedules(
+        by_name["Haushaltsplan_2026.pdf"],
+        document_kind="budget_plan",
+        document_year=2026,
+        state=state,
+    )
+    p26_by_key = {t.schedule: t for t in r_p26.tables}
+    assert {
+        "ve_maturities",
+        "loans_nr2",
+        "reserves_provisions_nr4",
+        "credit_like_nr9",
+        "total_debt_nr17",
+        "cash_flow_memo",
+    } <= set(p26_by_key)
+    for k, tbl in p26_by_key.items():
+        assert tbl.check_status in {"exact", "rounding"}, f"Plan 2026 {k}: {tbl.check_status}"
+
+    # 2. 1st Supplement 2026: catches real -4 TEUR roll-forward error in Nr. 4 (row 3.7)
+    r_n26 = read_schedules(
+        by_name["1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"],
+        document_kind="supplementary_budget",
+        document_year=2026,
+        state=state,
+    )
+    n26_by_key = {t.schedule: t for t in r_n26.tables}
+    assert {
+        "ve_maturities",
+        "loans_nr2",
+        "reserves_provisions_nr4",
+        "total_debt_nr17",
+        "cash_flow_memo",
+    } <= set(n26_by_key)
+    nr4_n26 = n26_by_key["reserves_provisions_nr4"]
+    assert nr4_n26.check_status == "failed"
+    lit_chk = next(c for c in nr4_n26.checks if c.subject == "provisions_litigation:rollforward")
+    assert lit_chk.status == "failed"
+    assert lit_chk.printed_value == Decimal("84000")
+    assert lit_chk.computed_value == Decimal("88000")
+
+    # 3. Annual accounts 2025: catches real -30 EUR misprint on Anlage 4.2 Summe >5y
+    r_ja25 = read_schedules(
+        by_name["Jahresabschluss_2025_ohne_Teilrechnungen.pdf"],
+        document_kind="annual_accounts",
+        document_year=2025,
+        state=state,
+    )
+    ja25_by_key = {t.schedule: t for t in r_ja25.tables}
+    assert {
+        "liabilities_maturity",
+        "equity_reserves_5yr",
+        "debt_overview_report",
+        "third_party_funds_memo",
+    } <= set(ja25_by_key)
+    liab25 = ja25_by_key["liabilities_maturity"]
+    assert liab25.check_status == "failed"
+    gt5_chk = next(c for c in liab25.checks if c.subject == "total_liabilities:maturity_gt_5y")
+    assert gt5_chk.status == "failed"
+    assert gt5_chk.printed_value == Decimal("11958114.32")
+    assert gt5_chk.computed_value == Decimal("11958144.32")
+    assert ja25_by_key["equity_reserves_5yr"].check_status == "exact"
+    assert ja25_by_key["debt_overview_report"].check_status == "exact"
+    assert ja25_by_key["third_party_funds_memo"].check_status == "exact"
+
+    # 4. Plan 2022: unreadable VE page 78 reported cleanly
+    r_p22 = read_schedules(
+        by_name["Haushaltsplan_2022.pdf"],
+        document_kind="budget_plan",
+        document_year=2022,
+        state=state,
+    )
+    assert any(u.schedule == "ve_maturities" and u.page == 78 for u in r_p22.unreadable)
+
+    # 5. Annual accounts 2021: third-party funds readable, coded-font schedules marked unreadable
+    r_ja21 = read_schedules(
+        by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"],
+        document_kind="annual_accounts",
+        document_year=2021,
+        state=state,
+    )
+    assert any(t.schedule == "third_party_funds_memo" for t in r_ja21.tables)
+    assert {"liabilities_maturity", "equity_reserves_5yr", "debt_overview_report"} <= {
+        u.schedule for u in r_ja21.unreadable
+    }

@@ -542,8 +542,6 @@ def test_r2_l6_minimal_holdings_overview_form_inherits_no_sh_defaults() -> None:
     assert minimal_form.unlabelled_actual_lag_years is None
     assert minimal_form.nr17_horizontal_metrics == ()
     assert minimal_form.nr17_transposed_metrics == ()
-    assert minimal_form.nr17_horizontal_total_i_col is None
-    assert minimal_form.nr17_transposed_total_i_row is None
 
     other_state = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=minimal_form)
     # Feeding an SH Nr. 17 page with a minimal form must read zero Nr. 17 facts and checks

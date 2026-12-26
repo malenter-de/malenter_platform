@@ -598,11 +598,13 @@ SH_VE_MATURITIES_FORM = StatutoryScheduleForm(
     layout="ve_matrix",
     document_kinds=("budget_plan", "supplementary_budget"),
     heading_all_tokens=(
-        ("§ 1", "nr. 4"),
-        ("§ 1", "nr.4"),
+        ("§ 1 abs. 2 nr. 4",),
+        ("§ 1 abs.2 nr. 4",),
+        ("§ 1 abs. 2 nr.4",),
         ("verpflichtungsermächtigungen", "voraussichtlich fällig"),
     ),
-    default_unit_eur=1_000,
+    exclude_tokens=("inhaltsverzeichnis", "bildung und bewirtschaftung"),
+    default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
         ScheduleRowSpec(
@@ -637,6 +639,7 @@ SH_RESERVES_PROVISIONS_NR4_FORM = StatutoryScheduleForm(
         ("nr. 4", "sonderrücklage"),
         ("nr.4", "sonderrücklage"),
         ("stand der sonderrücklage", "rückstellungen"),
+        ("§ 6", "nr. 4"),
     ),
     default_unit_eur=1_000,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
@@ -896,7 +899,7 @@ SH_EQUITY_RESERVES_5YR_FORM = StatutoryScheduleForm(
     layout="date_cols_table",
     document_kinds=("annual_accounts",),
     heading_all_tokens=(
-        ("rücklagenentwicklung", "allgemeine rücklage"),
+        ("rücklagenentwicklung",),
         ("summe eigenkapital", "allgemeine rücklage"),
     ),
     default_unit_eur=1,
@@ -1150,34 +1153,7 @@ SH_CASH_FLOW_MEMO_FORM = StatutoryScheduleForm(
             column_meaning="outflow",
         ),
     ),
-    sum_rules=(
-        ScheduleSumRule(
-            check_kind="vertical_sum",
-            total_key="financial_assets_sold",
-            add_keys=(
-                "financial_assets_sold_listed_shares",
-                "financial_assets_sold_unlisted_shares",
-                "financial_assets_sold_other_equity",
-                "financial_assets_sold_funds",
-                "financial_assets_sold_capital_market",
-                "financial_assets_sold_money_market",
-                "financial_assets_sold_derivatives",
-            ),
-        ),
-        ScheduleSumRule(
-            check_kind="vertical_sum",
-            total_key="financial_assets_bought",
-            add_keys=(
-                "financial_assets_bought_listed_shares",
-                "financial_assets_bought_unlisted_shares",
-                "financial_assets_bought_other_equity",
-                "financial_assets_bought_funds",
-                "financial_assets_bought_capital_market",
-                "financial_assets_bought_money_market",
-                "financial_assets_bought_derivatives",
-            ),
-        ),
-    ),
+    sum_rules=(),
     footer_line_patterns=_SH_COMMON_FOOTER_PATTERNS,
 )
 

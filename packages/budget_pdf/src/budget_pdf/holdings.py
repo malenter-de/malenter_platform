@@ -22,6 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import median
 
+from budget_pdf.schedules import parse_nr17_schedule_page
 from budget_pdf.text import Line, Page, Word, read_pages, scan_pages_matching_tokens
 from haushaltsrecht import HoldingsOverviewForm, StateProfile, get_state_profile
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
@@ -1384,355 +1385,71 @@ def _parse_nr16_subtables(
     return facts
 
 
-def _parse_nr17(
+def _nr17_from_schedule_reader(
     page: Page,
     *,
     start_idx: int,
     document_year: int,
+    profile: StateProfile,
     form: HoldingsOverviewForm,
 ) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
-    """Parse § 6 Abs. 1 Nr. 17 total debt (horizontal Layout 1 and transposed Layout 2)."""
-    lines = page.lines[start_idx:]
-    # Detect Layout 1 (horizontal: column-number line matching the form's prefix with >=14 columns)
-    col_prefix = list(form.col_number_prefix)
-    col_num_idx: int | None = None
-    for i, line in enumerate(lines):
-        tokens = [w.text for w in line.words]
-        if len(tokens) >= 14 and tokens[: len(col_prefix)] == col_prefix:
-            col_num_idx = i
-            break
-    if col_num_idx is not None:
-        return _parse_nr17_horizontal(
-            page, lines=lines, col_num_idx=col_num_idx, document_year=document_year, form=form
+    """Delegate Nr. 17 total-debt parsing to the single shared reader in ``budget_pdf.schedules``."""
+    sched_form = profile.schedule_forms.get("total_debt_nr17")
+    if sched_form is None:
+        return [], []
+    horiz_metric = dict(form.nr17_horizontal_metrics)
+    trans_metric = dict(form.nr17_transposed_metrics)
+    metric_by_row_key: dict[str, str] = {}
+    for rspec in sched_form.rows:
+        if rspec.horizontal_col in horiz_metric:
+            metric_by_row_key[rspec.key] = horiz_metric[rspec.horizontal_col]
+        elif rspec.transposed_row in trans_metric:
+            metric_by_row_key[rspec.key] = trans_metric[rspec.transposed_row]
+    if not metric_by_row_key:
+        return [], []
+    sched_rows, sched_checks, _scale_eur, _footnotes = parse_nr17_schedule_page(
+        page,
+        start_idx=start_idx,
+        document_year=document_year,
+        form=sched_form,
+    )
+
+    facts: list[HoldingsFact] = []
+    for row in sched_rows:
+        metric_name = metric_by_row_key.get(row.row_key)
+        if metric_name is None or row.fiscal_year is None or row.basis is None:
+            continue
+        facts.append(
+            HoldingsFact(
+                printed_name="",
+                section=None,
+                fiscal_year=row.fiscal_year,
+                metric=metric_name,
+                basis=row.basis,
+                value=row.amount.normalize(),
+                unit=row.unit,
+                precision_eur=row.precision_eur,
+                overview="nr17_total_debt",
+                page=row.page,
+                is_municipality_total=True,
+                basis_inferred=row.basis_inferred,
+            )
         )
-    return _parse_nr17_transposed(page, lines=lines, document_year=document_year, form=form)
-
-
-def _sum_check_nr17(
-    *,
-    check_kind: str,
-    fiscal_year: int,
-    printed_eur: Decimal,
-    terms_eur: Sequence[Decimal],
-    page_number: int,
-    scale_eur: int,
-) -> HoldingsSumCheck:
-    computed = sum(terms_eur, Decimal(0))
-    # Each term printed to 2 decimal places at `scale_eur` can introduce ±(scale_eur / 200) rounding error
-    step_tol = max(Decimal("1"), Decimal(scale_eur) / Decimal("200"))
-    tol = Decimal(max(1, len(terms_eur))) * step_tol
-    diff = abs(printed_eur - computed)
-    if diff == 0:
-        status = "exact"
-    elif diff <= tol:
-        status = "rounding"
-    else:
-        status = "failed"
-    return HoldingsSumCheck(
-        overview="nr17_total_debt",
-        check_kind=check_kind,
-        subject=f"{check_kind}:{fiscal_year}",
-        fiscal_year=fiscal_year,
-        printed_value=printed_eur,
-        computed_value=computed,
-        tolerance=tol,
-        status=status,
-        page=page_number,
-    )
-
-
-def _parse_nr17_horizontal(
-    page: Page,
-    *,
-    lines: Sequence[Line],
-    col_num_idx: int,
-    document_year: int,
-    form: HoldingsOverviewForm,
-) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
-    """Parse horizontal Nr. 17 table (years as rows, columns 1..21)."""
-    scale_eur = _detect_table_scale_eur(
-        lines[:col_num_idx],
-        form,
-        default_scale_eur=form.default_nr17_scale_eur,
-        page_number=page.number,
-    )
-    col_words = lines[col_num_idx].words
-    anchors = [
-        _ColAnchor(w.text, w.x0 - 10.0, w.x1 + 18.0, w.centre)
-        for w in col_words[1:]
-        if w.text.isdigit()
+    checks = [
+        HoldingsSumCheck(
+            overview="nr17_total_debt",
+            check_kind=chk.check_kind,
+            subject=chk.subject,
+            fiscal_year=chk.fiscal_year,
+            printed_value=chk.printed_value.normalize(),
+            computed_value=chk.computed_value,
+            tolerance=chk.tolerance,
+            status=chk.status,
+            page=chk.page,
+            note=chk.note,
+        )
+        for chk in sched_checks
     ]
-    if len(anchors) < 13:
-        return [], []
-    first_val_x = col_words[1].x0 - 15.0
-    col_spacing = min(
-        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
-        default=36.0,
-    )
-    max_dist = max(20.0, col_spacing * 0.62)
-
-    # Collect complete year+value rows alongside adjacent orphan value/year lines (e.g. when a
-    # raised footnote mark like `1)` shifts the value row slightly above or below the year label).
-    rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]]]] = []
-    orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]]]] = []
-    orphan_years: list[tuple[int, float, int]] = []
-
-    for row_ord, line in enumerate(lines[col_num_idx + 1 :]):
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
-            continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
-        left_words = [w for w in clean_words if w.x0 < first_val_x]
-        right_words = [w for w in clean_words if w.x0 >= first_val_x]
-        yr_m = _YEAR_RE.search(" ".join(w.text for w in left_words))
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
-            if col_key is not None and col_key not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_markers)
-                if parsed is not None:
-                    cells[col_key] = (parsed, w.text)
-        if yr_m is not None and cells:
-            rows_to_emit.append((row_ord, int(yr_m.group(1)), cells))
-        elif cells:
-            orphan_values.append((row_ord, line.y0, cells))
-        elif yr_m is not None and not right_words:
-            orphan_years.append((row_ord, line.y0, int(yr_m.group(1))))
-
-    used_year_indices: set[int] = set()
-    for row_ord, vy, cells in orphan_values:
-        best_idx: int | None = None
-        best_dy = 6.0
-        for idx_y, (_y_ord, yy, _yr) in enumerate(orphan_years):
-            if idx_y in used_year_indices:
-                continue
-            dy = abs(vy - yy)
-            if dy <= best_dy:
-                best_dy = dy
-                best_idx = idx_y
-        if best_idx is None:
-            msg = (
-                f"Holdings overview nr17_total_debt on page {page.number} has a numeric row "
-                f"({sorted(cells)}) with no fiscal year attached."
-            )
-            raise ValueError(msg)
-        used_year_indices.add(best_idx)
-        rows_to_emit.append((row_ord, orphan_years[best_idx][2], cells))
-
-    rows_to_emit.sort(key=lambda item: item[0])
-
-    facts: list[HoldingsFact] = []
-    checks: list[HoldingsSumCheck] = []
-    for _row_ord, yr, cells in rows_to_emit:
-        basis = _default_unlabelled_basis(yr, document_year, form)
-
-        # Statutory Nr. 17 horizontal columns driven by the state profile
-        for col_int, metric_name in form.nr17_horizontal_metrics:
-            col_no = str(col_int)
-            if col_no in cells:
-                val_dec, raw_tok = cells[col_no]
-                facts.append(
-                    HoldingsFact(
-                        printed_name="",
-                        section=None,
-                        fiscal_year=yr,
-                        metric=metric_name,
-                        basis=basis,
-                        value=_scale_to_eur(val_dec, scale_eur),
-                        unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
-                        overview="nr17_total_debt",
-                        page=page.number,
-                        is_municipality_total=True,
-                        basis_inferred=True,
-                    )
-                )
-        terms_i = [
-            _scale_to_eur(cells[str(c)][0], scale_eur)
-            for c in form.nr17_horizontal_total_i_cols
-            if str(c) in cells
-        ]
-        tot_i_key = (
-            str(form.nr17_horizontal_total_i_col)
-            if form.nr17_horizontal_total_i_col is not None
-            else None
-        )
-        if tot_i_key is not None and tot_i_key in cells and terms_i:
-            checks.append(
-                _sum_check_nr17(
-                    check_kind="total_debt_i",
-                    fiscal_year=yr,
-                    printed_eur=_scale_to_eur(cells[tot_i_key][0], scale_eur),
-                    terms_eur=terms_i,
-                    page_number=page.number,
-                    scale_eur=scale_eur,
-                )
-            )
-        terms_ii_extra = [
-            _scale_to_eur(cells[str(c)][0], scale_eur)
-            for c in form.nr17_horizontal_total_ii_extra_cols
-            if str(c) in cells
-        ]
-        tot_ii_key = (
-            str(form.nr17_horizontal_total_ii_col)
-            if form.nr17_horizontal_total_ii_col is not None
-            else None
-        )
-        if tot_ii_key is not None and tot_ii_key in cells and (terms_i or terms_ii_extra):
-            checks.append(
-                _sum_check_nr17(
-                    check_kind="total_debt_ii",
-                    fiscal_year=yr,
-                    printed_eur=_scale_to_eur(cells[tot_ii_key][0], scale_eur),
-                    terms_eur=[*terms_i, *terms_ii_extra],
-                    page_number=page.number,
-                    scale_eur=scale_eur,
-                )
-            )
-    return facts, checks
-
-
-def _parse_nr17_transposed(
-    page: Page,
-    *,
-    lines: Sequence[Line],
-    document_year: int,
-    form: HoldingsOverviewForm,
-) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
-    """Parse transposed Nr. 17 table (categories 1..18 as rows, years as columns)."""
-    year_line_idx: int | None = None
-    year_words: list[tuple[int, Word]] = []
-    for i, line in enumerate(lines):
-        yrs = [(int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)]
-        if len(yrs) >= 3:
-            year_line_idx = i
-            year_words = sorted(yrs, key=lambda pair: pair[1].centre)
-            break
-    if year_line_idx is None:
-        return [], []
-
-    anchors = [_ColAnchor(str(yr), yw.x0 - 12.0, yw.x1 + 12.0, yw.centre) for yr, yw in year_words]
-    first_val_x = anchors[0].x0 - 18.0
-    col_spacing = min(
-        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
-        default=46.0,
-    )
-    max_dist = max(22.0, col_spacing * 0.58)
-
-    # Extract numbered rows (1..18) sitting just left of a unit token from `form.unit_scale_tokens`.
-    # Some PDFs put numbers on an adjacent line ±3pt from the row number/label!
-    row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
-    row_scales: dict[int, int] = {}
-    row_y: dict[int, float] = {}
-    orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
-
-    for line in lines[year_line_idx + 1 :]:
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
-            continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
-        left_words = [w for w in clean_words if w.x0 < first_val_x]
-        right_words = [w for w in clean_words if w.x0 >= first_val_x]
-
-        vals: dict[int, tuple[Decimal, str]] = {}
-        for w in right_words:
-            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
-            if col_key is not None:
-                parsed = _parse_german_decimal(w.text, form.empty_markers)
-                if parsed is not None:
-                    vals[int(col_key)] = (parsed, w.text)
-
-        # Locate the row number right before a unit token declared on the state form
-        row_no: int | None = None
-        for idx_w, w in enumerate(left_words):
-            if w.text.isdigit() and 1 <= int(w.text) <= 18 and idx_w + 1 < len(left_words):
-                next_scale = _match_unit_scale_in_text(left_words[idx_w + 1].text, form)
-                if next_scale is not None:
-                    unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 3])
-                    row_no = int(w.text)
-                    row_scales[row_no] = _match_unit_scale_in_text(unit_slice, form) or next_scale
-                    break
-        if row_no is not None:
-            row_y[row_no] = line.y0
-            row_values[row_no] = vals
-        elif vals and not left_words:
-            orphan_value_lines.append((line.y0, vals))
-
-    # Attach orphan value lines (e.g. row 3 values 0.6pt above row 3 label) to nearest row number
-    for oy, ovals in orphan_value_lines:
-        best_r: int | None = None
-        best_dy = 5.0
-        for rno, ry in row_y.items():
-            dy = abs(oy - ry)
-            if dy < best_dy and not row_values.get(rno):
-                best_dy = dy
-                best_r = rno
-        if best_r is not None:
-            row_values[best_r] = ovals
-
-    facts: list[HoldingsFact] = []
-    checks: list[HoldingsSumCheck] = []
-    default_scale = form.default_nr17_scale_eur
-    for yr, _yw in year_words:
-        basis = _default_unlabelled_basis(yr, document_year, form)
-        for rno, metric_name in form.nr17_transposed_metrics:
-            if yr in row_values.get(rno, {}):
-                val_dec, raw_tok = row_values[rno][yr]
-                r_scale = row_scales.get(rno, default_scale)
-                facts.append(
-                    HoldingsFact(
-                        printed_name="",
-                        section=None,
-                        fiscal_year=yr,
-                        metric=metric_name,
-                        basis=basis,
-                        value=_scale_to_eur(val_dec, r_scale),
-                        unit="EUR",
-                        precision_eur=_precision_from_token(raw_tok, scale_eur=r_scale),
-                        overview="nr17_total_debt",
-                        page=page.number,
-                        is_municipality_total=True,
-                        basis_inferred=True,
-                    )
-                )
-        terms_i = [
-            _scale_to_eur(row_values[r][yr][0], row_scales.get(r, default_scale))
-            for r in form.nr17_transposed_total_i_rows
-            if yr in row_values.get(r, {})
-        ]
-        tot_i_row = form.nr17_transposed_total_i_row
-        if tot_i_row is not None and yr in row_values.get(tot_i_row, {}) and terms_i:
-            tot_i_scale = row_scales.get(tot_i_row, default_scale)
-            checks.append(
-                _sum_check_nr17(
-                    check_kind="total_debt_i",
-                    fiscal_year=yr,
-                    printed_eur=_scale_to_eur(row_values[tot_i_row][yr][0], tot_i_scale),
-                    terms_eur=terms_i,
-                    page_number=page.number,
-                    scale_eur=tot_i_scale,
-                )
-            )
-        terms_ii_extra = [
-            _scale_to_eur(row_values[r][yr][0], row_scales.get(r, default_scale))
-            for r in form.nr17_transposed_total_ii_extra_rows
-            if yr in row_values.get(r, {})
-        ]
-        tot_ii_row = form.nr17_transposed_total_ii_row
-        if (
-            tot_ii_row is not None
-            and yr in row_values.get(tot_ii_row, {})
-            and (terms_i or terms_ii_extra)
-        ):
-            tot_ii_scale = row_scales.get(tot_ii_row, default_scale)
-            checks.append(
-                _sum_check_nr17(
-                    check_kind="total_debt_ii",
-                    fiscal_year=yr,
-                    printed_eur=_scale_to_eur(row_values[tot_ii_row][yr][0], tot_ii_scale),
-                    terms_eur=[*terms_i, *terms_ii_extra],
-                    page_number=page.number,
-                    scale_eur=tot_ii_scale,
-                )
-            )
     return facts, checks
 
 
@@ -1806,8 +1523,12 @@ def read_holdings_pages(
             if not p_facts:
                 p_facts = _parse_nr16_subtables(page, start_idx=start_idx, form=form)
         elif overview == "nr17_total_debt":
-            p_facts, p_checks = _parse_nr17(
-                page, start_idx=start_idx, document_year=document_year, form=form
+            p_facts, p_checks = _nr17_from_schedule_reader(
+                page,
+                start_idx=start_idx,
+                document_year=document_year,
+                profile=profile,
+                form=form,
             )
         if p_facts or p_checks:
             matched_overview_pages.append((page.number, overview))

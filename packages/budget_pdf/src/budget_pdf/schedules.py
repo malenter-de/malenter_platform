@@ -1,0 +1,2806 @@
+"""Pure, state-profile-driven PDF reader for statutory budget schedules.
+
+Reads statutory budget schedules outside core result/financial statements
+(debt, total municipal debt, liabilities by remaining term, credit-like leases,
+commitment maturities, reserves/special items/provisions, five-year equity and
+reserves, accounts-report debt overview, third-party money held, and cash-flow
+memo redemption splits) into the neutral :mod:`malenter.schedule_reading`
+handover types.
+
+Every heading, legal reference, column meaning, stable row key, and sum rule
+comes from :class:`haushaltsrecht.StatutoryScheduleForm` on a
+:class:`haushaltsrecht.StateProfile`. This module knows no municipality, no
+fixed year, no fixed page, and no database.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from statistics import median
+
+from budget_pdf.text import Line, Page, Word, read_pages, scan_pages_matching_tokens
+from haushaltsrecht import (
+    ScheduleColumnSpec,
+    ScheduleRowSpec,
+    StateProfile,
+    StatutoryScheduleForm,
+    get_state_profile,
+)
+from malenter.schedule_reading import (
+    ScheduleCheck,
+    ScheduleReading,
+    ScheduleRow,
+    ScheduleTable,
+    ScheduleUnreadable,
+)
+
+__all__ = [
+    "parse_nr17_schedule_page",
+    "read_schedules",
+    "read_schedules_pages",
+]
+
+_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+_EXACT_YEAR_RE = re.compile(r"^(19\d{2}|20\d{2})$")
+_VE_YEAR_RE = re.compile(r"^(19\d{2}|20\d{2})(ff\.?)?$", re.IGNORECASE)
+_DATE_RE = re.compile(r"\b(\d{2})\.(\d{2})\.(19\d{2}|20\d{2})\b")
+_SUPERSCRIPT_RE = re.compile(r"^\d+\)$")
+_PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}|\d{1,3}\s*/\s*\d{1,3}|-\s*\d{1,3}\s*-)$")
+_FOOTNOTE_LINE_RE = re.compile(r"^(\d+)\)\s*(.+)$")
+_NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?[+-]?$")
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+_UNREADABLE_UNKNOWN_THRESHOLD = 20
+
+
+@dataclass(frozen=True)
+class _ColAnchor:
+    """Horizontal span of one printed table column."""
+
+    key: str
+    x0: float
+    x1: float
+    centre: float
+
+
+# --- Shared low-level helpers -----------------------------------------------
+
+
+def _norm_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _slugify(text: str) -> str:
+    folded = (
+        text.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    )
+    slug = _SLUG_RE.sub("_", folded).strip("_")
+    return slug or "row"
+
+
+def _parse_german_decimal(
+    raw: str,
+    empty_markers: frozenset[str],
+    *,
+    allow_percent: bool = False,
+) -> Decimal | None:
+    """Parse a German-formatted number (including trailing ``-`` and ``€``/``%``)."""
+    cleaned = raw.strip().replace("\u00a0", "").replace(" ", "")
+    if not cleaned:
+        return None
+    low = cleaned.lower()
+    if low in empty_markers:
+        return None
+    if cleaned.endswith("€"):
+        cleaned = cleaned[:-1]
+    elif low.endswith("eur"):
+        cleaned = cleaned[:-3]
+    if allow_percent and cleaned.endswith("%"):
+        cleaned = cleaned[:-1]
+    # Strip footnote superscripts glued to the end like `123,45)` if safe
+    cleaned = cleaned.strip()
+    if not cleaned or cleaned.lower() in empty_markers:
+        return None
+    trailing_neg = False
+    if cleaned.endswith("-") and not cleaned.startswith("-"):
+        trailing_neg = True
+        cleaned = cleaned[:-1]
+    elif cleaned.endswith("+") and not cleaned.startswith("+"):
+        cleaned = cleaned[:-1]
+    if not _NUMERIC_TOKEN_RE.fullmatch(cleaned):
+        return None
+    if "," in cleaned:
+        int_part, frac_part = cleaned.split(",", 1)
+        int_part = int_part.replace(".", "")
+        norm = f"{int_part}.{frac_part}"
+    elif "." in cleaned:
+        # Distinguish German thousands separator (`1.234`) from decimal dot
+        parts = cleaned.lstrip("+-").split(".")
+        if len(parts) >= 2 and all(len(p) == 3 for p in parts[1:]):
+            norm = cleaned.replace(".", "")
+        else:
+            norm = cleaned
+    else:
+        norm = cleaned
+    try:
+        val = Decimal(norm)
+    except InvalidOperation:
+        return None
+    if trailing_neg:
+        val = -val
+    return val
+
+
+def _scale_amount(value: Decimal, scale_eur: int) -> Decimal:
+    """Multiply ``value`` by ``scale_eur`` and normalize integer results cleanly."""
+    scaled = value * Decimal(scale_eur)
+    if scaled == scaled.to_integral_value():
+        return scaled.quantize(Decimal("1"))
+    return scaled.normalize()
+
+
+def _precision_from_token(raw_token: str, *, scale_eur: int) -> int:
+    """Return the rounding precision in euros implied by ``raw_token`` at ``scale_eur``."""
+    cleaned = raw_token.strip().replace("€", "").replace("%", "").rstrip("+-")
+    decimals = len(cleaned.split(",", 1)[1]) if "," in cleaned else 0
+    step = Decimal(scale_eur) / (Decimal(10) ** decimals)
+    return max(1, int(step))
+
+
+def _filter_superscripts(words: Sequence[Word]) -> list[Word]:
+    """Drop standalone superscript footnote markers such as ``1)`` or raised small digits."""
+    if not words:
+        return []
+    heights = [w.y1 - w.y0 for w in words if (w.y1 - w.y0) > 0]
+    med_h = median(heights) if heights else 0.0
+    base_y = median([w.y0 for w in words]) if len(words) >= 2 else 0.0
+    out: list[Word] = []
+    for w in words:
+        if _SUPERSCRIPT_RE.fullmatch(w.text):
+            continue
+        if len(words) >= 2 and med_h > 0:
+            h = w.y1 - w.y0
+            if h < 0.78 * med_h and w.y0 > base_y + 1.4 and re.fullmatch(r"[\d*)\]]+", w.text):
+                continue
+        out.append(w)
+    return out
+
+
+def _join_adjacent_numeric_words(words: Sequence[Word]) -> list[Word]:
+    """Re-join split numeric tokens (for example ``1`` + ``.234`` or ``-`` + ``50``)."""
+    out: list[Word] = []
+    for w in words:
+        if (
+            out
+            and w.x0 - out[-1].x1 <= 4.0
+            and abs(w.y0 - out[-1].y0) <= 2.5
+            and (
+                (out[-1].text in {"+", "-"} and w.text[0].isdigit())
+                or (out[-1].text.replace(".", "").isdigit() and w.text.startswith((".", ",")))
+                or (
+                    out[-1].text.isdigit()
+                    and len(out[-1].text) <= 2
+                    and re.fullmatch(r"\.\d{3}(?:,\d+)?", w.text)
+                )
+                or (
+                    out[-1].text.isdigit()
+                    and re.fullmatch(r"\d{3}(?:,\d+)?", w.text)
+                    and w.x0 - out[-1].x1 <= 2.2
+                )
+            )
+        ):
+            prev = out[-1]
+            out[-1] = Word(
+                text=prev.text + w.text,
+                x0=prev.x0,
+                x1=w.x1,
+                y0=min(prev.y0, w.y0),
+                y1=max(prev.y1, w.y1),
+            )
+            continue
+        out.append(w)
+    return out
+
+
+def _assign_word_to_anchor(
+    word: Word,
+    anchors: Sequence[_ColAnchor],
+    *,
+    max_dist: float,
+) -> str | None:
+    """Assign a word to the nearest column anchor within ``max_dist``."""
+    best_key: str | None = None
+    best_dist = max_dist
+    for anchor in anchors:
+        if anchor.x0 <= word.centre <= anchor.x1:
+            dist = abs(word.centre - anchor.centre)
+        else:
+            dist = min(abs(word.centre - anchor.centre), abs(word.x1 - anchor.x1))
+        if dist <= best_dist:
+            best_dist = dist
+            best_key = anchor.key
+    return best_key
+
+
+def _match_unit_scale(text: str, form: StatutoryScheduleForm) -> int | None:
+    low = _norm_ws(text).lower()
+    if not low:
+        return None
+    if re.search(r"(?:eur|€)\s*/\s*ew", low):
+        return 1
+    for token, scale in form.unit_scale_tokens:
+        pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
+        if re.search(pat, low):
+            return scale
+    return None
+
+
+def _detect_scale_eur(
+    lines: Sequence[Line],
+    form: StatutoryScheduleForm,
+    *,
+    default_scale_eur: int | None = None,
+) -> int:
+    header_text = " ".join(_norm_ws(line.text) for line in lines).lower()
+    # Strip per-capita ratios (`EUR/Ew.`, `€/Ew.`) before scanning table-wide monetary unit
+    cleaned = re.sub(r"(?:eur|€)\s*/\s*[a-zäöüß.]+", " ", header_text)
+    for token, scale in form.unit_scale_tokens:
+        pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
+        if re.search(pat, cleaned):
+            return scale
+    if default_scale_eur is not None:
+        return default_scale_eur
+    return form.default_unit_eur or 1
+
+
+def _is_footer_line(line: Line, form: StatutoryScheduleForm) -> bool:
+    text = _norm_ws(line.text)
+    if not text:
+        return True
+    if _PAGE_NUMBER_ONLY_RE.fullmatch(text):
+        return True
+    if len(text) == 1 and text.isalpha():
+        # Vertical rotated margin text like `S e i t e 9 v o n 4 8`
+        return True
+    if re.match(r"^\(cid:\d+\)", text):
+        return True
+    return any(re.match(pat, text, re.IGNORECASE) for pat in form.footer_line_patterns)
+
+
+def _is_footnote_line(line: Line, form: StatutoryScheduleForm) -> bool:
+    text = _norm_ws(line.text)
+    low = text.lower()
+    if _FOOTNOTE_LINE_RE.match(text):
+        return any(hint in low for hint in form.footnote_hints)
+    if any(hint in low for hint in form.footnote_hints):
+        # Avoid flagging numeric table rows
+        has_decimal = any(
+            _parse_german_decimal(w.text, form.empty_cell_markers) is not None
+            for w in line.words[1:]
+        )
+        if not has_decimal:
+            return True
+    return False
+
+
+def _is_stop_heading(line: Line, form: StatutoryScheduleForm) -> bool:
+    low = _norm_ws(line.text).lower()
+    return any(tok in low for tok in form.stop_heading_tokens)
+
+
+def _infer_basis(
+    label_text: str,
+    fiscal_year: int | None,
+    document_year: int,
+    form: StatutoryScheduleForm,
+    *,
+    document_kind: str = "budget_plan",
+) -> tuple[str | None, bool]:
+    low = _norm_ws(label_text).lower()
+    for tok in form.actual_tokens:
+        if re.search(rf"\b{re.escape(tok)}\b", low):
+            return ("actual", False)
+    for tok in form.plan_tokens:
+        if re.search(rf"\b{re.escape(tok)}\b", low):
+            return ("plan", False)
+    if document_kind == "annual_accounts":
+        return ("actual", False)
+    if fiscal_year is not None and form.unlabelled_actual_lag_years is not None:
+        if fiscal_year <= document_year - form.unlabelled_actual_lag_years:
+            return ("actual", True)
+        return ("plan", True)
+    return (None, False)
+
+
+def _collect_footnotes(lines: Sequence[Line], form: StatutoryScheduleForm) -> dict[str, str]:
+    """Extract numbered footnotes ``1) ...`` printed below a schedule table."""
+    footnotes: dict[str, str] = {}
+    current_mark: str | None = None
+    for idx, line in enumerate(lines):
+        if _is_footer_line(line, form):
+            continue
+        text = _norm_ws(line.text)
+        m = _FOOTNOTE_LINE_RE.match(text)
+        if m:
+            mark, body = m.group(1), m.group(2).strip()
+            footnotes[mark] = body
+            current_mark = mark
+            continue
+        # Standalone marker `1)` followed on next line by text
+        if _SUPERSCRIPT_RE.fullmatch(text):
+            mark = text[:-1]
+            if idx + 1 < len(lines):
+                next_text = _norm_ws(lines[idx + 1].text)
+                if next_text and not _is_footer_line(lines[idx + 1], form):
+                    footnotes[mark] = next_text
+                    current_mark = mark
+            continue
+        if (
+            current_mark is not None
+            and any(h in text.lower() for h in form.footnote_hints)
+            and text not in footnotes[current_mark]
+        ):
+            footnotes[current_mark] = f"{footnotes[current_mark]} {text}".strip()
+    return footnotes
+
+
+def _aggregate_check_status(
+    checks: Sequence[ScheduleCheck],
+    *,
+    has_rows: bool,
+    is_empty_notice: bool = False,
+    problems: Sequence[str] = (),
+) -> str:
+    if is_empty_notice:
+        return "empty_notice"
+    if problems or not has_rows:
+        return "incomplete"
+    statuses = {c.status for c in checks}
+    if "failed" in statuses:
+        return "failed"
+    if "rounding" in statuses:
+        return "rounding"
+    return "exact"
+
+
+def _make_check(
+    *,
+    schedule: str,
+    check_kind: str,
+    subject: str,
+    printed: Decimal,
+    computed: Decimal,
+    tolerance: Decimal,
+    fiscal_year: int | None,
+    page_number: int,
+    note: str | None = None,
+) -> ScheduleCheck:
+    diff = abs(printed - computed)
+    if diff == 0:
+        status = "exact"
+    elif diff <= tolerance:
+        status = "rounding"
+    else:
+        status = "failed"
+    return ScheduleCheck(
+        schedule=schedule,
+        check_kind=check_kind,
+        subject=subject,
+        printed_value=printed,
+        computed_value=computed,
+        tolerance=tolerance,
+        status=status,
+        fiscal_year=fiscal_year,
+        page=page_number,
+        note=note,
+    )
+
+
+def _match_form_on_page(
+    page: Page,
+    form: StatutoryScheduleForm,
+) -> int | None:
+    """Return the 0-based start line index if ``page`` starts ``form``, else None."""
+    if not page.lines:
+        return None
+    full_low = "\n".join(_norm_ws(ln.text).lower() for ln in page.lines)
+    if any(ex in full_low for ex in form.exclude_tokens):
+        # Refuse table-of-contents pages or pages whose topic is excluded by the form
+        if "inhaltsverzeichnis" in full_low:
+            return None
+        for ex in form.exclude_tokens:
+            if ex != "inhaltsverzeichnis" and ex in full_low:
+                return None
+
+    for idx, line in enumerate(page.lines):
+        # Check a small heading window starting at `idx`
+        window = " ".join(_norm_ws(ln.text).lower() for ln in page.lines[idx : idx + 6])
+        line_low = _norm_ws(line.text).lower()
+        for token_group in form.heading_all_tokens:
+            if all(tok in window for tok in token_group) and any(
+                tok in line_low for tok in token_group
+            ):
+                return idx
+    return None
+
+
+def _extract_title(lines: Sequence[Line], *, max_lines: int = 3) -> str:
+    parts: list[str] = []
+    for line in lines[:max_lines]:
+        txt = _norm_ws(line.text)
+        if not txt:
+            continue
+        parts.append(txt)
+    return " — ".join(parts) if parts else ""
+
+
+# --- 1. Single shared Nr. 17 parser (`nr17_dual`) ---------------------------
+
+
+def _nr17_sum_check(
+    *,
+    schedule: str,
+    check_kind: str,
+    fiscal_year: int,
+    printed_eur: Decimal,
+    terms_eur: Sequence[Decimal],
+    page_number: int,
+    scale_eur: int,
+) -> ScheduleCheck:
+    computed = sum(terms_eur, Decimal(0))
+    step_tol = max(Decimal("1"), Decimal(scale_eur) / Decimal("200"))
+    tol = Decimal(max(1, len(terms_eur))) * step_tol
+    return _make_check(
+        schedule=schedule,
+        check_kind=check_kind,
+        subject=f"{check_kind}:{fiscal_year}",
+        printed=printed_eur,
+        computed=computed,
+        tolerance=tol,
+        fiscal_year=fiscal_year,
+        page_number=page_number,
+    )
+
+
+def _parse_nr17_horizontal(
+    page: Page,
+    *,
+    lines: Sequence[Line],
+    col_num_idx: int,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
+    """Parse horizontal Nr. 17 table (years as rows, columns 1..21)."""
+    scale_eur = _detect_scale_eur(
+        lines[:col_num_idx],
+        form,
+        default_scale_eur=form.default_unit_eur or 1_000_000,
+    )
+    col_words = lines[col_num_idx].words
+    anchors = [
+        _ColAnchor(w.text, w.x0 - 10.0, w.x1 + 18.0, w.centre)
+        for w in col_words[1:]
+        if w.text.isdigit()
+    ]
+    if len(anchors) < 13:
+        return [], [], scale_eur, {}
+    first_val_x = col_words[1].x0 - 15.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=36.0,
+    )
+    max_dist = max(20.0, col_spacing * 0.62)
+
+    rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
+    orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
+    orphan_years: list[tuple[int, float, int, tuple[str, ...]]] = []
+    body_lines = lines[col_num_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+
+    for row_ord, line in enumerate(body_lines):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+            continue
+        marks = tuple(w.text[:-1] for w in line.words if _SUPERSCRIPT_RE.fullmatch(w.text))
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        yr_m = _YEAR_RE.search(" ".join(w.text for w in left_words))
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if col_key is not None and col_key not in cells:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    cells[col_key] = (parsed, w.text)
+        if yr_m is not None and cells:
+            rows_to_emit.append((row_ord, int(yr_m.group(1)), cells, marks))
+        elif cells:
+            orphan_values.append((row_ord, line.y0, cells, marks))
+        elif yr_m is not None and not right_words:
+            orphan_years.append((row_ord, line.y0, int(yr_m.group(1)), marks))
+
+    used_year_indices: set[int] = set()
+    for row_ord, vy, cells, vmarks in orphan_values:
+        best_idx: int | None = None
+        best_dy = 6.0
+        for idx_y, (_y_ord, yy, _yr, _ymarks) in enumerate(orphan_years):
+            if idx_y in used_year_indices:
+                continue
+            dy = abs(vy - yy)
+            if dy <= best_dy:
+                best_dy = dy
+                best_idx = idx_y
+        if best_idx is None:
+            msg = (
+                f"Statutory schedule {form.key} on page {page.number} has a numeric row "
+                f"({sorted(cells)}) with no fiscal year attached."
+            )
+            raise ValueError(msg)
+        used_year_indices.add(best_idx)
+        merged_marks = tuple(dict.fromkeys([*vmarks, *orphan_years[best_idx][3]]))
+        rows_to_emit.append((row_ord, orphan_years[best_idx][2], cells, merged_marks))
+
+    rows_to_emit.sort(key=lambda item: item[0])
+
+    spec_by_key = {spec.key: spec for spec in form.rows}
+    out_rows: list[ScheduleRow] = []
+    out_checks: list[ScheduleCheck] = []
+
+    for _row_ord, yr, cells, marks in rows_to_emit:
+        basis, basis_inferred = _infer_basis("", yr, document_year, form)
+        for spec_order, spec in enumerate(form.rows, start=1):
+            if spec.horizontal_col is None:
+                continue
+            col_no = str(spec.horizontal_col)
+            if col_no not in cells:
+                continue
+            val_dec, raw_tok = cells[col_no]
+            cell_scale = 1 if spec.unit == "EUR_per_resident" else scale_eur
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=spec.key,
+                    printed_label=spec.label_tokens[0] if spec.label_tokens else spec.key,
+                    row_order=spec_order,
+                    column_meaning=spec.column_meaning or "stock_at_date",
+                    amount=_scale_amount(val_dec, cell_scale),
+                    unit=spec.unit,
+                    is_total=spec.is_total,
+                    basis=basis,
+                    basis_inferred=basis_inferred,
+                    fiscal_year=yr,
+                    as_of_date=f"{yr}-12-31",
+                    precision_eur=(
+                        _precision_from_token(raw_tok, scale_eur=cell_scale)
+                        if spec.unit == "EUR"
+                        else None
+                    ),
+                    page=page.number,
+                    footnote_marks=marks,
+                )
+            )
+        for rule in form.sum_rules:
+            tot_spec = spec_by_key.get(rule.total_key)
+            if tot_spec is None or tot_spec.horizontal_col is None:
+                continue
+            tot_col = str(tot_spec.horizontal_col)
+            if tot_col not in cells:
+                continue
+            terms: list[Decimal] = []
+            for add_key in rule.add_keys:
+                add_spec = spec_by_key.get(add_key)
+                if add_spec is not None and add_spec.horizontal_col is not None:
+                    cno = str(add_spec.horizontal_col)
+                    if cno in cells:
+                        terms.append(_scale_amount(cells[cno][0], scale_eur))
+            if terms:
+                out_checks.append(
+                    _nr17_sum_check(
+                        schedule=form.key,
+                        check_kind=rule.check_kind,
+                        fiscal_year=yr,
+                        printed_eur=_scale_amount(cells[tot_col][0], scale_eur),
+                        terms_eur=terms,
+                        page_number=page.number,
+                        scale_eur=scale_eur,
+                    )
+                )
+
+    return out_rows, out_checks, scale_eur, footnotes
+
+
+def _parse_nr17_transposed(
+    page: Page,
+    *,
+    lines: Sequence[Line],
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
+    """Parse transposed Nr. 17 table (categories 1..18 as rows, years as columns)."""
+    year_line_idx: int | None = None
+    year_words: list[tuple[int, Word]] = []
+    for i, line in enumerate(lines):
+        yrs = [(int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)]
+        if len(yrs) >= 3:
+            year_line_idx = i
+            year_words = sorted(yrs, key=lambda pair: pair[1].centre)
+            break
+    if year_line_idx is None:
+        return [], [], form.default_unit_eur or 1_000_000, {}
+
+    anchors = [_ColAnchor(str(yr), yw.x0 - 12.0, yw.x1 + 12.0, yw.centre) for yr, yw in year_words]
+    first_val_x = anchors[0].x0 - 18.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=46.0,
+    )
+    max_dist = max(22.0, col_spacing * 0.58)
+
+    body_lines = lines[year_line_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+
+    row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
+    row_scales: dict[int, int] = {}
+    row_labels: dict[int, str] = {}
+    row_y: dict[int, float] = {}
+    orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
+
+    for line in body_lines:
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+
+        vals: dict[int, tuple[Decimal, str]] = {}
+        for w in right_words:
+            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if col_key is not None:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    vals[int(col_key)] = (parsed, w.text)
+
+        row_no: int | None = None
+        for idx_w, w in enumerate(left_words):
+            if w.text.isdigit() and 1 <= int(w.text) <= 20 and idx_w + 1 < len(left_words):
+                next_scale = _match_unit_scale(left_words[idx_w + 1].text, form)
+                if next_scale is not None:
+                    unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 3])
+                    row_no = int(w.text)
+                    row_scales[row_no] = _match_unit_scale(unit_slice, form) or next_scale
+                    row_labels[row_no] = _norm_ws(" ".join(lw.text for lw in left_words[:idx_w]))
+                    break
+        if row_no is not None:
+            row_y[row_no] = line.y0
+            row_values[row_no] = vals
+        elif vals and not left_words:
+            orphan_value_lines.append((line.y0, vals))
+
+    for oy, ovals in orphan_value_lines:
+        best_r: int | None = None
+        best_dy = 5.0
+        for rno, ry in row_y.items():
+            dy = abs(oy - ry)
+            if dy < best_dy and not row_values.get(rno):
+                best_dy = dy
+                best_r = rno
+        if best_r is not None:
+            row_values[best_r] = ovals
+
+    default_scale = form.default_unit_eur or 1_000_000
+    spec_by_key = {spec.key: spec for spec in form.rows}
+    out_rows: list[ScheduleRow] = []
+    out_checks: list[ScheduleCheck] = []
+
+    for yr, _yw in year_words:
+        basis, basis_inferred = _infer_basis("", yr, document_year, form)
+        for spec_order, spec in enumerate(form.rows, start=1):
+            if spec.transposed_row is None:
+                continue
+            rno = spec.transposed_row
+            if yr not in row_values.get(rno, {}):
+                continue
+            val_dec, raw_tok = row_values[rno][yr]
+            r_scale = 1 if spec.unit == "EUR_per_resident" else row_scales.get(rno, default_scale)
+            printed_lbl = row_labels.get(rno) or (
+                spec.label_tokens[0] if spec.label_tokens else spec.key
+            )
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=spec.key,
+                    printed_label=printed_lbl,
+                    row_order=spec_order,
+                    column_meaning=spec.column_meaning or "stock_at_date",
+                    amount=_scale_amount(val_dec, r_scale),
+                    unit=spec.unit,
+                    is_total=spec.is_total,
+                    basis=basis,
+                    basis_inferred=basis_inferred,
+                    fiscal_year=yr,
+                    as_of_date=f"{yr}-12-31",
+                    precision_eur=(
+                        _precision_from_token(raw_tok, scale_eur=r_scale)
+                        if spec.unit == "EUR"
+                        else None
+                    ),
+                    page=page.number,
+                )
+            )
+        for rule in form.sum_rules:
+            tot_spec = spec_by_key.get(rule.total_key)
+            if tot_spec is None or tot_spec.transposed_row is None:
+                continue
+            tot_r = tot_spec.transposed_row
+            if yr not in row_values.get(tot_r, {}):
+                continue
+            terms: list[Decimal] = []
+            for add_key in rule.add_keys:
+                add_spec = spec_by_key.get(add_key)
+                if add_spec is not None and add_spec.transposed_row is not None:
+                    ar = add_spec.transposed_row
+                    if yr in row_values.get(ar, {}):
+                        terms.append(
+                            _scale_amount(row_values[ar][yr][0], row_scales.get(ar, default_scale))
+                        )
+            if terms:
+                tot_scale = row_scales.get(tot_r, default_scale)
+                out_checks.append(
+                    _nr17_sum_check(
+                        schedule=form.key,
+                        check_kind=rule.check_kind,
+                        fiscal_year=yr,
+                        printed_eur=_scale_amount(row_values[tot_r][yr][0], tot_scale),
+                        terms_eur=terms,
+                        page_number=page.number,
+                        scale_eur=tot_scale,
+                    )
+                )
+
+    table_scale = row_scales.get(1, default_scale)
+    return out_rows, out_checks, table_scale, footnotes
+
+
+def parse_nr17_schedule_page(
+    page: Page,
+    *,
+    start_idx: int,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
+    """Single shared parser for dual-layout total municipal debt schedules (horizontal & transposed)."""
+    lines = page.lines[start_idx:]
+    col_prefix = list(form.col_number_prefix)
+    col_num_idx: int | None = None
+    for i, line in enumerate(lines):
+        tokens = [w.text for w in line.words]
+        if len(tokens) >= 14 and tokens[: len(col_prefix)] == col_prefix:
+            col_num_idx = i
+            break
+    if col_num_idx is not None:
+        return _parse_nr17_horizontal(
+            page,
+            lines=lines,
+            col_num_idx=col_num_idx,
+            document_year=document_year,
+            form=form,
+        )
+    return _parse_nr17_transposed(page, lines=lines, document_year=document_year, form=form)
+
+
+# --- 2. `year_rows_numbered_cols` (`loans_nr2`) -----------------------------
+
+
+def _parse_year_rows_numbered_cols(
+    page: Page,
+    *,
+    start_idx: int,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+    col_prefix = list(form.col_number_prefix)
+    col_num_idx: int | None = None
+    for i, line in enumerate(lines):
+        tokens = [w.text for w in line.words]
+        if len(tokens) >= 5 and tokens[: len(col_prefix)] == col_prefix:
+            col_num_idx = i
+            break
+    if col_num_idx is None:
+        return None
+
+    scale_eur = _detect_scale_eur(lines[:col_num_idx], form)
+    col_words = lines[col_num_idx].words
+    anchors = [
+        _ColAnchor(w.text, w.x0 - 14.0, w.x1 + 20.0, w.centre)
+        for w in col_words[1:]
+        if w.text.isdigit()
+    ]
+    if not anchors:
+        return None
+    first_val_x = col_words[1].x0 - 18.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=50.0,
+    )
+    max_dist = max(24.0, col_spacing * 0.62)
+
+    col_spec_by_no: dict[str, ScheduleColumnSpec] = {
+        str(c.number): c for c in form.columns if c.number is not None
+    }
+    row_spec_by_meaning: dict[str, tuple[int, ScheduleRowSpec]] = {
+        r.column_meaning: (idx, r)
+        for idx, r in enumerate(form.rows, start=1)
+        if r.column_meaning is not None
+    }
+
+    body_lines = lines[col_num_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+    out_rows: list[ScheduleRow] = []
+    out_checks: list[ScheduleCheck] = []
+
+    for line in body_lines:
+        if _is_stop_heading(line, form):
+            break
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+        yr_m = _YEAR_RE.search(left_text)
+        if yr_m is None or not right_words:
+            continue
+        yr = int(yr_m.group(1))
+        basis, basis_inferred = _infer_basis(
+            left_text, yr, document_year, form, document_kind=document_kind
+        )
+
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if ckey is not None and ckey not in cells:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    cells[ckey] = (parsed, w.text)
+        if not cells:
+            continue
+
+        by_meaning: dict[str, Decimal] = {}
+        for cno, (val_dec, raw_tok) in cells.items():
+            cspec = col_spec_by_no.get(cno)
+            if cspec is None:
+                continue
+            cell_scale = 1 if cspec.unit == "EUR_per_resident" else scale_eur
+            scaled = _scale_amount(val_dec, cell_scale)
+            by_meaning[cspec.meaning] = scaled
+            row_order, rspec = row_spec_by_meaning.get(
+                cspec.meaning, (int(cno), ScheduleRowSpec(key=cspec.meaning))
+            )
+            as_of: str | None = None
+            if cspec.date_role == "year_start":
+                as_of = f"{yr}-01-01"
+            elif cspec.date_role == "year_end":
+                as_of = f"{yr}-12-31"
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=rspec.key,
+                    printed_label=left_text,
+                    row_order=row_order,
+                    column_meaning=cspec.meaning,
+                    amount=scaled,
+                    unit=cspec.unit,
+                    is_total=rspec.is_total,
+                    basis=basis,
+                    basis_inferred=basis_inferred,
+                    fiscal_year=yr,
+                    as_of_date=as_of,
+                    precision_eur=(
+                        _precision_from_token(raw_tok, scale_eur=cell_scale)
+                        if cspec.unit == "EUR"
+                        else None
+                    ),
+                    page=page.number,
+                )
+            )
+
+        for rule in form.sum_rules:
+            if (
+                rule.check_kind == "rollforward"
+                and rule.total_meaning is not None
+                and rule.total_meaning in by_meaning
+            ):
+                if not all(m in by_meaning for m in rule.add_meanings):
+                    continue
+                if not all(m in by_meaning for m in rule.subtract_meanings):
+                    continue
+                computed = sum((by_meaning[m] for m in rule.add_meanings), Decimal(0)) - sum(
+                    (by_meaning[m] for m in rule.subtract_meanings), Decimal(0)
+                )
+                tol = Decimal(scale_eur)
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="rollforward",
+                        subject=f"rollforward:{yr}",
+                        printed=by_meaning[rule.total_meaning],
+                        computed=computed,
+                        tolerance=tol,
+                        fiscal_year=yr,
+                        page_number=page.number,
+                    )
+                )
+
+    if not out_rows:
+        return None
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(lines[:col_num_idx]),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 3. `liabilities_maturity` (Anlage 4.2) ---------------------------------
+
+
+def _match_row_spec(
+    code: str | None,
+    label_lower: str,
+    specs: Sequence[ScheduleRowSpec],
+    *,
+    prefer_label_first: bool = False,
+) -> tuple[int, ScheduleRowSpec] | None:
+    """Match a row against ``specs`` by code and/or label tokens."""
+    if prefer_label_first:
+        for idx, spec in enumerate(specs, start=1):
+            if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
+                return (idx, spec)
+    if code is not None:
+        code_norm = code.strip().lower().rstrip(".")
+        for idx, spec in enumerate(specs, start=1):
+            if spec.code is not None and spec.code.strip().lower().rstrip(".") == code_norm:
+                return (idx, spec)
+    for idx, spec in enumerate(specs, start=1):
+        if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
+            return (idx, spec)
+    return None
+
+
+def _parse_liabilities_maturity(
+    page: Page,
+    *,
+    start_idx: int,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+    col_prefix = list(form.col_number_prefix)
+    col_num_idx: int | None = None
+    for i, line in enumerate(lines):
+        tokens = [w.text for w in line.words]
+        if len(tokens) >= 7 and tokens[: len(col_prefix)] == col_prefix:
+            col_num_idx = i
+            break
+    if col_num_idx is None:
+        return None
+
+    scale_eur = _detect_scale_eur(lines[:col_num_idx], form, default_scale_eur=1)
+    col_words = lines[col_num_idx].words
+    # Columns 1 & 2 are row label / code; columns 3..end are the 5 numeric columns
+    # (note: 2022-2024 print column numbers `1 2 3 4 5 6 8`, 2025 prints `1 2 3 4 5 6 7`).
+    num_col_words = [w for w in col_words[2:] if w.text.isdigit()]
+    if len(num_col_words) < len(form.columns):
+        return None
+    # Map positional numeric anchors directly to `form.columns`
+    anchors = [
+        _ColAnchor(cspec.meaning, w.x0 - 20.0, w.x1 + 22.0, w.centre)
+        for cspec, w in zip(form.columns, num_col_words, strict=False)
+    ]
+    col_spec_by_meaning = {c.meaning: c for c in form.columns}
+    first_val_x = num_col_words[0].x0 - 30.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=60.0,
+    )
+    max_dist = max(28.0, col_spacing * 0.62)
+
+    body_lines = lines[col_num_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+    out_rows: list[ScheduleRow] = []
+    # Track values by (row_key, meaning) for sum checks
+    matrix: dict[str, dict[str, Decimal]] = {}
+    code_re = re.compile(r"(?:^|\b)(4(?:\.\d+){1,2})\b")
+
+    pending_label_parts: list[str] = []
+    pending_code: str | None = None
+    in_memo = False
+
+    def _flush_row(
+        code: str | None,
+        label: str,
+        cells: dict[str, tuple[Decimal, str]],
+        line_page: int,
+    ) -> None:
+        nonlocal in_memo
+        label_norm = _norm_ws(label)
+        label_low = label_norm.lower()
+        candidates = (
+            [r for r in form.rows if r.section == "Nachrichtlich"]
+            if in_memo
+            else [r for r in form.rows if r.section != "Nachrichtlich"]
+        )
+        matched = _match_row_spec(code, label_low, candidates)
+        if matched is None:
+            matched = _match_row_spec(code, label_low, form.rows)
+        if matched is None:
+            return
+        _local_idx, spec = matched
+        row_order = next(
+            (i for i, r in enumerate(form.rows, start=1) if r.key == spec.key),
+            _local_idx,
+        )
+        for meaning, (val_dec, raw_tok) in cells.items():
+            cspec = col_spec_by_meaning[meaning]
+            scaled = _scale_amount(val_dec, scale_eur)
+            matrix.setdefault(spec.key, {})[meaning] = scaled
+            fy = document_year - 1 if cspec.date_role == "prior_year_end" else document_year
+            as_of = f"{fy}-12-31"
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=spec.key,
+                    printed_label=label_norm,
+                    row_order=row_order,
+                    column_meaning=meaning,
+                    amount=scaled,
+                    unit=cspec.unit,
+                    is_total=spec.is_total,
+                    basis="actual",
+                    basis_inferred=False,
+                    fiscal_year=fy,
+                    as_of_date=as_of,
+                    precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                    page=line_page,
+                    section=spec.section,
+                )
+            )
+
+    for line in body_lines:
+        if _is_footer_line(line, form):
+            continue
+        text = _norm_ws(line.text)
+        low = text.lower()
+        if low.startswith("nachrichtlich"):
+            in_memo = True
+            pending_label_parts = []
+            pending_code = None
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            mkey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if mkey is not None and mkey not in cells:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    cells[mkey] = (parsed, w.text)
+
+        code_m = code_re.search(left_text)
+        if code_m and not cells:
+            # Start of a wrapped row whose numbers appear on the next line
+            pending_code = code_m.group(1)
+            pending_label_parts = [left_text]
+            continue
+
+        if cells:
+            if code_m:
+                row_code = code_m.group(1)
+                row_label = left_text
+                pending_code = None
+                pending_label_parts = []
+            else:
+                row_code = pending_code
+                parts = (
+                    [*pending_label_parts, left_text] if left_text else list(pending_label_parts)
+                )
+                row_label = _norm_ws(" ".join(parts))
+                pending_code = None
+                pending_label_parts = []
+            if row_label:
+                _flush_row(row_code, row_label, cells, page.number)
+        elif (
+            left_text
+            and not _is_footnote_line(line, form)
+            and not any(
+                tok in left_text.lower()
+                for tok in ("verbindlichkeiten", "art der", "gesamtbetrag", "restlaufzeit")
+            )
+        ):
+            pending_label_parts.append(left_text)
+
+    if not out_rows:
+        return None
+
+    out_checks: list[ScheduleCheck] = []
+    tol = Decimal("0.02") if scale_eur == 1 else Decimal(scale_eur)
+    for rule in form.sum_rules:
+        if rule.check_kind == "horizontal_sum" and rule.total_meaning is not None:
+            for rkey, cols in matrix.items():
+                if rule.total_meaning not in cols:
+                    continue
+                if not any(m in cols for m in rule.add_meanings):
+                    continue
+                computed = sum((cols.get(m, Decimal(0)) for m in rule.add_meanings), Decimal(0))
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="horizontal_sum",
+                        subject=f"{rkey}:horizontal",
+                        printed=cols[rule.total_meaning],
+                        computed=computed,
+                        tolerance=tol,
+                        fiscal_year=document_year,
+                        page_number=page.number,
+                    )
+                )
+        elif rule.check_kind == "vertical_sum":
+            tot_cols = matrix.get(rule.total_key, {})
+            for cspec in form.columns:
+                m = cspec.meaning
+                if m not in tot_cols:
+                    continue
+                terms = [matrix[k][m] for k in rule.add_keys if m in matrix.get(k, {})]
+                if not terms:
+                    continue
+                fy = document_year - 1 if cspec.date_role == "prior_year_end" else document_year
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="vertical_sum",
+                        subject=f"{rule.total_key}:{m}",
+                        printed=tot_cols[m],
+                        computed=sum(terms, Decimal(0)),
+                        tolerance=tol,
+                        fiscal_year=fy,
+                        page_number=page.number,
+                    )
+                )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(lines[:col_num_idx]),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 4. `dynamic_rows_year_cols` (`credit_like_nr9`) ------------------------
+
+
+def _parse_dynamic_rows_year_cols(
+    page: Page,
+    *,
+    start_idx: int,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+    year_line_idx: int | None = None
+    year_words: list[tuple[int, Word]] = []
+    for i, line in enumerate(lines):
+        if _is_stop_heading(line, form):
+            break
+        yrs = [(int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)]
+        if len(yrs) >= 3:
+            year_line_idx = i
+            year_words = sorted(yrs, key=lambda pair: pair[1].centre)
+            break
+    if year_line_idx is None:
+        return None
+
+    scale_eur = _detect_scale_eur(lines[: year_line_idx + 1], form, default_scale_eur=1)
+    anchors = [_ColAnchor(str(yr), yw.x0 - 18.0, yw.x1 + 18.0, yw.centre) for yr, yw in year_words]
+    first_val_x = anchors[0].x0 - 14.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=50.0,
+    )
+    max_dist = max(24.0, col_spacing * 0.62)
+
+    # Skip optional sub-header lines (e.g. `Beginn Ende in EUR ...` or `2020 2021 ...` units)
+    body_start = year_line_idx + 1
+    while body_start < len(lines):
+        low = _norm_ws(lines[body_start].text).lower()
+        if any(
+            tok in low
+            for tok in ("beginn", "ende", "vertrags", "bezeichnung", "in eur", "in teur", "gesamt")
+        ) and not any(
+            _parse_german_decimal(w.text, form.empty_cell_markers) is not None
+            for w in lines[body_start].words
+            if w.x0 >= first_val_x
+        ):
+            body_start += 1
+        else:
+            break
+
+    body_lines = lines[body_start:]
+    footnotes = _collect_footnotes(body_lines, form)
+
+    # Collect entries; handle both inline (label + numbers) and split (numbers on line above label)
+    entries: list[tuple[str, dict[int, tuple[Decimal, str]]]] = []
+    pending_nums: dict[int, tuple[Decimal, str]] | None = None
+    pending_label: list[str] = []
+
+    for line in body_lines:
+        if _is_stop_heading(line, form):
+            break
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+            continue
+        # Strip standalone `€` words while preserving numbers
+        filtered = [w for w in _filter_superscripts(line.words) if w.text not in {"€", "EUR"}]
+        clean_words = _join_adjacent_numeric_words(filtered)
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+        # Ignore pure date-only prefix columns (`01.01.2020 31.12.2025`) when building label
+        label_tokens_clean = [tok for tok in left_text.split() if not _DATE_RE.fullmatch(tok)]
+        label_clean = _norm_ws(" ".join(label_tokens_clean))
+
+        vals: dict[int, tuple[Decimal, str]] = {}
+        for w in right_words:
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if ckey is not None and int(ckey) not in vals:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    vals[int(ckey)] = (parsed, w.text)
+
+        if vals and label_clean:
+            if pending_nums is not None:
+                lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
+                entries.append((lbl, pending_nums))
+                pending_nums = None
+                pending_label = []
+            full_lbl = _norm_ws(" ".join([*pending_label, label_clean]))
+            pending_label = []
+            entries.append((full_lbl, vals))
+        elif vals and not label_clean:
+            if pending_nums is not None:
+                lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
+                entries.append((lbl, pending_nums))
+                pending_label = []
+            if pending_label:
+                entries.append((_norm_ws(" ".join(pending_label)), vals))
+                pending_label = []
+            else:
+                pending_nums = vals
+        elif label_clean:
+            if pending_nums is not None:
+                entries.append((label_clean, pending_nums))
+                pending_nums = None
+            else:
+                pending_label.append(label_clean)
+
+    if pending_nums is not None:
+        lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
+        entries.append((lbl, pending_nums))
+
+    if not entries:
+        return None
+
+    out_rows: list[ScheduleRow] = []
+    seen_slugs: dict[str, int] = {}
+    for row_ord, (lbl, vals) in enumerate(entries, start=1):
+        base_slug = _slugify(lbl)
+        count = seen_slugs.get(base_slug, 0) + 1
+        seen_slugs[base_slug] = count
+        row_key = base_slug if count == 1 else f"{base_slug}_{count}"
+        for yr, (val_dec, raw_tok) in sorted(vals.items()):
+            basis, basis_inferred = _infer_basis(
+                lbl, yr, document_year, form, document_kind=document_kind
+            )
+            meaning = "actual" if basis == "actual" else "plan"
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=row_key,
+                    printed_label=lbl,
+                    row_order=row_ord,
+                    column_meaning=meaning,
+                    amount=_scale_amount(val_dec, scale_eur),
+                    unit="EUR",
+                    is_total=False,
+                    basis=basis,
+                    basis_inferred=basis_inferred,
+                    fiscal_year=yr,
+                    precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                    page=page.number,
+                )
+            )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(lines[:year_line_idx]),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=(),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status((), has_rows=bool(out_rows)),
+    )
+
+
+# --- 5. `ve_matrix` (`ve_maturities`) ---------------------------------------
+
+
+def _parse_ve_matrix(
+    page: Page,
+    *,
+    start_idx: int,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+    col_num_idx: int | None = None
+    for i, line in enumerate(lines):
+        if _is_stop_heading(line, form):
+            break
+        tokens = [w.text for w in line.words]
+        if len(tokens) >= 3 and tokens[:3] == ["1", "2", "3"]:
+            col_num_idx = i
+            break
+    if col_num_idx is None:
+        return None
+
+    header_lines = lines[:col_num_idx]
+    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=form.default_unit_eur or 1)
+
+    # Extract maturity years (e.g. `2027 2028 2029 2030 2031ff` or `2024..2029 Folgejahre`) from header
+    year_tokens: list[tuple[int, bool, Word]] = []
+    has_nachtrag = False
+    for hline in header_lines:
+        if "nachtrag" in _norm_ws(hline.text).lower():
+            has_nachtrag = True
+        found: list[tuple[int, bool, Word]] = []
+        for w in hline.words:
+            m = _VE_YEAR_RE.fullmatch(w.text)
+            if m:
+                found.append((int(m.group(1)), bool(m.group(2)), w))
+            elif w.text.lower().startswith("folgejahr"):
+                last_yr = found[-1][0] + 1 if found else document_year + 5
+                found.append((last_yr, True, w))
+        if len(found) >= 2:
+            year_tokens = sorted(found, key=lambda t: t[2].centre)
+
+    if not year_tokens:
+        return None
+
+    col_words = lines[col_num_idx].words
+    num_cols = [w for w in col_words[1:] if w.text.isdigit()]
+    if not num_cols:
+        return None
+
+    # Map each numeric column anchor to (maturity_year, open_ended, basis)
+    col_meta: dict[str, tuple[int, bool, str]] = {}
+    anchors: list[_ColAnchor] = []
+    if has_nachtrag and len(num_cols) >= 2 * len(year_tokens):
+        for idx_y, (myr, is_open, _yw) in enumerate(year_tokens):
+            base_w = num_cols[2 * idx_y]
+            chg_w = num_cols[2 * idx_y + 1]
+            k_base = f"{myr}:plan"
+            k_chg = f"{myr}:chg"
+            col_meta[k_base] = (myr, is_open, "supplement_previous")
+            col_meta[k_chg] = (myr, is_open, "supplement_change")
+            anchors.append(_ColAnchor(k_base, base_w.x0 - 14.0, base_w.x1 + 14.0, base_w.centre))
+            anchors.append(_ColAnchor(k_chg, chg_w.x0 - 14.0, chg_w.x1 + 14.0, chg_w.centre))
+    else:
+        for (myr, is_open, _yw), cw in zip(year_tokens, num_cols, strict=False):
+            k_base = f"{myr}:plan"
+            col_meta[k_base] = (myr, is_open, "plan")
+            anchors.append(_ColAnchor(k_base, cw.x0 - 18.0, cw.x1 + 22.0, cw.centre))
+
+    # Separate anchors for the `Nachrichtlich:` memo borrowing row, which aligns to the year headers
+    memo_anchors = [
+        _ColAnchor(f"{myr}:plan", yw.x0 - 20.0, yw.x1 + 24.0, yw.centre)
+        for myr, _open, yw in year_tokens
+    ]
+    first_val_x = anchors[0].x0 - 14.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=42.0,
+    )
+    max_dist = max(20.0, col_spacing * 0.62)
+
+    body_lines = lines[col_num_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+
+    out_rows: list[ScheduleRow] = []
+    row_matrix: dict[str, dict[str, Decimal]] = {}
+    non_total_keys: list[str] = []
+    in_memo = False
+    row_order_counter = 0
+
+    for line in body_lines:
+        if _is_stop_heading(line, form):
+            break
+        if _is_footer_line(line, form):
+            continue
+        text = _norm_ws(line.text)
+        low = text.lower()
+        if low.startswith("nachrichtlich"):
+            in_memo = True
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+        use_anchors = memo_anchors if (in_memo and has_nachtrag) else anchors
+        use_max_dist = max(32.0, max_dist) if (in_memo and has_nachtrag) else max_dist
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            ckey = _assign_word_to_anchor(w, use_anchors, max_dist=use_max_dist)
+            if ckey is not None and ckey not in cells:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    cells[ckey] = (parsed, w.text)
+        if not cells:
+            continue
+
+        row_order_counter += 1
+        if in_memo:
+            row_key = "memo_planned_borrowing"
+            is_total = False
+            meaning = "memo_borrowing"
+            section: str | None = "Nachrichtlich"
+            printed_label = (
+                left_text or "In der mittelfristigen Finanzplanung vorgesehene Kreditaufnahmen"
+            )
+        elif low.startswith("summe"):
+            row_key = "ve_total"
+            is_total = True
+            meaning = "maturity_year"
+            section = None
+            printed_label = left_text or "Summe"
+        else:
+            yr_m = _YEAR_RE.search(left_text)
+            if yr_m is None:
+                continue
+            plan_yr = int(yr_m.group(1))
+            row_key = f"ve_plan_{plan_yr}"
+            is_total = False
+            meaning = "maturity_year"
+            section = None
+            printed_label = left_text
+            if row_key not in non_total_keys:
+                non_total_keys.append(row_key)
+
+        for ckey, (val_dec, raw_tok) in cells.items():
+            myr, is_open, basis = col_meta[ckey]
+            scaled = _scale_amount(val_dec, scale_eur)
+            row_matrix.setdefault(row_key, {})[ckey] = scaled
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=row_key,
+                    printed_label=printed_label,
+                    row_order=row_order_counter,
+                    column_meaning=meaning,
+                    amount=scaled,
+                    unit="EUR",
+                    is_total=is_total,
+                    basis="plan" if in_memo else basis,
+                    basis_inferred=False,
+                    fiscal_year=document_year,
+                    maturity_year=myr,
+                    maturity_open_ended=is_open,
+                    precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                    page=page.number,
+                    section=section,
+                )
+            )
+
+    if not out_rows:
+        return None
+
+    out_checks: list[ScheduleCheck] = []
+    tot_cols = row_matrix.get("ve_total", {})
+    tol = Decimal(scale_eur)
+    for ckey, printed_val in tot_cols.items():
+        terms = [row_matrix[k][ckey] for k in non_total_keys if ckey in row_matrix.get(k, {})]
+        computed = sum(terms, Decimal(0))
+        out_checks.append(
+            _make_check(
+                schedule=form.key,
+                check_kind="vertical_sum",
+                subject=f"ve_total:{ckey}",
+                printed=printed_val,
+                computed=computed,
+                tolerance=tol,
+                fiscal_year=document_year,
+                page_number=page.number,
+            )
+        )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(header_lines),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 6. `numbered_section_rows_cols` (`reserves_provisions_nr4`) ------------
+
+
+def _parse_numbered_section_rows_cols(
+    page: Page,
+    *,
+    start_idx: int,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+
+    # Check statutory empty notice (`Fehlanzeige`) before table parsing
+    col_prefix = list(form.col_number_prefix)
+    col_num_idx: int | None = None
+    for i, line in enumerate(lines):
+        if _is_stop_heading(line, form):
+            break
+        tokens = [w.text for w in line.words]
+        if len(tokens) >= 6 and tokens[: len(col_prefix)] == col_prefix:
+            col_num_idx = i
+            break
+
+    if col_num_idx is None:
+        # Check whether the page carries an explicit empty notice (`Fehlanzeige`)
+        body_slice: list[str] = []
+        for line in lines:
+            if _is_stop_heading(line, form):
+                break
+            if not _is_footer_line(line, form):
+                body_slice.append(_norm_ws(line.text))
+        joined_low = " ".join(body_slice).lower()
+        if any(tok in joined_low for tok in form.empty_notice_tokens):
+            notice_lines = [
+                txt
+                for txt in body_slice
+                if any(tok in txt.lower() for tok in form.empty_notice_tokens)
+            ]
+            return ScheduleTable(
+                schedule=form.key,
+                legal_reference=form.legal_reference,
+                title=_extract_title(lines),
+                pages=(page.number,),
+                unit_eur=form.default_unit_eur,
+                is_empty_notice=True,
+                empty_notice_text=" ".join(notice_lines) or "Fehlanzeige",
+                rows=(),
+                checks=(),
+                check_status="empty_notice",
+            )
+        return None
+
+    header_lines = lines[:col_num_idx]
+    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=1_000)
+    col_words = lines[col_num_idx].words
+    # Columns 3..8 are the numeric columns
+    col_spec_by_no = {str(c.number): c for c in form.columns if c.number is not None}
+    num_col_words = [w for w in col_words if w.text in col_spec_by_no]
+    if len(num_col_words) < 4:
+        return None
+
+    anchors = [_ColAnchor(w.text, w.x0 - 16.0, w.x1 + 20.0, w.centre) for w in num_col_words]
+    first_val_x = anchors[0].x0 - 14.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=42.0,
+    )
+    max_dist = max(20.0, col_spacing * 0.62)
+
+    # Extract explicit header years/dates per column anchor if printed
+    col_year_by_no: dict[str, int] = {}
+    for hline in header_lines:
+        for w in hline.words:
+            dm = _DATE_RE.search(w.text)
+            yr_val = (
+                int(dm.group(3))
+                if dm
+                else (int(w.text) if _EXACT_YEAR_RE.fullmatch(w.text) else None)
+            )
+            if yr_val is not None:
+                cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist * 1.4)
+                if cno is not None and cno not in col_year_by_no:
+                    col_year_by_no[cno] = yr_val
+    for cno, cspec in col_spec_by_no.items():
+        if cno not in col_year_by_no:
+            col_year_by_no[cno] = document_year + (cspec.year_offset or 0)
+
+    body_lines = lines[col_num_idx + 1 :]
+    footnotes = _collect_footnotes(body_lines, form)
+    code_re = re.compile(r"^(\d+\.\d{1,2})\b")
+
+    out_rows: list[ScheduleRow] = []
+    # matrix[row_key][col_no] = Decimal
+    matrix: dict[str, dict[str, Decimal]] = {}
+    pending_code: str | None = None
+    pending_label_parts: list[str] = []
+
+    for line in body_lines:
+        if _is_stop_heading(line, form):
+            break
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if cno is not None and cno not in cells:
+                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                if parsed is not None:
+                    cells[cno] = (parsed, w.text)
+
+        code_m = code_re.match(left_text)
+        if not cells:
+            if code_m:
+                pending_code = code_m.group(1)
+                pending_label_parts = [left_text]
+            elif left_text and not re.fullmatch(r"[123]\s+\S+", left_text):
+                pending_label_parts.append(left_text)
+            continue
+
+        if code_m:
+            row_code = code_m.group(1)
+            row_label = left_text
+        else:
+            row_code = pending_code
+            row_label = _norm_ws(" ".join([*pending_label_parts, left_text]))
+        pending_code = None
+        pending_label_parts = []
+
+        # Match by label_tokens FIRST so duplicate printed codes (e.g. Plan 2022 p.18
+        # printing `3.11` on `Zwischensumme zu 3`) map to the right semantic row!
+        matched = _match_row_spec(row_code, row_label.lower(), form.rows, prefer_label_first=True)
+        if matched is None:
+            continue
+        row_order, spec = matched
+        for cno, (val_dec, raw_tok) in cells.items():
+            cspec = col_spec_by_no[cno]
+            scaled = _scale_amount(val_dec, scale_eur)
+            matrix.setdefault(spec.key, {})[cno] = scaled
+            fy = col_year_by_no[cno]
+            as_of: str | None = None
+            if cspec.date_role == "year_start":
+                as_of = f"{fy}-01-01"
+            elif cspec.date_role == "year_end":
+                as_of = f"{fy}-12-31"
+            basis, basis_inferred = _infer_basis(
+                "", fy, document_year, form, document_kind=document_kind
+            )
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=spec.key,
+                    printed_label=row_label,
+                    row_order=row_order,
+                    column_meaning=cspec.meaning,
+                    amount=scaled,
+                    unit=cspec.unit,
+                    is_total=spec.is_total,
+                    basis=basis,
+                    basis_inferred=basis_inferred,
+                    fiscal_year=fy,
+                    as_of_date=as_of,
+                    precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                    page=page.number,
+                    section=spec.section,
+                )
+            )
+
+    if not out_rows:
+        return None
+
+    out_checks: list[ScheduleCheck] = []
+    tol = Decimal(scale_eur)
+    # Locate the current-year rollforward columns (opening_stock with year_offset==0, addition, withdrawal, closing_stock)
+    rf_open_cno = next(
+        (
+            str(c.number)
+            for c in form.columns
+            if c.meaning == "opening_stock" and c.year_offset == 0
+        ),
+        None,
+    )
+    rf_add_cno = next((str(c.number) for c in form.columns if c.meaning == "addition"), None)
+    rf_sub_cno = next((str(c.number) for c in form.columns if c.meaning == "withdrawal"), None)
+    rf_close_cno = next((str(c.number) for c in form.columns if c.meaning == "closing_stock"), None)
+
+    for rule in form.sum_rules:
+        if rule.check_kind == "vertical_sum":
+            tot_cols = matrix.get(rule.total_key, {})
+            for cno, printed_val in tot_cols.items():
+                terms = [matrix[k][cno] for k in rule.add_keys if cno in matrix.get(k, {})]
+                if not terms:
+                    continue
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="vertical_sum",
+                        subject=f"{rule.total_key}:col{cno}",
+                        printed=printed_val,
+                        computed=sum(terms, Decimal(0)),
+                        tolerance=tol,
+                        fiscal_year=col_year_by_no.get(cno, document_year),
+                        page_number=page.number,
+                    )
+                )
+        elif (
+            rule.check_kind == "rollforward"
+            and rf_open_cno
+            and rf_add_cno
+            and rf_sub_cno
+            and rf_close_cno
+        ):
+            for rkey, cols in matrix.items():
+                if rf_close_cno not in cols or rf_open_cno not in cols:
+                    continue
+                computed = (
+                    cols.get(rf_open_cno, Decimal(0))
+                    + cols.get(rf_add_cno, Decimal(0))
+                    - cols.get(rf_sub_cno, Decimal(0))
+                )
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="rollforward",
+                        subject=f"{rkey}:rollforward",
+                        printed=cols[rf_close_cno],
+                        computed=computed,
+                        tolerance=tol,
+                        fiscal_year=col_year_by_no.get(rf_close_cno, document_year),
+                        page_number=page.number,
+                    )
+                )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(header_lines),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 7. `date_cols_table` (`equity_reserves_5yr`, `debt_overview_report`) ---
+
+
+def _parse_date_cols_table(
+    page: Page,
+    *,
+    start_idx: int,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+
+    # Locate the date header line containing `>= 2` `DD.MM.YYYY` dates
+    date_line_idx: int | None = None
+    date_cols: list[tuple[str, int, Word]] = []
+    for i, line in enumerate(lines):
+        found: list[tuple[str, int, Word]] = []
+        for w in line.words:
+            dm = _DATE_RE.fullmatch(w.text)
+            if dm:
+                dd, mm, yyyy = dm.group(1), dm.group(2), int(dm.group(3))
+                found.append((f"{yyyy}-{mm}-{dd}", yyyy, w))
+        if len(found) >= 2:
+            date_line_idx = i
+            date_cols = sorted(found, key=lambda item: item[2].centre)
+            break
+    if date_line_idx is None:
+        return None
+
+    header_window = lines[max(0, date_line_idx - 2) : date_line_idx + 2]
+    scale_eur = _detect_scale_eur(header_window, form, default_scale_eur=1)
+
+    anchors: list[_ColAnchor] = []
+    # col_meta[key] = (meaning, unit, as_of_date, fiscal_year)
+    col_meta: dict[str, tuple[str, str, str | None, int | None]] = {}
+    for as_of, yr, w in date_cols:
+        ckey = f"date:{as_of}"
+        anchors.append(_ColAnchor(ckey, w.x0 - 20.0, w.x1 + 20.0, w.centre))
+        col_meta[ckey] = ("stock_at_date", "EUR", as_of, yr)
+
+    # Detect trailing change (`+/-` / `Veränderung in EUR`) and percent (`in %`) columns
+    right_of_dates_x = date_cols[-1][2].x1 + 4.0
+    extra_change_words: list[tuple[str, Word]] = []
+    for hline in header_window:
+        for w in hline.words:
+            if w.x0 < right_of_dates_x:
+                continue
+            low = w.text.lower()
+            if "%" in low:
+                extra_change_words.append(("change_pct", w))
+            elif low in {"+/-", "eur", "€"}:
+                extra_change_words.append(("change", w))
+
+    # Deduplicate extra columns by x-position
+    extra_sorted = sorted(extra_change_words, key=lambda pair: pair[1].centre)
+    seen_extra: list[tuple[str, Word]] = []
+    for kind, w in extra_sorted:
+        if any(abs(w.centre - sw.centre) < 18.0 for _, sw in seen_extra):
+            # Prefer `change_pct` over generic token at same x
+            for idx_e, (ek, ew) in enumerate(seen_extra):
+                if abs(w.centre - ew.centre) < 18.0 and kind == "change_pct" and ek != "change_pct":
+                    seen_extra[idx_e] = (kind, w)
+            continue
+        seen_extra.append((kind, w))
+
+    latest_date, latest_yr, _ = date_cols[-1]
+    prev_date, _prev_yr, _ = date_cols[-2]
+    for kind, w in seen_extra:
+        if kind == "change":
+            anchors.append(_ColAnchor("change", w.x0 - 20.0, w.x1 + 22.0, w.centre))
+            col_meta["change"] = ("change", "EUR", latest_date, latest_yr)
+        elif kind == "change_pct":
+            anchors.append(_ColAnchor("change_pct", w.x0 - 16.0, w.x1 + 22.0, w.centre))
+            col_meta["change_pct"] = ("change_pct", "percent", latest_date, latest_yr)
+
+    anchors.sort(key=lambda a: a.centre)
+    first_val_x = anchors[0].x0 - 16.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=55.0,
+    )
+    max_dist = max(24.0, col_spacing * 0.62)
+
+    # Start reading body after unit sub-header line (`in EUR` / `in %`) if present
+    body_start = date_line_idx + 1
+    while body_start < len(lines):
+        low = _norm_ws(lines[body_start].text).lower()
+        if any(
+            tok in low for tok in ("in eur", "in %", "in €", "buchwert", "bilanzposition")
+        ) and not any(
+            _parse_german_decimal(w.text, form.empty_cell_markers, allow_percent=True) is not None
+            for w in lines[body_start].words
+            if w.x0 >= first_val_x
+        ):
+            body_start += 1
+        else:
+            break
+
+    body_lines = lines[body_start:]
+    footnotes = _collect_footnotes(body_lines, form)
+
+    out_rows: list[ScheduleRow] = []
+    matrix: dict[str, dict[str, Decimal]] = {}
+    pending_label_parts: list[str] = []
+    last_row_y: float | None = None
+
+    for line in body_lines:
+        if _is_footer_line(line, form):
+            continue
+        # Stop when prose resumes below the table (large vertical gap after table rows)
+        if last_row_y is not None and (last_row_y - line.y0) > 28.0:
+            break
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+        cells: dict[str, tuple[Decimal, str]] = {}
+        for w in right_words:
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if ckey is not None and ckey not in cells:
+                is_pct = col_meta[ckey][1] == "percent"
+                parsed = _parse_german_decimal(
+                    w.text, form.empty_cell_markers, allow_percent=is_pct
+                )
+                if parsed is not None:
+                    cells[ckey] = (parsed, w.text)
+
+        if not cells:
+            # Stop once prose resumes after a matched row
+            if matrix and len(left_text) > 55:
+                break
+            if left_text:
+                pending_label_parts.append(left_text)
+            continue
+
+        row_label = _norm_ws(" ".join([*pending_label_parts, left_text]))
+        pending_label_parts = []
+        matched = _match_row_spec(None, row_label.lower(), form.rows, prefer_label_first=True)
+        if matched is None:
+            # Try matching any single token for dual-name rows like `Jahresüberschuss / Jahresfehlbetrag`
+            for idx_r, spec in enumerate(form.rows, start=1):
+                if spec.label_tokens and any(tok in row_label.lower() for tok in spec.label_tokens):
+                    matched = (idx_r, spec)
+                    break
+        if matched is None:
+            continue
+        row_order, spec = matched
+        if spec.key in matrix:
+            continue
+        last_row_y = line.y0
+        for ckey, (val_dec, raw_tok) in cells.items():
+            meaning, unit, as_of, fy = col_meta[ckey]
+            cell_scale = 1 if unit == "percent" else scale_eur
+            scaled = _scale_amount(val_dec, cell_scale)
+            matrix.setdefault(spec.key, {})[ckey] = scaled
+            out_rows.append(
+                ScheduleRow(
+                    schedule=form.key,
+                    row_key=spec.key,
+                    printed_label=row_label,
+                    row_order=row_order,
+                    column_meaning=meaning,
+                    amount=scaled,
+                    unit=unit,
+                    is_total=spec.is_total,
+                    basis="actual",
+                    basis_inferred=False,
+                    fiscal_year=fy,
+                    as_of_date=as_of,
+                    precision_eur=(
+                        _precision_from_token(raw_tok, scale_eur=cell_scale)
+                        if unit == "EUR"
+                        else None
+                    ),
+                    page=page.number,
+                )
+            )
+
+    if not out_rows:
+        return None
+
+    out_checks: list[ScheduleCheck] = []
+    tol = Decimal("0.02") if scale_eur == 1 else Decimal(scale_eur)
+    for rule in form.sum_rules:
+        if rule.check_kind == "vertical_sum":
+            tot_cols = matrix.get(rule.total_key, {})
+            for as_of, yr, _w in date_cols:
+                ckey = f"date:{as_of}"
+                if ckey not in tot_cols:
+                    continue
+                terms = [matrix[k][ckey] for k in rule.add_keys if ckey in matrix.get(k, {})]
+                if not terms:
+                    continue
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="vertical_sum",
+                        subject=f"{rule.total_key}:{as_of}",
+                        printed=tot_cols[ckey],
+                        computed=sum(terms, Decimal(0)),
+                        tolerance=tol,
+                        fiscal_year=yr,
+                        page_number=page.number,
+                    )
+                )
+        elif rule.check_kind == "yoy_change":
+            latest_key = f"date:{latest_date}"
+            prev_key = f"date:{prev_date}"
+            for rkey, cols in matrix.items():
+                if "change" in cols and latest_key in cols and prev_key in cols:
+                    computed = cols[latest_key] - cols[prev_key]
+                    out_checks.append(
+                        _make_check(
+                            schedule=form.key,
+                            check_kind="yoy_change",
+                            subject=f"{rkey}:yoy_{latest_yr}",
+                            printed=cols["change"],
+                            computed=computed,
+                            tolerance=tol,
+                            fiscal_year=latest_yr,
+                            page_number=page.number,
+                        )
+                    )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(lines[:date_line_idx]),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        footnotes=footnotes,
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 8. `memo_rollforward` (`third_party_funds_memo`) -----------------------
+
+
+def _parse_memo_rollforward(
+    page: Page,
+    *,
+    start_idx: int,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> ScheduleTable | None:
+    lines = page.lines[start_idx:]
+    scale_eur = _detect_scale_eur(lines[:4], form, default_scale_eur=1)
+
+    out_rows: list[ScheduleRow] = []
+    by_key: dict[str, Decimal] = {}
+    for line in lines:
+        if _is_footer_line(line, form):
+            continue
+        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        # Find the rightmost numeric token on the line
+        num_idx: int | None = None
+        parsed_val: Decimal | None = None
+        raw_tok = ""
+        for idx_w in range(len(clean_words) - 1, -1, -1):
+            p = _parse_german_decimal(clean_words[idx_w].text, form.empty_cell_markers)
+            if p is not None:
+                num_idx = idx_w
+                parsed_val = p
+                raw_tok = clean_words[idx_w].text
+                break
+        if num_idx is None or parsed_val is None:
+            continue
+        label_text = _norm_ws(" ".join(w.text for w in clean_words[:num_idx]))
+        matched = _match_row_spec(None, label_text.lower(), form.rows, prefer_label_first=True)
+        if matched is None:
+            continue
+        row_order, spec = matched
+        if spec.key in by_key:
+            continue
+        # Outflow rows print with trailing minus (`4.219.619,14-`); store magnitude for `outflow`
+        val_use = abs(parsed_val) if spec.column_meaning == "outflow" else parsed_val
+        scaled = _scale_amount(val_use, scale_eur)
+        by_key[spec.key] = scaled
+        as_of: str | None = None
+        if spec.column_meaning == "opening_stock":
+            as_of = f"{document_year}-01-01"
+        elif spec.column_meaning == "closing_stock":
+            as_of = f"{document_year}-12-31"
+        out_rows.append(
+            ScheduleRow(
+                schedule=form.key,
+                row_key=spec.key,
+                printed_label=label_text,
+                row_order=row_order,
+                column_meaning=spec.column_meaning or "closing_stock",
+                amount=scaled,
+                unit=spec.unit,
+                is_total=spec.is_total,
+                basis="actual",
+                basis_inferred=False,
+                fiscal_year=document_year,
+                as_of_date=as_of,
+                precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                page=page.number,
+            )
+        )
+
+    if not out_rows:
+        return None
+
+    out_checks: list[ScheduleCheck] = []
+    tol = Decimal("0.02") if scale_eur == 1 else Decimal(scale_eur)
+    for rule in form.sum_rules:
+        if rule.check_kind == "rollforward" and rule.total_key in by_key:
+            if not all(k in by_key for k in rule.add_keys):
+                continue
+            if not all(k in by_key for k in rule.subtract_keys):
+                continue
+            computed = sum((by_key[k] for k in rule.add_keys), Decimal(0)) - sum(
+                (by_key[k] for k in rule.subtract_keys), Decimal(0)
+            )
+            out_checks.append(
+                _make_check(
+                    schedule=form.key,
+                    check_kind="rollforward",
+                    subject=f"rollforward:{document_year}",
+                    printed=by_key[rule.total_key],
+                    computed=computed,
+                    tolerance=tol,
+                    fiscal_year=document_year,
+                    page_number=page.number,
+                )
+            )
+
+    return ScheduleTable(
+        schedule=form.key,
+        legal_reference=form.legal_reference,
+        title=_extract_title(lines[:3]),
+        pages=(page.number,),
+        unit_eur=scale_eur,
+        rows=tuple(out_rows),
+        checks=tuple(out_checks),
+        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+    )
+
+
+# --- 9. `memo_account_table` (`cash_flow_memo`) -----------------------------
+
+
+@dataclass(frozen=True)
+class _MemoColDef:
+    anchor: _ColAnchor
+    meaning: str
+    basis: str
+    fiscal_year: int | None
+
+
+def _extract_memo_columns(
+    page: Page,
+    *,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> tuple[list[_MemoColDef], float, int] | None:
+    """Detect the Finanzplan / Finanzrechnung numeric columns on ``page``."""
+    col_num_idx: int | None = None
+    col_words: list[Word] = []
+    for i, line in enumerate(page.lines):
+        # Accept `1 2 3 4 5 6 7 8` or `14 25 3 4 5 6 7 8` (superscript glued to 1,2)
+        nums = [w for w in line.words if re.fullmatch(r"\d{1,2}", w.text)]
+        if len(nums) >= 5:
+            # Check monotonically increasing tail ending in >= 5
+            tail = [int(w.text) for w in nums[-4:]]
+            if tail == list(range(tail[0], tail[0] + len(tail))) and tail[-1] >= 5:
+                col_num_idx = i
+                col_words = nums
+                break
+
+    if col_num_idx is not None:
+        header_lines = page.lines[:col_num_idx]
+        num_col_words = [w for w in col_words if w.text.isdigit() and int(w.text) >= 4]
+    else:
+        # Annual accounts memo pages (`Finanzrechnung Nachrichtlich`) omit column numbers
+        # and print repeated `in EUR` column headers instead.
+        eur_idx: int | None = None
+        eur_words: list[Word] = []
+        for i, line in enumerate(page.lines):
+            ews = [w for w in line.words if w.text.upper() in {"EUR", "TEUR"}]
+            if len(ews) >= 2:
+                eur_idx = i
+                eur_words = ews
+                break
+        if eur_idx is None:
+            return None
+        header_lines = page.lines[: eur_idx + 1]
+        num_col_words = [
+            Word(text=str(idx_c), x0=w.x0, x1=w.x1, y0=w.y0, y1=w.y1)
+            for idx_c, w in enumerate(eur_words, start=4)
+        ]
+
+    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=1)
+    if not num_col_words:
+        return None
+    first_val_x = num_col_words[0].x0 - 28.0
+    col_spacing = min(
+        (
+            num_col_words[i + 1].centre - num_col_words[i].centre
+            for i in range(len(num_col_words) - 1)
+        ),
+        default=58.0,
+    )
+    half = max(24.0, col_spacing * 0.55)
+
+    # Gather header text vertically above each numeric column anchor
+    col_defs: list[_MemoColDef] = []
+    for cw in num_col_words:
+        words_above = [
+            w.text.lower()
+            for hline in header_lines
+            for w in hline.words
+            if abs(w.centre - cw.centre) <= half
+        ]
+        head_txt = " ".join(words_above)
+        yr_m = _YEAR_RE.search(head_txt)
+        col_yr = int(yr_m.group(1)) if yr_m else None
+
+        # Skip comparison / carryover columns in annual accounts (`vergleich`, `ermächtigungen`)
+        if "vergleich" in head_txt or "ermächti" in head_txt or "spalte" in head_txt:
+            continue
+
+        if document_kind == "annual_accounts":
+            if "vorjahr" in head_txt:
+                basis = "actual"
+                meaning = "actual"
+                fy: int | None = document_year - 1
+            elif "ansatz" in head_txt or "fortgeschriebe" in head_txt:
+                basis = "plan"
+                meaning = "plan"
+                fy = document_year
+            else:
+                basis = "actual"
+                meaning = "actual"
+                fy = document_year
+        elif document_kind == "supplementary_budget":
+            if "bisher" in head_txt:
+                basis = "supplement_previous"
+                meaning = "plan"
+                fy = col_yr or document_year
+            elif "mehr" in head_txt or "weniger" in head_txt or "veränder" in head_txt:
+                basis = "supplement_change"
+                meaning = "change"
+                fy = col_yr or document_year
+            elif "neu" in head_txt:
+                basis = "supplement_new"
+                meaning = "plan"
+                fy = col_yr or document_year
+            elif "ergebnis" in head_txt:
+                basis = "actual"
+                meaning = "actual"
+                fy = col_yr or (document_year - 2)
+            else:
+                basis = "plan"
+                meaning = "plan"
+                fy = col_yr or document_year
+        else:
+            if "ergebnis" in head_txt:
+                basis = "actual"
+                meaning = "actual"
+                fy = col_yr or (document_year - 2)
+            else:
+                basis = "plan"
+                meaning = "plan"
+                fy = col_yr or document_year
+
+        col_defs.append(
+            _MemoColDef(
+                anchor=_ColAnchor(cw.text, cw.x0 - 20.0, cw.x1 + 20.0, cw.centre),
+                meaning=meaning,
+                basis=basis,
+                fiscal_year=fy,
+            )
+        )
+
+    if not col_defs:
+        return None
+    return col_defs, first_val_x, scale_eur
+
+
+def _parse_cash_flow_memo_pages(
+    pages: Sequence[Page],
+    *,
+    start_page_idx: int,
+    start_line_idx: int,
+    document_kind: str,
+    document_year: int,
+    form: StatutoryScheduleForm,
+) -> tuple[ScheduleTable | None, set[int]]:
+    """Parse ``cash_flow_memo`` starting on ``pages[start_page_idx]`` and continuing if needed."""
+    consumed_pages: set[int] = set()
+    out_rows: list[ScheduleRow] = []
+    # matrix[row_key][(basis, fy)] = Decimal
+    matrix: dict[str, dict[tuple[str, int | None], Decimal]] = {}
+    used_pages: list[int] = []
+    table_scale: int = 1
+    seen_row_keys: set[str] = set()
+
+    code_re = re.compile(r"^(7311|684[2-8]?|784[2-8]?|792\.\.[456]|792\.\.)\b")
+
+    for p_offset in range(0, 3):
+        p_idx = start_page_idx + p_offset
+        if p_idx >= len(pages):
+            break
+        page = pages[p_idx]
+        col_info = _extract_memo_columns(
+            page,
+            document_kind=document_kind,
+            document_year=document_year,
+            form=form,
+        )
+        if col_info is None:
+            if p_offset == 0:
+                return None, set()
+            break
+        col_defs, first_val_x, scale_eur = col_info
+        if p_offset == 0:
+            table_scale = scale_eur
+        anchors = [cd.anchor for cd in col_defs]
+        col_by_key = {cd.anchor.key: cd for cd in col_defs}
+        col_spacing = min(
+            (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+            default=58.0,
+        )
+        max_dist = max(24.0, col_spacing * 0.60)
+
+        lines = page.lines[start_line_idx:] if p_offset == 0 else page.lines
+        # On continuation pages, skip header lines down to the column-number line
+        if p_offset > 0:
+            # Verify this continuation page actually belongs to the memo (not a Teilplan!)
+            page_low = " ".join(_norm_ws(ln.text).lower() for ln in page.lines)
+            if (
+                "teilfinanzplan" in page_low
+                or "teilplan" in page_low
+                or "produktbereich" in page_low
+            ):
+                break
+            if not any(
+                tok in page_low
+                for tok in ("792..", "784", "684", "ordentliche tilgung", "umschuldung")
+            ):
+                break
+
+        page_had_rows = False
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if _is_footer_line(line, form):
+                i += 1
+                continue
+            clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+            left_words = [w for w in clean_words if w.x0 < first_val_x]
+            right_words = [w for w in clean_words if w.x0 >= first_val_x]
+            left_text = _norm_ws(" ".join(w.text for w in left_words))
+
+            # Handle wrapped `792..` + digit `4`/`5`/`6` on the very next line!
+            code_m = code_re.match(left_text)
+            row_code = code_m.group(1) if code_m else None
+            if row_code == "792.." and i + 1 < len(lines):
+                nxt_left = _norm_ws(
+                    " ".join(w.text for w in lines[i + 1].words if w.x0 < first_val_x)
+                )
+                if nxt_left and nxt_left[0] in {"4", "5", "6"}:
+                    row_code = f"792..{nxt_left[0]}"
+
+            cells: dict[str, tuple[Decimal, str]] = {}
+            for w in right_words:
+                ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+                if ckey is not None and ckey not in cells:
+                    parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                    if parsed is not None:
+                        cells[ckey] = (parsed, w.text)
+
+            if cells:
+                matched = _match_row_spec(
+                    row_code, left_text.lower(), form.rows, prefer_label_first=False
+                )
+                if matched is not None:
+                    row_order, spec = matched
+                    if spec.key not in seen_row_keys:
+                        seen_row_keys.add(spec.key)
+                        page_had_rows = True
+                        for ckey, (val_dec, raw_tok) in cells.items():
+                            cdef = col_by_key[ckey]
+                            # Redemption rows in JA print trailing `-` (`1.107.795,07-`); store positive magnitude for outflow
+                            val_use = (
+                                abs(val_dec)
+                                if spec.column_meaning == "outflow"
+                                and cdef.basis != "supplement_change"
+                                else val_dec
+                            )
+                            scaled = _scale_amount(val_use, scale_eur)
+                            col_meaning = (
+                                "change"
+                                if cdef.basis == "supplement_change"
+                                else (spec.column_meaning or cdef.meaning)
+                            )
+                            matrix.setdefault(spec.key, {})[(cdef.basis, cdef.fiscal_year)] = scaled
+                            out_rows.append(
+                                ScheduleRow(
+                                    schedule=form.key,
+                                    row_key=spec.key,
+                                    printed_label=left_text,
+                                    row_order=row_order,
+                                    column_meaning=col_meaning,
+                                    amount=scaled,
+                                    unit=spec.unit,
+                                    is_total=spec.is_total,
+                                    basis=cdef.basis,
+                                    basis_inferred=False,
+                                    fiscal_year=cdef.fiscal_year,
+                                    precision_eur=_precision_from_token(
+                                        raw_tok, scale_eur=scale_eur
+                                    ),
+                                    page=page.number,
+                                )
+                            )
+            i += 1
+
+        if page_had_rows:
+            used_pages.append(page.number)
+            consumed_pages.add(page.number)
+            # Stop once we've read the final redemption row (`792..6`)
+            if "redemption_extra" in seen_row_keys:
+                break
+        elif p_offset > 0:
+            break
+
+    if not out_rows:
+        return None, consumed_pages
+
+    out_checks: list[ScheduleCheck] = []
+    tol = Decimal("0.02") if table_scale == 1 else Decimal(table_scale)
+    for rule in form.sum_rules:
+        if rule.check_kind == "vertical_sum":
+            tot_cols = matrix.get(rule.total_key, {})
+            for (basis, fy), printed_val in tot_cols.items():
+                terms = [
+                    matrix[k][(basis, fy)]
+                    for k in rule.add_keys
+                    if (basis, fy) in matrix.get(k, {})
+                ]
+                if not terms:
+                    continue
+                out_checks.append(
+                    _make_check(
+                        schedule=form.key,
+                        check_kind="vertical_sum",
+                        subject=f"{rule.total_key}:{basis}:{fy}",
+                        printed=printed_val,
+                        computed=sum(terms, Decimal(0)),
+                        tolerance=tol,
+                        fiscal_year=fy,
+                        page_number=used_pages[0],
+                    )
+                )
+
+    return (
+        ScheduleTable(
+            schedule=form.key,
+            legal_reference=form.legal_reference,
+            title="Nachrichtlich — Finanzplan / Finanzrechnung",
+            pages=tuple(used_pages),
+            unit_eur=table_scale,
+            rows=tuple(out_rows),
+            checks=tuple(out_checks),
+            check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+        ),
+        consumed_pages,
+    )
+
+
+# --- Public entry points ----------------------------------------------------
+
+
+def _is_empty_body_page(page: Page, forms: Sequence[StatutoryScheduleForm]) -> bool:
+    if page.outlined:
+        return False
+    if not page.lines:
+        return True
+    sample_form = forms[0]
+    return all(_is_footer_line(ln, sample_form) for ln in page.lines)
+
+
+def read_schedules_pages(
+    pages: Iterable[Page],
+    *,
+    document_kind: str,
+    document_year: int,
+    profile: StateProfile,
+) -> ScheduleReading:
+    """Read every statutory schedule declared on ``profile`` for ``document_kind``."""
+    page_list = list(pages)
+    applicable = profile.schedule_forms_for_document_kind(document_kind)
+    if not applicable:
+        return ScheduleReading(pages=len(page_list))
+
+    tables_by_key: dict[str, ScheduleTable] = {}
+    table_order: list[str] = []
+    candidate_unreadable: list[ScheduleUnreadable] = []
+    consumed_by_schedule: dict[str, set[int]] = {}
+
+    for p_idx, page in enumerate(page_list):
+        if page.outlined:
+            continue
+        for form in applicable:
+            existing = tables_by_key.get(form.key)
+            # Allow a later real numeric table to supersede an earlier empty notice
+            if existing is not None and not existing.is_empty_notice:
+                continue
+            if page.number in consumed_by_schedule.get(form.key, set()):
+                continue
+            start_idx = _match_form_on_page(page, form)
+            if start_idx is None:
+                continue
+
+            table: ScheduleTable | None = None
+            if form.layout == "nr17_dual":
+                rows, checks, scale_eur, footnotes = parse_nr17_schedule_page(
+                    page, start_idx=start_idx, document_year=document_year, form=form
+                )
+                if rows or checks:
+                    table = ScheduleTable(
+                        schedule=form.key,
+                        legal_reference=form.legal_reference,
+                        title=_extract_title(page.lines[start_idx : start_idx + 3]),
+                        pages=(page.number,),
+                        unit_eur=scale_eur,
+                        rows=tuple(rows),
+                        checks=tuple(checks),
+                        footnotes=footnotes,
+                        check_status=_aggregate_check_status(checks, has_rows=bool(rows)),
+                    )
+            elif form.layout == "year_rows_numbered_cols":
+                table = _parse_year_rows_numbered_cols(
+                    page,
+                    start_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
+                )
+            elif form.layout == "liabilities_maturity":
+                table = _parse_liabilities_maturity(
+                    page, start_idx=start_idx, document_year=document_year, form=form
+                )
+            elif form.layout == "dynamic_rows_year_cols":
+                table = _parse_dynamic_rows_year_cols(
+                    page,
+                    start_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
+                )
+            elif form.layout == "ve_matrix":
+                table = _parse_ve_matrix(
+                    page,
+                    start_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
+                )
+            elif form.layout == "numbered_section_rows_cols":
+                table = _parse_numbered_section_rows_cols(
+                    page,
+                    start_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
+                )
+            elif form.layout == "date_cols_table":
+                table = _parse_date_cols_table(
+                    page, start_idx=start_idx, document_year=document_year, form=form
+                )
+            elif form.layout == "memo_rollforward":
+                table = _parse_memo_rollforward(
+                    page, start_idx=start_idx, document_year=document_year, form=form
+                )
+            elif form.layout == "memo_account_table":
+                table, used_pages = _parse_cash_flow_memo_pages(
+                    page_list,
+                    start_page_idx=p_idx,
+                    start_line_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
+                )
+                consumed_by_schedule.setdefault(form.key, set()).update(used_pages)
+
+            if table is not None:
+                if existing is None or (existing.is_empty_notice and not table.is_empty_notice):
+                    if form.key not in tables_by_key:
+                        table_order.append(form.key)
+                    tables_by_key[form.key] = table
+            else:
+                # Heading matched without table text: hold as candidate unreadable until end of doc
+                if form.layout == "memo_account_table":
+                    continue
+                reason = (
+                    f"{form.legal_reference} heading found on page {page.number} "
+                    "without readable table text"
+                )
+                if page.unknown >= _UNREADABLE_UNKNOWN_THRESHOLD:
+                    reason = (
+                        f"{form.legal_reference} on page {page.number} contains "
+                        f"undecodable font glyphs ({page.unknown} unknown characters)"
+                    )
+                candidate_unreadable.append(
+                    ScheduleUnreadable(schedule=form.key, page=page.number, reason=reason)
+                )
+
+    tables = [tables_by_key[k] for k in table_order]
+    found_keys = set(tables_by_key)
+    unreadable: list[ScheduleUnreadable] = []
+    seen_unreadable_keys: set[str] = set()
+    for item in candidate_unreadable:
+        if item.schedule in found_keys or item.schedule in seen_unreadable_keys:
+            continue
+        unreadable.append(item)
+        seen_unreadable_keys.add(item.schedule)
+
+    # Detect unreadable pages for mandatory schedules that were never found at all
+    # (only on full budget plans and annual accounts; supplementary budgets only reprint changed schedules).
+    if document_kind in {"budget_plan", "annual_accounts"}:
+        missing_forms = [
+            f
+            for f in applicable
+            if f.key not in found_keys
+            and f.key not in seen_unreadable_keys
+            and f.layout != "memo_account_table"
+        ]
+        if missing_forms:
+            coded_pages = [
+                p.number
+                for p in page_list
+                if p.unknown >= _UNREADABLE_UNKNOWN_THRESHOLD and p.repaired == 0
+            ]
+            if coded_pages:
+                first_coded = coded_pages[0]
+                span = (
+                    f"pages {coded_pages[0]}–{coded_pages[-1]} ({len(coded_pages)} pages)"
+                    if len(coded_pages) > 1
+                    else f"page {first_coded}"
+                )
+                for mf in missing_forms:
+                    unreadable.append(
+                        ScheduleUnreadable(
+                            schedule=mf.key,
+                            page=first_coded,
+                            reason=(
+                                f"{mf.legal_reference} not readable: document contains undecodable "
+                                f"coded-font text across {span}"
+                            ),
+                        )
+                    )
+            else:
+                sched_pages = sorted(p for t in tables for p in t.pages)
+                if sched_pages:
+                    band_lo = max(1, sched_pages[0] - 5)
+                    band_hi = min(len(page_list), sched_pages[-1] + 5)
+                    raster_pages = [
+                        p.number
+                        for p in page_list
+                        if band_lo <= p.number <= band_hi and _is_empty_body_page(p, applicable)
+                    ]
+                    if raster_pages:
+                        for mf in missing_forms:
+                            unreadable.append(
+                                ScheduleUnreadable(
+                                    schedule=mf.key,
+                                    page=raster_pages[0],
+                                    reason=(
+                                        f"{mf.legal_reference} not readable: empty text layer "
+                                        f"(raster scan) on page {raster_pages[0]}"
+                                    ),
+                                )
+                            )
+
+    return ScheduleReading(
+        tables=tuple(tables),
+        unreadable=tuple(unreadable),
+        pages=len(page_list),
+    )
+
+
+def read_schedules(
+    path: Path,
+    *,
+    document_kind: str,
+    document_year: int,
+    state: str,
+) -> ScheduleReading:
+    """Read all statutory schedules from a PDF file using ``state``'s profile."""
+    profile = get_state_profile(state)
+    applicable = profile.schedule_forms_for_document_kind(document_kind)
+    if not applicable:
+        return ScheduleReading()
+
+    tokens = tuple(
+        dict.fromkeys(
+            tok for form in applicable for group in form.heading_all_tokens for tok in group
+        )
+    )
+    total_pages, candidate_pages, pre_unreadable = scan_pages_matching_tokens(
+        path, tokens, neighbor_radius=2
+    )
+    if not candidate_pages:
+        fallback_unreadable: list[ScheduleUnreadable] = []
+        if document_kind in {"budget_plan", "annual_accounts"} and pre_unreadable:
+            first_p, first_reason = pre_unreadable[0]
+            for form in applicable:
+                if form.layout == "memo_account_table":
+                    continue
+                fallback_unreadable.append(
+                    ScheduleUnreadable(
+                        schedule=form.key,
+                        page=first_p,
+                        reason=f"{form.legal_reference} not readable: {first_reason}",
+                    )
+                )
+        return ScheduleReading(
+            tables=(),
+            unreadable=tuple(fallback_unreadable),
+            pages=total_pages,
+        )
+
+    reading = read_schedules_pages(
+        read_pages(path, candidate_pages),
+        document_kind=document_kind,
+        document_year=document_year,
+        profile=profile,
+    )
+    # Merge fallback unreadable for mandatory schedules missing when scan saw raster/coded pages
+    if document_kind in {"budget_plan", "annual_accounts"} and pre_unreadable:
+        found_keys = {t.schedule for t in reading.tables}
+        seen_unreadable = {u.schedule for u in reading.unreadable}
+        missing = [
+            f
+            for f in applicable
+            if f.key not in found_keys
+            and f.key not in seen_unreadable
+            and f.layout != "memo_account_table"
+        ]
+        if missing:
+            coded = [pno for pno, rsn in pre_unreadable if "glyph" in rsn or "font" in rsn]
+            if coded:
+                span = (
+                    f"pages {coded[0]}–{coded[-1]} ({len(coded)} pages)"
+                    if len(coded) > 1
+                    else f"page {coded[0]}"
+                )
+                extra = [
+                    ScheduleUnreadable(
+                        schedule=mf.key,
+                        page=coded[0],
+                        reason=(
+                            f"{mf.legal_reference} not readable: document contains undecodable "
+                            f"coded-font text across {span}"
+                        ),
+                    )
+                    for mf in missing
+                ]
+            else:
+                sched_pages = sorted(p for t in reading.tables for p in t.pages)
+                band_lo = max(1, sched_pages[0] - 5) if sched_pages else 1
+                band_hi = min(total_pages, sched_pages[-1] + 5) if sched_pages else total_pages
+                raster = [pno for pno, _ in pre_unreadable if band_lo <= pno <= band_hi]
+                if not raster:
+                    raster = [pre_unreadable[0][0]]
+                extra = [
+                    ScheduleUnreadable(
+                        schedule=mf.key,
+                        page=raster[0],
+                        reason=(
+                            f"{mf.legal_reference} not readable: empty text layer "
+                            f"(raster scan) on page {raster[0]}"
+                        ),
+                    )
+                    for mf in missing
+                ]
+            return ScheduleReading(
+                tables=reading.tables,
+                unreadable=(*reading.unreadable, *extra),
+                pages=total_pages,
+            )
+
+    return ScheduleReading(
+        tables=reading.tables,
+        unreadable=reading.unreadable,
+        pages=total_pages,
+    )

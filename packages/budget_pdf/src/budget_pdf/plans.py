@@ -54,6 +54,7 @@ from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 
+from budget_pdf.schedules import read_schedules_pages
 from budget_pdf.tax_overview import (
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
@@ -1479,6 +1480,8 @@ def read_tables(
     pages: Iterable[Page],
     *,
     profile: StateProfile,
+    document_kind: str | None = None,
+    document_year: int | None = None,
 ) -> Reading:
     """Read every yearly partial, overall, supplementary and annual-accounts table from a document.
 
@@ -1495,11 +1498,12 @@ def read_tables(
     Outlined pages (`Page.outlined`) are collected by number in
     `Reading.outlined`.
     """
+    page_list = list(pages)
     reading = Reading()
     tables = reading.tables
     read_states: dict[int, _ReadState] = {}
     in_project_list = False
-    for page in pages:
+    for page in page_list:
         reading.pages += 1
         reading.repaired += page.repaired
         reading.unknown += page.unknown
@@ -1670,6 +1674,27 @@ def read_tables(
                 missing = [col for col in required if col not in row.amounts]
                 if missing:
                     table.problems.append(f"row {row.number}: no amount in column {missing}")
+    if profile.schedule_forms:
+        inferred_kind = document_kind
+        if inferred_kind is None:
+            if any(t.accounts for t in tables):
+                inferred_kind = "annual_accounts"
+            elif any(t.supplement is not None for t in tables):
+                inferred_kind = "supplementary_budget"
+            else:
+                inferred_kind = "budget_plan"
+        inferred_year = document_year
+        if inferred_year is None:
+            inferred_year = reading.year or (max(reading.years) if reading.years else None)
+        if inferred_year is not None:
+            sched_reading = read_schedules_pages(
+                page_list,
+                document_kind=inferred_kind,
+                document_year=inferred_year,
+                profile=profile,
+            )
+            reading.schedules.extend(sched_reading.tables)
+            reading.schedules_unreadable.extend(sched_reading.unreadable)
     return reading
 
 
