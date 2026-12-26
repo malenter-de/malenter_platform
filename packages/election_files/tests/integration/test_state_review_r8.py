@@ -421,8 +421,35 @@ def test_l3_09_missing_option_number_in_municipal_table_is_refused(tmp_path: Pat
 
 
 def test_l3_10_and_11_turnout_postal_detection_checks_b1_and_b2b(tmp_path: Path) -> None:
-    """L3 #10/#11: A=0, B>0 row is NOT postal when B1 > 0 or B2b != B."""
-    heading = [
+    """L3 #10/#11: A=0, B>0 row is NOT postal when B1 > 0 (without B2b) or B2b != B."""
+    # Case 10: B1 = 10 (> 0) with A = 0, B = 50 and NO B2b column -> only the B1 guard
+    # keeps this row a ballot_box (removing the B1 check turns it into postal).
+    heading_b1 = [
+        "Statistische Kennziffer",
+        "Gemeindename",
+        "Wahlberechtigte ohne Sperrvermerk",
+        "Wahlberechtigte mit Sperrvermerk",
+        "Wahlberechtigte insgesamt",
+        "Urnenwähler ohne Wahlschein",
+        "Wähler insgesamt",
+        "Ungültige Stimmen",
+        "Gültige Stimmen",
+        "ALP",
+        "BVP",
+    ]
+    codes_b1 = ["", "", "A1", "A2", "A", "B1", "B", "C", "D", "D1", "D2"]
+    rows_b1: list[list[object]] = [
+        _WB_TITLE,
+        heading_b1,
+        codes_b1,
+        ["77042001", "Neuburg", 0, 0, 0, 10, 50, 0, 50, 30, 20],
+    ]
+    wb_b1 = write_minimal_xlsx(tmp_path / "b1_nonzero.xlsx", [("Daten", rows_b1, None, None)])
+    r_b1 = read_election_file(wb_b1, state_prefix="990")
+    assert len(r_b1.units) == 1 and r_b1.units[0].kind == "ballot_box"
+
+    # Case 11: B1 = 0, B2b = 40 != B = 50 with A = 0 -> stays ballot_box (not postal).
+    heading_b2b = [
         "Statistische Kennziffer",
         "Gemeindename",
         "Wahlberechtigte ohne Sperrvermerk",
@@ -436,24 +463,11 @@ def test_l3_10_and_11_turnout_postal_detection_checks_b1_and_b2b(tmp_path: Path)
         "ALP",
         "BVP",
     ]
-    codes = ["", "", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"]
-
-    # Case 10: B1 = 10 (> 0) with A = 0, B = 50 -> stays ballot_box (not postal).
-    rows_b1: list[list[object]] = [
-        _WB_TITLE,
-        heading,
-        codes,
-        ["77042001", "Neuburg", 0, 0, 0, 10, 40, 50, 0, 50, 30, 20],
-    ]
-    wb_b1 = write_minimal_xlsx(tmp_path / "b1_nonzero.xlsx", [("Daten", rows_b1, None, None)])
-    r_b1 = read_election_file(wb_b1, state_prefix="990")
-    assert len(r_b1.units) == 1 and r_b1.units[0].kind == "ballot_box"
-
-    # Case 11: B1 = 0, B2b = 40 != B = 50 with A = 0 -> stays ballot_box (not postal).
+    codes_b2b = ["", "", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"]
     rows_b2b: list[list[object]] = [
         _WB_TITLE,
-        heading,
-        codes,
+        heading_b2b,
+        codes_b2b,
         ["77042001", "Neuburg", 0, 0, 0, 0, 40, 50, 0, 50, 30, 20],
     ]
     wb_b2b = write_minimal_xlsx(tmp_path / "b2b_mismatch.xlsx", [("Daten", rows_b2b, None, None)])
@@ -533,3 +547,27 @@ def test_l6_short_key_with_slash_suffix_is_refused_in_workbook_and_csv(
         read_election_file(csv_path, companion=comp, state_prefix="990")
     assert f"slash_{slug}.csv" in str(csv_exc.value)
     assert "line 3" in str(csv_exc.value)
+
+
+def test_l2_unlinked_file_assigned_postal_row_keeps_place_and_honest_note(
+    tmp_path: Path,
+) -> None:
+    """L2: unlinked postal row assigned by key to one municipality keeps its place and honest note."""
+    rows: list[list[object]] = [
+        _WB_TITLE,
+        _WB_HEADING,
+        _WB_CODES,
+        ["77043001", "Altdorf", 260, 40, 300, 0, 150, 2, 148, 90, 58],
+        ["77042950", "Neuburg", 0, 0, 0, 60, 60, 1, 59, 35, 24],
+    ]
+    wb = write_minimal_xlsx(tmp_path / "unlinked_assigned.xlsx", [("Daten", rows, None, None)])
+    reading = read_election_file(wb, state_prefix="990")
+    po = [u for u in reading.units if u.kind == "postal"]
+    assert len(po) == 1
+    assert po[0].area_key == "99077042"
+    assert po[0].number == "950"
+    unlinked = [n for n in reading.notes if n.code == "unlinked_postal_district"]
+    assert len(unlinked) == 1
+    assert "60" in unlinked[0].message
+    assert "assigned by the file" in unlinked[0].message.lower()
+    assert "joint postal district" not in unlinked[0].message.lower()
