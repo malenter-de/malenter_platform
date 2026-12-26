@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +15,10 @@ import pytest
 from openpyxl import Workbook
 
 from election_files import read_election_file, reading_from_json
+from malenter.intake import IntakeError
 from malenter.sandbox import bwrap_available
 from wahlen.cli import main as wahlen_main
+from wahlen.freeze import freeze_instance
 from wahlen.reader import read_election_file_sandboxed
 
 # Multiple sandboxed worker starts per test.
@@ -288,3 +291,101 @@ def test_real_bwrap_election_file_parity_and_cli_subprocess(
     )
     assert proc.returncode == 0, proc.stderr
     assert reading_from_json(proc.stdout) == read_election_file(zip_path, key=TARGET_ARS)
+
+
+def test_l5_freeze_honours_instance_sha256_intake_exception(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """L5: ``freeze_instance`` forwards [[intake.exceptions]] from instance.toml."""
+    _ = sandbox_worker_if_no_bwrap
+    inst, archive = build_invented_municipality(tmp_path)
+    zip_path = archive / "btw13.zip"
+    old_sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+
+    js_pdf = (
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n"
+        b"4 0 obj << /S /JavaScript >> endobj\n"
+        b"xref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n"
+        b"0000000058 00000 n \n0000000115 00000 n \n0000000188 00000 n \n"
+        b"trailer << /Size 5 /Root 1 0 R >>\nstartxref\n225\n%%EOF\n"
+    )
+    with zipfile.ZipFile(zip_path, "a", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Hinweise.pdf", js_pdf)
+    new_sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+
+    sources_toml = inst / "elections" / "sources.toml"
+    sources_toml.write_text(
+        sources_toml.read_text(encoding="utf-8").replace(old_sha, new_sha),
+        encoding="utf-8",
+    )
+
+    out_fail = tmp_path / "out_fail"
+    with pytest.raises(IntakeError, match="JavaScript"):
+        freeze_instance(inst, archive, out_fail)
+
+    instance_toml = inst / "instance.toml"
+    instance_toml.write_text(
+        instance_toml.read_text(encoding="utf-8")
+        + "\n[[intake.exceptions]]\n"
+        + f'sha256 = "{new_sha}"\n'
+        + 'reason = "Reviewed federal remarks PDF in freeze"\n',
+        encoding="utf-8",
+    )
+    out_ok = tmp_path / "out_ok"
+    written = freeze_instance(inst, archive, out_ok)
+    assert len(written) == 12
+    assert "Reviewed federal remarks PDF in freeze" in capsys.readouterr().err
+
+
+def test_l5_coded_csv_honours_instance_sha256_intake_exception_for_companion(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """L5: reviewed [[intake.exceptions]] also applies to a coded CSV's companion workbook."""
+    _ = sandbox_worker_if_no_bwrap
+    csv_path, comp_path = _make_coded_csv_and_companion(tmp_path)
+    # Inject a macro member into the companion .xlsx so intake refuses it unless excepted.
+    with zipfile.ZipFile(comp_path, "a", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/vbaProject.bin", b"VBA-placeholder")
+    comp_sha = hashlib.sha256(comp_path.read_bytes()).hexdigest()
+
+    rc_refused = wahlen_main(
+        ["read", str(csv_path), "--key", TARGET_ARS, "--companion", str(comp_path)]
+    )
+    assert rc_refused == 1
+    assert "macro" in capsys.readouterr().err
+
+    inst = tmp_path / "inst"
+    inst.mkdir()
+    (inst / "instance.toml").write_text(
+        f'[area]\nars = "{TARGET_ARS}"\nname = "Neuburg"\nlevel = "municipality"\n\n'
+        "[[intake.exceptions]]\n"
+        f'sha256 = "{comp_sha}"\n'
+        'reason = "Reviewed companion workbook macro"\n',
+        encoding="utf-8",
+    )
+    rc_ok = wahlen_main(
+        [
+            "read",
+            str(csv_path),
+            "--key",
+            TARGET_ARS,
+            "--companion",
+            str(comp_path),
+            "--instance",
+            str(inst),
+        ]
+    )
+    assert rc_ok == 0
+    captured = capsys.readouterr()
+    assert "Reviewed companion workbook macro" in captured.err
+    assert reading_from_json(captured.out) == read_election_file(
+        csv_path, key=TARGET_ARS, companion=comp_path
+    )

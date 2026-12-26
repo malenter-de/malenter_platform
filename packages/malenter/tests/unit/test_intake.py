@@ -1128,3 +1128,16 @@ def test_zip_inspects_embedded_csv_and_pdf_members_and_refuses_duplicates_and_me
             zf.writestr(f"f{i}.txt", b"x")
     with pytest.raises(IntakeError, match=r"many_members\.zip.*exceeding limit"):
         check_file(flood_zip)
+
+
+def test_l5_csv_refuses_control_bytes_in_utf8_and_utf16(tmp_path: Path) -> None:
+    """L5: CSV intake refuses binary control bytes (e.g. 0x01) in both UTF-8 and UTF-16."""
+    utf8_csv = tmp_path / "ctrl_utf8.csv"
+    utf8_csv.write_bytes(b"a;b\n1;\x012\n")
+    with pytest.raises(IntakeError, match=r"ctrl_utf8\.csv.*0x01"):
+        check_file(utf8_csv)
+
+    utf16_csv = tmp_path / "ctrl_utf16.csv"
+    utf16_csv.write_bytes("a;b\n1;\x012\n".encode("utf-16"))
+    with pytest.raises(IntakeError, match=r"ctrl_utf16\.csv.*0x01"):
+        check_file(utf16_csv)
