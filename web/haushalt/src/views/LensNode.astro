@@ -1442,7 +1442,7 @@ const primaryApiPath =
 								<tbody>
 									{operatingPayments.rows.map((row) => (
 										<tr class={row.isTotal ? "is-total-row" : undefined}>
-											<td class="mono op-row-num">{row.row ?? ""}</td>
+											<td class="mono op-row-num">{row.rowText ?? row.row ?? ""}</td>
 											<td>{row.labelLang ? <span lang={row.labelLang}>{row.label}</span> : row.label}</td>
 											<td class="num">{row.amountText ?? "–"}</td>
 											{operatingPayments.hasUpdatedPlanCol && <td class="num">{row.updatedPlanText ?? "–"}</td>}

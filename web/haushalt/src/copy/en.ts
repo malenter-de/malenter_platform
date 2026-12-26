@@ -3552,7 +3552,7 @@ export const en: Copy = {
 		noteNonComparableGeneric:
 			"{docLabel}: no point in the chart – the cash balance in this document is not comparable with the other years.",
 		noteAccountsDetailMissing:
-			"Annual accounts provide opening (row 45) and closing cash (row 48) here; intermediate rows 44, 46 and 47 stay blank there.",
+			"For annual accounts this portal so far shows only the opening balance (row 45) and the closing balance (row 48). Rows 44, 46 and 47 are in the document but still missing here.",
 		csvLabel: "Download year-end cash balance as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColYear: "Year",
@@ -3571,13 +3571,14 @@ export const en: Copy = {
 			"From {year}, {total} were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
 		leadNoPrintedTotal:
 			"From {year}, funds were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
-		unitLineOne: "1 authorisation carried over from {year}:",
-		unitLineMany: "{count} authorisations carried over from {year}:",
+		unitLineOne: "1 amount from {year} may still be spent later:",
+		unitLineMany: "{count} amounts from {year} may still be spent later:",
 		unitLineWithTotalOne: "{total} carried over from {year} (1 item):",
 		unitLineWithTotalMany: "{total} carried over from {year} ({count} items):",
-		unitLineLinkLabel: "Carried-over authorisations {year}",
+		unitLineLinkLabel: "See the list",
 		detailsSummary: "Show carried-over authorisations in detail ({count})",
 		groupInvesting: "Investments",
+		groupFinancing: "Loans",
 		groupOperatingResult: "Running operations",
 		groupOperatingFinancialNote: "The same funds, as listed as payments in the financial statement",
 		csvGroupOperatingMirror: "Running operations (financial statement – payments)",
@@ -3642,7 +3643,7 @@ export const en: Copy = {
 		planTablesHeading: "Tables from the {planYear} budget plan",
 		accountsBasisNote:
 			"The headline figures and the annual-accounts tables above come from the {year} annual accounts; the tables from the {planYear} budget plan stay below with their own columns.",
-		sourcePlanTablesNote: "The tables of the {planYear} budget plan below come from {planTitle}.",
+		planSourceHeading: "Source of the {planYear} plan figures",
 		accountsTotalLabels: {
 			income: "Income",
 			expenses: "Expenses",

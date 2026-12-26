@@ -389,6 +389,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		kind: string;
 		docSha256: string;
 		docLabel: string;
+		fromAccounts: boolean;
 	}[] = [];
 
 	for (const acc of sortedAccounts) {
@@ -418,6 +419,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				kind: brk.kind,
 				docSha256: acc.document.sha256,
 				docLabel,
+				fromAccounts: true,
 			});
 		}
 	}
@@ -506,6 +508,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				kind: brk.kind,
 				docSha256: newestComparablePlan.document.sha256,
 				docLabel,
+				fromAccounts: false,
 			});
 		}
 
@@ -671,7 +674,10 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	const years = [...new Set(allPoints.map((p) => p.year))].sort((a, b) => a - b);
 	// M1: a break belongs strictly to the document it comes from; keep it ONLY when BOTH plotted endpoints
 	// (`fromYear` and `toYear`) are actually supplied by that same document. Never attach a plan break to
-	// an accounts-to-plan transition or to an annual-accounts row.
+	// an accounts-to-plan transition or to an annual-accounts row. Between two annual accounts the later
+	// document answers for the step: it prints its own previous year, and each year is plotted from its own
+	// accounts, so both endpoints never come from one document there.
+	const accountsYears = new Set(accountsPoints.map((p) => p.year));
 	const docShaByYear = new Map(allPoints.map((p) => [p.year, p.docSha256]));
 	const formatBreakText = (brk: {
 		fromYear: number;
@@ -700,7 +706,8 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	const seenBreaks = new Set<string>();
 	const breaks: CashBreakNote[] = rawBreaks
 		.filter((brk) => {
-			if (docShaByYear.get(brk.fromYear) !== brk.docSha256) return false;
+			const betweenAccounts = brk.fromAccounts && accountsYears.has(brk.fromYear);
+			if (docShaByYear.get(brk.fromYear) !== brk.docSha256 && !betweenAccounts) return false;
 			if (docShaByYear.get(brk.toYear) !== brk.docSha256) return false;
 			const key = `${brk.fromYear}:${brk.toYear}:${brk.docSha256}`;
 			if (seenBreaks.has(key)) return false;

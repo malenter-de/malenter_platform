@@ -729,8 +729,8 @@ test("third run L1, L2 & L3 (unit): loans have a group of their own, CSV heading
 		});
 	}
 	for (const [locale, group, heading] of [
-		["de", "Kredite", "Ergebnis 2025 (EUR)"],
-		["en", "Loans", " 2025 (EUR)"],
+		["de", "Kredite", `${de.accountsActualRole} 2025 (EUR)`],
+		["en", "Loans", `${en.accountsActualRole} 2025 (EUR)`],
 	]) {
 		const m = prepareCarryoverModel(a25, locale);
 		assert.equal(m.financingEntries.length, 1);
@@ -2045,18 +2045,20 @@ test("review_1 H4 & review_3 R5 (built fixture variant): whole-budget accounts p
 				expectedSuppRe,
 				`${route}: R5 parts supplement notice must name 2025 supplement`,
 			);
-			// The plan's own tables and chart stay on this page, so their changes are told here too.
-			const cat = route.startsWith("/en/") ? en : de;
-			const notice = partsSec.match(/<details\b[^>]*data-supplement-notice[\s\S]*?<\/details>/)?.[0] ?? "";
-			for (const heading of [cat.overallStatements.result, cat.supplements.foldGroupHeadings.unitChart]) {
-				assert.ok(visibleText(notice).includes(heading), `${route}: supplement notice must name "${heading}"`);
+			// The plan's own tables stay on this page below the accounts', so its changed totals are told there.
+			const notice =
+				html.match(/<details\b[^>]*data-supplement-scope="unit-plan-tables"[\s\S]*?<\/details>/)?.[0] ?? "";
+			for (const total of [20_300_000, 20_500_000, 20_400_000, 20_000_000]) {
+				const printed = formatEuroPlain(total, route.startsWith("/en/") ? "en" : "de");
+				assert.ok(visibleText(notice).includes(printed), `${route}: changed plan total ${total} must be told`);
 			}
 			// Both documents are named as a source, each once, with the plan's held-back tables.
 			const sources = [...html.matchAll(/<aside\b[^>]*data-source-notice[\s\S]*?<\/aside>/g)].map((m) => m[0]);
 			assert.equal(sources.length, 2, `${route}: accounts and plan are both sources`);
-			assert.match(sources[1], /id="quelle-plan"/);
-			assert.ok(sources[1].includes(plan25Data.document.official_url), `${route}: plan document must be linked`);
-			assert.match(sources[1], /data-source-held-back/, `${route}: the plan's held-back tables must be named`);
+			const planSource = sources.find((x) => /id="quelle-plan"/.test(x)) ?? "";
+			assert.ok(planSource.includes(plan25Data.document.official_url), `${route}: plan document must be linked`);
+			assert.match(planSource, /data-source-held-back/, `${route}: the plan's held-back tables must be named`);
+			assert.ok(html.indexOf("plan-tables-subheading") < html.indexOf('id="quelle-plan"'), "beside the plan's tables");
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

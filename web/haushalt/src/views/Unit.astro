@@ -484,13 +484,12 @@ const deptNodeSupp =
 	deptRedirectsHere && deptUnitNode
 		? findNodeSupplementChanges(unitSuppPlan, "department", deptUnitNode.id, ctx.column)
 		: null;
-const unitHeroSupplementNotice = !unitIsActual
-	? formatTotalsSupplementNotice({
-			planSummary: unitSuppPlan,
-			group: unitNodeSupp?.result_totals,
-			locale,
-		})
-	: null;
+const unitTotalsSupplementNotice = formatTotalsSupplementNotice({
+	planSummary: unitSuppPlan,
+	group: unitNodeSupp?.result_totals,
+	locale,
+});
+const unitHeroSupplementNotice = !unitIsActual ? unitTotalsSupplementNotice : null;
 const deptChildrenSupplementNotice =
 	!partsIsActual && deptRedirectsHere && deptIndex
 		? formatChildrenSupplementNotice({
@@ -903,12 +902,10 @@ const description = fill(t.meta.unitDescription, {
 	year: fiscalYear,
 	municipality: detail.area.name,
 });
+const planSourceColumnText = fill(t.source.sourceColumn[ctx.column.role], { sourcePlanYear, year: fiscalYear });
 const sourceColumnText = useAccountsAtUnit
 	? fill(t.source.accountsSourceLine, { year: fiscalYear })
-	: fill(t.source.sourceColumn[ctx.column.role], {
-			sourcePlanYear,
-			year: fiscalYear,
-		});
+	: planSourceColumnText;
 const sourceColumnSegments = annotateTextWithTerms(sourceColumnText, tablesTermTracker);
 const sourceActualCaveat =
 	!useAccountsAtUnit && unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined;
@@ -916,34 +913,69 @@ const sourceActualCaveatSegments = sourceActualCaveat
 	? annotateTextWithTerms(sourceActualCaveat, tablesTermTracker)
 	: undefined;
 const sourceExtraNote = useAccountsAtUnit
-	? fill(t.wholeBudget.sourcePlanTablesNote, { planYear: sourcePlanYear, planTitle: detail.document.title })
+	? undefined
 	: !unitIsActual && hasTableActualColumn
 		? t.source.tableActualColumnCaveat
 		: undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
+const planApiPath = `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`;
 const primaryApiPath =
-	useAccountsAtUnit && accounts
-		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
-		: `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`;
+	useAccountsAtUnit && accounts ? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}` : planApiPath;
+/** The plan as a source: the page's only one, or the one of the plan's tables below the accounts'. */
+const planSource = {
+	documentTitle: detail.document.title,
+	documentTitleLang: dataLang,
+	pagesText: unitPagesText,
+	columnText: planSourceColumnText,
+	unitMeta: unitSourceMeta,
+	supplements: unitSourceSupplementItems,
+	actualCaveat: sourceActualCaveat,
+	actualCaveatSegments: sourceActualCaveatSegments,
+	officialUrl: unitOfficialUrl,
+	// Two sources on one page: each link says which document it opens.
+	linkLabel: fill(useAccountsAtUnit ? t.source.docLinkLabel : t.source.linkLabel, {
+		title: detail.document.title,
+		host: urlHost(detail.document.official_url),
+	}),
+	leavingNotice: t.source.leavingNotice,
+	methodHref: routes.method[locale],
+	methodLabel: t.source.methodLinkLabel,
+	extraNote: sourceExtraNote,
+	extraNoteSegments: sourceExtraNoteSegments,
+	heldBackNote: formatSourceHeldBackNote(
+		detail.document,
+		unitHeldBackCount,
+		locale,
+		findDocumentHeldBack(caveatsPayload, detail.document.sha256),
+	),
+	heldBackHref: unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined,
+	heldBackLinkLabel: unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined,
+	apiLabel: t.source.apiLabel,
+	apiHref: latestFrozenApiUrl(Astro.site, planApiPath),
+	apiUrl: latestFrozenApiUrl(Astro.site, planApiPath),
+};
 const fg = t.supplements.foldGroupHeadings;
-const unitPageSupplementNotice = useAccountsAtUnit
+const unitPlanTableSections = [
+	...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
+	{ heading: fg.unitChart, notice: unitChartSupplementNotice },
+];
+const unitPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
+		{ heading: fg.totals, notice: unitHeroSupplementNotice },
+		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
+		...(useAccountsAtUnit ? [] : unitPlanTableSections),
+	],
+	locale,
+});
+// On an accounts year the headline and the first tables are the annual accounts'; the plan's own tables stand
+// below under their own heading, and what a supplement changed in them is told there.
+const planTablesSupplementNotice = useAccountsAtUnit
 	? collectPageSupplements({
-			sections: [
-				{ heading: fg.departments, notice: deptChildrenSupplementNotice },
-				{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
-			],
+			sections: [{ heading: fg.totals, notice: unitTotalsSupplementNotice }, ...unitPlanTableSections],
 			locale,
 		})
-	: collectPageSupplements({
-			sections: [
-				{ heading: fg.departments, notice: deptChildrenSupplementNotice },
-				{ heading: fg.totals, notice: unitHeroSupplementNotice },
-				{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
-				...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
-				{ heading: fg.unitChart, notice: unitChartSupplementNotice },
-			],
-			locale,
-		});
+	: null;
 const heroHeadingTemplate = isWholeBudget
 	? unitIsActual
 		? t.wholeBudget.headingActual
@@ -1698,7 +1730,19 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</div>
 				))}
 				{useAccountsAtUnit && preparedTables.length > 0 && (
-					<h3 class="plan-tables-subheading">{fill(t.wholeBudget.planTablesHeading, { planYear: sourcePlanYear })}</h3>
+					<>
+						<h3 class="plan-tables-subheading">
+							{fill(t.wholeBudget.planTablesHeading, { planYear: sourcePlanYear })}
+						</h3>
+						<SourceNotice
+							id="quelle-plan"
+							heading={fill(t.wholeBudget.planSourceHeading, { planYear: sourcePlanYear })}
+							{...planSource}
+						/>
+						{planTablesSupplementNotice && (
+							<SupplementNotice notice={planTablesSupplementNotice} scope="unit-plan-tables" fold={true} />
+						)}
+					</>
 				)}
 				{preparedTables.map((tbl) => {
 					const tableBelowDisclosure = pageCorrections.belowByTag.get(tbl.id);
@@ -1762,43 +1806,12 @@ const unitChartSuppTag = unitChartSupplementNotice
 						leavingNotice={t.source.leavingNotice}
 						methodHref={routes.method[locale]}
 						methodLabel={t.source.methodLinkLabel}
-						extraNote={sourceExtraNote}
-						extraNoteSegments={sourceExtraNoteSegments}
 						apiLabel={t.source.apiLabel}
 						apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 						apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 					/>
 				) : (
-					<SourceNotice
-						heading={t.source.heading}
-						documentTitle={detail.document.title}
-						documentTitleLang={dataLang}
-						pagesText={unitPagesText}
-						columnText={sourceColumnText}
-						columnSegments={sourceColumnSegments}
-						unitMeta={unitSourceMeta}
-						supplements={unitSourceSupplementItems}
-						actualCaveat={sourceActualCaveat}
-						actualCaveatSegments={sourceActualCaveatSegments}
-						officialUrl={unitOfficialUrl}
-						linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
-						leavingNotice={t.source.leavingNotice}
-						methodHref={routes.method[locale]}
-						methodLabel={t.source.methodLinkLabel}
-						extraNote={sourceExtraNote}
-						extraNoteSegments={sourceExtraNoteSegments}
-						heldBackNote={formatSourceHeldBackNote(
-							detail.document,
-							unitHeldBackCount,
-							locale,
-							findDocumentHeldBack(caveatsPayload, detail.document.sha256),
-						)}
-						heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
-						heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
-						apiLabel={t.source.apiLabel}
-						apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
-						apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
-					/>
+					<SourceNotice heading={t.source.heading} columnSegments={sourceColumnSegments} {...planSource} />
 				)}
 				<TermNotes heading={t.ui.termsHeading} items={allUnitTermNotes} />
 			</div>

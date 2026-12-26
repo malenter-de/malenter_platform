@@ -550,6 +550,24 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 											))}
 										</>
 									)}
+									{carryoverModel.financingEntries.length > 0 && (
+										<>
+											<tr class="group-row" data-carryover-group="financing">
+												<th scope="colgroup" colspan="5">
+													{t.carryover.groupFinancing}
+												</th>
+											</tr>
+											{carryoverModel.financingEntries.map((entry) => (
+												<tr class={entry.item ? "is-item-row" : undefined} data-carryover-entry-group="financing">
+													<td>{entry.statementLabel}</td>
+													<td class="mono row-num">{entry.row}</td>
+													<td class="mono row-num">{entry.item ?? ""}</td>
+													<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
+													<td class="num">{entry.amountExact}</td>
+												</tr>
+											))}
+										</>
+									)}
 									{carryoverModel.operatingResultEntries.length > 0 && (
 										<>
 											<tr class="group-row" data-carryover-group="operating_result">

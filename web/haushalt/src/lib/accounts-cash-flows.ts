@@ -41,7 +41,7 @@ function escapeCsvCell(value: string): string {
 	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
-export type CarryoverGroupId = "investing" | "operating_result" | "operating_financial";
+export type CarryoverGroupId = "investing" | "financing" | "operating_result" | "operating_financial";
 
 export interface CarryoverEntry {
 	group: CarryoverGroupId;
@@ -65,6 +65,7 @@ export interface CarryoverModel {
 	printedTotalExact: string | null;
 	entries: CarryoverEntry[];
 	investingEntries: CarryoverEntry[];
+	financingEntries: CarryoverEntry[];
 	operatingResultEntries: CarryoverEntry[];
 	operatingFinancialEntries: CarryoverEntry[];
 	authorisationCount: number;
@@ -87,7 +88,13 @@ const FINANCIAL_OPERATING_CARRYOVER_BLOCKS = new Set(["operating_in", "operating
 function classifyCarryoverGroup(statement: Statement, block: string): CarryoverGroupId {
 	if (statement === "result") return "operating_result";
 	if (FINANCIAL_OPERATING_CARRYOVER_BLOCKS.has(block)) return "operating_financial";
+	if (block === "financing") return "financing";
 	return "investing";
+}
+
+/** Row number as the document prints it: "35a" for a sub-row, "35" otherwise. */
+function printedRow(row: { row: number; subrow?: string | null }): string {
+	return row.subrow ?? String(row.row);
 }
 
 function isColumnUnfilled(acc: AnnualAccounts, col: Column): boolean {
@@ -124,18 +131,22 @@ export function prepareCarryoverModel(
 
 	let printedTotalEur: number | null = null;
 	const investingEntries: CarryoverEntry[] = [];
+	const financingEntries: CarryoverEntry[] = [];
 	const operatingResultEntries: CarryoverEntry[] = [];
 	const operatingFinancialEntries: CarryoverEntry[] = [];
 
 	const groupLabelFor = (group: CarryoverGroupId): string =>
 		group === "investing"
 			? co.groupInvesting
-			: group === "operating_result"
-				? co.groupOperatingResult
-				: co.csvGroupOperatingMirror;
+			: group === "financing"
+				? co.groupFinancing
+				: group === "operating_result"
+					? co.groupOperatingResult
+					: co.csvGroupOperatingMirror;
 
 	const pushEntry = (entry: CarryoverEntry) => {
 		if (entry.group === "investing") investingEntries.push(entry);
+		else if (entry.group === "financing") financingEntries.push(entry);
 		else if (entry.group === "operating_result") operatingResultEntries.push(entry);
 		else operatingFinancialEntries.push(entry);
 	};
@@ -197,13 +208,14 @@ export function prepareCarryoverModel(
 		}
 	}
 
-	const entries = [...investingEntries, ...operatingResultEntries, ...operatingFinancialEntries];
+	const entries = [...investingEntries, ...financingEntries, ...operatingResultEntries, ...operatingFinancialEntries];
 	if (entries.length === 0 && printedTotalEur === null) return null;
 
 	// Count each authorisation once: financial operating rows mirror result-statement operating authorisations,
 	// so only count them if no result-statement operating authorisations are present.
 	const authorisationCount =
 		investingEntries.length +
+		financingEntries.length +
 		(operatingResultEntries.length > 0 ? operatingResultEntries.length : operatingFinancialEntries.length);
 
 	const printedTotalExact = printedTotalEur !== null ? formatEuroExact(printedTotalEur, locale) : null;
@@ -238,6 +250,7 @@ export function prepareCarryoverModel(
 		printedTotalExact,
 		entries,
 		investingEntries,
+		financingEntries,
 		operatingResultEntries,
 		operatingFinancialEntries,
 		authorisationCount,
@@ -341,6 +354,8 @@ export async function findPreviousYearRestatement(
 
 export interface OperatingPaymentRow {
 	row: number | null;
+	/** The number as printed, with the letter of a sub-row. */
+	rowText?: string;
 	label: string;
 	labelLang?: string;
 	isTotal: boolean;
@@ -423,6 +438,7 @@ export function prepareOperatingPaymentsModel(params: {
 			const upd = updIdx >= 0 ? (line.amounts[updIdx] ?? null) : null;
 			const entry: OperatingPaymentRow = {
 				row: line.row,
+				rowText: printedRow(line),
 				label: normalizePrintedLabel(line.label),
 				labelLang: dataLang,
 				isTotal: Boolean(line.total),
@@ -505,6 +521,7 @@ export function prepareOperatingPaymentsModel(params: {
 			}
 			rows.push({
 				row: line.row,
+				rowText: printedRow(line),
 				label: normalizePrintedLabel(line.label),
 				labelLang: dataLang,
 				isTotal: Boolean(line.total),
@@ -559,7 +576,7 @@ export function prepareOperatingPaymentsModel(params: {
 		...(hasUpdatedPlanCol ? [fill(op.colUpdatedPlan, { year: fiscalYear })] : []),
 	];
 	const csvRows = rows.map((r) => [
-		r.row !== null ? String(r.row) : "",
+		r.row !== null ? (r.rowText ?? String(r.row)) : "",
 		r.label,
 		r.amountEur !== null ? String(r.amountEur) : "",
 		...(hasUpdatedPlanCol ? [r.updatedPlanEur !== null ? String(r.updatedPlanEur) : ""] : []),
@@ -787,6 +804,7 @@ export function prepareAccountsStatementTables(
 			const label = normalizePrintedLabel(row.label);
 			rows.push({
 				row: row.row,
+				rowText: printedRow(row),
 				item: null,
 				isTotal: Boolean(row.total),
 				block,
@@ -796,7 +814,7 @@ export function prepareAccountsStatementTables(
 				amounts,
 			});
 			csvRows.push([
-				String(row.row),
+				printedRow(row),
 				"",
 				label,
 				...keptCols.map(({ col, index }) => {
@@ -817,6 +835,7 @@ export function prepareAccountsStatementTables(
 				});
 				rows.push({
 					row: row.row,
+					rowText: printedRow(row),
 					item: item.item,
 					page: item.page ?? undefined,
 					isTotal: false,
@@ -827,7 +846,7 @@ export function prepareAccountsStatementTables(
 					amounts: itemAmounts,
 				});
 				csvRows.push([
-					String(row.row),
+					printedRow(row),
 					item.item,
 					formatted.label,
 					...keptCols.map(({ col, index }) => {
@@ -875,9 +894,8 @@ export function prepareAccountsStatementTables(
 			t.unitView.tableRowHeader,
 			t.unitView.tableItemHeader,
 			t.unitView.tableLabelHeader,
-			...keptCols.map(({ col }) =>
-				col.fiscal_year !== null ? `${col.fiscal_year} ${col.role} (EUR)` : `${col.role} (EUR)`,
-			),
+			// The table's own column names, without the soft hyphens that only serve the page.
+			...columns.map((c) => `${[c.roleLabel.replaceAll("\u00AD", ""), c.yearLabel].filter(Boolean).join(" ")} (EUR)`),
 		];
 		const csvText = `\uFEFF${[csvHeader, ...csvRows].map((r) => r.map(escapeCsvCell).join(",")).join("\r\n")}\r\n`;
 

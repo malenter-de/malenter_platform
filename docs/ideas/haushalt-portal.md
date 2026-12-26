@@ -379,12 +379,15 @@ first screen is simple, and nothing is hidden behind it.
    planned/English equivalents) and follow the year's page when annual
    accounts exist — headline, totals, accounts waterfall, accounts
    tables (with printed summary totals from `AccountsSummary` and no
-   fabricated check verdict), accounts investments line, and
+   fabricated check verdict), accounts investments line, and the first
    `<SourceNotice>` come from the annual accounts, while the plan's
    rings, ring/bars switch, closed supplement notice at the parts when
    the parts' plan has a supplement, *"Die Teile im Vergleich"* + CSV,
-   column chart, sub-unit links, held-back list, and plan tables
-   (*"Gesamtergebnisplan"* / *"Gesamtfinanzplan"*) stay on the page
+   column chart, sub-unit links, and plan tables
+   (*"Gesamtergebnisplan"* / *"Gesamtfinanzplan"*) — with a closed
+   supplement notice of their own for the plan totals a supplement
+   changed, and a second `<SourceNotice>` naming the plan, its pages
+   and its held-back tables — stay on the page
    labelled with their plan basis and split-difference sentence where
    the sum of parts differs from the accounts total; the new glossary
    entries (*Kassenbestand*, *Kassenkredit*, *Übertragene

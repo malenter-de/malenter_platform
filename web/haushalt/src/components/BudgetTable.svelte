@@ -16,6 +16,8 @@ export interface TableColumnHeader {
 
 export interface TableRowData {
 	row: number | null;
+	/** The number as printed when it carries a letter ("35a"). */
+	rowText?: string;
 	item: string | null;
 	breakdown?: boolean | null;
 	page?: number;
@@ -188,7 +190,7 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 						class:is-empty-row={emptyRowFlags[rowIdx]}
 						data-empty-row={emptyRowFlags[rowIdx] ? "true" : undefined}
 					>
-						<td class="cell-row mono">{row.row ?? ""}</td>
+						<td class="cell-row mono">{row.rowText ?? row.row ?? ""}</td>
 						{#if hasItems}
 							<td class="cell-item mono">{row.item ?? ""}</td>
 						{/if}

@@ -3672,7 +3672,7 @@ export const de = {
 		noteNonComparableGeneric:
 			"{docLabel}: kein Punkt im Diagramm – der Kassenbestand dieses Dokuments lässt sich nicht mit den anderen Jahren vergleichen.",
 		noteAccountsDetailMissing:
-			"Jahresabschlüsse weisen hier Anfangs- (Zeile 45) und Endbestand (Zeile 48) aus; die Zwischenzeilen 44, 46 und 47 bleiben dort leer.",
+			"Für Jahresabschlüsse zeigt dieses Portal bisher nur den Anfangsbestand (Zeile 45) und den Endbestand (Zeile 48). Die Zeilen 44, 46 und 47 stehen im Dokument, fehlen hier aber noch.",
 		csvLabel: "Kassenbestand nach Jahren als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColYear: "Jahr",
@@ -3691,13 +3691,14 @@ export const de = {
 			"Aus {year} wurden {total} als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
 		leadNoPrintedTotal:
 			"Aus {year} wurden Mittel als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
-		unitLineOne: "Aus {year} wurde 1 Ermächtigung übertragen:",
-		unitLineMany: "Aus {year} wurden {count} Ermächtigungen übertragen:",
+		unitLineOne: "1 Betrag aus {year} darf noch später ausgegeben werden:",
+		unitLineMany: "{count} Beträge aus {year} dürfen noch später ausgegeben werden:",
 		unitLineWithTotalOne: "Aus {year} wurden {total} übertragen (1 Posten):",
 		unitLineWithTotalMany: "Aus {year} wurden {total} übertragen ({count} Posten):",
-		unitLineLinkLabel: "Übertragene Ermächtigungen {year}",
+		unitLineLinkLabel: "Liste ansehen",
 		detailsSummary: "Übertragene Ermächtigungen im Einzelnen anzeigen ({count})",
 		groupInvesting: "Investitionen",
+		groupFinancing: "Kredite",
 		groupOperatingResult: "Laufender Betrieb",
 		groupOperatingFinancialNote: "Dieselben Mittel, wie die Finanzrechnung sie als Auszahlung nennt",
 		csvGroupOperatingMirror: "Laufender Betrieb (Finanzrechnung – Auszahlung)",
@@ -3762,7 +3763,7 @@ export const de = {
 		planTablesHeading: "Tabellen aus dem Haushaltsplan {planYear}",
 		accountsBasisNote:
 			"Die Hauptzahlen und die Jahresabschluss-Tabellen oben stammen aus dem Jahresabschluss {year}; darunter bleiben die Tabellen des Haushaltsplans {planYear} mit ihren eigenen Spalten erhalten.",
-		sourcePlanTablesNote: "Die Tabellen des Haushaltsplans {planYear} darunter stammen aus dem {planTitle}.",
+		planSourceHeading: "Quelle der Planzahlen {planYear}",
 		accountsTotalLabels: {
 			income: "Erträge",
 			expenses: "Aufwendungen",
