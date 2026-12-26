@@ -106,11 +106,15 @@ read-only, OS limits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_FSIZE`, and
 output. Inside the sandbox worker, `malenter.intake.check_file_contents` (not a
 virus scanner; walks PDFs with `pdfminer.six` plus a raw-byte check for
 `/JavaScript`, `/JS` and `/Launch`, stream-checks workbooks/archives, and
-validates `.csv`, `.html`/`.htm` and `.js` text files — with 5 MiB size limits
-`MAX_HTML_BYTES` / `MAX_JS_BYTES` and a 128 KiB longest-line cap
-`MAX_TEXT_LINE_CHARS` for HTML and JS, requiring a page or table tag within
-64 KiB and refusing non-XHTML XML and `<!ENTITY` for HTML, and refusing empty
-files or leading HTML/XML tags for JS)
+validates `.csv`, `.html`/`.htm`, `.js`, `.ics`/`.ical`, `.rss`/`.xml` and
+`.json` text files — with per-kind size limits (`MAX_HTML_BYTES` / `MAX_JS_BYTES` /
+`MAX_RSS_BYTES` at 5 MiB, `MAX_ICAL_BYTES` / `MAX_JSON_BYTES` at 10 MiB), a
+128 KiB longest-line cap `MAX_TEXT_LINE_CHARS` for HTML, JS and iCalendar,
+leading-byte checks (`BEGIN:VCALENDAR` for iCalendar, XML `<` and `<rss` root
+without `<!DOCTYPE` or `<!ENTITY` in any spelling or encoding for RSS, leading
+`{`/`[` for JSON), requiring a page or table tag within 64 KiB and refusing
+non-XHTML XML and `<!ENTITY` for HTML, and refusing empty files or leading
+HTML/XML tags for JS)
 validates the file before the reader or `pdftotext` touches it. Scripts, event
 attributes, frames and forms in HTML are not refused because official saved
 result pages carry them and no reader executes scripts or loads external
