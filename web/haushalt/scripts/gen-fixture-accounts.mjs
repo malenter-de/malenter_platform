@@ -492,7 +492,20 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [5_040_000, 4_600_000, 4_900_000, 18_500],
-			items: [],
+			items: [
+				{
+					item: "5211000",
+					label: "Unterhaltung der Grundstücke und baulichen Anlagen",
+					page: 12,
+					amounts: [3_040_000, 2_800_000, 3_000_000, 12_500],
+				},
+				{
+					item: "5241000",
+					label: "Bewirtschaftung der Grundstücke",
+					page: 12,
+					amounts: [2_000_000, 1_800_000, 1_900_000, 6_000],
+				},
+			],
 		},
 		{
 			row: 14,
@@ -565,7 +578,7 @@ const ACCOUNTS_2025 = {
 			label: "Auszahlungen für Sach- und Dienstleistungen",
 			sign: -1,
 			feeds: 16,
-			amounts: [8_100_000, 7_500_000, 7_800_000, null],
+			amounts: [8_100_000, 7_500_000, 7_800_000, 18_500],
 			items: [],
 		},
 		{

@@ -270,17 +270,63 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [5040000, 4600000, 4900000, 18500],
-			"items": [],
+			"items": [
+				{
+					"item": "5211000",
+					"label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"page": 12,
+					"amounts": [3040000, 2800000, 3000000, 12500],
+					"display_label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
+				},
+				{
+					"item": "5241000",
+					"label": "Bewirtschaftung der Grundstücke",
+					"page": 12,
+					"amounts": [2000000, 1800000, 1900000, 6000],
+					"display_label": "Bewirtschaftung der Grundstücke",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
+				}
+			],
 			"block": "ordinary_expenses",
 			"total": false,
 			"plain_de": "Sach- und Dienstleistungen",
 			"plain_en": "Goods and services",
 			"slug_de": "sach-und-dienstleistungen",
 			"slug_en": "goods-and-services",
-			"netted_items": [],
+			"netted_items": [
+				{
+					"item": "5211000",
+					"label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"display_label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 3000000,
+					"merged_items": ["5211000"]
+				},
+				{
+					"item": "5241000",
+					"label": "Bewirtschaftung der Grundstücke",
+					"display_label": "Bewirtschaftung der Grundstücke",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 1900000,
+					"merged_items": ["5241000"]
+				}
+			],
 			"cash_effect_dominance": null,
-			"items_actual_sum_eur": null,
-			"items_updated_plan_sum_eur": null
+			"items_actual_sum_eur": 4900000,
+			"items_updated_plan_sum_eur": 4600000
 		},
 		{
 			"row": 14,
@@ -433,7 +479,7 @@
 			"label": "Auszahlungen für Sach- und Dienstleistungen",
 			"sign": -1,
 			"feeds": 16,
-			"amounts": [8100000, 7500000, 7800000, null],
+			"amounts": [8100000, 7500000, 7800000, 18500],
 			"items": [],
 			"block": "operating_out",
 			"total": false,
@@ -603,8 +649,8 @@
 				"column": 4,
 				"fiscal_year": 2026,
 				"role": "carryover",
-				"cell_count": 3,
-				"nonzero_count": 2,
+				"cell_count": 4,
+				"nonzero_count": 3,
 				"filled": true,
 				"reason": null
 			}

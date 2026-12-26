@@ -98,12 +98,17 @@ test("hh-ui-cash unit: glossary terms, zero_table fold wording without (0 €), 
 			const entry = cat.pages.glossary.terms.find((t) => t.id === id);
 			assert.ok(entry, `${locale}: glossary must define "${id}"`);
 			assert.ok(entry.short.trim().length > 10, `${locale} ${id}: non-empty definition`);
-			// One sentence each (no sentence-ending period followed by another sentence).
-			const sentences = entry.short
-				.trim()
-				.split(/(?<=[.!?])\s+/)
-				.filter(Boolean);
-			assert.equal(sentences.length, 1, `${locale} ${id}: glossary definition must be one sentence ("${entry.short}")`);
+			// L2: both `short` AND `definition` (rendered on /glossar/) must be ONE sentence each.
+			for (const [field, text] of [
+				["short", entry.short],
+				["definition", entry.definition],
+			]) {
+				const sentences = text
+					.trim()
+					.split(/(?<=[.!?])\s+/)
+					.filter(Boolean);
+				assert.equal(sentences.length, 1, `${locale} ${id}.${field}: glossary entry must be one sentence ("${text}")`);
+			}
 		}
 	}
 
@@ -455,7 +460,7 @@ test("review_1 L2 (unit): prepareOperatingPaymentsModel summary rows carry row=n
 	}
 });
 
-test("review_2 H2 (unit): whole-budget carry-over line names every itemised and row-level amount and survives item-only accounts", async () => {
+test("decisions_2 R1/L1/R2/R3 (unit): carryover groups investments, operating result and operating financial mirror; whole-budget line is short with count and link", async () => {
 	const gh = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"), "utf8"),
 	);
@@ -466,27 +471,186 @@ test("review_2 H2 (unit): whole-budget carry-over line names every itemised and 
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
 	);
 
-	// 2025 carries 18,500 (row-level result) AND 62,000 (item-level financial 7851000).
+	// R2: 2025 carries 62,000 (investing), 12,500 + 6,000 (operating result items), and 18,500 (financial operating mirror).
+	const m25De = prepareCarryoverModel(acc2025, "de");
+	assert.ok(m25De, "R2: expected 2025 carryover model");
+	assert.equal(
+		m25De.authorisationCount,
+		3,
+		`R2: 2025 deduplicated count must be 3 (1 inv + 2 op), got ${m25De.authorisationCount}`,
+	);
+	assert.equal(m25De.investingEntries.length, 1, "R2: 1 investment carryover entry in 2025");
+	assert.equal(m25De.operatingResultEntries.length, 2, "R2: 2 result-statement operating entries in 2025");
+	assert.equal(m25De.operatingFinancialEntries.length, 1, "R2: 1 financial-statement operating mirror entry in 2025");
+	assert.match(
+		m25De.detailsSummary,
+		/\(3\)/,
+		`R2: closed summary must count 3 authorisations, got "${m25De.detailsSummary}"`,
+	);
+	assert.match(
+		m25De.heading,
+		/Was aus 2025 noch ausgegeben werden darf/,
+		`R3: plain heading required, got "${m25De.heading}"`,
+	);
+	const csv25 = decodeCsvDataUri(m25De.csvHref);
+	assert.match(csv25.split("\r\n")[0], /Gruppe/i, "R2: CSV must include a group column");
+	assert.equal(csv25.trim().split("\r\n").length, 5, "R2: CSV must keep header + all 4 rows (incl. mirror)");
+
+	// R1 + L1: whole-budget carryover line is short, names deduplicated count (3 for 2025, 2 for 2024), links to investments page,
+	// and stays short even with 26 items.
 	const line25 = extractUnitCarryoverLine(gh, 2025, "de", acc2025);
-	assert.ok(line25, "H2: expected 2025 carry-over line");
-	assert.match(line25, /18\.500/, `H2: 2025 line must include 18.500: ${line25}`);
-	assert.match(line25, /62\.000/, `H2: 2025 line must include item-level 62.000: ${line25}`);
+	assert.ok(line25 && typeof line25 === "object", "R1: expected structured carryover line object");
+	assert.match(line25.text, /\b3\b/, `R1: 2025 line must state deduplicated count 3: "${line25.text}"`);
+	assert.equal(
+		line25.linkHref,
+		"/2025/investitionen/#uebertraege",
+		"R1: must link to /2025/investitionen/#uebertraege",
+	);
 
-	// 2024 carries 12,000 (row-level result) AND 85,000 (item-level financial 7851000) — each once.
 	const line24 = extractUnitCarryoverLine(gh, 2024, "de", acc2024);
-	assert.ok(line24, "H2: expected 2024 carry-over line");
-	assert.match(line24, /12\.000/, `H2: 2024 line must include 12.000: ${line24}`);
-	assert.equal((line24.match(/85\.000/g) ?? []).length, 1, `H2: 2024 line must include 85.000 once: ${line24}`);
+	assert.ok(line24 && typeof line24 === "object", "R1: expected 2024 carryover line");
+	assert.match(line24.text, /\b2\b/, `R1: 2024 line must state count 2: "${line24.text}"`);
 
-	// When EVERY carry-over is item-level, the line must still survive.
-	const itemOnlyAcc = structuredClone(acc2025);
-	for (const r of itemOnlyAcc.result) {
-		r.amounts[3] = null;
-		for (const it of r.items) it.amounts[3] = 0;
+	// Real-scale check (probe case C): 26 item-level carryovers must stay ONE short line (< 160 chars).
+	const big = structuredClone(acc2025);
+	const invRow = big.financial.find((r) => r.items.length > 0);
+	invRow.items = Array.from({ length: 26 }, (_, i) => ({
+		...invRow.items[0],
+		item: String(7851000 + i),
+		amounts: [null, null, null, 1000 + i],
+	}));
+	const bigLine = extractUnitCarryoverLine(gh, 2025, "de", big);
+	assert.ok(bigLine && typeof bigLine === "object", "R1: big carryover line must exist");
+	assert.ok(
+		bigLine.text.length < 160,
+		`R1/L1: whole-budget carryover line with 26 items must stay short (< 160 chars), got ${bigLine.text.length}: "${bigLine.text}"`,
+	);
+});
+
+test("decisions_2 M1, R4 & L3 (unit): document-scoped cash breaks, last planned year in answer, and plain non-API copy", async () => {
+	const budget = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const acc2024 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
+	);
+	const acc2025 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
+	);
+	const plan2026 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+
+	// M1: NO break divider/note between accounts 2025 and plan 2026; ONLY 1 break (2026 -> 2027) naming both documents.
+	const todayDe = prepareCashHistoryModel(
+		{
+			budget,
+			accountsByYear: new Map([
+				[2024, acc2024],
+				[2025, acc2025],
+			]),
+			plansByYear: new Map([[2026, plan2026]]),
+			wholeBudgetUnitsByPlanYear: new Map(),
+		},
+		"de",
+	);
+	assert.ok(todayDe, "M1: expected cash model");
+	assert.deepEqual(
+		todayDe.breaks.map((b) => [b.fromYear, b.toYear]),
+		[[2026, 2027]],
+		`M1: must have ONLY the 2026->2027 break (none between accounts 2025 and plan 2026), got ${JSON.stringify(todayDe.breaks)}`,
+	);
+	assert.match(
+		todayDe.breaks[0].text,
+		/Der Plan mit Nachtrag endet 2026 mit .*der ursprüngliche Plan beginnt 2027 mit .*Die Jahre ab 2027 hat der Nachtrag nicht neu gerechnet\./,
+		`M1: break note must name both documents cleanly: "${todayDe.breaks[0].text}"`,
+	);
+	assert.equal(
+		todayDe.rows.find((r) => r.year === 2026)?.note,
+		null,
+		"M1: 2026 plan row must carry no break note from the hidden 2025 plan column",
+	);
+
+	// R4: cash answer sentence must follow up with the last comparable planned year (2027 original plan -350 Tsd. €).
+	assert.match(
+		todayDe.answerSentence,
+		/Nach dem ursprünglichen Plan 2026 wären es Ende 2027 \u2212\u2060?350\s*Tsd\.\s*€\./,
+		`R4 (DE): cash answer must name last planned year 2027 (−350 Tsd. €): "${todayDe.answerSentence}"`,
+	);
+	const todayEn = prepareCashHistoryModel(
+		{
+			budget,
+			accountsByYear: new Map([
+				[2024, acc2024],
+				[2025, acc2025],
+			]),
+			plansByYear: new Map([[2026, plan2026]]),
+			wholeBudgetUnitsByPlanYear: new Map(),
+		},
+		"en",
+	);
+	assert.match(
+		todayEn?.answerSentence ?? "",
+		/original 2026 plan.*2027.*\u2212\u2060?€350 thousand/i,
+		`R4 (EN): cash answer must name last planned year 2027: "${todayEn?.answerSentence}"`,
+	);
+
+	// M1 probe case A: JA 2026 released beside Plan 2026 -> JA 2026 row has NO plan note, NO divider between 2025 and 2026.
+	const acc2026 = structuredClone(acc2025);
+	acc2026.fiscal_year = 2026;
+	acc2026.document.sha256 = "f".repeat(64);
+	acc2026.cash_check = {
+		status: "ok",
+		rolls_forward: true,
+		opening_unpopulated: false,
+		breaks: [],
+		columns: [
+			{
+				column: 3,
+				fiscal_year: 2026,
+				role: "actual",
+				opening_eur: 2_200_000,
+				closing_eur: 2_400_000,
+				comparable: true,
+				basis: "in_force",
+				rolls_forward_from_prev: null,
+			},
+		],
+	};
+	const probeA = prepareCashHistoryModel(
+		{
+			budget,
+			accountsByYear: new Map([
+				[2025, acc2025],
+				[2026, acc2026],
+			]),
+			plansByYear: new Map([[2026, plan2026]]),
+			wholeBudgetUnitsByPlanYear: new Map(),
+		},
+		"de",
+	);
+	assert.equal(
+		probeA?.rows.find((r) => r.year === 2026)?.note,
+		null,
+		"M1 probe A: accounts 2026 row must never inherit Plan 2026's break note",
+	);
+	assert.equal(
+		probeA?.breaks.some((b) => b.toYear === 2026),
+		false,
+		"M1 probe A: no divider may split or cross accounts 2025->2026",
+	);
+
+	// L3: resident-facing cash notes must not mention "API" or "laut Prüfung".
+	for (const [locale, cat] of [
+		["de", de],
+		["en", en],
+	]) {
+		for (const key of ["noteAccountsDetailMissing", "noteNonComparableGeneric"]) {
+			assert.doesNotMatch(
+				cat.cash[key],
+				/\bAPI\b|laut Prüfung/i,
+				`L3 (${locale}): cash.${key} must use plain resident words, got "${cat.cash[key]}"`,
+			);
+		}
 	}
-	const itemOnlyLine = extractUnitCarryoverLine(gh, 2025, "de", itemOnlyAcc);
-	assert.notEqual(itemOnlyLine, null, "H2: whole-budget line must survive when every carry-over is item-level");
-	assert.match(itemOnlyLine, /62\.000/, `H2: item-only line must name 62.000: ${itemOnlyLine}`);
 });
 
 test("review_2 H3 (unit): operating payments sentence distinguishes accounts, provisional result and plan, and never says equal sums differ", async () => {
@@ -685,9 +849,27 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				_locale === "de" ? /haushaltsunwirksame Einzahlungen/i : /other non-budgetary inflows/i,
 				`${trendPath}: H1 row 47 must name non-budgetary inflows`,
 			);
-			// L3: numbered break markers in chart and break explanation list below chart for API cash_check.breaks.
-			assert.match(cashSec, /data-cash-break-line/, `${trendPath}: L3 missing break marker in cash chart`);
+			// L3 & M1: numbered break marker ONLY for 2026->2027 (never between accounts 2025 and plan 2026).
+			const breakLines = [...cashSec.matchAll(/data-cash-break-line="(\d+)"/g)].map((m) => m[1]);
+			assert.deepEqual(
+				breakLines,
+				["1"],
+				`${trendPath}: M1 must have exactly 1 break divider (2026->2027), got ${JSON.stringify(breakLines)}`,
+			);
 			assert.match(cashSec, /data-cash-breaks-list/, `${trendPath}: L3 missing numbered break explanation list`);
+			// M3: Plan 2026 row in [data-years-cash-table] must hold ALL FIVE numeric cells (rows 44..48, none blank/dash).
+			const cashRow26 = cashSec.match(/<tr\b[^>]*data-cash-row-year="2026"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const cashCells26 = [...cashRow26.matchAll(/<td\b[^>]*class="num[^"]*"[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+				visibleText(m[1]),
+			);
+			assert.equal(cashCells26.length, 5, `${trendPath}: M3 expected 5 numeric cells (rows 44..48) in 2026 cash row`);
+			for (let ci = 0; ci < 5; ci++) {
+				assert.match(
+					cashCells26[ci],
+					/\d/,
+					`${trendPath}: M3 2026 cash row cell #${ci + 1} (row ${44 + ci}) must carry a number, got "${cashCells26[ci]}"`,
+				);
+			}
 			// M3: Plan 2025 (not_comparable, sha ...0002) must NOT produce any chart point, and table explains why.
 			assert.doesNotMatch(
 				cashSec,
@@ -716,16 +898,25 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			);
 		}
 
-		// ---- Req 2 & M1: Money carried over on /{year}/investitionen/ (non-zero only, both financial & result, no doubling) ----
-		for (const [_locale, invPath, expectedFinAmt, expectedResAmt] of [
-			["de", "/2024/investitionen/", "85.000", "12.000"],
-			["en", "/en/2024/investments/", "85,000", "12,000"],
-			["de", "/2025/investitionen/", "62.000", "18.500"],
-			["en", "/en/2025/investments/", "62,000", "18,500"],
+		// ---- Req 2 & R2 & R3: Money carried over on /{year}/investitionen/ (grouped, plain heading, mirror separated) ----
+		for (const [locale, invPath, expectedFinAmt, expectedOpAmts, expMirrorAmt, expCount] of [
+			["de", "/2024/investitionen/", "85.000", ["12.000"], null, 2],
+			["en", "/en/2024/investments/", "85,000", ["12,000"], null, 2],
+			["de", "/2025/investitionen/", "62.000", ["12.500", "6.000"], "18.500", 3],
+			["en", "/en/2025/investments/", "62,000", ["12,500", "6,000"], "18,500", 3],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, invPath), "utf8");
 			const carryBlock = html.match(/<section\b[^>]*data-carryover-section[\s\S]*?<\/section>/i)?.[0] ?? "";
 			assert.ok(carryBlock.length > 0, `${invPath}: missing data-carryover-section`);
+			// R3: plain heading ("Was aus {year} noch ausgegeben werden darf" / "What may still be spent from {year}")
+			const expectedHead =
+				locale === "de" ? /Was aus 202[45] noch ausgegeben werden darf/ : /What may still be spent from 202[45]/;
+			assert.match(visibleText(carryBlock), expectedHead, `${invPath}: R3 must use plain carryover heading`);
+			assert.match(
+				carryBlock,
+				new RegExp(`<summary[^>]*>[^<]*\\(${expCount}\\)`),
+				`${invPath}: R2 closed summary must count ${expCount} distinct authorisations`,
+			);
 			assert.match(
 				carryBlock,
 				/<details\b[^>]*data-carryover-details/,
@@ -738,10 +929,33 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				1,
 				`${invPath}: M1 financial carryover ${expectedFinAmt} must appear ONCE (got ${finCount})`,
 			);
-			assert.ok(
-				carryTbody.includes(expectedResAmt),
-				`${invPath}: M1 result carryover ${expectedResAmt} must appear on investments page`,
+			for (const opAmt of expectedOpAmts) {
+				assert.ok(
+					carryTbody.includes(opAmt),
+					`${invPath}: R2 result operating carryover ${opAmt} must appear on investments page`,
+				);
+			}
+			assert.match(carryBlock, /data-carryover-group="investing"/, `${invPath}: R2 must have Investments group`);
+			assert.match(
+				carryBlock,
+				/data-carryover-group="operating_result"/,
+				`${invPath}: R2 must have Running operations group`,
 			);
+			if (expMirrorAmt) {
+				assert.match(
+					carryBlock,
+					/data-carryover-group="operating_financial"/,
+					`${invPath}: R2 2025 must separate financial operating mirror under its own sub-heading`,
+				);
+				assert.match(
+					visibleText(carryBlock),
+					locale === "de"
+						? /Dieselben Mittel, wie die Finanzrechnung sie als Auszahlung nennt/
+						: /same funds, as listed as payments in the financial statement/i,
+					`${invPath}: R2 mirror sentence missing`,
+				);
+				assert.ok(carryTbody.includes(expMirrorAmt), `${invPath}: R2 mirror row ${expMirrorAmt} must appear`);
+			}
 			// Row 29 had carryover = 0 -> must NEVER appear in carryover block!
 			assert.ok(
 				!carryBlock.includes("beweglichem Anlagevermögen"),
@@ -929,18 +1143,64 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				assert.match(ghHtml, /id="unit-chart-heading"/, `${ghRoute}: review_2 H1 must keep UnitColumnsChart`);
 			}
 
-			// Review 2 H2 & M2: whole-budget carry-over line on BOTH 2024 and 2025 lists itemised + row-level amounts.
-			const coLine24 = visibleText(html24.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
-			assert.ok(coLine24.length > 0, `${gh2024}: missing data-unit-carryover-line`);
-			assert.ok(
-				coLine24.includes(formatEuroPlain(85_000, locale)) && coLine24.includes(formatEuroPlain(12_000, locale)),
-				`${gh2024}: review_2 H2 carry-over line must include both 85,000 and 12,000, got "${coLine24}"`,
+			// Review 3 M3: previous-year restatement line MUST also appear on /2024/einheit/gesamthaushalt/.
+			const gh24Restate = visibleText(
+				html24.match(/<p\b[^>]*data-previous-year-restatement[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
 			);
-			const coLine25 = visibleText(html25.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.ok(gh24Restate.length > 0, `${gh2024}: M3 missing data-previous-year-restatement on whole-budget page`);
+			assert.match(gh24Restate, /1[.,]00/, `${gh2024}: M3 restatement line must show 1.00 EUR difference`);
+
+			// Review 3 R6: natural whole-budget headings ("insgesamt ausgegeben" / "der Gesamthaushalt", never "für „Gesamthaushalt“").
+			const h1_24 = visibleText(html24.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+			assert.match(
+				h1_24,
+				locale === "de" ? /insgesamt ausgegeben\?/ : /spend in total in 2024\?/,
+				`${gh2024}: R6 H1 must use natural whole-budget phrasing, got "${h1_24}"`,
+			);
+			const partsHead24 = visibleText(
+				html24.match(/<h2\b[^>]*id="unit-parts-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "",
+			);
+			assert.equal(
+				partsHead24,
+				locale === "de" ? "Woraus besteht der Gesamthaushalt?" : "What makes up the whole budget?",
+				`${gh2024}: R6 parts heading must be natural whole-budget phrasing`,
+			);
+
+			// Review 3 M2: provisional-year unit page (/2023/einheit/gesamthaushalt/) must keep the term popover on "vorläufiges Ergebnis" in parts answer sentence!
+			const gh2023 = locale === "de" ? "/2023/einheit/gesamthaushalt/" : "/en/2023/unit/gesamthaushalt/";
+			const html23 = await readFile(routeToDistFile(distDir, gh2023), "utf8");
+			const partsStart23 = html23.indexOf("data-unit-parts-section");
+			const kindStart23 = html23.indexOf("data-unit-picture-section");
+			const partsSec23 =
+				partsStart23 >= 0 ? html23.slice(partsStart23, kindStart23 > partsStart23 ? kindStart23 : undefined) : "";
+			assert.match(
+				partsSec23,
+				/data-term="vorlaeufiges-ergebnis"/,
+				`${gh2023}: M2 provisional-year unit page must keep vorlaeufiges-ergebnis term popover in parts answer sentence`,
+			);
+
+			// Review 3 R1 & L1: whole-budget carry-over line is ONE short line naming count + link to /{year}/investitionen/#uebertraege.
+			const coLine24Raw = html24.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const coLine24 = visibleText(coLine24Raw);
+			assert.ok(coLine24.length > 0, `${gh2024}: missing data-unit-carryover-line`);
+			assert.match(coLine24, /\b2\b/, `${gh2024}: R1 carry-over line must state count 2, got "${coLine24}"`);
+			assert.match(
+				coLine24Raw,
+				locale === "de" ? /href="\/2024\/investitionen\/#uebertraege"/ : /href="\/en\/2024\/investments\/#carryovers"/,
+				`${gh2024}: R1 carry-over line must link to investments carryover anchor`,
+			);
+			const coLine25Raw = html25.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const coLine25 = visibleText(coLine25Raw);
 			assert.ok(coLine25.length > 0, `${gh2025}: missing data-unit-carryover-line`);
-			assert.ok(
-				coLine25.includes(formatEuroPlain(62_000, locale)) && coLine25.includes(formatEuroPlain(18_500, locale)),
-				`${gh2025}: review_2 H2 carry-over line must include both 62,000 and 18,500, got "${coLine25}"`,
+			assert.match(
+				coLine25,
+				/\b3\b/,
+				`${gh2025}: R1/R2 carry-over line must state deduplicated count 3, got "${coLine25}"`,
+			);
+			assert.match(
+				coLine25Raw,
+				locale === "de" ? /href="\/2025\/investitionen\/#uebertraege"/ : /href="\/en\/2025\/investments\/#carryovers"/,
+				`${gh2025}: R1 carry-over line must link to investments carryover anchor`,
 			);
 
 			// Review 2 H3: built provisional year (/2023/ & /en/2023/) operating sentence never says planned and never says equal sums differ.
@@ -966,8 +1226,14 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				`${y23Route}: review_2 H3 equal sums (460,000 == 460,000) must never say differs: "${y23OpSent}"`,
 			);
 
-			// 2026 has non-zero row 24 -> rows 23 and 24 appear visible (not folded as empty).
+			// 2026 has non-zero row 24 -> rows 23 and 24 appear visible (not folded as empty), AND R6 planned H1.
 			const html26 = await readFile(routeToDistFile(distDir, gh2026), "utf8");
+			const h1_26 = visibleText(html26.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+			assert.match(
+				h1_26,
+				locale === "de" ? /plant Musterstadt 2026 insgesamt auszugeben\?/ : /plan to spend in total in 2026\?/,
+				`${gh2026}: R6 planned whole-budget H1 must use natural phrasing, got "${h1_26}"`,
+			);
 			assert.ok(html26.includes("Inanspruchnahme der Ausgleichsrücklage"), `${gh2026}: row 23 must appear`);
 			assert.ok(
 				html26.includes("Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage"),
@@ -1018,8 +1284,35 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			],
 		]) {
 			const qHtml = await readFile(routeToDistFile(distDir, qPath), "utf8");
-			assert.match(qHtml, new RegExp(cashWord, "i"), `${qPath}: must name cash (${cashWord})`);
-			assert.match(qHtml, new RegExp(carryWord, "i"), `${qPath}: must name carried-over money (${carryWord})`);
+			// Review 3 M3: assert inside the dedicated question cards (NOT the glossary fold at the bottom!).
+			const cashCard = visibleText(
+				qHtml.match(/<li\b[^>]*data-question-card="kassenbestand"[^>]*>([\s\S]*?)<\/li>/i)?.[1] ?? "",
+			);
+			assert.ok(cashCard.length > 0, `${qPath}: M3 missing data-question-card="kassenbestand"`);
+			assert.match(cashCard, new RegExp(cashWord, "i"), `${qPath}: M3 cash card must name ${cashWord}`);
+			const invCard = visibleText(
+				qHtml.match(/<li\b[^>]*data-question-card="investitionen"[^>]*>([\s\S]*?)<\/li>/i)?.[1] ?? "",
+			);
+			assert.ok(invCard.length > 0, `${qPath}: M3 missing data-question-card="investitionen"`);
+			assert.match(invCard, new RegExp(carryWord, "i"), `${qPath}: M3 investments card must name ${carryWord}`);
+
+			// Review 3 L2: rendered glossary entries on /glossar/ and /en/glossary/ must be ONE sentence each.
+			const glossPath = qPath.startsWith("/en/") ? "/en/glossary/" : "/glossar/";
+			const glossHtml = await readFile(routeToDistFile(distDir, glossPath), "utf8");
+			for (const gid of ["kassenbestand", "kassenkredit", "uebertragene-ermaechtigungen"]) {
+				const glossEntry = glossHtml.match(
+					new RegExp(`<div\\b[^>]*id="${gid}"[^>]*>[\\s\\S]*?<dd\\b[^>]*>([\\s\\S]*?)<\\/dd>`, "i"),
+				)?.[1];
+				assert.ok(glossEntry, `${glossPath}: L2 missing rendered <dd> for #${gid}`);
+				const ddSentences = visibleText(glossEntry)
+					.split(/(?<=[.!?])\s+/)
+					.filter(Boolean);
+				assert.equal(
+					ddSentences.length,
+					1,
+					`${glossPath} #${gid}: L2 rendered glossary definition must be ONE sentence, got: "${visibleText(glossEntry)}"`,
+				);
+			}
 
 			const briefTxt = await readFile(path.join(distDir, briefPath.replace(/^\//, "")), "utf8");
 			const invBriefTxt = await readFile(path.join(distDir, invBriefPath.replace(/^\//, "")), "utf8");
@@ -1032,13 +1325,14 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			);
 			assert.ok(briefTxt.length <= 9_000, `${briefPath}: exceeds 9,000 chars (${briefTxt.length})`);
 			assert.ok(invBriefTxt.length <= 9_000, `${invBriefPath}: exceeds 9,000 chars (${invBriefTxt.length})`);
-			// Review 2 H2: investments brief must include EVERY carried-over amount (itemised 85k & 62k as well as 12k & 18.5k).
+			// Review 2 H2 & Review 3 R1/R2: investments brief must keep EVERY carried-over amount (incl. itemised 85k, 62k, 12.5k, 6k).
 			const isEnBrief = invBriefPath.startsWith("/en/");
 			for (const [amt, label] of [
 				[85_000, "2024 investment carryover 85,000"],
 				[12_000, "2024 result carryover 12,000"],
 				[62_000, "2025 investment carryover 62,000"],
-				[18_500, "2025 result carryover 18,500"],
+				[12_500, "2025 result carryover item 12,500"],
+				[6_000, "2025 result carryover item 6,000"],
 			]) {
 				const expectedStr = formatEuroPlain(amt, isEnBrief ? "en" : "de");
 				assert.ok(
@@ -1152,9 +1446,6 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			);
 			const ghHtml = await getPageHtml(`/${accYear}/einheit/gesamthaushalt/`);
 			const ghAccountsText = extractAccountsTablesText(ghHtml);
-			const ghCarryoverLineText = visibleText(
-				ghHtml.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
-			);
 			const invHtml = await getPageHtml(`/${accYear}/investitionen/`);
 			const invCarryoverText = visibleText(
 				invHtml.match(/<section\b[^>]*data-carryover-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "",
@@ -1184,9 +1475,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing in [data-carryover-section] on /${accYear}/investitionen/`,
 								);
 							}
-							if (!hasExactAmount(ghCarryoverLineText, amt)) {
+							if (!hasExactAmount(ghAccountsText, amt)) {
 								missingAmounts.push(
-									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing in [data-unit-carryover-line] on /${accYear}/einheit/gesamthaushalt/`,
+									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing in [data-accounts-whole-table] on /${accYear}/einheit/gesamthaushalt/`,
 								);
 							}
 							continue;
@@ -1220,9 +1511,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing in [data-carryover-section] on /${accYear}/investitionen/`,
 									);
 								}
-								if (!hasExactAmount(ghCarryoverLineText, amt)) {
+								if (!hasExactAmount(ghAccountsText, amt)) {
 									missingAmounts.push(
-										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing in [data-unit-carryover-line] on /${accYear}/einheit/gesamthaushalt/`,
+										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing in [data-accounts-whole-table] on /${accYear}/einheit/gesamthaushalt/`,
 									);
 								}
 								continue;
@@ -1502,6 +1793,36 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				);
 			}
 
+			// Small (decisions_2): arrow on "Alle Zeilen des Gesamthaushalts →" has a visible gap and stays on the last word's line at 320 px.
+			for (const route of ["/2024/", "/en/2024/"]) {
+				await browser.setViewport(320, 800);
+				await browser.goto(`${srv.origin}${route}`);
+				const arrow = await browser.eval(`(() => {
+					const a = document.querySelector("[data-whole-budget-tables-link]");
+					if (!a) return null;
+					const sp = a.querySelector('span[aria-hidden="true"]');
+					if (!sp) return null;
+					const textNode = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n.nodeValue || "").trim().length > 0);
+					if (!textNode) return null;
+					const txt = textNode.nodeValue || "";
+					const lastIdx = txt.trimEnd().length - 1;
+					const rLast = document.createRange();
+					rLast.setStart(textNode, lastIdx);
+					rLast.setEnd(textNode, lastIdx + 1);
+					const bLast = rLast.getBoundingClientRect();
+					const rArrow = document.createRange();
+					rArrow.selectNodeContents(sp);
+					const bArrow = rArrow.getBoundingClientRect();
+					return { gap: bArrow.left - bLast.right, dy: Math.abs(bArrow.top - bLast.top) };
+				})()`);
+				assert.ok(arrow, `${route}: expected [data-whole-budget-tables-link] with arrow span`);
+				assert.ok(arrow.gap > 1.5, `${route}: arrow must have a visible gap after text, got ${arrow.gap.toFixed(2)}px`);
+				assert.ok(
+					arrow.dy < 4,
+					`${route}: arrow must stay on the same line as last word at 320px, dy=${arrow.dy.toFixed(2)}px`,
+				);
+			}
+
 			// L3: Run axe-core on BOTH German and English changed page kinds at 1280px light & dark.
 			for (const route of [
 				"/verlauf/",
@@ -1542,7 +1863,7 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 	}
 });
 
-test("review_1 H4 (built fixture variant): whole-budget page displays accounts investing_in total (787,686) from AccountsSummary.financial", async () => {
+test("review_1 H4 & review_3 R5 (built fixture variant): whole-budget accounts page shows investing_in total (787,686) and keeps closed supplement notice at parts", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-hh-ui-cash-h4-"));
@@ -1558,8 +1879,25 @@ test("review_1 H4 (built fixture variant): whole-budget page displays accounts i
 		y2024.accounts.financial.investing_in = 787_686;
 		await writeFile(budgetPath, JSON.stringify(budgetData, null, "\t"), "utf8");
 
+		// R5: give Plan 2025 (whose parts back accounts-only year 2025) a 1st supplement in supplements.json + plans/2025.json.
+		const suppPath = path.join(apiDir, "v1/budget/999990000000/supplements.json");
+		const suppData = JSON.parse(await readFile(suppPath, "utf8"));
+		const p26Supp = suppData.plans.find((p) => p.plan_year === 2026);
+		assert.ok(p26Supp, "fixture must have plan 2026 supplement");
+		const p25Supp = JSON.parse(JSON.stringify(p26Supp).replaceAll("2026", "2025"));
+		p25Supp.original_document.sha256 = "0000000000000000000000000000000000000000000000000000000000000002";
+		suppData.plans = [...suppData.plans.filter((p) => p.plan_year !== 2025), p25Supp];
+		if (Array.isArray(suppData.checks)) {
+			suppData.checks = suppData.checks.map((c) => (c.plan_year === 2025 ? p25Supp.check : c));
+		}
+		await writeFile(suppPath, JSON.stringify(suppData, null, "\t"), "utf8");
+		const plan25Path = path.join(apiDir, "v1/budget/999990000000/plans/2025.json");
+		const plan25Data = JSON.parse(await readFile(plan25Path, "utf8"));
+		plan25Data.supplements = p25Supp.supplements;
+		await writeFile(plan25Path, JSON.stringify(plan25Data, null, "\t"), "utf8");
+
 		const buildRes = buildSiteToOutDir(apiDir, distDir);
-		assert.equal(buildRes.status, 0, `H4 build failed:\n${buildRes.stderr}\n${buildRes.stdout}`);
+		assert.equal(buildRes.status, 0, `H4/R5 build failed:\n${buildRes.stderr}\n${buildRes.stdout}`);
 
 		for (const [route, expectedTotal] of [
 			["/2024/einheit/gesamthaushalt/", "787.686"],
@@ -1578,6 +1916,37 @@ test("review_1 H4 (built fixture variant): whole-budget page displays accounts i
 			assert.ok(
 				invLine.includes(expectedTotal),
 				`${route}: H4 whole-budget accounts page must also show accounts investing_in ${expectedTotal} in investments line`,
+			);
+			// R5 negative check: 2024 parts are provisional actual (not planned), so Plan 2026's supplement must NOT leak onto 2024 parts.
+			const partsStart24 = html.indexOf("data-unit-parts-section");
+			const kindStart24 = html.indexOf("data-unit-picture-section");
+			const partsSec24 =
+				partsStart24 >= 0 ? html.slice(partsStart24, kindStart24 > partsStart24 ? kindStart24 : undefined) : "";
+			assert.doesNotMatch(
+				partsSec24,
+				/data-supplement-notice/,
+				`${route}: R5 Plan 2026 supplement must not leak onto 2024 provisional-actual parts`,
+			);
+		}
+
+		// R5 positive check: 2025 whole-budget accounts page shows Plan 2025's parts with supplement -> closed notice stays at parts!
+		for (const [route, expectedSuppRe] of [
+			["/2025/einheit/gesamthaushalt/", /1\.\s*Nachtrag\s+2025/],
+			["/en/2025/unit/gesamthaushalt/", /1st\s+supplement\s+2025/i],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const partsStart = html.indexOf("data-unit-parts-section");
+			const kindStart = html.indexOf("data-unit-picture-section");
+			const partsSec = partsStart >= 0 ? html.slice(partsStart, kindStart > partsStart ? kindStart : undefined) : "";
+			assert.match(
+				partsSec,
+				/<details\b[^>]*data-supplement-notice="unit-parts"/,
+				`${route}: R5 whole-budget accounts page must keep closed supplement notice at parts`,
+			);
+			assert.match(
+				visibleText(partsSec),
+				expectedSuppRe,
+				`${route}: R5 parts supplement notice must name 2025 supplement`,
 			);
 		}
 	} finally {
