@@ -123,18 +123,18 @@ test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-m
 		assert.ok(card0.includes(locale === "de" ? "60,0 %" : "60.0%"));
 		assert.ok(card0.includes(locale === "de" ? "1.320 Stimmen" : "1,320 votes"));
 
-		// Card 1: unknown outcome carries exact gap note and zero bars.
+		// Card 1: unknown outcome carries exact gap note (and nothing extra invented or repeated, L2) and zero bars.
 		assert.equal(voteCards[1][2], "unknown");
 		assert.match(voteCards[1][3], /data-dv-unknown-note/);
 		assert.doesNotMatch(voteCards[1][3], /data-direct-vote-bars/, `${locale}: unknown vote must not draw bars`);
-		const card1 = visibleText(voteCards[1][3]);
-		assert.ok(
-			card1.includes(
-				locale === "de"
-					? "Bürgerentscheid 2019 (Verkehrsberuhigung): Nur aus lokalen Berichten bekannt; ein amtliches Ergebnis ist nicht veröffentlicht."
-					: "2019 municipal referendum (traffic calming): known from local reports only; no official result is published.",
-			),
-			`${locale}: unknown vote must carry the gap's note`,
+		const unknownBoxMatch = voteCards[1][3].match(/<div\b[^>]*data-dv-unknown-note[^>]*>([\s\S]*?)<\/div>/);
+		assert.ok(unknownBoxMatch, `${locale}: missing unknown note box`);
+		assert.equal(
+			visibleText(unknownBoxMatch[1]),
+			locale === "de"
+				? "Bürgerentscheid 2019 (Verkehrsberuhigung): Nur aus lokalen Berichten bekannt; ein amtliches Ergebnis ist nicht veröffentlicht."
+				: "2019 municipal referendum (traffic calming): known from local reports only; no official result is published.",
+			`${locale}: unknown box with a gap note must hold that note only without extra claims or repeated dates`,
 		);
 
 		// Card 2: 3-option state referendum with state and county results explicitly headed as non-municipal.
