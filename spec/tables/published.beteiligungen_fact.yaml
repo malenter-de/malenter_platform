@@ -115,5 +115,6 @@ columns:
   - name: basis_inferred
     type: boolean
     description: >-
-      True when `basis` was inferred from the year lag of an unlabelled column
-      rather than printed explicitly on the table or fixed by annual accounts.
+      True when `basis` was inferred from document context or the year lag of
+      an unlabelled column rather than printed explicitly on the table or fixed
+      by annual accounts.

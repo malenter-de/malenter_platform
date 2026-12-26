@@ -64,9 +64,9 @@ columns:
     type: integer
     nullable: true
     description: >-
-      Area represented by this organisation when `kind` is `municipality`;
-      null for every other kind. Ties a municipality organisation to its row
-      in `core.area`.
+      Area represented by this organisation in `core.area` when `kind` is
+      `municipality` and that area exists in `core.area`; null for other kinds
+      or for a co-holder municipality not yet seeded in `core.area`.
     references: core.area.id
   - name: valid_from
     type: date
@@ -76,3 +76,10 @@ columns:
     type: date
     nullable: true
     description: Last day this period of validity holds; null while active.
+  - name: area_ars
+    type: char(12)
+    nullable: true
+    description: >-
+      12-digit regional key (ARS) of the municipality when `kind` is
+      `municipality`; null for every other kind. Keeps a co-holder
+      municipality's ARS without inserting a foreign row into `core.area`.

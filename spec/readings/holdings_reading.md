@@ -51,7 +51,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `is_municipality_total` | `bool` | `true` for municipality-wide rows (Nr. 17 total debt) that the loader binds to the reporting municipality organisation |
 | `holder_specific` | `bool` | `true` when the metric is specific to the reporting holder (`holder_capital`, `share_pct`, `holder_payment`) |
-| `basis_inferred` | `bool` | `true` when `basis` was inferred from the year lag of an unlabelled column rather than printed explicitly on the table or given by annual accounts |
+| `basis_inferred` | `bool` | `true` when `basis` was inferred from document context or the year lag of an unlabelled column rather than printed explicitly on the table or fixed by annual accounts |
 
 ## `HoldingsSumCheck`
 
