@@ -154,8 +154,8 @@ jobs:
           set -euo pipefail
           node web/haushalt/scripts/deploy-sync.mjs manifest \
             web/termine/dist "$RUNNER_TEMP/deploy-manifest.json" \
-            --foreign '^abo/' \
-            --foreign '^api/v1/' \
+            --foreign '^abo/[a-z0-9][a-z0-9-]*\.(ics|xml)$' \
+            --foreign '^api/v1/(dates|feeds|sources)\.json$' \
             --foreign '^termin/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ics$'
 
       - name: Install lftp
@@ -181,8 +181,8 @@ jobs:
             --github-output "$GITHUB_OUTPUT" \
             --secret-prefix KALENDER_FTP \
             --portal-id termine \
-            --foreign '^abo/' \
-            --foreign '^api/v1/' \
+            --foreign '^abo/[a-z0-9][a-z0-9-]*\.(ics|xml)$' \
+            --foreign '^api/v1/(dates|feeds|sources)\.json$' \
             --foreign '^termin/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ics$'
 
       - name: Live portal and feeds check

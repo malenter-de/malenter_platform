@@ -98,8 +98,8 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 	// Foreign feed protections & portal-id are passed to scripts/deploy-upload.sh.
 	assert.match(steps[uploadIdx].run, /--portal-id termine/);
 	assert.match(steps[uploadIdx].run, /--secret-prefix KALENDER_FTP/);
-	assert.match(steps[uploadIdx].run, /--foreign '\^abo\/'/);
-	assert.match(steps[uploadIdx].run, /--foreign '\^api\/v1\/'/);
+	assert.match(steps[uploadIdx].run, /--foreign '\^abo\/\[a-z0-9\]\[a-z0-9-\]\*\\\.\(ics\|xml\)\$'/);
+	assert.match(steps[uploadIdx].run, /--foreign '\^api\/v1\/\(dates\|feeds\|sources\)\\\.json\$'/);
 	assert.match(steps[uploadIdx].run, /--foreign '\^termin\/\[0-9a-f\]\{8\}-/);
 
 	// Live check passes --portal termine, --data-time and --check-feeds.

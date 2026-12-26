@@ -20,8 +20,8 @@ export const GENERATED_CSP_MARKER = "# generated-csp-by-termine-live-build";
 
 /** Paths owned strictly by the feeds upload (`termine.upload.is_owned_feed_path`). */
 export const FOREIGN_FEED_PATTERNS = [
-	/^abo\//,
-	/^api\/v1\//,
+	/^abo\/[a-z0-9][a-z0-9-]*\.(ics|xml)$/,
+	/^api\/v1\/(dates|feeds|sources)\.json$/,
 	/^termin\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ics$/,
 ];
 

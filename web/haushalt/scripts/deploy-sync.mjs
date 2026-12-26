@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -90,11 +90,6 @@ function isForeignOrAncestorDir(dirPathNoSlash, foreign) {
 	if (foreign.length === 0) return false;
 	const withSlash = `${dirPathNoSlash}/`;
 	return foreign.some((entry) => entry.regex.test(withSlash) || entry.ancestorDirs.includes(withSlash));
-}
-
-/** @param {string} text */
-function escapeEreLiteral(text) {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -486,10 +481,10 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 
 	if (plan.mode === "full") {
 		const normDist = distDir.replace(/\/+$/, "");
+		const normStage = stageDir.replace(/\/+$/, "");
 		const foreignExcludes = (plan.foreignPatterns ?? []).map((rx) => ` --exclude ${quoteLftpArg(rx)}`).join("");
-		const deleteAncestorExcludes = (plan.missingForeignAncestorDirs ?? [])
-			.map((dir) => ` --exclude ${quoteLftpArg(`^${escapeEreLiteral(dir)}$`)}`)
-			.join("");
+		const deleteSourceDir =
+			(plan.missingForeignAncestorDirs?.length ?? 0) > 0 ? `${normStage}/full-delete/` : `${normDist}/`;
 		lines.push(`# Full upload (reason: ${plan.reason})`);
 		// A full run overwrites every file, so the list goes before the first one.
 		removeRemoteManifestLines();
@@ -524,7 +519,7 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 		lines.push(`echo ${DELETION_MARKER}`);
 		lines.push("# 5. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		lines.push(
-			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/'${foreignExcludes}${deleteAncestorExcludes} ${quoteLftpArg(`${normDist}/`)} ./`,
+			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/'${foreignExcludes} ${quoteLftpArg(deleteSourceDir)} ./`,
 		);
 		lines.push("# Write the new file list last, after all deletions succeeded");
 		lines.push(`put ${localManifestArg} -o ${remoteManifestArg}`);
@@ -766,6 +761,30 @@ export async function buildManifest(distDir, options = {}) {
  */
 export async function stageUploads(plan, distDir, stageDir) {
 	await rm(stageDir, { recursive: true, force: true });
+	if (plan.mode === "full") {
+		const missingAncestors = plan.missingForeignAncestorDirs ?? [];
+		if (missingAncestors.length === 0) {
+			return;
+		}
+		const deleteTree = path.join(stageDir, "full-delete");
+		await mkdir(deleteTree, { recursive: true });
+		const allLocal = [...plan.releaseUploads, ...plan.assetUploads, ...plan.pageUploads, ...plan.htaccessUploads];
+		for (const relPath of allLocal) {
+			const src = path.join(distDir, ...relPath.split("/"));
+			const dst = path.join(deleteTree, ...relPath.split("/"));
+			await mkdir(path.dirname(dst), { recursive: true });
+			try {
+				await link(src, dst);
+			} catch {
+				await copyFile(src, dst);
+			}
+		}
+		for (const anc of missingAncestors) {
+			const trimmed = anc.replace(/\/+$/, "");
+			await mkdir(path.join(deleteTree, ...trimmed.split("/")), { recursive: true });
+		}
+		return;
+	}
 	if (plan.mode !== "incremental" || plan.noOp) {
 		return;
 	}

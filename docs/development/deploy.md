@@ -378,7 +378,7 @@ The calendar webspace folder is shared by two independent uploads:
 | Upload | Owns | Never touches |
 |---|---|---|
 | Feeds (`python -m termine publish`) | `/abo/*.ics`, `/abo/*.xml`, `/termin/<uuid>.ics`, `/api/v1/{dates,feeds,sources}.json` | HTML pages, `/termin/<uuid>/index.html`, `/_astro/`, `/_data/`, `.htaccess`, `.portal-id`, `.deploy-manifest.json` |
-| Page (`.github/workflows/termine.yml` via `scripts/deploy-upload.sh`) | Everything else: HTML pages (including `/termin/<uuid>/index.html` and joined-event redirect pages), `/_astro/`, `/_data/`, `robots.txt`, `sitemap.xml`, `.htaccess`, `.portal-id`, `.deploy-manifest.json` | Any `--foreign` feed path (`^abo/`, `^api/v1/`, `^termin/<uuid>\.ics$`) |
+| Page (`.github/workflows/termine.yml` via `scripts/deploy-upload.sh`) | Everything else: HTML pages (including `/termin/<uuid>/index.html` and joined-event redirect pages), `/_astro/`, `/_data/`, `robots.txt`, `sitemap.xml`, `.htaccess`, `.portal-id`, `.deploy-manifest.json` | Any `--foreign` feed path (`^abo/[a-z0-9][a-z0-9-]*\.(ics\|xml)$`, `^api/v1/(dates\|feeds\|sources)\.json$`, `^termin/<uuid>\.ics$`) |
 
 Every mode of `scripts/deploy-upload.sh` (first upload, incremental, forced
 full, and recovery after an interrupted run) passes those three `--foreign`

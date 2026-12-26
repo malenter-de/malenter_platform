@@ -25,7 +25,7 @@ ErrorDocument 404 /404.html
 	<FilesMatch "\.(html|xml|txt)$">
 		Header set Cache-Control "no-cache"
 	</FilesMatch>
-	<If "%{REQUEST_URI} =~ m#^/(?:abo/|api/v1/|termin/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ics$)#">
+	<If "%{REQUEST_URI} =~ m#^/(?:abo/[a-z0-9][a-z0-9-]*\.(?:ics|xml)|api/v1/(?:dates|feeds|sources)\.json|termin/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.ics)$#">
 		Header set Cache-Control "public, max-age=300"
 		Header set Access-Control-Allow-Origin "*"
 	</If>
