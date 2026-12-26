@@ -74,6 +74,7 @@ export interface HemicycleLayout {
 	readonly seats: readonly HemicycleSeat[];
 	readonly groups: readonly HemicycleGroupArc[];
 	readonly majorityMarker: HemicycleMajorityMarker;
+	readonly useCompactLegend: boolean;
 }
 
 const CX = 360;
@@ -289,9 +290,9 @@ interface PendingLabel {
 	height: number;
 }
 
-/** Resolve vertical label collisions on one side of the hemicycle (top-down then bottom-up). */
-function relaxLabelColumn(items: PendingLabel[]): void {
-	if (items.length === 0) return;
+/** Resolve vertical label collisions on one side; returns false when blocks still cannot fit. */
+function relaxLabelColumn(items: PendingLabel[]): boolean {
+	if (items.length === 0) return true;
 	items.sort((a, b) => a.idealY - b.idealY);
 
 	for (let i = 0; i < items.length; i++) {
@@ -314,6 +315,12 @@ function relaxLabelColumn(items: PendingLabel[]): void {
 			}
 		}
 	}
+
+	for (let i = 1; i < items.length; i++) {
+		const minGapY = items[i - 1].y + items[i - 1].height / 2 + LABEL_BLOCK_GAP + items[i].height / 2;
+		if (items[i].y < minGapY - 0.5) return false;
+	}
+	return items[0].y >= LABEL_MIN_Y - 0.5 && last.y <= maxAllowedLast + 0.5;
 }
 
 function distPointToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -535,8 +542,9 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		if (a.side === "left") leftPending.push(entry);
 		else rightPending.push(entry);
 	}
-	relaxLabelColumn(leftPending);
-	relaxLabelColumn(rightPending);
+	const leftFits = relaxLabelColumn(leftPending);
+	const rightFits = relaxLabelColumn(rightPending);
+	const useCompactLegend = !leftFits || !rightFits;
 
 	const resolvedY = new Map<number, number>();
 	for (const p of [...leftPending, ...rightPending]) resolvedY.set(p.idx, round2(p.y));
@@ -583,5 +591,6 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		seats: assignedSeats,
 		groups,
 		majorityMarker,
+		useCompactLegend,
 	};
 }

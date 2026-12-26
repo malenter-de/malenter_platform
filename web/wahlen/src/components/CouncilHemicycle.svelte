@@ -59,7 +59,12 @@ function groupColour(name: string): string {
 		<p class="hemicycle-meta tnum">{summaryLine}</p>
 	</div>
 
-	<div class="hemicycle-figure" aria-hidden="true" data-hemicycle-figure>
+	<div
+		class="hemicycle-figure"
+		class:use-compact-legend={layout.useCompactLegend}
+		aria-hidden="true"
+		data-hemicycle-figure
+	>
 		<!-- Wide labelled half circle for tablet & desktop viewports -->
 		<svg
 			class="hemicycle-svg hemicycle-wide"
@@ -267,6 +272,19 @@ function groupColour(name: string): string {
 .hemicycle-compact {
 	display: none;
 	max-width: 24rem;
+}
+
+.hemicycle-figure.use-compact-legend .hemicycle-wide {
+	display: none;
+}
+
+.hemicycle-figure.use-compact-legend .hemicycle-compact {
+	display: block;
+	max-width: 28rem;
+}
+
+.hemicycle-figure.use-compact-legend .hemicycle-compact-legend {
+	display: flex;
 }
 
 .hemicycle-compact-legend {
