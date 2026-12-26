@@ -8,10 +8,10 @@
 // - One election links every place row to its /ort/<slug>/ page.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { ensureFixtureDist, fixtureApiDir } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, comparisons, elections, and evidence", async () => {
 	const distDir = ensureFixtureDist();
@@ -262,4 +262,64 @@ test("L4: break descriptions have no space before colon and singular counts use 
 	const gemeindeEn = await readFile(path.join(distDir, "en/history/municipal-council/index.html"), "utf8");
 	assert.doesNotMatch(gemeindeEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
 	assert.match(gemeindeEn, /Expand other \(1 smaller party\)/);
+});
+
+test("Places L1: shared comparison break panel names the breaking place unless every line stops", async () => {
+	const distDir = ensureFixtureDist();
+	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
+		assert.ok(panel.length > 0, `${rel}: missing #compare-breaks panel`);
+		const text = panel
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim();
+		assert.match(
+			text,
+			/2017–2021 \(Oberdorf\):/,
+			`${rel}: shared comparison break panel must name Oberdorf when municipality line does not break (got "${text}")`,
+		);
+	}
+
+	// When both the place and municipality lines break for the same reason, omit individual line names.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l1-both-break-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const place = JSON.parse(await readFile(placePath, "utf8"));
+		const fed = place.kinds.find((k) => k.kind === "federal");
+		const placeBreak = fed.series
+			.find((s) => s.contest === "second_vote")
+			?.points.find((p) => !p.joined && p.break_reason);
+		for (const ms of fed.municipality_series.filter((s) => s.contest === "second_vote")) {
+			const pt21 = ms.points.find((p) => p.election === placeBreak.election);
+			if (pt21) {
+				pt21.joined = false;
+				pt21.break_reason = structuredClone(placeBreak.break_reason);
+			}
+		}
+		await writeFile(placePath, JSON.stringify(place), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Both-break build failed:\n${res.stderr}`);
+		const html = await readFile(path.join(outDir, "ort/oberdorf/index.html"), "utf8");
+		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
+		const text = panel
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim();
+		assert.match(text, /2017–2021:/, `Shared break on every line must print period with colon (got "${text}")`);
+		assert.doesNotMatch(
+			text,
+			/\(Oberdorf/,
+			`Shared break on every line must not list individual place names (got "${text}")`,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
