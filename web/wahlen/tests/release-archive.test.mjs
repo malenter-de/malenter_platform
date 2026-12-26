@@ -514,3 +514,19 @@ test("L7: packing a release folder with a stray unlisted file beside manifest.js
 		await rm(work, { recursive: true, force: true });
 	}
 });
+
+test("L2: packing a folder with api/v1/ and CSV files but no manifest.json is refused", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "wahlen-l2-"));
+	try {
+		const releaseDir = path.join(work, "2026-03-01.1");
+		await cp(fixtureApiDir, path.join(releaseDir, "api"), { recursive: true });
+		await writeFile(path.join(releaseDir, "elections.csv"), "ars,slug\n010550028028,bundestagswahl-2025\n", "utf8");
+
+		await assert.rejects(
+			() => packReleaseArchive({ sourceDir: releaseDir, outFile: path.join(work, "out.tar.gz"), specPath }),
+			/missing required manifest\.json/i,
+		);
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
