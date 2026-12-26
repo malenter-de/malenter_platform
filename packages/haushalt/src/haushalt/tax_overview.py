@@ -24,13 +24,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from budget_pdf.plans import Reading
-from budget_pdf.tax_overview import (
-    TaxOverviewTable,
-    check_tax_overview,
-)
 from haushalt.instance import CorrectionsError, TaxOverviewCell, TaxOverviewColumn
 from haushaltsrecht import StateProfile
+from malenter.reading import Reading, TaxOverviewTable
+from malenter.statement_checks import check_tax_overview
 
 ALLOWED_SECTIONS = frozenset({"revenue", "levy", "balance"})
 ALLOWED_KINDS = frozenset({"result", "plan"})

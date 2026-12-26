@@ -27,7 +27,8 @@ def test_format_summary_includes_load_id_counts_and_all_statuses() -> None:
     line = format_summary(result)
     assert "\n" not in line
     assert line == (
-        "load 7: 5 units, 4 tables (2 exact, 1 rounding, 0 failed, 1 incomplete), "
+        "load 7: 5 units, 4 tables "
+        "(2 exact, 1 rounding, 0 sums_only, 0 unchecked, 0 failed, 1 incomplete), "
         "119 lines, 738 amounts"
     )
 
@@ -218,8 +219,8 @@ def test_cli_exits_1_when_reader_reads_no_tables(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from budget_pdf.plans import Reading
     from haushalt import load
+    from malenter.reading import Reading
 
     pdf = tmp_path / "Haushaltsplan_2026.pdf"
     pdf.write_bytes(b"%PDF-1.7\n")

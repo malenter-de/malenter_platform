@@ -2478,7 +2478,7 @@ def test_synthetic_income_system_reading_builds_and_checks_cleanly() -> None:
     """Review 3 D2: synthetic Reading builder in test_income_release.py constructs valid Item rows."""
     import importlib.util
 
-    from budget_pdf.checks import check as check_table
+    from malenter.statement_checks import check as check_table
 
     mod_path = Path(__file__).resolve().parents[1] / "system" / "test_income_release.py"
     spec = importlib.util.spec_from_file_location("_sys_income_release_mod", mod_path)

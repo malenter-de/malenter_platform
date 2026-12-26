@@ -12,8 +12,6 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from budget_pdf.checks import check as check_table
-from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
 from haushalt.instance import (
     Amend,
     Assign,
@@ -28,6 +26,8 @@ from haushalt.instance import (
     resembles_moved_note,
 )
 from haushaltsrecht import InvalidFrameworkCodeError, StateProfile
+from malenter.reading import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
+from malenter.statement_checks import check as check_table
 
 _DUPLICATE_TABLE_PROBLEM = re.compile(
     r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
@@ -1075,14 +1075,18 @@ class TableLine:
 
     line_id: int
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str | None
     breakdown: bool | None
     is_total: bool
     account_groups: tuple[str, ...]
     label: str
-    page: int
+    page: int | None
     amounts: tuple[TableAmount, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1098,7 +1102,7 @@ class AppliedTableAmend:
 
 @dataclass(frozen=True)
 class AmendedTableResult:
-    """Outcome of applying amends to one table and re-checking it via ``budget_pdf.checks.check``."""
+    """Outcome of applying amends to one table and re-checking it via ``malenter.statement_checks.check``."""
 
     lines: tuple[TableLine, ...]
     applied: tuple[AppliedTableAmend, ...]
@@ -1251,10 +1255,10 @@ def apply_amends_to_table(
 
     Every entry is verified against the loaded lines, columns and reader-extracted
     ``printed`` amount before updating the table in memory. The amended table is
-    then checked with :func:`budget_pdf.checks.check` on the whole-euro amounts;
-    if the resulting verdict is not ``exact`` or ``rounding``, raises
-    :class:`CorrectionsError` naming the entries so an amend can never release a
-    table whose sums still do not hold.
+    then checked with :func:`malenter.statement_checks.check` on the core
+    :mod:`malenter.reading` format; if the resulting verdict is not ``exact`` or
+    ``rounding``, raises :class:`CorrectionsError` naming the entries so an
+    amend can never release a table whose sums still do not hold.
 
     Args:
         statement: ``"result"`` or ``"financial"``.
@@ -1382,31 +1386,36 @@ def apply_amends_to_table(
                 amounts_by_line[line.line_id][col_no]
                 for col_no in sorted(amounts_by_line[line.line_id])
             ),
+            item_kind=line.item_kind,
+            account=line.account,
+            product=line.product,
+            source_line=line.source_line,
         )
         for line in lines
     )
 
-    pdf_columns = [
-        Column(col_no, kind, fy, 0.0) for col_no, (kind, fy) in sorted(columns_by_no.items())
+    core_columns = [
+        Column(col_no, kind, fy) for col_no, (kind, fy) in sorted(columns_by_no.items())
     ]
-    pdf_rows: dict[int, Row] = {}
-    pdf_subrows: dict[str, SubRow] = {}
-    pdf_extra: list[Item] = []
+    core_rows: dict[int, Row] = {}
+    core_subrows: dict[str, SubRow] = {}
+    core_extra: list[Item] = []
 
     for line in updated_lines:
-        if line.item_no is None:
-            pdf_rows[line.row_no] = Row(
+        if line.item_no is None and line.row_no is not None:
+            core_rows[line.row_no] = Row(
                 number=line.row_no,
                 page=line.page,
                 groups=list(line.account_groups),
                 words=[line.label] if line.label else [],
                 amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                source_line=line.source_line,
             )
     for line in updated_lines:
         if line.item_no is None:
             continue
-        if line.breakdown is True and line.row_no in pdf_rows:
-            pdf_rows[line.row_no].items.append(
+        if line.breakdown is True and line.row_no is not None and line.row_no in core_rows:
+            core_rows[line.row_no].items.append(
                 Item(
                     number=line.item_no,
                     row=line.row_no,
@@ -1414,18 +1423,23 @@ def apply_amends_to_table(
                     groups=list(line.account_groups),
                     words=[line.label] if line.label else [],
                     amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                    source_line=line.source_line,
+                    item_kind=line.item_kind,
+                    account=line.account,
+                    product=line.product,
                 )
             )
         elif line.breakdown is False and SUBROW.fullmatch(line.item_no):
-            pdf_subrows[line.item_no] = SubRow(
+            core_subrows[line.item_no] = SubRow(
                 code=line.item_no,
                 page=line.page,
                 groups=list(line.account_groups),
                 words=[line.label] if line.label else [],
                 amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                source_line=line.source_line,
             )
         else:
-            pdf_extra.append(
+            core_extra.append(
                 Item(
                     number=line.item_no,
                     row=line.row_no,
@@ -1433,32 +1447,36 @@ def apply_amends_to_table(
                     groups=list(line.account_groups),
                     words=[line.label] if line.label else [],
                     amounts={amt.column_no: amt.amount_eur for amt in line.amounts},
+                    source_line=line.source_line,
+                    item_kind=line.item_kind,
+                    account=line.account,
+                    product=line.product,
                 )
             )
 
     unresolved_problems = _unresolved_table_problems(
         check_notes,
-        rows=pdf_rows,
-        subrows=pdf_subrows,
+        rows=core_rows,
+        subrows=core_subrows,
         refiled=refiled,
     )
-    pdf_table = Table(
+    core_table = Table(
         statement=statement,
         year=plan_year,
         unit=OVERALL_UNIT,
         parents=[],
-        columns=pdf_columns,
-        rows=pdf_rows,
+        columns=core_columns,
+        rows=core_rows,
         pages=list(pages),
-        extra=pdf_extra,
+        extra=core_extra,
         problems=unresolved_problems,
         overall=overall,
         accounts=False,
         cents=False,
         bare_plan=True,
-        subrows=pdf_subrows,
+        subrows=core_subrows,
     )
-    verdict = check_table(pdf_table, profile=profile)
+    verdict = check_table(core_table, profile=profile)
     if verdict.status not in ("exact", "rounding"):
         details: list[str] = [*unresolved_problems, *verdict.missing]
         details.extend(
@@ -1571,6 +1589,8 @@ def _row_amounts_by_col_key(
                     (amt.kind, amt.fiscal_year): amt.amount_eur for amt in line.amounts
                 }
             continue
+        if line.row_no is None:
+            continue
         rows[line.row_no] = {(amt.kind, amt.fiscal_year): amt.amount_eur for amt in line.amounts}
     return rows, subrows
 
@@ -1585,7 +1605,7 @@ def _build_zero_table_printed_totals(
     row_lines: dict[int, dict[int, int]] = {}
     cols_meta: dict[int, tuple[str, int | None]] = {}
     for line in lines:
-        if line.item_no is not None:
+        if line.item_no is not None or line.row_no is None:
             continue
         row_lines[line.row_no] = {amt.column_no: amt.amount_eur for amt in line.amounts}
         for amt in line.amounts:
@@ -1894,6 +1914,10 @@ def prove_and_zero_table(
                 )
                 for amt in line.amounts
             ),
+            item_kind=line.item_kind,
+            account=line.account,
+            product=line.product,
+            source_line=line.source_line,
         )
         for line in target_lines
     )

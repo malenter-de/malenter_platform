@@ -87,6 +87,11 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
         ),
         (
             "999990000000",
@@ -110,6 +115,11 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
             12,
             None,
             None,
+            None,
+            None,
+            None,
+            "account",
+            "4012000",
             None,
             None,
             None,
@@ -228,6 +238,11 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         "exact",
         sha,
         "12",
+        "",
+        "",
+        "",
+        "",
+        "",
         "",
         "",
         "",
@@ -765,6 +780,11 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         "exact",
                         sha,
                         2,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                         None,
                         None,
                         None,
@@ -1451,7 +1471,14 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
     spec.loader.exec_module(mod)
 
     mapped_valid = map_reading(mod._build_valid_plan_reading(2026), profile=SCHLESWIG_HOLSTEIN)
-    assert mapped_valid.status_counts == {"exact": 7, "rounding": 1, "failed": 2, "incomplete": 1}
+    assert mapped_valid.status_counts == {
+        "exact": 7,
+        "rounding": 1,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 2,
+        "incomplete": 1,
+    }
 
     res_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
     released_unit_slugs: set[str] = set()
@@ -1520,7 +1547,14 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
     mapped_broken = map_reading(
         mod._build_broken_structure_reading(2025), profile=SCHLESWIG_HOLSTEIN
     )
-    assert mapped_broken.status_counts == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 0}
+    assert mapped_broken.status_counts == {
+        "exact": 3,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 0,
+    }
     broken_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
     for table in mapped_broken.tables:
         unit = mapped_broken.units[table.unit_index]
@@ -1977,6 +2011,18 @@ def test_write_release_files_defaults_manifest_held_back_to_empty_list(tmp_path:
 def _sample_release_export_rows(
     sample_release: PublishedRelease,
 ) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+    from malenter.reading import classify_item_no
+
+    def _item_cols(a: Any) -> tuple[str | None, str | None, str | None]:
+        ik = getattr(a, "item_kind", None)
+        acct = getattr(a, "account", None)
+        prod = getattr(a, "product", None)
+        if ik is None and a.item_no is not None:
+            ik, acct, derived_prod = classify_item_no(a.item_no)
+            if prod is None:
+                prod = derived_prod
+        return ik, acct, prod
+
     amounts_rows = [
         (
             a.ars,
@@ -2003,6 +2049,9 @@ def _sample_release_export_rows(
             getattr(a, "replaced_document_sha256", None),
             getattr(a, "replaced_page", None),
             getattr(a, "supplement_derived", None),
+            *_item_cols(a),
+            getattr(a, "source_line", None),
+            getattr(a, "replaced_source_line", None),
         )
         for a in sample_release.amounts
     ]
@@ -2038,6 +2087,7 @@ def _sample_release_export_rows(
             json.dumps(list(getattr(d, "tax_overview_unreadable", ())), ensure_ascii=False),
             json.dumps(list(getattr(d, "skipped_pages", ())), ensure_ascii=False),
             list(getattr(d, "outlined_pages", ())),
+            getattr(d, "source_lines", None),
         )
         for d in sample_release.documents
     ]
@@ -2135,6 +2185,11 @@ def test_amounts_parquet_matches_csv_cell_by_cell_with_declared_types_zstd_and_d
         "replaced_document_sha256": pl.String,
         "replaced_page": pl.Int32,
         "supplement_derived": pl.String,
+        "item_kind": pl.String,
+        "account": pl.String,
+        "product": pl.String,
+        "source_line": pl.Int32,
+        "replaced_source_line": pl.Int32,
     }
     assert tuple(df.columns) == AMOUNTS_COLUMNS
     assert dict(df.schema) == expected_schema
@@ -2504,30 +2559,37 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
         == "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d"
     )
 
-    amount_rows, stripped_amounts = _strip_trailing_csv_columns(release_dir / "amounts.csv", 5)
-    assert tuple(amount_rows[0][-5:]) == (
+    amount_rows, stripped_amounts = _strip_trailing_csv_columns(release_dir / "amounts.csv", 10)
+    assert tuple(amount_rows[0][-10:]) == (
         "supplement",
         "replaced_amount_eur",
         "replaced_document_sha256",
         "replaced_page",
         "supplement_derived",
+        "item_kind",
+        "account",
+        "product",
+        "source_line",
+        "replaced_source_line",
     )
-    assert all(row[-5:] == ["", "", "", "", ""] for row in amount_rows[1:])
+    assert all(row[-10:-5] == ["", "", "", "", ""] for row in amount_rows[1:])
+    assert all(row[-2:] == ["", ""] for row in amount_rows[1:])
     assert len(stripped_amounts) == 30016
     assert (
         hashlib.sha256(stripped_amounts).hexdigest()
         == "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def"
     )
 
-    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 5)
-    assert tuple(doc_rows[0][-5:]) == (
+    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 6)
+    assert tuple(doc_rows[0][-6:]) == (
         "supplement",
         "source_date",
         "tax_overview_unreadable",
         "skipped_pages",
         "outlined_pages",
+        "source_lines",
     )
-    assert all(row[-5:] == ["", "", "[]", "[]", ""] for row in doc_rows[1:])
+    assert all(row[-6:] == ["", "", "[]", "[]", "", ""] for row in doc_rows[1:])
     assert len(stripped_docs) == 499
     assert (
         hashlib.sha256(stripped_docs).hexdigest()
@@ -2967,7 +3029,12 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
     }
     assert len(conn.cur.doc_rows) == 4
     assert len(conn.cur.held_back_rows) == 1
-    assert conn.cur.held_back_rows[0][1:4] == (sha_acc_2024, "jahresabschluss", "Jahresabschluss")
+    assert conn.cur.held_back_rows[0][1:5] == (
+        2024,
+        sha_acc_2024,
+        "jahresabschluss",
+        "Jahresabschluss",
+    )
     # Persisted checks: 1 previous_year (2024 vs 2023 in cents) + 1 plan_comparison (2023 vs plan 2025 in eur).
     assert len(conn.cur.check_rows) == 2
     by_kind = {row[2]: row for row in conn.cur.check_rows}
@@ -3077,24 +3144,24 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
         ),
         "amounts.csv": (
-            30975,
-            "5d0171159633151f0e74074cc9a640f97a5e24fde84f1b3bbb455f4662a90203",
+            32044,
+            "013fd0a0127d044d43b62fc72e8e750e44317cd6aae7c257387953f33f52ff03",
         ),
         "amounts.parquet": (
-            10043,
-            "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
+            11685,
+            "b7f685619495cef001e8d5281821993ee58e73d0c4ec35a665c9c279a7916ce8",
         ),
         "datapackage.json": (
-            17738,
-            "f555fe1fbf15b89a511d370d02e411ae59d6feebc2caa25f7f87a25f5bdc9b5f",
+            19847,
+            "77c035687a6e480c41ca40e8efb9c140407b6ce7792f0e4fdb85148533223d4a",
         ),
         "documents.csv": (
-            593,
-            "46a488a1513c2feb71e9a91d7ad5ba793ae09214b28a4d726131f5c1950fb5fb",
+            608,
+            "c1d37cf8fa2b2aa9f5c87ed2690ace7982462f5673cebfb1161c8b6e17e5fd1b",
         ),
         "manifest.json": (
             1154,
-            "79b1c95490316ec8ba8a421a6572e2a6941fd809e20a0de4f0e8c2cf33d8e7db",
+            "9a2638cc3ceea2e24d86986be8eff00451a67bc9d510ea50f1d86520b43015a0",
         ),
         "units.csv": (
             929,
@@ -3111,13 +3178,13 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
     for name, drop_n, expected_len, expected_sha in (
         (
             "amounts.csv",
-            5,
+            10,
             30016,
             "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def",
         ),
         (
             "documents.csv",
-            5,
+            6,
             499,
             "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
         ),
@@ -3345,6 +3412,11 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         None,
                         None,
                         None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                 ]
             elif "FROM published.haushalt_unit" in q:
@@ -3450,10 +3522,11 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
         "note": "Auf Seite 105 steht die Ueberschrift 1.1.1; die Zahlen gehoeren zu 1.2.2 Ordnung.",
     }
     assert len(conn.cur.correction_rows) == 1
-    assert conn.cur.correction_rows[0][3] == "refile"
-    assert conn.cur.correction_rows[0][4] == "1-12-produktgruppe-122"
-    assert conn.cur.correction_rows[0][11:14] == ("Produktgruppe", "111", "Verwaltung")
-    assert conn.cur.correction_rows[0][22] == refile.note
+    assert conn.cur.correction_rows[0][1] == 2022
+    assert conn.cur.correction_rows[0][4] == "refile"
+    assert conn.cur.correction_rows[0][5] == "1-12-produktgruppe-122"
+    assert conn.cur.correction_rows[0][12:15] == ("Produktgruppe", "111", "Verwaltung")
+    assert conn.cur.correction_rows[0][23] == refile.note
 
     # Refiled table 103 was inserted with overridden target slug, part=1, and check_status='rounding'.
     assert 103 not in conn.cur.bulk_amount_table_ids
@@ -4022,12 +4095,13 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
     # published.haushalt_correction holds the amend row with all required fields.
     assert len(conn.cur.correction_rows) == 1
     crow = conn.cur.correction_rows[0]
-    assert crow[3] == "amend"
-    assert crow[4:8] == ("produktgruppe-546", "Produktgruppe", "546", "Parken")
-    assert crow[8:11] == ("result", 1, 235)
-    assert crow[11:14] == (None, None, None)
-    assert crow[14:22] == (24, None, "Zeile 24", 6, 2020, "plan", -300, 0)
-    assert crow[22] == good_amend.note
+    assert crow[1] == 2020
+    assert crow[4] == "amend"
+    assert crow[5:9] == ("produktgruppe-546", "Produktgruppe", "546", "Parken")
+    assert crow[9:12] == ("result", 1, 235)
+    assert crow[12:15] == (None, None, None)
+    assert crow[15:23] == (24, None, "Zeile 24", 6, 2020, "plan", -300, 0)
+    assert crow[23] == good_amend.note
 
     # Manifest validates against spec/release/haushalt/manifest.schema.json.
     assert res.out_dir is not None
@@ -5924,16 +5998,16 @@ def test_evaluate_and_insert_published_plan_carries_note_en_for_all_four_kinds(
         instance=instance,
         evaluated=ev,
     )
-    hb_inserted = [r for r in rec.held_back_rows if r[2] == "budgetgruppe-3103"]
+    hb_inserted = [r for r in rec.held_back_rows if r[3] == "budgetgruppe-3103"]
     assert len(hb_inserted) == 1
-    assert hb_inserted[0][9] == hb.note_en
+    assert hb_inserted[0][10] == hb.note_en
 
-    corr_by_kind = {r[3]: r for r in rec.correction_rows}
+    corr_by_kind = {r[4]: r for r in rec.correction_rows}
     assert set(corr_by_kind) == {"refile", "amend"}
-    assert corr_by_kind["refile"][22] == ref.note
-    assert corr_by_kind["refile"][23] == ref.note_en
-    assert corr_by_kind["amend"][22] == am.note
-    assert corr_by_kind["amend"][23] == am.note_en
+    assert corr_by_kind["refile"][23] == ref.note
+    assert corr_by_kind["refile"][24] == ref.note_en
+    assert corr_by_kind["amend"][23] == am.note
+    assert corr_by_kind["amend"][24] == am.note_en
 
     # Verify manifest.json carries all four note_en values from _evaluate_plans output.
     out_dir = tmp_path / "rel"

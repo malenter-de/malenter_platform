@@ -791,6 +791,7 @@ class SourceConfig:
     documents: tuple[StateDocument, ...]
     toml_path: Path
     state_path: Path
+    reader: str = "budget_pdf"
 
     def find_document(self, filename: str, *, file_bytes: int | None = None) -> StateDocument:
         """Find the state entry whose URL ends in ``filename``.
@@ -2837,6 +2838,17 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
             )
         )
 
+    load_section = raw.get("load")
+    reader_name = "budget_pdf"
+    if load_section is not None:
+        if not isinstance(load_section, Mapping):
+            raise _field_error(toml_path, "load", "must be a table")
+        raw_reader = load_section.get("reader")
+        if raw_reader is not None:
+            if not isinstance(raw_reader, str) or not raw_reader.strip():
+                raise _field_error(toml_path, "load.reader", "must be a non-empty string")
+            reader_name = raw_reader.strip()
+
     return SourceConfig(
         id=declared_id,
         title=title,
@@ -2847,6 +2859,7 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         documents=tuple(documents),
         toml_path=toml_path,
         state_path=state_path,
+        reader=reader_name,
     )
 
 

@@ -22,7 +22,6 @@ import polars as pl
 import psycopg
 import pytest
 
-from budget_pdf.plans import Column, Reading, Row, Table, Unit
 from haushalt import release as release_mod
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
@@ -35,6 +34,7 @@ from haushalt.release import (
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
 from malenter import db
+from malenter.reading import Column, Reading, Row, Table, Unit
 
 
 def _columns(statement: str, year: int) -> list[Column]:
@@ -1937,10 +1937,10 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
     tmp_path: Path,
 ) -> None:
     """M3 + M1 + L3: codeless (level, key) pairing and overall_attribution financing rows in PostgreSQL."""
-    from budget_pdf.plans import Item
     from haushalt.freeze import freeze_release
     from haushalt.instance import load_corrections
     from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
+    from malenter.reading import Item
 
     db.upgrade(database_url, "head")
     instance_dir = _create_test_instance(
@@ -2657,3 +2657,242 @@ def test_documents_csv_jsonb_columns_parse_as_json(
     assert rows_by_year[2026]["tax_overview_unreadable"] == "[]"
     assert rows_by_year[2026]["skipped_pages"] == "[]"
     assert rows_by_year[2026]["outlined_pages"] == ""
+
+
+def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
+    database_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L2: ``python -m haushalt.release`` exits 1 naming the unfit code and unit,
+    and succeeds writing the repaired code when ``[[assign]]`` is present in
+    ``corrections.toml`` (including on a container unit with children below it).
+    """
+    from haushalt.release import main as release_main
+
+    instance_dir = _create_test_instance(tmp_path / "inst")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    cols = _columns("result", 2026)
+    base = _scaled_base("result", cols, 1)
+    u_root = Unit("Gesamtbudget", None, None, "Gesamtbudget")
+    # Container unit with an unfit key ("999" -> product area "9" does not exist in SH)
+    # and a leaf child below it.
+    u_bad_container = Unit("Produktgruppe", "999", None, "Fehlgedruckte Gruppe")
+    u_child = Unit("Produkt", "11100", "1.1.1.00", "Verwaltung")
+    reading = Reading(
+        pages=10,
+        tables=[
+            Table(
+                "result",
+                2026,
+                u_root,
+                [],
+                cols,
+                _rows_from_base("result", cols, base, page=1),
+                pages=[1],
+            ),
+            Table(
+                "result",
+                2026,
+                u_bad_container,
+                [u_root],
+                cols,
+                _rows_from_base("result", cols, base, page=2),
+                pages=[2],
+            ),
+            Table(
+                "result",
+                2026,
+                u_child,
+                [u_root, u_bad_container],
+                cols,
+                _rows_from_base("result", cols, base, page=3),
+                pages=[3],
+            ),
+        ],
+    )
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="e" * 64,
+            file_bytes=1000,
+            fetched_at="2026-12-26T10:00:00Z",
+        )
+
+    monkeypatch.setenv("MALENTER_DATABASE_URL", database_url)
+
+    # 1. Without [[assign]]: CLI exits 1 naming both the unfit code and the unit, nothing published.
+    out_bad = tmp_path / "out_bad"
+    rc_bad = release_main(
+        [
+            "--instance",
+            str(instance_dir),
+            "--out",
+            str(out_bad),
+            "--released-by",
+            "system-test",
+        ]
+    )
+    captured_bad = capsys.readouterr()
+    assert rc_bad == 1
+    assert "9.9.9" in captured_bad.err or "999" in captured_bad.err
+    assert "produktgruppe-999" in captured_bad.err
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT count(*) FROM published.release").fetchone() == (0,)
+
+    # 2. With [[assign]] repairing the container unit in corrections.toml: CLI exits 0
+    #    and writes the repaired framework code to published.haushalt_unit.
+    (instance_dir / "corrections.toml").write_text(
+        "[[assign]]\n"
+        "plan_year = 2026\n"
+        'slug = "produktgruppe-999"\n'
+        'code = "1.1.1"\n'
+        'reason = "Key 999 is a misprint for 111."\n',
+        encoding="utf-8",
+    )
+    out_ok = tmp_path / "out_ok"
+    rc_ok = release_main(
+        [
+            "--instance",
+            str(instance_dir),
+            "--out",
+            str(out_ok),
+            "--released-by",
+            "system-test",
+        ]
+    )
+    assert rc_ok == 0
+    with psycopg.connect(database_url) as conn:
+        code_row = conn.execute(
+            """
+            SELECT code FROM published.haushalt_unit
+            WHERE plan_year = 2026 AND slug = 'produktgruppe-999'
+            """
+        ).fetchone()
+    assert code_row == ("1.1.1",)
+
+
+def test_two_year_budget_loads_and_releases_both_plan_years_from_one_document(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """Req 6: two plan years (2026 and 2027) of one document stand side by side
+    in ``haushalt.current_load`` and in every ``published.haushalt_*`` table.
+    """
+    instance_dir = _create_test_instance(tmp_path / "inst_2yr")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    cols_26 = _columns("result", 2026)
+    cols_27 = _columns("result", 2027)
+    base_26 = _scaled_base("result", cols_26, 1)
+    base_27 = _scaled_base("result", cols_27, 2)
+    u_root = Unit("Gesamtbudget", None, None, "Gesamtbudget")
+    u_leaf = Unit("Produktgruppe", "111", "1.1.1", "Steuerung")
+    reading = Reading(
+        pages=40,
+        tables=[
+            Table(
+                "result",
+                2026,
+                u_root,
+                [],
+                cols_26,
+                _rows_from_base("result", cols_26, base_26, page=5),
+                pages=[5],
+            ),
+            Table(
+                "result",
+                2026,
+                u_leaf,
+                [u_root],
+                cols_26,
+                _rows_from_base("result", cols_26, base_26, page=10),
+                pages=[10],
+            ),
+            Table(
+                "result",
+                2027,
+                u_root,
+                [],
+                cols_27,
+                _rows_from_base("result", cols_27, base_27, page=25),
+                pages=[25],
+            ),
+            Table(
+                "result",
+                2027,
+                u_leaf,
+                [u_root],
+                cols_27,
+                _rows_from_base("result", cols_27, base_27, page=30),
+                pages=[30],
+            ),
+        ],
+    )
+    shared_sha = "d" * 64
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2026,
+            filename="Doppelhaushalt_2026_2027.pdf",
+            sha256=shared_sha,
+            file_bytes=4096,
+            fetched_at="2026-12-26T10:00:00Z",
+        )
+        load_reading(
+            conn,
+            reading,
+            instance=instance,
+            source=source,
+            plan_year=2027,
+            filename="Doppelhaushalt_2026_2027.pdf",
+            sha256=shared_sha,
+            file_bytes=4096,
+            fetched_at="2026-12-26T10:00:00Z",
+        )
+        current_years = [
+            int(r[0])
+            for r in conn.execute(
+                "SELECT plan_year FROM haushalt.current_load ORDER BY plan_year"
+            ).fetchall()
+        ]
+    assert current_years == [2026, 2027]
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        res = release(
+            conn,
+            instance,
+            out_dir=tmp_path / "out_2yr",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        )
+    assert res.released is True
+    assert sorted(p.plan_year for p in res.plans if p.released) == [2026, 2027]
+    with psycopg.connect(database_url) as conn:
+        pub_docs = conn.execute(
+            "SELECT plan_year, sha256 FROM published.haushalt_document ORDER BY plan_year"
+        ).fetchall()
+    assert pub_docs == [(2026, shared_sha), (2027, shared_sha)]

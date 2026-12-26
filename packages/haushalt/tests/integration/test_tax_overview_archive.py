@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.plans import Reading, read_tables
+from budget_pdf.plans import read_tables
 from budget_pdf.tax_overview import read_tax_overviews
 from budget_pdf.text import read_pages
 from haushalt.answers import (
@@ -38,6 +38,7 @@ from haushalt.tax_overview import (
 )
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
+from malenter.reading import Reading
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(180)]
 

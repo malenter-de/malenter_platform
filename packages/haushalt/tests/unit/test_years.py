@@ -60,6 +60,10 @@ def _without_held_back_tables(value: Any) -> Any:
                 "figure_kind",
                 "parts_figure_kind",
                 "unit_agreement_check",
+                "item_kind",
+                "account",
+                "product",
+                "source_line",
             )
             and not (is_kind and k == "total")
         }

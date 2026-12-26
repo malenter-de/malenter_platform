@@ -43,7 +43,7 @@ class AmountLike(Protocol):
     def position(self) -> int: ...
 
     @property
-    def row_no(self) -> int: ...
+    def row_no(self) -> int | None: ...
 
     @property
     def item_no(self) -> str | None: ...
@@ -383,7 +383,7 @@ def supplemental_financing_rows(
     explicit_first: set[tuple[int, tuple[str, int | None]]] = {
         (row.row_no, (row.kind, row.fiscal_year))
         for row in first_rows
-        if row.item_no is None and row.row_no in financing_labels
+        if row.item_no is None and row.row_no is not None and row.row_no in financing_labels
     }
     first_cols: set[tuple[str, int | None]] = {(row.kind, row.fiscal_year) for row in first_rows}
     if explicit_first and all(
@@ -395,7 +395,7 @@ def supplemental_financing_rows(
         explicit_amounts: dict[int, dict[tuple[str, int | None], int]] = defaultdict(dict)
         explicit_labels: dict[int, str] = {}
         for row in sorted(by_part[part], key=lambda r: (r.position, r.column_no)):
-            if row.item_no is None and row.row_no in financing_labels:
+            if row.item_no is None and row.row_no is not None and row.row_no in financing_labels:
                 col_key = (row.kind, row.fiscal_year)
                 if (row.row_no, col_key) in explicit_first:
                     continue
@@ -486,7 +486,7 @@ def _unit_kinds_from_specs(
             continue
         if not include_commitment and row.fiscal_year is None:
             continue
-        if row.row_no not in specs_by_row:
+        if row.row_no is None or row.row_no not in specs_by_row:
             continue
         amounts_by_row[row.row_no][row.column_no] = row.amount_eur
         rep = _row_replaced_dict(row)
@@ -571,7 +571,9 @@ def unit_kinds(
     extended = (
         rules is None
         and valid_statement == "result"
-        and profile.is_extended_partial_result({r.row_no for r in first_rows if r.item_no is None})
+        and profile.is_extended_partial_result(
+            {r.row_no for r in first_rows if r.item_no is None and r.row_no is not None}
+        )
     )
     return _unit_kinds_from_specs(
         first_rows,
@@ -894,7 +896,7 @@ def financial_subrow_kinds(
     row_no_by_code: dict[str, int] = {}
     for row in sorted(rows, key=lambda r: (r.position, r.column_no)):
         code = row.item_no
-        if code is None or code not in subrow_specs:
+        if code is None or code not in subrow_specs or row.row_no is None:
             continue
         role = _column_role_for_row(row.kind, row.fiscal_year, plan_year, accounts=accounts)
         col_key: ColumnKey = (row.fiscal_year, role)
@@ -1074,7 +1076,7 @@ def attach_kinds(
             valid_statement == "result"
             and rules is None
             and profile.is_extended_partial_result(
-                {r.row_no for r in unit_first_rows if r.item_no is None}
+                {r.row_no for r in unit_first_rows if r.item_no is None and r.row_no is not None}
             )
         ):
             chosen_specs = extended_specs

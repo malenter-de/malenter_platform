@@ -2807,6 +2807,7 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
             elif "FROM published.haushalt_correction" in q:
                 self._rows = [
                     (
+                        2026,
                         doc_sha,
                         "refile",
                         "produktgruppe-112",

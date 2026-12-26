@@ -161,8 +161,9 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             """
             INSERT INTO published.haushalt_document
                 (release_id, plan_year, kind, title, official_url, sha256, pages, fetched_at,
-                 tables, held_back, tax_overview_unreadable, skipped_pages, outlined_pages)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+                 tables, held_back, tax_overview_unreadable, skipped_pages, outlined_pages,
+                 source_lines)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
             """,
             [
                 (
@@ -179,6 +180,7 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     json.dumps(list(doc.tax_overview_unreadable), ensure_ascii=False),
                     json.dumps(list(doc.skipped_pages), ensure_ascii=False),
                     list(doc.outlined_pages),
+                    doc.source_lines,
                 )
                 for doc in sample.documents
             ],
@@ -186,6 +188,7 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         held_back_rows = [
             (
                 rel.release_id,
+                doc.plan_year,
                 doc.sha256,
                 held.unit_slug,
                 held.level,
@@ -203,15 +206,16 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             cur.executemany(
                 """
                 INSERT INTO published.haushalt_held_back
-                    (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason,
-                     note_en)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    (release_id, plan_year, sha256, unit_slug, level, key, unit_name, statement,
+                     part, reason, note_en)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 held_back_rows,
             )
         correction_rows = [
             (
                 rel.release_id,
+                doc.plan_year,
                 doc.sha256,
                 pos,
                 corr.kind,
@@ -257,7 +261,7 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             cur.executemany(
                 """
                 INSERT INTO published.haushalt_correction (
-                    release_id, sha256, position, kind,
+                    release_id, plan_year, sha256, position, kind,
                     unit_slug, unit_level, unit_key, unit_name,
                     statement, part, page,
                     printed_level, printed_key, printed_name,
@@ -268,7 +272,7 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     printed_pages, evidence_pages, printed_source, printed_totals
                 )
                 VALUES (
-                    %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s,
                     %s, %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s,
@@ -301,13 +305,27 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 for unit in sample.units
             ],
         )
+        from malenter.reading import classify_item_no
+
+        def _seed_item_fields(amt: AmountRow) -> tuple[str | None, str | None, str | None]:
+            if amt.item_kind is not None:
+                return amt.item_kind, amt.account, amt.product
+            if amt.item_no is not None:
+                kind, acct, prod = classify_item_no(amt.item_no)
+                return kind, acct, amt.product if amt.product is not None else prod
+            return None, None, amt.product
+
         cur.executemany(
             """
             INSERT INTO published.haushalt_amount
                 (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
                  item_no, breakdown, is_total, account_groups, label, column_no, kind,
-                 fiscal_year, amount_eur, check_status, document_sha256, page)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 fiscal_year, amount_eur, check_status, document_sha256, page,
+                 item_kind, account, product, source_line, replaced_source_line)
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s
+            )
             """,
             [
                 (
@@ -331,6 +349,9 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     amt.check_status,
                     amt.document_sha256,
                     amt.page,
+                    *_seed_item_fields(amt),
+                    amt.source_line,
+                    amt.replaced_source_line,
                 )
                 for amt in sample.amounts
             ],

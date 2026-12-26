@@ -16,7 +16,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
 from haushalt.instance import (
     AreaConfig,
     Assign,
@@ -29,6 +28,7 @@ from haushalt.load import MappedReading, map_reading
 from haushalt.release import format_release_summary, release
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
+from malenter.reading import Column, Item, Reading, Row, Table, Unit
 
 pytestmark = pytest.mark.unit
 
@@ -452,12 +452,19 @@ class _FakeReleaseDB:
                     tid_list = tids if isinstance(tids, list) else [tids]
                     unit_slug_by_id = {u[0]: u[1] for units in db._units.values() for u in units}
                     table_by_id = {t[0]: t for tables in db._tables.values() for t in tables}
+                    from malenter.reading import classify_item_no
+
                     for tid in tid_list:
                         t = table_by_id[tid]
                         u_slug = unit_slug_by_id[t[1]]
                         for r in db._lines.get(tid, ()):
                             if r[10] is None:
                                 continue
+                            ik, acct, prod = (
+                                classify_item_no(str(r[4]))
+                                if r[4] is not None
+                                else (None, None, None)
+                            )
                             db._published_amounts.append(
                                 (
                                     release_id,
@@ -483,6 +490,11 @@ class _FakeReleaseDB:
                                     None,
                                     None,
                                     None,
+                                    None,
+                                    None,
+                                    ik,
+                                    acct,
+                                    prod,
                                     None,
                                     None,
                                 )

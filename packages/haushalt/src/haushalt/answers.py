@@ -49,6 +49,7 @@ from malenter.freeze import (
     load_published_release_row,
     release_dict,
 )
+from malenter.reading import classify_item_no
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
@@ -177,6 +178,7 @@ class DocumentRow:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    source_lines: int | None = None
 
 
 @dataclass(frozen=True)
@@ -206,7 +208,7 @@ class AmountRow:
     unit_slug: str
     part: int
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str | None
     breakdown: bool | None
     is_total: bool
@@ -224,6 +226,11 @@ class AmountRow:
     replaced_document_sha256: str | None = None
     replaced_page: int | None = None
     supplement_derived: str | None = None
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
+    replaced_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -262,10 +269,15 @@ class DroppedItemRow:
     amount_eur: int
     check_status: str
     document_sha256: str
-    page: int
+    page: int | None
     supplement: int
     supplement_document_sha256: str
     supplement_page: int | None
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
+    supplement_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -687,7 +699,7 @@ def _load_release_scoped(
             """
             SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables,
                    held_back, supplement, source_date,
-                   tax_overview_unreadable, skipped_pages, outlined_pages
+                   tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
             FROM published.haushalt_document
             WHERE release_id = %s
             ORDER BY plan_year DESC, fetched_at DESC, sha256 ASC
@@ -696,30 +708,31 @@ def _load_release_scoped(
         ).fetchall()
         held_rows = cur.execute(
             """
-            SELECT sha256, unit_slug, level, key, unit_name, statement, part, reason, note_en
+            SELECT plan_year, sha256, unit_slug, level, key, unit_name, statement, part, reason,
+                   note_en
             FROM published.haushalt_held_back
             WHERE release_id = %s
-            ORDER BY sha256 ASC, unit_slug ASC, statement ASC, part ASC
+            ORDER BY plan_year DESC, sha256 ASC, unit_slug ASC, statement ASC, part ASC
             """,
             (release_obj.release_id,),
         ).fetchall()
-        held_by_sha: dict[str, list[HeldBackRow]] = {}
+        held_by_doc: dict[tuple[int, str], list[HeldBackRow]] = {}
         for h in held_rows:
-            held_by_sha.setdefault(str(h[0]).strip(), []).append(
+            held_by_doc.setdefault((int(h[0]), str(h[1]).strip()), []).append(
                 HeldBackRow(
-                    unit_slug=str(h[1]),
-                    level=str(h[2]),
-                    key=None if h[3] is None else str(h[3]),
-                    unit_name=str(h[4]),
-                    statement=str(h[5]),
-                    part=int(h[6]),
-                    reason=str(h[7]),
-                    note_en=None if h[8] is None else str(h[8]),
+                    unit_slug=str(h[2]),
+                    level=str(h[3]),
+                    key=None if h[4] is None else str(h[4]),
+                    unit_name=str(h[5]),
+                    statement=str(h[6]),
+                    part=int(h[7]),
+                    reason=str(h[8]),
+                    note_en=None if h[9] is None else str(h[9]),
                 )
             )
         corr_rows = cur.execute(
             """
-            SELECT sha256, kind,
+            SELECT plan_year, sha256, kind,
                    unit_slug, unit_level, unit_key, unit_name,
                    statement, part, page,
                    printed_level, printed_key, printed_name,
@@ -730,49 +743,49 @@ def _load_release_scoped(
                    printed_pages, evidence_pages, printed_source, printed_totals
             FROM published.haushalt_correction
             WHERE release_id = %s
-            ORDER BY sha256 ASC, position ASC
+            ORDER BY plan_year DESC, sha256 ASC, position ASC
             """,
             (release_obj.release_id,),
         ).fetchall()
-        corr_by_sha: dict[str, list[CorrectionRow]] = {}
+        corr_by_doc: dict[tuple[int, str], list[CorrectionRow]] = {}
         for c in corr_rows:
-            raw_pt = None if len(c) <= 33 else c[33]
+            raw_pt = None if len(c) <= 34 else c[34]
             if isinstance(raw_pt, str):
                 raw_pt = json.loads(raw_pt)
-            corr_by_sha.setdefault(str(c[0]).strip(), []).append(
+            corr_by_doc.setdefault((int(c[0]), str(c[1]).strip()), []).append(
                 CorrectionRow(
-                    kind=str(c[1]),
-                    unit_slug=str(c[2]),
-                    unit_level=str(c[3]),
-                    unit_key=None if c[4] is None else str(c[4]),
-                    unit_name=str(c[5]),
-                    statement=str(c[6]),
-                    part=int(c[7]),
-                    page=int(c[8]),
-                    printed_level=None if c[9] is None else str(c[9]),
-                    printed_key=None if c[10] is None else str(c[10]),
-                    printed_name=None if c[11] is None else str(c[11]),
-                    row_no=None if c[12] is None else int(c[12]),
-                    item_no=None if c[13] is None else str(c[13]),
-                    label=None if c[14] is None else str(c[14]),
-                    column_no=None if c[15] is None else int(c[15]),
-                    fiscal_year=None if c[16] is None else int(c[16]),
-                    column_kind=None if c[17] is None else str(c[17]),
-                    printed_eur=None if c[18] is None else int(c[18]),
-                    corrected_eur=None if c[19] is None else int(c[19]),
-                    note=str(c[20]),
-                    note_en=None if c[21] is None else str(c[21]),
-                    unit_is_whole_budget=bool(c[22]),
-                    printed_code=None if c[23] is None else str(c[23]),
-                    printed_unit_slug=(None if len(c) <= 24 or c[24] is None else str(c[24])),
-                    group_id=(None if len(c) <= 25 or c[25] is None else str(c[25])),
-                    group_title=(None if len(c) <= 26 or c[26] is None else str(c[26])),
-                    group_title_en=(None if len(c) <= 27 or c[27] is None else str(c[27])),
-                    group_reason=(None if len(c) <= 28 or c[28] is None else str(c[28])),
-                    group_reason_en=(None if len(c) <= 29 or c[29] is None else str(c[29])),
-                    printed_pages=(tuple(int(p) for p in c[30]) if len(c) > 30 and c[30] else ()),
-                    evidence_pages=(tuple(int(p) for p in c[31]) if len(c) > 31 and c[31] else ()),
-                    printed_source=(None if len(c) <= 32 or c[32] is None else str(c[32])),
+                    kind=str(c[2]),
+                    unit_slug=str(c[3]),
+                    unit_level=str(c[4]),
+                    unit_key=None if c[5] is None else str(c[5]),
+                    unit_name=str(c[6]),
+                    statement=str(c[7]),
+                    part=int(c[8]),
+                    page=int(c[9]),
+                    printed_level=None if c[10] is None else str(c[10]),
+                    printed_key=None if c[11] is None else str(c[11]),
+                    printed_name=None if c[12] is None else str(c[12]),
+                    row_no=None if c[13] is None else int(c[13]),
+                    item_no=None if c[14] is None else str(c[14]),
+                    label=None if c[15] is None else str(c[15]),
+                    column_no=None if c[16] is None else int(c[16]),
+                    fiscal_year=None if c[17] is None else int(c[17]),
+                    column_kind=None if c[18] is None else str(c[18]),
+                    printed_eur=None if c[19] is None else int(c[19]),
+                    corrected_eur=None if c[20] is None else int(c[20]),
+                    note=str(c[21]),
+                    note_en=None if c[22] is None else str(c[22]),
+                    unit_is_whole_budget=bool(c[23]),
+                    printed_code=None if c[24] is None else str(c[24]),
+                    printed_unit_slug=(None if len(c) <= 25 or c[25] is None else str(c[25])),
+                    group_id=(None if len(c) <= 26 or c[26] is None else str(c[26])),
+                    group_title=(None if len(c) <= 27 or c[27] is None else str(c[27])),
+                    group_title_en=(None if len(c) <= 28 or c[28] is None else str(c[28])),
+                    group_reason=(None if len(c) <= 29 or c[29] is None else str(c[29])),
+                    group_reason_en=(None if len(c) <= 30 or c[30] is None else str(c[30])),
+                    printed_pages=(tuple(int(p) for p in c[31]) if len(c) > 31 and c[31] else ()),
+                    evidence_pages=(tuple(int(p) for p in c[32]) if len(c) > 32 and c[32] else ()),
+                    printed_source=(None if len(c) <= 33 or c[33] is None else str(c[33])),
                     printed_totals=(
                         tuple(dict(item) for item in raw_pt) if isinstance(raw_pt, list) else ()
                     ),
@@ -798,13 +811,14 @@ def _load_release_scoped(
                 fetched_at=r[6],
                 tables=int(r[7]),
                 held_back=int(r[8]),
-                held_back_tables=tuple(held_by_sha.get(str(r[4]).strip(), ())),
-                corrections=tuple(corr_by_sha.get(str(r[4]).strip(), ())),
+                held_back_tables=tuple(held_by_doc.get((int(r[0]), str(r[4]).strip()), ())),
+                corrections=tuple(corr_by_doc.get((int(r[0]), str(r[4]).strip()), ())),
                 supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
                 source_date=None if len(r) <= 10 else r[10],
                 tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
                 skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
                 outlined_pages=(tuple(int(p) for p in r[13]) if len(r) > 13 and r[13] else ()),
+                source_lines=None if len(r) <= 14 or r[14] is None else int(r[14]),
             )
             for r in doc_rows
         )
@@ -847,7 +861,8 @@ def _load_release_scoped(
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
                            supplement, replaced_amount_eur, replaced_document_sha256,
-                           replaced_page, supplement_derived
+                           replaced_page, supplement_derived,
+                           item_kind, account, product, source_line, replaced_source_line
                     FROM published.haushalt_amount
                     WHERE release_id = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -862,7 +877,8 @@ def _load_release_scoped(
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
                            supplement, replaced_amount_eur, replaced_document_sha256,
-                           replaced_page, supplement_derived
+                           replaced_page, supplement_derived,
+                           item_kind, account, product, source_line, replaced_source_line
                     FROM published.haushalt_amount
                     WHERE release_id = %s AND plan_year = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -878,7 +894,7 @@ def _load_release_scoped(
                     unit_slug=str(r[3]),
                     part=int(r[4]),
                     position=int(r[5]),
-                    row_no=int(r[6]),
+                    row_no=None if r[6] is None else int(r[6]),
                     item_no=None if r[7] is None else str(r[7]),
                     breakdown=None if r[8] is None else bool(r[8]),
                     is_total=bool(r[9]),
@@ -898,6 +914,11 @@ def _load_release_scoped(
                     ),
                     replaced_page=None if len(r) <= 22 or r[22] is None else int(r[22]),
                     supplement_derived=None if len(r) <= 23 or r[23] is None else str(r[23]),
+                    item_kind=None if len(r) <= 24 or r[24] is None else str(r[24]),
+                    account=None if len(r) <= 25 or r[25] is None else str(r[25]),
+                    product=None if len(r) <= 26 or r[26] is None else str(r[26]),
+                    source_line=None if len(r) <= 27 or r[27] is None else int(r[27]),
+                    replaced_source_line=None if len(r) <= 28 or r[28] is None else int(r[28]),
                 )
                 for r in amount_rows
             )
@@ -910,7 +931,8 @@ def _load_release_scoped(
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
-                           supplement, supplement_document_sha256, supplement_page
+                           supplement, supplement_document_sha256, supplement_page,
+                           item_kind, account, product, source_line, supplement_source_line
                     FROM published.haushalt_dropped_item
                     WHERE release_id = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -924,7 +946,8 @@ def _load_release_scoped(
                     SELECT ars, plan_year, statement, unit_slug, part, position, row_no, item_no,
                            breakdown, is_total, account_groups, label, column_no, kind,
                            fiscal_year, amount_eur, check_status, document_sha256, page,
-                           supplement, supplement_document_sha256, supplement_page
+                           supplement, supplement_document_sha256, supplement_page,
+                           item_kind, account, product, source_line, supplement_source_line
                     FROM published.haushalt_dropped_item
                     WHERE release_id = %s AND plan_year = %s
                     ORDER BY plan_year DESC, unit_slug ASC, statement ASC, part ASC, position ASC,
@@ -952,10 +975,15 @@ def _load_release_scoped(
                     amount_eur=int(r[15]),
                     check_status=str(r[16]),
                     document_sha256=str(r[17]).strip(),
-                    page=int(r[18]),
+                    page=None if r[18] is None else int(r[18]),
                     supplement=int(r[19]),
                     supplement_document_sha256=str(r[20]).strip(),
                     supplement_page=None if r[21] is None else int(r[21]),
+                    item_kind=None if len(r) <= 22 or r[22] is None else str(r[22]),
+                    account=None if len(r) <= 23 or r[23] is None else str(r[23]),
+                    product=None if len(r) <= 24 or r[24] is None else str(r[24]),
+                    source_line=None if len(r) <= 25 or r[25] is None else int(r[25]),
+                    supplement_source_line=None if len(r) <= 26 or r[26] is None else int(r[26]),
                 )
                 for r in dropped_rows
             )
@@ -1766,7 +1794,7 @@ def _table_layout_info(data: PublishedRelease) -> _TableLayoutInfo:
         data.table_row_headers
     )
     for row in data.amounts:
-        if row.item_no is None:
+        if row.item_no is None and row.row_no is not None:
             if row.statement == "result":
                 rows_by_table[(row.plan_year, row.unit_slug, row.part)].add(row.row_no)
             hkey = (row.plan_year, row.unit_slug, row.statement, row.part, row.row_no)
@@ -2015,6 +2043,8 @@ def _document_dict(
         out["supplement"] = doc.supplement
     if doc.source_date is not None:
         out["source_date"] = _format_date(doc.source_date)
+    if doc.source_lines is not None:
+        out["source_lines"] = doc.source_lines
     if include_page_diagnostics:
         if doc.tax_overview_unreadable:
             out["tax_overview_unreadable"] = [dict(item) for item in doc.tax_overview_unreadable]
@@ -2035,17 +2065,34 @@ ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT = (
 )
 
 
-def _cash_check_for_doc(data: PublishedRelease, sha256: str) -> CashCheckRow | None:
+def _cash_check_for_doc(
+    data: PublishedRelease,
+    sha256: str,
+    *,
+    plan_year: int | None = None,
+) -> CashCheckRow | None:
+    if plan_year is not None:
+        exact = next(
+            (
+                chk
+                for chk in data.cash_checks
+                if chk.sha256 == sha256 and chk.plan_year == plan_year
+            ),
+            None,
+        )
+        if exact is not None:
+            return exact
     return next((chk for chk in data.cash_checks if chk.sha256 == sha256), None)
 
 
 def require_statement_checks(data: PublishedRelease) -> None:
     """Abort freezing when a release predates cash or annual-accounts column checks."""
-    cash_by_sha = {chk.sha256 for chk in data.cash_checks}
+    cash_by_key = {(chk.plan_year, chk.sha256) for chk in data.cash_checks}
     missing_cash = [
         doc
         for doc in data.documents
-        if doc.kind in ("budget_plan", "annual_accounts") and doc.sha256 not in cash_by_sha
+        if doc.kind in ("budget_plan", "annual_accounts")
+        and (doc.plan_year, doc.sha256) not in cash_by_key
     ]
     if missing_cash:
         raise ProblemError(
@@ -2202,7 +2249,7 @@ def _extract_unit_statement_figures(
     for row in first_rows:
         if row.item_no is not None:
             continue
-        if row.row_no in wanted_rows:
+        if row.row_no is not None and row.row_no in wanted_rows:
             summary_amounts[(row.row_no, row.column_no)] = row.amount_eur
             summary_rows[(row.row_no, row.column_no)] = row
 
@@ -2629,6 +2676,8 @@ def _index_overall_rows(
                 role = column_role(row.kind, row.fiscal_year, plan_year)
                 fy = None if row.kind == "commitment" else row.fiscal_year
                 col_key = (fy, role)
+                if row.row_no is None:
+                    continue
                 if row.supplement is not None:
                     if (
                         row.replaced_amount_eur is not None
@@ -3489,6 +3538,21 @@ def _build_unit_tables(
                 if p is not None
             }
         )
+        source_lines = sorted(
+            {
+                sl
+                for sl in (
+                    *(
+                        row.replaced_source_line
+                        if row.supplement is not None and row.replaced_source_line is not None
+                        else row.source_line
+                        for row in rows
+                    ),
+                    *(drow.source_line for drow in dropped_rows),
+                )
+                if sl is not None
+            }
+        )
         detailed = any(row.breakdown is True for row in rows) or any(
             drow.breakdown is True for drow in dropped_rows
         )
@@ -3501,9 +3565,9 @@ def _build_unit_tables(
         for drow in dropped_rows:
             dropped_by_position[drow.position].append(drow)
 
-        table_row_nos = {row.row_no for row in rows if row.item_no is None} | {
-            drow.row_no for drow in dropped_rows if drow.item_no is None
-        }
+        table_row_nos = {
+            row.row_no for row in rows if row.item_no is None and row.row_no is not None
+        } | {drow.row_no for drow in dropped_rows if drow.item_no is None}
         table_extended = (
             profile.has_extended_overall_result_closing(table_row_nos)
             if overall
@@ -3511,7 +3575,11 @@ def _build_unit_tables(
         )
         header_meta_by_row: dict[int, tuple[str, tuple[str, ...]]] = {}
         for row in rows:
-            if row.item_no is None and row.row_no not in header_meta_by_row:
+            if (
+                row.item_no is None
+                and row.row_no is not None
+                and row.row_no not in header_meta_by_row
+            ):
                 header_meta_by_row[row.row_no] = (row.label, tuple(row.account_groups))
         for drow in dropped_rows:
             if drow.item_no is None and drow.row_no not in header_meta_by_row:
@@ -3521,6 +3589,11 @@ def _build_unit_tables(
         for position in sorted(set(rows_by_position) | set(dropped_by_position)):
             pos_rows = rows_by_position.get(position, [])
             pos_dropped = dropped_by_position.get(position, [])
+            line_page: int | None
+            line_source_line: int | None
+            item_kind: str | None
+            account: str | None
+            product: str | None
             if pos_rows:
                 first_row = pos_rows[0]
                 plan_cell = next(
@@ -3532,10 +3605,31 @@ def _build_unit_tables(
                     line_page = first_row.replaced_page
                 elif first_row.page is not None:
                     line_page = first_row.page
+                elif pages:
+                    line_page = pages[0]
                 else:
-                    line_page = pages[0] if pages else 1
+                    line_page = None
+                plan_sl_cell = next(
+                    (r for r in pos_rows if r.supplement is None and r.source_line is not None),
+                    None,
+                )
+                if plan_sl_cell is not None and plan_sl_cell.source_line is not None:
+                    line_source_line = plan_sl_cell.source_line
+                elif first_row.replaced_source_line is not None:
+                    line_source_line = first_row.replaced_source_line
+                elif first_row.source_line is not None:
+                    line_source_line = first_row.source_line
+                else:
+                    line_source_line = None
                 row_no = first_row.row_no
                 item_no = first_row.item_no
+                item_kind = first_row.item_kind
+                account = first_row.account
+                product = first_row.product
+                if item_kind is None and item_no is not None:
+                    item_kind, account, derived_product = classify_item_no(item_no)
+                    if product is None:
+                        product = derived_product
                 breakdown = first_row.breakdown
                 is_total = first_row.is_total
                 account_groups = list(first_row.account_groups)
@@ -3543,8 +3637,16 @@ def _build_unit_tables(
             else:
                 first_drop = pos_dropped[0]
                 line_page = first_drop.page
+                line_source_line = first_drop.source_line
                 row_no = first_drop.row_no
                 item_no = first_drop.item_no
+                item_kind = first_drop.item_kind
+                account = first_drop.account
+                product = first_drop.product
+                if item_kind is None and item_no is not None:
+                    item_kind, account, derived_product = classify_item_no(item_no)
+                    if product is None:
+                        product = derived_product
                 breakdown = first_drop.breakdown
                 is_total = first_drop.is_total
                 account_groups = list(first_drop.account_groups)
@@ -3579,29 +3681,15 @@ def _build_unit_tables(
                         "supplement_document_sha256": drow.supplement_document_sha256,
                         "supplement_page": drow.supplement_page,
                     }
-            header_label, header_groups = header_meta_by_row.get(
-                row_no, (label, tuple(account_groups))
-            )
-            row_meta = profile.require_row_spec(
-                statement,
-                row_no,
-                overall=overall,
-                extended=table_extended,
-                label=header_label,
-                account_groups=header_groups,
-                item=item_no,
-            )
-            chart_fmt = profile.format_account_label(item_no, label)
+            chart_fmt = profile.format_account_label(account or item_no, label)
             line_dict: dict[str, Any] = {
                 "row": row_no,
                 "item": item_no,
+                "item_kind": item_kind,
+                "account": account,
+                "product": product,
                 "breakdown": breakdown,
                 "total": is_total,
-                "block": row_meta.block,
-                "plain_de": row_meta.plain_de,
-                "plain_en": row_meta.plain_en,
-                "slug_de": row_meta.slug_de,
-                "slug_en": row_meta.slug_en,
                 "groups": account_groups,
                 "label": label,
                 "display_label": chart_fmt.display_label,
@@ -3610,8 +3698,27 @@ def _build_unit_tables(
                 "cash_effect_code": chart_fmt.cash_effect_code,
                 "chart_source": chart_fmt.chart_source,
                 "page": line_page,
+                "source_line": line_source_line,
                 "amounts": [amounts_by_col.get(col.column_no) for col in columns],
             }
+            if row_no is not None:
+                header_label, header_groups = header_meta_by_row.get(
+                    row_no, (label, tuple(account_groups))
+                )
+                row_meta = profile.require_row_spec(
+                    statement,
+                    row_no,
+                    overall=overall,
+                    extended=table_extended,
+                    label=header_label,
+                    account_groups=header_groups,
+                    item=item_no,
+                )
+                line_dict["block"] = row_meta.block
+                line_dict["plain_de"] = row_meta.plain_de
+                line_dict["plain_en"] = row_meta.plain_en
+                line_dict["slug_de"] = row_meta.slug_de
+                line_dict["slug_en"] = row_meta.slug_en
             if replaced_by_col:
                 line_dict["replaced"] = [replaced_by_col.get(col.column_no) for col in columns]
             lines.append(line_dict)
@@ -3632,6 +3739,8 @@ def _build_unit_tables(
             ],
             "lines": lines,
         }
+        if source_lines:
+            table_dict["source_lines"] = source_lines
         if (
             overall
             and statement == "financial"
@@ -3749,6 +3858,8 @@ def _accounts_statement_items(
                 continue
             by_row_col: dict[tuple[int, int, int | None, str], list[int]] = defaultdict(list)
             for extra in by_part[extra_part]:
+                if extra.row_no is None:
+                    continue
                 role = accounts_column_role(extra.kind, extra.fiscal_year, closing_year)
                 by_row_col[(extra.row_no, extra.column_no, extra.fiscal_year, role)].append(
                     extra.amount_eur
@@ -3781,7 +3892,9 @@ def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[
     closing_year = doc.plan_year
     res_rows = _accounts_first_statement_rows(data, doc, "result")
     res_by_key: dict[tuple[str, int | None, int], int] = {
-        (row.kind, row.fiscal_year, row.row_no): row.amount_eur for row in res_rows
+        (row.kind, row.fiscal_year, row.row_no): row.amount_eur
+        for row in res_rows
+        if row.row_no is not None
     }
 
     def _result_figures(kind: str, role: str) -> dict[str, Any]:
@@ -3945,9 +4058,14 @@ def _collect_accounts_row_items(
         if first.item_no is None:
             continue
         item_page = next((r.page for r in pos_rows if r.page is not None), None)
-        if item_page is None or item_page < 1:
+        item_source_line = next(
+            (r.source_line for r in pos_rows if r.source_line is not None), None
+        )
+        if (item_page is None or item_page < 1) and (
+            item_source_line is None or item_source_line < 1
+        ):
             msg = (
-                f"Missing valid page for accounts {closing_year} {statement} "
+                f"Missing valid page or source_line for accounts {closing_year} {statement} "
                 f"row {row_no} item {first.item_no!r}"
             )
             raise ValueError(msg)
@@ -3980,6 +4098,7 @@ def _collect_accounts_row_items(
                 "cash_effect_code": chart_fmt.cash_effect_code,
                 "chart_source": chart_fmt.chart_source,
                 "page": item_page,
+                "source_line": item_source_line,
                 "amounts": aligned_amounts,
             }
         )
@@ -4084,12 +4203,14 @@ def _accounts_kinds_for_statement(
     specs_by_row = {spec.row: spec for spec in specs}
     negated_rows = profile.accounts_negated_rows(statement)
     extended_closing = statement == "result" and profile.has_extended_overall_result_closing(
-        {row.row_no for row in rows if row.item_no is None}
+        {row.row_no for row in rows if row.item_no is None and row.row_no is not None}
     )
 
     amounts_by_row: dict[int, dict[tuple[int | None, str], int]] = defaultdict(dict)
     label_by_row: dict[int, str] = {}
     for row in sorted(rows, key=lambda r: (r.position, r.column_no)):
+        if row.row_no is None:
+            continue
         profile.require_row_spec(
             statement,
             row.row_no,
@@ -4108,7 +4229,7 @@ def _accounts_kinds_for_statement(
     items_by_row_pos: dict[int, dict[int, list[AmountRow]]] = defaultdict(lambda: defaultdict(list))
     uncarried_by_row_col: dict[tuple[int, int, int | None, str], list[int]] = defaultdict(list)
     for item_row in item_rows:
-        if item_row.item_no is None:
+        if item_row.item_no is None or item_row.row_no is None:
             continue
         if item_row.row_no not in specs_by_row:
             role = accounts_column_role(item_row.kind, item_row.fiscal_year, closing_year)
@@ -4333,7 +4454,7 @@ def get_accounts(
         key=lambda c: (c.column_no, c.role),
     )
     unfilled_sem_keys = {(c.column_fiscal_year, c.role) for c in col_checks if not c.filled}
-    cash_check = _cash_check_for_doc(data, doc.sha256)
+    cash_check = _cash_check_for_doc(data, doc.sha256, plan_year=fiscal_year)
     basis_by_key = cash_check_basis_by_key(cash_check)
     checks_obj: dict[str, Any] = {
         "previous_year": previous_year_check,
@@ -4412,7 +4533,7 @@ def get_budget(
         }
         if ctx.supplements:
             plan_entry["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
-        cash_check = _cash_check_for_doc(data, ctx.document.sha256)
+        cash_check = _cash_check_for_doc(data, ctx.document.sha256, plan_year=plan_year)
         if cash_check is not None and cash_check.status != "absent":
             plan_entry["cash_check"] = cash_check.to_api_dict()
         plans.append(plan_entry)
@@ -4474,7 +4595,7 @@ def get_plan(
 
     layout = _table_layout_info(data)
     ctx = _get_plan_context(data, plan_year)
-    cash_check = _cash_check_for_doc(data, ctx.document.sha256)
+    cash_check = _cash_check_for_doc(data, ctx.document.sha256, plan_year=plan_year)
     basis_by_key = cash_check_basis_by_key(cash_check)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
@@ -4525,7 +4646,7 @@ def _original_release_view(
             if (
                 row.replaced_amount_eur is None
                 or row.replaced_document_sha256 is None
-                or row.replaced_page is None
+                or (row.replaced_page is None and row.replaced_source_line is None)
             ):
                 continue
             reverted_amounts.append(
@@ -4549,6 +4670,10 @@ def _original_release_view(
                     check_status=row.check_status,
                     document_sha256=row.replaced_document_sha256,
                     page=row.replaced_page,
+                    item_kind=row.item_kind,
+                    account=row.account,
+                    product=row.product,
+                    source_line=row.replaced_source_line,
                 )
             )
         elif row.document_sha256 in supp_shas:
@@ -4582,6 +4707,10 @@ def _original_release_view(
                     check_status=dropped.check_status,
                     document_sha256=dropped.document_sha256,
                     page=dropped.page,
+                    item_kind=dropped.item_kind,
+                    account=dropped.account,
+                    product=dropped.product,
+                    source_line=dropped.source_line,
                 )
             )
 
@@ -5044,7 +5173,7 @@ def get_unit(
     layout = _table_layout_info(data)
     doc = ctx.document
 
-    cash_check = _cash_check_for_doc(data, doc.sha256)
+    cash_check = _cash_check_for_doc(data, doc.sha256, plan_year=plan_year)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),

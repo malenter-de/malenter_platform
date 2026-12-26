@@ -568,9 +568,9 @@ def test_load_supplementary_budget_requires_base_plan_and_stores_supplement_colu
     from dataclasses import replace
     from datetime import date
 
-    from budget_pdf.plans import Column, Reading, Row, Table, Unit
     from haushalt.instance import StateDocument
     from haushaltsrecht.forms import RULES
+    from malenter.reading import Column, Reading, Row, Table, Unit
 
     db.upgrade(database_url, "head")
     instance = load_instance(musterstadt_dir)

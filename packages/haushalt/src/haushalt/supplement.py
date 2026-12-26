@@ -59,6 +59,8 @@ class PlanCell:
     replaced_document_sha256: str | None = None
     replaced_page: int | None = None
     supplement_derived: str | None = None
+    source_line: int | None = None
+    replaced_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,10 @@ class PlanLineState:
     label: str
     page: int
     cells: tuple[PlanCell, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +118,10 @@ class SupplementLine:
     label: str
     page: int
     cells: tuple[SupplementCell, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -282,10 +292,15 @@ class DroppedItemCell:
     amount_eur: int
     check_status: str
     document_sha256: str
-    page: int
+    page: int | None
     supplement: int
     supplement_document_sha256: str
     supplement_page: int | None
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
+    supplement_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -904,6 +919,10 @@ def _apply_overall_financing_to_unique_leaf(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=upd[1][fin_rn][0].page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=line.source_line,
                                 )
                             )
                         else:
@@ -922,6 +941,10 @@ def _apply_overall_financing_to_unique_leaf(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                     continue
@@ -1661,6 +1684,10 @@ def _recompute_upper_tables(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=parent_supp_page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=line.source_line,
                                 )
                             )
                         else:
@@ -1679,6 +1706,10 @@ def _recompute_upper_tables(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                     continue
@@ -2808,6 +2839,10 @@ def apply_supplements(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=drop_supp_page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=line.source_line,
                                 )
                             )
                         else:
@@ -2826,6 +2861,10 @@ def apply_supplements(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                 else:
