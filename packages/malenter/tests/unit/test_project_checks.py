@@ -810,6 +810,21 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
         ),
         (
             "web/haushalt/src/lib/topics.ts",
+            "building-label-regex",
+            "const BLDG = /hochbau/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "building-label-regex",
+            "const BLDG = /immobili/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "building-label-regex",
+            "const BLDG = /grundstück/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
             "central-property-code-heuristic",
             'export const isProp = (c: string) => c.startsWith("1.1.1");\n',
         ),
