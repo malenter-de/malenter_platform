@@ -285,6 +285,7 @@ test("Reqs 1–5 (full build + HTTP URL walk): llms.txt, OpenAPI servers, glossa
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget.json`,
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}.json`,
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/documents.json`,
+			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/schedules.json`,
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/accounts/2025.json`,
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/plans/2026.json`,
 			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/plans/2026/lenses/task.json`,

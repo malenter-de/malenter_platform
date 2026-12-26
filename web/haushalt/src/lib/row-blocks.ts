@@ -26,6 +26,7 @@ import type {
 	MoneyFlowView,
 	RowBlock,
 	SeriesList,
+	StatutorySchedules,
 	SupplementCheckStatus,
 	Supplements,
 	Table,
@@ -118,6 +119,9 @@ export const CASH_CHECK_REFREEZE_HINT =
 
 export const ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT =
 	"This data release predates `published.haushalt_accounts_column_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const SCHEDULES_REFREEZE_HINT =
+	"This data release predates `getSchedules` answers or `published.haushalt_schedule_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
 const VALID_CASH_CHECK_STATUSES: ReadonlySet<CashCheckStatus> = new Set<CashCheckStatus>([
 	"ok",
@@ -618,6 +622,28 @@ export function validateCaveatsPayload(payload: Caveats | null | undefined, cont
 		if (!acc || typeof acc !== "object" || !VALID_FIGURE_KINDS.has(acc.figure_kind)) {
 			throw new Error(`Missing or invalid caveat accounts entry on ${context}. ${CAVEATS_REFREEZE_HINT}`);
 		}
+	}
+}
+
+/** Validate that a frozen `getSchedules` payload carries schedules, checks, unreadable, and debt_per_resident. */
+export function validateSchedulesPayload(
+	payload: StatutorySchedules | null | undefined,
+	context: string,
+): asserts payload is StatutorySchedules {
+	if (
+		!payload ||
+		typeof payload !== "object" ||
+		!Array.isArray(payload.schedules) ||
+		!Array.isArray(payload.checks) ||
+		!Array.isArray(payload.unreadable) ||
+		!payload.debt_per_resident ||
+		typeof payload.debt_per_resident !== "object" ||
+		!Array.isArray(payload.debt_per_resident.series)
+	) {
+		throw new Error(`Missing or invalid schedules payload on ${context}. ${SCHEDULES_REFREEZE_HINT}`);
+	}
+	if (payload.schedules.length > 0 && payload.checks.length === 0) {
+		throw new Error(`Missing release-time schedule checks on ${context}. ${SCHEDULES_REFREEZE_HINT}`);
 	}
 }
 

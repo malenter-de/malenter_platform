@@ -2256,6 +2256,10 @@ export const en: Copy = {
 					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts.",
 				"tax_overview.csv":
 					"Multi-year overview of taxes, key general financial grants and levies (section 6 (1) no. 1 GemHVO) from introductory reports of all released plans and supplementary budgets, verified against annual accounts.",
+				"schedules.csv":
+					"Statutory budget schedules covering debt, reserves, provisions, commitment maturities, and cash-flow memo lines across plans, supplementary budgets, and annual accounts.",
+				"schedule_checks.csv":
+					"Release-time sum, cross-document, financial-statement, and roll-forward checks recorded for the statutory budget schedules.",
 				"datapackage.json": "Frictionless Data package descriptor with column types and links to the CSV files.",
 				"manifest.json": "Machine-readable release metadata with timestamp, licence, file list and checksums.",
 				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
@@ -2999,6 +3003,8 @@ export const en: Copy = {
 		apiDocumentsLabelNoHeldBack: "Official source documents and corrections (`listDocuments`)",
 		apiTaxOverviewLabel:
 			"Multi-year overview of taxes, key grants and levies from introductory reports (`getTaxOverview`)",
+		apiSchedulesLabel:
+			"Statutory schedules for debt, reserves, maturities, cash-flow memos, proof checks and debt per resident (`getSchedules`)",
 		apiAccountsLabel: "Annual accounts {year} by kind and cross-checks (`getAccounts`)",
 		apiIncomeLabel: "Income by kind and account, row checks and district/state levies for {year} (`getIncome`)",
 		apiAccountsMissingNote:

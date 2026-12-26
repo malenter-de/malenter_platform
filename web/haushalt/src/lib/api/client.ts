@@ -13,6 +13,7 @@ import {
 	FLOW_REFREEZE_HINT,
 	INCOME_REFREEZE_HINT,
 	INVESTMENTS_REFREEZE_HINT,
+	SCHEDULES_REFREEZE_HINT,
 	SERIES_REFREEZE_HINT,
 	SUPPLEMENTS_REFREEZE_HINT,
 	TOPICS_REFREEZE_HINT,
@@ -24,6 +25,7 @@ import {
 	validateIncomePayload,
 	validateInvestmentsPayload,
 	validateKindEntries,
+	validateSchedulesPayload,
 	validateSeriesPayload,
 	validateSupplementsPayload,
 	validateTableLines,
@@ -88,6 +90,9 @@ export type Column = components["schemas"]["Column"];
 export type ComparisonMatch = components["schemas"]["ComparisonMatch"];
 export type Correction = components["schemas"]["Correction"];
 export type CorrectionGroupSummary = components["schemas"]["CorrectionGroupSummary"];
+export type DebtPerResidentPoint = components["schemas"]["DebtPerResidentPoint"];
+export type DebtPerResidentSection = components["schemas"]["DebtPerResidentSection"];
+export type DebtPerResidentSeries = components["schemas"]["DebtPerResidentSeries"];
 export type DistrictStateLevies = components["schemas"]["DistrictStateLevies"];
 export type Document = components["schemas"]["Document"];
 export type DocumentHeldBackSummary = components["schemas"]["DocumentHeldBackSummary"];
@@ -155,6 +160,12 @@ export type ReplacedResultFigures = components["schemas"]["ReplacedResultFigures
 export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
 export type RowBlock = components["schemas"]["RowBlock"];
+export type ScheduleCheck = components["schemas"]["ScheduleCheck"];
+export type ScheduleObservation = components["schemas"]["ScheduleObservation"];
+export type ScheduleSeries = components["schemas"]["ScheduleSeries"];
+export type ScheduleSeriesPoint = components["schemas"]["ScheduleSeriesPoint"];
+export type ScheduleTableSummary = components["schemas"]["ScheduleTableSummary"];
+export type ScheduleUnreadableEntry = components["schemas"]["ScheduleUnreadableEntry"];
 export type SeriesBreak = components["schemas"]["SeriesBreak"];
 export type SeriesLeadPoint = components["schemas"]["SeriesLeadPoint"];
 export type SeriesLevelTarget = components["schemas"]["SeriesLevelTarget"];
@@ -164,6 +175,8 @@ export type SeriesSparkPoint = components["schemas"]["SeriesSparkPoint"];
 export type SeriesTrailNode = components["schemas"]["SeriesTrailNode"];
 export type SeriesYearMeasure = components["schemas"]["SeriesYearMeasure"];
 export type Statement = components["schemas"]["Statement"];
+export type StatutorySchedule = components["schemas"]["StatutorySchedule"];
+export type StatutorySchedules = operations["getSchedules"]["responses"]["200"]["content"]["application/json"];
 export type SupplementChangedUnit = components["schemas"]["SupplementChangedUnit"];
 export type SupplementChangeGroup = components["schemas"]["SupplementChangeGroup"];
 export type SupplementCheckStatus = components["schemas"]["SupplementCheckStatus"];
@@ -217,9 +230,10 @@ export type TopicPartsSupplement = components["schemas"]["TopicPartsSupplement"]
 export type TopicSupplementChange = components["schemas"]["TopicSupplementChange"];
 export type TopicYear = components["schemas"]["TopicYear"];
 export type TopicYearSupplement = components["schemas"]["TopicYearSupplement"];
-export { ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT, CASH_CHECK_REFREEZE_HINT };
+export { ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT, CASH_CHECK_REFREEZE_HINT, SCHEDULES_REFREEZE_HINT };
 
 export type UnreadablePage = components["schemas"]["UnreadablePage"];
+export type UnreadableSchedulePage = components["schemas"]["UnreadableSchedulePage"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitLink = components["schemas"]["UnitLink"];
 export type UnitMove = components["schemas"]["UnitMove"];
@@ -735,6 +749,41 @@ export async function getIncome(ars: string, fiscalYear: number): Promise<Income
 	return raw;
 }
 
+/**
+ * Read the municipality's released statutory schedules (`getSchedules`: debt,
+ * maturities, reserves, provisions, cash-flow memo, checks and debt per resident).
+ * Aborts loudly with an explicit release-and-freeze-again instruction when the
+ * frozen release predates `schedules.json`.
+ */
+export async function getSchedules(ars: string): Promise<StatutorySchedules> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/schedules`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "schedules.json");
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen schedules answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${SCHEDULES_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let raw: StatutorySchedules;
+	try {
+		raw = JSON.parse(content) as StatutorySchedules;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateSchedulesPayload(raw, opPath);
+	return raw;
+}
+
 /** Read one budget plan with its columns, totals and lenses. */
 export async function getPlan(ars: string, planYear: number): Promise<Plan> {
 	assertArs(ars);
@@ -926,6 +975,8 @@ const RELEASE_FILE_ORDER = [
 	"units.csv",
 	"documents.csv",
 	"tax_overview.csv",
+	"schedules.csv",
+	"schedule_checks.csv",
 	"datapackage.json",
 	"manifest.json",
 	"LICENSE.txt",

@@ -84,6 +84,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/schedules": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Statutory budget schedules (debt, reserves, maturities, cash-flow memos), their series and release checks.
+		 * @description The statutory schedules outside the core result and financial statements — loans (§ 6 (1) no. 2 GemHVO), total municipal debt (no. 17), liabilities by remaining term (annex 4.2), credit-like leases (no. 9), commitment maturities (§ 1 (2) no. 4), reserves, special items and provisions (no. 4), five-year equity and reserves, the accounts-report debt overview, third-party money held, and the cash-flow memo redemption split — reconciled across all released plans, supplementary budgets and annual accounts. Each schedule exposes oldest-first series per row key with status, source document, kept alternative observations (`others`), and definition/continuity breaks; audited annual accounts win over preliminary plan figures while keeping the other readable. Every recomputed printed sum, cross-document stock comparison, financial-statement borrowing and redemption comparison, and third-party-money opening-vs-closing check is carried under `checks`. Unlike `finanzstatistik` (whose per-resident debt reports the external statistical office's own official debt scope and population denominator), `debt_per_resident` divides the municipality's own statutory schedule debt (audited accounts before plan) by the platform's released `bevoelkerung` population answer (`GET /v1/population/{ars}`, 31 December of the preceding year).
+		 */
+		get: operations["getSchedules"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/accounts/{fiscal_year}": {
 		parameters: {
 			query?: never;
@@ -535,10 +555,18 @@ export interface components {
 			skipped_pages?: components["schemas"]["UnreadablePage"][];
 			/** @description 1-based PDF page numbers recorded on load as vector-outlined pages without a decoded statement; included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
 			outlined_pages?: number[];
+			/** @description Statutory schedule pages detected on load whose table text could not be read (raster scans, embedded images, or undecodable coded fonts); included on `listDocuments` when non-empty and omitted on embedded document summaries in plan, unit, budget, accounts, and supplement answers. */
+			schedules_unreadable?: components["schemas"]["UnreadableSchedulePage"][];
 		};
 		/** @description One document page that the reader identified by heading or title but could not read, with its reason. */
 		UnreadablePage: {
 			page: number;
+			reason: string;
+		};
+		/** @description One statutory schedule page that could not be read, naming its schedule key (or `unknown`) and reason. */
+		UnreadableSchedulePage: {
+			page: number;
+			schedule: string;
 			reason: string;
 		};
 		/** @description One applied supplementary budget (Nachtragshaushalt) merged into a plan's figures in force. */
@@ -3158,6 +3186,220 @@ export interface components {
 			accounts: components["schemas"]["CaveatAccounts"][];
 			series: components["schemas"]["CaveatSeriesNode"][];
 		};
+		/** @enum {string} */
+		ScheduleColumnMeaning:
+			| "opening_stock"
+			| "closing_stock"
+			| "stock_at_date"
+			| "inflow"
+			| "outflow"
+			| "addition"
+			| "withdrawal"
+			| "change"
+			| "change_pct"
+			| "plan"
+			| "actual"
+			| "maturity_lt_1y"
+			| "maturity_1_5y"
+			| "maturity_gt_5y"
+			| "maturity_year"
+			| "per_resident_printed"
+			| "carryover_authorisation"
+			| "memo_borrowing";
+		/** @enum {string} */
+		ScheduleUnit: "EUR" | "EUR_per_resident" | "percent" | "FTE";
+		/** @enum {string} */
+		SchedulePointStatus: "actual" | "preliminary" | "plan" | "supplement";
+		/** @description Provenance and check summary of one released statutory schedule table in a single document. */
+		ScheduleTableSummary: {
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			pages: number[];
+			source_lines: number[];
+			unit_eur: number | null;
+			is_empty_notice: boolean;
+			empty_notice_text: string | null;
+			/** @enum {string} */
+			check_status: "exact" | "rounding" | "failed" | "incomplete" | "empty_notice";
+			check_notes: string | null;
+			footnotes: {
+				[key: string]: string;
+			};
+		};
+		/** @description One alternative (non-selected) observation kept readable beside the winning value for the same series point. */
+		ScheduleObservation: {
+			status: components["schemas"]["SchedulePointStatus"];
+			/** @enum {string|null} */
+			basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			basis_inferred: boolean;
+			amount: string;
+			amount_eur: number | null;
+			precision_eur: number | null;
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			page: number | null;
+			source_line: number | null;
+			footnote: string | null;
+		};
+		/** @description Explicit mark on a series point where the definition, accounting regime, scope, or opening-balance continuity changes. */
+		ScheduleDefinitionChange: {
+			/** @enum {string} */
+			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change";
+			note: string;
+			note_en: string;
+		};
+		/** @description One chronological point in a statutory schedule row series (oldest first). */
+		ScheduleSeriesPoint: {
+			fiscal_year: number | null;
+			as_of_date: string | null;
+			maturity_year: number | null;
+			maturity_open_ended: boolean;
+			status: components["schemas"]["SchedulePointStatus"];
+			/** @enum {string|null} */
+			basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			basis_inferred: boolean;
+			amount: string;
+			amount_eur: number | null;
+			precision_eur: number | null;
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			page: number | null;
+			source_line: number | null;
+			footnote: string | null;
+			others: components["schemas"]["ScheduleObservation"][];
+			definition_change: components["schemas"]["ScheduleDefinitionChange"] | null;
+		};
+		/** @description Documented definition or continuity break within one schedule series, oldest first. */
+		ScheduleSeriesBreak: {
+			fiscal_year: number | null;
+			/** @enum {string} */
+			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change";
+			note: string;
+			note_en: string;
+		};
+		/** @description One multi-year series for a statutory schedule row key and column meaning, oldest first. */
+		ScheduleSeries: {
+			row_key: string;
+			column_meaning: components["schemas"]["ScheduleColumnMeaning"];
+			printed_label: string;
+			section: string | null;
+			is_total: boolean;
+			unit: components["schemas"]["ScheduleUnit"];
+			points: components["schemas"]["ScheduleSeriesPoint"][];
+			breaks: components["schemas"]["ScheduleSeriesBreak"][];
+		};
+		/** @description One statutory budget schedule across all released documents holding it. */
+		StatutorySchedule: {
+			key: string;
+			legal_reference: string;
+			title: string;
+			tables: components["schemas"]["ScheduleTableSummary"][];
+			series: components["schemas"]["ScheduleSeries"][];
+		};
+		/** @description One release-time proof or verification check stored in `published.haushalt_schedule_check`. */
+		ScheduleCheck: {
+			schedule: string;
+			/** @enum {string} */
+			check_kind:
+				| "printed_sum"
+				| "cross_document_stock"
+				| "financial_statement_borrowing"
+				| "financial_statement_redemption"
+				| "third_party_rollforward"
+				| "release_summary";
+			subject: string;
+			fiscal_year: number | null;
+			as_of_date: string | null;
+			/** @enum {string} */
+			status: "exact" | "rounding" | "diff" | "failed" | "break" | "ok" | "empty";
+			expected_amount: string | null;
+			observed_amount: string | null;
+			diff_amount: string | null;
+			tolerance: string | null;
+			unit: components["schemas"]["ScheduleUnit"] | null;
+			/** @enum {string|null} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts" | null;
+			source_plan_year: number | null;
+			supplement: number | null;
+			document_sha256: string | null;
+			page: number | null;
+			source_line: number | null;
+			other_schedule: string | null;
+			other_document_sha256: string | null;
+			other_page: number | null;
+			note: string | null;
+			note_en: string | null;
+		};
+		/** @description One statutory schedule page that could not be read in a released document. */
+		ScheduleUnreadableEntry: {
+			plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			title: string;
+			page: number;
+			schedule: string;
+			reason: string;
+		};
+		/** @description One year's debt per resident computed from statutory schedule debt and the platform's released population answer (`GET /v1/population/{ars}`). */
+		DebtPerResidentPoint: {
+			fiscal_year: number;
+			/** Format: date */
+			as_of_date: string;
+			status: components["schemas"]["SchedulePointStatus"];
+			debt_eur: number;
+			residents: number;
+			/** Format: date */
+			population_reference_date: string;
+			population_basis: string | null;
+			population_is_fallback_date: boolean;
+			debt_per_resident_eur: number;
+			debt_per_resident_exact: string;
+			printed_per_resident_eur: string | null;
+			schedule: string;
+			document_sha256: string;
+			page: number | null;
+			/** Format: uri */
+			population_official_url: string;
+			population_sha256: string;
+		};
+		/** @description Multi-year debt-per-resident series for one debt scope (`investment_loans` or `total_debt_i`), oldest first. */
+		DebtPerResidentSeries: {
+			/** @enum {string} */
+			key: "investment_loans" | "total_debt_i";
+			label_de: string;
+			label_en: string;
+			points: components["schemas"]["DebtPerResidentPoint"][];
+		};
+		/** @description Per-resident debt computed using the platform's released population answer (`GET /v1/population/{ars}`). Unlike `finanzstatistik` (whose per-resident debt reports the external statistical office's own official debt scope and population denominator), this figure divides the municipality's own statutory schedule debt (audited accounts before plan) by the platform's released `bevoelkerung` population answer on 31 December of the preceding year. */
+		DebtPerResidentSection: {
+			/** @constant */
+			population_dataset: "bevoelkerung";
+			population_endpoint: string;
+			population_release: components["schemas"]["Release"] | null;
+			/** @enum {string} */
+			denominator_rule: "prior_year_end";
+			/** @description One-sentence explanation of how budget schedule debt per resident differs from `finanzstatistik` per-resident debt. */
+			finanzstatistik_difference: string;
+			series: components["schemas"]["DebtPerResidentSeries"][];
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/schedules`. */
+		StatutorySchedules: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			schedules: components["schemas"]["StatutorySchedule"][];
+			checks: components["schemas"]["ScheduleCheck"][];
+			unreadable: components["schemas"]["ScheduleUnreadableEntry"][];
+			debt_per_resident: components["schemas"]["DebtPerResidentSection"];
+		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
 			/** Format: uri-reference */
@@ -3355,6 +3597,34 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TaxOverview"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getSchedules: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The reconciled statutory schedules, series, checks, unreadable pages and per-resident debt metadata. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StatutorySchedules"];
 				};
 			};
 			404: components["responses"]["NotFound"];

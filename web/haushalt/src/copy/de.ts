@@ -2370,6 +2370,10 @@ export const de = {
 					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen.",
 				"tax_overview.csv":
 					"Mehrjährige Übersicht über Steuereinnahmen, wichtigste Finanzzuweisungen und Umlagen (§ 6 Abs. 1 Nr. 1 GemHVO) aus den Vorberichten aller freigegebenen Pläne und Nachträge, geprüft gegen die Jahresabschlüsse.",
+				"schedules.csv":
+					"Gesetzliche Übersichten zu Schulden, Rücklagen, Rückstellungen, Verpflichtungsermächtigungen und nachrichtlichen Finanzrechnungszeilen aus Plänen, Nachträgen und Jahresabschlüssen.",
+				"schedule_checks.csv":
+					"Bei der Freigabe gespeicherte Summen-, Abgleichs- und Übergangsprüfungen der gesetzlichen Übersichten.",
 				"datapackage.json": "Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien.",
 				"manifest.json":
 					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
@@ -3124,6 +3128,8 @@ export const de = {
 		apiDocumentsLabelNoHeldBack: "Offizielle Quelldokumente und Korrekturen (`listDocuments`)",
 		apiTaxOverviewLabel:
 			"Mehrjährige Übersicht über Steuern, Finanzzuweisungen und Umlagen aus den Vorberichten (`getTaxOverview`)",
+		apiSchedulesLabel:
+			"Gesetzliche Übersichten zu Schulden, Rücklagen, Fälligkeiten, nachrichtlichen Zeilen, Prüfungen und Schulden je Einwohnerin und Einwohner (`getSchedules`)",
 		apiAccountsLabel: "Jahresabschluss {year} nach Arten und Prüfungen (`getAccounts`)",
 		apiIncomeLabel: "Einnahmen, Einzelkonten und Abgaben an Kreis und Land für {year} (`getIncome`)",
 		apiAccountsMissingNote:
