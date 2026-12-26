@@ -20,11 +20,12 @@ columns:
       only when backed by a `negative_vote_count` note in `wahlen.note`.
     unit: vote
   - name: printed_share
-    type: numeric(5,2)
+    type: numeric
     nullable: true
     description: >-
-      The share as printed, only where there are no votes. Every other share
-      is worked out in the answer.
+      The share as printed (unbounded numeric so the printed decimal scale is
+      kept verbatim), only where there are no votes. Every other share is
+      worked out in the answer.
     unit: percent
   - name: negative_note_id
     type: integer
