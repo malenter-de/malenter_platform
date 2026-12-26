@@ -7,7 +7,9 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
+import { TERM_PHRASES } from "../src/lib/terms.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { decodeHtml } from "./helpers/council-dates-html.mjs";
 
 const FIXTURE_ORIGIN = "https://wahlen.erlenhagen.example";
 
@@ -341,5 +343,71 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+function escapeRe(value) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripNonRunningMarkup(mainHtml) {
+	return decodeHtml(
+		mainHtml
+			// Remove closed term popovers (with or without nested body span) and term wrappers first.
+			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/a>\s*<\/span>/g, " ")
+			.replace(/<span[^>]*data-term="[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
+			// Remove non-prose / interactive / decorative regions.
+			.replace(
+				/<(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)\b[^>]*>[\s\S]*?<\/(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)>/gi,
+				" ",
+			)
+			.replace(
+				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
+				" ",
+			)
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+}
+
+test("M2: every glossary phrase in running text inside <main> is linked on its first use on every page", async () => {
+	const distDir = ensureFixtureDist();
+	const allHtmlFiles = await listHtmlFiles(distDir);
+	const misses = [];
+
+	for (const rel of allHtmlFiles) {
+		if (rel === "404.html" || rel === "glossar/index.html" || rel === "en/glossary/index.html") continue;
+		const locale = rel.startsWith("en/") ? "en" : "de";
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+		const linkedIds = new Set([...main.matchAll(/data-term="([^"]+)"/g)].map((m) => m[1]));
+		const runningText = stripNonRunningMarkup(main);
+
+		for (const entry of TERM_PHRASES[locale]) {
+			if (linkedIds.has(entry.termId)) continue;
+			const flags = entry.caseSensitive ? "gu" : "giu";
+			const re = new RegExp(`(?<![\\p{L}\\p{N}-])${escapeRe(entry.phrase)}(?![\\p{L}\\p{N}-])`, flags);
+			if (re.test(runningText)) {
+				misses.push(`${rel}: unlinked "${entry.phrase}" (${entry.termId})`);
+				linkedIds.add(entry.termId);
+			}
+		}
+	}
+
+	assert.deepEqual(misses, [], `Found unlinked glossary terms in running text:\n${misses.join("\n")}`);
+
+	// Spot-check key pages explicitly named in review_1 M2.
+	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
+	assert.match(wahlenHtml, /data-term="stichwahl"/, "/wahlen/ must link Stichwahl in gap notes");
+
+	const btwHtml = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+	for (const id of ["zweitstimme", "wahlberechtigte"]) {
+		assert.match(btwHtml, new RegExp(`data-term="${id}"`), `/wahl/bundestagswahl-2025/ must link ${id}`);
+	}
+
+	const dvHtml = await readFile(path.join(distDir, "abstimmungen/index.html"), "utf8");
+	for (const id of ["quorum", "gueltige-stimmen"]) {
+		assert.match(dvHtml, new RegExp(`data-term="${id}"`), `/abstimmungen/ must link ${id}`);
 	}
 });

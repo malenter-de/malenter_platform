@@ -46,11 +46,15 @@ test("glossary holds at most 25 terms with matching stable IDs and one-sentence 
 	}
 });
 
-test("TERM_PHRASES references valid glossary IDs and never places a shorter substring before a longer phrase", () => {
+test("L2: TERM_PHRASES covers every glossary ID in both locales and orders longer phrases first", () => {
 	const validIds = new Set(GLOSSARY_DE.terms.map((t) => t.id));
 	for (const locale of ["de", "en"]) {
 		const phrases = TERM_PHRASES[locale];
 		assert.ok(phrases.length > 0);
+		const coveredIds = new Set(phrases.map((p) => p.termId));
+		for (const id of validIds) {
+			assert.ok(coveredIds.has(id), `${locale}: glossary term "${id}" has no phrase in TERM_PHRASES.${locale}`);
+		}
 		for (let i = 0; i < phrases.length; i += 1) {
 			assert.ok(validIds.has(phrases[i].termId), `${locale}: unknown termId ${phrases[i].termId}`);
 			const lowerI = phrases[i].phrase.toLowerCase();
@@ -108,4 +112,13 @@ test("annotateTextWithTerms links each term on its first use only, prefers longe
 
 	// Direct claimTermPopover returns null once a term has been claimed.
 	assert.equal(claimTermPopover("wahlbezirk", "polling district", enTracker), null);
+
+	// L2: English "Other" links as uebrige only when capitalised, never lowercase "other".
+	const otherTracker = createPageTermTracker("en", "test-other");
+	const otherSegs = annotateTextWithTerms(
+		"In other elections, options below 5.0% fold under “Other” by one rule.",
+		otherTracker,
+	);
+	const otherTerms = otherSegs.filter((s) => s.kind === "term").map((s) => [s.term.termId, s.term.label]);
+	assert.deepEqual(otherTerms, [["uebrige", "Other"]]);
 });
