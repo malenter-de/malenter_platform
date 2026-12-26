@@ -1,9 +1,16 @@
-"""Compact in-memory SQL cursor double for ``wahlen`` + ``malenter`` unit tests."""
+"""In-memory SQL cursor double for ``wahlen`` + ``malenter`` unit tests.
+
+Emulates atomic ``transaction()`` rollback and migration 0033 primary keys,
+unique indexes and core CHECK constraints so unit tests exercise real failure
+and rollback behaviour without a live PostgreSQL server.
+"""
 
 from __future__ import annotations
 
+import copy
 import re
-from contextlib import nullcontext
+from collections.abc import Generator
+from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -12,6 +19,26 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VOTE_SPEC_PATH = REPO_ROOT / "spec" / "tables" / "wahlen.vote.yaml"
+_STATE_ATTRS = (
+    "_seq",
+    "areas",
+    "area_relations",
+    "sources",
+    "documents",
+    "elections",
+    "parties",
+    "loads",
+    "notes",
+    "contests",
+    "options",
+    "units",
+    "turnouts",
+    "votes",
+    "seats",
+    "places",
+    "place_units",
+    "checks",
+)
 
 
 def _vote_share_scale() -> int | None:
@@ -23,8 +50,13 @@ def _vote_share_scale() -> int | None:
     return None
 
 
-def _rec(cols: tuple[str, ...], vals: tuple[Any, ...], **extra: Any) -> dict[str, Any]:
-    return {**extra, **dict(zip(cols, vals, strict=True))}
+def _rec(cols: str, vals: tuple[Any, ...], **extra: Any) -> dict[str, Any]:
+    return {**extra, **dict(zip(cols.split(), vals, strict=True))}
+
+
+def _proj(rows: list[dict[str, Any]], cols: str) -> list[tuple[Any, ...]]:
+    keys = cols.split()
+    return [tuple(r[k] for k in keys) for r in rows]
 
 
 class _FakeResult:
@@ -56,7 +88,7 @@ class FakeWahlenConn:
         self.units: list[dict[str, Any]] = []
         self.turnouts: dict[tuple[int, int], tuple[Any, ...]] = {}
         self.votes: dict[tuple[int, int], dict[str, Any]] = {}
-        self.seats: dict[tuple[int, int, int | None], dict[str, Any]] = {}
+        self.seats: dict[tuple[int, int], dict[str, Any]] = {}
         self.places: list[dict[str, Any]] = []
         self.place_units: dict[tuple[int, int], dict[str, Any]] = {}
         self.checks: dict[tuple[int, str], dict[str, Any]] = {}
@@ -65,8 +97,16 @@ class FakeWahlenConn:
         self._seq[table] = self._seq.get(table, 0) + 1
         return self._seq[table]
 
-    def transaction(self) -> Any:
-        return nullcontext()
+    @contextmanager
+    def transaction(self) -> Generator[None]:
+        """Snapshot state on entry and restore completely if the block raises."""
+        snap = {attr: copy.deepcopy(getattr(self, attr)) for attr in _STATE_ATTRS}
+        try:
+            yield
+        except BaseException:
+            for attr, val in snap.items():
+                setattr(self, attr, val)
+            raise
 
     def cursor(self) -> Any:
         return nullcontext(self)
@@ -78,18 +118,19 @@ class FakeWahlenConn:
             return _FakeResult([(a["id"],) for a in self.areas if a["ars"] == params[0]])
         if "FROM core.area WHERE id = ANY(%s)" in q:
             ids = set(params[0])
-            return _FakeResult(
-                [(a["id"], a["level"], a["key"]) for a in self.areas if a["id"] in ids]
-            )
+            return _FakeResult(_proj([a for a in self.areas if a["id"] in ids], "id level key"))
         if "FROM core.area WHERE id IN (%s, %s)" in q:
             ids = set(params)
-            cols = ("id", "level", "key_scheme", "key", "name")
-            return _FakeResult([tuple(a[c] for c in cols) for a in self.areas if a["id"] in ids])
+            cols = "id level key_scheme key name"
+            return _FakeResult(_proj([a for a in self.areas if a["id"] in ids], cols))
         if q.startswith("INSERT INTO core.area "):
             aid = self._next_id("core.area")
             vf, vt = (params[5], params[6]) if "valid_from" in q else (None, None)
-            cols = ("level", "key_scheme", "key", "ars", "name")
-            self.areas.append(_rec(cols, params[:5], id=aid, valid_from=vf, valid_to=vt))
+            self.areas.append(
+                _rec(
+                    "level key_scheme key ars name", params[:5], id=aid, valid_from=vf, valid_to=vt
+                )
+            )
             return _FakeResult([(aid,)])
         if "FROM core.area_relation" in q or q.startswith("WITH RECURSIVE"):
             if "WHERE parent_id = %s AND child_id = %s" in q:
@@ -103,12 +144,12 @@ class FakeWahlenConn:
                 return _FakeResult(rows)
             return _FakeResult([])
         if q.startswith("INSERT INTO core.area_relation "):
-            cols = ("parent_id", "child_id", "hierarchy", "valid_from", "valid_to")
-            self.area_relations.append(_rec(cols, params))
+            self.area_relations.append(
+                _rec("parent_id child_id hierarchy valid_from valid_to", params)
+            )
             return _FakeResult([])
         if q.startswith("INSERT INTO core.source "):
-            cols = ("id", "title", "publisher", "address", "licence", "terms")
-            self.sources[params[0]] = _rec(cols, params)
+            self.sources[params[0]] = _rec("id title publisher address licence terms", params)
             return _FakeResult([])
         if "FROM core.document WHERE sha256 = %s" in q:
             cols = [c.strip() for c in q.split("SELECT ", 1)[1].split(" FROM", 1)[0].split(",")]
@@ -138,7 +179,7 @@ class FakeWahlenConn:
     def _select_area(self, q: str, params: tuple[Any, ...]) -> _FakeResult:
         ks, key = params[0], params[1]
         rows: list[tuple[Any, ...]] = []
-        full_cols = ("id", "level", "key_scheme", "key", "ars", "name", "valid_from", "valid_to")
+        full = ("id", "level", "key_scheme", "key", "ars", "name", "valid_from", "valid_to")
         for a in self.areas:
             if a["key_scheme"] != ks or a["key"] != key:
                 continue
@@ -155,7 +196,7 @@ class FakeWahlenConn:
                     or (a["valid_to"] and a["valid_to"] < on_d)
                 ):
                     continue
-                rows.append(tuple(a[c] for c in full_cols))
+                rows.append(tuple(a[c] for c in full))
         return _FakeResult(rows)
 
     def _exec_election(self, q: str, params: tuple[Any, ...]) -> _FakeResult | None:
@@ -169,34 +210,14 @@ class FakeWahlenConn:
             )
         if q.startswith("INSERT INTO wahlen.election "):
             eid = self._next_id("wahlen.election")
-            cols = (
-                "slug",
-                "kind",
-                "election_date",
-                "round",
-                "area_id",
-                "title",
-                "title_en",
-                "note_de",
-                "note_en",
-                "coverage",
-            )
+            cols = "slug kind election_date round area_id title title_en note_de note_en coverage"
             self.elections.append(_rec(cols, params, id=eid, runs_after_id=None))
             return _FakeResult([(eid,)])
         if q.startswith("UPDATE wahlen.election SET runs_after_id = %s"):
             next(x for x in self.elections if x["id"] == params[1])["runs_after_id"] = params[0]
             return _FakeResult([])
         if q.startswith("UPDATE wahlen.election SET kind = %s"):
-            cols = (
-                "kind",
-                "election_date",
-                "round",
-                "title",
-                "title_en",
-                "note_de",
-                "note_en",
-                "coverage",
-            )
+            cols = "kind election_date round title title_en note_de note_en coverage"
             next(x for x in self.elections if x["id"] == params[8]).update(_rec(cols, params[:8]))
             return _FakeResult([])
         if "SELECT id, slug, election_date, round FROM wahlen.election" in q:
@@ -204,27 +225,17 @@ class FakeWahlenConn:
                 (e for e in self.elections if e["area_id"] == params[0] and e["kind"] == params[1]),
                 key=lambda e: (e["election_date"], e["round"], e["slug"]),
             )
-            return _FakeResult([(e["id"], e["slug"], e["election_date"], e["round"]) for e in es])
+            return _FakeResult(_proj(es, "id slug election_date round"))
         if "FROM wahlen.election WHERE area_id = %s" in q:
             es = [e for e in self.elections if e["area_id"] == params[0]]
             if "slug = ANY(%s)" in q:
                 es = [e for e in es if e["slug"] in set(params[1])]
             es.sort(key=lambda e: (e["election_date"], e["round"], e["slug"]))
-            cols = (
-                "id",
-                "slug",
-                "kind",
-                "election_date",
-                "round",
-                "title",
-                "title_en",
-                "note_de",
-                "note_en",
+            return _FakeResult(
+                _proj(es, "id slug kind election_date round title title_en note_de note_en")
             )
-            return _FakeResult([tuple(e[c] for c in cols) for e in es])
         if q.startswith("INSERT INTO wahlen.party "):
-            cols = ("key", "name", "short_name", "kind", "successor_of", "evidence")
-            self.parties[params[0]] = _rec(cols, params)
+            self.parties[params[0]] = _rec("key name short_name kind successor_of evidence", params)
             return _FakeResult([])
         if q.startswith("INSERT INTO wahlen.place "):
             for p in self.places:
@@ -232,8 +243,7 @@ class FakeWahlenConn:
                     p["name"], p["position"] = params[3], params[4]
                     return _FakeResult([(p["id"],)])
             pid = self._next_id("wahlen.place")
-            cols = ("municipality_id", "area_id", "slug", "name", "position")
-            self.places.append(_rec(cols, params, id=pid))
+            self.places.append(_rec("municipality_id area_id slug name position", params, id=pid))
             return _FakeResult([(pid,)])
         return None
 
@@ -250,8 +260,18 @@ class FakeWahlenConn:
                     and ld["is_current"]
                 ):
                     doc = next(d for d in self.documents if d["id"] == ld["document_id"])
-                    base = (ld["id"], ld["version"], ld["reader"], ld["document_id"], doc["sha256"])
-                    out.append((*base, ld["channel"], ld["licence"]) if "l.channel" in q else base)
+                    row: tuple[Any, ...] = (
+                        ld["id"],
+                        ld["version"],
+                        ld["reader"],
+                        ld["document_id"],
+                        doc["sha256"],
+                    )
+                    if "l.channel" in q:
+                        row = (*row, ld["channel"], ld["licence"])
+                    if "l.role" in q:
+                        row = (*row, ld["role"])
+                    out.append(row)
             return _FakeResult(out)
         if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s"):
             ld = next(x for x in self.loads if x["id"] == params[2])
@@ -277,20 +297,17 @@ class FakeWahlenConn:
                     out_ids.append((ld["id"],))
             return _FakeResult(out_ids)
         if q.startswith("INSERT INTO wahlen.load "):
-            lid = self._next_id("wahlen.load")
-            cols = (
-                "election_id",
-                "document_id",
-                "source_key",
-                "version",
-                "reader",
-                "role",
-                "result_status",
-                "channel",
-                "licence",
-            )
-            self.loads.append(_rec(cols, params, id=lid, is_current=True))
-            return _FakeResult([(lid,)])
+            cols = "election_id document_id source_key version reader role result_status channel licence"
+            rec = _rec(cols, params, id=self._next_id("wahlen.load"), is_current=True)
+            for ld in self.loads:
+                if not ld["is_current"] or ld["election_id"] != rec["election_id"]:
+                    continue
+                if rec["role"] == "primary" and ld["role"] == "primary":
+                    raise RuntimeError("uq_wahlen_load_current_primary unique violation")
+                if ld["source_key"] == rec["source_key"]:
+                    raise RuntimeError("uq_wahlen_load_current_source unique violation")
+            self.loads.append(rec)
+            return _FakeResult([(rec["id"],)])
         if "SELECT id FROM wahlen.load WHERE election_id = %s AND role = 'second_source'" in q:
             return _FakeResult(
                 [
@@ -306,6 +323,7 @@ class FakeWahlenConn:
             "SELECT id FROM wahlen.load WHERE election_id = %s AND role = 'primary' AND is_current"
             in q
         ):
+            excl = params[1] if "source_key <> %s" in q else None
             return _FakeResult(
                 [
                     (ld["id"],)
@@ -313,14 +331,20 @@ class FakeWahlenConn:
                     if ld["election_id"] == params[0]
                     and ld["role"] == "primary"
                     and ld["is_current"]
+                    and (excl is None or ld["source_key"] != excl)
                 ]
             )
-        if "SELECT id, role FROM wahlen.load WHERE election_id = %s AND is_current" in q:
+        if "FROM wahlen.load WHERE election_id = %s AND is_current" in q:
+            by_key = "source_key ASC" in q
             cur = sorted(
                 (ld for ld in self.loads if ld["election_id"] == params[0] and ld["is_current"]),
-                key=lambda x: (0 if x["role"] == "primary" else 1, x["id"]),
+                key=lambda x: (
+                    0 if x["role"] == "primary" else 1,
+                    x["source_key"] if by_key else x["id"],
+                ),
             )
-            return _FakeResult([(ld["id"], ld["role"]) for ld in cur])
+            cols = "id role source_key" if "source_key" in q.split("FROM", 1)[0] else "id role"
+            return _FakeResult(_proj(cur, cols))
         if "SELECT l.source_key, l.role, l.result_status, l.channel, l.licence" in q:
             ld = next(x for x in self.loads if x["id"] == params[0])
             doc = next(d for d in self.documents if d["id"] == ld["document_id"])
@@ -341,43 +365,27 @@ class FakeWahlenConn:
         if "SELECT e.slug, e.kind, e.election_date, e.round" in q and "FROM wahlen.load l" in q:
             ld = next(x for x in self.loads if x["id"] == params[0])
             e = next(x for x in self.elections if x["id"] == ld["election_id"])
-            cols = (
-                "slug",
-                "kind",
-                "election_date",
-                "round",
-                "title",
-                "title_en",
-                "note_de",
-                "note_en",
+            return _FakeResult(
+                _proj([e], "slug kind election_date round title title_en note_de note_en")
             )
-            return _FakeResult([tuple(e[c] for c in cols)])
         return None
 
     def _exec_payload(self, q: str, params: tuple[Any, ...]) -> _FakeResult | None:
         if q.startswith("INSERT INTO wahlen.note "):
             nid = self._next_id("wahlen.note")
-            cols = ("load_id", "position", "code", "message", "source_ref")
-            self.notes.append(_rec(cols, params, id=nid))
+            self.notes.append(_rec("load_id position code message source_ref", params, id=nid))
             return _FakeResult([(nid,)])
         if "FROM wahlen.note WHERE load_id = %s" in q:
             ns = sorted(
                 (n for n in self.notes if n["load_id"] == params[0]), key=lambda n: n["position"]
             )
-            return _FakeResult([(n["code"], n["message"], n["source_ref"]) for n in ns])
+            return _FakeResult(_proj(ns, "code message source_ref"))
         if q.startswith("INSERT INTO wahlen.contest "):
             if params[5] and any(c["load_id"] == params[0] and c["leads"] for c in self.contests):
                 raise RuntimeError("uq_wahlen_contest_leads unique violation")
             cid = self._next_id("wahlen.contest")
             cols = (
-                "load_id",
-                "kind",
-                "position",
-                "votes_per_voter",
-                "question",
-                "leads",
-                "regular_seats",
-                "awarded_seats",
+                "load_id kind position votes_per_voter question leads regular_seats awarded_seats"
             )
             self.contests.append(_rec(cols, params, id=cid))
             return _FakeResult([(cid,)])
@@ -385,81 +393,85 @@ class FakeWahlenConn:
             cs = sorted(
                 (c for c in self.contests if c["load_id"] == params[0]), key=lambda c: c["id"]
             )
-            cols = (
-                "id",
-                "kind",
-                "position",
-                "votes_per_voter",
-                "question",
-                "regular_seats",
-                "awarded_seats",
+            return _FakeResult(
+                _proj(cs, "id kind position votes_per_voter question regular_seats awarded_seats")
             )
-            return _FakeResult([tuple(c[k] for k in cols) for c in cs])
         if q.startswith("INSERT INTO wahlen.option "):
             oid = self._next_id("wahlen.option")
-            cols = (
-                "contest_id",
-                "position",
-                "kind",
-                "printed_name",
-                "printed_short",
-                "source_column",
-                "party_key",
-            )
+            cols = "contest_id position kind printed_name printed_short source_column party_key"
             self.options.append(_rec(cols, params, id=oid))
             return _FakeResult([(oid,)])
+        if "FROM wahlen.option o JOIN wahlen.contest c ON c.id = o.contest_id" in q:
+            cmap = {c["id"]: c for c in self.contests if c["load_id"] == params[0]}
+            return _FakeResult(
+                [
+                    (
+                        cmap[o["contest_id"]]["kind"],
+                        cmap[o["contest_id"]]["position"],
+                        o["position"],
+                        o["id"],
+                        o["party_key"],
+                    )
+                    for o in self.options
+                    if o["contest_id"] in cmap
+                ]
+            )
+        if q.startswith("UPDATE wahlen.option SET party_key = %s WHERE id = %s"):
+            next(o for o in self.options if o["id"] == params[1])["party_key"] = params[0]
+            return _FakeResult([])
         if "FROM wahlen.option WHERE contest_id = ANY(%s)" in q:
             cids = set(params[0])
             opts = sorted(
                 (o for o in self.options if o["contest_id"] in cids),
                 key=lambda o: (o["contest_id"], o["position"]),
             )
-            cols = (
-                "id",
-                "contest_id",
-                "position",
-                "kind",
-                "printed_name",
-                "printed_short",
-                "source_column",
-                "party_key",
+            return _FakeResult(
+                _proj(
+                    opts,
+                    "id contest_id position kind printed_name printed_short source_column party_key",
+                )
             )
-            return _FakeResult([tuple(o[k] for k in cols) for o in opts])
         if q.startswith("INSERT INTO wahlen.unit "):
             uid = self._next_id("wahlen.unit")
-            cols = (
-                "load_id",
-                "area_id",
-                "position",
-                "is_printed_total",
-                "area_key",
-                "kind",
-                "postal_mode",
-                "election_kind",
-                "number",
-                "printed_name",
-                "source_ref",
-            )
-            self.units.append(_rec(cols, params, id=uid))
+            cols = "load_id area_id position is_printed_total area_key kind postal_mode election_kind number printed_name source_ref"
+            rec = _rec(cols, params, id=uid)
+            for u in self.units:
+                if u["load_id"] == rec["load_id"] and (
+                    u["position"] == rec["position"]
+                    or (
+                        u["is_printed_total"] == rec["is_printed_total"]
+                        and u["source_ref"] == rec["source_ref"]
+                    )
+                ):
+                    raise RuntimeError("wahlen.unit unique violation")
+            self.units.append(rec)
             return _FakeResult([(uid,)])
+        if (
+            "SELECT id, source_ref FROM wahlen.unit WHERE load_id = %s AND NOT is_printed_total"
+            in q
+        ):
+            return _FakeResult(
+                [
+                    (u["id"], u["source_ref"])
+                    for u in self.units
+                    if u["load_id"] == params[0] and not u["is_printed_total"]
+                ]
+            )
         if "FROM wahlen.unit WHERE load_id = %s" in q:
             us = sorted(
                 (u for u in self.units if u["load_id"] == params[0]), key=lambda u: u["position"]
             )
-            cols = (
-                "id",
-                "is_printed_total",
-                "area_key",
-                "kind",
-                "postal_mode",
-                "election_kind",
-                "number",
-                "printed_name",
-                "source_ref",
+            return _FakeResult(
+                _proj(
+                    us,
+                    "id is_printed_total area_key kind postal_mode election_kind number printed_name source_ref",
+                )
             )
-            return _FakeResult([tuple(u[k] for k in cols) for u in us])
         if q.startswith("INSERT INTO wahlen.turnout "):
-            self.turnouts[(params[0], params[1])] = params[2:]
+            pk = (params[0], params[1])
+            if pk in self.turnouts:
+                raise RuntimeError("wahlen.turnout pk violation")
+            self.turnouts[pk] = params[2:]
             return _FakeResult([])
         if "FROM wahlen.turnout WHERE unit_id = ANY(%s)" in q:
             uids = set(params[0])
@@ -467,13 +479,20 @@ class FakeWahlenConn:
                 [(uid, cid, *vals) for (uid, cid), vals in self.turnouts.items() if uid in uids]
             )
         if q.startswith("INSERT INTO wahlen.vote "):
-            share = params[3]
+            pk = (params[0], params[1])
+            if pk in self.votes:
+                raise RuntimeError("wahlen.vote pk violation")
+            votes, share, neg_id = params[2], params[3], params[4]
+            if votes is not None and votes < 0 and neg_id is None:
+                raise RuntimeError("ck_wahlen_vote_non_negative violation")
+            if neg_id is not None and (votes is None or votes >= 0):
+                raise RuntimeError("ck_wahlen_vote_note_only_negative violation")
             scale = _vote_share_scale()
             if isinstance(share, Decimal) and scale is not None:
                 share = share.quantize(Decimal(10) ** -scale)
-            cols = ("unit_id", "option_id", "votes", "printed_share", "negative_note_id")
-            self.votes[(params[0], params[1])] = _rec(
-                cols, (params[0], params[1], params[2], share, params[4])
+            self.votes[pk] = _rec(
+                "unit_id option_id votes printed_share negative_note_id",
+                (params[0], params[1], votes, share, neg_id),
             )
             return _FakeResult([])
         if "FROM wahlen.vote v JOIN wahlen.option o" in q:
@@ -495,32 +514,37 @@ class FakeWahlenConn:
             )
             return _FakeResult(rows)
         if q.startswith("INSERT INTO wahlen.seat "):
-            cols = ("load_id", "option_id", "unit_id", "seats", "direct_seats", "women", "men")
-            self.seats[(params[0], params[1], params[2])] = _rec(cols, params)
+            pk = (params[0], params[1])
+            if pk in self.seats:
+                raise RuntimeError("wahlen.seat pk violation")
+            self.seats[pk] = _rec("load_id option_id unit_id seats direct_seats women men", params)
             return _FakeResult([])
         if "FROM wahlen.seat s JOIN wahlen.option o" in q:
             opt_map = {o["id"]: o for o in self.options}
-            cols = ("option_id", "unit_id", "seats", "direct_seats", "women", "men")
             rows = sorted(
-                (
-                    tuple(s[k] for k in cols)
-                    for s in self.seats.values()
-                    if s["load_id"] == params[0]
+                _proj(
+                    [s for s in self.seats.values() if s["load_id"] == params[0]],
+                    "option_id unit_id seats direct_seats women men",
                 ),
                 key=lambda r: (opt_map[r[0]]["contest_id"], opt_map[r[0]]["position"]),
             )
             return _FakeResult(rows)
+        if q.startswith("DELETE FROM wahlen.place_unit WHERE unit_id IN"):
+            uids = {u["id"] for u in self.units if u["load_id"] == params[0]}
+            self.place_units = {k: v for k, v in self.place_units.items() if k[1] not in uids}
+            return _FakeResult([])
         if q.startswith("INSERT INTO wahlen.place_unit "):
-            cols = (
-                "place_id",
-                "unit_id",
-                "comparable",
-                "break_reason_de",
-                "break_reason_en",
-                "evidence",
-                "evidence_en",
+            pid, uid, comp, br_de, br_en = params[:5]
+            if any(k[1] == uid for k in self.place_units):
+                raise RuntimeError("wahlen.place_unit unique(unit_id) violation")
+            if (comp and (br_de is not None or br_en is not None)) or (
+                not comp and (not (br_de and br_de.strip()) or not (br_en and br_en.strip()))
+            ):
+                raise RuntimeError("ck_wahlen_place_unit_break_reason violation")
+            self.place_units[(pid, uid)] = _rec(
+                "place_id unit_id comparable break_reason_de break_reason_en evidence evidence_en",
+                params,
             )
-            self.place_units[(params[0], params[1])] = _rec(cols, params)
             return _FakeResult([])
         if q.startswith("UPDATE wahlen.place_unit SET comparable = %s"):
             comp, br_de, br_en, muni_id, place_slug, elec_id = params
@@ -540,9 +564,19 @@ class FakeWahlenConn:
                     )
             return _FakeResult([])
         if q.startswith("INSERT INTO wahlen.check "):
-            cols = ("load_id", "name", "passed", "status", "accepted", "accepted_reason", "note")
-            self.checks[(params[0], params[1])] = _rec(cols, params)
+            _, _, _, status, accepted, reason, _ = params
+            if accepted and (status != "failed" or not (reason and reason.strip())):
+                raise RuntimeError("ck_wahlen_check_accepted_reason violation")
+            self.checks[(params[0], params[1])] = _rec(
+                "load_id name passed status accepted accepted_reason note", params
+            )
             return _FakeResult([])
+        if "FROM wahlen.check WHERE load_id = %s" in q:
+            cs = sorted(
+                (c for c in self.checks.values() if c["load_id"] == params[0]),
+                key=lambda c: c["name"],
+            )
+            return _FakeResult(_proj(cs, "name passed status accepted accepted_reason note"))
         return None
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _FakeResult:

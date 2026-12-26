@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
+from datetime import date
 from typing import Any
 
 import psycopg
@@ -112,12 +113,16 @@ def test_db_idempotency_versioning_and_second_source_order(
 
         # New SHA-256 (corrected file) -> version 3 becomes current; versions 1 and 2 stay intact.
         new_sha = hashlib.sha256(b"corrected-be24").hexdigest()
+        corr_decl = replace(
+            prim_decl,
+            meta=replace(prim_decl.meta, sha256=new_sha, retrieved_on=date(2026, 12, 26)),
+        )
         r_p3 = load_election_input(
             conn,
             bundle.referendum_primary,
             cfg=bundle.cfg,
             publisher_source=bundle.publisher_source,
-            source_decl=prim_decl,
+            source_decl=corr_decl,
             filename="be24_korr.xlsx",
             sha256=new_sha,
             file_bytes=2050,
@@ -137,18 +142,30 @@ def test_db_idempotency_versioning_and_second_source_order(
         assert rows == [(1, False, 3), (2, False, 3), (3, True, 3)]
 
 
+def _db_table_counts(conn: psycopg.Connection[Any]) -> tuple[int, int, int, int, int]:
+    tables = ("core.area", "core.source", "core.document", "wahlen.election", "wahlen.load")
+    counts: list[int] = []
+    for t in tables:
+        row = conn.execute(f"SELECT count(*) FROM {t}").fetchone()
+        assert row is not None
+        counts.append(int(row[0]))
+    return (counts[0], counts[1], counts[2], counts[3], counts[4])
+
+
 @pytest.mark.timeout(60)
 def test_db_checks_stop_load_and_accepted_red_check_stored(
     database_url: str,
     invented_municipality: Any,
 ) -> None:
-    """Req. 4: red checks roll back with file/unit/figures; accepted red checks commit with reason."""
+    """Req. 4: red checks roll back all tables with file/unit/figures; accepted checks commit."""
     db.upgrade(database_url, "head")
     bundle = invented_municipality
     prim_decl = _decl_for(bundle.cfg, "ni-be-2024")
     sec_decl = _decl_for(bundle.cfg, "ni-be-2024-second")
 
     with psycopg.connect(database_url) as conn:
+        baseline = _db_table_counts(conn)
+
         # 1. Wrong vote sum -> rolls back completely; error names file, unit and figures.
         bad_unit = replace(
             bundle.referendum_primary.units[2],
@@ -179,9 +196,9 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
             )
         msg_sum = str(exc_sum.value)
         assert "bad_sum.xlsx" in msg_sum and "003" in msg_sum and "999" in msg_sum
-        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+        assert _db_table_counts(conn) == baseline
 
-        # 2. Polling district belonging to no place -> rolls back completely.
+        # 2a. Polling district belonging to no place -> rolls back completely.
         stray_unit = replace(
             bundle.referendum_primary.units[2], number="099", source_ref="stray.xlsx:row 9"
         )
@@ -200,7 +217,31 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
                 file_bytes=2048,
                 fetched_at="2026-12-25",
             )
-        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+        assert _db_table_counts(conn) == baseline
+
+        # 2b. Polling district assigned to two places -> rolls back completely.
+        dup_places = list(bundle.cfg.places.places)
+        sued_idx = next(i for i, p in enumerate(dup_places) if p.slug == "sueddorf")
+        dup_places[sued_idx] = replace(
+            dup_places[sued_idx],
+            periods=tuple(
+                replace(per, numbers=(*per.numbers, "001")) for per in dup_places[sued_idx].periods
+            ),
+        )
+        cfg_dup = replace(bundle.cfg, places=replace(bundle.cfg.places, places=tuple(dup_places)))
+        with pytest.raises(LoadError, match=r"two_places\.xlsx.*001"):
+            load_election_input(
+                conn,
+                bundle.referendum_primary,
+                cfg=cfg_dup,
+                publisher_source=bundle.publisher_source,
+                source_decl=prim_decl,
+                filename="two_places.xlsx",
+                sha256=prim_decl.meta.sha256,
+                file_bytes=2048,
+                fetched_at="2026-12-25",
+            )
+        assert _db_table_counts(conn) == baseline
 
         # 3. Unmapped ballot option -> rolls back completely.
         fed_decl = _decl_for(bundle.cfg, "ni-btw-2025")
@@ -224,7 +265,7 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
                 file_bytes=2048,
                 fetched_at="2026-12-25",
             )
-        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+        assert _db_table_counts(conn) == baseline
 
         # 4. Accepted red check -> commits and stores accepted=True + accepted_reason.
         cfg_accept = replace(
@@ -261,8 +302,9 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
         assert stored["votes_equal_valid"].accepted_reason == (
             "Official print misprints valid total as 999 in unit 003."
         )
+        after_primary = _db_table_counts(conn)
 
-        # 5. Differing second_source against stored primary -> rolls back and leaves primary alone.
+        # 5. Differing second_source against stored primary -> rolls back all tables; names figures.
         diff_unit = replace(
             bundle.referendum_second.units[2],
             contests=(
@@ -276,7 +318,7 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
             bundle.referendum_second,
             units=(*bundle.referendum_second.units[:2], diff_unit),
         )
-        with pytest.raises(LoadError, match=r"diff_second\.xlsx.*second_source"):
+        with pytest.raises(LoadError) as exc_sec:
             load_election_input(
                 conn,
                 diff_second,
@@ -288,7 +330,10 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
                 file_bytes=1024,
                 fetched_at="2026-12-25",
             )
-        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (1,)
+        msg_sec = str(exc_sec.value)
+        assert "diff_second.xlsx" in msg_sec and "second_source" in msg_sec
+        assert "3" in msg_sec and "59" in msg_sec and "60" in msg_sec
+        assert _db_table_counts(conn) == after_primary
 
 
 @pytest.mark.timeout(60)
