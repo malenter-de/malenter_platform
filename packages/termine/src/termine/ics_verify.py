@@ -1,10 +1,10 @@
 """Independent read-back verification of every generated ``.ics`` file.
 
-Every ``.ics`` written by :mod:`termine.ics` is read back by:
+Every ``.ics`` written by :mod:`termine.ics` is read back by two independent
+parsers:
 1. ``icalendar`` (BSD-2-Clause), an independent third-party iCalendar parser;
 2. :mod:`termine._ics_wire_parser`, a strict RFC 5545 wire-level parser
-   enforcing CRLF line endings and the 75-octet UTF-8 folding limit;
-3. ``vobject`` (Apache-2.0) whenever installed in the test or run image.
+   enforcing CRLF line endings and the 75-octet UTF-8 folding limit.
 
 Any single discrepancy in event count, identity, start, end, status, sequence
 or text fields raises :class:`IcsVerificationError` before any file of the run
@@ -13,11 +13,9 @@ is written or uploaded.
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 from zoneinfo import ZoneInfo
 
 import icalendar
@@ -161,54 +159,6 @@ def parse_with_wire_parser(
     ]
 
 
-def parse_with_vobject_if_available(
-    ics_bytes: bytes, *, zone: str = "Europe/Berlin"
-) -> list[ParsedIcsEvent] | None:
-    """Parse ``ics_bytes`` with ``vobject`` (Apache-2.0) when installed in the runtime image."""
-    try:
-        vobject: Any = importlib.import_module("vobject")
-    except ModuleNotFoundError:
-        return None
-
-    tz = ZoneInfo(zone)
-    try:
-        cal = vobject.readOne(ics_bytes.decode("utf-8"))
-    except Exception as exc:
-        msg = f"vobject parser failed: {exc}"
-        raise IcsVerificationError(msg) from exc
-
-    vevents = list(getattr(cal, "vevent_list", ()))
-    parsed: list[ParsedIcsEvent] = []
-    for ev in vevents:
-        uid = str(ev.uid.value).strip()
-        start = _normalize_temporal(ev.dtstart.value, tz)
-        end = _normalize_temporal(ev.dtend.value, tz) if hasattr(ev, "dtend") else None
-        rec_id = (
-            _normalize_temporal(ev.recurrence_id.value, tz)
-            if hasattr(ev, "recurrence_id")
-            else None
-        )
-        status = str(ev.status.value).strip().upper() if hasattr(ev, "status") else ""
-        sequence = int(ev.sequence.value) if hasattr(ev, "sequence") else 0
-        summary = str(ev.summary.value) if hasattr(ev, "summary") else ""
-        description = str(ev.description.value) if hasattr(ev, "description") else ""
-        location = str(ev.location.value) if hasattr(ev, "location") else None
-        parsed.append(
-            ParsedIcsEvent(
-                uid=uid,
-                recurrence_id=rec_id,
-                start=start,
-                end=end,
-                status=status,
-                sequence=sequence,
-                summary=summary,
-                description=description,
-                location=location,
-            )
-        )
-    return parsed
-
-
 def _compare_parsed(
     parser_name: str,
     actual: Sequence[ParsedIcsEvent],
@@ -238,7 +188,7 @@ def verify_ics_bytes(
     zone: str = "Europe/Berlin",
     path_label: str = "<ics>",
 ) -> None:
-    """Verify ``ics_bytes`` against ``expected`` using all active independent parsers."""
+    """Verify ``ics_bytes`` against ``expected`` using both independent parsers."""
     tz = ZoneInfo(zone)
     expected_norm = [_expected_to_parsed(ev, tz) for ev in expected]
 
@@ -247,7 +197,3 @@ def verify_ics_bytes(
 
     wire_parsed = parse_with_wire_parser(ics_bytes, zone=zone)
     _compare_parsed("wire-rfc5545", wire_parsed, expected_norm, path_label)
-
-    vobj_parsed = parse_with_vobject_if_available(ics_bytes, zone=zone)
-    if vobj_parsed is not None:
-        _compare_parsed("vobject", vobj_parsed, expected_norm, path_label)

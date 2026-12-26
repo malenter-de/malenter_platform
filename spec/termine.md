@@ -295,10 +295,14 @@ sources = []                     # optional; source ids from calendar/sources/*.
 
 Validation refuses unknown keys, duplicate slugs, invalid slugs or groups,
 missing German/English titles or descriptions, references to undeclared
-categories, areas, sources or feeds, self-exclusion, and cycles in
-`exclude_feeds`. A feed matches an occurrence when every non-empty positive
-selector (`categories`, `areas`, `sources`) matches (or all occurrences when
-none is set) and no feed listed in `exclude_feeds` matches.
+categories, areas, sources or feeds, self-exclusion, cycles in
+`exclude_feeds`, and any source whose `feeds` list contains no feed able to
+match its `default_category`. A feed matches an occurrence when every
+non-empty positive selector (`categories`, `areas`, `sources`) matches (or all
+occurrences when none is set), no feed listed in `exclude_feeds` matches, and
+— for `group = "all"` feeds — the source's own `feeds` declaration lists that
+feed's slug (so a district source with `feeds = ["kreistag"]` never enters
+`alles` even if a category rule reclassifies one of its items).
 
 ### Release gating and `published.termine_*`
 

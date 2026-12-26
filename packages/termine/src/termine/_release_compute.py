@@ -345,6 +345,7 @@ def compute_published_rows(
                 category=ev.category,
                 village=place_village,
                 source_id=src.id,
+                source_feeds=src.feeds,
             )
             change_payload = _format_change_payload(occ, as_of=as_of)
 

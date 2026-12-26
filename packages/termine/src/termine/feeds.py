@@ -8,7 +8,7 @@ evaluates which feeds an occurrence belongs to. Knows no municipality.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -297,6 +297,7 @@ def validate_feeds_against_instance(
                     )
 
     if sources is not None:
+        by_slug = feeds.by_slug()
         feed_slugs = feeds.slugs
         allowed_feeds = ", ".join(sorted(feed_slugs))
         for src in sorted(sources.values(), key=lambda s: s.id):
@@ -307,6 +308,17 @@ def validate_feeds_against_instance(
                         f"not in {feeds.path} (declared: {allowed_feeds})"
                     )
                     raise InstanceConfigError(msg)
+            # Ensure at least one feed declared by the source can accept its default_category.
+            if not any(
+                (not by_slug[slug].categories or src.default_category in by_slug[slug].categories)
+                and (not by_slug[slug].sources or src.id in by_slug[slug].sources)
+                for slug in src.feeds
+            ):
+                msg = (
+                    f"{src.toml_path}: field 'feeds' ({list(src.feeds)}) contains no feed in "
+                    f"{feeds.path} that matches default_category {src.default_category!r}"
+                )
+                raise InstanceConfigError(msg)
 
 
 def load_termine_portal_site(instance_dir: Path) -> tuple[str, str]:
@@ -336,15 +348,29 @@ def match_occurrence_feeds(
     category: str,
     village: str | None,
     source_id: str,
+    source_feeds: Collection[str] | None = None,
 ) -> tuple[str, ...]:
-    """Return feed slugs matching an occurrence, in ``feeds.toml`` declaration order."""
+    """Return feed slugs matching an occurrence, in ``feeds.toml`` declaration order.
+
+    When ``source_feeds`` (from the source declaration's ``feeds`` field) is
+    provided, any ``group == "all"`` feed requires its slug to appear in
+    ``source_feeds`` (so a district source declaring only ``["kreistag"]`` never
+    enters ``alles`` even if a category rule reclassifies one of its items).
+    """
     by_slug = feeds_catalog.by_slug()
+    allowed_source_feeds = frozenset(source_feeds) if source_feeds is not None else None
     matched: dict[str, bool] = {}
 
     for slug in feeds_catalog.eval_order:
         feed = by_slug[slug]
         ok = True
-        if feed.categories and category not in feed.categories:
+        if (
+            allowed_source_feeds is not None
+            and feed.group == "all"
+            and feed.slug not in allowed_source_feeds
+        ):
+            ok = False
+        if ok and feed.categories and category not in feed.categories:
             ok = False
         if ok and feed.areas and (village is None or village not in feed.areas):
             ok = False
