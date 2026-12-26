@@ -389,22 +389,24 @@ def load_internal_state(
 def load_prior_release_state(
     cur: psycopg.Cursor[Any],
     current_release_id: int,
+    *,
+    ars: str,
 ) -> tuple[
     dict[tuple[str, str], PriorDateState],
     dict[tuple[str, str, str], PriorTombstoneState],
     dict[tuple[str, str], int],
     dict[tuple[str, str], frozenset[str]],
 ]:
-    """Read previous ``published.termine_*`` state for monotonic SEQUENCE and tombstones."""
+    """Read previous ``published.termine_*`` state for ``ars`` for SEQUENCE and tombstones."""
     prev_rel = cur.execute(
         """
         SELECT release_id
         FROM published.release
-        WHERE dataset_id = %s AND release_id <> %s
+        WHERE dataset_id = %s AND ars = %s AND release_id <> %s
         ORDER BY released_at DESC, release_id DESC
         LIMIT 1
         """,
-        (DATASET_ID, current_release_id),
+        (DATASET_ID, ars, current_release_id),
     ).fetchone()
     if prev_rel is None:
         return ({}, {}, {}, {})
@@ -414,7 +416,7 @@ def load_prior_release_state(
     for r in cur.execute(
         """
         SELECT
-            event_public_id, slot_key, feeds, sequence,
+            event_public_id, slot_key, feeds, sequence, series,
             title, summary, starts_on, starts_at, ends_at, ends_on,
             status, place_name, place_address, place_village,
             place_outside, place_lat, place_lon, category, organiser,
@@ -426,23 +428,24 @@ def load_prior_release_state(
     ).fetchall():
         key = (str(r[0]), str(r[1]))
         fp = date_fingerprint(
-            title=str(r[4]),
-            summary=None if r[5] is None else str(r[5]),
-            starts_on=r[6],
-            starts_at=r[7],
-            ends_at=r[8],
-            ends_on=r[9],
-            status=str(r[10]),
-            place_name=None if r[11] is None else str(r[11]),
-            place_address=None if r[12] is None else str(r[12]),
-            place_village=None if r[13] is None else str(r[13]),
-            place_outside=None if r[14] is None else bool(r[14]),
-            place_lat=None if r[15] is None else quantize_coord(Decimal(str(r[15]))),
-            place_lon=None if r[16] is None else quantize_coord(Decimal(str(r[16]))),
-            category=str(r[17]),
-            organiser=None if r[18] is None else str(r[18]),
-            source_url=str(r[19]),
-            licence=None if r[20] is None else str(r[20]),
+            title=str(r[5]),
+            summary=None if r[6] is None else str(r[6]),
+            starts_on=r[7],
+            starts_at=r[8],
+            ends_at=r[9],
+            ends_on=r[10],
+            series=bool(r[4]),
+            status=str(r[11]),
+            place_name=None if r[12] is None else str(r[12]),
+            place_address=None if r[13] is None else str(r[13]),
+            place_village=None if r[14] is None else str(r[14]),
+            place_outside=None if r[15] is None else bool(r[15]),
+            place_lat=None if r[16] is None else quantize_coord(Decimal(str(r[16]))),
+            place_lon=None if r[17] is None else quantize_coord(Decimal(str(r[17]))),
+            category=str(r[18]),
+            organiser=None if r[19] is None else str(r[19]),
+            source_url=str(r[20]),
+            licence=None if r[21] is None else str(r[21]),
         )
         prior_dates[key] = PriorDateState(
             event_public_id=key[0],
@@ -477,10 +480,10 @@ def load_prior_release_state(
         """
         SELECT event_public_id, slot_key, max(sequence)
         FROM published.termine_date
-        WHERE release_id <> %s
+        WHERE ars = %s AND release_id <> %s
         GROUP BY event_public_id, slot_key
         """,
-        (current_release_id,),
+        (ars, current_release_id),
     ).fetchall():
         key = (str(r[0]), str(r[1]))
         max_seq[key] = max(max_seq.get(key, -1), int(r[2]))
@@ -488,10 +491,10 @@ def load_prior_release_state(
         """
         SELECT event_public_id, slot_key, max(sequence)
         FROM published.termine_feed_tombstone
-        WHERE release_id <> %s
+        WHERE ars = %s AND release_id <> %s
         GROUP BY event_public_id, slot_key
         """,
-        (current_release_id,),
+        (ars, current_release_id),
     ).fetchall():
         key = (str(r[0]), str(r[1]))
         max_seq[key] = max(max_seq.get(key, -1), int(r[2]))

@@ -275,7 +275,7 @@ def _build_release_spec(
         joined_map = get_joined_events(cur.connection, sources=pre_state.released_sources)
         occ_places = get_occurrence_places(cur.connection, zone=pre_state.zone)
         prior_dates, prior_tombstones, max_seq, feeds_hist = load_prior_release_state(
-            cur, release_id
+            cur, release_id, ars=pre_state.instance.area.ars
         )
         computed = compute_published_rows(
             ars=pre_state.instance.area.ars,

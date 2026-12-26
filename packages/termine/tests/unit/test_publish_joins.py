@@ -247,6 +247,7 @@ def _extract_prior_state(
             starts_at=d.starts_at,
             ends_at=d.ends_at,
             ends_on=d.ends_on,
+            series=d.series,
             status=d.status,
             place_name=d.place_name,
             place_address=d.place_address,
