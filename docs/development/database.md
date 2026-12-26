@@ -136,7 +136,8 @@ just pipeline --instance instances/<name> --plan
 
 Before printing or running a single step, `just pipeline` checks every archive
 folder in both directions: a listed document absent from the archive or an
-archived document absent from the instance list aborts immediately.
+archived document absent from the instance list aborts immediately (a database
+without an election or document it should hold is worse than a stop).
 
 ### Full rebuild into an empty database
 
@@ -147,8 +148,9 @@ server (`create database malenter_rebuild`) and drop it afterwards.
 
 Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
 about seven minutes, all four CSV files byte-identical to the releases of the
-time. With `wahlen` wired in, `--plan` schedules 95 steps (23 `wahlen-load`
-steps plus `release:wahlen`).
+time. With `wahlen` wired in as load-only, `--plan` schedules 94 steps (the 71
+existing steps plus 23 `wahlen-load` steps, with a one-line note that `wahlen`
+declares no release step yet).
 
 The rebuild restores the documents' content, not the history of releases:
 `core.release` starts again at `<today>.1`, and the earlier releases with their
@@ -191,20 +193,15 @@ loader, no publishing:
    `finance-stats-load`, `wahlen-load`) in `(source.order, document.order)` order (plans
    before their supplements, population workbooks before the historical
    timeline CSV, primary election files before `wahlen-sh.de` second sources).
-4. Each active dataset's declared release, optional freeze, and optional proof
-   commands in manifest `order` (for example `budget-release --require-complete`,
+4. Each active dataset's declared optional release, freeze, and proof commands
+   in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`; and `just dataset wahlen release`
-   for `wahlen`, distinct from `just wahlen-release` which packs frozen portal
-   answers). Until `published.wahlen_*` release (`wa-release`) is implemented,
-   `just dataset wahlen release` is a placeholder stub that exits non-zero: a
-   live `just pipeline` run (with explicit `<dataset>=<folder>` compare
-   arguments or without `--compare`) loads all 23 election files and finishes
-   releasing and freezing `haushalt`, `bevoelkerung` and `finanzstatistik`, then
-   stops at the final `release:wahlen` step before `--compare` executes; passing
-   `--compare <release root>` stops before step 1 with `CompareError` because no
-   `wahlen` release baseline exists yet.
+   `finance-stats-freeze` for `finanzstatistik`). A dataset that omits
+   `[commands.release]` (such as `wahlen` until `wa-release` adds
+   `published.wahlen_*`) is loaded normally, noted in one line of `--plan`, and
+   omitted from release and `--compare` so live rebuilds and `--compare` finish
+   cleanly for the released datasets.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that
