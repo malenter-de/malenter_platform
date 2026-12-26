@@ -8,12 +8,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	ARCHIVE_FILENAME,
 	CHECKSUM_FILENAME,
 	createDeterministicTarGz,
 	packReleaseArchive,
@@ -466,6 +467,48 @@ test("legacy archive without daten/ still unpacks cleanly and rejects tampered o
 		await assert.rejects(
 			() => packReleaseArchive({ sourceDir: mismatchDir, outFile: path.join(work, "m.tar.gz"), specPath }),
 			/does not match frozen API label/i,
+		);
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
+
+test("L5: packing a release folder without --out leaves the release folder untouched and refuses writing into it", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "wahlen-l5-"));
+	try {
+		const releaseDir = path.join(work, "2026-03-01.1");
+		await buildFullReleaseFolder(releaseDir);
+		const before = (await readdir(releaseDir)).sort();
+
+		const res = await packReleaseArchive({ sourceDir: releaseDir, specPath });
+		const after = (await readdir(releaseDir)).sort();
+		assert.deepEqual(after, before, "Release folder listing must remain untouched after packing");
+		assert.equal(res.archivePath, path.join(work, ARCHIVE_FILENAME));
+
+		await assert.rejects(
+			() =>
+				packReleaseArchive({
+					sourceDir: releaseDir,
+					outFile: path.join(releaseDir, ARCHIVE_FILENAME),
+					specPath,
+				}),
+			/inside the release folder/i,
+		);
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
+
+test("L7: packing a release folder with a stray unlisted file beside manifest.json is refused", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "wahlen-l7-"));
+	try {
+		const releaseDir = path.join(work, "2026-03-01.1");
+		await buildFullReleaseFolder(releaseDir);
+		await writeFile(path.join(releaseDir, "stray.csv"), "a,b\n1,2\n", "utf8");
+
+		await assert.rejects(
+			() => packReleaseArchive({ sourceDir: releaseDir, outFile: path.join(work, "out.tar.gz"), specPath }),
+			/unlisted entry: stray\.csv/i,
 		);
 	} finally {
 		await rm(work, { recursive: true, force: true });
