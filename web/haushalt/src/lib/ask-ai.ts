@@ -30,6 +30,30 @@ function formatFileLines(files: readonly AskAiFileRef[], site: URL | undefined):
 		.join("\n");
 }
 
+const GENERIC_LEADING_WORDS = new Set(["einzelne", "single", "all", "alle", "key", "wichtige"]);
+
+function shortenSplitBase(rawBase: string): string {
+	const withoutPart = rawBase.replace(/\s+(?:Teil|part)\s+\d+\s*$/i, "").trim();
+	const words = withoutPart.split(/\s+/).filter(Boolean);
+	if (words.length <= 1) return withoutPart;
+	if (GENERIC_LEADING_WORDS.has(words[0].toLowerCase()) && words.length >= 2) {
+		return words[1];
+	}
+	return words[0];
+}
+
+function shortenSplitDetails(rawDetails: string): string {
+	return rawDetails
+		.split(",")
+		.map((part) => {
+			const words = part.trim().split(/\s+/).filter(Boolean);
+			if (words.length === 0) return "";
+			return words[0];
+		})
+		.filter(Boolean)
+		.join(", ");
+}
+
 function compactSplitPromptLabels(files: readonly AskAiFileRef[]): AskAiFileRef[] {
 	const counts = new Map<BriefTopicId, number>();
 	for (const f of files) {
@@ -41,9 +65,16 @@ function compactSplitPromptLabels(files: readonly AskAiFileRef[]): AskAiFileRef[
 		if (total <= 1) return f;
 		const idx = (seen.get(f.topic) ?? 0) + 1;
 		seen.set(f.topic, idx);
-		const stripped = f.promptLabel.replace(/\s*\([^)]*\)\s*$/, "").trim();
-		const base = stripped || f.promptLabel;
-		return { ...f, promptLabel: `${base} (${idx}/${total})` };
+		const parenMatch = f.promptLabel.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+		if (parenMatch) {
+			const shortBase = shortenSplitBase(parenMatch[1].trim());
+			const shortDetails = shortenSplitDetails(parenMatch[2]);
+			if (shortBase && shortDetails) {
+				return { ...f, promptLabel: `${shortBase} (${shortDetails})` };
+			}
+		}
+		const shortBase = shortenSplitBase(f.promptLabel);
+		return { ...f, promptLabel: `${shortBase || f.promptLabel} ${idx}/${total}` };
 	});
 }
 
