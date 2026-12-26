@@ -585,15 +585,25 @@ def _upsert_population(
             sha256=prepared.sha256,
             file_bytes=prepared.file_bytes,
             fetched_at=fetched_at,
+            dataset_id="bevoelkerung",
         )
         doc_cache[prepared.sha256] = doc_id
         return doc_id
 
     existing = cur.execute(
         """
-        SELECT p.id, p.residents, p.male, p.female, p.basis, p.document_id, d.source_id
+        SELECT
+            p.id,
+            p.residents,
+            p.male,
+            p.female,
+            p.basis,
+            p.document_id,
+            COALESCE(ds.source_id, d.source_id)
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
+        LEFT JOIN core.dataset_document_source ds
+               ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
         WHERE p.area_id = %s AND p.reference_date = %s
         FOR UPDATE OF p
         """,
