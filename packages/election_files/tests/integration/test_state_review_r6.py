@@ -230,3 +230,34 @@ def test_workbook_unlinked_postal_district_does_not_claim_zero_cards(tmp_path: P
     assert "no municipality" in unlinked[0].message.lower()
     assert "75" in unlinked[0].message
     assert not any(n.code == "postal_district_exceeds_cards" for n in reading.notes)
+
+
+def _write_csv_with_tail(tmp_path: Path, name: str, head: str, row_tail: str) -> Path:
+    p = tmp_path / name
+    p.write_text(
+        _CSV_HEADER_PREFIX
+        + head
+        + "\n990770042042;99077004204201;77042001;STIMMBEZIRK;400;50;200;45;5;195;"
+        + row_tail
+        + "\n",
+        encoding="utf-8",
+    )
+    return p
+
+
+def test_csv_duplicate_code(tmp_path: Path) -> None:
+    """L1: duplicate coded column (D1;D1) in CSV header must be refused naming file and code."""
+    csv_path = _write_csv_with_tail(tmp_path, "dup_code.csv", "D1;D1", "100;95")
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(csv_path, key="990770042042", companion=_write_csv_companion(tmp_path))
+    msg = str(exc_info.value)
+    assert "dup_code.csv" in msg and "D1" in msg
+
+
+def test_csv_duplicate_code_one_empty(tmp_path: Path) -> None:
+    """L1: duplicate coded column in CSV header must be refused even when one column is empty."""
+    csv_path = _write_csv_with_tail(tmp_path, "dup_code_empty.csv", "D1;D1", "195;")
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(csv_path, key="990770042042", companion=_write_csv_companion(tmp_path))
+    msg = str(exc_info.value)
+    assert "dup_code_empty.csv" in msg and "D1" in msg
