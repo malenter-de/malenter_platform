@@ -1017,7 +1017,9 @@ const ringData = $derived.by(() => {
 				return diffWords.length > 0 ? diffWords : words.slice(sharedPrefix);
 			});
 
-			const tryFit = (includePrefix: boolean): { lines: string[] }[] | null => {
+			// Keeps the first `keptPrefix` shared words. More than one is only worth it when
+			// the name then stands uncut, so the caller steps down until it does.
+			const tryFit = (keptPrefix: number): { lines: string[] }[] | null => {
 				const fittedList: { lines: string[] }[] = [];
 				const renderedCoreCut: (string[] | null)[] = [];
 				const renderedFull: string[] = [];
@@ -1026,13 +1028,15 @@ const ringData = $derived.by(() => {
 					const words = wordLists[k];
 					const coreWords = coreWordLists[k];
 					const core = coreWords.join(" ");
-					const prefixStr = sharedPrefix > 0 ? (includePrefix ? `${words[0]} … ` : "… ") : "";
+					const kept = words.slice(0, keptPrefix).join(" ");
+					const prefixStr = sharedPrefix > 0 ? (kept ? `${kept} … ` : "… ") : "";
 					const attempt = core ? `${prefixStr}${core}` : (item.segment.shortLabel || item.segment.label).trim();
 					const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
 					const fitted = fitRingLabelLines(attempt, availW, 3, 15.5);
 					if (!fitted.fits || fitted.lines.length === 0) return null;
 					fittedList.push(fitted);
 					const flat = fitted.lines.join(" ");
+					if (keptPrefix > 1 && flat.endsWith(" …")) return null;
 					renderedFull.push(flat);
 					if (flat.endsWith(" …")) {
 						const withoutTail = flat.slice(0, -2).trim();
@@ -1067,7 +1071,13 @@ const ringData = $derived.by(() => {
 				return fittedList;
 			};
 
-			return tryFit(true) ?? tryFit(false);
+			for (let kept = sharedPrefix - 1; kept > 1; kept -= 1) {
+				// Never stop on a joining word: "Unterhaltung und …" says less than "Unterhaltung …".
+				if (!/^\p{Lu}/u.test(wordLists[0][kept - 1])) continue;
+				const fitted = tryFit(kept);
+				if (fitted) return fitted;
+			}
+			return tryFit(Math.min(1, sharedPrefix)) ?? tryFit(0);
 		};
 
 		const visibleArcs = arcs.filter((a) => a.showFullLabel && a.nameLines.length > 0);

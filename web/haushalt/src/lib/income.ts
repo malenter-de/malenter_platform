@@ -75,7 +75,7 @@ import {
 	formatPagesOrDerived,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
+import { assignRingShortLabels, formatPages, type PreparedLevelExplorer, tellApartByUnit } from "./view-helpers.ts";
 
 const TYPO_MINUS = "\u2212";
 
@@ -496,6 +496,8 @@ export function prepareIncomeKindExplorer(params: {
 	interface KindExplorerPart {
 		id: string;
 		label: string;
+		unitName?: string | null;
+		unitCode?: string | null;
 		labelLang?: string;
 		amount: number;
 		href?: string;
@@ -539,6 +541,8 @@ export function prepareIncomeKindExplorer(params: {
 		parts.push({
 			id: `acc-${acc.unit_slug ?? "accounts"}-${acc.item || `row-${acc.row}`}`,
 			label: formatted.label,
+			unitName: acc.unit_name,
+			unitCode: acc.unit_code,
 			labelLang: formatted.labelLang,
 			amount: acc.amount_eur,
 			subLabel,
@@ -659,7 +663,7 @@ export function prepareIncomeKindExplorer(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
+	const segSources = tellApartByUnit(positiveParts.slice(0, headCount));
 	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];

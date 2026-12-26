@@ -22,11 +22,17 @@ import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { MAX_BRIEF_HEAD_CHARS, renderCompactBriefs } from "../src/lib/compact-brief.ts";
+import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../src/lib/questions.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
 import { buildEuroBarYTicks, prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
-import { assignRingShortLabels, prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
+import {
+	assignRingShortLabels,
+	prepareLevelExplorer,
+	shortenRingLabel,
+	tellApartByUnit,
+} from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -595,7 +601,7 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 		assert.doesNotMatch(q10AdminOnly.question, /Gemeindevertretung|Personal|council|staff/i);
 	}
 
-	// F6b: validateQuestionsConfig rejects a code matching only an older plan year when absent in the featured plan year.
+	// F6b: validateQuestionsConfig names a code matching only an older plan year when absent in the featured plan year.
 	const oldOnlyTask = structuredClone(task2026);
 	oldOnlyTask.nodes.push({
 		id: "group-old-only",
@@ -609,20 +615,33 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 		[2025, indexLensTree(oldOnlyTask)],
 		[2026, taskIndex],
 	]);
+	// Review 4 F4: a new year without the data must not stop the build; the answer is left out and named.
+	const warningsOf = (run) => {
+		const seen = [];
+		const original = console.warn;
+		console.warn = (...args) => seen.push(args.join(" "));
+		try {
+			run();
+		} finally {
+			console.warn = original;
+		}
+		return seen.join("\n");
+	};
+	const featured = { fiscalYear: 2026, planYear: 2026 };
+	const council = { council: { codes: ["9.9.9"] } };
+	const targets = [{ slot: "council", codes: ["9.9.9"] }];
+	assert.match(
+		warningsOf(() => validateQuestionsConfig(council, [], treesByYear, targets, featured)),
+		/\[questions\]\.council.*featured plan 2026/,
+		"F6b: a code present only in an older plan is named",
+	);
 	assert.throws(
-		() =>
-			validateQuestionsConfig(
-				{ council: { codes: ["9.9.9"] } },
-				[],
-				treesByYear,
-				[{ slot: "council", codes: ["9.9.9"] }],
-				{ fiscalYear: 2026, planYear: 2026 },
-			),
+		() => validateQuestionsConfig(council, [], new Map([[2026, taskIndex]]), targets, featured),
 		/\[questions\]\.council/,
-		"F6b: code present only in an older plan must fail validation for the featured plan year",
+		"a code in no plan at all stays an error",
 	);
 
-	// Review 1 L4: topic variant of validateQuestionsConfig also rejects a topic with has_page only in an older year.
+	// Review 1 L4: topic variant of validateQuestionsConfig leaves out a topic with has_page only in an older year.
 	const oldOnlyTopic = {
 		id: "old-fire",
 		name_de: "Feuerwehr",
@@ -641,14 +660,12 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 			{ fiscal_year: 2026, has_page: false, parts: [] },
 		],
 	};
-	assert.throws(
-		() =>
-			validateQuestionsConfig({ fire: { topic: "old-fire" } }, [oldOnlyTopic], treesByYear, [], {
-				fiscalYear: 2026,
-				planYear: 2026,
-			}),
+	assert.match(
+		warningsOf(() =>
+			validateQuestionsConfig({ fire: { topic: "old-fire" } }, [oldOnlyTopic], treesByYear, [], featured),
+		),
 		/\[questions\]\.fire.*featured year 2026/,
-		"L4: topic with has_page only in an older year must fail validation for the featured year",
+		"L4: a topic with has_page only in an older year is named",
 	);
 });
 
@@ -1505,6 +1522,15 @@ test("Review 1 H1 & F3 (unit): production path (prepareLevelExplorer + LevelExpl
 	assert.ok(ringThree[0].includes("Ost"), `H1 Triple C[0] must keep "Ost", got "${ringThree[0]}"`);
 	assert.ok(ringThree[1].includes("West"), `H1 Triple C[1] must keep "West", got "${ringThree[1]}"`);
 	assert.ok(ringThree[2].includes("Süd"), `H1 Triple C[2] must keep "Süd", got "${ringThree[2]}"`);
+
+	// Review 4 F3: told apart by the number alone, a long name keeps the words that fit beside it.
+	const longName =
+		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Malkwitz einschließlich aller Brücken und Durchlässe";
+	const byNumber = renderNamesThroughProductionPath([`${longName} (54101)`, `${longName} (54102)`, "Schule"]);
+	for (const [i, number] of ["(54101)", "(54102)"].entries()) {
+		assert.match(byNumber[i], /Unterhaltung und Erneuerung/);
+		assert.ok(byNumber[i].endsWith(number), byNumber[i]);
+	}
 });
 
 test("Review 2 M3 (unit): split taxes and topics briefs name the chunks holding each example question's answer figures", async () => {
@@ -2198,6 +2224,48 @@ test("Session S1 (unit): duplicate full names show printed product number in lis
 		assert.ok(row.subLabel?.startsWith(departments[i]), `second line must name the department, got "${row.subLabel}"`);
 		assert.equal(row.ariaLabel, `Verwaltungssteuerung (${departments[i]})`);
 	}
+	// From doppik on a budget group of the same name stands between the entry and its department.
+	const nested = sameNumber(true).flatMap((node) => {
+		if (!node.id.startsWith("u-")) return [node];
+		const i = node.id.slice(2);
+		const step = {
+			...node,
+			id: `step-${i}`,
+			unit: { slug: `gruppe-${i}`, level: "Budgetgruppe", key: `${i}01`, code: null, name: node.label },
+		};
+		// Some years put a step between them that is named alike in every department.
+		const area = {
+			...step,
+			id: `area-${i}`,
+			label: "Innere Verwaltung",
+			unit: { slug: `bereich-${i}`, level: "Produktbereich", key: "11", code: null, name: "Innere Verwaltung" },
+		};
+		return [area, { ...step, parent: area.id }, { ...node, parent: step.id }];
+	});
+	assert.deepEqual(
+		prepareSame(indexLensTree({ ...meta, lens: "department", nodes: nested })).segments.map((s) => s.shortLabel),
+		departments,
+		"the search goes on above a step that repeats the entry's own name",
+	);
+	// A step above every entry is no department, two entries of one department add their numbers,
+	// and an entry without a department keeps its name with the number.
+	const whole = nested
+		.filter((node) => node.id !== "dept-2")
+		.flatMap((node) => {
+			if (node.id === "area-2") return [{ ...node, parent: "whole" }];
+			if (node.id === "dept-1") return [];
+			if (node.id === "area-1") return [{ ...node, parent: "dept-0" }];
+			if (node.id !== "dept-0") return [node];
+			const unit = { ...node.unit, slug: "gesamt", level: "Gesamthaushalt", key: "0", name: "Gesamthaushalt" };
+			return [
+				{ ...node, id: "whole", label: "Gesamthaushalt", unit },
+				{ ...node, parent: "whole" },
+			];
+		});
+	assert.deepEqual(
+		prepareSame(indexLensTree({ ...meta, lens: "department", nodes: whole })).segments.map((s) => s.shortLabel),
+		["Haushalt und Finanzen (001)", "Haushalt und Finanzen (101)", "Verwaltungssteuerung (201)"],
+	);
 	// Without the department tree the number and its parent stay.
 	assert.match(prepareSame(null).rows[0].ariaLabel ?? "", /Produktgruppe 111 \(unter 1\)/);
 
@@ -2554,4 +2622,59 @@ test("Review 1 (r3) F1, F2, F4 (unit): colliding names keep clearance check acti
 			"F4: shortened < 5.6 % slice must not use bar-num-narrow-only (which hides the badge in @media print)",
 		);
 	});
+});
+
+test("Review 4 F2 (unit): one account booked by two units shows the unit in the ring name", () => {
+	const fees = "Benutzungsgebühren und ähnliche Entgelte";
+	const account = (unit, code, amount) => ({
+		item: "432100",
+		label: fees,
+		display_label: null,
+		amount_eur: amount,
+		unit_slug: code,
+		unit_name: unit,
+		unit_code: code,
+		is_row_fallback: false,
+		cash_effect_code: null,
+		row: 4,
+		kind: "income",
+		label_truncated: false,
+		years: [],
+	});
+	const ringNames = (accounts) =>
+		prepareIncomeKindExplorer({
+			kind: {
+				row: 4,
+				sources: [{}, {}],
+				other_units: [],
+				accounts,
+				unallocated_amount_eur: null,
+				tax_overview_source: null,
+				plan_amount_eur: 1_000_000,
+				amount_eur: 1_000_000,
+				positive_parts_sum_eur: 1_000_000,
+				check: { printed_row_eur: 1_000_000, accounts_sum_eur: 1_000_000 },
+			},
+			kindLabel: "Entgelte",
+			incomeView: { kinds: [], positive_kinds_sum_eur: null, printed_total_eur: null, total_reported_eur: null },
+			locale: "de",
+			fiscalYear: 2026,
+			rootView: "default",
+			subpageView: "default",
+		}).segments.map((segment) => segment.shortLabel);
+	assert.deepEqual(ringNames([account("Kanalisation", "53801", 600_000), account("Friedhof", "55301", 400_000)]), [
+		`${fees} (Kanalisation)`,
+		`${fees} (Friedhof)`,
+	]);
+
+	const part = (label, unitName, unitCode) => ({ label, unitName, unitCode });
+	assert.deepEqual(tellApartByUnit([part("Mieten", "Schule", "1"), part("Pachten", "Schule", "1")]), [
+		"Mieten",
+		"Pachten",
+	]);
+	assert.deepEqual(tellApartByUnit([part("Mieten", "Schule", "1"), part("Mieten", "Schule", "2")]), [
+		"Mieten (1)",
+		"Mieten (2)",
+	]);
+	assert.deepEqual(tellApartByUnit([part("Mieten", null, null), part("Mieten", null, null)]), ["Mieten", "Mieten"]);
 });

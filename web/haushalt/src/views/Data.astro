@@ -1868,7 +1868,9 @@ if (supplementedPlanYears.length > 0) {
 
 .source-doc-link {
 	display: inline;
-	padding-block: 0.35rem;
+	padding-block: 0.25rem;
+	/* The line is as tall as the target, so links on neighbouring lines never overlap. */
+	line-height: 1.75rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
@@ -2223,10 +2225,6 @@ if (supplementedPlanYears.length > 0) {
 	.dataset-link,
 	.api-link {
 		min-height: 1.5rem;
-	}
-
-	.years-table .source-doc-link {
-		padding-block: 0.35rem;
 	}
 
 	.years-table [data-whole-budget-data-link] {

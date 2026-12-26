@@ -62,7 +62,7 @@ import {
 	type SupplementNoticeData,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, displayNodeLabel } from "./view-helpers.ts";
+import { assignRingShortLabels, displayNodeLabel, tellApartByUnit } from "./view-helpers.ts";
 
 function csvCell(value: string | number | null | undefined): string {
 	if (value === null || value === undefined) return "";
@@ -702,6 +702,8 @@ export function prepareTopicAccountExplorer(params: {
 	const rawSegments: {
 		key: string;
 		label: string;
+		unitName: string | null;
+		unitCode: string | null;
 		labelLang?: string;
 		val: number;
 		share: number;
@@ -771,6 +773,8 @@ export function prepareTopicAccountExplorer(params: {
 			rawSegments.push({
 				key: entry.id,
 				label: formatted.label,
+				unitName: entry.unit_name,
+				unitCode: entry.unit_code,
 				labelLang: formatted.labelLang,
 				val: entry.amount_eur,
 				share,
@@ -783,7 +787,7 @@ export function prepareTopicAccountExplorer(params: {
 		}
 	}
 
-	const shortLabels = assignTopicRingShortLabels(rawSegments.map((s) => s.label));
+	const shortLabels = assignTopicRingShortLabels(tellApartByUnit(rawSegments));
 	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
 		const shareText = formatPartShare(seg.share, locale);
 		return {

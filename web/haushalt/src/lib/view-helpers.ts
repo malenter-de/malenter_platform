@@ -110,6 +110,7 @@ import {
 	getColumnExpenses,
 	getNavigableYears,
 	getSingleUnassignedChild,
+	getTrail,
 	groupLevelChildren,
 	hasAccountsResult,
 	hasChildren,
@@ -814,6 +815,32 @@ export function assignRingShortLabels(labels: readonly string[]): string[] {
 	return result;
 }
 
+/**
+ * Names for a ring whose slices are accounts of several units: two units may book the
+ * same account under the same name, so equal names get the unit that tells them apart,
+ * by its name, or by its number where the units' names are equal too.
+ */
+export function tellApartByUnit(
+	parts: readonly { label: string; unitName?: string | null; unitCode?: string | null }[],
+): string[] {
+	const byLabel = new Map<string, number[]>();
+	for (const [i, part] of parts.entries()) {
+		const key = part.label.trim().toLowerCase();
+		byLabel.set(key, [...(byLabel.get(key) ?? []), i]);
+	}
+	const names = parts.map((part) => part.label);
+	for (const indices of byLabel.values()) {
+		if (indices.length < 2) continue;
+		for (const field of ["unitName", "unitCode"] as const) {
+			const tells = indices.map((i) => normalizePrintedLabel(parts[i][field] ?? ""));
+			if (new Set(tells).size !== indices.length) continue;
+			for (const [k, i] of indices.entries()) if (tells[k]) names[i] = `${parts[i].label} (${tells[k]})`;
+			break;
+		}
+	}
+	return names;
+}
+
 export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
@@ -1099,23 +1126,42 @@ export function prepareLevelExplorer(
 		return code || null;
 	};
 	// A plan may print the same number under several departments ("Produktgruppe 111"
-	// below 12, 21 and 43): then the number tells nothing apart and the department's
-	// printed name does. Only a whole set of different names is used.
-	const nearestDepartment = (itemNode: Node | undefined): string | null => {
+	// below 12, 21 and 43): then the number tells nothing apart. The department does: the
+	// nearest step above whose name stands above no other of these entries. The step right
+	// above may repeat the entry's name, and the whole budget stands above all of them.
+	// Two entries of one department add the number of the step that is their own, and an
+	// entry without a department shows that number beside its name.
+	const stepsAbove = (itemNode: Node | undefined): Node[] => {
 		const slug = itemNode?.unit?.slug;
 		const deptNode = slug ? deptIndex?.unitNodeBySlug.get(slug) : undefined;
-		const parent = deptNode?.parent ? deptIndex?.byId.get(deptNode.parent) : undefined;
-		return parent && parent.kind !== "root" ? normalizePrintedLabel(parent.label) : null;
+		if (!deptIndex || !deptNode) return [];
+		return getTrail(deptIndex, deptNode.id)
+			.filter((step) => step.kind !== "root" && step.id !== deptNode.id)
+			.reverse();
 	};
 	const departmentByRow = new Map<number, string>();
+	const numberAboveByRow = new Map<number, string>();
 	for (const [key, count] of labelCounts) {
 		if (count <= 1) continue;
 		const members = rows.flatMap((row, i) => (row.label.trim().toLowerCase() === key ? [i] : []));
 		const numbers = new Set(members.map((i) => resolvePrintedNumber(grouped.rows[i]?.node)));
 		if (numbers.size === members.length) continue;
-		const names = members.map((i) => nearestDepartment(grouped.rows[i]?.node));
-		if (names.includes(null) || new Set(names).size !== members.length) continue;
-		for (const [k, i] of members.entries()) departmentByRow.set(i, names[k] as string);
+		const trails = members.map((i) => stepsAbove(grouped.rows[i]?.node));
+		const nearest = (k: number, tell: (step: Node) => string | null, alsoAbove: "none" | "some") =>
+			trails[k].map(tell).find((value) => {
+				if (!value || value.toLowerCase() === key) return false;
+				const above = trails.filter((trail) => trail.some((step) => tell(step) === value)).length;
+				return alsoAbove === "none" ? above === 1 : above < trails.length;
+			});
+		for (const [k, i] of members.entries()) {
+			const nameOf = (step: Node) => normalizePrintedLabel(step.label);
+			const own = nearest(k, nameOf, "none");
+			const shared = nearest(k, nameOf, "some");
+			const numberAbove = nearest(k, resolvePrintedNumber, "none");
+			if (own) departmentByRow.set(i, own);
+			else if (shared && numberAbove) departmentByRow.set(i, `${shared} (${numberAbove})`);
+			else if (numberAbove) numberAboveByRow.set(i, numberAbove);
+		}
 	}
 	const duplicateNumberBySegKey = new Map<string, string>();
 	const departmentBySegKey = new Map<string, string>();
@@ -1124,7 +1170,7 @@ export function prepareLevelExplorer(
 		const key = row.label.trim().toLowerCase();
 		if ((labelCounts.get(key) ?? 0) <= 1) continue;
 		const itemNode = grouped.rows[i]?.node;
-		const printedNum = resolvePrintedNumber(itemNode);
+		const printedNum = numberAboveByRow.get(i) ?? resolvePrintedNumber(itemNode);
 		const department = departmentByRow.get(i);
 		const disambig =
 			department ?? (itemNode ? (formatNodeIdentifier(itemNode, locale) ?? printedNum ?? itemNode.id) : row.id);
@@ -1156,7 +1202,10 @@ export function prepareLevelExplorer(
 		const dupNum = seg.isOther ? undefined : duplicateNumberBySegKey.get(seg.key);
 		return dupNum && !base.includes(dupNum) ? `${base} (${dupNum})` : base;
 	});
-	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
+	// Beside departments, an entry left with the page's own name keeps its number, or it reads as the whole page.
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources).map((label, i) =>
+		labelCounts.size === 1 && departmentBySegKey.size > 0 ? segmentShortSources[i] : label,
+	);
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);

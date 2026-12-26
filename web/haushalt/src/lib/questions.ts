@@ -248,6 +248,8 @@ export function validateQuestionsConfig(
 	}
 
 	const dead: string[] = [];
+	// A new year may lack what a question asks for: that answer is left out and the build says so.
+	const omitted: string[] = [];
 	for (const [slot, target] of entries) {
 		if (!target) continue;
 		if ("topic" in target) {
@@ -263,7 +265,7 @@ export function validateQuestionsConfig(
 				topic.measure !== "interest" &&
 				!topic.years.some((y) => y.fiscal_year === featuredContext.fiscalYear && y.has_page)
 			) {
-				dead.push(
+				omitted.push(
 					`[questions].${slot}: topic "${target.topic}" has no page in featured year ${featuredContext.fiscalYear}`,
 				);
 			}
@@ -282,7 +284,7 @@ export function validateQuestionsConfig(
 					featuredNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code)),
 				)
 			) {
-				dead.push(
+				omitted.push(
 					`[questions].${slot}: codes ${JSON.stringify(target.codes)} matched no node in featured plan ${featuredContext.planYear}`,
 				);
 			}
@@ -291,6 +293,9 @@ export function validateQuestionsConfig(
 
 	if (dead.length > 0) {
 		throw new Error(`Dead entries in instance.toml [questions]:\n- ${dead.join("\n- ")}`);
+	}
+	if (omitted.length > 0) {
+		console.warn(`Questions left out, the featured year lacks their data:\n- ${omitted.join("\n- ")}`);
 	}
 	validateQuestionTargetsForConfig(config, questionTargets, true);
 }

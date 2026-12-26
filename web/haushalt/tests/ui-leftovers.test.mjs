@@ -1316,3 +1316,43 @@ test("Session S3 (browser): all cards in one mobile TotalsStrip share the same l
 		`S3: cards inside the same TotalsStrip mixed arrangements across mobile widths: ${JSON.stringify(mismatches.slice(0, 6))}`,
 	);
 });
+
+test("Review 4 F1 (browser): links on neighbouring lines never share a strip and stay at least 24 px high", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const found = [];
+	let measured = 0;
+	for (const route of ["/", "/daten/", "/en/data/", "/statistik/", "/en/statistics/", "/verlauf/", "/2026/nachtrag/"]) {
+		await browser.setViewport(320, 900);
+		await browser.goto(`${server.origin}${route}`);
+		for (const width of [320, 390, 1280]) {
+			await browser.setViewport(width, 900);
+			const res = await browser.eval(`(() => {
+				for (const d of document.querySelectorAll("details")) d.open = true;
+				const links = [...document.querySelectorAll(
+					".source-link, .source-doc-link, .table-source .inline-link, .foot-link-pair a, .foot-population a",
+				)].filter((a) => a.checkVisibility());
+				const boxes = links.map((a) => [...a.getClientRects()].filter((r) => r.width > 1));
+				const name = (i) => links[i].textContent.trim().slice(0, 40);
+				const bad = [];
+				for (let i = 0; i < links.length; i += 1) {
+					if (Math.max(...boxes[i].map((r) => r.height)) < 24) bad.push("low: " + name(i));
+					for (let j = i + 1; j < links.length; j += 1) {
+						for (const p of boxes[i]) for (const q of boxes[j]) {
+							const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+							const down = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+							if (across > 2 && down > 2) bad.push(Math.round(down) + " px: " + name(i) + " / " + name(j));
+						}
+					}
+				}
+				return { measured: links.length, bad };
+			})()`);
+			measured += res.measured;
+			for (const entry of res.bad) found.push(`${route} @${width} ${entry}`);
+		}
+	}
+	assert.ok(measured > 60, `expected inline links on the checked pages, measured ${measured}`);
+	assert.deepEqual(found.slice(0, 8), [], `${found.length} findings`);
+});

@@ -865,6 +865,7 @@ const footerGroups: FooterGroup[] = [
 
 .foot-population :global(a) {
 	padding-block: 0.25rem;
+	line-height: 1.75rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
@@ -935,6 +936,8 @@ const footerGroups: FooterGroup[] = [
 .foot-group .foot-link-pair a {
 	display: inline;
 	padding-block: 0.4rem;
+	/* The line is as tall as the target, so links on neighbouring lines never overlap. */
+	line-height: 2rem;
 }
 
 .foot-link-sep {
