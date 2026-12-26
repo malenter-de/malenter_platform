@@ -1,0 +1,122 @@
+table: beteiligungen.holding_fact
+description: >-
+  One yearly fact about a municipal holding (or municipality-level holdings
+  debt total) read from a statutory holdings overview in a budget plan,
+  supplementary budget or annual accounts (such as GemHVO § 6 Abs. 1 Nr. 13 to
+  17 and annex 4.4 of the annual accounts). Actual and planned figures are
+  kept apart; readings from different documents for the same fact stay side by
+  side so discrepancies remain auditable.
+primary_key: [id]
+unique: [[area_id, organisation_id, holder_organisation_id, fiscal_year, metric, basis, overview, document_id]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: area_id
+    type: integer
+    description: Reporting municipality area in `core.area`.
+    references: core.area.id
+  - name: organisation_id
+    type: integer
+    description: Organisation in `core.organisation` the fact describes.
+    references: core.organisation.id
+  - name: holder_organisation_id
+    type: integer
+    nullable: true
+    description: >-
+      Holding organisation in `core.organisation` when the metric is specific
+      to a holder (`holder_capital`, `share_pct`, `holder_payment`); null for
+      organisation-wide metrics.
+    references: core.organisation.id
+  - name: fiscal_year
+    type: integer
+    description: Fiscal year the fact is about (for stocks, the year-end balance unless the metric says opening).
+  - name: metric
+    type: text
+    description: >-
+      Kind of yearly holding figure: `capital` (total share/nominal capital),
+      `holder_capital` (holder's capital share), `share_pct` (holder's share
+      percentage), `result` (annual surplus + / deficit -), `holder_payment`
+      (profit transfer + / loss coverage or levy -), `equity` (year-end
+      equity), `loans` (year-end credit liabilities), `loans_opening` (opening
+      credit liabilities), `loans_borrowing` (new borrowing), `loans_repayment`
+      (loan repayment), `investments` (investment disbursements),
+      `total_debt_core`, `total_debt_cash`, `total_debt_i`, `total_debt_ii`.
+    codes:
+      - capital
+      - holder_capital
+      - share_pct
+      - result
+      - holder_payment
+      - equity
+      - loans
+      - loans_opening
+      - loans_borrowing
+      - loans_repayment
+      - investments
+      - total_debt_core
+      - total_debt_cash
+      - total_debt_i
+      - total_debt_ii
+  - name: basis
+    type: text
+    description: Whether the source labels the figure as an actual result (`actual`) or a plan/forecast (`plan`).
+    codes: [actual, plan]
+  - name: value
+    type: numeric(18,4)
+    description: Numeric value in `unit` (whole euros for `EUR`, exact percentage to four decimals for `percent`).
+  - name: unit
+    type: text
+    description: Unit of `value` (`EUR` or `percent`).
+    codes: [EUR, percent]
+  - name: precision_eur
+    type: integer
+    nullable: true
+    description: >-
+      Rounding step of the printed source in euros derived from table scale and
+      printed decimals (`1`, `10`, `100`, `1000`, `10000`); null for `percent`.
+  - name: overview
+    type: text
+    description: Statutory overview table from which this fact was read.
+    codes:
+      - nr13_overview
+      - nr14_financial_position
+      - nr15_loans
+      - nr16_investments
+      - nr17_total_debt
+      - annex44_overview
+  - name: printed_name
+    type: text
+    description: Exact organisation name printed in the source table before matching to `core.organisation`.
+  - name: source_id
+    type: text
+    description: Source declaration in `core.source` the document belongs to.
+    references: core.source.id
+  - name: document_id
+    type: integer
+    description: Archived source document in `core.document` the fact was read from.
+    references: core.document.id
+  - name: document_year
+    type: integer
+    description: Plan year or closing fiscal year of the source document.
+  - name: document_kind
+    type: text
+    description: Document kind of the source (`budget_plan`, `supplementary_budget` or `annual_accounts`).
+    codes: [budget_plan, supplementary_budget, annual_accounts]
+  - name: page
+    type: integer
+    nullable: true
+    description: 1-based PDF page where the fact stands; null for line-based files (mutually exclusive with `source_line`).
+  - name: source_line
+    type: integer
+    nullable: true
+    description: 1-based file line where the fact stands; null for PDFs (mutually exclusive with `page`).
+  - name: loaded_at
+    type: timestamptz
+    description: UTC timestamp when the row was loaded.
+  - name: basis_inferred
+    type: boolean
+    description: >-
+      True when `basis` was inferred from document context or the year lag of
+      an unlabelled column rather than printed explicitly on the table or fixed
+      by annual accounts.

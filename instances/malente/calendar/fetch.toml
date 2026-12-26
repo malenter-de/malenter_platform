@@ -1,0 +1,10 @@
+# Fetch settings for Malente's calendar sources.
+# Neutral user agent shared with instances/malente/sources/*.toml:
+# says that a program reads, with no name, address or project in it.
+user_agent = "Mozilla/5.0 (compatible; source-watcher/1.0)"
+timeout_seconds = 30.0
+max_bytes = 10485760
+delay_seconds = 1.0
+max_redirects = 5
+initial_backoff_seconds = 3600
+max_backoff_seconds = 86400

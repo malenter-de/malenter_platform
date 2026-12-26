@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
-import { waitFor } from "./helpers/wait.mjs";
+import { waitFor, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -70,6 +70,7 @@ test("M1 + M2: past dates in month view are never marked new-since-build, and tw
 			// M2: hydration must NOT fail with each_key_duplicate; search must narrow to both twin dates.
 			await browser.goto(`${srv.origin}/`);
 			await waitFor(browser, `document.querySelectorAll('[data-day-list] .cal-card').length >= 40`);
+			await waitForSearch(browser);
 			await browser.eval(`(() => {
 				const input = document.getElementById('cal-search');
 				input.value = 'zwillingstreffen';

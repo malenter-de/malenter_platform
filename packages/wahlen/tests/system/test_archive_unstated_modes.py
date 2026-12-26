@@ -123,20 +123,15 @@ role = "primary"
 
 @pytest.mark.timeout(180)
 def test_real_archive_unstated_postal_mode_municipalities_freeze_as_unknown(
-    optional_state_archives: tuple[Path, Path] | None,
+    statistik_nord_archive: Path,
+    wahlen_sh_archive: Path,
     tmp_path: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """M1: real SH municipalities with unstated districts never publish without_postal or compare."""
     _ = sandbox_worker_if_no_bwrap
-    if optional_state_archives is None:
-        pytest.skip(
-            "ELECTION_FILES_STATISTIK_NORD_ARCHIVE and ELECTION_FILES_WAHLEN_SH_ARCHIVE "
-            "must both be set"
-        )
-    sn_archive, wsh_archive = optional_state_archives
-    archives = {"statistik_nord": sn_archive, "wahlen_sh": wsh_archive}
+    archives = {"statistik_nord": statistik_nord_archive, "wahlen_sh": wahlen_sh_archive}
 
     # 1) 010560002002 (state 2022: 4 included, 1 unstated)
     inst_1 = tmp_path / "inst_010560002002"

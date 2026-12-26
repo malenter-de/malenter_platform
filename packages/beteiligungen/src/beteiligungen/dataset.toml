@@ -1,0 +1,62 @@
+# Dataset pipeline manifest for the municipal organisations and holdings application.
+# Schema: spec/dataset.schema.json
+id = "beteiligungen"
+order = 60
+
+[source]
+require_year = true
+year_flag = "--plan-year"
+
+[source.kind_year_flags]
+budget_plan = "--plan-year"
+supplementary_budget = "--supplement-year"
+annual_accounts = "--accounts-year"
+
+[commands.load]
+module = "beteiligungen"
+subcommand = ["load"]
+recipe = "holdings-load"
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "--fetched-at",
+  "{fetched_at}",
+  "{year_flag}",
+  "{year}",
+  "{file}",
+]
+
+[commands.release]
+module = "beteiligungen"
+subcommand = ["release"]
+recipe = "holdings-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+[commands.freeze]
+module = "beteiligungen"
+subcommand = ["freeze"]
+recipe = "holdings-freeze"
+args = [
+  "--release",
+  "{release}",
+  "--out",
+  "{api_out}",
+]
+
+[compare]
+required = [
+  "organisations.csv",
+  "organisation_relations.csv",
+  "facts.csv",
+  "checks.csv",
+]

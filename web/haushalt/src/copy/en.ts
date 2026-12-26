@@ -1872,6 +1872,8 @@ export const en: Copy = {
 		refileMovedAfterUnit: "; they are shown there.",
 		pageLinkText: "page {page} ({host})",
 		pageLinkAria: "page {page} ({host}) – open {docLabel}",
+		lineLinkText: "line {line} ({host})",
+		lineLinkAria: "line {line} ({host}) – open {docLabel}",
 		dataPageLink: "Full note on the data page",
 		dataPageLinkAria: "Full note on the data page ({docLabel})",
 		markAlt: "contains corrected figures",

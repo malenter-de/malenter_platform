@@ -112,6 +112,218 @@ class UnknownStateError(ValueError):
         self.state = state
 
 
+@dataclass(frozen=True)
+class HoldingsOverviewForm:
+    """Statutory headings, section markers and row rules for holdings overviews of one state."""
+
+    legal_reference: str
+    nr13_heading_tokens: tuple[str, ...]
+    nr14_heading_tokens: tuple[str, ...]
+    nr15_heading_tokens: tuple[str, ...]
+    nr16_heading_tokens: tuple[str, ...]
+    nr17_heading_tokens: tuple[str, ...]
+    annex44_heading_tokens: tuple[str, ...]
+    section_prefixes: tuple[str, ...]
+    empty_markers: frozenset[str]
+    actual_tokens: frozenset[str]
+    plan_tokens: frozenset[str]
+    # Nr. 14 row-label fragments -> (metric, sign, year_role)
+    # year_role: "explicit_year" (extract YYYY from label), "opening_prev_year" (extract YYYY -> YYYY-1)
+    nr14_row_rules: tuple[tuple[str, str, int, str], ...]
+    # Title fragments that identify continuation pages without a repeated paragraph heading
+    nr14_title_tokens: tuple[str, ...] = ()
+    nr14_row_index_tokens: tuple[str, ...] = ()
+    nr14_header_skip_tokens: tuple[str, ...] = ()
+    nr15_title_tokens: tuple[str, ...] = ()
+    nr16_title_tokens: tuple[str, ...] = ()
+    nr17_title_tokens: tuple[str, ...] = ()
+    annex44_year_header_tokens: tuple[str, ...] = ()
+    # Statutory Nr. 17 row/column indices for municipality-wide debt totals
+    nr17_horizontal_metrics: tuple[tuple[int, str], ...] = ()
+    nr17_horizontal_total_i_cols: tuple[int, ...] = ()
+    nr17_horizontal_total_i_col: int | None = None
+    nr17_horizontal_total_ii_extra_cols: tuple[int, ...] = ()
+    nr17_horizontal_total_ii_col: int | None = None
+    nr17_transposed_metrics: tuple[tuple[int, str], ...] = ()
+    nr17_transposed_total_i_rows: tuple[int, ...] = ()
+    nr17_transposed_total_i_row: int | None = None
+    nr17_transposed_total_ii_extra_rows: tuple[int, ...] = ()
+    nr17_transposed_total_ii_row: int | None = None
+    statute_heading_tokens: tuple[str, ...] = ()
+    toc_markers: tuple[str, ...] = ()
+    memo_prefixes: tuple[str, ...] = ()
+    footnote_hints: tuple[str, ...] = ()
+    footnote_number_prefixes: tuple[str, ...] = ()
+    section_wrap_hints: tuple[str, ...] = ()
+    # Ordered (unit_token, scale_eur) pairs from most specific to least specific
+    unit_scale_tokens: tuple[tuple[str, int], ...] = ()
+    default_table_scale_eur: int = 1
+    default_nr17_scale_eur: int = 1
+    unlabelled_actual_lag_years: int | None = None
+    # Regex patterns (case-insensitive) matching running page footers on overview/raster pages
+    footer_line_patterns: tuple[str, ...] = ()
+    # Leading column-number tokens identifying numbered table header rows (e.g. `1 2 3 4`)
+    col_number_prefix: tuple[str, ...] = ("1", "2", "3", "4")
+    # 1-based numbered column positions on Nr. 13 / Annex 4.4, Nr. 15 subtable and Nr. 16 subtable
+    nr13_capital_col: int = 2
+    nr13_holder_capital_col: int = 3
+    nr13_share_pct_col: int = 4
+    nr15_subtable_cols: tuple[tuple[int, str], ...] = (
+        (2, "opening"),
+        (3, "borrowing"),
+        (4, "repayment"),
+        (5, "closing"),
+    )
+    nr16_subtable_cols: tuple[tuple[int, str], ...] = (
+        (2, "plan"),
+        (3, "actual"),
+    )
+
+
+SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
+    {
+        "municipality": "Gemeinde",
+        "municipal_enterprise": "Eigenbetrieb",
+        "public_institution": "Kommunalunternehmen (AöR nach § 106a GO)",
+        "company": "Kapitalgesellschaft",
+        "cooperative": "Genossenschaft",
+        "special_purpose_association": "Zweckverband",
+        "special_fund": "Sondervermögen",
+    }
+)
+
+SH_ORGANISATION_KIND_LABELS_EN: Mapping[str, str] = MappingProxyType(
+    {
+        "municipality": "Municipality",
+        "municipal_enterprise": "Municipal enterprise (Eigenbetrieb)",
+        "public_institution": "Public-law municipal institution (AöR, § 106a GO SH)",
+        "company": "Company",
+        "cooperative": "Cooperative",
+        "special_purpose_association": "Special-purpose association (Zweckverband)",
+        "special_fund": "Special fund (Sondervermögen)",
+    }
+)
+
+SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
+    legal_reference="§ 6 Abs. 1 Nr. 13–17 GemHVO SH; Anhang Anlage 4.4",
+    nr13_heading_tokens=("nr. 13", "nr.13"),
+    nr14_heading_tokens=("nr. 14", "nr.14"),
+    nr15_heading_tokens=("nr. 15", "nr.15"),
+    nr16_heading_tokens=("nr. 16", "nr.16"),
+    nr17_heading_tokens=("nr. 17", "nr.17"),
+    annex44_heading_tokens=(
+        "4.4 übersicht über die sondervermögen",
+        "4.4 übersicht über sondervermögen",
+    ),
+    section_prefixes=("I.", "II.", "III.", "IV.", "V.", "VI."),
+    empty_markers=frozenset({"keine", "-", "--", "—", "–", "*"}),
+    actual_tokens=frozenset({"ist", "ergebnis"}),
+    plan_tokens=frozenset({"soll", "plan", "planung", "ansatz"}),
+    nr14_row_rules=(
+        ("jahresüberschuss", "result", 1, "explicit_year"),
+        ("jahresfehlbetrag", "result", -1, "explicit_year"),
+        ("eigenkapital ende", "equity", 1, "explicit_year"),
+        ("eine verschuldung anfang", "loans", 1, "opening_prev_year"),
+        ("eine verschuldung ende", "loans", 1, "explicit_year"),
+    ),
+    nr14_title_tokens=("übersicht über die finanzlage",),
+    nr14_row_index_tokens=("lfd-nr", "lfd. nr"),
+    nr14_header_skip_tokens=("beteiligungen",),
+    nr15_title_tokens=("entwicklung der verbindlichkeiten aus krediten",),
+    nr16_title_tokens=("auszahlungen für investitionen",),
+    nr17_title_tokens=("übersicht über die gesamtverschuldung",),
+    annex44_year_header_tokens=("jahr",),
+    nr17_horizontal_metrics=(
+        (2, "total_debt_core"),
+        (3, "total_debt_cash"),
+        (9, "total_debt_i"),
+        (14, "total_debt_ii"),
+    ),
+    nr17_horizontal_total_i_cols=(2, 3, 4, 5, 6, 7, 8),
+    nr17_horizontal_total_i_col=9,
+    nr17_horizontal_total_ii_extra_cols=(11, 12, 13),
+    nr17_horizontal_total_ii_col=14,
+    nr17_transposed_metrics=(
+        (1, "total_debt_core"),
+        (2, "total_debt_cash"),
+        (8, "total_debt_i"),
+        (13, "total_debt_ii"),
+    ),
+    nr17_transposed_total_i_rows=(1, 2, 3, 4, 5, 6, 7),
+    nr17_transposed_total_i_row=8,
+    nr17_transposed_total_ii_extra_rows=(10, 11, 12),
+    nr17_transposed_total_ii_row=13,
+    statute_heading_tokens=("§", "gemhvo"),
+    toc_markers=("inhaltsverzeichnis",),
+    memo_prefixes=("nachrichtlich:",),
+    footnote_hints=(
+        "zahlen",
+        "auflösung",
+        "wirtschaftsplan",
+        "jahresabschluss",
+        "ausgleich",
+        "restkredit",
+        "keine angaben",
+        "gemäß",
+        "jahresergebnis",
+        "die ",
+        "der ",
+        "es findet",
+    ),
+    footnote_number_prefixes=("jahresergebnis",),
+    section_wrap_hints=(
+        "§",
+        "go",
+        "gkz",
+        "gemeinde",
+        "ausnahme",
+        "sparkasse",
+        "anstalten",
+        "kommunalunter",
+        "nehmen",
+        "rechtlichen",
+        "öffentlich",
+        "verbände",
+        "mitglied",
+    ),
+    unit_scale_tokens=(
+        ("mio. eur", 1_000_000),
+        ("mio. €", 1_000_000),
+        ("mio eur", 1_000_000),
+        ("mio.", 1_000_000),
+        ("mio", 1_000_000),
+        ("teur", 1_000),
+        ("t€", 1_000),
+        ("in eur", 1),
+        ("in €", 1),
+        ("eur", 1),
+        ("€", 1),
+    ),
+    default_table_scale_eur=1_000,
+    default_nr17_scale_eur=1_000_000,
+    unlabelled_actual_lag_years=2,
+    footer_line_patterns=(
+        r"^erstellt\s+am\b.*",
+        r"^seite\s+\d+.*",
+        r"^vorbericht\s+\d+.*",
+    ),
+    col_number_prefix=("1", "2", "3", "4"),
+    nr13_capital_col=2,
+    nr13_holder_capital_col=3,
+    nr13_share_pct_col=4,
+    nr15_subtable_cols=(
+        (2, "opening"),
+        (3, "borrowing"),
+        (4, "repayment"),
+        (5, "closing"),
+    ),
+    nr16_subtable_cols=(
+        (2, "plan"),
+        (3, "actual"),
+    ),
+)
+
+
 def _expand_subtracted_rows(active_rules: Sequence[Rule]) -> set[int]:
     """Return every subtracted row and all rows feeding into a subtracted total."""
     by_total = {rule.total: rule for rule in active_rules}
@@ -220,6 +432,29 @@ class StateProfile:
     account_item_pattern: re.Pattern[str] = re.compile(r"^\d{7}$")
     product_item_pattern: re.Pattern[str] = re.compile(r"^\d{5}$")
     subrow_item_pattern: re.Pattern[str] = re.compile(r"^\d{1,2}[a-f]$")
+    # State-law labels for neutral organisation kinds and statutory holdings overview form
+    organisation_kind_labels_de: Mapping[str, str] = MappingProxyType({})
+    organisation_kind_labels_en: Mapping[str, str] = MappingProxyType({})
+    holdings_overview_form: HoldingsOverviewForm | None = None
+
+    def organisation_kind_label(self, kind: str, *, lang: str = "de") -> str:
+        """Return the statutory label this state's law uses for neutral organisation ``kind``."""
+        if lang == "de":
+            labels = self.organisation_kind_labels_de
+        elif lang == "en":
+            labels = self.organisation_kind_labels_en
+        else:
+            msg = f"Unsupported language {lang!r}; expected 'de' or 'en'."
+            raise ValueError(msg)
+        label = labels.get(kind)
+        if label is None:
+            allowed = ", ".join(sorted(labels))
+            msg = (
+                f"Unknown organisation kind {kind!r} for state profile {self.code!r}; "
+                f"expected one of ({allowed})."
+            )
+            raise ValueError(msg)
+        return label
 
     @property
     def product_area_codes(self) -> frozenset[str]:
@@ -841,6 +1076,9 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     proof_overall_outflow_total_row=MappingProxyType(dict(PROOF_OVERALL_OUTFLOW_TOTAL_ROW)),
     proof_partial_total_rows=MappingProxyType(dict(PROOF_PARTIAL_TOTAL_ROWS)),
     proof_partial_outflow_rows=MappingProxyType(dict(PROOF_PARTIAL_OUTFLOW_ROWS)),
+    organisation_kind_labels_de=SH_ORGANISATION_KIND_LABELS_DE,
+    organisation_kind_labels_en=SH_ORGANISATION_KIND_LABELS_EN,
+    holdings_overview_form=SH_HOLDINGS_OVERVIEW_FORM,
 )
 
 # Plain lookup table of every state profile; no plug-in system or dynamic registry.

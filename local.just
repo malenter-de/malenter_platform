@@ -148,6 +148,12 @@ finance-stats-compare *args:
 
 # === Elections ===
 
+# Read archived election files and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+wahlen-load *args:
+    uv run --locked python -m malenter dataset wahlen load "$@"
+
 # Read archived election files and write frozen read-API answers as JSON files
 [group('data')]
 [positional-arguments]
@@ -174,6 +180,23 @@ termine-freeze *args:
 termine-publish *args:
     uv run --locked python -m termine publish "$@"
 
+# Run one locked calendar round: fetch, read, load, match, release, publish and upload (reads MALENTER_DATABASE_URL, TERMINE_STATE_DIR, TERMINE_ORIGINALS_DIR and TERMINE_FTPS_*)
+[group('data')]
+[positional-arguments]
+termine-round *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    has_instance=0
+    for arg in "$@"; do
+        if [[ "$arg" == "--instance" || "$arg" == --instance=* ]]; then
+            has_instance=1
+        fi
+    done
+    if [ "$has_instance" -eq 0 ] && [ -z "${TERMINE_INSTANCE:-}" ]; then
+        exec uv run --locked python -m termine round --instance instances/malente "$@"
+    fi
+    exec uv run --locked python -m termine round "$@"
+
 # Build the calendar portal from frozen answers in <folder> and serve it on this machine only
 [group('data')]
 termine-preview folder:
@@ -190,6 +213,26 @@ termine-fetch *args:
 [positional-arguments]
 termine-check-live *args:
     node scripts/check-live-portal.mjs --portal termine --check-feeds "$@"
+
+# === Organisations and Holdings ===
+
+# Read statutory holdings overviews inside the sandbox and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-load *args:
+    uv run --locked python -m malenter dataset beteiligungen load "$@"
+
+# Release organisations, holding relations, yearly facts and checks into published and dataset files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-release *args:
+    uv run --locked python -m malenter dataset beteiligungen release "$@"
+
+# Write OpenAPI-validated frozen JSON answers for an organisations and holdings release (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-freeze *args:
+    uv run --locked python -m malenter dataset beteiligungen freeze "$@"
 
 # === Database ===
 

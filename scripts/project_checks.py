@@ -2347,6 +2347,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "election_files": frozenset(),
     "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
+    "beteiligungen": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
     "termine": frozenset({"malenter", "event_feeds"}),
@@ -2360,6 +2361,7 @@ ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
     {
         "malenter.reading",
         "malenter.statement_checks",
+        "malenter.holdings_reading",
     }
 )
 
@@ -2382,6 +2384,7 @@ ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
         "AccountChartInfo",
         "FormRowSpec",
         "FormattedAccountLabel",
+        "HoldingsOverviewForm",
         "InvalidFrameworkCodeError",
         "RowBlock",
         "Rule",
@@ -3040,6 +3043,12 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
         "packages/election_files/src/election_files/excel_io.py",
         "packages/election_files/src/election_files/federal.py",
+        "packages/election_files/src/election_files/html_grid.py",
+        "packages/election_files/src/election_files/html_table.py",
+        "packages/election_files/src/election_files/pcwahl.py",
+        "packages/election_files/src/election_files/pcwahl_extract.py",
+        "packages/election_files/src/election_files/pdf_extract.py",
+        "packages/election_files/src/election_files/pdf_table.py",
         "packages/election_files/src/election_files/zip_io.py",
     }
 )
@@ -3070,6 +3079,7 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
 SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
+    "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
@@ -3082,7 +3092,14 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.dispatch": frozenset({"read_election_file"}),
     "election_files.excel_io": frozenset({"read_workbook_sheets", "verify_spreadsheet_magic"}),
     "election_files.federal": frozenset({"read_federal_zip"}),
+    "election_files.html_grid": frozenset({"extract_html_grid"}),
+    "election_files.html_table": frozenset({"read_html_table"}),
     "election_files.municipal_table": frozenset({"read_municipal_table"}),
+    "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
+    "election_files.pcwahl_extract": frozenset({"PcWahlHtmlExtractor"}),
+    "election_files.pcwahl_tokenizer": frozenset({"tokenize_js", "parse_pcwahl_assignments"}),
+    "election_files.pdf_extract": frozenset({"extract_pdf_geometry"}),
+    "election_files.pdf_table": frozenset({"read_pdf_table"}),
     "election_files.state_workbook": frozenset({"read_state_workbook"}),
     "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
     "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),

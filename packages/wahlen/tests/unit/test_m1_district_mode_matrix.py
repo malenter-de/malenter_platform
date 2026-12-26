@@ -11,9 +11,15 @@ import pytest
 from wahlen.answers import get_election, get_history, prepare_wahlen_data
 from wahlen.math_rules import (
     READER_NOTE_COLLECTS_OTHER_POSTAL,
+    READER_NOTE_INCLUDED_WITH_POSTAL,
+    READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL,
     READER_NOTE_UNSTATED_POSTAL_MODE,
+    REASON_CURR_UNKNOWN_BASIS,
     REASON_DIFFERENT_BASIS,
+    REASON_INCLUDED_WITH_POSTAL,
+    REASON_MIXED_POSTAL_WITHOUT_POSTAL,
     REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_PREV_UNKNOWN_BASIS,
     REASON_UNKNOWN_BASIS,
     resolve_postal_basis,
 )
@@ -62,6 +68,7 @@ def _prep(h: Any, elections: tuple[Any, ...], pl: Any, **kwargs: Any) -> Any:
 DISTRICT_MODE_SPECS: dict[str, tuple[str, bool, bool]] = {
     # spec_id -> (expected_basis, expects_ballot_box_result, expects_unstated_note)
     "included": ("all", False, False),
+    "included_with_postal": ("unknown", False, False),
     "separate_with_postal": ("all", True, False),
     "separate_only": ("without_postal", True, False),
     "unstated": ("unknown", False, True),
@@ -107,6 +114,8 @@ def _build_mode_election(h: Any, slug: str, election_date: date, spec_id: str) -
     notes: tuple[NoteRow, ...] = ()
     if spec_id == "included":
         units: tuple[UnitRow, ...] = (_bb("1", "included"), _bb("2", "included"))
+    elif spec_id == "included_with_postal":
+        units = (_bb("1", "included"), _bb("2", "included"), _postal())
     elif spec_id == "separate_with_postal":
         units = (_bb("1", "separate"), _bb("2", "separate"), _postal())
     elif spec_id == "separate_only":
@@ -177,8 +186,16 @@ def test_m1_every_pair_of_district_modes_through_get_election_and_get_history(
     elif curr_spec == "collects_other_postal":
         assert READER_NOTE_COLLECTS_OTHER_POSTAL.to_dict() in notes
         assert READER_NOTE_UNSTATED_POSTAL_MODE.to_dict() not in notes
+    elif curr_spec == "included_with_postal":
+        assert READER_NOTE_INCLUDED_WITH_POSTAL.to_dict() in notes
+        assert d2["result"][0]["turnout"]["voters"] == 280
+    elif curr_spec == "mixed_included_separate_no_postal":
+        assert READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL.to_dict() in notes
     else:
         assert READER_NOTE_UNSTATED_POSTAL_MODE.to_dict() not in notes
+
+    if curr_spec == "mixed_separate_unstated":
+        assert d2["result"][0]["turnout"]["voters"] == 280
 
     comp = d2["result"][0]["options"][0]["comparison"]
     cdu_pts = next(s["points"] for s in hist["series"] if s["party"]["key"] == "cdu")
@@ -193,10 +210,21 @@ def test_m1_every_pair_of_district_modes_through_get_election_and_get_history(
     else:
         assert comp["with"] is None
         assert cdu_pts[1]["joined"] is False
-        if "collects_other_postal" in (prev_spec, curr_spec):
-            expected_reason = REASON_OTHER_MUNICIPALITY_POSTAL.to_dict()
-        elif "unknown" in (prev_basis, curr_basis):
+        spec_extra = {
+            "collects_other_postal": REASON_OTHER_MUNICIPALITY_POSTAL.to_dict(),
+            "included_with_postal": REASON_INCLUDED_WITH_POSTAL.to_dict(),
+            "mixed_included_separate_no_postal": REASON_MIXED_POSTAL_WITHOUT_POSTAL.to_dict(),
+        }
+        if curr_spec in spec_extra:
+            expected_reason = spec_extra[curr_spec]
+        elif prev_spec in spec_extra:
+            expected_reason = spec_extra[prev_spec]
+        elif prev_basis == "unknown" and curr_basis == "unknown":
             expected_reason = REASON_UNKNOWN_BASIS.to_dict()
+        elif curr_basis == "unknown":
+            expected_reason = REASON_CURR_UNKNOWN_BASIS.to_dict()
+        elif prev_basis == "unknown":
+            expected_reason = REASON_PREV_UNKNOWN_BASIS.to_dict()
         else:
             expected_reason = REASON_DIFFERENT_BASIS.to_dict()
         assert comp["reason"] == expected_reason

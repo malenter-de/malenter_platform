@@ -618,10 +618,11 @@ class _PlanContext:
     financial_leaves: frozenset[str]
     group_names: Mapping[str, str]
     overall_orig_rows: Mapping[
-        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int]]
+        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int | None, int | None]]
     ]
     overall_supp_rows: Mapping[
-        tuple[str, int, str, tuple[int | None, str]], Mapping[int, tuple[int, int]]
+        tuple[str, int, str, tuple[int | None, str]],
+        Mapping[int, tuple[int, int | None, int | None]],
     ]
 
 
@@ -741,7 +742,8 @@ def _load_release_scoped(
                    printed_eur, corrected_eur, note, note_en,
                    unit_is_whole_budget, printed_code, printed_unit_slug,
                    group_id, group_title, group_title_en, group_reason, group_reason_en,
-                   printed_pages, evidence_pages, printed_source, printed_totals
+                   printed_pages, evidence_pages, printed_source, printed_totals,
+                   source_line
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY plan_year DESC, sha256 ASC, position ASC
@@ -762,7 +764,7 @@ def _load_release_scoped(
                     unit_name=str(c[6]),
                     statement=str(c[7]),
                     part=int(c[8]),
-                    page=int(c[9]),
+                    page=None if c[9] is None else int(c[9]),
                     printed_level=None if c[10] is None else str(c[10]),
                     printed_key=None if c[11] is None else str(c[11]),
                     printed_name=None if c[12] is None else str(c[12]),
@@ -790,6 +792,7 @@ def _load_release_scoped(
                     printed_totals=(
                         tuple(dict(item) for item in raw_pt) if isinstance(raw_pt, list) else ()
                     ),
+                    source_line=(None if len(c) <= 35 or c[35] is None else int(c[35])),
                 )
             )
 
@@ -995,7 +998,7 @@ def _load_release_scoped(
                 overall_rows = cur.execute(
                     """
                     SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
-                           fiscal_year, amount_eur, document_sha256, page
+                           fiscal_year, amount_eur, document_sha256, page, source_line
                     FROM published.haushalt_supplement_overall
                     WHERE release_id = %s
                     ORDER BY plan_year DESC, statement ASC, supplement ASC, row_no ASC,
@@ -1007,7 +1010,7 @@ def _load_release_scoped(
                 overall_rows = cur.execute(
                     """
                     SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
-                           fiscal_year, amount_eur, document_sha256, page
+                           fiscal_year, amount_eur, document_sha256, page, source_line
                     FROM published.haushalt_supplement_overall
                     WHERE release_id = %s AND plan_year = %s
                     ORDER BY plan_year DESC, statement ASC, supplement ASC, row_no ASC,
@@ -1027,7 +1030,8 @@ def _load_release_scoped(
                     fiscal_year=None if r[7] is None else int(r[7]),
                     amount_eur=int(r[8]),
                     document_sha256=str(r[9]).strip(),
-                    page=int(r[10]),
+                    page=None if r[10] is None else int(r[10]),
+                    source_line=None if len(r) <= 11 or r[11] is None else int(r[11]),
                 )
                 for r in overall_rows
             )
@@ -1967,6 +1971,8 @@ def _correction_dict(
         "corrected_eur": corr.corrected_eur,
         "note": corr.note,
     }
+    if corr.source_line is not None:
+        out["source_line"] = corr.source_line
     if corr.note_en is not None:
         out["note_en"] = corr.note_en
     if corr.group_id is not None:
@@ -2118,7 +2124,7 @@ def _supplement_ref_dict(doc: DocumentRow) -> dict[str, Any]:
     if doc.supplement is None:
         msg = f"Expected supplementary budget document with non-null supplement, got {doc.sha256}"
         raise ValueError(msg)
-    return {
+    out: dict[str, Any] = {
         "number": doc.supplement,
         "title": doc.title,
         "official_url": doc.official_url,
@@ -2126,6 +2132,9 @@ def _supplement_ref_dict(doc: DocumentRow) -> dict[str, Any]:
         "pages": doc.pages,
         "source_date": _format_date(doc.source_date),
     }
+    if doc.source_lines is not None:
+        out["source_lines"] = doc.source_lines
+    return out
 
 
 def _unit_ref_dict(unit: UnitRow) -> dict[str, Any]:
@@ -2642,27 +2651,31 @@ def _index_overall_rows(
     units_by_slug: Mapping[str, UnitRow],
     amounts_by_unit: Mapping[str, tuple[AmountRow, ...]],
 ) -> tuple[
-    dict[tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int]]],
-    dict[tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int]]],
+    dict[tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int | None, int | None]]],
+    dict[
+        tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int | None, int | None]]
+    ],
 ]:
     """Index original and supplementary overall-plan printed rows for whole-budget verification."""
-    orig_rows: dict[tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int]]] = (
-        defaultdict(dict)
-    )
-    supp_rows: dict[tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int]]] = (
-        defaultdict(dict)
-    )
+    orig_rows: dict[
+        tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int | None, int | None]]
+    ] = defaultdict(dict)
+    supp_rows: dict[
+        tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int | None, int | None]]
+    ] = defaultdict(dict)
 
     ars = data.release.ars
     for ov_row in data.supplement_overall:
-        if ov_row.ars != ars or ov_row.plan_year != plan_year or ov_row.page is None:
+        if ov_row.ars != ars or ov_row.plan_year != plan_year:
+            continue
+        if ov_row.page is None and ov_row.source_line is None:
             continue
         role = column_role(ov_row.kind, ov_row.fiscal_year, plan_year)
         fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year
         col_key = (fy, role)
         supp_rows[(ov_row.statement, ov_row.supplement, ov_row.document_sha256, col_key)][
             ov_row.row_no
-        ] = (ov_row.amount_eur, ov_row.page)
+        ] = (ov_row.amount_eur, ov_row.page, ov_row.source_line)
 
     for slug, unit in units_by_slug.items():
         if unit.level != OVERALL_PLAN_UNIT.level:
@@ -2683,18 +2696,20 @@ def _index_overall_rows(
                     if (
                         row.replaced_amount_eur is not None
                         and row.replaced_document_sha256 is not None
-                        and row.replaced_page is not None
+                        and (row.replaced_page is not None or row.replaced_source_line is not None)
                     ):
                         orig_rows[(stmt, col_key)][row.row_no] = (
                             row.replaced_amount_eur,
                             row.replaced_document_sha256,
                             row.replaced_page,
+                            row.replaced_source_line,
                         )
-                elif row.page is not None:
+                elif row.page is not None or row.source_line is not None:
                     orig_rows[(stmt, col_key)][row.row_no] = (
                         row.amount_eur,
                         row.document_sha256,
                         row.page,
+                        row.source_line,
                     )
 
     return dict(orig_rows), dict(supp_rows)
@@ -2706,20 +2721,21 @@ def _apply_overall_provenance(
     statement: str,
     row_fields: Sequence[tuple[str, int]],
     overall_orig_rows: Mapping[
-        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int]]
+        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int | None, int | None]]
     ],
     overall_supp_rows: Mapping[
-        tuple[str, int, str, tuple[int | None, str]], Mapping[int, tuple[int, int]]
+        tuple[str, int, str, tuple[int | None, str]],
+        Mapping[int, tuple[int, int | None, int | None]],
     ],
 ) -> tuple[_StatementFigures, ...]:
     """Verify whole-budget totals field by field against printed overall-plan rows.
 
     When every changed figure in a supplemented column matches the corresponding
     printed row of the supplement's overall plan, clears ``derived`` and sets
-    ``supplement_page`` to the first page among those changed rows; otherwise
-    marks ``derived: True`` and ``supplement_page: None``. Sets ``page`` by the
-    same field-by-field check against the original plan's own overall table
-    (leaving ``page: None`` whenever that table was not read or differs).
+    ``supplement_page`` / ``supplement_source_line`` to the first evidence among
+    those changed rows; otherwise marks ``derived: True`` and clears supplement
+    evidence. Sets ``page`` / ``source_line`` by the same field-by-field check
+    against the original plan's own overall table.
     """
     verified: list[_StatementFigures] = []
     for entry in figures:
@@ -2744,6 +2760,7 @@ def _apply_overall_provenance(
         supp_map = overall_supp_rows.get((statement, top_supp, top_supp_sha, col_key), {})
 
         supp_pages: list[int] = []
+        supp_lines: list[int] = []
         supp_all_match = True
         for field_name, row_no in changed_fields:
             cur_val = cur_map.get(field_name)
@@ -2751,18 +2768,27 @@ def _apply_overall_provenance(
             if cur_val is None or printed is None or printed[0] != cur_val:
                 supp_all_match = False
                 break
-            supp_pages.append(printed[1])
+            if printed[1] is not None:
+                supp_pages.append(printed[1])
+            if printed[2] is not None:
+                supp_lines.append(printed[2])
 
-        if supp_all_match and supp_pages:
-            rep["supplement_page"] = min(supp_pages)
+        if supp_all_match and (supp_pages or supp_lines):
+            rep["supplement_page"] = min(supp_pages) if supp_pages else None
+            if supp_lines:
+                rep["supplement_source_line"] = min(supp_lines)
+            else:
+                rep.pop("supplement_source_line", None)
             rep.pop("derived", None)
         else:
             rep["supplement_page"] = None
+            rep.pop("supplement_source_line", None)
             rep["derived"] = True
 
         orig_sha = str(rep["document_sha256"])
         orig_map = overall_orig_rows.get((statement, col_key), {})
         orig_pages: list[int] = []
+        orig_lines: list[int] = []
         orig_all_match = True
         for field_name, row_no in changed_fields:
             orig_val = rep.get(field_name)
@@ -2775,9 +2801,16 @@ def _apply_overall_provenance(
             ):
                 orig_all_match = False
                 break
-            orig_pages.append(printed_orig[2])
+            if printed_orig[2] is not None:
+                orig_pages.append(printed_orig[2])
+            if printed_orig[3] is not None:
+                orig_lines.append(printed_orig[3])
 
         rep["page"] = min(orig_pages) if orig_all_match and orig_pages else None
+        if orig_all_match and orig_lines:
+            rep["source_line"] = min(orig_lines)
+        else:
+            rep.pop("source_line", None)
 
         verified.append(
             _StatementFigures(
@@ -2880,6 +2913,10 @@ def _apply_overall_kinds_provenance(
                 )
                 if supp_matched and printed_supp is not None:
                     rep["supplement_page"] = printed_supp[1]
+                    if printed_supp[2] is not None:
+                        rep["supplement_source_line"] = printed_supp[2]
+                    else:
+                        rep.pop("supplement_source_line", None)
                     rep.pop("derived", None)
 
                 orig_sha = str(rep["document_sha256"])
@@ -2893,8 +2930,13 @@ def _apply_overall_kinds_provenance(
                 )
                 if orig_matched and printed_orig is not None:
                     rep["page"] = printed_orig[2]
+                    if printed_orig[3] is not None:
+                        rep["source_line"] = printed_orig[3]
+                    else:
+                        rep.pop("source_line", None)
                 elif supp_matched:
                     rep["page"] = None
+                    rep.pop("source_line", None)
 
                 new_replaced.append(rep)
 

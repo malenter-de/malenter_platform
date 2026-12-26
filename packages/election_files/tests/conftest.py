@@ -92,6 +92,42 @@ def wahlen_sh_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def kreis_ploen_archive() -> Path:
+    """Return the path to the archived KREIS_PLOEN/LANDTAGSWAHL folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_KREIS_PLOEN_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_KREIS_PLOEN_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_KREIS_PLOEN_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def kreis_oh_archive() -> Path:
+    """Return the path to the archived KREIS_OH/WAHLEN folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_KREIS_OH_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_KREIS_OH_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_KREIS_OH_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def malente_archive() -> Path:
+    """Return the path to the archived MALENTE_DE/WAHLEN folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_MALENTE_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_MALENTE_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_MALENTE_ARCHIVE does not exist: {path}")
+    return path
+
+
 def write_zip(path: Path, members: dict[str, bytes]) -> Path:
     """Write an in-memory mapping of ``member_name -> bytes`` into a ZIP file."""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:

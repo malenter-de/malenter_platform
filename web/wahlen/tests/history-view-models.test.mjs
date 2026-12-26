@@ -242,3 +242,42 @@ test("Places M1: buildTurnoutViewModel preserves breaks (joined: false and break
 	assert.equal(postalFed.points[1].joined, false, "postalSeries must preserve joined: false across breaks");
 	assert.equal(postalFed.points[1].breakReason, "Wahlrechtsänderung zwischen 2017 und 2021.");
 });
+
+test("M2: unknown-basis turnout series states portal withholds overall turnout because postal basis is unstated", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mutated = structuredClone(turnoutHistory);
+	mutated.series.push({
+		kind: "mayor",
+		points: [
+			{
+				election: "buergermeisterwahl-2022",
+				date: "2022-05-08",
+				turnout: {
+					basis: "unknown",
+					entitled: 9260,
+					voters: 5523,
+					turnout_percent: null,
+					ballot_box_percent: null,
+					with_card: null,
+					with_card_percent: null,
+					valid: 5398,
+					invalid: 125,
+				},
+				joined: false,
+				break_reason: null,
+			},
+		],
+	});
+
+	const deModel = buildTurnoutViewModel(mutated, catalogue, "de");
+	const deNote = deModel.omittedTurnoutNotes.join(" ");
+	assert.doesNotMatch(deNote, /weist die Quelle keine Wahlbeteiligung aus/);
+	assert.match(deNote, /Briefwahl.*Bürgermeisterwahl|Bürgermeisterwahl/);
+	assert.match(deNote, /Quelle.*nicht an.*Briefwahl|offen/i);
+
+	const enModel = buildTurnoutViewModel(mutated, catalogue, "en");
+	const enNote = enModel.omittedTurnoutNotes.join(" ");
+	assert.doesNotMatch(enNote, /The source states no turnout figure/i);
+	assert.match(enNote, /does not state whether postal votes/i);
+	assert.match(enNote, /Mayoral election/);
+});

@@ -29,5 +29,6 @@
   [the population pipeline](development/population-pipeline.md),
   [the finance-statistics pipeline](development/finance-stats-pipeline.md),
   [maintaining election records](development/elections-records.md),
+  [running a calendar round](development/calendar-round.md),
   [handling a new source document](development/sources.md), and
   [deploying the budget portal](development/deploy.md)

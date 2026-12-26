@@ -36,10 +36,15 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   categories, cross-source matching, corrections, source status,
   `published.termine_*` release, frozen API answers, independently verified
   `.ics`/RSS feeds and atomic contract-scoped upload);
-  `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
+  `haushalt` (load, register, release, freeze, answers);
+  [`beteiligungen`](packages/beteiligungen/README.md) (organisations,
+  relations, yearly holding facts from statutory overviews, printed-sum and
+  cross-document conflict checks, release, answers and freeze against
+  `spec/api/beteiligungen.openapi.yaml`); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
-  [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
-  answers and freeze without a database); the budget portal
+  [`wahlen`](packages/wahlen/README.md) (internal `wahlen` schema, transactional
+  loader, DB read-back, pipeline wiring, places, parties, checks, answers and
+  freeze; `published.wahlen_*` release next); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); the elections portal `web/wahlen/` (Start, All elections, One
   election, Places, One place, Over the years, Turnout, Council, Dates with

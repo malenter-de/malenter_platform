@@ -1,0 +1,484 @@
+openapi: 3.1.0
+info:
+  title: Organisations and holdings, read API
+  version: 0.1.0
+  summary: Released municipal organisations, holding relations and yearly holding facts for portals, programs and agents.
+  description: |
+    Every answer comes from a released version of the dataset `beteiligungen`
+    and names that release. Released data never changes, so an answer can be
+    cached for good under its release.
+
+    Organisations (`published.organisation`) and their relations
+    (`published.organisation_relation`) are released from the platform core.
+    Relations form a network, not a tree: an organisation held by several
+    municipalities or holding subsidiaries of its own can be read from both
+    sides (`holds`, `held_by`, `successors`, `predecessors`).
+
+    Yearly facts (`published.beteiligungen_fact`) come from statutory holdings
+    overviews in budget plans, supplementary budgets and annual accounts
+    (for example GemHVO § 6 Abs. 1 Nr. 13 to 17 and annex 4.4 of the annual
+    accounts). Actual (`actual`) and planned (`plan`) figures are always kept
+    apart. Whenever two documents report different values for the same yearly
+    fact, both readings stay readable in `readings` while `selected` marks the
+    reading shown (the later actual or later plan). Printed sums are recomputed
+    at load/release time and stored in `published.beteiligungen_check`.
+
+    This dataset stands alone. It never imports budget figures or adds
+    enterprise figures into a municipal budget.
+
+    Operations marked `x-frozen: true` take no query parameters. A release
+    writes every answer of theirs as a file under the path of its address with
+    `.json` appended; a running server and frozen files return the same bytes.
+
+    Licence of the data: see `licence` in every answer (SPDX id).
+  license:
+    name: MIT
+    identifier: MIT
+security: []
+servers:
+  - url: /daten/beteiligungen/{release}/api
+    description: "Frozen release answers served as static JSON files (append `.json` to any `x-frozen: true` path)."
+    variables:
+      release:
+        default: "YYYY-MM-DD.N"
+        description: Release label of the `beteiligungen` dataset.
+  - url: /
+    description: A running read-API server, wherever this document is served from.
+tags:
+  - name: organisations
+    description: Organisations, holding relations and yearly holding facts.
+paths:
+  /v1/organisations:
+    get:
+      operationId: listOrganisationAreas
+      tags: [organisations]
+      summary: The areas this release holds organisations and holdings for.
+      x-frozen: true
+      responses:
+        "200":
+          description: The areas, by regional key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrganisationAreaList"}
+  /v1/organisations/{ars}:
+    get:
+      operationId: listOrganisations
+      tags: [organisations]
+      summary: All organisations of one area, with state-law kind labels, relations from both sides and release checks.
+      x-frozen: true
+      parameters:
+        - name: ars
+          in: path
+          required: true
+          description: Official 12-digit regional key of the area.
+          schema: {type: string, pattern: "^[0-9]{12}$"}
+      responses:
+        "200":
+          description: Organisations, relations, release checks and sources for the area.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrganisationList"}
+        "404":
+          description: The release holds no organisations for this area.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+  /v1/organisations/{ars}/{key}:
+    get:
+      operationId: getOrganisation
+      tags: [organisations]
+      summary: One organisation with all validity periods, relations from both sides and yearly facts.
+      x-frozen: true
+      parameters:
+        - name: ars
+          in: path
+          required: true
+          description: Official 12-digit regional key of the reporting area.
+          schema: {type: string, pattern: "^[0-9]{12}$"}
+        - name: key
+          in: path
+          required: true
+          description: Stable instance key of the organisation.
+          schema: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+      responses:
+        "200":
+          description: The organisation's detail, relations from both sides, yearly facts and checks.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrganisationDetail"}
+        "404":
+          description: Unknown area or organisation key in this release.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+components:
+  schemas:
+    Release:
+      type: object
+      additionalProperties: false
+      required: [label, released_at, licence]
+      properties:
+        label:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$"
+        released_at: {type: string, format: date-time}
+        licence: {type: string, examples: [CC-BY-4.0]}
+    Area:
+      type: object
+      additionalProperties: false
+      required: [ars, name]
+      properties:
+        ars: {type: string, pattern: "^[0-9]{12}$"}
+        name: {type: string}
+    SeatArea:
+      type: object
+      additionalProperties: false
+      required: [key_scheme, key, name]
+      properties:
+        key_scheme: {type: string}
+        key: {type: string}
+        name: {type: [string, "null"]}
+    SourceEntry:
+      type: object
+      additionalProperties: false
+      required: [id, title, publisher, address, licence]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        publisher: {type: string}
+        address: {type: string, format: uri}
+        licence: {type: [string, "null"]}
+    DocumentRef:
+      type: object
+      additionalProperties: false
+      required: [sha256, title, kind, year, official_url]
+      properties:
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        title: {type: string}
+        kind: {type: string, enum: [budget_plan, supplementary_budget, annual_accounts]}
+        year: {type: integer}
+        official_url: {type: string, format: uri}
+    OrganisationKind:
+      type: string
+      enum:
+        - municipality
+        - municipal_enterprise
+        - public_institution
+        - company
+        - cooperative
+        - special_purpose_association
+        - special_fund
+    OrganisationPeriod:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+        - register_key
+        - kind
+        - kind_label_de
+        - kind_label_en
+        - name
+        - purpose_de
+        - purpose_en
+        - seat_area
+        - area_ars
+        - valid_from
+        - valid_to
+      properties:
+        key: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        register_key: {type: [string, "null"]}
+        kind: {$ref: "#/components/schemas/OrganisationKind"}
+        kind_label_de: {type: string}
+        kind_label_en: {type: string}
+        name: {type: string}
+        purpose_de: {type: string}
+        purpose_en: {type: string}
+        seat_area:
+          oneOf:
+            - {$ref: "#/components/schemas/SeatArea"}
+            - {type: "null"}
+        area_ars: {type: [string, "null"], pattern: "^[0-9]{12}$"}
+        valid_from: {type: [string, "null"], format: date}
+        valid_to: {type: [string, "null"], format: date}
+    OrganisationRef:
+      type: object
+      additionalProperties: false
+      required: [key, name, kind, kind_label_de, kind_label_en]
+      properties:
+        key: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/OrganisationKind"}
+        kind_label_de: {type: string}
+        kind_label_en: {type: string}
+    RelationEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - other
+        - kind
+        - share_pct
+        - capital_eur
+        - valid_from
+        - valid_to
+        - document_sha256
+        - official_url
+        - source_note
+      properties:
+        other: {$ref: "#/components/schemas/OrganisationRef"}
+        kind: {type: string, enum: [share, membership, successor]}
+        share_pct: {type: [string, "null"]}
+        capital_eur: {type: [integer, "null"]}
+        valid_from: {type: [string, "null"], format: date}
+        valid_to: {type: [string, "null"], format: date}
+        document_sha256: {type: [string, "null"], pattern: "^[0-9a-f]{64}$"}
+        official_url: {type: [string, "null"], format: uri}
+        source_note: {type: [string, "null"]}
+    RelationSides:
+      type: object
+      additionalProperties: false
+      required: [holds, held_by, successors, predecessors]
+      properties:
+        holds:
+          type: array
+          items: {$ref: "#/components/schemas/RelationEntry"}
+          description: Outgoing `share` and `membership` relations where this organisation is the holder.
+        held_by:
+          type: array
+          items: {$ref: "#/components/schemas/RelationEntry"}
+          description: Incoming `share` and `membership` relations where this organisation is held.
+        successors:
+          type: array
+          items: {$ref: "#/components/schemas/RelationEntry"}
+          description: Outgoing `successor` relations leading to what followed this organisation.
+        predecessors:
+          type: array
+          items: {$ref: "#/components/schemas/RelationEntry"}
+          description: Incoming `successor` relations naming what preceded this organisation.
+    FactMetric:
+      type: string
+      enum:
+        - capital
+        - holder_capital
+        - share_pct
+        - result
+        - holder_payment
+        - equity
+        - loans
+        - loans_opening
+        - loans_borrowing
+        - loans_repayment
+        - investments
+        - total_debt_core
+        - total_debt_cash
+        - total_debt_i
+        - total_debt_ii
+    FactReading:
+      type: object
+      additionalProperties: false
+      required:
+        - value
+        - unit
+        - precision_eur
+        - overview
+        - printed_name
+        - document_year
+        - document_kind
+        - document_title
+        - official_url
+        - document_sha256
+        - page
+        - source_line
+        - selected
+        - basis_inferred
+      properties:
+        value: {type: string}
+        unit: {type: string, enum: [EUR, percent]}
+        precision_eur: {type: [integer, "null"]}
+        overview:
+          type: string
+          enum:
+            - nr13_overview
+            - nr14_financial_position
+            - nr15_loans
+            - nr16_investments
+            - nr17_total_debt
+            - annex44_overview
+        printed_name: {type: string}
+        document_year: {type: integer}
+        document_kind: {type: string, enum: [budget_plan, supplementary_budget, annual_accounts]}
+        document_title: {type: string}
+        official_url: {type: string, format: uri}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: [integer, "null"], minimum: 1}
+        source_line: {type: [integer, "null"], minimum: 1}
+        selected: {type: boolean}
+        basis_inferred: {type: boolean}
+    YearlyFact:
+      type: object
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - metric
+        - basis
+        - basis_inferred
+        - holder_key
+        - value
+        - unit
+        - precision_eur
+        - conflict_status
+        - selected
+        - readings
+      properties:
+        fiscal_year: {type: integer}
+        metric: {$ref: "#/components/schemas/FactMetric"}
+        basis: {type: string, enum: [actual, plan]}
+        basis_inferred: {type: boolean}
+        holder_key: {type: [string, "null"]}
+        value: {type: string}
+        unit: {type: string, enum: [EUR, percent]}
+        precision_eur: {type: [integer, "null"]}
+        conflict_status: {type: string, enum: [single, agrees, differs]}
+        selected: {$ref: "#/components/schemas/FactReading"}
+        readings:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/FactReading"}
+    ReleaseCheck:
+      type: object
+      additionalProperties: false
+      required:
+        - check_group
+        - overview
+        - check_kind
+        - subject
+        - fiscal_year
+        - printed_value
+        - computed_value
+        - tolerance
+        - status
+        - document_sha256
+        - page
+        - source_line
+        - note
+      properties:
+        check_group: {type: string, enum: [sum, conflict]}
+        overview:
+          type: string
+          enum:
+            - nr13_overview
+            - nr14_financial_position
+            - nr15_loans
+            - nr16_investments
+            - nr17_total_debt
+            - annex44_overview
+            - cross_document
+        check_kind:
+          type: string
+          enum: [total_debt_i, total_debt_ii, loan_rollforward, share_capital, multi_document_fact]
+        subject: {type: string}
+        fiscal_year: {type: [integer, "null"]}
+        printed_value: {type: [string, "null"]}
+        computed_value: {type: [string, "null"]}
+        tolerance: {type: [string, "null"]}
+        status: {type: string, enum: [exact, rounding, agrees, differs, failed]}
+        document_sha256: {type: [string, "null"], pattern: "^[0-9a-f]{64}$"}
+        page: {type: [integer, "null"], minimum: 1}
+        source_line: {type: [integer, "null"], minimum: 1}
+        note: {type: [string, "null"]}
+    OrganisationSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+        - current
+        - periods
+        - relations
+        - fact_count
+        - years
+      properties:
+        key: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        current: {$ref: "#/components/schemas/OrganisationPeriod"}
+        periods:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/OrganisationPeriod"}
+        relations: {$ref: "#/components/schemas/RelationSides"}
+        fact_count: {type: integer, minimum: 0}
+        years:
+          type: array
+          items: {type: integer}
+    OrganisationAreaList:
+      type: object
+      additionalProperties: false
+      required: [release, areas]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        areas:
+          type: array
+          items: {$ref: "#/components/schemas/Area"}
+    OrganisationList:
+      type: object
+      additionalProperties: false
+      required: [release, area, organisations, checks, sources]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        organisations:
+          type: array
+          items: {$ref: "#/components/schemas/OrganisationSummary"}
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/ReleaseCheck"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/SourceEntry"}
+    OrganisationDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - release
+        - area
+        - key
+        - current
+        - periods
+        - relations
+        - facts
+        - checks
+        - documents
+        - sources
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        key: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        current: {$ref: "#/components/schemas/OrganisationPeriod"}
+        periods:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/OrganisationPeriod"}
+        relations: {$ref: "#/components/schemas/RelationSides"}
+        facts:
+          type: array
+          items: {$ref: "#/components/schemas/YearlyFact"}
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/ReleaseCheck"}
+        documents:
+          type: array
+          items: {$ref: "#/components/schemas/DocumentRef"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/SourceEntry"}
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details naming the fault and what exists instead.
+      additionalProperties: false
+      required: [type, title, status, code, detail, allowed]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        detail: {type: string}
+        allowed:
+          type: array
+          items: {type: string}

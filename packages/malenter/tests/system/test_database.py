@@ -32,9 +32,11 @@ PLATFORM_SCHEMAS = (
     "haushalt",
     "bevoelkerung",
     "finanzstatistik",
+    "beteiligungen",
     "intake",
     "published",
     "termine",
+    "wahlen",
 )
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
 OWNER_ROLE = "malenter_owner"
@@ -482,6 +484,73 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
             """
         ).fetchone()
         assert termine_event_id is not None
+
+        org_muni_id = conn.execute(
+            """
+            INSERT INTO core.organisation
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id, area_ars)
+            VALUES (
+                %s, 'probe-muni', 'municipality', 'Probe Municipality',
+                'Selbstverwaltung.', 'Self-government.', %s, %s, '999990000001'
+            )
+            RETURNING id
+            """,
+            (area_id[0], area_id[0], area_id[0]),
+        ).fetchone()
+        assert org_muni_id is not None
+
+        org_co_id = conn.execute(
+            """
+            INSERT INTO core.organisation
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
+            VALUES (
+                %s, 'probe-co', 'company', 'Probe GmbH',
+                'Versorgung.', 'Utilities.', %s, NULL
+            )
+            RETURNING id
+            """,
+            (area_id[0], area_id[0]),
+        ).fetchone()
+        assert org_co_id is not None
+
+        wahlen_election_id = conn.execute(
+            """
+            INSERT INTO wahlen.election (
+                slug, kind, election_date, round, area_id, title, title_en, coverage
+            ) VALUES (
+                'probe-election-2025', 'federal', '2025-02-23', 1, %s,
+                'Bundestagswahl 2025', 'Federal Election 2025', 'districts'
+            )
+            RETURNING id
+            """,
+            (area_id[0],),
+        ).fetchone()
+        assert wahlen_election_id is not None
+
+        wahlen_load_id = conn.execute(
+            """
+            INSERT INTO wahlen.load (
+                election_id, document_id, source_key, version, reader,
+                role, result_status, channel, is_current
+            ) VALUES (
+                %s, %s, 'probe-src', 1, 'federal_zip 0.1.0',
+                'primary', 'final', 'official', true
+            )
+            RETURNING id
+            """,
+            (wahlen_election_id[0], doc_id[0]),
+        ).fetchone()
+        assert wahlen_load_id is not None
+
+        wahlen_contest_id = conn.execute(
+            """
+            INSERT INTO wahlen.contest (load_id, kind, position, leads)
+            VALUES (%s, 'second_vote', 1, true)
+            RETURNING id
+            """,
+            (wahlen_load_id[0],),
+        ).fetchone()
+        assert wahlen_contest_id is not None
 
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
             ("core.area_level", "hierarchy"): lambda c, val: (
@@ -1556,6 +1625,529 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("wahlen.election", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.election (
+                        slug, kind, election_date, round, area_id, title, title_en, coverage
+                    ) VALUES (
+                        'probe-kind', %s, '2025-03-01', 1, %s, 'Wahl', 'Election', 'districts'
+                    )
+                    """,
+                    (val, area_id[0]),
+                ),
+                None,
+            )[1],
+            ("wahlen.election", "coverage"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.election (
+                        slug, kind, election_date, round, area_id, title, title_en, coverage
+                    ) VALUES (
+                        'probe-cov', 'federal', '2025-03-02', 1, %s, 'Wahl', 'Election', %s
+                    )
+                    """,
+                    (area_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.party", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.party (key, name, short_name, kind, evidence)
+                    VALUES ('probe-party', 'Probe Partei', 'PP', %s, 'Single printed name.')
+                    """,
+                    (val,),
+                ),
+                None,
+            )[1],
+            ("wahlen.load", "role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.load (
+                        election_id, document_id, source_key, version, reader,
+                        role, result_status, channel, is_current
+                    ) VALUES (
+                        %s, %s, 'probe-role', 2, 'federal_zip 0.1.0',
+                        %s, 'final', 'official', false
+                    )
+                    """,
+                    (wahlen_election_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.load", "result_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.load (
+                        election_id, document_id, source_key, version, reader,
+                        role, result_status, channel, is_current
+                    ) VALUES (
+                        %s, %s, 'probe-status', 3, 'federal_zip 0.1.0',
+                        'second_source', %s, 'official', false
+                    )
+                    """,
+                    (wahlen_election_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.load", "channel"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.load (
+                        election_id, document_id, source_key, version, reader,
+                        role, result_status, channel, is_current
+                    ) VALUES (
+                        %s, %s, 'probe-channel', 4, 'federal_zip 0.1.0',
+                        'second_source', 'final', %s, false
+                    )
+                    """,
+                    (wahlen_election_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.contest", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.contest (load_id, kind, position, leads)
+                    VALUES (%s, %s, 2, false)
+                    """,
+                    (wahlen_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.option", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.option (
+                        contest_id, position, kind, printed_name, source_column
+                    ) VALUES (%s, 1, %s, 'Option A', 'Option A')
+                    """,
+                    (wahlen_contest_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.unit", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.unit (
+                        load_id, area_id, position, is_printed_total, area_key,
+                        kind, postal_mode, number, source_ref
+                    ) VALUES (
+                        %s, %s, 1, false, '999990000001',
+                        %s, NULL, '001', 'line 1'
+                    )
+                    """,
+                    (wahlen_load_id[0], area_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.unit", "postal_mode"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.unit (
+                        load_id, area_id, position, is_printed_total, area_key,
+                        kind, postal_mode, number, source_ref
+                    ) VALUES (
+                        %s, %s, 2, %s, '999990000001',
+                        %s, %s, '002', 'line 2'
+                    )
+                    """,
+                    (
+                        wahlen_load_id[0],
+                        area_id[0],
+                        val == "excluded",
+                        "total" if val == "excluded" else "ballot_box",
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
+            ("wahlen.unit", "election_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.unit (
+                        load_id, area_id, position, is_printed_total, area_key,
+                        kind, postal_mode, election_kind, number, source_ref
+                    ) VALUES (
+                        %s, %s, 3, false, '999990000001',
+                        'ballot_box', 'separate', %s, '003', 'line 3'
+                    )
+                    """,
+                    (wahlen_load_id[0], area_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.check", "name"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.check (load_id, name, passed, status, accepted)
+                    VALUES (%s, %s, true, 'passed', false)
+                    """,
+                    (wahlen_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.check (load_id, name, passed, status, accepted)
+                    VALUES (%s, 'votes_equal_valid', %s, %s, false)
+                    """,
+                    (
+                        wahlen_load_id[0],
+                        True if val == "passed" else (False if val == "failed" else None),
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
+            ("core.organisation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO core.organisation (
+                        owner_area_id, key, kind, name, purpose_de, purpose_en,
+                        seat_area_id, area_id, area_ars
+                    ) VALUES (
+                        %s, 'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s, %s
+                    )
+                    """,
+                    (
+                        area_id[0],
+                        val,
+                        area_id[0],
+                        area_id[0] if val == "municipality" else None,
+                        "999990000001" if val == "municipality" else None,
+                    ),
+                ),
+                None,
+            )[1],
+            ("core.organisation_relation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO core.organisation_relation (
+                        owner_area_id, holder_id, held_id, kind, share_pct
+                    ) VALUES (%s, %s, %s, %s, 50.0000)
+                    """,
+                    (area_id[0], org_muni_id[0], org_co_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.organisation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.organisation (
+                        release_id, key, kind, kind_label_de, kind_label_en,
+                        name, purpose_de, purpose_en
+                    ) VALUES (
+                        %s, 'probe-pub-org', %s, 'Label DE', 'Label EN',
+                        'Probe Org', 'Zweck.', 'Purpose.'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.organisation_relation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.organisation_relation (
+                        release_id, holder_key, held_key, kind
+                    ) VALUES (%s, 'probe-muni', 'probe-co', %s)
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "metric"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, %s, 'actual', 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', %s, 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, %s,
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, 'EUR',
+                        %s, 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "document_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, %s, 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, %s, 'total_debt_i', '2026', 100, 100, 0, 'exact', 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, 'nr17_total_debt', %s, '2026', 100, 100, 0, 'exact', 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, 'nr17_total_debt', 'total_debt_i', '2026',
+                        100, 100, 0, %s, 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "metric"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        %s, 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', %s, 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, %s, 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', %s, 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "document_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, %s, 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "conflict_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "check_group"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', %s, 'nr17_total_debt', 'total_debt_i', '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', %s, 'total_debt_i', '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', 'nr17_total_debt', %s, '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', 'nr17_total_debt', 'total_debt_i', '2026', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (
@@ -1625,6 +2217,9 @@ def test_malenter_api_role_privileges(
             conn.execute("SELECT count(*) FROM finanzstatistik.indicator")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM wahlen.election")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM core.document")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
@@ -1635,6 +2230,18 @@ def test_malenter_api_role_privileges(
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM core.area_relation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.organisation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.organisation_relation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM beteiligungen.holding_fact")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM beteiligungen.sum_check")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
@@ -1936,7 +2543,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
     def expected_future_table_privs(role: str, schema: str) -> set[str]:
         write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if role == "malenter_loader":
-            if schema in {"haushalt", "bevoelkerung", "finanzstatistik", "intake"}:
+            if schema in {"haushalt", "bevoelkerung", "finanzstatistik", "beteiligungen", "intake"}:
                 return write
             return {"SELECT"} if schema == "core" else set()
         if role == "malenter_release":
@@ -1944,7 +2551,8 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 return write
             return (
                 {"SELECT"}
-                if schema in {"core", "haushalt", "bevoelkerung", "finanzstatistik"}
+                if schema
+                in {"core", "haushalt", "bevoelkerung", "finanzstatistik", "beteiligungen"}
                 else set()
             )
         if role == "malenter_api":
@@ -2090,6 +2698,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             conn.execute("CREATE TABLE haushalt._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE bevoelkerung._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE finanzstatistik._future_probe (id serial PRIMARY KEY)")
+            conn.execute("CREATE TABLE beteiligungen._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
             conn.execute("CREATE TABLE published._future_probe (id serial PRIMARY KEY)")
             conn.execute("RESET ROLE")
@@ -2099,6 +2708,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 ("haushalt", "_future_probe"),
                 ("bevoelkerung", "_future_probe"),
                 ("finanzstatistik", "_future_probe"),
+                ("beteiligungen", "_future_probe"),
                 ("intake", "_future_probe"),
                 ("published", "_future_probe"),
             )
@@ -2120,6 +2730,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 ("malenter_loader", "haushalt._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "bevoelkerung._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "finanzstatistik._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_loader", "beteiligungen._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "intake._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_release", "published._future_probe_id_seq"): {"USAGE", "SELECT"},
             }
@@ -2127,6 +2738,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 "haushalt._future_probe_id_seq",
                 "bevoelkerung._future_probe_id_seq",
                 "finanzstatistik._future_probe_id_seq",
+                "beteiligungen._future_probe_id_seq",
                 "intake._future_probe_id_seq",
                 "published._future_probe_id_seq",
             ):
@@ -3152,3 +3764,451 @@ def test_migration_0032_fails_with_sentence_on_undecidable_item_no(database_url:
 
     with pytest.raises(Exception, match="cannot decide item_kind"):
         db.upgrade(database_url, "0032")
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0033_wahlen_upgrade_downgrade_empty_and_filled(database_url: str) -> None:
+    """Revision 0033 upgrades cleanly from 0032 and downgrades cleanly on empty and filled DBs."""
+    # 1. Empty database: 0032 -> 0033 -> 0032 -> 0033
+    db.upgrade(database_url, "0032")
+    db.upgrade(database_url, "0033")
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = 'wahlen'").fetchone() == (
+            1,
+        )
+    db.downgrade(database_url, "0032")
+    with psycopg.connect(database_url) as conn:
+        assert (
+            conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = 'wahlen'").fetchone() is None
+        )
+    db.upgrade(database_url, "0033")
+
+    # 2. Filled database: populate every wahlen.* table, then downgrade cleanly to 0032 and back.
+    with psycopg.connect(database_url) as conn:
+        muni_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000010', '999990000010', 'Testgemeinde') "
+            "RETURNING id"
+        ).fetchone()
+        assert muni_id is not None
+        place_area_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'local', %s, NULL, 'Norddorf') RETURNING id",
+            (build_local_key("999990000010", "norddorf"),),
+        ).fetchone()
+        assert place_area_id is not None
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('w-src', 'Elections', 'State', 'https://example.invalid/w')"
+        )
+        doc_id = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES
+                ('w-src', 'election_results', 'BTW 2025', 'https://example.invalid/btw.zip',
+                 'btw.zip', %s, 100, now())
+            RETURNING id
+            """,
+            ("a" * 64,),
+        ).fetchone()
+        assert doc_id is not None
+        elec_id = conn.execute(
+            """
+            INSERT INTO wahlen.election (
+                slug, kind, election_date, round, area_id, title, title_en, coverage
+            ) VALUES (
+                'bundestagswahl-2025', 'federal', '2025-02-23', 1, %s,
+                'Bundestagswahl 2025', 'Federal Election 2025', 'districts'
+            ) RETURNING id
+            """,
+            (muni_id[0],),
+        ).fetchone()
+        assert elec_id is not None
+        conn.execute(
+            """
+            INSERT INTO wahlen.party (key, name, short_name, kind, evidence)
+            VALUES ('partei-a', 'Partei A', 'PA', 'party', 'Single printed name.')
+            """
+        )
+        load_id = conn.execute(
+            """
+            INSERT INTO wahlen.load (
+                election_id, document_id, source_key, version, reader,
+                role, result_status, channel, is_current
+            ) VALUES (
+                %s, %s, 'src-btw-2025', 1, 'federal_zip 0.1.0',
+                'primary', 'final', 'official', true
+            ) RETURNING id
+            """,
+            (elec_id[0], doc_id[0]),
+        ).fetchone()
+        assert load_id is not None
+        note_id = conn.execute(
+            """
+            INSERT INTO wahlen.note (load_id, position, code, message, source_ref)
+            VALUES (%s, 1, 'negative_vote_count', 'Printed -1', 'line 2')
+            RETURNING id
+            """,
+            (load_id[0],),
+        ).fetchone()
+        assert note_id is not None
+        contest_id = conn.execute(
+            """
+            INSERT INTO wahlen.contest (
+                load_id, kind, position, votes_per_voter, leads, regular_seats, awarded_seats
+            ) VALUES (%s, 'second_vote', 1, 1, true, 19, 19)
+            RETURNING id
+            """,
+            (load_id[0],),
+        ).fetchone()
+        assert contest_id is not None
+        option_id = conn.execute(
+            """
+            INSERT INTO wahlen.option (
+                contest_id, position, kind, printed_name, printed_short, source_column, party_key
+            ) VALUES (%s, 1, 'list', 'Partei A', 'PA', 'PA', 'partei-a')
+            RETURNING id
+            """,
+            (contest_id[0],),
+        ).fetchone()
+        assert option_id is not None
+        unit_id = conn.execute(
+            """
+            INSERT INTO wahlen.unit (
+                load_id, area_id, position, is_printed_total, area_key,
+                kind, postal_mode, number, printed_name, source_ref
+            ) VALUES (
+                %s, %s, 1, false, '999990000010',
+                'ballot_box', 'separate', '001', 'Dorfgemeinschaftshaus', 'line 2'
+            ) RETURNING id
+            """,
+            (load_id[0], muni_id[0]),
+        ).fetchone()
+        assert unit_id is not None
+        conn.execute(
+            """
+            INSERT INTO wahlen.turnout (unit_id, contest_id, entitled, voters, invalid, valid)
+            VALUES (%s, %s, 100, 80, 1, 79)
+            """,
+            (unit_id[0], contest_id[0]),
+        )
+        conn.execute(
+            """
+            INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id)
+            VALUES (%s, %s, -1, %s)
+            """,
+            (unit_id[0], option_id[0], note_id[0]),
+        )
+        conn.execute(
+            """
+            INSERT INTO wahlen.seat (load_id, option_id, unit_id, seats, women, men)
+            VALUES (%s, %s, %s, 5, 2, 3)
+            """,
+            (load_id[0], option_id[0], unit_id[0]),
+        )
+        place_id = conn.execute(
+            """
+            INSERT INTO wahlen.place (municipality_id, area_id, slug, name, position)
+            VALUES (%s, %s, 'norddorf', 'Norddorf', 1)
+            RETURNING id
+            """,
+            (muni_id[0], place_area_id[0]),
+        ).fetchone()
+        assert place_id is not None
+        conn.execute(
+            """
+            INSERT INTO wahlen.place_unit (
+                place_id, unit_id, comparable, break_reason_de, break_reason_en,
+                evidence, evidence_en
+            ) VALUES (
+                %s, %s, false, 'Neuer Zuschnitt.', 'Redrawn boundary.',
+                'Wahlbezirksverzeichnis', 'Polling district directory'
+            )
+            """,
+            (place_id[0], unit_id[0]),
+        )
+        conn.execute(
+            """
+            INSERT INTO wahlen.check (
+                load_id, name, passed, status, accepted, accepted_reason, note
+            ) VALUES (
+                %s, 'votes_equal_valid', false, 'failed', true,
+                'Source prints -1 in one cell.', 'unit 001'
+            )
+            """,
+            (load_id[0],),
+        )
+        conn.commit()
+
+    db.downgrade(database_url, "0032")
+    with psycopg.connect(database_url) as conn:
+        assert (
+            conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = 'wahlen'").fetchone() is None
+        )
+    db.upgrade(database_url, "0033")
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT count(*) FROM wahlen.election").fetchone() == (0,)
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
+    """Revision 0033 enforces single primary load, negative-vote note, break reasons and checks."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        muni_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000011', '999990000011', 'Testort') RETURNING id"
+        ).fetchone()
+        p1_area = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'local', %s, NULL, 'Ort A') RETURNING id",
+            (build_local_key("999990000011", "ort-a"),),
+        ).fetchone()
+        p2_area = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'local', %s, NULL, 'Ort B') RETURNING id",
+            (build_local_key("999990000011", "ort-b"),),
+        ).fetchone()
+        assert muni_id is not None and p1_area is not None and p2_area is not None
+
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('w-c', 'Elections', 'State', 'https://example.invalid/wc')"
+        )
+        doc_id = conn.execute(
+            """
+            INSERT INTO core.document
+                (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+            VALUES ('w-c', 'election_results', 'E', 'https://example.invalid/e.csv',
+                    'e.csv', %s, 50, now()) RETURNING id
+            """,
+            ("b" * 64,),
+        ).fetchone()
+        assert doc_id is not None
+        elec_id = conn.execute(
+            """
+            INSERT INTO wahlen.election
+                (slug, kind, election_date, round, area_id, title, title_en, coverage)
+            VALUES ('e-2025', 'federal', '2025-02-23', 1, %s, 'Wahl', 'Election', 'districts')
+            RETURNING id
+            """,
+            (muni_id[0],),
+        ).fetchone()
+        assert elec_id is not None
+        load_id = conn.execute(
+            """
+            INSERT INTO wahlen.load
+                (election_id, document_id, source_key, version, reader,
+                 role, result_status, channel, is_current)
+            VALUES (%s, %s, 'src-1', 1, 'federal_zip 0.1.0', 'primary', 'final', 'official', true)
+            RETURNING id
+            """,
+            (elec_id[0], doc_id[0]),
+        ).fetchone()
+        assert load_id is not None
+
+        # Only one current primary load per election.
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO wahlen.load
+                    (election_id, document_id, source_key, version, reader,
+                     role, result_status, channel, is_current)
+                VALUES (%s, %s, 'src-2', 2, 'federal_zip 0.1.0',
+                        'primary', 'final', 'official', true)
+                """,
+                (elec_id[0], doc_id[0]),
+            )
+
+        # A current second_source alongside the current primary is allowed.
+        second_load_id = conn.execute(
+            """
+            INSERT INTO wahlen.load
+                (election_id, document_id, source_key, version, reader,
+                 role, result_status, channel, is_current)
+            VALUES (%s, %s, 'src-2', 2, 'wahlen_sh 0.1.0',
+                    'second_source', 'final', 'official', true)
+            RETURNING id
+            """,
+            (elec_id[0], doc_id[0]),
+        ).fetchone()
+        assert second_load_id is not None
+
+        contest_id = conn.execute(
+            "INSERT INTO wahlen.contest (load_id, kind, position, leads) "
+            "VALUES (%s, 'second_vote', 1, true) RETURNING id",
+            (load_id[0],),
+        ).fetchone()
+        assert contest_id is not None
+        option_id = conn.execute(
+            "INSERT INTO wahlen.option (contest_id, position, kind, printed_name, source_column) "
+            "VALUES (%s, 1, 'list', 'A', 'A') RETURNING id",
+            (contest_id[0],),
+        ).fetchone()
+        unit_id = conn.execute(
+            """
+            INSERT INTO wahlen.unit
+                (load_id, area_id, position, is_printed_total, area_key,
+                 kind, postal_mode, number, source_ref)
+            VALUES (%s, %s, 1, false, '999990000011', 'ballot_box', 'separate', '001', 'line 1')
+            RETURNING id
+            """,
+            (load_id[0], muni_id[0]),
+        ).fetchone()
+        assert option_id is not None and unit_id is not None
+
+        # Negative vote without note is rejected.
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.vote (unit_id, option_id, votes) VALUES (%s, %s, -3)",
+                (unit_id[0], option_id[0]),
+            )
+
+        # Negative vote with non-negative_vote_count note is rejected by trigger.
+        other_note = conn.execute(
+            "INSERT INTO wahlen.note (load_id, position, code, message) "
+            "VALUES (%s, 1, 'source_remark', 'Other') RETURNING id",
+            (load_id[0],),
+        ).fetchone()
+        assert other_note is not None
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
+                "VALUES (%s, %s, -3, %s)",
+                (unit_id[0], option_id[0], other_note[0]),
+            )
+
+        # Negative vote with negative_vote_count note from another load is rejected by trigger.
+        foreign_note = conn.execute(
+            "INSERT INTO wahlen.note (load_id, position, code, message) "
+            "VALUES (%s, 1, 'negative_vote_count', 'Foreign') RETURNING id",
+            (second_load_id[0],),
+        ).fetchone()
+        assert foreign_note is not None
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
+                "VALUES (%s, %s, -3, %s)",
+                (unit_id[0], option_id[0], foreign_note[0]),
+            )
+
+        # Negative vote with negative_vote_count note from the same load succeeds.
+        neg_note = conn.execute(
+            "INSERT INTO wahlen.note (load_id, position, code, message) "
+            "VALUES (%s, 2, 'negative_vote_count', 'Source prints -3') RETURNING id",
+            (load_id[0],),
+        ).fetchone()
+        assert neg_note is not None
+        conn.execute(
+            "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
+            "VALUES (%s, %s, -3, %s)",
+            (unit_id[0], option_id[0], neg_note[0]),
+        )
+
+        # A place break requires both German and English reasons; a unit belongs to at most one place.
+        place_a = conn.execute(
+            "INSERT INTO wahlen.place (municipality_id, area_id, slug, name, position) "
+            "VALUES (%s, %s, 'ort-a', 'Ort A', 1) RETURNING id",
+            (muni_id[0], p1_area[0]),
+        ).fetchone()
+        place_b = conn.execute(
+            "INSERT INTO wahlen.place (municipality_id, area_id, slug, name, position) "
+            "VALUES (%s, %s, 'ort-b', 'Ort B', 2) RETURNING id",
+            (muni_id[0], p2_area[0]),
+        ).fetchone()
+        assert place_a is not None and place_b is not None
+
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.place_unit "
+                "(place_id, unit_id, comparable, break_reason_de, evidence, evidence_en) "
+                "VALUES (%s, %s, false, 'Nur deutsch', 'Nachweis', 'Evidence')",
+                (place_a[0], unit_id[0]),
+            )
+
+        conn.execute(
+            "INSERT INTO wahlen.place_unit "
+            "(place_id, unit_id, comparable, evidence, evidence_en) "
+            "VALUES (%s, %s, true, 'Nachweis', 'Evidence')",
+            (place_a[0], unit_id[0]),
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.place_unit "
+                "(place_id, unit_id, comparable, evidence, evidence_en) "
+                "VALUES (%s, %s, true, 'Nachweis', 'Evidence')",
+                (place_b[0], unit_id[0]),
+            )
+
+        # Accepted check requires status = 'failed' and a non-empty accepted_reason.
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.check (load_id, name, passed, status, accepted) "
+                "VALUES (%s, 'second_source', false, 'failed', true)",
+                (load_id[0],),
+            )
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO wahlen.check "
+                "(load_id, name, passed, status, accepted, accepted_reason) "
+                "VALUES (%s, 'second_source', true, 'passed', true, 'Not failed')",
+                (load_id[0],),
+            )
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality(database_url: str) -> None:
+    """Revision 0034 takes ``municipality_part``; its downgrade refuses while one is stored."""
+    db.upgrade(database_url, "0034")
+    unit = (
+        "INSERT INTO wahlen.unit (load_id, area_id, position, is_printed_total, area_key, "
+        "kind, postal_mode, number, printed_name, source_ref) "
+        "SELECT l.id, e.area_id, %s, false, '999990000012', %s, %s, '', 'Testort WK 1 bis 4', %s "
+        "FROM wahlen.load l JOIN wahlen.election e ON e.id = l.election_id"
+    )
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            WITH a AS (
+                INSERT INTO core.area (level, key_scheme, key, ars, name)
+                VALUES ('municipality', 'ars', '999990000012', '999990000012', 'Testort')
+                RETURNING id
+            ), s AS (
+                INSERT INTO core.source (id, title, publisher, address)
+                VALUES ('w-p', 'Elections', 'State', 'https://example.invalid/wp') RETURNING id
+            ), d AS (
+                INSERT INTO core.document
+                    (source_id, kind, title, official_url, filename, sha256, bytes, fetched_at)
+                SELECT s.id, 'election_results', 'E', 'https://example.invalid/p.html',
+                       'p.html', repeat('c', 64), 50, now() FROM s RETURNING id
+            ), e AS (
+                INSERT INTO wahlen.election
+                    (area_id, slug, kind, election_date, round, title, title_en, coverage)
+                SELECT a.id, 'kw-2013', 'district_council', '2013-05-26', 1, 'K', 'C',
+                       'municipality' FROM a RETURNING id
+            )
+            INSERT INTO wahlen.load
+                (election_id, document_id, source_key, version, is_current, role, reader,
+                 result_status, licence, channel)
+            SELECT e.id, d.id, 'p', 1, true, 'primary', 'r', 'final', 'other-closed', 'official'
+            FROM e, d
+            """
+        )
+        for pos, mode in enumerate((None, "included", "separate", "excluded"), start=1):
+            conn.execute(unit, (pos, "municipality_part", mode, f"row {pos}"))
+        conn.commit()
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(unit, (9, "postal", "included", "row 9"))
+        conn.rollback()
+
+    with pytest.raises(Exception, match="ck_wahlen_unit_kind"):
+        db.downgrade(database_url, "0033")
+    with psycopg.connect(database_url) as conn:
+        conn.execute("DELETE FROM wahlen.unit")
+        conn.commit()
+    db.downgrade(database_url, "0033")
+    db.upgrade(database_url, "0034")

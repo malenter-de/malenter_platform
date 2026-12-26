@@ -1,0 +1,28 @@
+table: wahlen.note
+description: >-
+  A remark recorded by the reader for one loaded election file: source remarks,
+  merged ballot boxes, shared postal districts, unstated postal modes, or
+  negative printed counts.
+primary_key: [id]
+unique: [[load_id, position]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The reading.
+    references: wahlen.load.id
+  - name: position
+    type: integer
+    description: Order of the note in the reading, counted from 1.
+  - name: code
+    type: text
+    description: Machine-readable note code from `spec/readings/election_files.md`.
+  - name: message
+    type: text
+    description: Human-readable remark naming the figures or units concerned.
+  - name: source_ref
+    type: text
+    nullable: true
+    description: Exact line or row reference in the file; null for file-wide notes.

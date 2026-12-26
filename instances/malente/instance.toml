@@ -218,6 +218,12 @@ population_history = "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE"
 core_budget_debt = "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE"
 real_tax_comparison = "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH"
 wegweiser_finances = "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
+bundeswahlleiterin = "~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE"
+statistik_nord = "~/datasets/STATISTIK_NORD/WAHLEN_SH"
+wahlen_sh = "~/datasets/WAHLEN_SH/WAHLBEZIRKE"
+kreis_oh = "~/datasets/KREIS_OH/WAHLEN"
+kreis_ploen = "~/datasets/KREIS_PLOEN/LANDTAGSWAHL"
+malente_de = "~/datasets/MALENTE_DE/WAHLEN"
 
 [accounting]
 # The date the municipality switched from Kameralistik (cash accounting) to
@@ -378,3 +384,19 @@ title = "Termine in Malente"
 description = "Öffentliche Termine aus der Gemeinde Malente und ihren Dörfern sowie Sitzungstermine des Kreises Ostholstein aus den Kalendern von Gemeinde, Kreis, Tourismuszentrale, Kirchengemeinde, Vereinen und Parteien, jeweils mit Quelle und Stand der letzten Abfrage."
 licence = "CC-BY-4.0"
 cadence = "daily"
+
+[datasets.wahlen]
+# The dataset's entry in core.dataset, written by `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Wahlen in Malente"
+description = "Amtliche Wahlergebnisse für die Gemeinde Malente und ihre Wahlbezirke aus den Veröffentlichungen der Bundeswahlleiterin und des Statistischen Amtes für Hamburg und Schleswig-Holstein (inkl. wahlen-sh.de), rechnerisch und gegen Zweitquellen geprüft."
+licence = "CC-BY-4.0"
+cadence = "yearly"
+
+[datasets.beteiligungen]
+# The dataset's entry in core.dataset, written by `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Beteiligungen der Gemeinde Malente"
+description = "Eigenbetriebe, Kommunalunternehmen, Gesellschaften, Genossenschaften und Zweckverbände der Gemeinde Malente mit Beteiligungsverhältnissen und jährlichen Kennzahlen aus den gesetzlichen Übersichten der Haushaltspläne, Nachtragshaushalte und Jahresabschlüsse (§ 6 Abs. 1 Nr. 13–17 GemHVO SH und Anhang 4.4)."
+licence = "CC-BY-4.0"
+cadence = "yearly"

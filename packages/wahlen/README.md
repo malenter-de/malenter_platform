@@ -1,22 +1,25 @@
 # `wahlen`
 
-Application package turning neutral `election_files` readings into checked
-read-API answers matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
-without requiring a database.
+Application package turning neutral `election_files` readings into internal
+PostgreSQL tables (`wahlen.*`, migration `0033`), checked read-API answers
+matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
+and deterministic frozen JSON exports (from files or from the database).
 
 ## Modules
 
 - `wahlen.model` — plain frozen row types and reading adapter (`reading_to_election_input`).
 - `wahlen.places` — `places.toml` parser (date-range `elections = { from, to }` periods and single-election `election = "<slug>"` overrides with comparability/break rules), unit-to-place assignment, break and unresolved rules.
 - `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
-- `wahlen.checks` / `wahlen.checks_second` — arithmetic, completeness, mapping and unit-by-unit/party-by-party `second_source` checks with explicit accepted overrides (requiring `[[accepted.difference]]` entries for `second_source`) and `not_compared` / partial-comparison reporting.
-- `wahlen.math_rules` / `wahlen.anomalies` — half-up rounding, folding, shared postal-basis resolution (`resolve_postal_basis`), comparability and reading anomaly-note rules.
+- `wahlen.checks` / `wahlen.checks_second` / `wahlen.checks_second_units` / `wahlen.checks_reasons` — arithmetic, completeness, mapping and unit-by-unit/party-by-party `second_source` checks with explicit accepted overrides (requiring `[[accepted.difference]]` entries for `second_source`) and `not_compared` / `partial` reporting with bilingual `reason` text.
+- `wahlen.math_rules` / `wahlen.anomalies` — half-up rounding, folding, shared postal-basis resolution (`resolve_postal_basis`), comparability and reading anomaly-note rules. When a single-vote source omits a separate `valid` column (such as PC-Wahl script arrays) and every option has a complete integer count not exceeding `voters`, `wahlen.aggregate` sums the option votes as `valid`, omits `votes_equal_valid`, and `wahlen.prepare` adds a bilingual note to `ElectionDetail.notes`. Where a primary file leaves `result_status` unstated and every compared `second_source` passes and states `final`, `wahlen.prepare` adopts `final`.
 - `wahlen.seats` — official municipal seat extraction (regular, awarded, direct seats, women and men) without ever computing seats from votes.
 - `wahlen.answers` — pure answer builders for all ten frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`, `getDirectVotes`).
 - `wahlen.records` / `wahlen.council` / `wahlen.votes` — strict readers and checks for optional `coming.toml`, `council.toml` and `votes.toml`, election seat and gap cross-checks, and 120-day/past freshness checks.
 - `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
 - `wahlen.reader` — runs every `election_files` reader behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
-- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
+- `wahlen.load` / `wahlen.load_source` — transactional loader into schema `wahlen` as `malenter_loader` using the shared sandboxed reading path, `malenter.load` and `malenter.areas`, running all checks (including cross-source checks) before commit, preserving earlier load versions and storing accepted red checks with their reasons.
+- `wahlen.db_read` — reads current loaded elections back from `wahlen.*` into plain `ElectionInput` structures (preserving `None`, zero vs absent options, notes, seats and second sources) and freezes validated JSON answers (`freeze_from_db`) identical to file-based freezing.
+- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `load` loads archived election files into PostgreSQL (`just wahlen-load`), `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
 
 ## Instance configuration (`instances/<name>/elections/`)
 
@@ -34,9 +37,11 @@ Every municipality instance declares its election metadata and overrides under
   - `[[election.source]]` — one or more files per election (exactly one with
     `role = "primary"`, any number with `role = "second_source"`):
     - `id` (unique across the instance), `format` (`"federal_zip"`,
-      `"state_workbook"`, `"municipal_table"` or `"wahlen_sh_csv"`),
+      `"state_workbook"`, `"municipal_table"`, `"wahlen_sh_csv"`,
+      `"pcwahl_js"`, `"pcwahl_html"`, `"html_table"` or `"pdf_table"`),
       optional `archive` (named publisher root passed via
       `--archive <name>=<dir>`), `file` (relative path under the archive root).
+    - Optional `area_name` (area name passed to multi-area local readers; defaults to the instance's `[area].name`).
     - Optional `companion` and `companion_sha256` (64 lowercase hex digits;
       `companion` is required for `format = "wahlen_sh_csv"`, and both keys
       must be set together).
@@ -80,13 +85,22 @@ Every municipality instance declares its election metadata and overrides under
 
 ```bash
 uv run --locked python -m wahlen read <file> \
-  [--key <official-key>] [--companion <field-names.xlsx>] [--instance instances/malente]
+  [--key <official-key>] [--area-name <area-name>] [--companion <field-names.xlsx>] [--instance instances/malente]
+
+uv run --locked python -m wahlen load \
+  --instance instances/malente \
+  --source wahlen_bundeswahlleiterin \
+  --fetched-at 2026-12-25 \
+  ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE/bundestag-2025/btw25_wbz.zip
 
 uv run --locked python -m wahlen freeze \
   --instance instances/malente \
   --archive bundeswahlleiterin=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   --archive statistik_nord=~/datasets/STATISTIK_NORD/WAHLEN_SH \
   --archive wahlen_sh=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
+  --archive kreis_oh=~/datasets/KREIS_OH/WAHLEN \
+  --archive kreis_ploen=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
+  --archive malente_de=~/datasets/MALENTE_DE/WAHLEN \
   --out _workspace/wahlen_api
 
 uv run --locked python -m wahlen records --instance instances/malente

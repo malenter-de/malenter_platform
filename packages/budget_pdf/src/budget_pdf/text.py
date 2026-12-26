@@ -19,16 +19,18 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 from pdfminer.converter import PDFPageAggregator
 from pdfminer.layout import LTChar, LTComponent, LTContainer, LTCurve, LTPage, LTRect
 from pdfminer.pdfcolor import PDFColorSpace
+from pdfminer.pdfdevice import PDFDevice
 from pdfminer.pdfdocument import PDFDocument
-from pdfminer.pdffont import PDFFont
+from pdfminer.pdffont import PDFFont, PDFUnicodeNotDefined
 from pdfminer.pdfinterp import PDFGraphicState, PDFPageInterpreter, PDFResourceManager, PDFStackT
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdfparser import PDFParser
-from pdfminer.pdftypes import dict_value, resolve1
+from pdfminer.pdftypes import PDFStream, dict_value, list_value, resolve1
 from pdfminer.psparser import PSLiteral, literal_name
 from pdfminer.utils import Matrix, PathSegment, apply_matrix_pt
 
@@ -495,3 +497,139 @@ def read_pages(path: Path, numbers: Iterable[int] | None = None) -> Iterator[Pag
             alphabet_size=alphabet.size,
             dropped_shapes=list(alphabet.dropped),
         )
+
+
+_BT_ET_OR_TF_OR_DO_RE = re.compile(
+    rb"(?:^|[\s\r\n])BT[\s\r\n].*?[\s\r\n]ET(?=$|[\s\r\n])"
+    rb"|/[^\s/\[\]()<>]+\s+[\d.\-]+\s+Tf"
+    rb"|/[^\s/\[\]()<>]+\s+Do\b",
+    re.DOTALL,
+)
+
+
+class _FastTextDevice(PDFDevice):
+    """Minimal pdfminer device collecting only decoded Unicode text for page pre-scanning."""
+
+    def __init__(self, rsrcmgr: PDFResourceManager) -> None:
+        super().__init__(rsrcmgr)
+        self.chunks: list[str] = []
+
+    def render_string(
+        self,
+        textstate: Any,
+        seq: Any,
+        ncs: Any,
+        graphicstate: Any,
+    ) -> None:
+        del ncs, graphicstate
+        font = textstate.font
+        if font is None:
+            return
+        fontname = getattr(font, "fontname", "")
+        for obj in seq:
+            if isinstance(obj, bytes):
+                for cid in font.decode(obj):
+                    try:
+                        ch = font.to_unichr(cid)
+                    except PDFUnicodeNotDefined:
+                        ch = f"(cid:{cid})"
+                    repaired, _ = decode(ch, fontname)
+                    self.chunks.append(repaired)
+        self.chunks.append(" ")
+
+
+def scan_pages_matching_tokens(
+    path: Path,
+    tokens: Sequence[str],
+    *,
+    neighbor_radius: int = 1,
+) -> tuple[int, list[int], list[tuple[int, str]]]:
+    """Scan every page's text blocks without rendering vector paths to locate matching pages.
+
+    Returns ``(total_pages, candidate_page_numbers, unreadable_pages)`` where
+    ``candidate_page_numbers`` includes ``±neighbor_radius`` adjacent pages
+    around each match, and ``unreadable_pages`` records ``(page_no, reason)``
+    for pages carrying no text layer or heavily undecodable glyphs so callers
+    can surface scan-only gaps when no headings match.
+    """
+    lowered = tuple(tok.lower() for tok in tokens)
+    nospace = tuple(tok.replace(" ", "") for tok in lowered)
+
+    hits: list[int] = []
+    unreadable: list[tuple[int, str]] = []
+    total_pages = 0
+    with path.open("rb") as handle:
+        document = PDFDocument(PDFParser(handle))
+        rsrcmgr = PDFResourceManager()
+        device = _FastTextDevice(rsrcmgr)
+        interpreter = PDFPageInterpreter(rsrcmgr, device)
+        for page_no, pdf_page in enumerate(PDFPage.create_pages(document), start=1):
+            total_pages = page_no
+            if pdf_page.contents is None:
+                unreadable.append(
+                    (
+                        page_no,
+                        "page has no readable text layer (raster scan)",
+                    )
+                )
+                continue
+            raw_parts = []
+            for stream_ref in list_value(pdf_page.contents):
+                resolved = resolve1(stream_ref)
+                if hasattr(resolved, "get_data"):
+                    raw_parts.append(resolved.get_data())
+            if not raw_parts:
+                unreadable.append(
+                    (
+                        page_no,
+                        "page has no readable text layer (raster scan)",
+                    )
+                )
+                continue
+            blocks = _BT_ET_OR_TF_OR_DO_RE.findall(b"\n".join(raw_parts))
+            if not blocks:
+                unreadable.append(
+                    (
+                        page_no,
+                        "page has no readable text layer (raster scan)",
+                    )
+                )
+                continue
+            filtered = b"\n".join(blocks)
+            stream = PDFStream({}, filtered)
+            stream.set_objid(1, 0)
+            device.chunks.clear()
+            interpreter.init_state((1, 0, 0, 1, 0, 0))
+            interpreter.init_resources(pdf_page.resources)
+            interpreter.execute([stream])
+            raw_text = "".join(device.chunks)
+            if not raw_text.strip():
+                unreadable.append(
+                    (
+                        page_no,
+                        "page has no readable text layer (raster scan)",
+                    )
+                )
+                continue
+            if raw_text.count(UNKNOWN) >= 10:
+                unreadable.append(
+                    (
+                        page_no,
+                        "page contains undecodable font glyphs",
+                    )
+                )
+            txt = raw_text.lower()
+            txt_ns = "".join(txt.split())
+            if any(tok in txt for tok in lowered) or any(tok in txt_ns for tok in nospace):
+                hits.append(page_no)
+
+    if not hits:
+        return total_pages, [], unreadable
+
+    candidates: set[int] = set()
+    for pno in hits:
+        for delta in range(-neighbor_radius, neighbor_radius + 1):
+            neighbor = pno + delta
+            if 1 <= neighbor <= total_pages:
+                candidates.add(neighbor)
+    return total_pages, sorted(candidates), unreadable

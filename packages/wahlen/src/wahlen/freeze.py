@@ -100,7 +100,7 @@ def _resolve_archive_root(
     return archives
 
 
-def _verify_file_sha256(file_path: Path, expected_sha256: str) -> None:
+def _verify_file_sha256(file_path: Path, expected_sha256: str) -> str:
     if not file_path.is_file():
         raise FileNotFoundError(f"Declared election archive not found: {file_path}")
     actual_sha = sha256_file(file_path)
@@ -110,6 +110,10 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> None:
             expected=expected_sha256,
             actual=actual_sha,
         )
+    return actual_sha
+
+
+_LOCAL_SOURCE_FORMATS = frozenset({"pcwahl_js", "pcwahl_html", "html_table", "pdf_table"})
 
 
 def _validate_source_format(
@@ -139,31 +143,69 @@ def _validate_source_format(
             f"Source {sid!r} declares format='wahlen_sh_csv' but file is {file_path.name!r} "
             f"with companion {companion_path.name if companion_path else None!r}"
         )
+    elif fmt == "pcwahl_js":
+        if suffix != ".js" or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format='pcwahl_js' but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt in ("pcwahl_html", "html_table"):
+        if suffix not in (".html", ".htm") or companion_path is not None:
+            raise ValueError(
+                f"Source {sid!r} declares format={fmt!r} but file is {file_path.name!r} "
+                f"(companion={'set' if companion_path else 'none'})"
+            )
+    elif fmt == "pdf_table" and (suffix != ".pdf" or companion_path is not None):
+        raise ValueError(
+            f"Source {sid!r} declares format='pdf_table' but file is {file_path.name!r} "
+            f"(companion={'set' if companion_path else 'none'})"
+        )
 
 
-def _read_verified_source(
+def read_verified_election_source(
     decl: ElectionDecl,
     source_decl: ElectionSourceDecl,
     *,
-    archive_dir: Path | Mapping[str, Path],
+    file_path: Path,
+    companion_path: Path | None,
     ars: str,
+    area_name: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
-) -> ElectionInput:
-    root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
-    file_path = root / source_decl.file
-    _verify_file_sha256(file_path, source_decl.meta.sha256)
+    verify_sha256: bool = True,
+) -> tuple[ElectionInput, str, int]:
+    """Verify hashes, read ``file_path`` inside the sandbox and return ``(input, sha256, bytes)``.
 
-    companion_path: Path | None = None
-    if source_decl.companion is not None:
-        assert source_decl.companion_sha256 is not None
-        companion_path = root / source_decl.companion
-        _verify_file_sha256(companion_path, source_decl.companion_sha256)
+    Shared single path used by both :func:`freeze_instance` and the database
+    loader so file verification, format checks, sandboxed reading and
+    ``Reading`` -> ``ElectionInput`` conversion exist in one place only.
+    """
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Declared election archive not found: {file_path}")
+    actual_sha = (
+        _verify_file_sha256(file_path, source_decl.meta.sha256)
+        if verify_sha256
+        else sha256_file(file_path)
+    )
+    file_bytes = file_path.stat().st_size
+
+    if companion_path is not None:
+        if not companion_path.is_file():
+            raise FileNotFoundError(f"Declared election companion not found: {companion_path}")
+        if verify_sha256 and source_decl.companion_sha256 is not None:
+            _verify_file_sha256(companion_path, source_decl.companion_sha256)
 
     _validate_source_format(source_decl, file_path, companion_path)
+
+    eff_area_name = (
+        source_decl.area_name or area_name
+        if source_decl.format in _LOCAL_SOURCE_FORMATS
+        else source_decl.area_name
+    )
 
     reading = read_election_file_sandboxed(
         file_path,
         key=ars,
+        area_name=eff_area_name,
         companion=companion_path,
         publisher_url=source_decl.meta.official_url,
         state_prefix=source_decl.state_prefix,
@@ -187,7 +229,7 @@ def _read_verified_source(
             f"but {file_path.name!r} produced municipality-only totals (expected municipal_table)"
         )
 
-    return reading_to_election_input(
+    election_input = reading_to_election_input(
         reading,
         slug=decl.slug,
         kind=decl.kind,
@@ -198,6 +240,32 @@ def _read_verified_source(
         votes_per_voter=decl.votes_per_voter,
         reader_notes=(decl.note,) if decl.note is not None else (),
     )
+    return election_input, actual_sha, file_bytes
+
+
+def _read_verified_source(
+    decl: ElectionDecl,
+    source_decl: ElectionSourceDecl,
+    *,
+    archive_dir: Path | Mapping[str, Path],
+    ars: str,
+    area_name: str | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+) -> ElectionInput:
+    root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
+    file_path = root / source_decl.file
+    companion_path = root / source_decl.companion if source_decl.companion is not None else None
+    election_input, _, _ = read_verified_election_source(
+        decl,
+        source_decl,
+        file_path=file_path,
+        companion_path=companion_path,
+        ars=ars,
+        area_name=area_name,
+        intake_exceptions=intake_exceptions,
+        verify_sha256=True,
+    )
+    return election_input
 
 
 def load_election_inputs_from_archive(
@@ -216,6 +284,7 @@ def load_election_inputs_from_archive(
             source_decl,
             archive_dir=archive_dir,
             ars=cfg.area.ars,
+            area_name=cfg.area.name,
             intake_exceptions=cfg.intake_exceptions,
         )
 
@@ -418,4 +487,5 @@ __all__ = [
     "freeze_instance",
     "freeze_prepared_data",
     "load_election_inputs_from_archive",
+    "read_verified_election_source",
 ]

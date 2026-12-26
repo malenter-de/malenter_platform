@@ -100,7 +100,7 @@ both or neither is a validation error at construction time (`ValueError`).
 | `amounts` | `dict[int, int]` | Map `column_number -> amount` |
 | `comparison` | `int \| null` | Printed comparison-column value for annual accounts |
 | `dashes` | `set[int]` | Column numbers printing an explicit dash (`-`) |
-| `item_kind` | `"account" \| "product" \| "subrow" \| null` | Explicit semantic kind of the item (`account`, `product`, or `subrow`); when `null`, classified on load by the proven rule (`^\d{1,2}[a-f]$` → `subrow`, `^\d{7}$` → `account`, `^\d{5}$` → `product`) and refused if undecidable |
+| `item_kind` | `"account" \| "product" \| "subrow" \| null` | Explicit semantic kind of the item (`account`, `product`, or `subrow`); when `null`, classified on load by the state profile's proven rule (`^\d{1,2}[a-f]$` → `subrow`, `^\d{7}$` → `account`, `^\d{5}$` → `product`). If undecidable, the item line and its amounts are left out (not stored in `haushalt.line` / `haushalt.amount`), named in `check_notes`, and the table is marked `incomplete` |
 | `account` | `str \| null` | Account number when the item carries an account (`item_kind = "account"`) |
 | `product` | `str \| null` | Product number when the item carries a product (`item_kind = "product"`, or a form-free row carrying both `product` and `account`) |
 
@@ -138,10 +138,10 @@ both or neither is a validation error at construction time (`ValueError`).
 | Model-form (`form_free = false`) | `rounding` | Only differences within rounding tolerance (half a euro per term) | yes |
 | Model-form (`form_free = false`) | `failed` | At least one total differs beyond rounding | no (held back) |
 | Model-form (`form_free = false`) | `incomplete` | Missing row/amount/column or reader problem | no (held back) |
-| Form-free (`form_free = true`) | `sums_only` | No state model form checked; every supplied `printed_totals` column equals the sum of `items` (within rounding when whole euros, exact when cents) | yes (never labeled `exact`) |
+| Form-free (`form_free = true`) | `sums_only` | No state model form checked; at least one `printed_totals` column was supplied and every supplied total equals the sum of `items` (within rounding when whole euros, exact when cents). Covers the whole table, including any column without a printed total (which is noted as unproven in `check_notes`); never labeled `exact` | yes (never labeled `exact`) |
 | Form-free (`form_free = true`) | `unchecked` | No state model form and no `printed_totals` supplied; items are syntactically valid with no reader problems, no sums proved | yes (never labeled `exact`) |
 | Form-free (`form_free = true`) | `failed` | At least one supplied `printed_totals` column disagrees with the sum of `items` beyond rounding | no (held back) |
-| Form-free (`form_free = true`) | `incomplete` | Empty items list, unknown column kind, or reader problem | no (held back) |
+| Form-free (`form_free = true`) | `incomplete` | Any of the seven form-free completeness failures — empty `columns`, empty `items`, attached model-form `rows`, attached model-form `subrows`, a column with an unknown `kind`, a `printed_totals` entry for an undeclared column, or an item amount for an undeclared column — or non-empty `table.problems` | no (held back) |
 
 Nothing without a checked model form is ever given `exact` or `rounding`.
 

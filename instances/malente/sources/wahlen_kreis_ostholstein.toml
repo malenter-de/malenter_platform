@@ -1,0 +1,101 @@
+# Pages of the county of Ostholstein: municipal elections by district and county elections by constituency.
+# Per-file download URLs, SHA-256 digests, licences and election metadata live
+# solely in instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# KREIS_OH/WAHLEN (~/code/infra/datasets).
+id = "wahlen_kreis_ostholstein"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Wahlergebnisse des Kreises Ostholstein"
+publisher = "Kreis Ostholstein, Kreiswahlleitung"
+address = "http://wahlen.kreis-oh.de"
+
+[manual_check]
+month = 10
+reason = "The publisher announces no new result files; archive a new one in KREIS_OH/WAHLEN and declare it in instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_kreis_ostholstein.toml"
+catalogue = "KREIS_OH/WAHLEN"
+
+[load]
+archive = "kreis_oh"
+order = 110
+
+[[load.documents]]
+path = "2026-12-25/GW2008/malente.htm"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/KW2013/wahl.html"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "2026-12-25/BW2005/BW92899.htm"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/BW2009E/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/BW2009Z/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/BW2013/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/BW2017/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/EW2009/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/EW2014/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/EW2019KWG/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/KW2008/KW311.htm"
+skip_reason = "Not read: constituency page of the county election 2008, whose districts come from statistik_nord."
+
+[[load.documents]]
+path = "2026-12-25/KW2008/KW312.htm"
+skip_reason = "Not read: constituency page of the county election 2008, whose districts come from statistik_nord."
+
+[[load.documents]]
+path = "2026-12-25/KW2008/KW313.htm"
+skip_reason = "Not read: constituency page of the county election 2008, whose districts come from statistik_nord."
+
+[[load.documents]]
+path = "2026-12-25/KW2008/KW314.htm"
+skip_reason = "Not read: constituency page of the county election 2008, whose districts come from statistik_nord."
+
+[[load.documents]]
+path = "2026-12-25/KW2008/KW315.htm"
+skip_reason = "Not read: constituency page of the county election 2008, whose districts come from statistik_nord."
+
+[[load.documents]]
+path = "2026-12-25/KW2018/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/LW2009E/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/LW2009Z/wahl.html"
+skip_reason = "Not read: the figures of this election come from another declared file."
+
+[[load.documents]]
+path = "2026-12-25/pcwahl.js"
+skip_reason = "Script of the result pages; carries no result."
