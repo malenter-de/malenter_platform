@@ -446,6 +446,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         str,
         str,
         int,
+        int | None,
         dict[str, tuple[str, str]],
         dict[str, str],
     ],
@@ -456,6 +457,7 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "landtag-2022/ergebnis-download.csv",
         "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
         2072,
+        None,
         {
             "010550016000": ("1927", "1406"),
             "010545492000": ("4494", "4394"),
@@ -466,29 +468,28 @@ _CSV_POSTAL_CARD_SPECS: tuple[
         "federal-2021",
         "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
         "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
-        2377,
+        2387,
+        0,
         {
-            "01054992": ("5561", "5290"),
             "01053943": ("740", "683"),
         },
-        {"01055924": "2615"},
+        {},
     ),
     (
         "federal-2025",
         "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
         "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
-        2429,
-        {
-            "01054917": ("3395", "2739"),
-            "01054992": ("5044", "4859"),
-        },
-        {"01055924": "2413"},
+        2443,
+        0,
+        {},
+        {},
     ),
     (
         "europe-2024",
         "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
         "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
         2329,
+        None,
         {
             "010545417000": ("2637", "2151"),
             "010545492000": ("3860", "3688"),
@@ -502,12 +503,13 @@ _CSV_POSTAL_CARD_SPECS: tuple[
 def test_archive_csv_shared_and_unlinked_postal_districts(
     wahlen_sh_archive: Path,
 ) -> None:
-    """M2 & L4: all 11 CSV shared/unlinked postal districts and exact separate counts."""
+    """M1/M2/L4: CSV shared/unlinked postal districts, VG links, and exact separate counts."""
     for (
         label,
         csv_rel,
         comp_rel,
         want_separate,
+        want_null_bb,
         want_exceed,
         want_unlinked,
     ) in _CSV_POSTAL_CARD_SPECS:
@@ -522,6 +524,13 @@ def test_archive_csv_shared_and_unlinked_postal_districts(
         assert got_separate == want_separate, (
             f"{label}: separate ballot_box count {got_separate} != {want_separate}"
         )
+        if want_null_bb is not None:
+            got_null_bb = sum(
+                1 for u in reading.units if u.kind == "ballot_box" and u.postal_mode is None
+            )
+            assert got_null_bb == want_null_bb, (
+                f"{label}: null ballot_box count {got_null_bb} != {want_null_bb}"
+            )
         key_by_ref = {u.source_ref: u.area_key for u in reading.units if u.kind == "postal"}
         exceed_by_key: dict[str, list[str]] = {}
         for n in reading.notes:

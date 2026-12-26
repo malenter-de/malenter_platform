@@ -1,0 +1,67 @@
+"""Regression tests for independent review round 7 findings (M1, L1-L6)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from election_files import read_election_file
+
+from ._xlsx_helper import write_minimal_xlsx
+
+pytestmark = pytest.mark.integration
+
+_FED_CSV_HEADER = (
+    "Wahlbezirk;Wahlbezirksart;Ortsteil;Gemeinde;Amt;Verwaltungsgemeinschaft;Landkreis;Wahlkreis;"
+    "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+    "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im Waehlerverzeichnis (A3);"
+    "Waehlende gesamt (B);Urnenwaehlende laut Stimmabgabevermerk im Waehlerverzeichnis (B1);"
+    "Urnenwaehlende mit Wahlschein (B2a);Briefwaehlende (B2b);"
+    "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);"
+    "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);D1;D2;F1;F2\n"
+)
+
+
+def _write_federal_companion(tmp_path: Path) -> Path:
+    rows: list[list[object]] = [
+        ["Bundestagswahl 2025 in Testland"],
+        ["Wahlkreis", "D1", "D2", "F1", "F2"],
+        ["1", "ALP", "BVP", "ALP", "BVP"],
+    ]
+    return write_minimal_xlsx(tmp_path / "btw_comp.xlsx", [("Feldbezeichnungen", rows, None, None)])
+
+
+def test_m1_csv_links_pooled_postal_district_by_verwaltungsgemeinschaft(tmp_path: Path) -> None:
+    """M1: Verwaltungsgemeinschaft links pooled postal rows without breaking own-postal towns."""
+    csv_path = tmp_path / "btw_vg.csv"
+    csv_path.write_text(
+        _FED_CSV_HEADER
+        # VG Test: two municipalities without Amt sharing pooled postal row 77924001 (70 <= 40+40)
+        + "77010001;STIMMBEZIRK;;Dorf A;;VG Test;Kreis Test;1;200;160;40;0;120;120;0;0;2;118;1;119;70;48;71;48\n"
+        + "77016001;STIMMBEZIRK;;Dorf B;;VG Test;Kreis Test;1;200;160;40;0;120;120;0;0;2;118;1;119;70;48;71;48\n"
+        + "77924001;BRIEFWAHLBEZIRK;;;;VG Test;Kreis Test;1;0;0;0;0;70;0;0;0;1;69;1;69;40;29;41;28\n"
+        # VG Gemischt: town keeps its own postal row while Amt member links to Amt postal row
+        + "77050001;STIMMBEZIRK;;Stadt Eigen;;VG Gemischt;Kreis Test;1;300;250;50;0;180;180;0;0;3;177;2;178;100;77;101;77\n"
+        + "77950001;BRIEFWAHLBEZIRK;;Stadt Eigen;;VG Gemischt;Kreis Test;1;0;0;0;0;45;0;0;0;0;45;0;45;25;20;26;19\n"
+        + "77051001;STIMMBEZIRK;;Amt-Dorf;Amt Misch;VG Gemischt;Kreis Test;1;200;170;30;0;110;110;0;0;1;109;1;109;60;49;61;48\n"
+        + "77951001;BRIEFWAHLBEZIRK;;;Amt Misch;VG Gemischt;Kreis Test;1;0;0;0;0;25;0;0;0;0;25;0;25;15;10;15;10\n",
+        encoding="utf-8",
+    )
+    reading = read_election_file(
+        csv_path,
+        companion=_write_federal_companion(tmp_path),
+        state_prefix="990",
+    )
+    bb_by_area = {u.area_key: u for u in reading.units if u.kind == "ballot_box"}
+    assert bb_by_area["99077010"].postal_mode == "separate"
+    assert bb_by_area["99077016"].postal_mode == "separate"
+    assert bb_by_area["99077050"].postal_mode == "separate"
+    assert bb_by_area["99077051"].postal_mode == "separate"
+
+    joint_notes = [n for n in reading.notes if n.code == "joint_postal_district"]
+    assert any("99077010" in n.message and "99077924" in n.message for n in joint_notes)
+    assert any("99077016" in n.message and "99077924" in n.message for n in joint_notes)
+    assert not any("99077050" in n.message for n in joint_notes)
+    assert not any(n.code == "unlinked_postal_district" for n in reading.notes)
+    assert not any(n.code == "postal_district_exceeds_cards" for n in reading.notes)
