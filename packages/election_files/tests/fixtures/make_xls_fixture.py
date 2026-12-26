@@ -43,6 +43,7 @@ def build_biff8_workbook_stream(
     *,
     formula_cells: set[tuple[int, int]] | None = None,
     merged_ranges: list[tuple[int, int, int, int]] | None = None,
+    error_cells: dict[tuple[int, int], int] | None = None,
 ) -> bytes:
     """Build a minimal valid BIFF8 ``Workbook`` stream with one worksheet.
 
@@ -50,8 +51,11 @@ def build_biff8_workbook_stream(
     ``FORMULA`` (``0x0006``) records carrying their cached float value.
     ``merged_ranges`` holds 0-based ``(row_first, row_last, col_first, col_last)``
     tuples to emit as a BIFF8 ``MERGEDCELLS`` (``0x00E5``) record.
+    ``error_cells`` maps 0-based ``(row_idx, col_idx)`` to a BIFF error byte
+    (e.g. ``0x17`` for ``#REF!``) emitted as BIFF8 ``BOOLERR`` (``0x0205``).
     """
     formulas = formula_cells or set()
+    errors = error_cells or {}
     sheet_records = bytearray()
     # Worksheet BOF (BIFF8 = 0x0600, type = worksheet 0x0010)
     sheet_records += _biff_record(
@@ -59,6 +63,12 @@ def build_biff8_workbook_stream(
     )
     for r_idx, row in enumerate(rows):
         for c_idx, val in enumerate(row):
+            if (r_idx, c_idx) in errors:
+                # BIFF8 BOOLERR (0x0205): row, col, xf, bBoolErr, fError=1
+                sheet_records += _biff_record(
+                    0x0205, struct.pack("<HHHBB", r_idx, c_idx, 0, errors[(r_idx, c_idx)], 1)
+                )
+                continue
             if val is None or val == "":
                 continue
             if (r_idx, c_idx) in formulas and isinstance(val, (int, float)):
@@ -141,10 +151,15 @@ def write_biff8_xls(
     *,
     formula_cells: set[tuple[int, int]] | None = None,
     merged_ranges: list[tuple[int, int, int, int]] | None = None,
+    error_cells: dict[tuple[int, int], int] | None = None,
 ) -> Path:
     """Write a complete valid OLE2 BIFF8 ``.xls`` workbook to ``path``."""
     wb_stream = build_biff8_workbook_stream(
-        sheet_name, rows, formula_cells=formula_cells, merged_ranges=merged_ranges
+        sheet_name,
+        rows,
+        formula_cells=formula_cells,
+        merged_ranges=merged_ranges,
+        error_cells=error_cells,
     )
     # Pad stream to >= 4096 bytes so it lives in regular sectors (no mini-FAT needed).
     padded_len = max(4096, ((len(wb_stream) + _SECTOR_SIZE - 1) // _SECTOR_SIZE) * _SECTOR_SIZE)

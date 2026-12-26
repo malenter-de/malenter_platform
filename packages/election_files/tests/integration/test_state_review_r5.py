@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file
+from election_files import ElectionFileError, read_election_file
 
 from ._xlsx_helper import write_minimal_xlsx
 
@@ -175,3 +177,46 @@ def test_keyed_wahlen_sh_csv_single_misprint_is_note_not_unknown_column(tmp_path
     reading = read_election_file(csv_path, key="99077001", companion=comp)
     assert len(reading.units) == 1
     assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
+
+
+def test_error_cell_is_refused_not_null(tmp_path: Path) -> None:
+    """Reproduce M2 (.xlsx): an Excel error cell (#REF!) must raise ElectionFileError, not null."""
+    src = _write_state_wb(
+        tmp_path / "base_err.xlsx",
+        "Landtagswahl 2017",
+        [["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88]],
+    )
+    bad = tmp_path / "ref_error.xlsx"
+    with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(bad, "w") as zout:
+        for name in zin.namelist():
+            data = zin.read(name)
+            if "sheet1" in name:
+                data = re.sub(
+                    rb'<c r="I4"><v>300</v></c>',
+                    b'<c r="I4" t="e"><v>#REF!</v></c>',
+                    data,
+                )
+            zout.writestr(name, data)
+
+    with pytest.raises(ElectionFileError, match=r"#REF!.*ref_error\.xlsx.*2017:I4"):
+        read_election_file(bad, state_prefix="990")
+
+
+def test_xls_error_cell_is_refused_not_null(tmp_path: Path) -> None:
+    """Reproduce M2 (.xls): a BIFF BOOLERR error cell (#REF!) must raise ElectionFileError."""
+    from ..fixtures.make_xls_fixture import write_biff8_xls
+
+    rows: list[list[object]] = [
+        ["Landtagswahl 2017"],
+        _STATE_HD,
+        _STATE_CO,
+        ["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88],
+    ]
+    bad = write_biff8_xls(
+        tmp_path / "ref_error.xls",
+        "2017",
+        rows,
+        error_cells={(3, 8): 0x17},  # Row 4, col I (entitled) = #REF!
+    )
+    with pytest.raises(ElectionFileError, match=r"#REF!.*ref_error\.xls.*2017:I4"):
+        read_election_file(bad, state_prefix="990")
