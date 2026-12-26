@@ -3,11 +3,10 @@ import { copy } from "../copy/index.ts";
 import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
 import {
 	addMonthsToMonthKey,
-	compareDatesWithinDay,
+	buildMonthDayMap,
 	getBerlinTimeHHMM,
-	getEffectiveEndOn,
 	getMonthGrid,
-	getMonthRange,
+	monthHasDates,
 } from "../lib/calendar-logic.ts";
 import { formatDayHeading, formatMonthHeading, getWeekdayHeaders } from "../lib/format.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -53,41 +52,9 @@ const monthHeading = $derived(formatMonthHeading(monthKey, locale));
 const todayMonth = $derived(todayKey.slice(0, 7));
 const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
 
-const byDay = $derived.by(() => {
-	const map = new Map<string, CalendarDate[]>();
-	if (weeks.length === 0) return map;
-	const gridStart = weeks[0][0].dateKey;
-	const lastWeek = weeks[weeks.length - 1];
-	const gridEnd = lastWeek[lastWeek.length - 1].dateKey;
-	for (const d of dates) {
-		const endOn = getEffectiveEndOn(d);
-		if (d.starts_on > gridEnd || endOn < gridStart) continue;
-		const start = d.starts_on.localeCompare(gridStart) < 0 ? gridStart : d.starts_on;
-		const stop = endOn.localeCompare(gridEnd) > 0 ? gridEnd : endOn;
-		// Place date into every cell it spans inside the visible grid.
-		for (const row of weeks) {
-			for (const cell of row) {
-				if (cell.dateKey >= start && cell.dateKey <= stop) {
-					const list = map.get(cell.dateKey);
-					if (list) list.push(d);
-					else map.set(cell.dateKey, [d]);
-				}
-			}
-		}
-	}
-	for (const list of map.values()) {
-		list.sort(compareDatesWithinDay);
-	}
-	return map;
-});
+const byDay = $derived(buildMonthDayMap(dates, weeks));
 
-const monthHasAnyDates = $derived.by(() => {
-	const { startKey, endKey } = getMonthRange(monthKey);
-	for (const d of dates) {
-		if (d.starts_on <= endKey && getEffectiveEndOn(d) >= startKey) return true;
-	}
-	return false;
-});
+const monthHasAnyDates = $derived(monthHasDates(dates, monthKey));
 
 const effectiveSelectedDay = $derived.by(() => {
 	if (selectedDay?.startsWith(`${monthKey}-`)) return selectedDay;

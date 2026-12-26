@@ -170,9 +170,7 @@ export function addMonthsToMonthKey(monthKey: string, deltaMonths: number): stri
 	return `${y}-${mo}`;
 }
 
-/**
- * Build a Monday-first calendar table grid (4-6 weeks x 7 days) for `monthKey`.
- */
+/** Build a Monday-first calendar table grid (4-6 weeks x 7 days) for `monthKey`. */
 export function getMonthGrid(monthKey: string): MonthCell[][] {
 	const { startKey, daysInMonth } = getMonthRange(monthKey);
 	const firstWeekday = getIsoWeekday(startKey); // 1=Mon .. 7=Sun
@@ -193,6 +191,46 @@ export function getMonthGrid(monthKey: string): MonthCell[][] {
 		weeks.push(row);
 	}
 	return weeks;
+}
+
+/** Place every date (including every day spanned by a multi-day date) into its visible month-grid cells (L5). */
+export function buildMonthDayMap(
+	dates: readonly CalendarDate[],
+	weeks: readonly (readonly MonthCell[])[],
+): Map<string, CalendarDate[]> {
+	const map = new Map<string, CalendarDate[]>();
+	if (weeks.length === 0) return map;
+	const gridStart = weeks[0][0].dateKey;
+	const lastWeek = weeks[weeks.length - 1];
+	const gridEnd = lastWeek[lastWeek.length - 1].dateKey;
+	for (const d of dates) {
+		const endOn = getEffectiveEndOn(d);
+		if (d.starts_on > gridEnd || endOn < gridStart) continue;
+		const start = d.starts_on.localeCompare(gridStart) < 0 ? gridStart : d.starts_on;
+		const stop = endOn.localeCompare(gridEnd) > 0 ? gridEnd : endOn;
+		for (const row of weeks) {
+			for (const cell of row) {
+				if (cell.dateKey >= start && cell.dateKey <= stop) {
+					const list = map.get(cell.dateKey);
+					if (list) list.push(d);
+					else map.set(cell.dateKey, [d]);
+				}
+			}
+		}
+	}
+	for (const list of map.values()) {
+		list.sort(compareDatesWithinDay);
+	}
+	return map;
+}
+
+/** True when at least one date overlaps the calendar month `monthKey`. */
+export function monthHasDates(dates: readonly CalendarDate[], monthKey: string): boolean {
+	const { startKey, endKey } = getMonthRange(monthKey);
+	for (const d of dates) {
+		if (d.starts_on <= endKey && getEffectiveEndOn(d) >= startKey) return true;
+	}
+	return false;
 }
 
 /**
@@ -239,10 +277,12 @@ export function overlapsRange(d: CalendarDate, startKey: string, endKey: string)
 
 /**
  * Case-insensitive and umlaut-equivalent normalization (`ä` = `ae`, `ö` = `oe`,
- * `ü` = `ue`, `ß` = `ss`, combining marks stripped).
+ * `ü` = `ue`, `ß` = `ss`, combining marks stripped). Normalizes to NFC first so
+ * decomposed NFD umlauts (e.g. `a\u0308`) match umlaut and ASCII spellings alike (L1).
  */
 export function normalizeSearchText(input: string): string {
 	return input
+		.normalize("NFC")
 		.toLowerCase()
 		.replaceAll("ä", "ae")
 		.replaceAll("ö", "oe")

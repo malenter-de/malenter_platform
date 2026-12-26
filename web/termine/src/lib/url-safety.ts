@@ -29,8 +29,8 @@ function isValidDateTime(value: unknown): value is string {
 	return !Number.isNaN(Date.parse(value));
 }
 
-function isNonEmptyString(value: unknown): value is string {
-	return typeof value === "string" && value.length > 0;
+function isString(value: unknown): value is string {
+	return typeof value === "string";
 }
 
 function isNullableString(value: unknown): value is string | null {
@@ -48,7 +48,7 @@ function isStringArray(value: unknown): value is string[] {
 function isValidSourceRef(value: unknown): boolean {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
 	const rec = value as Record<string, unknown>;
-	return isNonEmptyString(rec.id) && isNonEmptyString(rec.name) && typeof rec.url === "string";
+	return isString(rec.id) && isString(rec.name) && isString(rec.url);
 }
 
 function isValidPlace(value: unknown): boolean {
@@ -56,7 +56,7 @@ function isValidPlace(value: unknown): boolean {
 	if (typeof value !== "object" || Array.isArray(value)) return false;
 	const rec = value as Record<string, unknown>;
 	return (
-		isNonEmptyString(rec.name) &&
+		isString(rec.name) &&
 		isNullableString(rec.address) &&
 		isNullableString(rec.village) &&
 		typeof rec.outside === "boolean" &&
@@ -171,7 +171,7 @@ export function serializeFilterStateToUrl(state: UrlViewState, defaultMonth: str
 export function isValidLiveDateList(raw: unknown): raw is DateList {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
 	const rec = raw as Record<string, unknown>;
-	if (!isValidDateTime(rec.written_at) || !isNonEmptyString(rec.licence) || !Array.isArray(rec.dates)) {
+	if (!isValidDateTime(rec.written_at) || !isString(rec.licence) || !Array.isArray(rec.dates)) {
 		return false;
 	}
 	for (let i = 0; i < rec.dates.length; i += 1) {
@@ -179,8 +179,8 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 		if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
 		const d = item as Record<string, unknown>;
 		if (
-			!isNonEmptyString(d.event) ||
-			!isNonEmptyString(d.title) ||
+			!isString(d.event) ||
+			!isString(d.title) ||
 			!isNullableString(d.summary) ||
 			!isValidDateKey(d.starts_on) ||
 			(d.starts_at !== null && !isValidDateTime(d.starts_at)) ||
@@ -190,7 +190,7 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 			typeof d.status !== "string" ||
 			!VALID_STATUSES.has(d.status) ||
 			!isValidPlace(d.place) ||
-			!isNonEmptyString(d.category) ||
+			!isString(d.category) ||
 			!isNullableString(d.organiser) ||
 			!isStringArray(d.feeds) ||
 			!isValidSourceRef(d.source) ||
