@@ -51,6 +51,11 @@ def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
     population_dir = archive_root / "DEMO" / "POPULATION"
     population_history_dir = archive_root / "DEMO" / "POPULATION_HISTORY"
     stats_dir = archive_root / "DEMO" / "STATS"
+    federal_dir = archive_root / "DEMO" / "FEDERAL"
+    sn_dir = archive_root / "DEMO" / "STATISTIK_NORD"
+    wsh_dir = archive_root / "DEMO" / "WAHLEN_SH"
+    for d in (federal_dir, sn_dir, wsh_dir):
+        d.mkdir(parents=True, exist_ok=True)
 
     for path in (
         budget_dir / "Plans" / "plan_2024.pdf",
@@ -93,6 +98,9 @@ budget_pdf_archive = "{budget_dir}"
 population = "{population_dir}"
 population_history = "{population_history_dir}"
 stats = "{stats_dir}"
+bundeswahlleiterin = "{federal_dir}"
+statistik_nord = "{sn_dir}"
+wahlen_sh = "{wsh_dir}"
 
 [datasets.haushalt]
 title = "Budget Musterstadt"
@@ -619,6 +627,11 @@ def test_test_archive_env_fails_red_when_archive_missing(tmp_path: Path) -> None
         "POPULATION_ARCHIVE": str(setup.population_dir),
         "POPULATION_HISTORY_ARCHIVE": str(setup.population_history_dir),
         "FINANZSTATISTIK_ARCHIVE": str(setup.archive_root),
+        "ELECTION_FILES_FEDERAL_ARCHIVE": str(setup.archive_root / "DEMO" / "FEDERAL"),
+        "ELECTION_FILES_STATISTIK_NORD_ARCHIVE": str(
+            setup.archive_root / "DEMO" / "STATISTIK_NORD"
+        ),
+        "ELECTION_FILES_WAHLEN_SH_ARCHIVE": str(setup.archive_root / "DEMO" / "WAHLEN_SH"),
     }
 
     # Explicit override to a missing path fails red (ArchiveError, never a skip).
@@ -1948,6 +1961,7 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
         "bevoelkerung",
         "finanzstatistik",
         "termine",
+        "wahlen",
     ]
 
     assert malenter_cli.main(["datasets", "--packages"]) == 0
@@ -1957,6 +1971,7 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
         "bevoelkerung",
         "finanzstatistik",
         "termine",
+        "wahlen",
     ]
 
     # dataset <id> <step> forwards flags verbatim (including --help) to the declared module.
@@ -2010,9 +2025,9 @@ def test_h1_skipped_dataset_sharing_archive_with_known_dataset_still_runs_known(
         '[[load.documents]]\npath = "pop_2025.xlsx"\nfetched_at = "2026-12-25"\n',
         encoding="utf-8",
     )
-    wahlen_toml = sources_dir / "elections.toml"
-    wahlen_toml.write_text(
-        'id = "demo_wahlen"\ndataset = "wahlen"\ntitle = "Elections"\n'
+    uninstalled_toml = sources_dir / "environment.toml"
+    uninstalled_toml.write_text(
+        'id = "demo_umwelt"\ndataset = "umwelt"\ntitle = "Environment"\n'
         'publisher = "Office"\naddress = "https://example.invalid"\n\n'
         '[load]\narchive = "shared"\norder = 20\n\n'
         '[[load.documents]]\npath = "election_2025.csv"\nfetched_at = "2026-12-25"\n',
@@ -2022,8 +2037,8 @@ def test_h1_skipped_dataset_sharing_archive_with_known_dataset_still_runs_known(
     out_dir = tmp_path / "out"
     plan_buf = io.StringIO()
     plan_res = pipeline.run_pipeline(inst_dir, out_dir=out_dir, plan_only=True, stream=plan_buf)
-    assert [s.dataset for s in plan_res.skipped_datasets] == ["wahlen"]
-    assert plan_res.skipped_datasets[0].toml_path == wahlen_toml
+    assert [s.dataset for s in plan_res.skipped_datasets] == ["umwelt"]
+    assert plan_res.skipped_datasets[0].toml_path == uninstalled_toml
     assert "release:bevoelkerung" in [s.name for s in plan_res.steps]
 
     # A genuinely unlisted stray file in the shared archive is still caught when the skipped
@@ -2036,8 +2051,8 @@ def test_h1_skipped_dataset_sharing_archive_with_known_dataset_still_runs_known(
 
     # Even if a future skipped source uses an unfamiliar [load] shape without [[load.documents]],
     # sharing the archive still lets the known dataset run to completion.
-    wahlen_toml.write_text(
-        'id = "demo_wahlen"\ndataset = "wahlen"\ntitle = "Elections"\n'
+    uninstalled_toml.write_text(
+        'id = "demo_umwelt"\ndataset = "umwelt"\ntitle = "Environment"\n'
         'publisher = "Office"\naddress = "https://example.invalid"\n\n'
         '[load]\narchive = "shared"\norder = 20\n',
         encoding="utf-8",
@@ -2052,7 +2067,7 @@ def test_h1_skipped_dataset_sharing_archive_with_known_dataset_still_runs_known(
         stream=run_buf,
         err_stream=io.StringIO(),
     )
-    assert [s.dataset for s in run_res.skipped_datasets] == ["wahlen"]
+    assert [s.dataset for s in run_res.skipped_datasets] == ["umwelt"]
     assert "release:bevoelkerung" in [s.name for s in recorded]
     assert run_res.release_labels == {"bevoelkerung": "2026-12-23.2"}
 

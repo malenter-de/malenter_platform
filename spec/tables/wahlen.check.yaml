@@ -1,0 +1,37 @@
+table: wahlen.check
+description: >-
+  Outcome of one data or mapping check run before committing a loaded election
+  file. Red checks accepted by the instance carry their stated reason.
+primary_key: [id]
+unique: [[load_id, name]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The reading checked.
+    references: wahlen.load.id
+  - name: name
+    type: text
+    description: Name of the check.
+    codes: [votes_equal_valid, ballots_equal_voters, voters_within_entitled, units_equal_total, second_source, places_complete, options_mapped, election_kind, transcribed_twice]
+  - name: passed
+    type: boolean
+    nullable: true
+    description: True when passed, false when failed, null when not compared.
+  - name: status
+    type: text
+    description: Explicit outcome of the check.
+    codes: [passed, failed, not_compared]
+  - name: accepted
+    type: boolean
+    description: True when a red check was accepted by the instance with a reason.
+  - name: accepted_reason
+    type: text
+    nullable: true
+    description: The instance's stated reason when `accepted` is true; null otherwise.
+  - name: note
+    type: text
+    nullable: true
+    description: Diagnostic details, mismatches, or omitted comparisons.

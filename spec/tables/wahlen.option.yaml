@@ -26,6 +26,9 @@ columns:
     type: text
     nullable: true
     description: The short name as printed.
+  - name: source_column
+    type: text
+    description: Exact column heading or label as printed in the source file.
   - name: party_key
     type: text
     nullable: true

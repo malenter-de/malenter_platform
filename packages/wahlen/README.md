@@ -1,8 +1,9 @@
 # `wahlen`
 
-Application package turning neutral `election_files` readings into checked
-read-API answers matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
-without requiring a database.
+Application package turning neutral `election_files` readings into internal
+PostgreSQL tables (`wahlen.*`, migration `0033`), checked read-API answers
+matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
+and deterministic frozen JSON exports (from files or from the database).
 
 ## Modules
 
@@ -16,7 +17,9 @@ without requiring a database.
 - `wahlen.records` / `wahlen.council` / `wahlen.votes` — strict readers and checks for optional `coming.toml`, `council.toml` and `votes.toml`, election seat and gap cross-checks, and 120-day/past freshness checks.
 - `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
 - `wahlen.reader` — runs every `election_files` reader behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
-- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
+- `wahlen.load` / `wahlen.load_source` — transactional loader into schema `wahlen` as `malenter_loader` using the shared sandboxed reading path, `malenter.load` and `malenter.areas`, running all checks (including cross-source checks) before commit, preserving earlier load versions and storing accepted red checks with their reasons.
+- `wahlen.db_read` — reads current loaded elections back from `wahlen.*` into plain `ElectionInput` structures (preserving `None`, zero vs absent options, notes, seats and second sources) and freezes validated JSON answers (`freeze_from_db`) identical to file-based freezing.
+- `wahlen.freeze` / `python -m wahlen` — `read` inspects one election file inside the sandbox and emits neutral JSON, `load` loads archived election files into PostgreSQL (`just wahlen-load`), `freeze` verifies SHA-256 (including companion workbooks), runs checks/OpenAPI validation and exports deterministic JSON across named per-publisher archive roots (reading up to four files side by side), and `records` checks record freshness and past dates.
 
 ## Instance configuration (`instances/<name>/elections/`)
 
@@ -81,6 +84,12 @@ Every municipality instance declares its election metadata and overrides under
 ```bash
 uv run --locked python -m wahlen read <file> \
   [--key <official-key>] [--companion <field-names.xlsx>] [--instance instances/malente]
+
+uv run --locked python -m wahlen load \
+  --instance instances/malente \
+  --source wahlen_bundeswahlleiterin \
+  --fetched-at 2026-12-25 \
+  ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE/bundestag-2025/btw25_wbz.zip
 
 uv run --locked python -m wahlen freeze \
   --instance instances/malente \

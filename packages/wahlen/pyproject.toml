@@ -15,7 +15,11 @@ license = "MIT"
 dependencies = [
     "election_files",
     "malenter_platform",
+    "psycopg[binary]>=3.2",
 ]
+
+[project.entry-points."malenter.datasets"]
+wahlen = "wahlen"
 
 [build-system]
 requires = ["hatchling"]

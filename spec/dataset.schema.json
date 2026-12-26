@@ -7,9 +7,50 @@
   "required": [
     "id",
     "order",
-    "commands",
-    "compare"
+    "commands"
   ],
+  "if": {
+    "required": [
+      "commands"
+    ],
+    "properties": {
+      "commands": {
+        "required": [
+          "release"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "compare"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "compare"
+      ]
+    },
+    "properties": {
+      "commands": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "freeze"
+              ]
+            },
+            {
+              "required": [
+                "proof"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
   "properties": {
     "id": {
       "type": "string",
@@ -55,8 +96,7 @@
       "additionalProperties": false,
       "description": "Subprocess commands executed by malenter.pipeline and local.just for this dataset.",
       "required": [
-        "load",
-        "release"
+        "load"
       ],
       "properties": {
         "register": {
@@ -69,7 +109,7 @@
         },
         "release": {
           "$ref": "#/$defs/release_command",
-          "description": "Dataset release command. Allowed placeholders in args: {instance}, {out}, {released_by}; in note_args also {note}."
+          "description": "Optional dataset release command (omit for load-only datasets). Allowed placeholders in args: {instance}, {out}, {released_by}; in note_args also {note}."
         },
         "freeze": {
           "$ref": "#/$defs/command",
@@ -84,7 +124,7 @@
     "compare": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Released files compared byte by byte between two releases, split into three groups.",
+      "description": "Released files compared byte by byte between two releases, split into three groups. Required when commands.release is declared; omitted for load-only datasets.",
       "required": [
         "required"
       ],

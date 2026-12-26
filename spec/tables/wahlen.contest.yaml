@@ -1,17 +1,18 @@
 table: wahlen.contest
 description: >-
-  One question a voter answered in an election: the first vote, the second
-  vote, the one vote of a simple ballot, one question of a referendum.
+  One question a voter answered in a loaded election reading: the first vote,
+  the second vote, the one vote of a simple ballot, one question of a
+  referendum.
 primary_key: [id]
-unique: [[election_id, kind, position]]
+unique: [[load_id, kind, position]]
 columns:
   - name: id
     type: serial
     description: "Key of the row, written by the database."
-  - name: election_id
+  - name: load_id
     type: integer
-    description: The election.
-    references: wahlen.election.id
+    description: The reading.
+    references: wahlen.load.id
   - name: kind
     type: text
     description: >-
@@ -34,4 +35,18 @@ columns:
     type: boolean
     description: >-
       Whether this contest is shown first: the second vote for a parliament.
-      One per election.
+      One per reading.
+  - name: regular_seats
+    type: smallint
+    nullable: true
+    description: >-
+      Regular council seats by statute as printed in the file; null when no
+      seat table prints them.
+    unit: seat
+  - name: awarded_seats
+    type: smallint
+    nullable: true
+    description: >-
+      Total seats actually awarded as printed in the file; null when no seat
+      table prints them.
+    unit: seat

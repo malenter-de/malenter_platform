@@ -3,7 +3,7 @@ description: >-
   A place as residents know it, stable over the elections. Comes from the
   instance.
 primary_key: [id]
-unique: [[municipality_id, slug]]
+unique: [[municipality_id, slug], [area_id]]
 columns:
   - name: id
     type: serial
@@ -11,6 +11,10 @@ columns:
   - name: municipality_id
     type: integer
     description: The municipality it is part of.
+    references: core.area.id
+  - name: area_id
+    type: integer
+    description: The place's own `local` row in `core.area`.
     references: core.area.id
   - name: slug
     type: text

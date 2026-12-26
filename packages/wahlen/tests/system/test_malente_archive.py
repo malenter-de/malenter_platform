@@ -111,22 +111,17 @@ def _validate_all_frozen_files(out_dir: Path, validator: ContractValidator) -> l
 @pytest.mark.timeout(240)
 def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     federal_archive: Path,
-    optional_state_archives: tuple[Path, Path] | None,
+    statistik_nord_archive: Path,
+    wahlen_sh_archive: Path,
     tmp_path: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     _ = sandbox_worker_if_no_bwrap
-    if optional_state_archives is None:
-        pytest.skip(
-            "ELECTION_FILES_STATISTIK_NORD_ARCHIVE and ELECTION_FILES_WAHLEN_SH_ARCHIVE "
-            "must both be set for the full 20-election Malente freeze"
-        )
-    sn_archive, wsh_archive = optional_state_archives
     archives = {
         "bundeswahlleiterin": federal_archive,
-        "statistik_nord": sn_archive,
-        "wahlen_sh": wsh_archive,
+        "statistik_nord": statistik_nord_archive,
+        "wahlen_sh": wahlen_sh_archive,
     }
     out1 = tmp_path / "run1"
     out2 = tmp_path / "run2"
@@ -253,71 +248,78 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
 @pytest.mark.timeout(180)
 def test_malente_archive_sandboxed_readings_equal_direct_readings(
     federal_archive: Path,
-    optional_state_archives: tuple[Path, Path] | None,
-    capsys: pytest.CaptureFixture[str],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 4: sandboxed readings equal direct readings across federal and state archives."""
+    """Req. 4: sandboxed readings equal direct readings across the federal archive."""
     _ = sandbox_worker_if_no_bwrap
     for rel in sorted(federal_archive.rglob("*.zip")):
         direct = read_election_file(rel, key=MALENTE_ARS)
         sandboxed = read_election_file_sandboxed(rel, key=MALENTE_ARS)
         assert sandboxed == direct, str(rel)
 
-    if optional_state_archives is not None:
-        sn, wsh = optional_state_archives
-        state_files: list[tuple[Path, Path | None]] = [
-            (
-                sn
-                / "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
-                None,
-            ),
-            (sn / "landtag-2009/DatenL2009Wb.xls", None),
-            (sn / "landtag-2017/LTW2017_e_Inter_Down_5.xlsx", None),
-            (
-                wsh / "landtag-2022/ergebnis-download.csv",
-                wsh / "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
-            ),
-            (sn / "kommunal-2008/DatenK2008Wb.xls", None),
-            (
-                sn / "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx",
-                None,
-            ),
-            (
-                wsh / "kreiswahl-2023/ergebnis-download-kreiswahl.csv",
-                wsh / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx",
-            ),
-            (
-                sn / "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx",
-                None,
-            ),
-            (
-                wsh / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv",
-                wsh / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx",
-            ),
-            (
-                wsh / "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
-                wsh / "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
-            ),
-            (
-                wsh / "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
-                wsh / "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
-            ),
-            (
-                wsh / "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
-                wsh / "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
-            ),
-        ]
-        for fpath, comp in state_files:
-            argv = ["read", str(fpath), "--key", MALENTE_ARS]
-            if comp is not None:
-                argv.extend(["--companion", str(comp)])
-            rc = wahlen_main(argv)
-            captured = capsys.readouterr()
-            assert rc == 0, f"{fpath.name}: {captured.err}"
-            cli_reading = reading_from_json(captured.out)
-            direct_reading = read_election_file(fpath, key=MALENTE_ARS, companion=comp)
-            assert cli_reading == direct_reading, fpath.name
+
+@pytest.mark.timeout(180)
+def test_malente_archive_state_sandboxed_readings_equal_direct_readings(
+    statistik_nord_archive: Path,
+    wahlen_sh_archive: Path,
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Req. 4: sandboxed CLI readings equal direct readings across state archives."""
+    _ = sandbox_worker_if_no_bwrap
+    sn, wsh = statistik_nord_archive, wahlen_sh_archive
+    state_files: list[tuple[Path, Path | None]] = [
+        (
+            sn
+            / "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
+            None,
+        ),
+        (sn / "landtag-2009/DatenL2009Wb.xls", None),
+        (sn / "landtag-2017/LTW2017_e_Inter_Down_5.xlsx", None),
+        (
+            wsh / "landtag-2022/ergebnis-download.csv",
+            wsh / "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
+        ),
+        (sn / "kommunal-2008/DatenK2008Wb.xls", None),
+        (
+            sn / "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx",
+            None,
+        ),
+        (
+            wsh / "kreiswahl-2023/ergebnis-download-kreiswahl.csv",
+            wsh / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx",
+        ),
+        (
+            sn / "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx",
+            None,
+        ),
+        (
+            wsh / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv",
+            wsh / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx",
+        ),
+        (
+            wsh / "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
+            wsh / "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
+        ),
+        (
+            wsh / "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
+            wsh / "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
+        ),
+        (
+            wsh / "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
+            wsh / "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
+        ),
+    ]
+    for fpath, comp in state_files:
+        argv = ["read", str(fpath), "--key", MALENTE_ARS]
+        if comp is not None:
+            argv.extend(["--companion", str(comp)])
+        rc = wahlen_main(argv)
+        captured = capsys.readouterr()
+        assert rc == 0, f"{fpath.name}: {captured.err}"
+        cli_reading = reading_from_json(captured.out)
+        direct_reading = read_election_file(fpath, key=MALENTE_ARS, companion=comp)
+        assert cli_reading == direct_reading, fpath.name
 
 
 @pytest.mark.timeout(300)
