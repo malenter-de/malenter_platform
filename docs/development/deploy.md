@@ -361,3 +361,90 @@ Read the **Deploy summary** at the bottom of the workflow run first:
 | Upload guard (host format, DNS, TLS certificate, `.portal-id` download failure, or non-empty foreign folder) | **No files transferred in this run** — stopped before uploading. | Check FTP secrets, host TLS, network errors, and webspace folder contents; re-run once clear. |
 | During FTPS transfer (`Upload: incomplete`) | **Partially updated** — the target folder may hold a part of this upload (on an empty folder `.portal-id` is written before any other file; on later uploads `.deploy-manifest.json` is removed before pages go up). | Re-run `wahlen.yml` with the same tag; no manual cleanup is needed. The run is a full upload when `.deploy-manifest.json` is gone; if the transfer broke while new `_astro/` files went up, the list is still there and still true, and the run is incremental (pass `-f full=true` if in doubt). |
 | Post-deploy live check (`Upload: complete`, `Live check: failure`) | **This release is live** — all files uploaded and the manifest was written. | Read the `[FAIL]` lines in the live-check log (e.g. `.htaccess` header, 404, `.ics` MIME type, redirect, certificate expiry, or broken link), fix the cause, and re-run. |
+
+## 7. Deploying the calendar portal
+
+The calendar portal (`web/termine/`) is deployed as a static site over verified
+FTPS by [.github/workflows/termine.yml](../../.github/workflows/termine.yml).
+Unlike the budget and elections portals, its build reads no GitHub release
+asset and needs no release secret: it reads `/api/v1/{dates,feeds,sources}.json`
+directly from the portal's own public address (`[portals.termine].site` in
+`instances/<name>/instance.toml`), which the feeds' upload keeps current.
+
+### 7.1 Two uploads in one folder
+
+The calendar webspace folder is shared by two independent uploads:
+
+| Upload | Owns | Never touches |
+|---|---|---|
+| Feeds (`python -m termine publish`) | `/abo/*.ics`, `/abo/*.xml`, `/termin/<uuid>.ics`, `/api/v1/{dates,feeds,sources}.json` | HTML pages, `/termin/<uuid>/index.html`, `/_astro/`, `/_data/`, `.htaccess`, `.portal-id`, `.deploy-manifest.json` |
+| Page (`.github/workflows/termine.yml` via `scripts/deploy-upload.sh`) | Everything else: HTML pages (including `/termin/<uuid>/index.html` and joined-event redirect pages), `/_astro/`, `/_data/`, `robots.txt`, `sitemap.xml`, `.htaccess`, `.portal-id`, `.deploy-manifest.json` | Any `--foreign` feed path (`^abo/`, `^api/v1/`, `^termin/<uuid>\.ics$`) |
+
+Every mode of `scripts/deploy-upload.sh` (first upload, incremental, forced
+full, and recovery after an interrupted run) passes those three `--foreign`
+patterns to both the manifest builder and `deploy-sync.mjs`: foreign paths are
+never written into `.deploy-manifest.json`, never overwritten, and never
+deleted during `mirror --reverse --delete`. The build itself also refuses to
+finish if `web/termine/dist/` contains a file at any feed path.
+
+### 7.2 Order of the first start
+
+The feeds always go onto the webspace **before** the page:
+
+1. **Provision the webspace and secrets:** create the calendar webspace folder
+   and an FTP user restricted to it, and store `KALENDER_FTP_HOST`,
+   `KALENDER_FTP_USER`, and `KALENDER_FTP_PASSWORD` as GitHub repository
+   secrets.
+2. **Feeds first:** run the feeds' upload so `/api/v1/dates.json`,
+   `/api/v1/feeds.json`, `/api/v1/sources.json`, `/abo/*.ics`, `/abo/*.xml`,
+   and `/termin/<uuid>.ics` are live at `[portals.termine].site`.
+3. **Then the page:** run `.github/workflows/termine.yml` manually from `main`:
+   ```bash
+   gh workflow run termine.yml --ref main
+   ```
+   Optional inputs: `-f full=true` forces a full upload ignoring the remote
+   manifest; `-f smoke=false` skips the post-deploy live check.
+
+Because the feeds arrive first, `scripts/deploy-upload.sh`'s target-folder
+guard treats a folder containing only foreign feed paths (plus an optional
+host placeholder `index.htm` or `.portal-id` from an interrupted first run) as
+empty, while still refusing any unknown file at root or under `api/` or
+`termin/`. On that first start, it writes `.portal-id` (`termine`) before
+uploading the rest of `dist/`.
+
+For local or first-start builds before `/api/v1/` is live on the webspace, pass
+a local folder instead of the portal address:
+
+```bash
+just termine-fetch --from-dir <folder> --out _workspace/termine-api
+just termine-preview _workspace/termine-api
+```
+
+### 7.3 Daily rebuilds and missing secrets
+
+`.github/workflows/termine.yml` also runs once a day on `main` (05:17 UTC) so
+that expired dates leave `sitemap.xml`, joined events gain static redirect
+pages at `/termin/<id>/`, and dates added since the previous build get static
+pages (until then, `/404.html` resolves `/termin/<id>/` and `/en/event/<id>/`
+against the live `/api/v1/dates.json` while answering with HTTP 404).
+
+While any of `KALENDER_FTP_HOST`, `KALENDER_FTP_USER`, or
+`KALENDER_FTP_PASSWORD` is missing:
+
+- a **scheduled** run ends **green** with a workflow notice naming the missing
+  secret(s) and transfers nothing;
+- a **manual** run (`workflow_dispatch`) ends **red** naming the missing
+  secret(s).
+
+### 7.4 What a red run means
+
+Read the **Deploy summary** at the bottom of the workflow run first:
+
+| Where the run stopped | Live site state | Next step |
+|---|---|---|
+| Secret check (manual run) | **Unchanged** — upload never started. | Set the missing `KALENDER_FTP_*` repository secret(s) (or fix an invalid host name) and re-run. |
+| Live API fetch / OpenAPI check / empty-file guard (`fetch-api.mjs`) | **Unchanged** — upload never started. | Inspect `/api/v1/{dates,feeds,sources}.json` at `[portals.termine].site` and check the feeds' publish job (`termine publish`). The build refuses any missing, broken, schema-invalid, or empty file where the previous build was non-empty. |
+| Package check, Astro build, or foreign-path guard (`web/termine`) | **Unchanged** — upload never started. | Fix the build, contract, or foreign-path error on `main` and re-run. |
+| Upload guard (DNS, TLS certificate, `.portal-id` mismatch/download failure, or unknown non-foreign file in target folder) | **No files transferred in this run** — stopped before uploading. | Check FTP secrets, host TLS, and unexpected files in the webspace folder (including under `api/` and `termin/`); re-run once clear. |
+| During FTPS transfer (`Upload: incomplete`) | **Partially updated** — the page files may be partly updated; **all feeds stay untouched**. | Re-run `termine.yml`; no manual cleanup is needed (pass `-f full=true` if in doubt). |
+| Post-deploy live check (`Upload: complete`, `Live check: failure`) | **This build is live** — all page files uploaded and the manifest was written. | Read the `[FAIL]` lines in the live-check log (page status, `data-written-at`, `.htaccess` headers/CSP, 404 page, HTTP-to-HTTPS 301 redirect, TLS certificate expiry, or any `.ics`/RSS feed named in `feeds.json`), fix the cause, and re-run. |
