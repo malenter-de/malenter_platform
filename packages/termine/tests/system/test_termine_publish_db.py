@@ -14,8 +14,7 @@ import pytest
 
 from event_feeds import reading_to_json
 from malenter import db
-from malenter.instance import load_instance
-from malenter.register import register_instance
+from malenter.register import register_datasets
 from termine.ics_verify import parse_with_icalendar
 from termine.identity import compute_public_id
 from termine.match import set_event_join
@@ -48,6 +47,8 @@ name = "Nordsee"
 site = "https://kalender.neubach.example"
 
 [datasets.termine]
+title = "Termine Neubach"
+description = "Öffentliche Termine in Neubach."
 licence = "CC-BY-4.0"
 cadence = "daily"
 """,
@@ -151,6 +152,8 @@ def _write_source(
         f'licence = "{licence}"\n'
         "read_on = 2026-12-25\n"
         'note = "Test."\n'
+        f'note_de = "Öffentlicher Kalender von {name}."\n'
+        f'note_en = "Public calendar of {name}."\n'
         f"{rel_block}",
         encoding="utf-8",
     )
@@ -168,7 +171,7 @@ def test_termine_release_freeze_publish_roles_joins_and_retraction_on_postgres(
     inst = _write_neubach_instance(tmp_path)
 
     with psycopg.connect(database_url) as conn:
-        register_instance(conn, load_instance(inst))
+        register_datasets(conn, inst)
 
     t0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
     readings_dir = tmp_path / "readings"
