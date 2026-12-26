@@ -82,10 +82,10 @@ const COMPACT_VIEWBOX = "168 18 384 268";
 const ARC_RADIUS = 162;
 const LABEL_LEFT_X = 176;
 const LABEL_RIGHT_X = 544;
-const LABEL_MIN_Y = 72;
-const LABEL_MAX_Y = 264;
+const LABEL_MIN_Y = 64;
+const LABEL_MAX_Y = 268;
 const LABEL_LINE_HEIGHT = 15;
-const LABEL_BLOCK_GAP = 10;
+const LABEL_BLOCK_GAP = 14;
 
 function round2(n: number): number {
 	return Math.round(n * 100) / 100;
@@ -432,8 +432,8 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 	}
 
 	const innerMost = radii[0] - 18;
-	const outerTip = ARC_RADIUS + 18;
-	const labelDist = ARC_RADIUS + 34;
+	const outerTip = ARC_RADIUS + 16;
+	const labelDist = ARC_RADIUS + 36;
 	const majLabelX = round2(CX + labelDist * Math.cos(majAngle));
 	const majLabelY = round2(CY - labelDist * Math.sin(majAngle));
 	const majAnchor: "start" | "middle" | "end" =

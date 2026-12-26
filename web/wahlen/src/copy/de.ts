@@ -316,9 +316,10 @@ export const de = {
 		earlierLead: "Sitzverteilungen früherer Wahlperioden ohne Trendlinie, jeweils mit amtlicher Quelle.",
 		earlierSourceLink: "Amtliche Quelle {year} auf {host} öffnen",
 		elsewhereHeading: "Weitere gewählte Vertretungen",
-		elsewhereLead: "Für Kreis, Land, Bund und Europa verweist diese Seite auf die offiziellen Stellen.",
-		elsewhereLeavesNote: "Verlässt dieses Portal – Inhalte werden hier nicht übernommen.",
-		elsewhereOpenLink: "Offizielle Seite auf {host} öffnen",
+		elsewhereLead:
+			"Für Kreis, Land, Bund und Europa verweist diese Seite auf die offiziellen Stellen; Inhalte werden hier nicht übernommen.",
+		elsewhereLeavesNote: "Verlässt dieses Portal",
+		elsewhereOpenLink: "Auf {host} öffnen",
 		elsewhereOpenAria: "{label}: {title}",
 		levels: {
 			district: "Kreis",
@@ -339,10 +340,10 @@ export const de = {
 		sourceLinkAria: "{label}: {title} ({year})",
 		spanRange: "Zeitraum: {from} bis {to}",
 		certaintyLabel: {
-			fixed: "Festgelegter Termin",
+			fixed: "Amtlich festgelegter Tag",
 			window: "Gesetzlicher Zeitraum",
-			calculated: "Berechnet (nicht amtlich)",
-			announced: "Nur angekündigt",
+			calculated: "Aus dem Amtszeitende berechnet (nicht amtlich)",
+			announced: "Nur für ein Jahr angekündigt",
 		} as Record<"fixed" | "window" | "calculated" | "announced", string>,
 		certaintyExplanation: {
 			fixed: "Der Wahltag ist amtlich festgelegt.",

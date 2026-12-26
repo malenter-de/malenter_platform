@@ -53,7 +53,9 @@ const trailItems = [
 							<span class={`badge ${entry.certainty === "fixed" ? "badge-accent" : ""}`} data-certainty-badge>
 								{entry.certaintyLabel}
 							</span>
-							<span class="coming-kind">{entry.kindLabel}</span>
+							{!entry.title.toLowerCase().includes(entry.kindLabel.toLowerCase()) && (
+								<span class="coming-kind">{entry.kindLabel}</span>
+							)}
 						</div>
 
 						<h2 class="coming-title">{entry.title}</h2>
@@ -68,9 +70,11 @@ const trailItems = [
 							</p>
 						)}
 
-						<p class="coming-certainty-explain">{entry.certaintyExplanation}</p>
-
-						{entry.note && <p class="coming-note">{entry.note}</p>}
+						{entry.note ? (
+							<p class="coming-note">{entry.note}</p>
+						) : (
+							<p class="coming-certainty-explain">{entry.certaintyExplanation}</p>
+						)}
 
 						<div class="coming-meta">
 							<span class="coming-checked tnum">{fill(d.checkedOn, { date: entry.checkedOnFormatted })}</span>

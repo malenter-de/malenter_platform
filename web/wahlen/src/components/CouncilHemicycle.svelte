@@ -399,6 +399,19 @@ function groupColour(name: string): string {
 	.hemicycle-compact {
 		display: block;
 	}
+
+	.seats-table {
+		font-size: 0.84rem;
+	}
+
+	.seats-table th,
+	.seats-table td {
+		padding: 0.45rem 0.5rem;
+	}
+
+	.seats-table thead th.col-num {
+		white-space: normal;
+	}
 }
 
 @media (max-width: 21.5rem) {

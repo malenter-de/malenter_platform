@@ -310,9 +310,10 @@ export const en: Copy = {
 		earlierLead: "Seat distributions of earlier terms without trend lines, each with its official source.",
 		earlierSourceLink: "Open official source {year} on {host}",
 		elsewhereHeading: "Other elected bodies",
-		elsewhereLead: "For county, state, federal and European levels, this page links to the official sites.",
-		elsewhereLeavesNote: "Leaves this portal – none of their content is copied here.",
-		elsewhereOpenLink: "Open official page on {host}",
+		elsewhereLead:
+			"For county, state, federal and European levels, this page links to the official sites; none of their content is copied here.",
+		elsewhereLeavesNote: "Leaves this portal",
+		elsewhereOpenLink: "Open on {host}",
 		elsewhereOpenAria: "{label}: {title}",
 		levels: {
 			district: "County",
@@ -333,10 +334,10 @@ export const en: Copy = {
 		sourceLinkAria: "{label}: {title} ({year})",
 		spanRange: "Period: {from} to {to}",
 		certaintyLabel: {
-			fixed: "Fixed date",
-			window: "Statutory period",
-			calculated: "Calculated (not official)",
-			announced: "Announced only",
+			fixed: "Officially fixed day",
+			window: "Span of days laid down by law",
+			calculated: "Calculated from end of term (not official)",
+			announced: "Announced for a year only",
 		},
 		certaintyExplanation: {
 			fixed: "The election day is officially set.",

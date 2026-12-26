@@ -105,8 +105,8 @@ test("dates page and .ics calendar files satisfy order, certainty rules, RFC 554
 	}
 
 	// Calculated never presented as official; spans shown as spans (not single days).
-	assert.match(deHtml, /Berechnet \(nicht amtlich\)/);
-	assert.match(enHtml, /Calculated \(not official\)/);
+	assert.match(deHtml, /Aus dem Amtszeitende berechnet \(nicht amtlich\)/);
+	assert.match(enHtml, /Calculated from end of term \(not official\)/);
 	assert.match(deHtml, /1\. November 2027 bis 30\. April 2028/);
 	assert.match(deHtml, /26\. Januar 2029 bis 25\. März 2029/);
 	assert.match(deHtml, /Wahlen ohne festen Tag folgen/);
