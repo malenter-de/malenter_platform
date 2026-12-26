@@ -34,10 +34,7 @@ _LIST_PREFIX_RE = re.compile(r"^\d+\.?\)\s*")
 _ROW_NUM_PREFIX_RE = re.compile(r"^(\d{1,2})\.$")
 _FOOTNOTE_LINE_RE = re.compile(r"^(?:\*+|\d+\))\s+\S")
 _TRAILING_FOOTNOTE_RE = re.compile(r"(?:\s*\d+\)|\s*\*+)+$")
-_PAGE_FOOTER_RE = re.compile(
-    r"^(?:erstellt\s+am\b|seite\s+\d+|vorbericht\s+\d+|\d+\s*/\s*\d+|\d+)$",
-    re.IGNORECASE,
-)
+_PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}\s*/\s*\d{1,3}|\d{1,3})$")
 _NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?%?$")
 _HUNDRED = Decimal("100")
 
@@ -148,11 +145,13 @@ def _parse_german_decimal(raw: str, empty_markers: frozenset[str]) -> Decimal | 
         return None
 
 
-def _is_footer_line(line: Line) -> bool:
+def _is_footer_line(line: Line, form: HoldingsOverviewForm) -> bool:
     text = _norm_ws(line.text)
     if not text:
         return True
-    if _PAGE_FOOTER_RE.fullmatch(text):
+    if _PAGE_NUMBER_ONLY_RE.fullmatch(text):
+        return True
+    if any(re.match(pat, text, re.IGNORECASE) for pat in form.footer_line_patterns):
         return True
     return bool(re.match(r"^\(cid:\d+\)", text))
 
@@ -384,10 +383,11 @@ def _parse_nr13_or_annex44(
 ) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
     """Parse § 6 Abs. 1 Nr. 13 or Annex 4.4 holdings overview table."""
     lines = page.lines[start_idx:]
+    col_prefix = list(form.col_number_prefix)
     col_num_idx: int | None = None
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 6 and tokens[:4] == ["1", "2", "3", "4"]:
+        if len(tokens) >= max(6, len(col_prefix)) and tokens[: len(col_prefix)] == col_prefix:
             col_num_idx = i
             break
     if col_num_idx is None:
@@ -401,9 +401,17 @@ def _parse_nr13_or_annex44(
         page_number=page.number,
     )
     col_num_words = lines[col_num_idx].words
-    col2_x = col_num_words[1].centre
-    col3_x = col_num_words[2].centre
-    col4_x = col_num_words[3].centre
+    col_by_no = {int(w.text): w for w in col_num_words if w.text.isdigit()}
+    cap_w = col_by_no.get(form.nr13_capital_col)
+    hcap_w = col_by_no.get(form.nr13_holder_capital_col)
+    pct_w = col_by_no.get(form.nr13_share_pct_col)
+    if cap_w is None or hcap_w is None or pct_w is None:
+        return [], []
+    cap_x = cap_w.centre
+    hcap_x = hcap_w.centre
+    pct_x = pct_w.centre
+    last_fixed_x = max(cap_x, hcap_x, pct_x)
+    first_fixed_x = min(cap_x, hcap_x, pct_x)
 
     # Locate payment year columns strictly from 4-digit year headers (handles 3 or 4 years)
     year_words: list[tuple[int, Word]] = []
@@ -413,9 +421,9 @@ def _parse_nr13_or_annex44(
     for hline in header_lines:
         clean_words = _filter_superscripts(hline.words)
         for w in clean_words:
-            if _EXACT_YEAR_RE.fullmatch(w.text) and w.x0 > col4_x + 5.0:
+            if _EXACT_YEAR_RE.fullmatch(w.text) and w.x0 > last_fixed_x + 5.0:
                 year_words.append((int(w.text), w))
-            elif w.text.lower() in year_header_tokens and w.x0 > col4_x + 40.0:
+            elif w.text.lower() in year_header_tokens and w.x0 > last_fixed_x + 40.0:
                 jahr_col_word = w
     year_words.sort(key=lambda pair: pair[1].centre)
 
@@ -427,9 +435,9 @@ def _parse_nr13_or_annex44(
             jahr_col_word = Word("Jahr", mid_x - 10.0, mid_x + 10.0, 0.0, 0.0)
 
     anchors: list[_ColAnchor] = [
-        _ColAnchor("capital", col2_x - 18.0, col2_x + 22.0, col2_x),
-        _ColAnchor("holder_capital", col3_x - 18.0, col3_x + 22.0, col3_x),
-        _ColAnchor("share_pct", col4_x - 18.0, col4_x + 22.0, col4_x),
+        _ColAnchor("capital", cap_x - 18.0, cap_x + 22.0, cap_x),
+        _ColAnchor("holder_capital", hcap_x - 18.0, hcap_x + 22.0, hcap_x),
+        _ColAnchor("share_pct", pct_x - 18.0, pct_x + 22.0, pct_x),
     ]
     for yr, yw in year_words:
         anchors.append(_ColAnchor(f"pay:{yr}", yw.x0 - 8.0, yw.x1 + 14.0, yw.centre))
@@ -456,7 +464,7 @@ def _parse_nr13_or_annex44(
         )
 
     anchors.sort(key=lambda a: a.centre)
-    first_val_x = col2_x - 42.0
+    first_val_x = first_fixed_x - 42.0
     col_spacing = min(
         (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
         default=36.0,
@@ -479,7 +487,7 @@ def _parse_nr13_or_annex44(
     pending_name_lines: list[tuple[float, str]] = []
 
     for line in body_lines:
-        if _is_footer_line(line) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -516,7 +524,7 @@ def _parse_nr13_or_annex44(
 
             # If the immediately preceding value row has no name yet and this name line sits
             # at most a fraction of a line below it (e.g. a raised footnote digit lifted the
-            # value line slightly above `1) Kurverwaltung`), attach it unconditionally.
+            # value line slightly above `1) Musterbetrieb`), attach it unconditionally.
             if (
                 buckets
                 and buckets[-1].section == current_section
@@ -555,6 +563,7 @@ def _parse_nr13_or_annex44(
     checks: list[HoldingsSumCheck] = []
     is_accounts = document_kind == "annual_accounts" or overview == "annex44_overview"
     cap_basis = "actual" if is_accounts else "plan"
+    cap_inferred = not is_accounts
 
     for bucket in buckets:
         printed_name = _clean_printed_name(bucket.name_parts)
@@ -592,6 +601,7 @@ def _parse_nr13_or_annex44(
                     precision_eur=_precision_from_token(cap_raw, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
+                    basis_inferred=cap_inferred,
                 )
             )
         if hcap_val is not None:
@@ -608,6 +618,7 @@ def _parse_nr13_or_annex44(
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
+                    basis_inferred=cap_inferred,
                 )
             )
         if pct_val is not None:
@@ -624,6 +635,7 @@ def _parse_nr13_or_annex44(
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
+                    basis_inferred=cap_inferred,
                 )
             )
 
@@ -858,7 +870,7 @@ def _parse_nr14(
     rows: list[_Nr14Row] = []
     pending_labels: list[tuple[float, str]] = []
     for line in lines[body_start:]:
-        if _is_footer_line(line) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -971,10 +983,11 @@ def _parse_nr15_or_nr16_matrix(
 ) -> list[HoldingsFact]:
     """Parse Layout 2 matrix for § 6 Abs. 1 Nr. 15 (loans) or Nr. 16 (investments)."""
     lines = page.lines[start_idx:]
+    col_prefix = list(form.col_number_prefix)
     col_num_idx: int | None = None
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 5 and tokens[:4] == ["1", "2", "3", "4"]:
+        if len(tokens) >= max(5, len(col_prefix)) and tokens[: len(col_prefix)] == col_prefix:
             col_num_idx = i
             break
     if col_num_idx is None:
@@ -1039,7 +1052,7 @@ def _parse_nr15_or_nr16_matrix(
     pending_names: list[tuple[float, str]] = []
 
     for line in lines[col_num_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -1141,11 +1154,12 @@ def _parse_nr15_subtables(
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
 
-    # Locate every column-number line `1 2 3 4 5 ...` on the page (up to 2 sub-tables per page)
+    # Locate every column-number line matching the form's prefix on the page (up to 2 sub-tables per page)
+    col_prefix = list(form.col_number_prefix)
     sub_starts: list[int] = []
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 5 and tokens[:5] == ["1", "2", "3", "4", "5"]:
+        if len(tokens) >= max(5, len(col_prefix)) and tokens[: len(col_prefix)] == col_prefix:
             sub_starts.append(i)
 
     for sub_idx, col_line_idx in enumerate(sub_starts):
@@ -1170,21 +1184,21 @@ def _parse_nr15_subtables(
         )
 
         col_words = lines[col_line_idx].words
+        col_by_no = {int(w.text): w for w in col_words if w.text.isdigit()}
         anchors = [
             _ColAnchor(
-                "opening", col_words[1].x0 - 20.0, col_words[1].x1 + 25.0, col_words[1].centre
-            ),
-            _ColAnchor(
-                "borrowing", col_words[2].x0 - 20.0, col_words[2].x1 + 25.0, col_words[2].centre
-            ),
-            _ColAnchor(
-                "repayment", col_words[3].x0 - 20.0, col_words[3].x1 + 25.0, col_words[3].centre
-            ),
-            _ColAnchor(
-                "closing", col_words[4].x0 - 20.0, col_words[4].x1 + 25.0, col_words[4].centre
-            ),
+                role,
+                col_by_no[cno].x0 - 20.0,
+                col_by_no[cno].x1 + 25.0,
+                col_by_no[cno].centre,
+            )
+            for cno, role in form.nr15_subtable_cols
+            if cno in col_by_no
         ]
-        first_val_x = col_words[1].centre - 35.0
+        if not anchors:
+            continue
+        anchors.sort(key=lambda a: a.centre)
+        first_val_x = anchors[0].centre - 35.0
         col_spacing = min(
             (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
             default=70.0,
@@ -1192,7 +1206,7 @@ def _parse_nr15_subtables(
         max_dist = max(30.0, col_spacing * 0.58)
 
         for line in lines[col_line_idx + 1 : next_bound]:
-            if _is_footer_line(line) or _is_footnote_line(line, form):
+            if _is_footer_line(line, form) or _is_footnote_line(line, form):
                 break
             clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
             left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1282,10 +1296,11 @@ def _parse_nr16_subtables(
     """Parse Layout 1 per-organisation sub-tables for § 6 Abs. 1 Nr. 16 (investments)."""
     lines = page.lines[start_idx:]
     facts: list[HoldingsFact] = []
+    col_prefix = list(form.col_number_prefix)
     sub_starts: list[int] = []
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 6 and tokens[:5] == ["1", "2", "3", "4", "5"]:
+        if len(tokens) >= max(6, len(col_prefix)) and tokens[: len(col_prefix)] == col_prefix:
             sub_starts.append(i)
 
     for sub_idx, col_line_idx in enumerate(sub_starts):
@@ -1309,18 +1324,29 @@ def _parse_nr16_subtables(
         )
 
         col_words = lines[col_line_idx].words
+        col_by_no = {int(w.text): w for w in col_words if w.text.isdigit()}
         anchors = [
-            _ColAnchor("plan", col_words[1].x0 - 20.0, col_words[1].x1 + 20.0, col_words[1].centre),
             _ColAnchor(
-                "actual", col_words[2].x0 - 20.0, col_words[2].x1 + 20.0, col_words[2].centre
-            ),
+                basis_name,
+                col_by_no[cno].x0 - 20.0,
+                col_by_no[cno].x1 + 20.0,
+                col_by_no[cno].centre,
+            )
+            for cno, basis_name in form.nr16_subtable_cols
+            if cno in col_by_no
         ]
-        first_val_x = col_words[1].centre - 30.0
-        col_spacing = abs(anchors[1].centre - anchors[0].centre)
+        if not anchors:
+            continue
+        anchors.sort(key=lambda a: a.centre)
+        first_val_x = anchors[0].centre - 30.0
+        col_spacing = min(
+            (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+            default=60.0,
+        )
         max_dist = max(25.0, col_spacing * 0.55)
 
         for line in lines[col_line_idx + 1 : next_bound]:
-            if _is_footer_line(line) or _is_footnote_line(line, form):
+            if _is_footer_line(line, form) or _is_footnote_line(line, form):
                 break
             clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
             left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1367,11 +1393,12 @@ def _parse_nr17(
 ) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
     """Parse § 6 Abs. 1 Nr. 17 total debt (horizontal Layout 1 and transposed Layout 2)."""
     lines = page.lines[start_idx:]
-    # Detect Layout 1 (horizontal: column-number line `1 2 3 4 5 6 7 8 9 ... 14`)
+    # Detect Layout 1 (horizontal: column-number line matching the form's prefix with >=14 columns)
+    col_prefix = list(form.col_number_prefix)
     col_num_idx: int | None = None
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 14 and tokens[:9] == [str(n) for n in range(1, 10)]:
+        if len(tokens) >= 14 and tokens[: len(col_prefix)] == col_prefix:
             col_num_idx = i
             break
     if col_num_idx is not None:
@@ -1444,19 +1471,19 @@ def _parse_nr17_horizontal(
     )
     max_dist = max(20.0, col_spacing * 0.62)
 
-    facts: list[HoldingsFact] = []
-    checks: list[HoldingsSumCheck] = []
-    for line in lines[col_num_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line, form):
+    # Collect complete year+value rows alongside adjacent orphan value/year lines (e.g. when a
+    # raised footnote mark like `1)` shifts the value row slightly above or below the year label).
+    rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]]]] = []
+    orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]]]] = []
+    orphan_years: list[tuple[int, float, int]] = []
+
+    for row_ord, line in enumerate(lines[col_num_idx + 1 :]):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
             continue
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         yr_m = _YEAR_RE.search(" ".join(w.text for w in left_words))
-        if yr_m is None or not right_words:
-            continue
-        yr = int(yr_m.group(1))
-        basis = _default_unlabelled_basis(yr, document_year, form)
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
             col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
@@ -1464,6 +1491,39 @@ def _parse_nr17_horizontal(
                 parsed = _parse_german_decimal(w.text, form.empty_markers)
                 if parsed is not None:
                     cells[col_key] = (parsed, w.text)
+        if yr_m is not None and cells:
+            rows_to_emit.append((row_ord, int(yr_m.group(1)), cells))
+        elif cells:
+            orphan_values.append((row_ord, line.y0, cells))
+        elif yr_m is not None and not right_words:
+            orphan_years.append((row_ord, line.y0, int(yr_m.group(1))))
+
+    used_year_indices: set[int] = set()
+    for row_ord, vy, cells in orphan_values:
+        best_idx: int | None = None
+        best_dy = 6.0
+        for idx_y, (_y_ord, yy, _yr) in enumerate(orphan_years):
+            if idx_y in used_year_indices:
+                continue
+            dy = abs(vy - yy)
+            if dy <= best_dy:
+                best_dy = dy
+                best_idx = idx_y
+        if best_idx is None:
+            msg = (
+                f"Holdings overview nr17_total_debt on page {page.number} has a numeric row "
+                f"({sorted(cells)}) with no fiscal year attached."
+            )
+            raise ValueError(msg)
+        used_year_indices.add(best_idx)
+        rows_to_emit.append((row_ord, orphan_years[best_idx][2], cells))
+
+    rows_to_emit.sort(key=lambda item: item[0])
+
+    facts: list[HoldingsFact] = []
+    checks: list[HoldingsSumCheck] = []
+    for _row_ord, yr, cells in rows_to_emit:
+        basis = _default_unlabelled_basis(yr, document_year, form)
 
         # Statutory Nr. 17 horizontal columns driven by the state profile
         for col_int, metric_name in form.nr17_horizontal_metrics:
@@ -1566,7 +1626,7 @@ def _parse_nr17_transposed(
     orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
 
     for line in lines[year_line_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form) or _is_footnote_line(line, form):
             continue
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1676,9 +1736,9 @@ def _parse_nr17_transposed(
     return facts, checks
 
 
-def _is_raster_or_blank_page(page: Page) -> bool:
+def _is_raster_or_blank_page(page: Page, form: HoldingsOverviewForm) -> bool:
     """Return True when a page carries only a header/footer and no body text."""
-    body_lines = [line for line in page.lines if not _is_footer_line(line)]
+    body_lines = [line for line in page.lines if not _is_footer_line(line, form)]
     return len(body_lines) == 0
 
 
@@ -1774,13 +1834,13 @@ def read_holdings_pages(
                 continue
             in_span = first_p < page.number < last_p
             just_before_missing_nr13 = (not has_nr13) and (page.number == first_p - 1)
-            if (in_span or just_before_missing_nr13) and _is_raster_or_blank_page(page):
+            if (in_span or just_before_missing_nr13) and _is_raster_or_blank_page(page, form):
                 skipped.append(
                     (page.number, "holdings overview page has no readable text layer (raster scan)")
                 )
     else:
         for page in page_list:
-            if _is_raster_or_blank_page(page):
+            if _is_raster_or_blank_page(page, form):
                 skipped.append(
                     (
                         page.number,

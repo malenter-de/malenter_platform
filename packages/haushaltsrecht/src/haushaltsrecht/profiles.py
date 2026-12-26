@@ -160,6 +160,24 @@ class HoldingsOverviewForm:
     default_table_scale_eur: int = 1
     default_nr17_scale_eur: int = 1
     unlabelled_actual_lag_years: int | None = None
+    # Regex patterns (case-insensitive) matching running page footers on overview/raster pages
+    footer_line_patterns: tuple[str, ...] = ()
+    # Leading column-number tokens identifying numbered table header rows (e.g. `1 2 3 4`)
+    col_number_prefix: tuple[str, ...] = ("1", "2", "3", "4")
+    # 1-based numbered column positions on Nr. 13 / Annex 4.4, Nr. 15 subtable and Nr. 16 subtable
+    nr13_capital_col: int = 2
+    nr13_holder_capital_col: int = 3
+    nr13_share_pct_col: int = 4
+    nr15_subtable_cols: tuple[tuple[int, str], ...] = (
+        (2, "opening"),
+        (3, "borrowing"),
+        (4, "repayment"),
+        (5, "closing"),
+    )
+    nr16_subtable_cols: tuple[tuple[int, str], ...] = (
+        (2, "plan"),
+        (3, "actual"),
+    )
 
 
 SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
@@ -284,6 +302,25 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     default_table_scale_eur=1_000,
     default_nr17_scale_eur=1_000_000,
     unlabelled_actual_lag_years=2,
+    footer_line_patterns=(
+        r"^erstellt\s+am\b.*",
+        r"^seite\s+\d+.*",
+        r"^vorbericht\s+\d+.*",
+    ),
+    col_number_prefix=("1", "2", "3", "4"),
+    nr13_capital_col=2,
+    nr13_holder_capital_col=3,
+    nr13_share_pct_col=4,
+    nr15_subtable_cols=(
+        (2, "opening"),
+        (3, "borrowing"),
+        (4, "repayment"),
+        (5, "closing"),
+    ),
+    nr16_subtable_cols=(
+        (2, "plan"),
+        (3, "actual"),
+    ),
 )
 
 

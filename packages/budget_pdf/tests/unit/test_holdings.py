@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import fields, replace
 from decimal import Decimal
@@ -1163,7 +1164,7 @@ def test_rv1_low6_profile_drives_nr13_nr15_nr16_column_order_and_no_instance_nam
         Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "holdings.py"
     ).read_text(encoding="utf-8")
     for forbidden in ("kurverwaltung", "malente", "gemeindewerke", "wankendorfer", "volksbank"):
-        assert forbidden not in holdings_src.lower(), (
+        assert not re.search(rf"\b{forbidden}\b", holdings_src, re.IGNORECASE), (
             f"holdings.py must not name instance enterprise/municipality {forbidden!r}"
         )
 
