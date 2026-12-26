@@ -2481,7 +2481,7 @@ codes = ["3.6.5"]
 	);
 	assert.equal(
 		taxExp.segments[0].shortLabel,
-		"Steuern, allgemeine Zuweisungen",
+		"Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
 		`Brief 4: topic ring label must stay uncut when two-line room fits, got "${taxExp.segments[0].shortLabel}"`,
 	);
 });

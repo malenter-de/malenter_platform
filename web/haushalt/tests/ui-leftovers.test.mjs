@@ -66,13 +66,14 @@ test("Brief 3 (browser): punctuation immediately after a Term popover never star
 				if (!parent) continue;
 				const trig = ti.querySelector(".term-trigger");
 				if (!trig || getComputedStyle(trig).display === "none") continue;
-				// Check both internal .term-punct and any immediately following text node starting with closing punctuation.
-				const internalPunct = ti.querySelectorAll(".term-punct");
+				// Check both attached .term-punct (in .term-punct-wrap) and any immediately following text node starting with closing punctuation.
+				const punctHost = ti.closest(".term-punct-wrap") ?? ti;
+				const internalPunct = punctHost.querySelectorAll(".term-punct");
 				const trailingInternal = [...internalPunct].filter((el) => {
 					const txt = (el.textContent || "").trim();
 					return /^[.,;:!?)\\]“”"]/.test(txt);
 				});
-				const nextNode = ti.nextSibling;
+				const nextNode = punctHost.nextSibling;
 				const hasExternalTrailingPunct =
 					nextNode &&
 					nextNode.nodeType === Node.TEXT_NODE &&
