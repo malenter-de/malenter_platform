@@ -12,8 +12,9 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from malenter.areas import find_area
+from malenter.areas import build_local_key, find_area
 from malenter.instance import InstanceConfig, field_error
+from malenter.load import ensure_instance_areas
 from termine.catalog import PlacesCatalog, resolve_area_lookup_key
 from termine.normalize import normalize_place
 from termine.rules import JoinInvariantError
@@ -196,7 +197,14 @@ def sync_places(
                     lookup[norm] = pid
         return (lookup, id_to_slug, set(), 0)
 
+    if not dry_run and instance.localities:
+        ensure_instance_areas(cur, instance)
+
+    declared_local_keys = {
+        build_local_key(instance.area.ars, loc.slug) for loc in instance.localities
+    }
     resolved_area_ids: dict[str, int | None] = {}
+    next_dry_area_id = -1000
     for place in places_catalog.places:
         if place.area is None:
             resolved_area_ids[place.slug] = None
@@ -204,6 +212,13 @@ def sync_places(
         key_scheme, core_key = resolve_area_lookup_key(place.area, instance.area.ars)
         area_row = find_area(cur, key_scheme=key_scheme, key=core_key)
         if area_row is None:
+            if dry_run and (
+                (key_scheme == "local" and core_key in declared_local_keys)
+                or (key_scheme == "ars" and core_key == instance.area.ars)
+            ):
+                resolved_area_ids[place.slug] = next_dry_area_id
+                next_dry_area_id -= 1
+                continue
             raise field_error(
                 places_catalog.path,
                 f"place ({place.slug!r}).area",

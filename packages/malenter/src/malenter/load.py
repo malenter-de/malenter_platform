@@ -15,7 +15,8 @@ from typing import Any, Protocol
 
 import psycopg
 
-from malenter.instance import ISO_DATE_PATTERN, AreaConfig
+from malenter.areas import build_local_key, store_area, store_area_relation
+from malenter.instance import ISO_DATE_PATTERN, AreaConfig, InstanceConfig
 
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
@@ -140,6 +141,32 @@ def ensure_area(cur: psycopg.Cursor[Any], area: AreaConfig) -> int:
         msg = "INSERT INTO core.area did not return an id"
         raise RuntimeError(msg)
     return int(created[0])
+
+
+def ensure_instance_areas(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
+    """Seed ``instance.area`` and any declared ``instance.localities`` into ``core.area*``.
+
+    Idempotent under ``malenter_loader`` (which holds ``SELECT`` and ``INSERT``
+    on ``core.area`` and ``core.area_relation``). Returns the municipality's
+    ``core.area.id``.
+    """
+    muni_id = ensure_area(cur, instance.area)
+    for loc in instance.localities:
+        loc_key = build_local_key(instance.area.ars, loc.slug)
+        loc_id = store_area(
+            cur,
+            level="locality",
+            key_scheme="local",
+            key=loc_key,
+            name=loc.name,
+        )
+        store_area_relation(
+            cur,
+            parent_id=muni_id,
+            child_id=loc_id,
+            hierarchy="administrative",
+        )
+    return muni_id
 
 
 def ensure_source(cur: psycopg.Cursor[Any], source: SourceMetadata) -> str:

@@ -144,9 +144,11 @@ Validation refuses any unknown key, duplicate `slug`, spelling colliding
 between two places after normalising, invalid `area`/`outside`/`area_open`
 combination (must be exactly one of `area`, `outside = true`, or
 `area_open = true`), or an `area` not known in `core.area`, naming both the
-file and the entry. A place with `area_open = true` is stored with
-`area_id = NULL` and `outside = false` and reported until its village is
-established.
+file and the entry. Before checking `core.area`, `match` seeds any localities
+declared under `[[area.localities]]` in `instance.toml` into `core.area` and
+`core.area_relation` (idempotently; skipped without writes on `--dry-run`). A
+place with `area_open = true` is stored with `area_id = NULL` and
+`outside = false` and reported until its village is established.
 
 A date's printed `location_text` is matched strictly by equality after
 normalising against each place's `name` and `aliases` (no substring or partial

@@ -55,6 +55,7 @@ _DT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 _TABLE_RENAMES: tuple[tuple[str, str], ...] = (
+    ("core.area_relation", "core_area_relation"),
     ("core.area", "core_area"),
     ("core.source", "core_source"),
     ("termine.source_record", "termine_source_record"),
@@ -75,6 +76,9 @@ def _translate_sql(query: str) -> str:
         sql = sql.split("WHERE (", 1)[0]
     for pg_name, sq_name in _TABLE_RENAMES:
         sql = sql.replace(pg_name, sq_name)
+    sql = re.sub(r"\bIS\s+NOT\s+DISTINCT\s+FROM\b", "IS", sql, flags=re.IGNORECASE)
+    sql = re.sub(r"\bIS\s+DISTINCT\s+FROM\b", "IS NOT", sql, flags=re.IGNORECASE)
+    sql = re.sub(r"::(?:date|integer|text)\b", "", sql, flags=re.IGNORECASE)
     sql = re.sub(r"\btrue\b", "1", sql, flags=re.IGNORECASE)
     sql = re.sub(r"\bfalse\b", "0", sql, flags=re.IGNORECASE)
     sql = sql.replace("%s", "?")
@@ -140,6 +144,13 @@ class SqliteTermineDB:
                 valid_from TEXT,
                 valid_to TEXT,
                 geom TEXT
+            );
+            CREATE TABLE core_area_relation (
+                parent_id INTEGER NOT NULL REFERENCES core_area(id),
+                child_id INTEGER NOT NULL REFERENCES core_area(id),
+                hierarchy TEXT NOT NULL,
+                valid_from TEXT,
+                valid_to TEXT
             );
             CREATE TABLE core_source (
                 id TEXT PRIMARY KEY,
@@ -345,6 +356,31 @@ class SqliteTermineCursor:
     def execute(self, query: str, params: Sequence[Any] = ()) -> SqliteTermineCursor:
         compact = " ".join(query.split())
         self._db.sql_log.append(compact)
+        if "pg_advisory_xact_lock" in compact:
+            self._rows = []
+            return self
+        if "WITH RECURSIVE ancestors" in compact and "core.area_relation" in compact:
+            # Check for hierarchy cycles in Python on SQLite (PostgreSQL uses ARRAY/ANY).
+            parent_id, _, hierarchy, child_id = params
+            visited: set[int] = set()
+            stack: list[tuple[int, list[int]]] = [(int(parent_id), [int(parent_id)])]
+            found_path: list[int] | None = None
+            while stack:
+                cur_id, path = stack.pop()
+                if cur_id == int(child_id):
+                    found_path = path
+                    break
+                if cur_id in visited:
+                    continue
+                visited.add(cur_id)
+                for (next_parent,) in self._db._conn.execute(
+                    "SELECT parent_id FROM core_area_relation WHERE child_id = ? AND hierarchy = ?",
+                    (cur_id, str(hierarchy)),
+                ).fetchall():
+                    if int(next_parent) not in path:
+                        stack.append((int(next_parent), [*path, int(next_parent)]))
+            self._rows = [(found_path,)] if found_path is not None else []
+            return self
         sql = _translate_sql(query)
         bound = tuple(_bind_value(p) for p in params)
         cur = self._db._conn.execute(sql, bound)
