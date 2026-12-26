@@ -26,7 +26,11 @@ from malenter.load import (
     parse_fetched_at,
     validate_file_meta,
 )
-from wahlen._load_db import write_checks_to_db, write_load_payload
+from wahlen._load_db import (
+    refresh_place_unit_comparability,
+    write_checks_to_db,
+    write_load_payload,
+)
 from wahlen._load_meta import (
     refresh_runs_after_links,
     sync_places_to_db,
@@ -214,6 +218,22 @@ def load_election_input(
             sha256=sha256,
             file_bytes=file_bytes,
             fetched_at=fetched_dt,
+            update_official_url=True,
+            validate_sha256=True,
+        )
+        # ensure_document checks update_official_url and update_title in separate branches,
+        # so follow up with update_title=True to propagate title corrections too.
+        ensure_document(
+            cur,
+            source_id=publisher_source.id,
+            kind=DOCUMENT_KIND,
+            title=source_decl.meta.title,
+            official_url=source_decl.meta.official_url,
+            filename=clean_name,
+            sha256=sha256,
+            file_bytes=file_bytes,
+            fetched_at=fetched_dt,
+            update_title=True,
         )
 
         # Compute option party mapping & coverage before creating/updating election.
@@ -244,10 +264,10 @@ def load_election_input(
         )
         prev_election = prev_by_id.get(election_id)
 
-        # Idempotency check: same SHA-256 and same reader -> leave current load untouched.
+        # Idempotency check: same SHA-256 and same reader -> keep payload, sync metadata.
         current_same = cur.execute(
             """
-            SELECT l.id, l.version, l.reader, l.document_id, d.sha256
+            SELECT l.id, l.version, l.reader, l.document_id, d.sha256, l.channel, l.licence
             FROM wahlen.load l
             JOIN core.document d ON d.id = l.document_id
             WHERE l.election_id = %s AND l.source_key = %s AND l.is_current
@@ -260,11 +280,27 @@ def load_election_input(
             and str(current_same[4]) == sha256
             and str(current_same[2]) == reader_label
         ):
+            existing_load_id = int(current_same[0])
+            if (str(current_same[5]), current_same[6]) != (
+                source_decl.meta.channel,
+                source_decl.meta.licence,
+            ):
+                cur.execute(
+                    "UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s",
+                    (source_decl.meta.channel, source_decl.meta.licence, existing_load_id),
+                )
+            refresh_place_unit_comparability(
+                cur,
+                muni_id=muni_id,
+                kind=election_input.kind,
+                places_config=cfg.places,
+                prev_by_id=prev_by_id,
+            )
             return ElectionLoadResult(
                 election_slug=election_input.slug,
                 source_key=source_key,
                 role=role,
-                load_id=int(current_same[0]),
+                load_id=existing_load_id,
                 version=int(current_same[1]),
                 document_id=int(current_same[3]),
                 area_id=muni_id,
@@ -367,6 +403,13 @@ def load_election_input(
             option_party_map=option_party_map,
             resolution=resolution,
             prev_election=prev_election,
+        )
+        refresh_place_unit_comparability(
+            cur,
+            muni_id=muni_id,
+            kind=election_input.kind,
+            places_config=cfg.places,
+            prev_by_id=prev_by_id,
         )
         write_checks_to_db(
             cur,

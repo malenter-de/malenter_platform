@@ -16,10 +16,9 @@ down_revision: str | Sequence[str] | None = "0032"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-UPGRADE_STATEMENTS: tuple[str, ...] = (
-    # Create the domain schema, lock out PUBLIC, assign ownership to malenter_owner,
-    # grant schema USAGE and bind default privileges to malenter_owner before creating
-    # tables so both current and future tables inherit the exact narrow role grants.
+_DDL_STATEMENTS: tuple[str, ...] = (
+    # Create schema, lock out PUBLIC, assign ownership to malenter_owner, grant
+    # schema USAGE and bind default privileges to malenter_owner before tables.
     "CREATE SCHEMA wahlen",
     "REVOKE ALL ON SCHEMA wahlen FROM PUBLIC",
     "ALTER SCHEMA wahlen OWNER TO malenter_owner",
@@ -37,10 +36,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA wahlen "
         "GRANT SELECT ON TABLES TO malenter_release"
     ),
-    # Create tables, indexes and trigger under malenter_owner so they are owned by it
-    # and inherit its default privileges in wahlen.
     "SET LOCAL ROLE malenter_owner",
-    # wahlen.election
     """
     CREATE TABLE wahlen.election (
         id serial NOT NULL,
@@ -78,38 +74,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.election IS "
-        "'One election or vote on one day in one area. Two elections on the same "
-        "day are two rows; a run-off is a row of its own.'"
-    ),
-    "COMMENT ON COLUMN wahlen.election.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.election.slug IS 'Its name in addresses, `bundestagswahl-2025`.'",
-    "COMMENT ON COLUMN wahlen.election.kind IS 'What was elected or decided.'",
-    "COMMENT ON COLUMN wahlen.election.election_date IS 'The day of the vote.'",
-    "COMMENT ON COLUMN wahlen.election.round IS '1, or 2 for a run-off.'",
-    (
-        "COMMENT ON COLUMN wahlen.election.area_id IS "
-        "'The municipality the instance is about. The whole area that voted is "
-        "the parent in the election''s hierarchy.'"
-    ),
-    "COMMENT ON COLUMN wahlen.election.title IS 'The official German name.'",
-    "COMMENT ON COLUMN wahlen.election.title_en IS 'The English name shown in answers.'",
-    (
-        "COMMENT ON COLUMN wahlen.election.note_de IS "
-        "'Optional election-level reader note in German; paired with `note_en`.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.election.note_en IS "
-        "'Optional election-level reader note in English; paired with `note_de`.'"
-    ),
-    "COMMENT ON COLUMN wahlen.election.coverage IS 'The finest thing known about it.'",
-    (
-        "COMMENT ON COLUMN wahlen.election.runs_after_id IS "
-        "'The election of the same kind its changes are measured against; null "
-        "for the first, and where the one between is missing.'"
-    ),
-    # wahlen.party
     """
     CREATE TABLE wahlen.party (
         key text NOT NULL,
@@ -126,29 +90,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.party IS "
-        "'A party or voter group as one identity over time, whatever name stood on "
-        "the ballot. Parties known across the country come with the package, local "
-        "voter groups from the instance.'"
-    ),
-    ("COMMENT ON COLUMN wahlen.party.key IS 'Stable key, `gruene`, `freie-waehler-malente`.'"),
-    "COMMENT ON COLUMN wahlen.party.name IS 'The name in use today, or the last one.'",
-    (
-        "COMMENT ON COLUMN wahlen.party.short_name IS "
-        "'The short name in use today, or the last one.'"
-    ),
-    "COMMENT ON COLUMN wahlen.party.kind IS 'What it is.'",
-    (
-        "COMMENT ON COLUMN wahlen.party.successor_of IS "
-        "'The identity it continues, where the predecessor is kept apart; a line "
-        "over the years never joins the two by itself.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.party.evidence IS "
-        "'Why several printed names are one identity, or that there was only one.'"
-    ),
-    # wahlen.load
     """
     CREATE TABLE wahlen.load (
         id serial NOT NULL,
@@ -181,42 +122,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "CREATE UNIQUE INDEX uq_wahlen_load_current_source "
         "ON wahlen.load (election_id, source_key) WHERE is_current"
     ),
-    (
-        "COMMENT ON TABLE wahlen.load IS "
-        "'One reading of one document written to the database. A corrected file or a "
-        "better reader gives a new row; the one before stays.'"
-    ),
-    "COMMENT ON COLUMN wahlen.load.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.load.election_id IS 'The election the file is about.'",
-    "COMMENT ON COLUMN wahlen.load.document_id IS 'The file.'",
-    (
-        "COMMENT ON COLUMN wahlen.load.source_key IS "
-        "'Stable per-file source identifier from the instance declaration, `bwl-btw-2025`.'"
-    ),
-    "COMMENT ON COLUMN wahlen.load.version IS '1 for the first reading of the file, then counted up.'",
-    "COMMENT ON COLUMN wahlen.load.reader IS 'The reader and its version, `federal_zip 0.1.0`.'",
-    (
-        "COMMENT ON COLUMN wahlen.load.role IS "
-        "'Whether its figures are released or serve to check the released ones.'"
-    ),
-    "COMMENT ON COLUMN wahlen.load.result_status IS 'What the file says about itself.'",
-    (
-        "COMMENT ON COLUMN wahlen.load.channel IS "
-        "'`official` for the publisher''s own address, `archived` for a copy of "
-        "the publisher''s page in a web archive, `mirror` for the publisher''s "
-        "file on another''s site, `transcribed` for a scan copied by hand.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.load.licence IS "
-        "'Licence of this file where known (for example `DL-DE-BY-2.0` or "
-        "`other-open`); null when unstated.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.load.is_current IS "
-        "'Whether it is the reading in use. One primary per election.'"
-    ),
-    "COMMENT ON COLUMN wahlen.load.loaded_at IS 'When the row was written (`default now()`).'",
-    # wahlen.note
     """
     CREATE TABLE wahlen.note (
         id serial NOT NULL,
@@ -229,28 +134,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         UNIQUE (load_id, position)
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.note IS "
-        "'A remark recorded by the reader for one loaded election file: source remarks, "
-        "merged ballot boxes, shared postal districts, unstated postal modes, or "
-        "negative printed counts.'"
-    ),
-    "COMMENT ON COLUMN wahlen.note.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.note.load_id IS 'The reading.'",
-    "COMMENT ON COLUMN wahlen.note.position IS 'Order of the note in the reading, counted from 1.'",
-    (
-        "COMMENT ON COLUMN wahlen.note.code IS "
-        "'Machine-readable note code from `spec/readings/election_files.md`.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.note.message IS "
-        "'Human-readable remark naming the figures or units concerned.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.note.source_ref IS "
-        "'Exact line or row reference in the file; null for file-wide notes.'"
-    ),
-    # wahlen.contest
     """
     CREATE TABLE wahlen.contest (
         id serial NOT NULL,
@@ -275,43 +158,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     )
     """,
     "CREATE UNIQUE INDEX uq_wahlen_contest_leads ON wahlen.contest (load_id) WHERE leads",
-    (
-        "COMMENT ON TABLE wahlen.contest IS "
-        "'One question a voter answered in a loaded election reading: the first vote, "
-        "the second vote, the one vote of a simple ballot, one question of a referendum.'"
-    ),
-    "COMMENT ON COLUMN wahlen.contest.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.contest.load_id IS 'The reading.'",
-    (
-        "COMMENT ON COLUMN wahlen.contest.kind IS "
-        "'`single` where a voter has one ballot without first and second vote.'"
-    ),
-    "COMMENT ON COLUMN wahlen.contest.position IS 'Order on the ballot, 1 for the first of its kind.'",
-    (
-        "COMMENT ON COLUMN wahlen.contest.votes_per_voter IS "
-        "'How many votes a voter had; null when the source does not say. Above 1 "
-        "the votes of the options exceed the ballots.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.contest.question IS "
-        "'The question as it was put; null for an election.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.contest.leads IS "
-        "'Whether this contest is shown first: the second vote for a parliament. "
-        "One per reading.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.contest.regular_seats IS "
-        "'Regular council seats by statute as printed in the file; null when no "
-        "seat table prints them.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.contest.awarded_seats IS "
-        "'Total seats actually awarded as printed in the file; null when no seat "
-        "table prints them.'"
-    ),
-    # wahlen.option
     """
     CREATE TABLE wahlen.option (
         id serial NOT NULL,
@@ -328,33 +174,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         UNIQUE (contest_id, position)
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.option IS "
-        "'What could be marked in a contest - a list, a candidate, yes or no.'"
-    ),
-    "COMMENT ON COLUMN wahlen.option.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.option.contest_id IS 'The contest.'",
-    (
-        "COMMENT ON COLUMN wahlen.option.position IS "
-        "'Its place on the ballot, or in the file where the ballot is unknown.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.option.kind IS "
-        "'What it is; `group` for a sum the source prints instead of its parts "
-        "(`Wählergruppen`, `Sonstige`).'"
-    ),
-    "COMMENT ON COLUMN wahlen.option.printed_name IS 'The name as the source prints it.'",
-    "COMMENT ON COLUMN wahlen.option.printed_short IS 'The short name as printed.'",
-    (
-        "COMMENT ON COLUMN wahlen.option.source_column IS "
-        "'Exact column heading or label as printed in the source file.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.option.party_key IS "
-        "'The identity behind it; null for an independent candidate, an answer "
-        "and a group. Every null is named in the check `options_mapped`.'"
-    ),
-    # wahlen.unit
     """
     CREATE TABLE wahlen.unit (
         id serial NOT NULL,
@@ -389,51 +208,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.unit IS "
-        "'What was counted together in one reading: a polling district, a postal "
-        "district, or a total the source prints.'"
-    ),
-    "COMMENT ON COLUMN wahlen.unit.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.unit.load_id IS 'The reading.'",
-    (
-        "COMMENT ON COLUMN wahlen.unit.area_id IS "
-        "'The area counted: the district as it was in this election, or the "
-        "municipality for a total.'"
-    ),
-    "COMMENT ON COLUMN wahlen.unit.position IS 'Order of the unit in the reading, counted from 1.'",
-    (
-        "COMMENT ON COLUMN wahlen.unit.is_printed_total IS "
-        "'True for rows emitted in `printed_totals` of the neutral reading; false "
-        "for district rows emitted in `units`.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.unit.area_key IS "
-        "'Official municipality or higher-level area key printed in the file.'"
-    ),
-    "COMMENT ON COLUMN wahlen.unit.kind IS 'What the unit is.'",
-    (
-        "COMMENT ON COLUMN wahlen.unit.postal_mode IS "
-        "'Where the postal votes of the people of this unit are: in its figures, "
-        "in postal units, or missing from the source. Null for a postal unit, and "
-        "where a file does not state postal coverage for a polling district or "
-        "printed total.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.unit.election_kind IS "
-        "'Unit-level election kind when a mixed file labels units individually; "
-        "null when identical to the election''s kind.'"
-    ),
-    "COMMENT ON COLUMN wahlen.unit.number IS 'The number as printed; empty for a total.'",
-    (
-        "COMMENT ON COLUMN wahlen.unit.printed_name IS "
-        "'The name as printed, often the room. Never a key.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.unit.source_ref IS "
-        "'Where in the file: `line 1204`, `p. 44`, `row 7`.'"
-    ),
-    # wahlen.turnout
     """
     CREATE TABLE wahlen.turnout (
         unit_id integer NOT NULL REFERENCES wahlen.unit (id),
@@ -465,52 +239,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.turnout IS "
-        "'Who was entitled and who voted, per unit and contest. What the source does "
-        "not print is null, never 0 and never worked out.'"
-    ),
-    "COMMENT ON COLUMN wahlen.turnout.unit_id IS 'The unit.'",
-    (
-        "COMMENT ON COLUMN wahlen.turnout.contest_id IS "
-        "'The contest; the invalid ballots differ between them.'"
-    ),
-    "COMMENT ON COLUMN wahlen.turnout.entitled IS 'Entitled voters (A).'",
-    (
-        "COMMENT ON COLUMN wahlen.turnout.entitled_without_card IS "
-        "'Of them without a polling card (A1).'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.turnout.entitled_with_card IS "
-        "'Of them with a polling card (Wahlschein, A2), nearly all of whom vote by post.'"
-    ),
-    "COMMENT ON COLUMN wahlen.turnout.entitled_added IS 'Entitled outside the register (A3).'",
-    "COMMENT ON COLUMN wahlen.turnout.voters IS 'Voters (B).'",
-    (
-        "COMMENT ON COLUMN wahlen.turnout.voters_without_card IS "
-        "'Ballot-box voters without a polling card (state B1).'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.turnout.voters_with_card IS "
-        "'Of them with a polling card (federal B1).'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.turnout.voters_ballot_box_with_card IS "
-        "'Ballot-box voters with a polling card (state B2a).'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.turnout.voters_postal IS "
-        "'Postal voters counted in this row (state B2b).'"
-    ),
-    "COMMENT ON COLUMN wahlen.turnout.invalid IS 'Invalid ballots or votes (C).'",
-    "COMMENT ON COLUMN wahlen.turnout.valid IS 'Valid ballots or votes (D).'",
-    # wahlen.vote
     """
     CREATE TABLE wahlen.vote (
         unit_id integer NOT NULL REFERENCES wahlen.unit (id),
         option_id integer NOT NULL REFERENCES wahlen.option (id),
         votes integer,
-        printed_share numeric(5,2) CONSTRAINT ck_wahlen_vote_printed_share CHECK (
+        printed_share numeric CONSTRAINT ck_wahlen_vote_printed_share CHECK (
             printed_share IS NULL OR (printed_share >= 0 AND printed_share <= 100)
         ),
         negative_note_id integer REFERENCES wahlen.note (id),
@@ -554,29 +288,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     FOR EACH ROW
     EXECUTE FUNCTION wahlen.check_vote_negative_note()
     """,
-    "COMMENT ON TABLE wahlen.vote IS 'The votes for one option in one unit.'",
-    "COMMENT ON COLUMN wahlen.vote.unit_id IS 'The unit.'",
-    (
-        "COMMENT ON COLUMN wahlen.vote.option_id IS "
-        "'The option. One that did not stand in this unit has no row; one that "
-        "stood and got nothing has 0.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.vote.votes IS "
-        "'Votes as printed; null where the source gives a share only. Negative "
-        "only when backed by a `negative_vote_count` note in `wahlen.note`.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.vote.printed_share IS "
-        "'The share as printed, only where there are no votes. Every other share "
-        "is worked out in the answer.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.vote.negative_note_id IS "
-        "'The `negative_vote_count` note in `wahlen.note` explaining a negative "
-        "printed vote count; null for every non-negative or null count.'"
-    ),
-    # wahlen.seat
     """
     CREATE TABLE wahlen.seat (
         load_id integer NOT NULL REFERENCES wahlen.load (id),
@@ -601,36 +312,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.seat IS "
-        "'Seats an election gave, per option. Exists without votes where the old "
-        "reports print only these.'"
-    ),
-    "COMMENT ON COLUMN wahlen.seat.load_id IS 'The reading.'",
-    "COMMENT ON COLUMN wahlen.seat.option_id IS 'The list or group.'",
-    (
-        "COMMENT ON COLUMN wahlen.seat.unit_id IS "
-        "'The unit whose contest carried the printed seat table; null for "
-        "seats-only readings without units.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.seat.seats IS "
-        "'Seats in total as printed; null when the file prints only women and men "
-        "or direct seats without a total column.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.seat.direct_seats IS "
-        "'Of them won in a ward; null when the source does not say.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.seat.women IS "
-        "'Seats held by women as printed; null when the source does not say.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.seat.men IS "
-        "'Seats held by men as printed; null when the source does not say.'"
-    ),
-    # wahlen.place
     """
     CREATE TABLE wahlen.place (
         id serial NOT NULL,
@@ -644,17 +325,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         UNIQUE (area_id)
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.place IS "
-        "'A place as residents know it, stable over the elections. Comes from the instance.'"
-    ),
-    "COMMENT ON COLUMN wahlen.place.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.place.municipality_id IS 'The municipality it is part of.'",
-    "COMMENT ON COLUMN wahlen.place.area_id IS 'The place''s own `local` row in `core.area`.'",
-    "COMMENT ON COLUMN wahlen.place.slug IS 'Its name in addresses, `timmdorf`.'",
-    "COMMENT ON COLUMN wahlen.place.name IS 'Its name.'",
-    "COMMENT ON COLUMN wahlen.place.position IS 'Order in lists.'",
-    # wahlen.place_unit
     """
     CREATE TABLE wahlen.place_unit (
         place_id integer NOT NULL REFERENCES wahlen.place (id),
@@ -676,36 +346,6 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.place_unit IS "
-        "'Which units make up a place in one election, and whether that may be "
-        "compared with the election before.'"
-    ),
-    "COMMENT ON COLUMN wahlen.place_unit.place_id IS 'The place.'",
-    (
-        "COMMENT ON COLUMN wahlen.place_unit.unit_id IS "
-        "'A polling district counted for it. Postal units have no place.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.place_unit.comparable IS "
-        "'Whether the place''s figures of this election and of the one before "
-        "count the same people in the same way.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.place_unit.break_reason_de IS "
-        "'Why not, for the reader; null where comparable.'"
-    ),
-    "COMMENT ON COLUMN wahlen.place_unit.break_reason_en IS 'The same in English.'",
-    (
-        "COMMENT ON COLUMN wahlen.place_unit.evidence IS "
-        "'What the assignment rests on in German: a list of streets, the "
-        "municipality''s word, or continuity of name and size.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.place_unit.evidence_en IS "
-        "'What the assignment rests on in English.'"
-    ),
-    # wahlen.check
     """
     CREATE TABLE wahlen.check (
         id serial NOT NULL,
@@ -742,33 +382,147 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    (
-        "COMMENT ON TABLE wahlen.check IS "
-        "'Outcome of one data or mapping check run before committing a loaded election "
-        "file. Red checks accepted by the instance carry their stated reason.'"
-    ),
-    "COMMENT ON COLUMN wahlen.check.id IS 'Key of the row, written by the database.'",
-    "COMMENT ON COLUMN wahlen.check.load_id IS 'The reading checked.'",
-    "COMMENT ON COLUMN wahlen.check.name IS 'Name of the check.'",
-    (
-        "COMMENT ON COLUMN wahlen.check.passed IS "
-        "'True when passed, false when failed, null when not compared.'"
-    ),
-    "COMMENT ON COLUMN wahlen.check.status IS 'Explicit outcome of the check.'",
-    (
-        "COMMENT ON COLUMN wahlen.check.accepted IS "
-        "'True when a red check was accepted by the instance with a reason.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.check.accepted_reason IS "
-        "'The instance''s stated reason when `accepted` is true; null otherwise.'"
-    ),
-    (
-        "COMMENT ON COLUMN wahlen.check.note IS "
-        "'Diagnostic details, mismatches, or omitted comparisons.'"
-    ),
-    "RESET ROLE",
 )
+
+_COMMENTS_BLOCK = """
+election :: One election or vote on one day in one area. Two elections on the same day are two rows; a run-off is a row of its own.
+election.id :: Key of the row, written by the database.
+election.slug :: Its name in addresses, `bundestagswahl-2025`.
+election.kind :: What was elected or decided.
+election.election_date :: The day of the vote.
+election.round :: 1, or 2 for a run-off.
+election.area_id :: The municipality the instance is about. The whole area that voted is the parent in the election's hierarchy.
+election.title :: The official German name.
+election.title_en :: The English name shown in answers.
+election.note_de :: Optional election-level reader note in German; paired with `note_en`.
+election.note_en :: Optional election-level reader note in English; paired with `note_de`.
+election.coverage :: The finest thing known about it.
+election.runs_after_id :: The election of the same kind its changes are measured against; null for the first, and where the one between is missing.
+party :: A party or voter group as one identity over time, whatever name stood on the ballot. Parties known across the country come with the package, local voter groups from the instance.
+party.key :: Stable key, `gruene`, `freie-waehler-malente`.
+party.name :: The name in use today, or the last one.
+party.short_name :: The short name in use today, or the last one.
+party.kind :: What it is.
+party.successor_of :: The identity it continues, where the predecessor is kept apart; a line over the years never joins the two by itself.
+party.evidence :: Why several printed names are one identity, or that there was only one.
+load :: One reading of one document written to the database. A corrected file or a better reader gives a new row; the one before stays.
+load.id :: Key of the row, written by the database.
+load.election_id :: The election the file is about.
+load.document_id :: The file.
+load.source_key :: Stable per-file source identifier from the instance declaration, `bwl-btw-2025`.
+load.version :: 1 for the first reading of the file, then counted up.
+load.reader :: The reader and its version, `federal_zip 0.1.0`.
+load.role :: Whether its figures are released or serve to check the released ones.
+load.result_status :: What the file says about itself.
+load.channel :: `official` for the publisher's own address, `archived` for a copy of the publisher's page in a web archive, `mirror` for the publisher's file on another's site, `transcribed` for a scan copied by hand.
+load.licence :: Licence of this file where known (for example `DL-DE-BY-2.0` or `other-open`); null when unstated.
+load.is_current :: Whether it is the reading in use. One primary per election.
+load.loaded_at :: When the row was written (`default now()`).
+note :: A remark recorded by the reader for one loaded election file: source remarks, merged ballot boxes, shared postal districts, unstated postal modes, or negative printed counts.
+note.id :: Key of the row, written by the database.
+note.load_id :: The reading.
+note.position :: Order of the note in the reading, counted from 1.
+note.code :: Machine-readable note code from `spec/readings/election_files.md`.
+note.message :: Human-readable remark naming the figures or units concerned.
+note.source_ref :: Exact line or row reference in the file; null for file-wide notes.
+contest :: One question a voter answered in a loaded election reading: the first vote, the second vote, the one vote of a simple ballot, one question of a referendum.
+contest.id :: Key of the row, written by the database.
+contest.load_id :: The reading.
+contest.kind :: `single` where a voter has one ballot without first and second vote.
+contest.position :: Order on the ballot, 1 for the first of its kind.
+contest.votes_per_voter :: How many votes a voter had; null when the source does not say. Above 1 the votes of the options exceed the ballots.
+contest.question :: The question as it was put; null for an election.
+contest.leads :: Whether this contest is shown first: the second vote for a parliament. One per reading.
+contest.regular_seats :: Regular council seats by statute as printed in the file; null when no seat table prints them.
+contest.awarded_seats :: Total seats actually awarded as printed in the file; null when no seat table prints them.
+option :: What could be marked in a contest - a list, a candidate, yes or no.
+option.id :: Key of the row, written by the database.
+option.contest_id :: The contest.
+option.position :: Its place on the ballot, or in the file where the ballot is unknown.
+option.kind :: What it is; `group` for a sum the source prints instead of its parts (`Wählergruppen`, `Sonstige`).
+option.printed_name :: The name as the source prints it.
+option.printed_short :: The short name as printed.
+option.source_column :: Exact column heading or label as printed in the source file.
+option.party_key :: The identity behind it; null for an independent candidate, an answer and a group. Every null is named in the check `options_mapped`.
+unit :: What was counted together in one reading: a polling district, a postal district, or a total the source prints.
+unit.id :: Key of the row, written by the database.
+unit.load_id :: The reading.
+unit.area_id :: The area counted: the district as it was in this election, or the municipality for a total.
+unit.position :: Order of the unit in the reading, counted from 1.
+unit.is_printed_total :: True for rows emitted in `printed_totals` of the neutral reading; false for district rows emitted in `units`.
+unit.area_key :: Official municipality or higher-level area key printed in the file.
+unit.kind :: What the unit is.
+unit.postal_mode :: Where the postal votes of the people of this unit are: in its figures, in postal units, or missing from the source. Null for a postal unit, and where a file does not state postal coverage for a polling district or printed total.
+unit.election_kind :: Unit-level election kind when a mixed file labels units individually; null when identical to the election's kind.
+unit.number :: The number as printed; empty for a total.
+unit.printed_name :: The name as printed, often the room. Never a key.
+unit.source_ref :: Where in the file: `line 1204`, `p. 44`, `row 7`.
+turnout :: Who was entitled and who voted, per unit and contest. What the source does not print is null, never 0 and never worked out.
+turnout.unit_id :: The unit.
+turnout.contest_id :: The contest; the invalid ballots differ between them.
+turnout.entitled :: Entitled voters (A).
+turnout.entitled_without_card :: Of them without a polling card (A1).
+turnout.entitled_with_card :: Of them with a polling card (Wahlschein, A2), nearly all of whom vote by post.
+turnout.entitled_added :: Entitled outside the register (A3).
+turnout.voters :: Voters (B).
+turnout.voters_without_card :: Ballot-box voters without a polling card (state B1).
+turnout.voters_with_card :: Of them with a polling card (federal B1).
+turnout.voters_ballot_box_with_card :: Ballot-box voters with a polling card (state B2a).
+turnout.voters_postal :: Postal voters counted in this row (state B2b).
+turnout.invalid :: Invalid ballots or votes (C).
+turnout.valid :: Valid ballots or votes (D).
+vote :: The votes for one option in one unit.
+vote.unit_id :: The unit.
+vote.option_id :: The option. One that did not stand in this unit has no row; one that stood and got nothing has 0.
+vote.votes :: Votes as printed; null where the source gives a share only. Negative only when backed by a `negative_vote_count` note in `wahlen.note`.
+vote.printed_share :: The share as printed (unbounded numeric so the printed decimal scale is kept verbatim), only where there are no votes. Every other share is worked out in the answer.
+vote.negative_note_id :: The `negative_vote_count` note in `wahlen.note` explaining a negative printed vote count; null for every non-negative or null count.
+seat :: Seats an election gave, per option. Exists without votes where the old reports print only these.
+seat.load_id :: The reading.
+seat.option_id :: The list or group.
+seat.unit_id :: The unit whose contest carried the printed seat table; null for seats-only readings without units.
+seat.seats :: Seats in total as printed; null when the file prints only women and men or direct seats without a total column.
+seat.direct_seats :: Of them won in a ward; null when the source does not say.
+seat.women :: Seats held by women as printed; null when the source does not say.
+seat.men :: Seats held by men as printed; null when the source does not say.
+place :: A place as residents know it, stable over the elections. Comes from the instance.
+place.id :: Key of the row, written by the database.
+place.municipality_id :: The municipality it is part of.
+place.area_id :: The place's own `local` row in `core.area`.
+place.slug :: Its name in addresses, `timmdorf`.
+place.name :: Its name.
+place.position :: Order in lists.
+place_unit :: Which units make up a place in one election, and whether that may be compared with the election before.
+place_unit.place_id :: The place.
+place_unit.unit_id :: A polling district counted for it. Postal units have no place.
+place_unit.comparable :: Whether the place's figures of this election and of the one before count the same people in the same way.
+place_unit.break_reason_de :: Why not, for the reader; null where comparable.
+place_unit.break_reason_en :: The same in English.
+place_unit.evidence :: What the assignment rests on in German: a list of streets, the municipality's word, or continuity of name and size.
+place_unit.evidence_en :: What the assignment rests on in English.
+check :: Outcome of one data or mapping check run before committing a loaded election file. Red checks accepted by the instance carry their stated reason.
+check.id :: Key of the row, written by the database.
+check.load_id :: The reading checked.
+check.name :: Name of the check.
+check.passed :: True when passed, false when failed, null when not compared.
+check.status :: Explicit outcome of the check.
+check.accepted :: True when a red check was accepted by the instance with a reason.
+check.accepted_reason :: The instance's stated reason when `accepted` is true; null otherwise.
+check.note :: Diagnostic details, mismatches, or omitted comparisons.
+"""
+
+
+def _comment_statements() -> tuple[str, ...]:
+    out: list[str] = []
+    for line in _COMMENTS_BLOCK.strip().splitlines():
+        target, text = line.split(" :: ", 1)
+        kind = "COLUMN" if "." in target else "TABLE"
+        escaped = text.replace("'", "''")
+        out.append(f"COMMENT ON {kind} wahlen.{target} IS '{escaped}'")
+    return tuple(out)
+
+
+UPGRADE_STATEMENTS: tuple[str, ...] = (*_DDL_STATEMENTS, *_comment_statements(), "RESET ROLE")
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "DROP TABLE IF EXISTS wahlen.check",

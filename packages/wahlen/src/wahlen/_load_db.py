@@ -9,12 +9,13 @@ from typing import Any
 
 import psycopg
 
+from election_files import ElectionKind
 from malenter.load import LoadError
 from wahlen._load_meta import resolve_unit_area_id
 from wahlen.aggregate import is_leading_contest
 from wahlen.checks import AcceptedCheck, CheckResult
 from wahlen.model import ElectionInput, UnitRow
-from wahlen.places import ElectionPlaceResolution, PlaceDef, place_break_between
+from wahlen.places import ElectionPlaceResolution, PlaceDef, PlacesConfig, place_break_between
 
 
 def _seat_totals_by_contest(
@@ -28,16 +29,25 @@ def _seat_totals_by_contest(
                     uc.seats.regular,
                     uc.seats.awarded,
                 )
+    if not totals and election_input.seats is not None:
+        for contest in election_input.contests:
+            if is_leading_contest(contest, election_input.contests):
+                totals[(contest.kind, contest.position)] = (
+                    election_input.seats.regular,
+                    election_input.seats.total,
+                )
+                break
     return totals
 
 
-def _place_comparability(
+def _place_comparability_for(
     place: PlaceDef,
     period_idx: int,
-    election_input: ElectionInput,
+    election_slug: str,
+    election_date: date,
     prev_election: tuple[int, str, date] | None,
 ) -> tuple[bool, str | None, str | None]:
-    curr_period = place.period_for(election_input.election_date, election_slug=election_input.slug)
+    curr_period = place.period_for(election_date, election_slug=election_slug)
     if curr_period is None:
         return True, None, None
     _, period = curr_period
@@ -53,13 +63,77 @@ def _place_comparability(
                 prev_period=prev_period,
                 curr_period=period,
                 prev_date=prev_date,
-                curr_date=election_input.election_date,
+                curr_date=election_date,
             )
             if br is not None:
                 return False, br.de, br.en
     elif period.election is not None and not period.comparable_with_next and period.break_reason:
         return False, period.break_reason.de, period.break_reason.en
     return True, None, None
+
+
+def _place_comparability(
+    place: PlaceDef,
+    period_idx: int,
+    election_input: ElectionInput,
+    prev_election: tuple[int, str, date] | None,
+) -> tuple[bool, str | None, str | None]:
+    return _place_comparability_for(
+        place,
+        period_idx,
+        election_input.slug,
+        election_input.election_date,
+        prev_election,
+    )
+
+
+def refresh_place_unit_comparability(
+    cur: psycopg.Cursor[Any],
+    *,
+    muni_id: int,
+    kind: ElectionKind,
+    places_config: PlacesConfig,
+    prev_by_id: Mapping[int, tuple[int, str, date] | None],
+) -> None:
+    """Recompute ``wahlen.place_unit`` comparability across all elections of ``(muni_id, kind)``."""
+    rows = cur.execute(
+        """
+        SELECT id, slug, election_date, round
+        FROM wahlen.election
+        WHERE area_id = %s AND kind = %s
+        ORDER BY election_date ASC, round ASC, slug ASC
+        """,
+        (muni_id, kind),
+    ).fetchall()
+    for row in rows:
+        eid = int(row[0])
+        eslug = str(row[1])
+        edate: date = row[2]
+        prev_el = prev_by_id.get(eid)
+        for place in places_config.places:
+            found = place.period_for(edate, election_slug=eslug)
+            if found is None:
+                continue
+            period_idx, _ = found
+            comp, br_de, br_en = _place_comparability_for(place, period_idx, eslug, edate, prev_el)
+            cur.execute(
+                """
+                UPDATE wahlen.place_unit
+                SET comparable = %s,
+                    break_reason_de = %s,
+                    break_reason_en = %s
+                WHERE place_id IN (
+                    SELECT id FROM wahlen.place WHERE municipality_id = %s AND slug = %s
+                )
+                  AND unit_id IN (
+                      SELECT u.id
+                      FROM wahlen.unit u
+                      JOIN wahlen.load l ON l.id = u.load_id
+                      WHERE l.election_id = %s
+                  )
+                """,
+                (comp, br_de, br_en, muni_id, place.slug, eid),
+            )
 
 
 def write_load_payload(
@@ -152,6 +226,7 @@ def write_load_payload(
 
     unit_id_by_ref: dict[str, int] = {}
     occ_counts: dict[tuple[str, str], int] = {}
+    wrote_unit_seats = False
     all_units: list[tuple[bool, UnitRow]] = [
         *((False, u) for u in election_input.units),
         *((True, u) for u in election_input.printed_totals),
@@ -277,6 +352,51 @@ def write_load_payload(
                             oseat.men,
                         ),
                     )
+                    wrote_unit_seats = True
+
+    if election_input.seats is not None and not wrote_unit_seats:
+        lead_contest = next(
+            (c for c in election_input.contests if is_leading_contest(c, election_input.contests)),
+            None,
+        )
+        if lead_contest is not None:
+            opt_by_party: dict[str, int] = {}
+            opt_by_name: dict[str, int] = {}
+            for opt in lead_contest.options:
+                oid = option_ids[(lead_contest.kind, lead_contest.position, opt.position)]
+                pkey = option_party_map.get(
+                    (lead_contest.kind, lead_contest.position, opt.position)
+                )
+                if pkey is not None:
+                    opt_by_party.setdefault(pkey, oid)
+                opt_by_name.setdefault(opt.printed_name, oid)
+                if opt.printed_short:
+                    opt_by_name.setdefault(opt.printed_short, oid)
+            for grp in election_input.seats.groups:
+                matched_oid = opt_by_party.get(grp.party_key) if grp.party_key is not None else None
+                if matched_oid is None:
+                    matched_oid = opt_by_name.get(grp.name)
+                if matched_oid is None:
+                    raise LoadError(
+                        f"{filename}: seat group {grp.name!r} has no matching option "
+                        f"in leading contest ({lead_contest.kind}, {lead_contest.position})"
+                    )
+                cur.execute(
+                    """
+                    INSERT INTO wahlen.seat (
+                        load_id, option_id, unit_id, seats, direct_seats, women, men
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        load_id,
+                        matched_oid,
+                        None,
+                        grp.seats,
+                        grp.direct_seats,
+                        grp.women,
+                        grp.men,
+                    ),
+                )
 
     for rp in resolution.places:
         pid = place_ids[rp.place.slug]

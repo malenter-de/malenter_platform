@@ -111,9 +111,9 @@ class FakeWahlenConn:
             self.sources[params[0]] = _rec(cols, params)
             return _FakeResult([])
         if "FROM core.document WHERE sha256 = %s" in q:
-            cols = ("id", "source_id", "kind", "title", "official_url")
+            cols = [c.strip() for c in q.split("SELECT ", 1)[1].split(" FROM", 1)[0].split(",")]
             return _FakeResult(
-                [tuple(d[c] for c in cols) for d in self.documents if d["sha256"] == params[0]]
+                [tuple(d.get(c) for c in cols) for d in self.documents if d["sha256"] == params[0]]
             )
         if q.startswith("UPDATE core.document SET "):
             doc = next(d for d in self.documents if d["id"] == params[-1])
