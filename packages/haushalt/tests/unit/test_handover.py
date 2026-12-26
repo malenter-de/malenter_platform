@@ -1986,3 +1986,50 @@ def test_low6_reconcile_tax_overviews_deduplicates_shared_two_year_document() ->
     assert len(rec.accounts_diffs) == 1
     overview_rows = [r for r in rec.rows if r.document_sha256 == shared_sha]
     assert len(overview_rows) == 2
+
+
+def test_med1_r3_system_release_tests_find_documents_in_state(tmp_path: Path) -> None:
+    """MED-1: every load_reading call in the new system release tests must match the test instance state."""
+    import ast
+    import importlib.util
+
+    sys_release_path = Path(__file__).resolve().parents[1] / "system" / "test_release.py"
+    spec = importlib.util.spec_from_file_location("_sys_test_release_r3", sys_release_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    source_text = sys_release_path.read_text(encoding="utf-8")
+    tree = ast.parse(source_text)
+    target_funcs = {
+        "test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign",
+        "test_two_year_budget_loads_and_releases_both_plan_years_from_one_document",
+    }
+    checked = 0
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or node.name not in target_funcs:
+            continue
+        # Execute the instance setup helper used by the test function.
+        inst_dir = mod._create_test_instance(tmp_path / node.name)
+        # If the test registers extra documents in state via a helper, use that helper if present.
+        if (
+            node.name == "test_two_year_budget_loads_and_releases_both_plan_years_from_one_document"
+            and hasattr(mod, "_create_two_year_test_instance")
+        ):
+            inst_dir = mod._create_two_year_test_instance(tmp_path / f"{node.name}_2yr")
+        src = load_source(inst_dir, "budget_documents")
+        for sub in ast.walk(node):
+            if (
+                isinstance(sub, ast.Call)
+                and isinstance(sub.func, ast.Name)
+                and sub.func.id == "load_reading"
+            ):
+                kw = {k.arg: k.value for k in sub.keywords if k.arg is not None}
+                fname_node = kw.get("filename")
+                bytes_node = kw.get("file_bytes")
+                assert isinstance(fname_node, ast.Constant) and isinstance(fname_node.value, str)
+                assert isinstance(bytes_node, ast.Constant) and isinstance(bytes_node.value, int)
+                doc = src.find_document(fname_node.value, file_bytes=bytes_node.value)
+                assert doc.bytes == bytes_node.value
+                checked += 1
+    assert checked == 3

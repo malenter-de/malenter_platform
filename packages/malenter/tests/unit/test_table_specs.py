@@ -2492,3 +2492,236 @@ def test_med1_migration_0030_guards_against_preexisting_multi_year_document_load
     assert step_sql.index("Migration 0030 cannot switch haushalt.current_load") < (
         step_sql.index("SELECT DISTINCT ON (document_id, plan_year)")
     )
+
+
+def _schema_columns_from_sql(sql_text: str) -> dict[str, dict[str, bool]]:
+    """Replay CREATE/ALTER TABLE DDL into ``{table: {col: required_on_insert}}``.
+
+    ``required_on_insert`` is True when the column is NOT NULL, not SERIAL,
+    and has no DEFAULT.
+    """
+    tables: dict[str, dict[str, bool]] = {}
+    create_re = re.compile(
+        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_]+\.[a-z_]+)\s*\((.*)\)\s*$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    alter_re = re.compile(
+        r"ALTER\s+TABLE\s+([a-z_]+\.[a-z_]+)\s+(.*)\s*$",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    def _split_top_level_commas(body: str) -> list[str]:
+        parts: list[str] = []
+        depth = 0
+        in_quote = False
+        start = 0
+        idx = 0
+        while idx < len(body):
+            ch = body[idx]
+            if ch == "'":
+                if in_quote and idx + 1 < len(body) and body[idx + 1] == "'":
+                    idx += 2
+                    continue
+                in_quote = not in_quote
+            elif not in_quote:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth = max(0, depth - 1)
+                elif ch == "," and depth == 0:
+                    parts.append(body[start:idx].strip())
+                    start = idx + 1
+            idx += 1
+        tail = body[start:].strip()
+        if tail:
+            parts.append(tail)
+        return parts
+
+    def _col_required(col_def: str) -> bool:
+        upper = col_def.upper()
+        if "SERIAL" in upper or "GENERATED " in upper or " DEFAULT " in upper:
+            return False
+        return " NOT NULL" in upper or " PRIMARY KEY" in upper
+
+    for raw_stmt in _split_sql_statements(sql_text):
+        stmt = re.sub(r"--[^\n]*", "", raw_stmt).strip()
+        m_create = create_re.match(stmt)
+        if m_create:
+            tname = m_create.group(1).lower()
+            cols: dict[str, bool] = {}
+            pk_cols: set[str] = set()
+            for item in _split_top_level_commas(m_create.group(2)):
+                u = item.upper()
+                if u.startswith(
+                    ("CONSTRAINT ", "UNIQUE ", "UNIQUE(", "CHECK ", "CHECK(", "FOREIGN KEY")
+                ):
+                    continue
+                if u.startswith("PRIMARY KEY"):
+                    pk_m = re.search(r"\(([^)]+)\)", item)
+                    if pk_m:
+                        pk_cols.update(c.strip().lower() for c in pk_m.group(1).split(","))
+                    continue
+                tokens = item.split()
+                if not tokens:
+                    continue
+                cname = tokens[0].strip('"').lower()
+                cols[cname] = _col_required(item)
+            for pk in pk_cols:
+                if pk in cols and "SERIAL" not in m_create.group(2).upper().split(pk.upper())[0]:
+                    # Keep serial columns optional; mark non-serial PK columns required if no default.
+                    pass
+            tables[tname] = cols
+            continue
+
+        m_alter = alter_re.match(stmt)
+        if m_alter:
+            tname = m_alter.group(1).lower()
+            if tname not in tables:
+                continue
+            for clause in _split_top_level_commas(m_alter.group(2)):
+                u = clause.upper()
+                add_m = re.match(
+                    r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+(.*)$",
+                    clause,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if add_m:
+                    cname = add_m.group(1).lower()
+                    tables[tname][cname] = _col_required(add_m.group(2))
+                    continue
+                drop_m = re.match(
+                    r"DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if drop_m:
+                    tables[tname].pop(drop_m.group(1).lower(), None)
+                    continue
+                set_nn = re.match(
+                    r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+SET\s+NOT\s+NULL",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if set_nn:
+                    cname = set_nn.group(1).lower()
+                    if cname in tables[tname]:
+                        tables[tname][cname] = True
+                    continue
+                drop_nn = re.match(
+                    r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+DROP\s+NOT\s+NULL",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if drop_nn:
+                    cname = drop_nn.group(1).lower()
+                    if cname in tables[tname]:
+                        tables[tname][cname] = False
+                    continue
+                if "DROP DEFAULT" in u:
+                    dd_m = re.match(
+                        r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+DROP\s+DEFAULT",
+                        clause,
+                        re.IGNORECASE,
+                    )
+                    if dd_m and dd_m.group(1).lower() in tables[tname]:
+                        tables[tname][dd_m.group(1).lower()] = True
+    return tables
+
+
+@pytest.mark.unit
+def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> None:
+    """MED-1: every seeding INSERT in the 0030 system tests must match real 0029/0030 table columns."""
+    import ast
+
+    buf_29 = io.StringIO()
+    with contextlib.redirect_stdout(buf_29):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0029", sql=True)
+    schema_29 = _schema_columns_from_sql(buf_29.getvalue())
+
+    buf_30 = io.StringIO()
+    with contextlib.redirect_stdout(buf_30):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0030", sql=True)
+    schema_30 = _schema_columns_from_sql(buf_30.getvalue())
+
+    sys_test_path = (
+        Path(__file__).resolve().parents[4] / "packages/malenter/tests/system/test_database.py"
+    )
+    source = sys_test_path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    insert_re = re.compile(
+        r"INSERT\s+INTO\s+([a-z_]+\.[a-z_]+)\s*\(([^)]+)\)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    errors: list[str] = []
+    target_funcs = {
+        "test_migration_0030_two_year_current_load_and_item_kind_backfill",
+        "test_migration_0030_aborts_on_preexisting_multi_year_document_loads",
+        "test_migration_0030_fails_with_sentence_on_undecidable_item_no",
+    }
+    found_funcs: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or node.name not in target_funcs:
+            continue
+        found_funcs.add(node.name)
+        ordered_consts: list[tuple[int, str]] = []
+        upgrade_30_line: int | None = None
+        for sub in ast.walk(node):
+            if (
+                isinstance(sub, ast.Call)
+                and isinstance(sub.func, ast.Attribute)
+                and sub.func.attr == "upgrade"
+                and len(sub.args) >= 2
+                and isinstance(sub.args[1], ast.Constant)
+                and sub.args[1].value == "0030"
+                and (upgrade_30_line is None or sub.lineno < upgrade_30_line)
+            ):
+                upgrade_30_line = sub.lineno
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                ordered_consts.append((sub.lineno, sub.value))
+        for lineno, text in sorted(ordered_consts):
+            m = insert_re.search(text)
+            if not m:
+                continue
+            tname = m.group(1).lower()
+            given_cols = [c.strip().lower() for c in m.group(2).split(",")]
+            active_schema = (
+                schema_30
+                if (upgrade_30_line is not None and lineno > upgrade_30_line)
+                else schema_29
+            )
+            rev_label = (
+                "0030" if (upgrade_30_line is not None and lineno > upgrade_30_line) else "0029"
+            )
+            if tname not in active_schema:
+                errors.append(f"{node.name}:{lineno}: unknown table {tname} at {rev_label}")
+                continue
+            table_cols = active_schema[tname]
+            for col in given_cols:
+                if col not in table_cols:
+                    errors.append(
+                        f"{node.name}:{lineno}: unknown column {tname}.{col} at {rev_label}"
+                    )
+            missing_req = sorted(
+                col for col, req in table_cols.items() if req and col not in given_cols
+            )
+            if missing_req:
+                errors.append(
+                    f"{node.name}:{lineno}: {tname} missing NOT NULL column(s) at {rev_label}: "
+                    f"{', '.join(missing_req)}"
+                )
+
+        if node.name == "test_migration_0030_two_year_current_load_and_item_kind_backfill":
+            # Downgrading to 0029 and re-upgrading to 0030 while a two-year document has both
+            # 2026 and 2027 loads would trip the MED-1 pre-0030 multi-year guard.
+            fn_src = ast.get_source_segment(source, node) or ""
+            idx_2yr = fn_src.find("2027")
+            idx_down = fn_src.find('downgrade(database_url, "0029")')
+            if idx_2yr != -1 and idx_down > idx_2yr and "DELETE FROM haushalt.load" not in fn_src:
+                errors.append(
+                    f"{node.name}: downgrades to 0029 and re-upgrades to 0030 while two-year "
+                    "document loads still exist (would trip MED-1 multi-year guard)"
+                )
+
+    assert found_funcs == target_funcs
+    assert not errors, "\n".join(errors)
