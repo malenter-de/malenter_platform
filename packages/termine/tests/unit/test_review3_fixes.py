@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -167,19 +167,33 @@ def test_f4_leader_present_slot_and_title_plus_start_differs(
     src_a = h.make_source("a", rank=1)
     src_b = h.make_source("b", rank=3)
 
-    # Leader moved 18:00 -> 19:00; candidate lists 19:00 (present slot, not original_*).
-    _load_one(h, db, src_a, "x", "Chor", h.berlin_dt(2027, 2, 4, 18), "Kirche", at=T0)
-    _load_one(
-        h,
+    # Leader series has a RECURRENCE-ID override moving Feb 11 from 18:00 to 19:00
+    # (original_start_time stays 18:00 while present starts_at is 19:00); candidate lists 19:00.
+    load_reading(
         db,
-        src_a,
-        "x",
-        "Chor",
-        h.berlin_dt(2027, 2, 4, 19),
-        "Kirche",
-        at=T0 + timedelta(hours=1),
+        h.make_reading(
+            [
+                h.make_record(
+                    "x",
+                    "Chor",
+                    h.berlin_dt(2027, 2, 4, 18),
+                    location_text="Kirche",
+                    rule="FREQ=WEEKLY;COUNT=2",
+                ),
+                h.make_record(
+                    "x#2027-02-11",
+                    "Chor",
+                    h.berlin_dt(2027, 2, 11, 19),
+                    event_key="x",
+                    recurrence_id=h.berlin_dt(2027, 2, 11, 18),
+                    location_text="Kirche",
+                ),
+            ],
+            fetched_at=T0,
+        ),
+        source=src_a,
     )
-    _load_one(h, db, src_b, "y", "Chor", h.berlin_dt(2027, 2, 4, 19), "Kirche", at=T0)
+    _load_one(h, db, src_b, "y", "Chor", h.berlin_dt(2027, 2, 11, 19), "Kirche", at=T0)
     rep = match_instance(
         db, instance=_cfg(tmp_path, _KIRCHE), sources={"a": src_a, "b": src_b}, as_of=T0
     )

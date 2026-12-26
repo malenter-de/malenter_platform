@@ -19,9 +19,6 @@ from termine._rules_likely import (
     collect_likely_duplicates,
     present_slot,
 )
-from termine.checks import is_coming_occurrence
-from termine.identity import extract_council_meeting
-from termine.normalize import normalize_place, normalize_title
 
 
 class JoinInvariantError(ValueError):
@@ -98,105 +95,8 @@ class MatchDecision:
     """Likely duplicate pairs among shown events, not stored in the database."""
 
 
-def is_council_meeting_event(event: MatchEvent) -> bool:
-    """Return whether ``event`` originates from a council meeting system."""
-    return event.council_meeting is not None or extract_council_meeting(event.event_key) is not None
-
-
-def _coming_occurrences(
-    event: MatchEvent,
-    *,
-    as_of: datetime,
-    zone: str,
-) -> tuple[MatchOccurrence, ...]:
-    return tuple(
-        occ
-        for occ in event.occurrences
-        if is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=as_of, zone=zone)
-    )
-
-
 def _all_coming_withdrawn(coming: Sequence[MatchOccurrence]) -> bool:
     return bool(coming) and all(occ.status == "withdrawn" for occ in coming)
-
-
-def leader_sort_key(
-    event: MatchEvent,
-    *,
-    as_of: datetime,
-    zone: str = "Europe/Berlin",
-) -> tuple[bool, int, str, str]:
-    """Total ordering for leadership: non-withdrawn first, then rank, source_id, event_key.
-
-    An event whose coming dates are all ``withdrawn`` sorts after events that
-    can lead; an event whose coming dates are ``cancelled`` by its source still
-    leads according to its rank.
-    """
-    coming = _coming_occurrences(event, as_of=as_of, zone=zone)
-    return (
-        _all_coming_withdrawn(coming),
-        event.source_rank,
-        event.source_id,
-        event.event_key,
-    )
-
-
-def has_place(event: MatchEvent) -> bool:
-    """Return whether ``event`` carries either a resolved ``place_id`` or non-empty printed place."""
-    if event.place_id is not None:
-        return True
-    return bool(event.location_text and normalize_place(event.location_text))
-
-
-def is_same_place(first: MatchEvent, second: MatchEvent) -> bool:
-    """Return whether two events have the same place under item 6."""
-    if first.place_id is not None and second.place_id is not None:
-        return first.place_id == second.place_id
-    if first.place_id is None and second.place_id is None:
-        norm_a = normalize_place(first.location_text or "")
-        norm_b = normalize_place(second.location_text or "")
-        return bool(norm_a) and norm_a == norm_b
-    return False
-
-
-def _leader_slot_set(leader: MatchEvent, tz: ZoneInfo) -> set[tuple[date, time | None]]:
-    """All ``(day, start_time)`` slots of ``leader``, both present and ``original_*``."""
-    slots: set[tuple[date, time | None]] = set()
-    for occ in leader.occurrences:
-        slots.add(present_slot(occ, tz))
-        slots.add((occ.original_starts_on, occ.original_start_time))
-    return slots
-
-
-def is_certain_match(
-    candidate: MatchEvent,
-    leader: MatchEvent,
-    *,
-    as_of: datetime,
-    zone: str = "Europe/Berlin",
-) -> bool:
-    """Return whether ``candidate`` certainly matches ``leader`` under items 6 and 10."""
-    if candidate.event_id == leader.event_id:
-        return False
-    if candidate.source_id == leader.source_id:
-        return False
-    if is_council_meeting_event(candidate) and is_council_meeting_event(leader):
-        return False
-
-    norm_cand_title = normalize_title(candidate.title)
-    norm_lead_title = normalize_title(leader.title)
-    if not norm_cand_title or norm_cand_title != norm_lead_title:
-        return False
-    if not is_same_place(candidate, leader):
-        return False
-
-    cand_coming = _coming_occurrences(candidate, as_of=as_of, zone=zone)
-    if not cand_coming:
-        return False
-
-    tz = ZoneInfo(zone)
-    leader_slots = _leader_slot_set(leader, tz)
-    return all(present_slot(occ, tz) in leader_slots for occ in cand_coming)
 
 
 def validate_join_map(join_map: Mapping[int, int]) -> None:
