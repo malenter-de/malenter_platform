@@ -12,6 +12,7 @@ import {
 	carryoverCsvFileName,
 	dataDocumentRoute,
 	glossaryAnchor,
+	investmentsRoute,
 	operatingPaymentsCsvFileName,
 	tableCsvDataHref,
 } from "../i18n/routes.ts";
@@ -40,7 +41,11 @@ function escapeCsvCell(value: string): string {
 	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
+export type CarryoverGroupId = "investing" | "operating_result" | "operating_financial";
+
 export interface CarryoverEntry {
+	group: CarryoverGroupId;
+	groupLabel: string;
 	statement: Statement;
 	statementLabel: string;
 	row: number;
@@ -59,11 +64,30 @@ export interface CarryoverModel {
 	printedTotalEur: number | null;
 	printedTotalExact: string | null;
 	entries: CarryoverEntry[];
+	investingEntries: CarryoverEntry[];
+	operatingResultEntries: CarryoverEntry[];
+	operatingFinancialEntries: CarryoverEntry[];
+	authorisationCount: number;
 	detailsSummary: string;
 	tableCaption: string;
 	tableRegionLabel: string;
 	csvHref: string;
 	csvFileName: string;
+}
+
+export interface UnitCarryoverLine {
+	count: number;
+	text: string;
+	linkHref: string;
+	linkLabel: string;
+}
+
+const FINANCIAL_OPERATING_CARRYOVER_BLOCKS = new Set(["operating_in", "operating_out", "operating"]);
+
+function classifyCarryoverGroup(statement: Statement, block: string): CarryoverGroupId {
+	if (statement === "result") return "operating_result";
+	if (FINANCIAL_OPERATING_CARRYOVER_BLOCKS.has(block)) return "operating_financial";
+	return "investing";
 }
 
 function isColumnUnfilled(acc: AnnualAccounts, col: Column): boolean {
@@ -76,7 +100,10 @@ function isColumnUnfilled(acc: AnnualAccounts, col: Column): boolean {
 
 /**
  * Extract non-zero carried-over authorisations (`role: carryover`) from an
- * annual-accounts answer. Zero is omitted everywhere; no sum is invented when
+ * annual-accounts answer, grouped strictly by API `statement` and `block`
+ * (never row numbers): Investments (`investing`), Running operations
+ * (`operating_result`), and financial-statement operating mirrors
+ * (`operating_financial`). Zero is omitted everywhere; no sum is invented when
  * the accounts carry no printed total row.
  */
 export function prepareCarryoverModel(
@@ -96,7 +123,22 @@ export function prepareCarryoverModel(
 		filter === "all" ? ["financial", "result"] : filter === "result" ? ["result"] : ["financial"];
 
 	let printedTotalEur: number | null = null;
-	const entries: CarryoverEntry[] = [];
+	const investingEntries: CarryoverEntry[] = [];
+	const operatingResultEntries: CarryoverEntry[] = [];
+	const operatingFinancialEntries: CarryoverEntry[] = [];
+
+	const groupLabelFor = (group: CarryoverGroupId): string =>
+		group === "investing"
+			? co.groupInvesting
+			: group === "operating_result"
+				? co.groupOperatingResult
+				: co.csvGroupOperatingMirror;
+
+	const pushEntry = (entry: CarryoverEntry) => {
+		if (entry.group === "investing") investingEntries.push(entry);
+		else if (entry.group === "operating_result") operatingResultEntries.push(entry);
+		else operatingFinancialEntries.push(entry);
+	};
 
 	for (const stmt of statements) {
 		const rows = stmt === "financial" ? accounts.financial : accounts.result;
@@ -111,12 +153,21 @@ export function prepareCarryoverModel(
 				const itemVal = item.amounts[carryIdx];
 				return itemVal !== null && itemVal !== undefined && itemVal !== 0;
 			});
+			const hasNonZeroRowVal = val !== null && val !== undefined && val !== 0;
+			if (nonZeroItems.length === 0 && !hasNonZeroRowVal) continue;
+
+			const block = requireRowBlock(row, `accounts/${accounts.fiscal_year} ${stmt} carryover row ${row.row}`);
+			const group = classifyCarryoverGroup(stmt, block);
+			const groupLabel = groupLabelFor(group);
+
 			if (nonZeroItems.length > 0) {
 				// Emit leaf single-account items only so a row and its item are never counted twice.
 				for (const item of nonZeroItems) {
 					const itemVal = item.amounts[carryIdx] as number;
 					const formatted = formatApiAccountLabel(item, locale);
-					entries.push({
+					pushEntry({
+						group,
+						groupLabel,
 						statement: stmt,
 						statementLabel: stmtLabel,
 						row: row.row,
@@ -128,8 +179,10 @@ export function prepareCarryoverModel(
 						amountPlain: formatEuroPlain(itemVal, locale),
 					});
 				}
-			} else if (val !== null && val !== undefined && val !== 0) {
-				entries.push({
+			} else if (hasNonZeroRowVal) {
+				pushEntry({
+					group,
+					groupLabel,
 					statement: stmt,
 					statementLabel: stmtLabel,
 					row: row.row,
@@ -144,7 +197,14 @@ export function prepareCarryoverModel(
 		}
 	}
 
+	const entries = [...investingEntries, ...operatingResultEntries, ...operatingFinancialEntries];
 	if (entries.length === 0 && printedTotalEur === null) return null;
+
+	// Count each authorisation once: financial operating rows mirror result-statement operating authorisations,
+	// so only count them if no result-statement operating authorisations are present.
+	const authorisationCount =
+		investingEntries.length +
+		(operatingResultEntries.length > 0 ? operatingResultEntries.length : operatingFinancialEntries.length);
 
 	const printedTotalExact = printedTotalEur !== null ? formatEuroExact(printedTotalEur, locale) : null;
 	const leadSentence =
@@ -153,13 +213,21 @@ export function prepareCarryoverModel(
 			: fill(co.leadNoPrintedTotal, { year: accounts.fiscal_year });
 
 	const csvHeaders = [
+		co.colGroup,
 		co.colStatement,
 		co.colRow,
 		co.colAccount,
 		co.colLabel,
 		fill(co.colAmount, { year: accounts.fiscal_year }),
 	];
-	const csvRows = entries.map((e) => [e.statementLabel, String(e.row), e.item ?? "", e.label, String(e.amountEur)]);
+	const csvRows = entries.map((e) => [
+		e.groupLabel,
+		e.statementLabel,
+		String(e.row),
+		e.item ?? "",
+		e.label,
+		String(e.amountEur),
+	]);
 	const csvText = `\uFEFF${[csvHeaders, ...csvRows].map((r) => r.map(escapeCsvCell).join(",")).join("\r\n")}\r\n`;
 
 	return {
@@ -169,7 +237,11 @@ export function prepareCarryoverModel(
 		printedTotalEur,
 		printedTotalExact,
 		entries,
-		detailsSummary: fill(co.detailsSummary, { count: entries.length }),
+		investingEntries,
+		operatingResultEntries,
+		operatingFinancialEntries,
+		authorisationCount,
+		detailsSummary: fill(co.detailsSummary, { count: authorisationCount }),
 		tableCaption: fill(co.tableCaption, { year: accounts.fiscal_year }),
 		tableRegionLabel: fill(co.tableRegionLabel, { year: accounts.fiscal_year }),
 		csvHref: tableCsvDataHref(csvText),
@@ -178,28 +250,37 @@ export function prepareCarryoverModel(
 }
 
 /**
- * Build one plain carryover line for the whole-budget unit page from the
- * released annual accounts (zero is omitted everywhere; single-unit carryover
- * lines wait for per-unit carryover data in the API).
+ * Build one short carryover line for the whole-budget unit page naming the
+ * deduplicated authorisation count and linking to `/{year}/investitionen/#uebertraege`
+ * (`/en/{year}/investments/#carryovers`). Zero is omitted everywhere.
  */
 export function extractUnitCarryoverLine(
 	detail: UnitDetail,
 	fiscalYear: number,
 	locale: Locale,
 	accounts?: AnnualAccounts | null,
-): string | null {
+): UnitCarryoverLine | null {
 	if (!detail.unit.is_whole_budget || !accounts) return null;
 	const co = copy[locale].carryover;
 	const model = prepareCarryoverModel(accounts, locale, { statementFilter: "all" });
-	if (!model) return null;
-	if (model.printedTotalExact) {
-		return fill(co.unitLineWithTotal, { year: fiscalYear, total: model.printedTotalExact });
-	}
-	// `prepareCarryoverModel` already emits leaf items when a row is itemised and
-	// row-level entries otherwise, so every carried-over amount appears once.
-	const items = model.entries.map((e) => `${e.label}: ${e.amountExact}`);
-	if (items.length === 0) return null;
-	return fill(co.unitLineItems, { year: fiscalYear, items: items.join("; ") });
+	if (!model || model.authorisationCount === 0) return null;
+	const count = model.authorisationCount;
+	const text = model.printedTotalExact
+		? fill(count === 1 ? co.unitLineWithTotalOne : co.unitLineWithTotalMany, {
+				year: fiscalYear,
+				total: model.printedTotalExact,
+				count,
+			})
+		: fill(count === 1 ? co.unitLineOne : co.unitLineMany, {
+				year: fiscalYear,
+				count,
+			});
+	return {
+		count,
+		text,
+		linkHref: `${investmentsRoute(locale, fiscalYear, "default")}#${co.sectionId}`,
+		linkLabel: fill(co.unitLineLinkLabel, { year: fiscalYear }),
+	};
 }
 
 export interface PreviousYearRestatement {

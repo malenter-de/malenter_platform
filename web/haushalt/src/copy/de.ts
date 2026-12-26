@@ -2805,7 +2805,7 @@ export const de = {
 					germanTerm: null,
 					short: "Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt.",
 					definition:
-						"Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt. Im Gesamtfinanzplan und in der Gesamtfinanzrechnung steht er am Ende der Tabelle (Zeilen 44 bis 48).",
+						"Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt (Zeilen 44 bis 48 im Gesamtfinanzplan und in der Gesamtfinanzrechnung).",
 				},
 				{
 					id: "kassenkredit",
@@ -2814,7 +2814,7 @@ export const de = {
 					short:
 						"Ein kurzfristiger Überbrückungskredit, wenn das Geld auf den laufenden Konten vorübergehend nicht ausreicht.",
 					definition:
-						"Ein kurzfristiger Überbrückungskredit (Liquiditätskredit), mit dem die Gemeinde laufende Zahlungen ausgleicht, wenn der Kassenbestand vorübergehend unter null fällt. Er ist kein langfristiger Investitionskredit.",
+						"Ein kurzfristiger Überbrückungskredit (Liquiditätskredit, kein langfristiger Investitionskredit), mit dem die Gemeinde laufende Zahlungen ausgleicht, wenn der Kassenbestand vorübergehend unter null fällt.",
 				},
 				{
 					id: "uebertragene-ermaechtigungen",
@@ -2823,7 +2823,7 @@ export const de = {
 					short:
 						"Geld aus einem Jahr, das nicht ausgegeben wurde und im nächsten Jahr noch für denselben Zweck ausgegeben werden darf.",
 					definition:
-						"Geld aus einem Haushaltsjahr, das nicht ausgegeben wurde und im folgenden Jahr noch für denselben Zweck ausgegeben werden darf (Haushaltsreste). Der Jahresabschluss weist diese Beträge in einer eigenen Spalte aus.",
+						"Geld aus einem Haushaltsjahr, das nicht ausgegeben wurde und im folgenden Jahr noch für denselben Zweck ausgegeben werden darf (Haushaltsreste im Jahresabschluss).",
 				},
 				{
 					id: "investition",
@@ -3628,6 +3628,8 @@ export const de = {
 		answerProvisionalAndPlan:
 			"Ende {provYear} lagen laut vorläufigem Ergebnis ({provPlanLabel}) {provAmount} in der Kasse; der {planLabel} plant für Ende {planYear} {planAmount}.",
 		answerPlanOnly: "Der {planLabel} plant für Ende {planYear} {planAmount} in der Kasse.",
+		answerFollowUpOriginalPlan: "Nach dem ursprünglichen Plan {planYear} wären es Ende {lastYear} {lastAmount}.",
+		answerFollowUpPlan: "Nach dem {planLabel} wären es Ende {lastYear} {lastAmount}.",
 		negativePlanNote:
 			"Ein negativer geplanter Kassenbestand ist keine langfristige Schuld: Die Gemeinde bräuchte dann rechnerisch einen Kassenkredit; ein Plan ist allerdings keine Kontoprognose.",
 		chartTitle: "Kassenbestand am Jahresende ({firstYear}–{lastYear})",
@@ -3658,20 +3660,19 @@ export const de = {
 		noteOriginalPlan: "beruht auf dem ursprünglichen Plan",
 		breaksHeading: "Hinweise zu Brüchen im Verlauf:",
 		breakPreSupplement:
-			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} wurde mit dem Nachtrag angepasst ({prevClosing} → {nextOpening}).",
+			"Im {docLabel} wurde der Anfangsbestand {toYear} mit dem Nachtrag angepasst ({fromYear} endet mit {prevClosing}; {toYear} beginnt mit {nextOpening}).",
 		breakPostSupplementOriginal:
-			"{fromYear} auf {toYear}: Ab {toYear} beruht der Verlauf auf dem ursprünglichen Plan ({prevClosing} → {nextOpening}).",
+			"Der Plan mit Nachtrag endet {fromYear} mit {prevClosing}; der ursprüngliche Plan beginnt {toYear} mit {nextOpening}. Die Jahre ab {toYear} hat der Nachtrag nicht neu gerechnet.",
 		breakUnpopulatedOpening:
-			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} war im Dokument nicht ausgefüllt ({prevClosing} → {nextOpening}).",
-		breakGeneric:
-			"{fromYear} auf {toYear}: Der Anfangsbestand {toYear} weicht vom Endbestand {fromYear} ab ({prevClosing} → {nextOpening}).",
+			"Im {docLabel} war der Anfangsbestand {toYear} nicht ausgefüllt ({fromYear} endet mit {prevClosing}; {toYear} beginnt mit {nextOpening}).",
+		breakGeneric: "Im {docLabel} endet {fromYear} mit {prevClosing}; {toYear} beginnt mit {nextOpening}.",
 		noteNonComparableHeading: "Dokumente ohne vergleichbaren Kassenbestand (nicht im Diagramm):",
 		noteNonComparableUnpopulated:
 			"{docLabel}: kein Punkt im Diagramm – der Anfangsbestand (Zeile 45) ist in diesem Plan nicht ausgefüllt.",
 		noteNonComparableGeneric:
-			"{docLabel}: kein Punkt im Diagramm – der Kassenbestand dieses Dokuments ist laut Prüfung nicht vergleichbar.",
+			"{docLabel}: kein Punkt im Diagramm – der Kassenbestand dieses Dokuments lässt sich nicht mit den anderen Jahren vergleichen.",
 		noteAccountsDetailMissing:
-			"Jahresabschlüsse weisen in dieser API-Antwort Anfangs- (Zeile 45) und Endbestand (Zeile 48) aus; die Zwischenzeilen 44, 46 und 47 bleiben dort leer.",
+			"Jahresabschlüsse weisen hier Anfangs- (Zeile 45) und Endbestand (Zeile 48) aus; die Zwischenzeilen 44, 46 und 47 bleiben dort leer.",
 		csvLabel: "Kassenbestand nach Jahren als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColYear: "Jahr",
@@ -3684,18 +3685,25 @@ export const de = {
 		csvColNote: "Hinweis",
 	},
 	carryover: {
-		heading: "Übertragene Ermächtigungen aus {year}",
+		sectionId: "uebertraege",
+		heading: "Was aus {year} noch ausgegeben werden darf",
 		leadWithPrintedTotal:
 			"Aus {year} wurden {total} als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
 		leadNoPrintedTotal:
 			"Aus {year} wurden Mittel als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
-		unitLineWithTotal:
-			"Übertragene Ermächtigungen aus {year}: {total} (nicht ausgegeben, darf im nächsten Jahr noch ausgegeben werden).",
-		unitLineItems:
-			"Übertragene Ermächtigungen aus {year} (nicht ausgegeben, darf im nächsten Jahr noch ausgegeben werden): {items}.",
+		unitLineOne: "Aus {year} wurde 1 Ermächtigung übertragen:",
+		unitLineMany: "Aus {year} wurden {count} Ermächtigungen übertragen:",
+		unitLineWithTotalOne: "Aus {year} wurden {total} übertragen (1 Posten):",
+		unitLineWithTotalMany: "Aus {year} wurden {total} übertragen ({count} Posten):",
+		unitLineLinkLabel: "Übertragene Ermächtigungen {year}",
 		detailsSummary: "Übertragene Ermächtigungen im Einzelnen anzeigen ({count})",
+		groupInvesting: "Investitionen",
+		groupOperatingResult: "Laufender Betrieb",
+		groupOperatingFinancialNote: "Dieselben Mittel, wie die Finanzrechnung sie als Auszahlung nennt",
+		csvGroupOperatingMirror: "Laufender Betrieb (Finanzrechnung – Auszahlung)",
 		tableCaption: "Übertragene Ermächtigungen aus dem Jahresabschluss {year} (nur Positionen mit Betrag, ganze Euro).",
 		tableRegionLabel: "Tabelle der übertragenen Ermächtigungen aus {year}",
+		colGroup: "Gruppe",
 		colStatement: "Plan / Bereich",
 		colRow: "Zeile",
 		colAccount: "Konto",
@@ -3744,6 +3752,9 @@ export const de = {
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 	},
 	wholeBudget: {
+		headingActual: "Wie viel hat {municipality} {year} insgesamt ausgegeben?",
+		headingPlanned: "Wie viel plant {municipality} {year} insgesamt auszugeben?",
+		partsHeading: "Woraus besteht der Gesamthaushalt?",
 		yearLinkLabel: "Alle Zeilen des Gesamthaushalts",
 		dataCellLink: "Alle Zeilen",
 		dataYearLink: "Alle Zeilen des Gesamthaushalts {year}",

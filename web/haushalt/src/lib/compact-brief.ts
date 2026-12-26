@@ -1867,10 +1867,16 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	for (const yr of sortedAccYears) {
 		const acc = inp.accountsByYear.get(yr);
 		const coModel = acc ? prepareCarryoverModel(acc, locale, { statementFilter: "all" }) : null;
-		if (!coModel || coModel.entries.length === 0) continue;
-		const listed = coModel.entries.map((e) => `${e.label}: ${clean(e.amountExact)}`).join("; ");
+		if (!coModel || coModel.authorisationCount === 0) continue;
+		const distinctEntries = [
+			...coModel.investingEntries,
+			...(coModel.operatingResultEntries.length > 0
+				? coModel.operatingResultEntries
+				: coModel.operatingFinancialEntries),
+		];
+		const listed = distinctEntries.map((e) => `${e.label}: ${clean(e.amountExact)}`).join("; ");
 		carryoverLines.push(
-			`- ${fill(cb.secCarryoverYearLine, { year: yr, path: investmentsRoute(locale, yr, "default"), items: listed })}`,
+			`- ${fill(cb.secCarryoverYearLine, { year: yr, path: `${investmentsRoute(locale, yr, "default")}#${ctx.t.carryover.sectionId}`, items: listed })}`,
 		);
 	}
 	const carryoverTail =

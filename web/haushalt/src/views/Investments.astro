@@ -497,7 +497,12 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 	</section>
 
 	{carryoverModel && (
-		<section class="section rule-top" aria-labelledby="carryover-heading" data-carryover-section>
+		<section
+			id={t.carryover.sectionId}
+			class="section rule-top"
+			aria-labelledby="carryover-heading"
+			data-carryover-section
+		>
 			<div class="wrap section-stack">
 				<h2 id="carryover-heading" class="display-md">
 					{carryoverModel.heading}
@@ -527,15 +532,66 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 									</tr>
 								</thead>
 								<tbody>
-									{carryoverModel.entries.map((entry) => (
-										<tr class={entry.item ? "is-item-row" : undefined}>
-											<td>{entry.statementLabel}</td>
-											<td class="mono row-num">{entry.row}</td>
-											<td class="mono row-num">{entry.item ?? ""}</td>
-											<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
-											<td class="num">{entry.amountExact}</td>
-										</tr>
-									))}
+									{carryoverModel.investingEntries.length > 0 && (
+										<>
+											<tr class="group-row" data-carryover-group="investing">
+												<th scope="colgroup" colspan="5">
+													{t.carryover.groupInvesting}
+												</th>
+											</tr>
+											{carryoverModel.investingEntries.map((entry) => (
+												<tr class={entry.item ? "is-item-row" : undefined} data-carryover-entry-group="investing">
+													<td>{entry.statementLabel}</td>
+													<td class="mono row-num">{entry.row}</td>
+													<td class="mono row-num">{entry.item ?? ""}</td>
+													<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
+													<td class="num">{entry.amountExact}</td>
+												</tr>
+											))}
+										</>
+									)}
+									{carryoverModel.operatingResultEntries.length > 0 && (
+										<>
+											<tr class="group-row" data-carryover-group="operating_result">
+												<th scope="colgroup" colspan="5">
+													{t.carryover.groupOperatingResult}
+												</th>
+											</tr>
+											{carryoverModel.operatingResultEntries.map((entry) => (
+												<tr
+													class={entry.item ? "is-item-row" : undefined}
+													data-carryover-entry-group="operating_result"
+												>
+													<td>{entry.statementLabel}</td>
+													<td class="mono row-num">{entry.row}</td>
+													<td class="mono row-num">{entry.item ?? ""}</td>
+													<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
+													<td class="num">{entry.amountExact}</td>
+												</tr>
+											))}
+										</>
+									)}
+									{carryoverModel.operatingFinancialEntries.length > 0 && (
+										<>
+											<tr class="group-row group-row-mirror" data-carryover-group="operating_financial">
+												<th scope="colgroup" colspan="5">
+													{t.carryover.groupOperatingFinancialNote}
+												</th>
+											</tr>
+											{carryoverModel.operatingFinancialEntries.map((entry) => (
+												<tr
+													class={entry.item ? "is-item-row is-mirror-row" : "is-mirror-row"}
+													data-carryover-entry-group="operating_financial"
+												>
+													<td>{entry.statementLabel}</td>
+													<td class="mono row-num">{entry.row}</td>
+													<td class="mono row-num">{entry.item ?? ""}</td>
+													<td>{entry.labelLang ? <span lang={entry.labelLang}>{entry.label}</span> : entry.label}</td>
+													<td class="num">{entry.amountExact}</td>
+												</tr>
+											))}
+										</>
+									)}
 								</tbody>
 							</table>
 						</section>
@@ -694,6 +750,15 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 	font-size: 0.84rem;
 	font-weight: 640;
 	color: var(--ink);
+}
+
+.inv-kinds-table .group-row-mirror th {
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.inv-kinds-table .is-mirror-row td {
+	color: var(--muted);
 }
 
 .inv-kinds-table .row-num {

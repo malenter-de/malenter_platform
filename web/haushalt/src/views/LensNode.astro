@@ -1468,7 +1468,7 @@ const primaryApiPath =
 					<p class="unit-link-row">
 						<a class="unit-detail-link" href={wholeBudgetUnitHref} data-whole-budget-tables-link>
 							{t.wholeBudget.yearLinkLabel}
-							<span aria-hidden="true"> →</span>
+							<span aria-hidden="true">→</span>
 						</a>
 					</p>
 				)}
@@ -1482,7 +1482,7 @@ const primaryApiPath =
 				<p class="unit-link-row">
 					<a class="unit-detail-link" href={wholeBudgetUnitHref} data-whole-budget-tables-link>
 						{t.wholeBudget.yearLinkLabel}
-						<span aria-hidden="true"> →</span>
+						<span aria-hidden="true">→</span>
 					</a>
 				</p>
 			</div>
@@ -1707,13 +1707,27 @@ const primaryApiPath =
 }
 
 .unit-detail-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
+	display: inline-block;
+	padding-block: 0.7rem;
+	line-height: 1.35;
 	color: var(--blue);
 	font-weight: 600;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+}
+
+/* The arrow takes no width in the line, so it never wraps without the last word;
+   the link keeps the room for it (same pattern as web/wahlen/src/styles/global.css). */
+.unit-detail-link:has(> span[aria-hidden="true"]) {
+	padding-inline-end: 0.9em;
+}
+
+.unit-detail-link > span[aria-hidden="true"] {
+	display: inline-block;
+	width: 0.9em;
+	margin-inline-end: -0.9em;
+	padding-inline-start: 0.25em;
+	text-decoration: none;
 }
 
 .unit-detail-link:hover {

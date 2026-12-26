@@ -54,7 +54,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, hasAccountsResult } from "../lib/budget.ts";
-import { findWholeBudgetSlugForPlan } from "../lib/cash.ts";
+import { findWholeBudgetSlugForPlan, loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
@@ -116,6 +116,8 @@ export const GET: APIRoute = async ({ site }) => {
 	const sampleUnitNode = sampleLensTree ? pickSampleUnit(sampleLensTree.nodes) : null;
 	const wholeBudgetSlug =
 		samplePlanYear !== null ? await findWholeBudgetSlugForPlan(ars, samplePlanYear, sampleLenses) : null;
+	const cashInputs = await loadCashHistoryInputs(ars, budget);
+	const hasCashSection = prepareCashHistoryModel(cashInputs, "en") !== null;
 
 	const totalHeldBack = docList.documents.reduce((sum, doc) => sum + doc.held_back, 0);
 	const accountsYears = docList.documents
@@ -486,12 +488,13 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.dataEnLabel}: ${dataEnUrl}`,
 		`- ${t.trendDeLabel}: ${trendDeUrl}`,
 		`- ${t.trendEnLabel}: ${trendEnUrl}`,
-		`- ${t.cashDeLabel}: ${abs(trendCashRoute("de"))}`,
-		`- ${t.cashEnLabel}: ${abs(trendCashRoute("en"))}`,
+		...(hasCashSection
+			? [`- ${t.cashDeLabel}: ${abs(trendCashRoute("de"))}`, `- ${t.cashEnLabel}: ${abs(trendCashRoute("en"))}`]
+			: []),
 		...(sampleAccountsYear !== null
 			? [
-					`- ${fill(t.carryoverDeLabel, { year: sampleAccountsYear })}: ${abs(investmentsRoute("de", sampleAccountsYear, "default"))}`,
-					`- ${fill(t.carryoverEnLabel, { year: sampleAccountsYear })}: ${abs(investmentsRoute("en", sampleAccountsYear, "default"))}`,
+					`- ${fill(t.carryoverDeLabel, { year: sampleAccountsYear })}: ${abs(`${investmentsRoute("de", sampleAccountsYear, "default")}#${copy.de.carryover.sectionId}`)}`,
+					`- ${fill(t.carryoverEnLabel, { year: sampleAccountsYear })}: ${abs(`${investmentsRoute("en", sampleAccountsYear, "default")}#${copy.en.carryover.sectionId}`)}`,
 				]
 			: []),
 		...(newestNavYear !== null && wholeBudgetSlug

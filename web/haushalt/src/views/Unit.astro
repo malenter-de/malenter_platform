@@ -347,7 +347,6 @@ const deptPartsExplorer =
 					areasEn,
 					taskIndex,
 					partsIsProvisional,
-					!unitIsProvisional,
 				);
 				const childMetaById = new Map<string, string>();
 				for (const childNode of deptIndex.childrenByParent.get(deptUnitNode.id) ?? []) {
@@ -493,7 +492,7 @@ const unitHeroSupplementNotice = !unitIsActual
 		})
 	: null;
 const deptChildrenSupplementNotice =
-	!unitIsActual && deptRedirectsHere && deptIndex
+	!partsIsActual && deptRedirectsHere && deptIndex
 		? formatChildrenSupplementNotice({
 				planSummary: unitSuppPlan,
 				group: deptNodeSupp?.children_expenses,
@@ -502,7 +501,7 @@ const deptChildrenSupplementNotice =
 			})
 		: null;
 const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
-const unitPictureSupplementNotice = !unitIsActual
+const unitPictureSupplementNotice = !partsIsActual
 	? formatChangeGroupSupplementNotice({
 			planSummary: unitSuppPlan,
 			group: unitNodeSupp?.ordinary_expenses_kinds,
@@ -928,7 +927,13 @@ const primaryApiPath =
 		: `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`;
 const fg = t.supplements.foldGroupHeadings;
 const unitPageSupplementNotice = useAccountsAtUnit
-	? null
+	? collectPageSupplements({
+			sections: [
+				{ heading: fg.departments, notice: deptChildrenSupplementNotice },
+				{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
+			],
+			locale,
+		})
 	: collectPageSupplements({
 			sections: [
 				{ heading: fg.departments, notice: deptChildrenSupplementNotice },
@@ -939,6 +944,11 @@ const unitPageSupplementNotice = useAccountsAtUnit
 			],
 			locale,
 		});
+const heroHeadingTemplate = isWholeBudget
+	? unitIsActual
+		? t.wholeBudget.headingActual
+		: t.wholeBudget.headingPlanned
+	: unitCopy.heading;
 const unitChartSuppTag = unitChartSupplementNotice
 	? formatSupplementShortTag(unitChartSupplementNotice.supplementNumber, locale)
 	: null;
@@ -990,7 +1000,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 
 			<div class="hero-title-row">
 				<h1 class="display-lg">
-					{tokenize(unitCopy.heading).map((part) =>
+					{tokenize(heroHeadingTemplate).map((part) =>
 						part.kind === "text" ? (
 							part.value
 						) : part.key === "municipality" ? (
@@ -1030,7 +1040,10 @@ const unitChartSuppTag = unitChartSupplementNotice
 					)}
 					{unitCarryoverLine && (
 						<p class="unit-carryover-line" data-unit-carryover-line>
-							{unitCarryoverLine}
+							{unitCarryoverLine.text}{" "}
+							<a class="restatement-link" href={unitCarryoverLine.linkHref}>
+								{unitCarryoverLine.linkLabel}
+							</a>
 						</p>
 					)}
 					{perCapitaNote?.fallbackDateLine && (
@@ -1156,17 +1169,19 @@ const unitChartSuppTag = unitChartSupplementNotice
 		<section class="section rule-top picture-section" aria-labelledby="unit-parts-heading" data-unit-parts-section>
 			<div class="wrap section-stack">
 				<h2 id="unit-parts-heading" class="display-md">
-					{tokenize(t.lensView.childrenHeadingNode).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "nodeName" ? (
-							dataLang ? (
-								<span lang={dataLang}>{unitDisplayName}</span>
-							) : (
-								unitDisplayName
-							)
-						) : null,
-					)}
+					{isWholeBudget
+						? t.wholeBudget.partsHeading
+						: tokenize(t.lensView.childrenHeadingNode).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "nodeName" ? (
+									dataLang ? (
+										<span lang={dataLang}>{unitDisplayName}</span>
+									) : (
+										unitDisplayName
+									)
+								) : null,
+							)}
 				</h2>
 				{unitAccountsPlanDiffNote && (
 					<p class="accounts-breakdown-note" data-accounts-plan-diff-note>

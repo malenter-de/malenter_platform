@@ -80,6 +80,7 @@ export interface CashBreakNote {
 	fromYear: number;
 	toYear: number;
 	kind: string;
+	docSha256: string;
 	text: string;
 }
 
@@ -370,7 +371,6 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	const accountsPoints: CashPoint[] = [];
 	const nonComparableNotes: CashNonComparableNote[] = [];
 	const sourcesBySha = new Map<string, CashSourceItem>();
-	const breakYearsSet = new Set<number>();
 
 	const addSource = (sha256: string, label: string) => {
 		if (!sourcesBySha.has(sha256)) {
@@ -381,6 +381,15 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	// 1. Annual accounts (ascending by fiscal year). Only comparable, filled columns are drawn or printed.
 	const sortedAccounts = [...inputs.accountsByYear.values()].sort((a, b) => a.fiscal_year - b.fiscal_year);
 	const accountsByClosingYear = new Map<number, { acc: AnnualAccounts; col: CashCheckColumn }>();
+	const rawBreaks: {
+		fromYear: number;
+		toYear: number;
+		prevClosingEur: number;
+		nextOpeningEur: number;
+		kind: string;
+		docSha256: string;
+		docLabel: string;
+	}[] = [];
 
 	for (const acc of sortedAccounts) {
 		const cc = acc.cash_check;
@@ -401,30 +410,19 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 			}
 		}
 		for (const brk of cc.breaks) {
-			breakYearsSet.add(brk.to_year);
+			rawBreaks.push({
+				fromYear: brk.from_year,
+				toYear: brk.to_year,
+				prevClosingEur: brk.prev_closing_eur,
+				nextOpeningEur: brk.next_opening_eur,
+				kind: brk.kind,
+				docSha256: acc.document.sha256,
+				docLabel,
+			});
 		}
 	}
 
 	const sortedAccYears = [...accountsByClosingYear.keys()].sort((a, b) => a - b);
-	const rawBreaksByToYear = new Map<
-		number,
-		{ fromYear: number; toYear: number; prevClosingEur: number; nextOpeningEur: number; kind: string }
-	>();
-	for (const acc of sortedAccounts) {
-		const cc = acc.cash_check;
-		if (!cc || cc.status === "absent" || cc.status === "not_comparable") continue;
-		for (const brk of cc.breaks) {
-			if (!rawBreaksByToYear.has(brk.to_year)) {
-				rawBreaksByToYear.set(brk.to_year, {
-					fromYear: brk.from_year,
-					toYear: brk.to_year,
-					prevClosingEur: brk.prev_closing_eur,
-					nextOpeningEur: brk.next_opening_eur,
-					kind: brk.kind,
-				});
-			}
-		}
-	}
 
 	for (const yr of sortedAccYears) {
 		const entry = accountsByClosingYear.get(yr);
@@ -434,9 +432,6 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		const docLabel = `${t.documentKinds.annual_accounts} ${acc.fiscal_year}`;
 		addSource(acc.document.sha256, docLabel);
 		const rows44 = extractCashRowsFromAccounts(acc, col);
-		// Strictly obey API `cash_check` (`rolls_forward_from_prev` and `breaks`); never invent cross-doc breaks.
-		const rollsBreak = col.rolls_forward_from_prev === false || breakYearsSet.has(yr);
-		if (rollsBreak) breakYearsSet.add(yr);
 
 		const displayShort = formatEuroShort(col.closing_eur, locale);
 		const displayExact = formatEuroExact(col.closing_eur, locale);
@@ -450,7 +445,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 			docSha256: acc.document.sha256,
 			docLabel,
 			markAlt: fill(c.pointAlt, { year: yr, status: c.statusAccounts, amount: displayExact }),
-			breakBefore: rollsBreak,
+			breakBefore: false,
 		});
 		accountsRows.push({
 			year: yr,
@@ -502,14 +497,15 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		const planYear = newestComparablePlan.document.plan_year;
 		const docLabel = formatPlanDocLabel(newestComparablePlan, locale);
 		const wholeUnit = inputs.wholeBudgetUnitsByPlanYear.get(planYear);
-		const planBreakToYears = new Set(cc.breaks.map((b) => b.to_year));
 		for (const brk of cc.breaks) {
-			rawBreaksByToYear.set(brk.to_year, {
+			rawBreaks.push({
 				fromYear: brk.from_year,
 				toYear: brk.to_year,
 				prevClosingEur: brk.prev_closing_eur,
 				nextOpeningEur: brk.next_opening_eur,
 				kind: brk.kind,
+				docSha256: newestComparablePlan.document.sha256,
+				docLabel,
 			});
 		}
 
@@ -545,8 +541,6 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				? fill(c.statusProvisional, { planYear })
 				: formatPlanStatusLabel(newestComparablePlan, col.basis, locale);
 			const rows44 = extractCashRowsFromUnit(wholeUnit, col);
-			const hasBreak = planBreakToYears.has(yr) || col.rolls_forward_from_prev === false;
-			if (hasBreak) breakYearsSet.add(yr);
 
 			const displayShort = formatEuroShort(col.closing_eur, locale);
 			const displayExact = formatEuroExact(col.closing_eur, locale);
@@ -560,7 +554,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				docSha256: newestComparablePlan.document.sha256,
 				docLabel,
 				markAlt: fill(c.pointAlt, { year: yr, status: statusLabel, amount: displayExact }),
-				breakBefore: hasBreak,
+				breakBefore: false,
 			};
 			if (isProvisional) provisionalPoints.push(point);
 			else if (isOrig) originalPlanPoints.push(point);
@@ -641,6 +635,32 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		});
 	}
 
+	// R4: when the comparable plan extends further than `latestPlanPoint` (e.g. into original_plan planning years),
+	// append a second sentence naming the last comparable planned year and its document before any Kassenkredit note.
+	const allPlannedPoints = [...planInForcePoints, ...originalPlanPoints].sort((a, b) => a.year - b.year);
+	const lastPlannedPoint = allPlannedPoints.length > 0 ? allPlannedPoints[allPlannedPoints.length - 1] : null;
+	if (
+		answerSentence &&
+		lastPlannedPoint &&
+		latestPlanPoint &&
+		lastPlannedPoint.year > latestPlanPoint.year &&
+		newestComparablePlan
+	) {
+		const followUp =
+			lastPlannedPoint.seriesKind === "original_plan"
+				? fill(c.answerFollowUpOriginalPlan, {
+						planYear: newestComparablePlan.document.plan_year,
+						lastYear: lastPlannedPoint.year,
+						lastAmount: lastPlannedPoint.displayShort,
+					})
+				: fill(c.answerFollowUpPlan, {
+						planLabel: lastPlannedPoint.docLabel,
+						lastYear: lastPlannedPoint.year,
+						lastAmount: lastPlannedPoint.displayShort,
+					});
+		answerSentence = `${answerSentence} ${followUp}`;
+	}
+
 	const hasNegativePlannedBalance = [...planInForcePoints, ...originalPlanPoints].some((p) => p.value < 0);
 	const hasNegativeValues = allPoints.some((p) => p.value < 0);
 	const hasOriginalPlanStretch = originalPlanPoints.length > 0;
@@ -649,13 +669,17 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	);
 
 	const years = [...new Set(allPoints.map((p) => p.year))].sort((a, b) => a - b);
-	const plottedYearSet = new Set(years);
+	// M1: a break belongs strictly to the document it comes from; keep it ONLY when BOTH plotted endpoints
+	// (`fromYear` and `toYear`) are actually supplied by that same document. Never attach a plan break to
+	// an accounts-to-plan transition or to an annual-accounts row.
+	const docShaByYear = new Map(allPoints.map((p) => [p.year, p.docSha256]));
 	const formatBreakText = (brk: {
 		fromYear: number;
 		toYear: number;
 		prevClosingEur: number;
 		nextOpeningEur: number;
 		kind: string;
+		docLabel: string;
 	}): string => {
 		const tpl =
 			brk.kind === "pre_supplement_opening_update"
@@ -670,25 +694,39 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 			toYear: brk.toYear,
 			prevClosing: formatEuroExact(brk.prevClosingEur, locale),
 			nextOpening: formatEuroExact(brk.nextOpeningEur, locale),
+			docLabel: brk.docLabel,
 		});
 	};
-	const breaks: CashBreakNote[] = [...rawBreaksByToYear.values()]
-		.filter((brk) => plottedYearSet.has(brk.toYear))
+	const seenBreaks = new Set<string>();
+	const breaks: CashBreakNote[] = rawBreaks
+		.filter((brk) => {
+			if (docShaByYear.get(brk.fromYear) !== brk.docSha256) return false;
+			if (docShaByYear.get(brk.toYear) !== brk.docSha256) return false;
+			const key = `${brk.fromYear}:${brk.toYear}:${brk.docSha256}`;
+			if (seenBreaks.has(key)) return false;
+			seenBreaks.add(key);
+			return true;
+		})
 		.sort((a, b) => a.toYear - b.toYear)
 		.map((brk, idx) => ({
 			number: idx + 1,
 			fromYear: brk.fromYear,
 			toYear: brk.toYear,
 			kind: brk.kind,
+			docSha256: brk.docSha256,
 			text: formatBreakText(brk),
 		}));
-	const breakByToYear = new Map(breaks.map((b) => [b.toYear, b]));
+	const breakByYearAndDoc = new Map(breaks.map((b) => [`${b.toYear}:${b.docSha256}`, b]));
+	for (const pt of allPoints) {
+		pt.breakBefore = breakByYearAndDoc.has(`${pt.year}:${pt.docSha256}`);
+	}
 	for (const row of allRows) {
-		const brk = breakByToYear.get(row.year);
+		const brk = breakByYearAndDoc.get(`${row.year}:${row.docSha256}`);
 		if (brk) {
 			row.note = row.note ? `${row.note}; [${brk.number}] ${brk.text}` : `[${brk.number}] ${brk.text}`;
 		}
 	}
+	const breakYears = breaks.map((b) => b.toYear);
 	const firstYear = years[0] ?? 0;
 	const lastYear = years[years.length - 1] ?? firstYear;
 	const vals = allPoints.map((p) => p.value);
@@ -721,7 +759,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		hasZeroBaseline: true,
 		hasNegativeValues,
 		series,
-		breakYears: [...breakYearsSet].sort((a, b) => a - b),
+		breakYears,
 		breaks,
 		legendAccounts: c.legendAccounts,
 		legendProvisional: c.legendProvisional,

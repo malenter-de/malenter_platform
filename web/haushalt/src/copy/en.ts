@@ -2685,7 +2685,7 @@ export const en: Copy = {
 					germanTerm: "Kassenbestand",
 					short: "The money actually held in the municipality's bank accounts and cash desk at the end of the year.",
 					definition:
-						"The money actually held in the municipality's bank accounts and cash desk at the end of the year. In the overall financial plan and overall financial statement it stands at the bottom of the table (rows 44 to 48).",
+						"The money actually held in the municipality's bank accounts and cash desk at the end of the year (rows 44 to 48 of the overall financial plan and financial statement).",
 				},
 				{
 					id: "kassenkredit",
@@ -2693,7 +2693,7 @@ export const en: Copy = {
 					germanTerm: "Kassenkredit",
 					short: "A short-term bridging loan used when the municipality's running accounts temporarily run dry.",
 					definition:
-						"A short-term bridging loan (liquidity credit) used to cover running payments when the cash balance temporarily drops below zero. It is not a long-term investment loan.",
+						"A short-term bridging loan (liquidity credit, not a long-term investment loan) used to cover running payments when the cash balance temporarily drops below zero.",
 				},
 				{
 					id: "uebertragene-ermaechtigungen",
@@ -2701,7 +2701,7 @@ export const en: Copy = {
 					germanTerm: "Übertragene Ermächtigungen",
 					short: "Money from one year that was not spent and may still be spent for the same purpose in the next year.",
 					definition:
-						"Money from one fiscal year that was not spent and may still be spent for the same purpose in the following year. Annual accounts list these amounts in their own column.",
+						"Money from one fiscal year that was not spent and may still be spent for the same purpose in the following year, listed in its own column of the annual accounts.",
 				},
 				{
 					id: "investition",
@@ -3507,6 +3507,9 @@ export const en: Copy = {
 		answerProvisionalAndPlan:
 			"At the end of {provYear}, the cash balance was {provAmount} according to the provisional result ({provPlanLabel}); the {planLabel} plans {planAmount} for the end of {planYear}.",
 		answerPlanOnly: "The {planLabel} plans a cash balance of {planAmount} at the end of {planYear}.",
+		answerFollowUpOriginalPlan:
+			"According to the original {planYear} plan, the balance would be {lastAmount} at the end of {lastYear}.",
+		answerFollowUpPlan: "According to {planLabel}, the balance would be {lastAmount} at the end of {lastYear}.",
 		negativePlanNote:
 			"A negative planned cash balance is not long-term debt: on paper the municipality would then need a cash loan, though a budget plan is no forecast of the bank account.",
 		chartTitle: "Year-end cash balance ({firstYear}–{lastYear})",
@@ -3537,20 +3540,19 @@ export const en: Copy = {
 		noteOriginalPlan: "based on the original plan",
 		breaksHeading: "Notes on breaks in the series:",
 		breakPreSupplement:
-			"{fromYear} to {toYear}: opening cash for {toYear} was updated with the supplementary budget ({prevClosing} → {nextOpening}).",
+			"In {docLabel}, opening cash for {toYear} was updated with the supplement ({fromYear} ends at {prevClosing}; {toYear} opens at {nextOpening}).",
 		breakPostSupplementOriginal:
-			"{fromYear} to {toYear}: from {toYear} onwards the series rests on the original plan ({prevClosing} → {nextOpening}).",
+			"The plan with its supplement ends {fromYear} at {prevClosing}; the original plan begins {toYear} at {nextOpening}. The supplement did not recalculate the years from {toYear} onwards.",
 		breakUnpopulatedOpening:
-			"{fromYear} to {toYear}: opening cash for {toYear} was not populated in the document ({prevClosing} → {nextOpening}).",
-		breakGeneric:
-			"{fromYear} to {toYear}: opening cash for {toYear} differs from closing cash of {fromYear} ({prevClosing} → {nextOpening}).",
+			"In {docLabel}, opening cash for {toYear} was not populated ({fromYear} ends at {prevClosing}; {toYear} opens at {nextOpening}).",
+		breakGeneric: "In {docLabel}, {fromYear} ends at {prevClosing}; {toYear} opens at {nextOpening}.",
 		noteNonComparableHeading: "Documents without a comparable cash balance (omitted from chart):",
 		noteNonComparableUnpopulated:
 			"{docLabel}: no point in the chart – the opening cash balance (row 45) is not populated in this plan.",
 		noteNonComparableGeneric:
-			"{docLabel}: no point in the chart – the cash balance in this document is marked not comparable by the API check.",
+			"{docLabel}: no point in the chart – the cash balance in this document is not comparable with the other years.",
 		noteAccountsDetailMissing:
-			"In this API answer, annual accounts provide opening (row 45) and closing cash (row 48); intermediate rows 44, 46 and 47 stay blank there.",
+			"Annual accounts provide opening (row 45) and closing cash (row 48) here; intermediate rows 44, 46 and 47 stay blank there.",
 		csvLabel: "Download year-end cash balance as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColYear: "Year",
@@ -3563,17 +3565,25 @@ export const en: Copy = {
 		csvColNote: "Note",
 	},
 	carryover: {
-		heading: "Carried-over authorisations from {year}",
+		sectionId: "carryovers",
+		heading: "What may still be spent from {year}",
 		leadWithPrintedTotal:
 			"From {year}, {total} were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
 		leadNoPrintedTotal:
 			"From {year}, funds were carried forward into the next year as carried-over authorisations – money that was not spent and may still be spent in the following year.",
-		unitLineWithTotal:
-			"Carried-over authorisations from {year}: {total} (not spent, may still be spent in the next year).",
-		unitLineItems: "Carried-over authorisations from {year} (not spent, may still be spent in the next year): {items}.",
+		unitLineOne: "1 authorisation carried over from {year}:",
+		unitLineMany: "{count} authorisations carried over from {year}:",
+		unitLineWithTotalOne: "{total} carried over from {year} (1 item):",
+		unitLineWithTotalMany: "{total} carried over from {year} ({count} items):",
+		unitLineLinkLabel: "Carried-over authorisations {year}",
 		detailsSummary: "Show carried-over authorisations in detail ({count})",
+		groupInvesting: "Investments",
+		groupOperatingResult: "Running operations",
+		groupOperatingFinancialNote: "The same funds, as listed as payments in the financial statement",
+		csvGroupOperatingMirror: "Running operations (financial statement – payments)",
 		tableCaption: "Carried-over authorisations from the {year} annual accounts (non-zero items only, whole euros).",
 		tableRegionLabel: "Table of carried-over authorisations from {year}",
+		colGroup: "Group",
 		colStatement: "Statement",
 		colRow: "Row",
 		colAccount: "Account",
@@ -3622,6 +3632,9 @@ export const en: Copy = {
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 	},
 	wholeBudget: {
+		headingActual: "How much did {municipality} spend in total in {year}?",
+		headingPlanned: "How much does {municipality} plan to spend in total in {year}?",
+		partsHeading: "What makes up the whole budget?",
 		yearLinkLabel: "All lines of the whole budget",
 		dataCellLink: "All lines",
 		dataYearLink: "All lines of the whole budget {year}",

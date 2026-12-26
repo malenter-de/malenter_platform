@@ -589,7 +589,7 @@ test("decisions_2 M1, R4 & L3 (unit): document-scoped cash breaks, last planned 
 	);
 	assert.match(
 		todayEn?.answerSentence ?? "",
-		/original 2026 plan.*2027.*\u2212\u2060?€350 thousand/i,
+		/original 2026 plan.*\u2212\u2060?€350\s+thousand.*2027/i,
 		`R4 (EN): cash answer must name last planned year 2027: "${todayEn?.answerSentence}"`,
 	);
 
@@ -1940,7 +1940,7 @@ test("review_1 H4 & review_3 R5 (built fixture variant): whole-budget accounts p
 			const partsSec = partsStart >= 0 ? html.slice(partsStart, kindStart > partsStart ? kindStart : undefined) : "";
 			assert.match(
 				partsSec,
-				/<details\b[^>]*data-supplement-notice="unit-parts"/,
+				/<details\b[^>]*data-supplement-notice\b[^>]*data-supplement-scope="unit-parts"/,
 				`${route}: R5 whole-budget accounts page must keep closed supplement notice at parts`,
 			);
 			assert.match(

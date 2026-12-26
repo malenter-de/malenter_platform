@@ -324,31 +324,46 @@ first screen is simple, and nothing is hidden behind it.
    label size at 320 px as its neighbours, drawing rows 44–48 of the
    overall financial statement from annual accounts and then the newest
    plan with its supplement, governed strictly by API `cash_check`
-   without portal-invented breaks: `not_comparable` gives no point and
-   the table explains why, provisional `role: actual` plan columns carry
-   their own mark and *"vorläufiges Ergebnis"* / *"provisional result"*
-   label, `basis: original_plan` is a separate disconnected stretch
-   labelled *"beruht auf dem ursprünglichen Plan"* / *"based on the
-   original plan"*, API-flagged breaks draw numbered vertical dividers
-   with an ordered explanation list below the chart, `unfilled` result
-   columns are never drawn or printed as 0, rows 46 and 47 carry their
-   statutory non-budgetary outflow/inflow names, and a negative planned
-   balance gets one sentence explaining *Kassenkredit* / *cash loan* and
-   that a plan is no account forecast — no cap yet, and no new card on
-   `/`), (4) taxes and tax rates, (5) levies to district and state, and
-   (6) tasks (linking to per-task pages `/verlauf/aufgabe/{node}/`,
-   English `/en/trend/task/{node}/`), followed by whole-budget
-   investments and loans (`#investitionen` / `#investments`).
+   without portal-invented breaks: the answer appends a second sentence
+   naming the last comparable planned year and its document whenever the
+   plan runs past the current plan year; `not_comparable` gives no point
+   and the table explains why in plain language; provisional `role:
+   actual` plan columns carry their own mark and *"vorläufiges Ergebnis"*
+   / *"provisional result"* label; `basis: original_plan` is a separate
+   disconnected stretch labelled *"beruht auf dem ursprünglichen Plan"* /
+   *"based on the original plan"*; API-flagged breaks belong strictly to
+   the document they come from — drawn as numbered vertical dividers with
+   an ordered explanation list naming whose figures they are ONLY where
+   both plotted endpoints come from that document, with no divider or
+   note between the last annual accounts and the plan; `unfilled` result
+   columns are never drawn or printed as 0; rows 46 and 47 carry their
+   statutory non-budgetary outflow/inflow names; and a negative planned
+   balance gets one sentence directly after the answer explaining
+   *Kassenkredit* / *cash loan* and that a plan is no account forecast —
+   no cap yet, and no new card on `/`), (4) taxes and tax rates, (5)
+   levies to district and state, and (6) tasks (linking to per-task
+   pages `/verlauf/aufgabe/{node}/`, English `/en/trend/task/{node}/`),
+   followed by whole-budget investments and loans (`#investitionen` /
+   `#investments`).
    **Annual-accounts cash flows, carry-overs, restatements and the whole
    budget's own tables** (Kyell, 2026-12-25): (a) *Carried-over
-   authorisations* (`role: carryover` of `getAccounts`) appear on
-   `/{year}/investitionen/` (financial and result rows, leaf items only
-   when a row is itemised so no amount is doubled, zero said nowhere, no
-   synthetic sum when the API prints none), as one compact line on the
-   whole-budget unit page listing every carried-over amount once
-   (single-unit lines wait for per-unit carryover data in the API), and
-   with all carried-over amounts in `/haushalt-investitionen.txt` /
-   `/en/budget-investments.txt`; (b) *Previous-year restatements*
+   authorisations* (`role: carryover` of `getAccounts`) stand on
+   `/{year}/investitionen/#uebertraege` (`/en/{year}/investments/#carryovers`)
+   under the plain heading *"Was aus {year} noch ausgegeben werden darf"*
+   (*"What may still be spent from {year}"*, with the technical term
+   explained in the lead sentence), grouped strictly by API `statement`
+   and `block` (never row numbers) into *"Investitionen"* / *"Investments"*
+   (financial investment/financing blocks) and *"Laufender Betrieb"* /
+   *"Running operations"* (result statement), with operating financial
+   rows separated below the second group under *"Dieselben Mittel, wie
+   die Finanzrechnung sie als Auszahlung nennt"* so a reader never adds
+   the same funds twice (leaf items only when a row is itemised, zero
+   said nowhere, no synthetic sum when the API prints none, CSV keeping
+   all rows with a group column, closed count counting each
+   authorisation once); on the whole-budget unit page they appear as one
+   short line naming the deduplicated count and linking to that list,
+   while `/haushalt-investitionen.txt` / `/en/budget-investments.txt`
+   keep every carried-over amount; (b) *Previous-year restatements*
    (`getAccounts.checks.previous_year.matches === false`) stand as one
    plain line directly at the affected totals on `/{prior_year}/` and
    the whole-budget unit page reporting the API's cent differences;
@@ -358,16 +373,22 @@ first screen is simple, and nothing is hidden behind it.
    differ) plus a closed `<details data-print-expand>` table + CSV
    without hardcoded state row numbers on summary rows and with no
    picture; (d) *Whole-budget unit pages* (`is_whole_budget: true`,
-   linked from `/{year}/` and `/daten/`) follow the year's page when
-   annual accounts exist — headline, totals, accounts waterfall,
-   accounts tables (with printed summary totals from `AccountsSummary`
-   and no fabricated check verdict), accounts investments line, and
+   linked from `/{year}/` and `/daten/` with a non-wrapping arrow) use
+   natural whole-budget headings (*"Wie viel hat {municipality} {year}
+   insgesamt ausgegeben?"* / *"Woraus besteht der Gesamthaushalt?"*, and
+   planned/English equivalents) and follow the year's page when annual
+   accounts exist — headline, totals, accounts waterfall, accounts
+   tables (with printed summary totals from `AccountsSummary` and no
+   fabricated check verdict), accounts investments line, and
    `<SourceNotice>` come from the annual accounts, while the plan's
-   rings, ring/bars switch, *"Die Teile im Vergleich"* + CSV, column
-   chart, sub-unit links, held-back list, and plan tables
+   rings, ring/bars switch, closed supplement notice at the parts when
+   the parts' plan has a supplement, *"Die Teile im Vergleich"* + CSV,
+   column chart, sub-unit links, held-back list, and plan tables
    (*"Gesamtergebnisplan"* / *"Gesamtfinanzplan"*) stay on the page
    labelled with their plan basis and split-difference sentence where
-   the sum of parts differs from the accounts total. Both former addresses —
+   the sum of parts differs from the accounts total; the new glossary
+   entries (*Kassenbestand*, *Kassenkredit*, *Übertragene
+   Ermächtigungen*) each stay one sentence. Both former addresses —
    `/entwicklung/` (`/en/development/`) and `/verlauf/aufgabe/`
    (`/en/trend/task/`) — stay as `< 3 KB` `noindex` redirects to
    `/verlauf/` (`/en/trend/`) preserving `#anchor` fragments; per-task

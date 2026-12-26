@@ -236,7 +236,6 @@ export function buildYearsOverviewTermIds(params: {
 		"produkt",
 		"ergebnisplan",
 		"finanzplan",
-		"kassenbestand",
 	];
 	if (params.hasAnyPlanning) ids.push("finanzplanung");
 	if (params.hasAnyProvisionalActual) ids.push("vorlaeufiges-ergebnis");
