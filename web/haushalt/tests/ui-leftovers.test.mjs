@@ -1074,6 +1074,11 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone or 
 			const html = await readFile(path.join(dir, rel), "utf8");
 			if (!html.includes("·") && !html.includes("&middot;") && !html.includes("&#183;")) continue;
 			if (/<meta\s+http-equiv=["']refresh["']/i.test(html)) continue;
+			// Whatever the font: a space before the glued dot, also inside a closing tag, lets the line break there.
+			const loose = html.match(
+				/.{0,60}\s(?:<\/\w+>|<span\b[^>]*\bsr-only\b[^>]*>[^<]*<\/span>)*<span class="inline-sep[ "]/,
+			);
+			assert.equal(loose, null, `${label} ${rel}: breakable space before the separator: ${loose?.[0]}`);
 			const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*)<\/body>/i);
 			const bodyKey = bodyMatch ? bodyMatch[1] : html;
 			if (seenBodies.has(bodyKey)) continue;
