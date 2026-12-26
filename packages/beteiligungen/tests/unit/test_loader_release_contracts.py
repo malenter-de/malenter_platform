@@ -9,6 +9,7 @@ recomputed sum check and multi-municipality transfer runs without PostgreSQL.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
@@ -25,14 +26,14 @@ from beteiligungen import load as bt_load
 from beteiligungen import release as bt_release
 from beteiligungen.answers import get_organisation, list_organisation_areas, list_organisations
 from beteiligungen.freeze import freeze_release
-from beteiligungen.instance import HoldingsSourceConfig, load_instance
-from beteiligungen.load import load_holdings_reading
-from beteiligungen.release import release
+from beteiligungen.instance import HoldingsDocumentMeta, HoldingsSourceConfig, load_instance
+from beteiligungen.load import load_holdings_reading, prepare_holdings_file
+from beteiligungen.release import FactSelectionInput, release, resolve_fact_selections
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht import profiles as hr_profiles
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
 from malenter.load import LoadError
-from malenter.organisations import OrganisationError, load_organisations_config
+from malenter.organisations import OrganisationError, load_organisations_config, periods_overlap
 
 pytestmark = pytest.mark.unit
 
@@ -321,10 +322,11 @@ class _InMemoryHoldingsDB:
         }
         return doc_id
 
-    def seed_extra_organisation(self, *, key: str, name: str) -> int:
+    def seed_extra_organisation(self, *, key: str, name: str, owner_area_id: int = 9999) -> int:
         oid = self._next_id()
         self.organisations[oid] = {
             "id": oid,
+            "owner_area_id": owner_area_id,
             "key": key,
             "register_key": None,
             "kind": "company",
@@ -447,6 +449,15 @@ class _FakeCursor:
                     return _FakeResult([(d["id"], d["title"], d["official_url"])])
             return _FakeResult([])
 
+        if "from core.document" in low and "where filename = any(%s)" in low:
+            wanted = set(p[0])
+            rows = [
+                (d["filename"], d["id"])
+                for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
+                if d["filename"] in wanted
+            ]
+            return _FakeResult(rows)
+
         if low.startswith("insert into core.document"):
             table, cols = _parse_insert_columns(sql)
             self._db.inserts.append((table, cols, [p]))
@@ -458,12 +469,34 @@ class _FakeCursor:
 
         if (
             "from core.organisation " in low
-            and "where key = %s" in low
+            and "where owner_area_id = %s and key = %s" in low
+            and "valid_from is not distinct from" not in low
+            and "valid_from is distinct from" not in low
+        ):
+            owner_id, key = p[0], p[1]
+            rows = [
+                (o["id"], o["valid_from"], o["valid_to"])
+                for o in self._db.organisations.values()
+                if o.get("owner_area_id") == owner_id and o["key"] == key
+            ]
+            rows.sort(key=lambda r: (r[1] is not None, r[1] or date.min, r[0]))
+            return _FakeResult(rows)
+
+        if (
+            "from core.organisation " in low
+            and ("where key = %s" in low or "where owner_area_id = %s and key = %s" in low)
             and "valid_from is not distinct from" in low
         ):
-            key, vf = p[0], p[1]
+            if "owner_area_id = %s" in low:
+                owner_id, key, vf = p[0], p[1], p[2]
+            else:
+                owner_id, key, vf = None, p[0], p[1]
             for o in self._db.organisations.values():
-                if o["key"] == key and o["valid_from"] == vf:
+                if (
+                    (owner_id is None or o.get("owner_area_id") == owner_id)
+                    and o["key"] == key
+                    and o["valid_from"] == vf
+                ):
                     return _FakeResult(
                         [
                             (
@@ -483,10 +516,25 @@ class _FakeCursor:
 
         if (
             "from core.organisation " in low
-            and "where key = %s" in low
+            and ("where key = %s" in low or "where owner_area_id = %s and key = %s" in low)
             and "valid_from is distinct from" in low
         ):
-            return _FakeResult([])
+            if "owner_area_id = %s" in low:
+                owner_id, key, vf = p[0], p[1], p[2]
+                vt = p[6]
+            else:
+                owner_id, key, vf = None, p[0], p[1]
+                vt = p[5]
+            matches = [
+                (o["id"], o["valid_from"], o["valid_to"])
+                for o in self._db.organisations.values()
+                if (owner_id is None or o.get("owner_area_id") == owner_id)
+                and o["key"] == key
+                and o["valid_from"] != vf
+                and periods_overlap(o["valid_from"], o["valid_to"], vf, vt)
+            ]
+            matches.sort(key=lambda r: (r[1] is not None, r[1] or date.min, r[0]))
+            return _FakeResult(matches[:1])
 
         if low.startswith("insert into core.organisation "):
             table, cols = _parse_insert_columns(sql)
@@ -500,16 +548,29 @@ class _FakeCursor:
         if low.startswith("update core.organisation set "):
             oid = int(p[-1])
             rec = self._db.organisations[oid]
-            (
-                rec["register_key"],
-                rec["kind"],
-                rec["name"],
-                rec["purpose_de"],
-                rec["purpose_en"],
-                rec["seat_area_id"],
-                rec["area_id"],
-                rec["valid_to"],
-            ) = p[:-1]
+            if "valid_from = %s" in low:
+                (
+                    rec["register_key"],
+                    rec["kind"],
+                    rec["name"],
+                    rec["purpose_de"],
+                    rec["purpose_en"],
+                    rec["seat_area_id"],
+                    rec["area_id"],
+                    rec["valid_from"],
+                    rec["valid_to"],
+                ) = p[:-1]
+            else:
+                (
+                    rec["register_key"],
+                    rec["kind"],
+                    rec["name"],
+                    rec["purpose_de"],
+                    rec["purpose_en"],
+                    rec["seat_area_id"],
+                    rec["area_id"],
+                    rec["valid_to"],
+                ) = p[:-1]
             return _FakeResult([])
 
         if "from core.organisation where id in" in low:
@@ -518,11 +579,32 @@ class _FakeCursor:
                 [(o["id"], o["key"]) for o in self._db.organisations.values() if o["id"] in want]
             )
 
+        if low.startswith("delete from core.organisation_relation where owner_area_id = %s"):
+            owner_id = p[0]
+            if "not (id = any(%s))" in low:
+                keep_ids = set(p[1])
+                self._db.relations = {
+                    k: v
+                    for k, v in self._db.relations.items()
+                    if v.get("owner_area_id") != owner_id or v["id"] in keep_ids
+                }
+            else:
+                self._db.relations = {
+                    k: v
+                    for k, v in self._db.relations.items()
+                    if v.get("owner_area_id") != owner_id
+                }
+            return _FakeResult([])
+
         if "from core.organisation_relation" in low and "valid_from is not distinct from" in low:
-            holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3]
+            if "owner_area_id = %s" in low:
+                owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
+            else:
+                owner_id, holder_id, held_id, kind, vf = None, p[0], p[1], p[2], p[3]
             for r in self._db.relations.values():
                 if (
-                    r["holder_id"] == holder_id
+                    (owner_id is None or r.get("owner_area_id") == owner_id)
+                    and r["holder_id"] == holder_id
                     and r["held_id"] == held_id
                     and r["kind"] == kind
                     and r["valid_from"] == vf
@@ -542,13 +624,35 @@ class _FakeCursor:
             return _FakeResult([])
 
         if "from core.organisation_relation" in low and "valid_from is distinct from" in low:
-            return _FakeResult([])
+            if "owner_area_id = %s" in low:
+                owner_id, holder_id, held_id, kind, vf = p[0], p[1], p[2], p[3], p[4]
+                vt = p[8]
+            else:
+                owner_id, holder_id, held_id, kind, vf = None, p[0], p[1], p[2], p[3]
+                vt = p[7]
+            matches = [
+                (r["id"], r["valid_from"], r["valid_to"])
+                for r in self._db.relations.values()
+                if (owner_id is None or r.get("owner_area_id") == owner_id)
+                and r["holder_id"] == holder_id
+                and r["held_id"] == held_id
+                and r["kind"] == kind
+                and r["valid_from"] != vf
+                and periods_overlap(r["valid_from"], r["valid_to"], vf, vt)
+            ]
+            return _FakeResult(matches[:1])
 
         if "from core.organisation_relation r" in low and "r.held_id = %s" in low:
-            held_id = p[0]
-            exclude_id = p[1] if "r.id <> %s" in low and len(p) > 1 else None
+            if "r.owner_area_id = %s" in low:
+                owner_id, held_id = p[0], p[1]
+                exclude_id = p[2] if "r.id <> %s" in low and len(p) > 2 else None
+            else:
+                owner_id, held_id = None, p[0]
+                exclude_id = p[1] if "r.id <> %s" in low and len(p) > 1 else None
             out = []
             for r in self._db.relations.values():
+                if owner_id is not None and r.get("owner_area_id") != owner_id:
+                    continue
                 if exclude_id is not None and r["id"] == exclude_id:
                     continue
                 if r["held_id"] == held_id and r["kind"] == "share" and r["share_pct"] is not None:
@@ -587,14 +691,17 @@ class _FakeCursor:
 
         if (
             "from core.organisation" in low
-            and "where key = any(%s)" in low
+            and "key = any(%s)" in low
             and "select key, valid_from" in low
         ):
-            wanted = set(p[0])
+            if "owner_area_id = %s" in low:
+                owner_id, wanted = p[0], set(p[1])
+            else:
+                owner_id, wanted = None, set(p[0])
             rows = [
                 (o["key"], o["valid_from"], o["valid_to"], o["id"])
                 for o in self._db.organisations.values()
-                if o["key"] in wanted
+                if (owner_id is None or o.get("owner_area_id") == owner_id) and o["key"] in wanted
             ]
             rows.sort(key=lambda r: (r[0], r[1] is not None, r[1] or date.min, r[3]))
             return _FakeResult(rows)
@@ -656,9 +763,18 @@ class _FakeCursor:
             return _FakeResult([])
 
         if "from core.organisation o" in low:
-            allowed_keys = set(p[0]) if p else None
+            if "oa.ars = %s" in low:
+                owner_ars = p[0]
+                allowed_keys = set(p[1]) if len(p) > 1 else None
+            else:
+                owner_ars = None
+                allowed_keys = set(p[0]) if p else None
             rows = []
             for o in self._db.organisations.values():
+                if owner_ars is not None:
+                    oa = self._db.areas.get(o.get("owner_area_id"))
+                    if oa is None or oa["ars"] != owner_ars:
+                        continue
                 if allowed_keys is not None and o["key"] not in allowed_keys:
                     continue
                 sa = self._db.areas.get(o["seat_area_id"]) if o["seat_area_id"] else None
@@ -683,9 +799,18 @@ class _FakeCursor:
             return _FakeResult(rows)
 
         if "from core.organisation_relation r" in low and "join core.organisation ho" in low:
-            allowed_keys = set(p[0]) if p else None
+            if "oa.ars = %s" in low:
+                owner_ars = p[0]
+                allowed_keys = set(p[1]) if len(p) > 1 else None
+            else:
+                owner_ars = None
+                allowed_keys = set(p[0]) if p else None
             rows = []
             for r in self._db.relations.values():
+                if owner_ars is not None:
+                    oa = self._db.areas.get(r.get("owner_area_id"))
+                    if oa is None or oa["ars"] != owner_ars:
+                        continue
                 ho = self._db.organisations[r["holder_id"]]
                 he = self._db.organisations[r["held_id"]]
                 if allowed_keys is not None and (
@@ -1534,4 +1659,530 @@ def test_l6_loader_refuses_duplicate_facts_and_checks_instead_of_dropping(tmp_pa
             fetched_at="2026-12-26",
             official_url="https://nord.example.invalid/plan_dup_chk.pdf",
             document_title="Haushaltsplan 2025",
+        )
+
+
+def test_r2_m1_relation_removed_and_redated_in_config(tmp_path: Path) -> None:
+    """R2 MED-1: removing a relation and adding valid_from to an org/relation reconcile cleanly."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    orig_holding_id = next(o["id"] for o in db.organisations.values() if o["key"] == "holding-gmbh")
+
+    # Scenario A: remove tochter-gmbh -> enkel-gmbh relation.
+    # Scenario B: add valid_from to stadt-nord -> verbundwerk-gmbh AND to holding-gmbh.
+    edited_toml = (
+        _TRANSFER_ORGS_TOML.replace(
+            '[[relations]]\nholder = "tochter-gmbh"\nheld = "enkel-gmbh"\nkind = "share"\nshare_pct = "75"\n',
+            "",
+        )
+        .replace(
+            '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000',
+            '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000\nvalid_from = "2015-01-01"',
+        )
+        .replace(
+            'key = "holding-gmbh"\nkind = "company"',
+            'key = "holding-gmbh"\nkind = "company"\nvalid_from = "2010-01-01"',
+        )
+    )
+    instance2, org_config2, source2 = _setup_transfer_instance(tmp_path, orgs_toml=edited_toml)
+    load_holdings_reading(
+        conn,
+        instance=instance2,
+        org_config=org_config2,
+        source=source2,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+
+    rel = release(
+        conn,
+        instance2,
+        released_by="tester",
+        out_dir=tmp_path / "rel",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    # Scenario A: deleted relation is absent from published.organisation_relation and API
+    rel_pairs = {(row[1], row[2]) for row in db.published_rels}
+    assert ("tochter-gmbh", "enkel-gmbh") not in rel_pairs
+    tochter = get_organisation(conn, "991620000001", "tochter-gmbh", release=rel.label)
+    assert tochter["relations"]["holds"] == []
+
+    # Scenario B: re-dated relation has exactly one row with valid_from=2015-01-01
+    nord_verbund_rels = [
+        row for row in db.published_rels if row[1] == "stadt-nord" and row[2] == "verbundwerk-gmbh"
+    ]
+    assert len(nord_verbund_rels) == 1
+    assert nord_verbund_rels[0][6] == date(2015, 1, 1)
+
+    # Scenario B: re-dated organisation kept its surrogate id and updated valid_from=2010-01-01
+    holding_rows = [o for o in db.organisations.values() if o["key"] == "holding-gmbh"]
+    assert len(holding_rows) == 1
+    assert holding_rows[0]["id"] == orig_holding_id
+    assert holding_rows[0]["valid_from"] == date(2010, 1, 1)
+
+
+def test_r2_m2_two_municipalities_load_release_and_answer_in_shared_database(
+    tmp_path: Path,
+) -> None:
+    """R2 MED-2 / Req 8: two municipalities load into one shared DB without clobbering each other."""
+    nord_dir = tmp_path / "nord"
+    sued_dir = tmp_path / "sued"
+    nord_dir.mkdir()
+    sued_dir.mkdir()
+    (nord_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH"), encoding="utf-8"
+    )
+    (nord_dir / "organisations.toml").write_text(_TRANSFER_ORGS_TOML, encoding="utf-8")
+
+    sued_instance_toml = """
+state = "SH"
+
+[area]
+ars = "991620000002"
+name = "Suedhausen-Muster"
+level = "municipality"
+
+[project]
+name = "Transfer Test Platform"
+
+[datasets.beteiligungen]
+title = "Beteiligungen Suedhausen-Muster"
+description = "Second municipality transfer test holdings dataset."
+licence = "CC-BY-4.0"
+cadence = "yearly"
+"""
+    sued_orgs_toml = """
+[[organisations]]
+key = "stadt-sued"
+kind = "municipality"
+name = "Suedhausen-Muster"
+purpose_de = "Musterkommune Süd."
+purpose_en = "Invented municipality South."
+seat_ars = "991620000002"
+area_ars = "991620000002"
+
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "verbundwerk-gmbh"
+register_key = "Amtsgericht Musterstadt HRB 1001"
+kind = "company"
+name = "Verbundwerk Nord-Süd GmbH"
+purpose_de = "Gemeinsame Energiegesellschaft (Sicht Süd)."
+purpose_en = "Joint energy utility (South view)."
+seat_ars = "991620000001"
+aliases = ["Verbundwerk GmbH"]
+
+[[organisations]]
+key = "holding-gmbh"
+kind = "cooperative"
+name = "Süd Wohnbau Holding eG"
+purpose_de = "Wohnungsbaugenossenschaft Süd."
+purpose_en = "Housing cooperative South."
+
+[[relations]]
+holder = "stadt-sued"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "40"
+capital_eur = 400000
+
+[[relations]]
+holder = "stadt-nord"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "60"
+capital_eur = 600000
+
+[[relations]]
+holder = "stadt-sued"
+held = "holding-gmbh"
+kind = "share"
+share_pct = "100"
+"""
+    (sued_dir / "instance.toml").write_text(sued_instance_toml, encoding="utf-8")
+    (sued_dir / "organisations.toml").write_text(sued_orgs_toml, encoding="utf-8")
+
+    nord_inst = load_instance(nord_dir)
+    nord_cfg = load_organisations_config(nord_dir / "organisations.toml")
+    sued_inst = load_instance(sued_dir)
+    sued_cfg = load_organisations_config(sued_dir / "organisations.toml")
+
+    nord_src = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Stadt Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+    sued_src = HoldingsSourceConfig(
+        id="sued_holdings",
+        title="Beteiligungen Süd",
+        publisher="Stadt Suedhausen-Muster",
+        address="https://sued.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+
+    load_holdings_reading(
+        conn,
+        instance=nord_inst,
+        org_config=nord_cfg,
+        source=nord_src,
+        reading=reading,
+        filename="nord_2025.pdf",
+        sha256="a" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan Nord 2025",
+    )
+    load_holdings_reading(
+        conn,
+        instance=sued_inst,
+        org_config=sued_cfg,
+        source=sued_src,
+        reading=reading,
+        filename="sued_2025.pdf",
+        sha256="b" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://sued.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan Süd 2025",
+    )
+
+    rel_nord = release(
+        conn,
+        nord_inst,
+        released_by="tester",
+        out_dir=tmp_path / "rel_nord",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    rel_sued = release(
+        conn,
+        sued_inst,
+        released_by="tester",
+        out_dir=tmp_path / "rel_sued",
+        released_at=datetime(2026, 12, 26, 12, 5, tzinfo=UTC),
+    )
+
+    nord_holding = get_organisation(conn, "991620000001", "holding-gmbh", release=rel_nord.label)
+    assert nord_holding["current"]["name"] == "Nord Holding GmbH"
+    assert nord_holding["current"]["kind"] == "company"
+
+    sued_holding = get_organisation(conn, "991620000002", "holding-gmbh", release=rel_sued.label)
+    assert sued_holding["current"]["name"] == "Süd Wohnbau Holding eG"
+    assert sued_holding["current"]["kind"] == "cooperative"
+
+    sued_verbund = get_organisation(
+        conn, "991620000002", "verbundwerk-gmbh", release=rel_sued.label
+    )
+    assert sorted(
+        (r["other"]["key"], r["share_pct"]) for r in sued_verbund["relations"]["held_by"]
+    ) == [("stadt-nord", "60"), ("stadt-sued", "40")]
+
+
+def test_r2_l1_later_actual_beats_earlier_supplement_and_plan() -> None:
+    """R2 LOW-1: for actuals, newer document_year wins first; within equal year accounts beat plan."""
+    items = [
+        FactSelectionInput(
+            row_id=1,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2023,
+            metric="result",
+            basis="actual",
+            value=Decimal("100000"),
+            overview="nr17_total_debt",
+            document_year=2026,
+            document_kind="supplementary_budget",
+            document_sha256="1" * 64,
+            page=10,
+            source_line=None,
+        ),
+        FactSelectionInput(
+            row_id=2,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2023,
+            metric="result",
+            basis="actual",
+            value=Decimal("110000"),
+            overview="nr17_total_debt",
+            document_year=2027,
+            document_kind="budget_plan",
+            document_sha256="2" * 64,
+            page=12,
+            source_line=None,
+        ),
+    ]
+    selected, _status, _checks = resolve_fact_selections(items)
+    assert selected[2] is True
+    assert selected[1] is False
+
+
+def test_r2_l2_datapackage_omits_primary_key_for_nullable_unique_keys(tmp_path: Path) -> None:
+    """R2 LOW-2: datapackage.json must never declare primaryKey over nullable columns."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    assert rel.out_dir is not None
+    dp = json.loads((rel.out_dir / "datapackage.json").read_text(encoding="utf-8"))
+    for res in dp["resources"]:
+        schema = res["schema"]
+        fields_by_name = {f["name"]: f for f in schema["fields"]}
+        pk = schema.get("primaryKey", [])
+        if isinstance(pk, str):
+            pk = [pk]
+        for col in pk:
+            assert fields_by_name[col].get("constraints", {}).get("required") is True, (
+                f"Resource {res['name']!r} declares primaryKey over nullable column {col!r}"
+            )
+
+
+def test_r2_l3_prepare_holdings_file_refuses_mismatched_kind_year_and_undeclared_file(
+    tmp_path: Path,
+) -> None:
+    """R2 LOW-3: prepare_holdings_file refuses undeclared files and kind/year mismatches."""
+    declared_pdf = tmp_path / "Haushaltsplan_2024.pdf"
+    declared_pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+    undeclared_pdf = tmp_path / "Other_File.pdf"
+    undeclared_pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    source = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Stadt Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={
+            "Haushaltsplan_2024.pdf": HoldingsDocumentMeta(
+                filename="Haushaltsplan_2024.pdf",
+                kind="budget_plan",
+                year=2024,
+                title="Haushaltsplan 2024",
+                official_url="https://nord.example.invalid/plan_2024.pdf",
+            )
+        },
+    )
+
+    with pytest.raises(LoadError, match=r"budget_plan 2024"):
+        prepare_holdings_file(
+            declared_pdf,
+            source=source,
+            document_kind="annual_accounts",
+            document_year=2022,
+            state="SH",
+        )
+
+    with pytest.raises(LoadError, match=r"Other_File\.pdf.*not declared"):
+        prepare_holdings_file(
+            undeclared_pdf,
+            source=source,
+            document_kind="budget_plan",
+            document_year=2024,
+            state="SH",
+        )
+
+
+def test_r2_l4_relation_source_document_populates_published_document_sha_and_url(
+    tmp_path: Path,
+) -> None:
+    """R2 LOW-4: source_document on [[relations]] links core.document into published.organisation_relation."""
+    orgs_with_doc = _TRANSFER_ORGS_TOML.replace(
+        '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000',
+        '[[relations]]\nholder = "stadt-nord"\nheld = "verbundwerk-gmbh"\nkind = "share"\nshare_pct = "60"\ncapital_eur = 600000\nsource_document = "plan_2025.pdf"',
+    )
+    instance, org_config, source = _setup_transfer_instance(tmp_path, orgs_toml=orgs_with_doc)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="9" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    verbund = get_organisation(conn, "991620000001", "verbundwerk-gmbh", release=rel.label)
+    nord_rel = next(r for r in verbund["relations"]["held_by"] if r["other"]["key"] == "stadt-nord")
+    assert nord_rel["document_sha256"] == "9" * 64
+    assert nord_rel["official_url"] == "https://nord.example.invalid/plan_2025.pdf"
+
+
+def test_r2_l7_loader_refuses_empty_reading(tmp_path: Path) -> None:
+    """R2 LOW-7: loader refuses a reading that extracted zero facts and zero sum checks."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    empty_reading = HoldingsReading(
+        document_kind="annual_accounts",
+        document_year=2021,
+        pages=100,
+        facts=(),
+        sum_checks=(),
+        skipped=((99, "holdings overview page has no readable text layer (raster scan)"),),
+    )
+    with pytest.raises(LoadError, match=r"zero holdings facts|no holdings"):
+        load_holdings_reading(
+            db.connection(),
+            instance=instance,
+            org_config=org_config,
+            source=source,
+            reading=empty_reading,
+            filename="ja_2021.pdf",
+            sha256="e" * 64,
+            file_bytes=1024,
+            fetched_at="2026-12-26",
+            official_url="https://nord.example.invalid/ja_2021.pdf",
+            document_title="Jahresabschluss 2021",
         )
