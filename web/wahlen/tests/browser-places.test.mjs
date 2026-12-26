@@ -255,3 +255,35 @@ test("Decision 5: wrapped text links keep their trailing arrow with the last wor
 		}
 	}
 });
+
+test("Decision 7: district number never breaks away from its word in the membership table at 1280 px", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	for (const route of ["/ort/oberdorf/", "/ort/erlenhagen-mitte/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const cells = await browser.eval(`(() => {
+			const out = [];
+			for (const td of document.querySelectorAll("[data-place-membership] td.col-districts")) {
+				const textNode = td.firstChild;
+				if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
+				const text = textNode.textContent;
+				const match = text.match(/^(Wahlbezirke?\u00A0\\d+)/);
+				if (!match) continue;
+				const range = document.createRange();
+				range.setStart(textNode, 0);
+				range.setEnd(textNode, match[1].length);
+				const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+				out.push({ text, token: match[1], lineCount: rects.length });
+			}
+			return out;
+		})()`);
+		assert.ok(cells.length > 0, `${route}: expected district cells with NBSP-joined number`);
+		for (const cell of cells) {
+			assert.equal(cell.lineCount, 1, `${route}: "${cell.token}" broke across ${cell.lineCount} lines`);
+		}
+	}
+});

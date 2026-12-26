@@ -117,7 +117,11 @@ export interface PlaceMembershipRow {
 export function formatDistrictNumbers(unitNumbers: readonly string[], locale: Locale): string {
 	const t = copy[locale].places;
 	const readable = unitNumbers.map(readableUnitNumber).join(", ");
-	return fill(unitNumbers.length === 1 ? t.districtSingular : t.districtPlural, { numbers: readable });
+	const template = (unitNumbers.length === 1 ? t.districtSingular : t.districtPlural).replace(
+		" {numbers}",
+		"\u00A0{numbers}",
+	);
+	return fill(template, { numbers: readable });
 }
 
 function findLatestMembership(membership: readonly PlaceMembership[], entitledIn: string): PlaceMembership | undefined {

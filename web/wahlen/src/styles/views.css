@@ -410,6 +410,10 @@
 	font-weight: 600;
 }
 
+.col-districts {
+	min-width: 8.5rem;
+}
+
 .range-connector {
 	font-weight: 450;
 	color: var(--muted);

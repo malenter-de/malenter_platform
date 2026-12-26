@@ -42,10 +42,13 @@ test("buildPlacesOverview preserves API order, entitled count, and readable dist
 		["oberdorf", "seefeld", "erlenhagen-mitte"],
 	);
 	assert.equal(overview.places[0].entitledText, "1.000");
-	assert.equal(overview.places[0].districtsText, "Wahlbezirk 1");
+	assert.equal(overview.places[0].districtsText, "Wahlbezirk\u00A01");
 	assert.equal(overview.places[0].hasBreak, true);
-	assert.equal(overview.places[2].districtsText, "Wahlbezirke 3, 4");
+	assert.equal(overview.places[2].districtsText, "Wahlbezirke\u00A03, 4");
 	assert.equal(overview.places[2].hasBreak, false);
+	const overviewEn = buildPlacesOverview(placeList, catalogue, "en");
+	assert.equal(overviewEn.places[0].districtsText, "Polling district\u00A01");
+	assert.equal(overviewEn.places[2].districtsText, "Polling districts\u00A03, 4");
 });
 
 test("buildPlaceSeriesModel splits unfolded/folded parties, pairs municipality on same basis, and preserves breaks", async () => {
