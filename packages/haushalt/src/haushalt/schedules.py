@@ -1,0 +1,1614 @@
+"""Mapping, release reconciliation, proof checks, and read-API builder for statutory schedules.
+
+Stores statutory budget schedules (debt, reserves, maturities, cash-flow memos,
+and future schedules) in their own internal and published tables without
+touching core budget statement amounts or totals.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from haushaltsrecht import StateProfile
+from malenter.schedule_reading import ScheduleTable
+from malenter.schedule_reading import format_decimal as _fmt_decimal
+
+__all__ = [
+    "FINANZSTATISTIK_DIFFERENCE_SENTENCE",
+    "SCHEDULES_CSV_COLUMNS",
+    "SCHEDULE_CHECKS_CSV_COLUMNS",
+    "SCHEDULE_CHECK_REFREEZE_HINT",
+    "LoadedScheduleAmount",
+    "LoadedScheduleCheck",
+    "LoadedScheduleRow",
+    "LoadedScheduleTable",
+    "MappedScheduleAmount",
+    "MappedScheduleRow",
+    "MappedScheduleSumCheck",
+    "MappedScheduleTable",
+    "PublishedScheduleAmountRow",
+    "PublishedScheduleCheckRow",
+    "PublishedScheduleRowMeta",
+    "PublishedScheduleTableRow",
+    "ReconciledSchedules",
+    "build_schedules_answer",
+    "compute_debt_per_resident",
+    "map_schedules",
+    "reconcile_schedules",
+]
+
+SCHEDULE_CHECK_REFREEZE_HINT = (
+    "This release predates published.haushalt_schedule_check. "
+    "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
+)
+
+FINANZSTATISTIK_DIFFERENCE_SENTENCE = (
+    "Budget schedule debt per resident divides the municipality's own statutory schedule debt "
+    "(audited accounts before plan) by the platform's released bevoelkerung population on "
+    "31 December of the preceding year, whereas finanzstatistik reports the external "
+    "statistical office's own official debt scope and denominator."
+)
+
+SCHEDULES_CSV_COLUMNS: tuple[str, ...] = (
+    "release_id",
+    "ars",
+    "position",
+    "schedule",
+    "row_key",
+    "printed_label",
+    "section",
+    "is_total",
+    "column_meaning",
+    "basis",
+    "basis_inferred",
+    "fiscal_year",
+    "as_of_date",
+    "maturity_year",
+    "maturity_open_ended",
+    "amount",
+    "unit",
+    "precision_eur",
+    "source_kind",
+    "source_plan_year",
+    "source_supplement",
+    "document_sha256",
+    "page",
+    "source_line",
+    "selected",
+    "footnote",
+)
+
+SCHEDULE_CHECKS_CSV_COLUMNS: tuple[str, ...] = (
+    "release_id",
+    "ars",
+    "position",
+    "schedule",
+    "check_kind",
+    "subject",
+    "fiscal_year",
+    "as_of_date",
+    "status",
+    "expected_amount",
+    "observed_amount",
+    "diff_amount",
+    "tolerance",
+    "unit",
+    "source_kind",
+    "source_plan_year",
+    "source_supplement",
+    "document_sha256",
+    "page",
+    "source_line",
+    "other_schedule",
+    "other_document_sha256",
+    "other_page",
+    "note",
+    "note_en",
+)
+
+# --- Mapping (Reading -> internal haushalt.schedule_* tables) ----------------
+
+
+@dataclass(frozen=True)
+class MappedScheduleAmount:
+    """One cell mapped for ``haushalt.schedule_amount``."""
+
+    column_meaning: str
+    basis: str | None
+    basis_inferred: bool
+    fiscal_year: int | None
+    as_of_date: date | None
+    maturity_year: int | None
+    maturity_open_ended: bool
+    amount: Decimal
+    unit: str
+    precision_eur: int | None
+    footnote_marks: tuple[str, ...]
+    page: int | None
+    source_line: int | None
+
+
+@dataclass(frozen=True)
+class MappedScheduleRow:
+    """One semantic row mapped for ``haushalt.schedule_row``."""
+
+    position: int
+    row_key: str
+    printed_label: str
+    section: str | None
+    is_total: bool
+    page: int | None
+    source_line: int | None
+    amounts: tuple[MappedScheduleAmount, ...]
+
+
+@dataclass(frozen=True)
+class MappedScheduleSumCheck:
+    """One printed-sum check mapped for ``haushalt.schedule_sum_check``."""
+
+    check_kind: str
+    subject: str
+    fiscal_year: int | None
+    printed_value: Decimal
+    computed_value: Decimal
+    tolerance: Decimal
+    status: str
+    page: int | None
+    source_line: int | None
+    note: str | None
+
+
+@dataclass(frozen=True)
+class MappedScheduleTable:
+    """One schedule table mapped for ``haushalt.schedule_table``."""
+
+    schedule: str
+    legal_reference: str
+    title: str
+    pages: tuple[int, ...]
+    source_lines: tuple[int, ...]
+    unit_eur: int | None
+    is_empty_notice: bool
+    empty_notice_text: str | None
+    check_status: str
+    check_notes: str | None
+    footnotes_json: str | None
+    rows: tuple[MappedScheduleRow, ...]
+    sum_checks: tuple[MappedScheduleSumCheck, ...]
+
+
+def _parse_iso_date(raw: str | None) -> date | None:
+    if raw is None or not raw.strip():
+        return None
+    return date.fromisoformat(raw.strip())
+
+
+def _int_eur(val: Decimal, unit: str) -> int | None:
+    if unit != "EUR":
+        return None
+    return int(val.quantize(Decimal("1")))
+
+
+def map_schedules(
+    tables: Sequence[ScheduleTable],
+    *,
+    profile: StateProfile,
+) -> tuple[MappedScheduleTable, ...]:
+    """Validate and map reader :class:`ScheduleTable` objects for database loading."""
+    mapped: list[MappedScheduleTable] = []
+    seen_schedules: set[str] = set()
+    for tbl in tables:
+        if tbl.schedule in seen_schedules:
+            continue
+        seen_schedules.add(tbl.schedule)
+        if profile.schedule_forms and tbl.schedule not in profile.schedule_forms:
+            msg = f"Schedule {tbl.schedule!r} is not declared on state profile {profile.code!r}."
+            raise ValueError(msg)
+
+        # Group flat ScheduleRow cells by stable row_key preserving first-seen row_order
+        rows_by_key: dict[str, list[Any]] = {}
+        row_meta: dict[str, tuple[int, str, str | None, bool, int | None, int | None]] = {}
+        for cell in tbl.rows:
+            if cell.row_key not in rows_by_key:
+                rows_by_key[cell.row_key] = []
+                row_meta[cell.row_key] = (
+                    cell.row_order,
+                    cell.printed_label,
+                    cell.section,
+                    cell.is_total,
+                    cell.page,
+                    cell.source_line,
+                )
+            rows_by_key[cell.row_key].append(cell)
+
+        ordered_keys = sorted(rows_by_key, key=lambda k: (row_meta[k][0], k))
+        mapped_rows: list[MappedScheduleRow] = []
+        for pos, rkey in enumerate(ordered_keys, start=1):
+            _ord, printed_label, section, is_total, rpage, rline = row_meta[rkey]
+            seen_cell_keys: set[tuple[Any, ...]] = set()
+            mapped_amounts: list[MappedScheduleAmount] = []
+            for cell in rows_by_key[rkey]:
+                as_of_dt = _parse_iso_date(cell.as_of_date)
+                ckey = (
+                    cell.column_meaning,
+                    cell.basis,
+                    cell.fiscal_year,
+                    as_of_dt,
+                    cell.maturity_year,
+                    cell.maturity_open_ended,
+                )
+                if ckey in seen_cell_keys:
+                    continue
+                seen_cell_keys.add(ckey)
+                mapped_amounts.append(
+                    MappedScheduleAmount(
+                        column_meaning=cell.column_meaning,
+                        basis=cell.basis,
+                        basis_inferred=cell.basis_inferred,
+                        fiscal_year=cell.fiscal_year,
+                        as_of_date=as_of_dt,
+                        maturity_year=cell.maturity_year,
+                        maturity_open_ended=cell.maturity_open_ended,
+                        amount=cell.amount,
+                        unit=cell.unit,
+                        precision_eur=cell.precision_eur,
+                        footnote_marks=tuple(cell.footnote_marks),
+                        page=cell.page,
+                        source_line=cell.source_line,
+                    )
+                )
+            mapped_rows.append(
+                MappedScheduleRow(
+                    position=pos,
+                    row_key=rkey,
+                    printed_label=printed_label,
+                    section=section,
+                    is_total=is_total,
+                    page=rpage,
+                    source_line=rline,
+                    amounts=tuple(mapped_amounts),
+                )
+            )
+
+        seen_chk_keys: set[tuple[str, str]] = set()
+        mapped_checks: list[MappedScheduleSumCheck] = []
+        for chk in tbl.checks:
+            ck = (chk.check_kind, chk.subject)
+            if ck in seen_chk_keys:
+                continue
+            seen_chk_keys.add(ck)
+            mapped_checks.append(
+                MappedScheduleSumCheck(
+                    check_kind=chk.check_kind,
+                    subject=chk.subject,
+                    fiscal_year=chk.fiscal_year,
+                    printed_value=chk.printed_value,
+                    computed_value=chk.computed_value,
+                    tolerance=chk.tolerance,
+                    status=chk.status,
+                    page=chk.page,
+                    source_line=chk.source_line,
+                    note=chk.note,
+                )
+            )
+
+        note_parts = [*tbl.problems, *tbl.notes]
+        check_notes = "; ".join(note_parts) if note_parts else None
+        footnotes_json = (
+            json.dumps(tbl.footnotes, sort_keys=True, ensure_ascii=False) if tbl.footnotes else None
+        )
+
+        mapped.append(
+            MappedScheduleTable(
+                schedule=tbl.schedule,
+                legal_reference=tbl.legal_reference,
+                title=tbl.title,
+                pages=tuple(tbl.pages),
+                source_lines=tuple(tbl.source_lines),
+                unit_eur=tbl.unit_eur,
+                is_empty_notice=tbl.is_empty_notice,
+                empty_notice_text=tbl.empty_notice_text,
+                check_status=tbl.check_status,
+                check_notes=check_notes,
+                footnotes_json=footnotes_json,
+                rows=tuple(mapped_rows),
+                sum_checks=tuple(mapped_checks),
+            )
+        )
+    return tuple(mapped)
+
+
+# --- Loaded (internal -> release) & Published dataclasses --------------------
+
+
+@dataclass(frozen=True)
+class LoadedScheduleAmount:
+    """One loaded cell read from ``haushalt.schedule_amount``."""
+
+    column_meaning: str
+    basis: str | None
+    basis_inferred: bool
+    fiscal_year: int | None
+    as_of_date: date | None
+    maturity_year: int | None
+    maturity_open_ended: bool
+    amount: Decimal
+    unit: str
+    precision_eur: int | None
+    footnote_marks: tuple[str, ...]
+    page: int | None
+    source_line: int | None
+
+
+@dataclass(frozen=True)
+class LoadedScheduleRow:
+    """One loaded row read from ``haushalt.schedule_row``."""
+
+    position: int
+    row_key: str
+    printed_label: str
+    section: str | None
+    is_total: bool
+    page: int | None
+    source_line: int | None
+    amounts: tuple[LoadedScheduleAmount, ...]
+
+
+@dataclass(frozen=True)
+class LoadedScheduleCheck:
+    """One loaded printed-sum check read from ``haushalt.schedule_sum_check``."""
+
+    check_kind: str
+    subject: str
+    fiscal_year: int | None
+    printed_value: Decimal
+    computed_value: Decimal
+    tolerance: Decimal
+    status: str
+    page: int | None
+    source_line: int | None
+    note: str | None
+
+
+@dataclass(frozen=True)
+class LoadedScheduleTable:
+    """One loaded schedule table with document provenance for release reconciliation."""
+
+    schedule: str
+    legal_reference: str
+    title: str
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    pages: tuple[int, ...]
+    source_lines: tuple[int, ...]
+    unit_eur: int | None
+    is_empty_notice: bool
+    empty_notice_text: str | None
+    check_status: str
+    check_notes: str | None
+    footnotes: Mapping[str, str]
+    rows: tuple[LoadedScheduleRow, ...]
+    sum_checks: tuple[LoadedScheduleCheck, ...]
+
+
+@dataclass(frozen=True)
+class PublishedScheduleTableRow:
+    """One row of ``published.haushalt_schedule``."""
+
+    position: int
+    schedule: str
+    legal_reference: str
+    title: str
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    pages: tuple[int, ...]
+    source_lines: tuple[int, ...]
+    unit_eur: int | None
+    is_empty_notice: bool
+    empty_notice_text: str | None
+    check_status: str
+    check_notes: str | None
+    footnotes: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class PublishedScheduleRowMeta:
+    """One row of ``published.haushalt_schedule_row``."""
+
+    position: int
+    schedule: str
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    row_order: int
+    row_key: str
+    printed_label: str
+    section: str | None
+    is_total: bool
+    page: int | None
+    source_line: int | None
+
+
+@dataclass(frozen=True)
+class PublishedScheduleAmountRow:
+    """One row of ``published.haushalt_schedule_amount``."""
+
+    position: int
+    schedule: str
+    row_key: str
+    printed_label: str
+    section: str | None
+    is_total: bool
+    column_meaning: str
+    basis: str | None
+    basis_inferred: bool
+    fiscal_year: int | None
+    as_of_date: date | None
+    maturity_year: int | None
+    maturity_open_ended: bool
+    amount: Decimal
+    unit: str
+    precision_eur: int | None
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int | None
+    source_line: int | None
+    selected: bool
+    footnote: str | None
+
+
+@dataclass(frozen=True)
+class PublishedScheduleCheckRow:
+    """One row of ``published.haushalt_schedule_check``."""
+
+    position: int
+    schedule: str
+    check_kind: str
+    subject: str
+    fiscal_year: int | None
+    as_of_date: date | None
+    status: str
+    expected_amount: Decimal | None
+    observed_amount: Decimal | None
+    diff_amount: Decimal | None
+    tolerance: Decimal | None
+    unit: str | None
+    source_kind: str | None
+    source_plan_year: int | None
+    source_supplement: int | None
+    document_sha256: str | None
+    page: int | None
+    source_line: int | None
+    other_schedule: str | None
+    other_document_sha256: str | None
+    other_page: int | None
+    note: str | None
+    note_en: str | None
+
+
+@dataclass(frozen=True)
+class ReconciledSchedules:
+    """All published schedule tables, rows, amounts, and proof checks for one release."""
+
+    tables: tuple[PublishedScheduleTableRow, ...]
+    rows: tuple[PublishedScheduleRowMeta, ...]
+    amounts: tuple[PublishedScheduleAmountRow, ...]
+    checks: tuple[PublishedScheduleCheckRow, ...]
+
+
+# --- Reconciliation & Proof Checks ------------------------------------------
+
+_SOURCE_KIND_PRIORITY: Mapping[str, int] = {
+    "annual_accounts": 3,
+    "supplementary_budget": 2,
+    "budget_plan": 1,
+}
+
+_BASIS_PRIORITY: Mapping[str | None, int] = {
+    "actual": 5,
+    "supplement_new": 4,
+    "plan": 3,
+    "supplement_previous": 2,
+    "supplement_change": 1,
+    None: 0,
+}
+
+
+def _observation_rank(
+    source_kind: str,
+    source_plan_year: int,
+    source_supplement: int | None,
+    basis: str | None,
+    basis_inferred: bool,
+    precision_eur: int | None,
+) -> tuple[int, int, int, int, int, int]:
+    """Precedence key: audited accounts > newest supplement > newest plan; finer precision wins ties."""
+    return (
+        _SOURCE_KIND_PRIORITY.get(source_kind, 0),
+        _BASIS_PRIORITY.get(basis, 0),
+        0 if basis_inferred else 1,
+        source_plan_year,
+        source_supplement or 0,
+        -(precision_eur or 1),
+    )
+
+
+def _point_status(
+    source_kind: str,
+    basis: str | None,
+    *,
+    source_supplement: int | None = None,
+) -> str:
+    if source_kind == "annual_accounts":
+        return "actual"
+    if basis == "actual":
+        # Actual figures printed in a budget plan or supplement are preliminary until audited accounts exist
+        return "preliminary"
+    if (
+        source_kind == "supplementary_budget"
+        or source_supplement is not None
+        or basis
+        in {
+            "supplement_change",
+            "supplement_new",
+        }
+    ):
+        return "supplement"
+    return "plan"
+
+
+def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str | None:
+    if not marks or not footnotes:
+        return None
+    parts = [f"{m}) {footnotes[m]}" for m in marks if m in footnotes]
+    return "; ".join(parts) if parts else None
+
+
+def reconcile_schedules(
+    tables: Sequence[LoadedScheduleTable],
+    *,
+    profile: StateProfile,
+    financial_statement_borrowing: Mapping[tuple[int, str], tuple[Decimal, str, int | None]]
+    | None = None,
+    financial_statement_redemption: Mapping[tuple[int, str], tuple[Decimal, str, int | None]]
+    | None = None,
+) -> ReconciledSchedules:
+    """Reconcile all loaded statutory schedules and produce every release-time proof check.
+
+    Args:
+        tables: Loaded schedule tables across all documents in the release.
+        profile: Statutory state budget profile.
+        financial_statement_borrowing: Mapping ``(fiscal_year, kind)`` where ``kind`` is
+            ``"actual"`` or ``"plan"`` -> ``(amount_eur, document_sha256, page)`` for
+            released overall financial statement borrowing (e.g. row 37).
+        financial_statement_redemption: Same mapping for overall financial statement
+            redemption (e.g. row 40).
+    """
+    ordered_tables = sorted(
+        tables,
+        key=lambda t: (
+            t.schedule,
+            t.source_plan_year,
+            t.source_supplement or 0,
+            _SOURCE_KIND_PRIORITY.get(t.source_kind, 0),
+            t.document_sha256,
+        ),
+    )
+
+    pub_tables: list[PublishedScheduleTableRow] = []
+    pub_rows: list[PublishedScheduleRowMeta] = []
+    raw_amounts: list[dict[str, Any]] = []
+    raw_checks: list[dict[str, Any]] = []
+
+    row_pos = 0
+    for t_pos, tbl in enumerate(ordered_tables, start=1):
+        pub_tables.append(
+            PublishedScheduleTableRow(
+                position=t_pos,
+                schedule=tbl.schedule,
+                legal_reference=tbl.legal_reference,
+                title=tbl.title,
+                source_kind=tbl.source_kind,
+                source_plan_year=tbl.source_plan_year,
+                source_supplement=tbl.source_supplement,
+                document_sha256=tbl.document_sha256,
+                pages=tbl.pages,
+                source_lines=tbl.source_lines,
+                unit_eur=tbl.unit_eur,
+                is_empty_notice=tbl.is_empty_notice,
+                empty_notice_text=tbl.empty_notice_text,
+                check_status=tbl.check_status,
+                check_notes=tbl.check_notes,
+                footnotes=dict(tbl.footnotes),
+            )
+        )
+        for row in tbl.rows:
+            row_pos += 1
+            pub_rows.append(
+                PublishedScheduleRowMeta(
+                    position=row_pos,
+                    schedule=tbl.schedule,
+                    source_kind=tbl.source_kind,
+                    source_plan_year=tbl.source_plan_year,
+                    source_supplement=tbl.source_supplement,
+                    document_sha256=tbl.document_sha256,
+                    row_order=row.position,
+                    row_key=row.row_key,
+                    printed_label=row.printed_label,
+                    section=row.section,
+                    is_total=row.is_total,
+                    page=row.page,
+                    source_line=row.source_line,
+                )
+            )
+            for amt in row.amounts:
+                raw_amounts.append(
+                    {
+                        "schedule": tbl.schedule,
+                        "row_key": row.row_key,
+                        "printed_label": row.printed_label,
+                        "section": row.section,
+                        "is_total": row.is_total,
+                        "column_meaning": amt.column_meaning,
+                        "basis": amt.basis,
+                        "basis_inferred": amt.basis_inferred,
+                        "fiscal_year": amt.fiscal_year,
+                        "as_of_date": amt.as_of_date,
+                        "maturity_year": amt.maturity_year,
+                        "maturity_open_ended": amt.maturity_open_ended,
+                        "amount": amt.amount,
+                        "unit": amt.unit,
+                        "precision_eur": amt.precision_eur,
+                        "source_kind": tbl.source_kind,
+                        "source_plan_year": tbl.source_plan_year,
+                        "source_supplement": tbl.source_supplement,
+                        "document_sha256": tbl.document_sha256,
+                        "page": amt.page,
+                        "source_line": amt.source_line,
+                        "footnote": _resolve_footnote(amt.footnote_marks, tbl.footnotes),
+                    }
+                )
+
+        # 1. Printed sum checks from the reader
+        for chk in tbl.sum_checks:
+            diff = chk.printed_value - chk.computed_value
+            note_de: str | None = chk.note
+            note_en: str | None = chk.note
+            if chk.status == "failed" and note_de is None:
+                note_de = (
+                    f"Gedruckter Wert ({_fmt_decimal(chk.printed_value)}) weicht von der "
+                    f"nachgerechneten Summe ({_fmt_decimal(chk.computed_value)}) um "
+                    f"{_fmt_decimal(diff)} ab."
+                )
+                note_en = (
+                    f"Printed value ({_fmt_decimal(chk.printed_value)}) differs from "
+                    f"recomputed sum ({_fmt_decimal(chk.computed_value)}) by "
+                    f"{_fmt_decimal(diff)}."
+                )
+            raw_checks.append(
+                {
+                    "schedule": tbl.schedule,
+                    "check_kind": "printed_sum",
+                    "subject": f"{chk.check_kind}:{chk.subject}",
+                    "fiscal_year": chk.fiscal_year,
+                    "as_of_date": None,
+                    "status": chk.status,
+                    "expected_amount": chk.computed_value,
+                    "observed_amount": chk.printed_value,
+                    "diff_amount": diff,
+                    "tolerance": chk.tolerance,
+                    "unit": "EUR",
+                    "source_kind": tbl.source_kind,
+                    "source_plan_year": tbl.source_plan_year,
+                    "source_supplement": tbl.source_supplement,
+                    "document_sha256": tbl.document_sha256,
+                    "page": chk.page,
+                    "source_line": chk.source_line,
+                    "other_schedule": None,
+                    "other_document_sha256": None,
+                    "other_page": None,
+                    "note": note_de,
+                    "note_en": note_en,
+                }
+            )
+
+    # Select winning observation per series point
+    # Key: (schedule, row_key, column_meaning, fiscal_year, as_of_date, maturity_year, maturity_open_ended)
+    groups: dict[tuple[Any, ...], list[int]] = {}
+    for idx, item in enumerate(raw_amounts):
+        gkey = (
+            item["schedule"],
+            item["row_key"],
+            item["column_meaning"],
+            item["fiscal_year"],
+            item["as_of_date"],
+            item["maturity_year"],
+            item["maturity_open_ended"],
+        )
+        groups.setdefault(gkey, []).append(idx)
+
+    selected_indices: set[int] = set()
+    for _gkey, idxs in groups.items():
+        winner_idx = max(
+            idxs,
+            key=lambda i: _observation_rank(
+                raw_amounts[i]["source_kind"],
+                raw_amounts[i]["source_plan_year"],
+                raw_amounts[i]["source_supplement"],
+                raw_amounts[i]["basis"],
+                raw_amounts[i]["basis_inferred"],
+                raw_amounts[i]["precision_eur"],
+            ),
+        )
+        selected_indices.add(winner_idx)
+
+        # 2a. Same-schedule cross-document stock comparison (same date/year across documents)
+        winner = raw_amounts[winner_idx]
+        if (
+            winner["column_meaning"] in {"opening_stock", "closing_stock", "stock_at_date"}
+            and winner["unit"] == "EUR"
+        ):
+            for other_i in idxs:
+                if other_i == winner_idx:
+                    continue
+                obs = raw_amounts[other_i]
+                diff = obs["amount"] - winner["amount"]
+                tol = Decimal(max(obs["precision_eur"] or 1, winner["precision_eur"] or 1))
+                if diff == 0:
+                    st = "exact"
+                elif abs(diff) <= tol:
+                    st = "rounding"
+                else:
+                    st = "diff"
+                raw_checks.append(
+                    {
+                        "schedule": winner["schedule"],
+                        "check_kind": "cross_document_stock",
+                        "subject": (
+                            f"{winner['row_key']}:{winner['as_of_date'] or winner['fiscal_year']}:"
+                            f"{obs['source_plan_year']}_{obs['source_supplement'] or 0}"
+                        ),
+                        "fiscal_year": winner["fiscal_year"],
+                        "as_of_date": winner["as_of_date"],
+                        "status": st,
+                        "expected_amount": winner["amount"],
+                        "observed_amount": obs["amount"],
+                        "diff_amount": diff,
+                        "tolerance": tol,
+                        "unit": "EUR",
+                        "source_kind": obs["source_kind"],
+                        "source_plan_year": obs["source_plan_year"],
+                        "source_supplement": obs["source_supplement"],
+                        "document_sha256": obs["document_sha256"],
+                        "page": obs["page"],
+                        "source_line": obs["source_line"],
+                        "other_schedule": winner["schedule"],
+                        "other_document_sha256": winner["document_sha256"],
+                        "other_page": winner["page"],
+                        "note": (
+                            f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber neuerem/geprüftem Dokument."
+                            if st == "diff"
+                            else None
+                        ),
+                        "note_en": (
+                            f"Differs by {_fmt_decimal(diff)} EUR from newer or audited document."
+                            if st == "diff"
+                            else None
+                        ),
+                    }
+                )
+
+    pub_amounts: list[PublishedScheduleAmountRow] = []
+    for pos, item in enumerate(raw_amounts, start=1):
+        pub_amounts.append(
+            PublishedScheduleAmountRow(
+                position=pos,
+                schedule=item["schedule"],
+                row_key=item["row_key"],
+                printed_label=item["printed_label"],
+                section=item["section"],
+                is_total=item["is_total"],
+                column_meaning=item["column_meaning"],
+                basis=item["basis"],
+                basis_inferred=item["basis_inferred"],
+                fiscal_year=item["fiscal_year"],
+                as_of_date=item["as_of_date"],
+                maturity_year=item["maturity_year"],
+                maturity_open_ended=item["maturity_open_ended"],
+                amount=item["amount"],
+                unit=item["unit"],
+                precision_eur=item["precision_eur"],
+                source_kind=item["source_kind"],
+                source_plan_year=item["source_plan_year"],
+                source_supplement=item["source_supplement"],
+                document_sha256=item["document_sha256"],
+                page=item["page"],
+                source_line=item["source_line"],
+                selected=(pos - 1) in selected_indices,
+                footnote=item["footnote"],
+            )
+        )
+
+    # Index selected amounts for cross-schedule and financial-statement checks
+    selected_rows = [a for a in pub_amounts if a.selected]
+
+    # 2b. Cross-schedule same-date stock comparison for core investment loans (year-end)
+    # Reference priority: liabilities_maturity > debt_overview_report > loans_nr2 > total_debt_nr17
+    loan_stock_candidates: dict[date, list[PublishedScheduleAmountRow]] = {}
+    for a in selected_rows:
+        if a.as_of_date is None or a.as_of_date.month != 12 or a.as_of_date.day != 31:
+            continue
+        if (
+            (
+                a.schedule == "liabilities_maturity"
+                and a.row_key == "investment_loans"
+                and a.column_meaning == "closing_stock"
+            )
+            or (
+                a.schedule == "debt_overview_report"
+                and a.row_key == "investment_loans"
+                and a.column_meaning == "stock_at_date"
+            )
+            or (
+                a.schedule == "loans_nr2"
+                and a.row_key == "loans_closing"
+                and a.column_meaning == "closing_stock"
+            )
+            or (
+                a.schedule == "total_debt_nr17"
+                and a.row_key == "core_loans"
+                and a.column_meaning == "stock_at_date"
+            )
+        ):
+            loan_stock_candidates.setdefault(a.as_of_date, []).append(a)
+
+    sched_ref_prio = {
+        "liabilities_maturity": 4,
+        "debt_overview_report": 3,
+        "loans_nr2": 2,
+        "total_debt_nr17": 1,
+    }
+    for dt, cands in sorted(loan_stock_candidates.items()):
+        if len(cands) < 2:
+            continue
+        ref = max(cands, key=lambda c: (sched_ref_prio.get(c.schedule, 0), -(c.precision_eur or 1)))
+        for obs in cands:
+            if obs is ref:
+                continue
+            diff = obs.amount - ref.amount
+            tol = Decimal(max(obs.precision_eur or 1, ref.precision_eur or 1))
+            if diff == 0:
+                st = "exact"
+            elif abs(diff) <= tol:
+                st = "rounding"
+            else:
+                st = "diff"
+            raw_checks.append(
+                {
+                    "schedule": obs.schedule,
+                    "check_kind": "cross_document_stock",
+                    "subject": f"investment_loans:{dt.isoformat()}:vs_{ref.schedule}",
+                    "fiscal_year": dt.year,
+                    "as_of_date": dt,
+                    "status": st,
+                    "expected_amount": ref.amount,
+                    "observed_amount": obs.amount,
+                    "diff_amount": diff,
+                    "tolerance": tol,
+                    "unit": "EUR",
+                    "source_kind": obs.source_kind,
+                    "source_plan_year": obs.source_plan_year,
+                    "source_supplement": obs.source_supplement,
+                    "document_sha256": obs.document_sha256,
+                    "page": obs.page,
+                    "source_line": obs.source_line,
+                    "other_schedule": ref.schedule,
+                    "other_document_sha256": ref.document_sha256,
+                    "other_page": ref.page,
+                    "note": (
+                        f"Kreditbestand zum {dt.isoformat()} weicht zwischen {obs.schedule} und "
+                        f"{ref.schedule} um {_fmt_decimal(diff)} EUR ab."
+                        if st == "diff"
+                        else None
+                    ),
+                    "note_en": (
+                        f"Loan stock on {dt.isoformat()} differs between {obs.schedule} and "
+                        f"{ref.schedule} by {_fmt_decimal(diff)} EUR."
+                        if st == "diff"
+                        else None
+                    ),
+                }
+            )
+
+    # 3 & 4. Compare borrowing & redemption against released financial statement
+    borr_map = dict(financial_statement_borrowing or {})
+    red_map = dict(financial_statement_redemption or {})
+    for a in selected_rows:
+        if a.schedule == "loans_nr2" and a.fiscal_year is not None:
+            fs_kind = "actual" if a.basis == "actual" else "plan"
+            if a.column_meaning == "inflow" and (a.fiscal_year, fs_kind) in borr_map:
+                fs_amt, fs_sha, fs_page = borr_map[(a.fiscal_year, fs_kind)]
+                diff = a.amount - fs_amt
+                tol = Decimal(a.precision_eur or 1)
+                st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+                raw_checks.append(
+                    {
+                        "schedule": "loans_nr2",
+                        "check_kind": "financial_statement_borrowing",
+                        "subject": f"borrowing:{a.fiscal_year}:{fs_kind}",
+                        "fiscal_year": a.fiscal_year,
+                        "as_of_date": None,
+                        "status": st,
+                        "expected_amount": fs_amt,
+                        "observed_amount": a.amount,
+                        "diff_amount": diff,
+                        "tolerance": tol,
+                        "unit": "EUR",
+                        "source_kind": a.source_kind,
+                        "source_plan_year": a.source_plan_year,
+                        "source_supplement": a.source_supplement,
+                        "document_sha256": a.document_sha256,
+                        "page": a.page,
+                        "source_line": a.source_line,
+                        "other_schedule": "financial_statement",
+                        "other_document_sha256": fs_sha,
+                        "other_page": fs_page,
+                        "note": (
+                            f"Kreditaufnahme {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
+                            "vom Finanzplan/-rechnung ab."
+                            if st == "diff"
+                            else None
+                        ),
+                        "note_en": (
+                            f"Borrowing for {a.fiscal_year} ({fs_kind}) differs from the financial "
+                            f"statement by {_fmt_decimal(diff)} EUR."
+                            if st == "diff"
+                            else None
+                        ),
+                    }
+                )
+            elif a.column_meaning == "outflow" and (a.fiscal_year, fs_kind) in red_map:
+                fs_amt, fs_sha, fs_page = red_map[(a.fiscal_year, fs_kind)]
+                diff = a.amount - fs_amt
+                tol = Decimal(a.precision_eur or 1)
+                st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+                raw_checks.append(
+                    {
+                        "schedule": "loans_nr2",
+                        "check_kind": "financial_statement_redemption",
+                        "subject": f"redemption:{a.fiscal_year}:{fs_kind}",
+                        "fiscal_year": a.fiscal_year,
+                        "as_of_date": None,
+                        "status": st,
+                        "expected_amount": fs_amt,
+                        "observed_amount": a.amount,
+                        "diff_amount": diff,
+                        "tolerance": tol,
+                        "unit": "EUR",
+                        "source_kind": a.source_kind,
+                        "source_plan_year": a.source_plan_year,
+                        "source_supplement": a.source_supplement,
+                        "document_sha256": a.document_sha256,
+                        "page": a.page,
+                        "source_line": a.source_line,
+                        "other_schedule": "financial_statement",
+                        "other_document_sha256": fs_sha,
+                        "other_page": fs_page,
+                        "note": (
+                            f"Tilgung {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
+                            "vom Finanzplan/-rechnung ab."
+                            if st == "diff"
+                            else None
+                        ),
+                        "note_en": (
+                            f"Redemption for {a.fiscal_year} ({fs_kind}) differs from the financial "
+                            f"statement by {_fmt_decimal(diff)} EUR."
+                            if st == "diff"
+                            else None
+                        ),
+                    }
+                )
+
+    # Also compare cash_flow_memo redemption split (792..4 + 792..5 + 792..6) against row 40
+    memo_redemptions: dict[tuple[int, str], list[PublishedScheduleAmountRow]] = {}
+    for a in selected_rows:
+        if (
+            a.schedule == "cash_flow_memo"
+            and a.row_key in {"redemption_rescheduled", "redemption_regular", "redemption_extra"}
+            and a.fiscal_year is not None
+            and a.column_meaning == "outflow"
+        ):
+            fs_kind = "actual" if a.basis == "actual" else "plan"
+            memo_redemptions.setdefault((a.fiscal_year, fs_kind), []).append(a)
+
+    for (fy, fs_kind), parts in sorted(memo_redemptions.items()):
+        if (fy, fs_kind) not in red_map:
+            continue
+        fs_amt, fs_sha, fs_page = red_map[(fy, fs_kind)]
+        total_memo = sum((p.amount for p in parts), Decimal(0))
+        diff = total_memo - fs_amt
+        tol = Decimal("1")
+        st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+        lead = parts[0]
+        raw_checks.append(
+            {
+                "schedule": "cash_flow_memo",
+                "check_kind": "financial_statement_redemption",
+                "subject": f"memo_redemption:{fy}:{fs_kind}",
+                "fiscal_year": fy,
+                "as_of_date": None,
+                "status": st,
+                "expected_amount": fs_amt,
+                "observed_amount": total_memo,
+                "diff_amount": diff,
+                "tolerance": tol,
+                "unit": "EUR",
+                "source_kind": lead.source_kind,
+                "source_plan_year": lead.source_plan_year,
+                "source_supplement": lead.source_supplement,
+                "document_sha256": lead.document_sha256,
+                "page": lead.page,
+                "source_line": lead.source_line,
+                "other_schedule": "financial_statement",
+                "other_document_sha256": fs_sha,
+                "other_page": fs_page,
+                "note": (
+                    f"Summe der nachrichtlichen Tilgungszeilen {fy} ({fs_kind}) weicht um "
+                    f"{_fmt_decimal(diff)} EUR von der Finanzrechnung/-plan ab."
+                    if st == "diff"
+                    else None
+                ),
+                "note_en": (
+                    f"Sum of cash-flow memo redemption rows for {fy} ({fs_kind}) differs "
+                    f"from the financial statement by {_fmt_decimal(diff)} EUR."
+                    if st == "diff"
+                    else None
+                ),
+            }
+        )
+
+    # 5. Third-party funds opening(year) vs closing(year - 1) roll-forward check (NEVER bridge!)
+    tp_open: dict[int, PublishedScheduleAmountRow] = {}
+    tp_close: dict[int, PublishedScheduleAmountRow] = {}
+    for a in selected_rows:
+        if a.schedule == "third_party_funds_memo" and a.fiscal_year is not None:
+            if a.row_key == "third_party_opening":
+                tp_open[a.fiscal_year] = a
+            elif a.row_key == "third_party_closing":
+                tp_close[a.fiscal_year] = a
+
+    for yr in sorted(tp_open):
+        prev = tp_close.get(yr - 1)
+        if prev is None:
+            continue
+        cur = tp_open[yr]
+        diff = cur.amount - prev.amount
+        tol = Decimal("0.02")
+        if diff == 0:
+            st = "exact"
+            note_de = None
+            note_en = None
+        elif abs(diff) <= tol:
+            st = "rounding"
+            note_de = None
+            note_en = None
+        else:
+            st = "break"
+            note_de = (
+                f"Anfangsbestand {yr} ({_fmt_decimal(cur.amount)} EUR) entspricht nicht dem "
+                f"Endbestand {yr - 1} ({_fmt_decimal(prev.amount)} EUR); Differenz "
+                f"{_fmt_decimal(diff)} EUR (nicht überbrückt)."
+            )
+            note_en = (
+                f"Opening balance for {yr} ({_fmt_decimal(cur.amount)} EUR) does not equal "
+                f"closing balance for {yr - 1} ({_fmt_decimal(prev.amount)} EUR); difference "
+                f"{_fmt_decimal(diff)} EUR (not bridged)."
+            )
+        raw_checks.append(
+            {
+                "schedule": "third_party_funds_memo",
+                "check_kind": "third_party_rollforward",
+                "subject": f"opening_{yr}_vs_closing_{yr - 1}",
+                "fiscal_year": yr,
+                "as_of_date": date(yr, 1, 1),
+                "status": st,
+                "expected_amount": prev.amount,
+                "observed_amount": cur.amount,
+                "diff_amount": diff,
+                "tolerance": tol,
+                "unit": "EUR",
+                "source_kind": cur.source_kind,
+                "source_plan_year": cur.source_plan_year,
+                "source_supplement": cur.source_supplement,
+                "document_sha256": cur.document_sha256,
+                "page": cur.page,
+                "source_line": cur.source_line,
+                "other_schedule": "third_party_funds_memo",
+                "other_document_sha256": prev.document_sha256,
+                "other_page": prev.page,
+                "note": note_de,
+                "note_en": note_en,
+            }
+        )
+
+    # 6. Sentinel release summary row proving schedule checks ran for this release
+    summary_status = "ok" if pub_tables else "empty"
+    raw_checks.append(
+        {
+            "schedule": "release",
+            "check_kind": "release_summary",
+            "subject": "release",
+            "fiscal_year": None,
+            "as_of_date": None,
+            "status": summary_status,
+            "expected_amount": None,
+            "observed_amount": None,
+            "diff_amount": None,
+            "tolerance": None,
+            "unit": None,
+            "source_kind": None,
+            "source_plan_year": None,
+            "source_supplement": None,
+            "document_sha256": None,
+            "page": None,
+            "source_line": None,
+            "other_schedule": None,
+            "other_document_sha256": None,
+            "other_page": None,
+            "note": (
+                f"{len(pub_tables)} gesetzliche Übersichten geprüft."
+                if pub_tables
+                else "Keine gesetzlichen Übersichten in diesem Release enthalten."
+            ),
+            "note_en": (
+                f"{len(pub_tables)} statutory schedule tables verified."
+                if pub_tables
+                else "No statutory schedule tables present in this release."
+            ),
+        }
+    )
+
+    pub_checks: list[PublishedScheduleCheckRow] = [
+        PublishedScheduleCheckRow(position=idx, **chk)
+        for idx, chk in enumerate(raw_checks, start=1)
+    ]
+
+    return ReconciledSchedules(
+        tables=tuple(pub_tables),
+        rows=tuple(pub_rows),
+        amounts=tuple(pub_amounts),
+        checks=tuple(pub_checks),
+    )
+
+
+# --- Debt per resident (using platform GET /v1/population/{ars}) ------------
+
+
+def _find_prior_year_end_population(
+    figures: Sequence[Mapping[str, Any]],
+    fiscal_year: int,
+) -> tuple[Mapping[str, Any], bool] | None:
+    """Return ``(figure, is_fallback_date)`` for 31 Dec of ``fiscal_year - 1`` or nearest prior."""
+    target = f"{fiscal_year - 1}-12-31"
+    for fig in figures:
+        if fig.get("reference_date") == target:
+            return fig, False
+    # Fallback: latest reference date on or before target
+    candidates = [
+        fig
+        for fig in figures
+        if isinstance(fig.get("reference_date"), str) and fig["reference_date"] <= target
+    ]
+    if not candidates:
+        return None
+    best = max(candidates, key=lambda f: str(f["reference_date"]))
+    return best, True
+
+
+def compute_debt_per_resident(
+    schedules_payload: Sequence[Mapping[str, Any]],
+    *,
+    ars: str,
+    population: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Build the ``debt_per_resident`` section using the platform's ``GET /v1/population/{ars}`` answer."""
+    endpoint = f"/v1/population/{ars}"
+    if population is None or not population.get("figures"):
+        return {
+            "population_dataset": "bevoelkerung",
+            "population_endpoint": endpoint,
+            "population_release": None,
+            "denominator_rule": "prior_year_end",
+            "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
+            "series": [],
+        }
+
+    pop_release = population.get("release")
+    figures = list(population.get("figures") or ())
+
+    # Index printed per-resident figures from Nr. 2 and Nr. 17 for transparent comparison
+    printed_loans_per_res: dict[int, str] = {}
+    printed_nr17_per_res: dict[int, str] = {}
+    loans_by_year: dict[int, tuple[Mapping[str, Any], str]] = {}
+    nr17_by_year: dict[int, tuple[Mapping[str, Any], str]] = {}
+
+    for sched in schedules_payload:
+        skey = sched["key"]
+        for ser in sched.get("series") or ():
+            rkey = ser["row_key"]
+            cmean = ser["column_meaning"]
+            for pt in ser.get("points") or ():
+                fy = pt.get("fiscal_year")
+                if not isinstance(fy, int):
+                    continue
+                if skey == "loans_nr2" and rkey == "loans_per_resident_printed":
+                    printed_loans_per_res[fy] = pt["amount"]
+                elif skey == "total_debt_nr17" and rkey == "total_debt_i_per_resident_printed":
+                    printed_nr17_per_res[fy] = pt["amount"]
+                elif (
+                    skey == "liabilities_maturity"
+                    and rkey == "investment_loans"
+                    and cmean == "closing_stock"
+                ):
+                    loans_by_year[fy] = (pt, skey)
+                elif skey == "loans_nr2" and rkey == "loans_closing" and cmean == "closing_stock":
+                    # Audited Anlage 4.2 takes precedence over Nr. 2 for the same year
+                    if fy not in loans_by_year or loans_by_year[fy][1] != "liabilities_maturity":
+                        loans_by_year[fy] = (pt, skey)
+                elif (
+                    skey == "total_debt_nr17"
+                    and rkey == "total_debt_i"
+                    and cmean == "stock_at_date"
+                ):
+                    nr17_by_year[fy] = (pt, skey)
+
+    def _build_scope_points(
+        by_year: Mapping[int, tuple[Mapping[str, Any], str]],
+        printed_map: Mapping[int, str],
+    ) -> list[dict[str, Any]]:
+        pts: list[dict[str, Any]] = []
+        for fy in sorted(by_year):
+            pt, skey = by_year[fy]
+            debt_eur = pt.get("amount_eur")
+            if debt_eur is None:
+                continue
+            pop_match = _find_prior_year_end_population(figures, fy)
+            if pop_match is None:
+                continue
+            fig, is_fallback = pop_match
+            residents = int(fig["residents"])
+            if residents <= 0:
+                continue
+            exact = (Decimal(debt_eur) / Decimal(residents)).quantize(Decimal("0.01"))
+            rounded = int((Decimal(debt_eur) / Decimal(residents)).quantize(Decimal("1")))
+            pts.append(
+                {
+                    "fiscal_year": fy,
+                    "as_of_date": pt.get("as_of_date") or f"{fy}-12-31",
+                    "status": pt["status"],
+                    "debt_eur": debt_eur,
+                    "residents": residents,
+                    "population_reference_date": str(fig["reference_date"]),
+                    "population_basis": fig.get("basis"),
+                    "population_is_fallback_date": is_fallback,
+                    "debt_per_resident_eur": rounded,
+                    "debt_per_resident_exact": f"{exact:.2f}",
+                    "printed_per_resident_eur": printed_map.get(fy),
+                    "schedule": skey,
+                    "document_sha256": pt["document_sha256"],
+                    "page": pt.get("page"),
+                    "population_official_url": str(fig["official_url"]),
+                    "population_sha256": str(fig["sha256"]),
+                }
+            )
+        return pts
+
+    series_out: list[dict[str, Any]] = []
+    loans_pts = _build_scope_points(loans_by_year, printed_loans_per_res)
+    if loans_pts:
+        series_out.append(
+            {
+                "key": "investment_loans",
+                "label_de": "Investitionskredite Kernhaushalt je Einwohnerin und Einwohner",
+                "label_en": "Core-budget investment loans per resident",
+                "points": loans_pts,
+            }
+        )
+    nr17_pts = _build_scope_points(nr17_by_year, printed_nr17_per_res)
+    if nr17_pts:
+        series_out.append(
+            {
+                "key": "total_debt_i",
+                "label_de": "Gesamtverschuldung I je Einwohnerin und Einwohner",
+                "label_en": "Total municipal debt I per resident",
+                "points": nr17_pts,
+            }
+        )
+
+    return {
+        "population_dataset": "bevoelkerung",
+        "population_endpoint": endpoint,
+        "population_release": dict(pop_release) if isinstance(pop_release, Mapping) else None,
+        "denominator_rule": "prior_year_end",
+        "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
+        "series": series_out,
+    }
+
+
+# --- Read-API Answer Builder (`GET /v1/budget/{ars}/schedules`) --------------
+
+
+def build_schedules_answer(
+    data: Any,
+    ars: str,
+    *,
+    require_stored_checks: bool = False,
+    population: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the ``GET /v1/budget/{ars}/schedules`` read-API answer from ``PublishedRelease``."""
+    from haushalt.answers import ProblemError, _area_dict, _release_dict, _require_area
+
+    _require_area(data, ars)
+    if (
+        require_stored_checks
+        and (data.schedule_tables or data.schedule_amounts)
+        and not data.schedule_checks
+    ):
+        raise ProblemError(
+            code="missing_schedule_check",
+            title="Schedule checks missing",
+            detail=SCHEDULE_CHECK_REFREEZE_HINT,
+            status=500,
+        )
+
+    area_dict = _area_dict(data.release)
+    release_dict = _release_dict(data.release)
+
+    # Index third-party rollforward breaks by fiscal_year so series points carry explicit breaks
+    tp_breaks_by_year: dict[int, PublishedScheduleCheckRow] = {
+        chk.fiscal_year: chk
+        for chk in data.schedule_checks
+        if chk.schedule == "third_party_funds_memo"
+        and chk.check_kind == "third_party_rollforward"
+        and chk.status == "break"
+        and chk.fiscal_year is not None
+    }
+
+    # Group schedule tables and amounts by schedule key
+    tables_by_sched: dict[str, list[PublishedScheduleTableRow]] = {}
+    for tbl in data.schedule_tables:
+        tables_by_sched.setdefault(tbl.schedule, []).append(tbl)
+
+    amounts_by_sched: dict[str, list[PublishedScheduleAmountRow]] = {}
+    for amt in data.schedule_amounts:
+        amounts_by_sched.setdefault(amt.schedule, []).append(amt)
+
+    schedules_out: list[dict[str, Any]] = []
+    for skey in sorted(tables_by_sched):
+        stables = sorted(
+            tables_by_sched[skey],
+            key=lambda t: (t.source_plan_year, t.source_supplement or 0, t.document_sha256),
+        )
+        lead_tbl = stables[-1]
+        table_summaries = [
+            {
+                "source_kind": t.source_kind,
+                "source_plan_year": t.source_plan_year,
+                "supplement": t.source_supplement,
+                "document_sha256": t.document_sha256,
+                "pages": list(t.pages),
+                "source_lines": list(t.source_lines),
+                "unit_eur": t.unit_eur,
+                "is_empty_notice": t.is_empty_notice,
+                "empty_notice_text": t.empty_notice_text,
+                "check_status": t.check_status,
+                "check_notes": t.check_notes,
+                "footnotes": dict(t.footnotes),
+            }
+            for t in stables
+        ]
+
+        # Build series grouped by (row_key, column_meaning)
+        by_series_key: dict[tuple[str, str], list[PublishedScheduleAmountRow]] = {}
+        for amt in amounts_by_sched.get(skey, ()):
+            by_series_key.setdefault((amt.row_key, amt.column_meaning), []).append(amt)
+
+        series_list: list[dict[str, Any]] = []
+        for (rkey, cmean), obs_list in sorted(by_series_key.items()):
+            # Group by chronological point key
+            by_point: dict[tuple[Any, ...], list[PublishedScheduleAmountRow]] = {}
+            for o in obs_list:
+                pkey = (o.fiscal_year, o.as_of_date, o.maturity_year, o.maturity_open_ended)
+                by_point.setdefault(pkey, []).append(o)
+
+            sorted_pkeys = sorted(
+                by_point,
+                key=lambda k: (
+                    k[0] if k[0] is not None else -1,
+                    k[1].isoformat() if k[1] is not None else "",
+                    k[2] if k[2] is not None else -1,
+                    1 if k[3] else 0,
+                ),
+            )
+            points_out: list[dict[str, Any]] = []
+            breaks_out: list[dict[str, Any]] = []
+            seen_breaks: set[tuple[int | None, str]] = set()
+            lead_obs = obs_list[-1]
+
+            for pkey in sorted_pkeys:
+                group = by_point[pkey]
+                winner = next((o for o in group if o.selected), group[0])
+                lead_obs = winner
+                others = [
+                    {
+                        "status": _point_status(
+                            o.source_kind, o.basis, source_supplement=o.source_supplement
+                        ),
+                        "basis": o.basis,
+                        "basis_inferred": o.basis_inferred,
+                        "amount": _fmt_decimal(o.amount) or "0",
+                        "amount_eur": _int_eur(o.amount, o.unit),
+                        "precision_eur": o.precision_eur,
+                        "source_kind": o.source_kind,
+                        "source_plan_year": o.source_plan_year,
+                        "supplement": o.source_supplement,
+                        "document_sha256": o.document_sha256,
+                        "page": o.page,
+                        "source_line": o.source_line,
+                        "footnote": o.footnote,
+                    }
+                    for o in group
+                    if o is not winner
+                ]
+
+                def_change: dict[str, Any] | None = None
+                if winner.footnote and "kameral" in winner.footnote.lower():
+                    def_change = {
+                        "kind": "accounting_regime",
+                        "note": winner.footnote,
+                        "note_en": "Figures reported under the preceding cameralistic accounting regime.",
+                    }
+                elif (
+                    skey == "third_party_funds_memo"
+                    and rkey == "third_party_opening"
+                    and winner.fiscal_year in tp_breaks_by_year
+                ):
+                    bchk = tp_breaks_by_year[winner.fiscal_year]
+                    def_change = {
+                        "kind": "opening_balance_break",
+                        "note": bchk.note
+                        or "Anfangsbestand weicht vom Endbestand des Vorjahres ab.",
+                        "note_en": (
+                            bchk.note_en
+                            or "Opening balance does not equal the preceding year's closing balance."
+                        ),
+                    }
+                if def_change is not None:
+                    bkey = (winner.fiscal_year, def_change["kind"])
+                    if bkey not in seen_breaks:
+                        seen_breaks.add(bkey)
+                        breaks_out.append(
+                            {
+                                "fiscal_year": winner.fiscal_year,
+                                "kind": def_change["kind"],
+                                "note": def_change["note"],
+                                "note_en": def_change["note_en"],
+                            }
+                        )
+
+                points_out.append(
+                    {
+                        "fiscal_year": winner.fiscal_year,
+                        "as_of_date": winner.as_of_date.isoformat() if winner.as_of_date else None,
+                        "maturity_year": winner.maturity_year,
+                        "maturity_open_ended": winner.maturity_open_ended,
+                        "status": _point_status(
+                            winner.source_kind,
+                            winner.basis,
+                            source_supplement=winner.source_supplement,
+                        ),
+                        "basis": winner.basis,
+                        "basis_inferred": winner.basis_inferred,
+                        "amount": _fmt_decimal(winner.amount) or "0",
+                        "amount_eur": _int_eur(winner.amount, winner.unit),
+                        "precision_eur": winner.precision_eur,
+                        "source_kind": winner.source_kind,
+                        "source_plan_year": winner.source_plan_year,
+                        "supplement": winner.source_supplement,
+                        "document_sha256": winner.document_sha256,
+                        "page": winner.page,
+                        "source_line": winner.source_line,
+                        "footnote": winner.footnote,
+                        "others": others,
+                        "definition_change": def_change,
+                    }
+                )
+
+            series_list.append(
+                {
+                    "row_key": rkey,
+                    "column_meaning": cmean,
+                    "printed_label": lead_obs.printed_label,
+                    "section": lead_obs.section,
+                    "is_total": lead_obs.is_total,
+                    "unit": lead_obs.unit,
+                    "points": points_out,
+                    "breaks": breaks_out,
+                }
+            )
+
+        schedules_out.append(
+            {
+                "key": skey,
+                "legal_reference": lead_tbl.legal_reference,
+                "title": lead_tbl.title,
+                "tables": table_summaries,
+                "series": series_list,
+            }
+        )
+
+    checks_out = [
+        {
+            "schedule": c.schedule,
+            "check_kind": c.check_kind,
+            "subject": c.subject,
+            "fiscal_year": c.fiscal_year,
+            "as_of_date": c.as_of_date.isoformat() if c.as_of_date else None,
+            "status": c.status,
+            "expected_amount": _fmt_decimal(c.expected_amount),
+            "observed_amount": _fmt_decimal(c.observed_amount),
+            "diff_amount": _fmt_decimal(c.diff_amount),
+            "tolerance": _fmt_decimal(c.tolerance),
+            "unit": c.unit,
+            "source_kind": c.source_kind,
+            "source_plan_year": c.source_plan_year,
+            "supplement": c.source_supplement,
+            "document_sha256": c.document_sha256,
+            "page": c.page,
+            "source_line": c.source_line,
+            "other_schedule": c.other_schedule,
+            "other_document_sha256": c.other_document_sha256,
+            "other_page": c.other_page,
+            "note": c.note,
+            "note_en": c.note_en,
+        }
+        for c in data.schedule_checks
+    ]
+
+    unreadable_out: list[dict[str, Any]] = []
+    for doc in data.documents:
+        for entry in doc.schedules_unreadable:
+            unreadable_out.append(
+                {
+                    "plan_year": doc.plan_year,
+                    "supplement": doc.supplement,
+                    "document_sha256": doc.sha256,
+                    "title": doc.title,
+                    "page": int(entry["page"]),
+                    "schedule": str(entry["schedule"]),
+                    "reason": str(entry["reason"]),
+                }
+            )
+
+    debt_per_res = compute_debt_per_resident(schedules_out, ars=ars, population=population)
+
+    return {
+        "release": release_dict,
+        "area": area_dict,
+        "schedules": schedules_out,
+        "checks": checks_out,
+        "unreadable": unreadable_out,
+        "debt_per_resident": debt_per_res,
+    }

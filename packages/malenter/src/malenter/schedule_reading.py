@@ -79,7 +79,18 @@ __all__ = [
     "ScheduleRow",
     "ScheduleTable",
     "ScheduleUnreadable",
+    "format_decimal",
 ]
+
+
+def format_decimal(value: Decimal | None) -> str | None:
+    """Format a :class:`Decimal` as a plain fixed-point string without trailing zeros."""
+    if value is None:
+        return None
+    text = format(value.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
 
 
 def _validate_evidence(page: int | None, source_line: int | None, label: str) -> None:

@@ -25,6 +25,7 @@ from typing import Any
 import psycopg
 
 from haushalt.answers import (
+    ACCOUNTS_UNIT_SLUG,
     AmountRow,
     CaveatCheckRow,
     CorrectionRow,
@@ -77,6 +78,16 @@ from haushalt.instance import (
     validate_corrections,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.schedules import (
+    SCHEDULE_CHECKS_CSV_COLUMNS,
+    SCHEDULES_CSV_COLUMNS,
+    LoadedScheduleAmount,
+    LoadedScheduleCheck,
+    LoadedScheduleRow,
+    LoadedScheduleTable,
+    ReconciledSchedules,
+    reconcile_schedules,
+)
 from haushalt.series import (
     _load_release_context,
     compute_flow_checks,
@@ -258,6 +269,7 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "skipped_pages",
     "outlined_pages",
     "source_lines",
+    "schedules_unreadable",
 )
 
 TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
@@ -620,6 +632,7 @@ class PlanReleaseSummary:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
 
 
@@ -655,6 +668,8 @@ class ReleaseResult:
     tax_overview_unapplied: tuple[str, ...] = ()
     tax_overview_uncompared: tuple[TaxOverviewUncomparedLine, ...] = ()
     tax_overview_classified_unlabeled: tuple[tuple[int, int | None, int, int, str], ...] = ()
+    schedule_tables: int = 0
+    schedule_checks: int = 0
 
 
 def compute_accounts_checks(
@@ -750,6 +765,7 @@ class _LoadedPlan:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
     source_lines: int | None = None
 
@@ -900,6 +916,9 @@ def _populate_release_dir(
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    schedules_rows: Sequence[Sequence[Any]] = (),
+    schedule_checks_rows: Sequence[Sequence[Any]] = (),
+    schedules_unreadable: Sequence[Mapping[str, Any]] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
     tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
@@ -919,12 +938,36 @@ def _populate_release_dir(
         spec=table_specs["documents"],
     )
     tax_spec: TableSpec | None = None
-    if tax_overview_rows:
+    schedules_spec: TableSpec | None = None
+    schedule_checks_spec: TableSpec | None = None
+    if tax_overview_rows or schedules_rows or schedule_checks_rows:
         tables_dir = resolve_spec_tables_dir(spec_tables_dir)
-        tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
-        write_csv(
-            target_dir / "tax_overview.csv", TAX_OVERVIEW_COLUMNS, tax_overview_rows, spec=tax_spec
-        )
+        if tax_overview_rows:
+            tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
+            write_csv(
+                target_dir / "tax_overview.csv",
+                TAX_OVERVIEW_COLUMNS,
+                tax_overview_rows,
+                spec=tax_spec,
+            )
+        if schedules_rows:
+            schedules_spec = load_table_spec(tables_dir / "published.haushalt_schedule_amount.yaml")
+            write_csv(
+                target_dir / "schedules.csv",
+                SCHEDULES_CSV_COLUMNS,
+                schedules_rows,
+                spec=schedules_spec,
+            )
+        if schedule_checks_rows:
+            schedule_checks_spec = load_table_spec(
+                tables_dir / "published.haushalt_schedule_check.yaml"
+            )
+            write_csv(
+                target_dir / "schedule_checks.csv",
+                SCHEDULE_CHECKS_CSV_COLUMNS,
+                schedule_checks_rows,
+                spec=schedule_checks_spec,
+            )
 
     write_amounts_parquet(
         target_dir / "amounts.parquet",
@@ -952,6 +995,22 @@ def _populate_release_dir(
         assert tax_spec is not None
         tax_bytes, tax_digest = file_digest_and_size(target_dir / "tax_overview.csv")
         csv_resources.append(("tax_overview", "tax_overview.csv", tax_spec, tax_bytes, tax_digest))
+    if schedules_rows:
+        assert schedules_spec is not None
+        s_bytes, s_digest = file_digest_and_size(target_dir / "schedules.csv")
+        csv_resources.append(("schedules", "schedules.csv", schedules_spec, s_bytes, s_digest))
+    if schedule_checks_rows:
+        assert schedule_checks_spec is not None
+        sc_bytes, sc_digest = file_digest_and_size(target_dir / "schedule_checks.csv")
+        csv_resources.append(
+            (
+                "schedule_checks",
+                "schedule_checks.csv",
+                schedule_checks_spec,
+                sc_bytes,
+                sc_digest,
+            )
+        )
 
     licence_title, licence_url = license_title_and_url(licence)
     datapackage = build_datapackage(
@@ -975,6 +1034,10 @@ def _populate_release_dir(
     ]
     if tax_overview_rows:
         manifest_file_names.append("tax_overview.csv")
+    if schedules_rows:
+        manifest_file_names.append("schedules.csv")
+    if schedule_checks_rows:
+        manifest_file_names.append("schedule_checks.csv")
     file_entries = build_manifest_files(target_dir, tuple(sorted(manifest_file_names)))
 
     ordered_held_back = sorted(
@@ -1053,6 +1116,8 @@ def _populate_release_dir(
         manifest_extra["zeroed_tables"] = [item.to_manifest_dict() for item in ordered_zeroed]
     if tax_overview_unreadable:
         manifest_extra["tax_overview_unreadable"] = [dict(item) for item in tax_overview_unreadable]
+    if schedules_unreadable:
+        manifest_extra["schedules_unreadable"] = [dict(item) for item in schedules_unreadable]
     if skipped_pages:
         manifest_extra["skipped_pages"] = [dict(item) for item in skipped_pages]
     if outlined_pages:
@@ -1098,6 +1163,9 @@ def _stage_release_files(
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    schedules_rows: Sequence[Sequence[Any]] = (),
+    schedule_checks_rows: Sequence[Sequence[Any]] = (),
+    schedules_unreadable: Sequence[Mapping[str, Any]] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
     tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
@@ -1131,6 +1199,9 @@ def _stage_release_files(
             tax_overview_corrections=tax_overview_corrections,
             tax_overview_accounts_diffs=tax_overview_accounts_diffs,
             tax_overview_unreadable=tax_overview_unreadable,
+            schedules_rows=schedules_rows,
+            schedule_checks_rows=schedule_checks_rows,
+            schedules_unreadable=schedules_unreadable,
             skipped_pages=skipped_pages,
             outlined_pages=outlined_pages,
             tax_overview_omitted=tax_overview_omitted,
@@ -1277,6 +1348,7 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         skipped_pages=_parse_json_page_list(row[14]) if len(row) > 14 else (),
         outlined_pages=_parse_int_list(row[15]) if len(row) > 15 else (),
         tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
+        schedules_unreadable=_parse_json_page_list(row[18]) if len(row) > 18 else (),
         diagnostics_recorded=diagnostics_recorded if len(row) > 16 else True,
         source_lines=None if len(row) <= 17 or row[17] is None else int(row[17]),
     )
@@ -1303,7 +1375,8 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             cl.skipped_pages,
             cl.outlined_pages,
             cl.tax_overview_unreadable,
-            d.source_lines
+            d.source_lines,
+            cl.schedules_unreadable
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1341,7 +1414,8 @@ def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_Load
             cl.skipped_pages,
             cl.outlined_pages,
             cl.tax_overview_unreadable,
-            d.source_lines
+            d.source_lines,
+            cl.schedules_unreadable
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1866,6 +1940,7 @@ def _build_loaded_supplement(
         skipped_pages=supp.skipped_pages,
         outlined_pages=supp.outlined_pages,
         tax_overview_unreadable=supp.tax_overview_unreadable,
+        schedules_unreadable=supp.schedules_unreadable,
         diagnostics_recorded=supp.diagnostics_recorded,
         source_lines=supp.source_lines,
     )
@@ -2887,6 +2962,7 @@ def _evaluate_plans(
             skipped_pages=plan.skipped_pages,
             outlined_pages=plan.outlined_pages,
             tax_overview_unreadable=plan.tax_overview_unreadable,
+            schedules_unreadable=plan.schedules_unreadable,
             diagnostics_recorded=plan.diagnostics_recorded,
         )
         evaluated.append(
@@ -3054,9 +3130,10 @@ def _insert_published_plan(
         INSERT INTO published.haushalt_document (
             release_id, plan_year, kind, title, official_url,
             sha256, pages, fetched_at, tables, held_back, supplement, source_date,
-            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
+            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines,
+            schedules_unreadable
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s::jsonb)
         """,
         (
             release_id,
@@ -3075,6 +3152,7 @@ def _insert_published_plan(
             json.dumps(list(loaded.skipped_pages), ensure_ascii=False),
             list(loaded.outlined_pages),
             doc_source_lines,
+            json.dumps(list(loaded.schedules_unreadable), ensure_ascii=False),
         ),
     )
     for app_supp in evaluated.summary.applied_supplements:
@@ -3083,9 +3161,10 @@ def _insert_published_plan(
             INSERT INTO published.haushalt_document (
                 release_id, plan_year, kind, title, official_url,
                 sha256, pages, fetched_at, tables, held_back, supplement, source_date,
-                tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
+                tax_overview_unreadable, skipped_pages, outlined_pages, source_lines,
+                schedules_unreadable
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s::jsonb)
             """,
             (
                 release_id,
@@ -3104,6 +3183,7 @@ def _insert_published_plan(
                 json.dumps(list(app_supp.skipped_pages), ensure_ascii=False),
                 list(app_supp.outlined_pages),
                 app_supp.source_lines,
+                json.dumps(list(app_supp.schedules_unreadable), ensure_ascii=False),
             ),
         )
     held_rows = sorted(
@@ -4085,6 +4165,7 @@ def _build_snapshot_for_income_checks(
             supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
             source_date=None if len(r) <= 10 else r[10],
             tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
+            schedules_unreadable=_parse_json_page_list(r[15]) if len(r) > 15 else (),
             skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
             outlined_pages=_parse_int_list(r[13]) if len(r) > 13 else (),
             source_lines=None if len(r) <= 14 or r[14] is None else int(r[14]),
@@ -4623,6 +4704,355 @@ def _insert_cash_checks(
     )
 
 
+def _fetch_loaded_schedules(
+    cur: psycopg.Cursor[Any],
+    load_meta: Sequence[tuple[int, str, int, int | None, str]],
+) -> list[LoadedScheduleTable]:
+    """Read loaded internal schedule tables for ``(load_id, source_kind, plan_year, supplement, sha256)``."""
+    from decimal import Decimal as _Decimal
+
+    result: list[LoadedScheduleTable] = []
+    for load_id, source_kind, plan_year, supplement, sha256 in load_meta:
+        tbl_rows = cur.execute(
+            """
+            SELECT id, schedule, legal_reference, title, pages, source_lines,
+                   unit_eur, is_empty_notice, empty_notice_text,
+                   check_status, check_notes, footnotes
+            FROM haushalt.schedule_table
+            WHERE load_id = %s
+            ORDER BY id ASC
+            """,
+            (load_id,),
+        ).fetchall()
+        for tr in tbl_rows:
+            table_id = int(tr[0])
+            raw_fn = tr[11]
+            fn_map = (
+                json.loads(raw_fn)
+                if isinstance(raw_fn, str)
+                else (dict(raw_fn) if isinstance(raw_fn, Mapping) else {})
+            )
+            r_rows = cur.execute(
+                """
+                SELECT id, position, row_key, printed_label, section, is_total, page, source_line
+                FROM haushalt.schedule_row
+                WHERE schedule_table_id = %s
+                ORDER BY position ASC
+                """,
+                (table_id,),
+            ).fetchall()
+            loaded_rows: list[LoadedScheduleRow] = []
+            for rr in r_rows:
+                row_id = int(rr[0])
+                a_rows = cur.execute(
+                    """
+                    SELECT column_meaning, basis, basis_inferred, fiscal_year, as_of_date,
+                           maturity_year, maturity_open_ended, amount, unit, precision_eur,
+                           footnote_marks, page, source_line
+                    FROM haushalt.schedule_amount
+                    WHERE schedule_row_id = %s
+                    ORDER BY id ASC
+                    """,
+                    (row_id,),
+                ).fetchall()
+                loaded_amounts = tuple(
+                    LoadedScheduleAmount(
+                        column_meaning=str(ar[0]),
+                        basis=None if ar[1] is None else str(ar[1]),
+                        basis_inferred=bool(ar[2]),
+                        fiscal_year=None if ar[3] is None else int(ar[3]),
+                        as_of_date=ar[4],
+                        maturity_year=None if ar[5] is None else int(ar[5]),
+                        maturity_open_ended=bool(ar[6]),
+                        amount=_Decimal(ar[7]),
+                        unit=str(ar[8]),
+                        precision_eur=None if ar[9] is None else int(ar[9]),
+                        footnote_marks=tuple(str(m) for m in (ar[10] or ())),
+                        page=None if ar[11] is None else int(ar[11]),
+                        source_line=None if ar[12] is None else int(ar[12]),
+                    )
+                    for ar in a_rows
+                )
+                loaded_rows.append(
+                    LoadedScheduleRow(
+                        position=int(rr[1]),
+                        row_key=str(rr[2]),
+                        printed_label=str(rr[3]),
+                        section=None if rr[4] is None else str(rr[4]),
+                        is_total=bool(rr[5]),
+                        page=None if rr[6] is None else int(rr[6]),
+                        source_line=None if rr[7] is None else int(rr[7]),
+                        amounts=loaded_amounts,
+                    )
+                )
+            c_rows = cur.execute(
+                """
+                SELECT check_kind, subject, fiscal_year, printed_value, computed_value,
+                       tolerance, status, page, source_line, note
+                FROM haushalt.schedule_sum_check
+                WHERE schedule_table_id = %s
+                ORDER BY id ASC
+                """,
+                (table_id,),
+            ).fetchall()
+            loaded_checks = tuple(
+                LoadedScheduleCheck(
+                    check_kind=str(cr[0]),
+                    subject=str(cr[1]),
+                    fiscal_year=None if cr[2] is None else int(cr[2]),
+                    printed_value=_Decimal(cr[3]),
+                    computed_value=_Decimal(cr[4]),
+                    tolerance=_Decimal(cr[5]),
+                    status=str(cr[6]),
+                    page=None if cr[7] is None else int(cr[7]),
+                    source_line=None if cr[8] is None else int(cr[8]),
+                    note=None if cr[9] is None else str(cr[9]),
+                )
+                for cr in c_rows
+            )
+            result.append(
+                LoadedScheduleTable(
+                    schedule=str(tr[1]),
+                    legal_reference=str(tr[2]),
+                    title=str(tr[3]),
+                    source_kind=source_kind,
+                    source_plan_year=plan_year,
+                    source_supplement=supplement,
+                    document_sha256=sha256,
+                    pages=tuple(int(p) for p in (tr[4] or ())),
+                    source_lines=tuple(int(ln) for ln in (tr[5] or ())),
+                    unit_eur=None if tr[6] is None else int(tr[6]),
+                    is_empty_notice=bool(tr[7]),
+                    empty_notice_text=None if tr[8] is None else str(tr[8]),
+                    check_status=str(tr[9]),
+                    check_notes=None if tr[10] is None else str(tr[10]),
+                    footnotes=fn_map,
+                    rows=tuple(loaded_rows),
+                    sum_checks=loaded_checks,
+                )
+            )
+    return result
+
+
+def _insert_published_schedules(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    ars: str,
+    reconciled: ReconciledSchedules,
+) -> None:
+    if reconciled.tables:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_schedule (
+                release_id, ars, position, schedule, legal_reference, title,
+                source_kind, source_plan_year, source_supplement, document_sha256,
+                pages, source_lines, unit_eur, is_empty_notice, empty_notice_text,
+                check_status, check_notes, footnotes
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s::jsonb
+            )
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    t.position,
+                    t.schedule,
+                    t.legal_reference,
+                    t.title,
+                    t.source_kind,
+                    t.source_plan_year,
+                    t.source_supplement,
+                    t.document_sha256,
+                    list(t.pages),
+                    list(t.source_lines),
+                    t.unit_eur,
+                    t.is_empty_notice,
+                    t.empty_notice_text,
+                    t.check_status,
+                    t.check_notes,
+                    json.dumps(dict(t.footnotes), sort_keys=True, ensure_ascii=False)
+                    if t.footnotes
+                    else None,
+                )
+                for t in reconciled.tables
+            ],
+        )
+    if reconciled.rows:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_schedule_row (
+                release_id, ars, position, schedule, source_kind, source_plan_year,
+                source_supplement, document_sha256, row_order, row_key,
+                printed_label, section, is_total, page, source_line
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    r.position,
+                    r.schedule,
+                    r.source_kind,
+                    r.source_plan_year,
+                    r.source_supplement,
+                    r.document_sha256,
+                    r.row_order,
+                    r.row_key,
+                    r.printed_label,
+                    r.section,
+                    r.is_total,
+                    r.page,
+                    r.source_line,
+                )
+                for r in reconciled.rows
+            ],
+        )
+    if reconciled.amounts:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_schedule_amount (
+                release_id, ars, position, schedule, row_key, printed_label,
+                section, is_total, column_meaning, basis, basis_inferred,
+                fiscal_year, as_of_date, maturity_year, maturity_open_ended,
+                amount, unit, precision_eur, source_kind, source_plan_year,
+                source_supplement, document_sha256, page, source_line,
+                selected, footnote
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            )
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    a.position,
+                    a.schedule,
+                    a.row_key,
+                    a.printed_label,
+                    a.section,
+                    a.is_total,
+                    a.column_meaning,
+                    a.basis,
+                    a.basis_inferred,
+                    a.fiscal_year,
+                    a.as_of_date,
+                    a.maturity_year,
+                    a.maturity_open_ended,
+                    a.amount,
+                    a.unit,
+                    a.precision_eur,
+                    a.source_kind,
+                    a.source_plan_year,
+                    a.source_supplement,
+                    a.document_sha256,
+                    a.page,
+                    a.source_line,
+                    a.selected,
+                    a.footnote,
+                )
+                for a in reconciled.amounts
+            ],
+        )
+    if reconciled.checks:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_schedule_check (
+                release_id, ars, position, schedule, check_kind, subject,
+                fiscal_year, as_of_date, status, expected_amount, observed_amount,
+                diff_amount, tolerance, unit, source_kind, source_plan_year,
+                source_supplement, document_sha256, page, source_line,
+                other_schedule, other_document_sha256, other_page, note, note_en
+            )
+            VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            )
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    c.position,
+                    c.schedule,
+                    c.check_kind,
+                    c.subject,
+                    c.fiscal_year,
+                    c.as_of_date,
+                    c.status,
+                    c.expected_amount,
+                    c.observed_amount,
+                    c.diff_amount,
+                    c.tolerance,
+                    c.unit,
+                    c.source_kind,
+                    c.source_plan_year,
+                    c.source_supplement,
+                    c.document_sha256,
+                    c.page,
+                    c.source_line,
+                    c.other_schedule,
+                    c.other_document_sha256,
+                    c.other_page,
+                    c.note,
+                    c.note_en,
+                )
+                for c in reconciled.checks
+            ],
+        )
+
+
+def _extract_financial_statement_debt_flows(
+    snapshot: Any,
+    profile: StateProfile,
+) -> tuple[
+    dict[tuple[int, str], tuple[Any, str, int | None]],
+    dict[tuple[int, str], tuple[Any, str, int | None]],
+]:
+    """Extract borrowing & redemption amounts from released overall financial statements."""
+    from decimal import Decimal as _Decimal
+
+    borrowing: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
+    redemption: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
+    if snapshot is None:
+        return borrowing, redemption
+
+    borr_row = profile.overall_financial.financing_in_rows[0]
+    red_row = profile.overall_financial.financing_out_rows[0]
+    whole_slugs = {
+        (u.plan_year, u.slug)
+        for u in snapshot.units
+        if u.is_whole_budget or u.slug == ACCOUNTS_UNIT_SLUG
+    }
+    doc_kind_by_sha = {d.sha256: d.kind for d in snapshot.documents}
+    for amt in snapshot.amounts:
+        if amt.statement != "financial" or amt.item_no is not None:
+            continue
+        if (amt.plan_year, amt.unit_slug) not in whole_slugs:
+            continue
+        if amt.fiscal_year is None or amt.row_no not in {borr_row, red_row}:
+            continue
+        dk = doc_kind_by_sha.get(amt.document_sha256, "budget_plan")
+        if dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
+            fs_kind = "actual"
+        elif dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year == amt.plan_year:
+            fs_kind = "plan"
+        else:
+            continue
+        val = abs(_Decimal(amt.amount_eur))
+        if amt.row_no == borr_row:
+            borrowing[(amt.fiscal_year, fs_kind)] = (val, amt.document_sha256, amt.page)
+        elif amt.row_no == red_row:
+            redemption[(amt.fiscal_year, fs_kind)] = (val, amt.document_sha256, amt.page)
+    return borrowing, redemption
+
+
 def _insert_accounts_column_checks(
     cur: psycopg.Cursor[Any],
     *,
@@ -4884,7 +5314,8 @@ def _fetch_published_export_rows(
         SELECT
             plan_year, kind, title, official_url, sha256, pages, fetched_at,
             tables, held_back, supplement, source_date,
-            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
+            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines,
+            schedules_unreadable
         FROM published.haushalt_document
         WHERE release_id = %s
         ORDER BY plan_year, sha256
@@ -5168,6 +5599,47 @@ def release(
                 ars=instance.area.ars,
                 checks=accounts_column_checks,
             )
+            schedule_load_meta: list[tuple[int, str, int, int | None, str]] = [
+                (
+                    item.loaded.load_id,
+                    item.loaded.kind,
+                    item.loaded.plan_year,
+                    item.loaded.supplement,
+                    item.loaded.sha256,
+                )
+                for item in passing
+            ]
+            for supp_item in loaded_supplements:
+                if any(
+                    app.document_sha256 == supp_item.sha256
+                    for item in passing
+                    for app in item.summary.applied_supplements
+                ):
+                    schedule_load_meta.append(
+                        (
+                            supp_item.load_id,
+                            "supplementary_budget",
+                            supp_item.plan_year,
+                            supp_item.supplement,
+                            supp_item.sha256,
+                        )
+                    )
+            loaded_schedules = _fetch_loaded_schedules(cur, schedule_load_meta)
+            fs_borrowing, fs_redemption = _extract_financial_statement_debt_flows(
+                snapshot, instance.profile
+            )
+            reconciled_schedules = reconcile_schedules(
+                loaded_schedules,
+                profile=instance.profile,
+                financial_statement_borrowing=fs_borrowing,
+                financial_statement_redemption=fs_redemption,
+            )
+            _insert_published_schedules(
+                cur,
+                release_id=release_id,
+                ars=instance.area.ars,
+                reconciled=reconciled_schedules,
+            )
             cash_checks = (
                 compute_cash_checks(
                     documents=snapshot.documents,
@@ -5380,6 +5852,99 @@ def release(
                     }
                     for py, sp, pg, reason in tax_reconciled.skipped_tables
                 ]
+                released_schedules_unreadable = [
+                    *(
+                        {
+                            "plan_year": item.loaded.plan_year,
+                            "supplement": item.loaded.supplement,
+                            "document": item.loaded.sha256,
+                            "title": item.loaded.title,
+                            "page": int(u["page"]),
+                            "schedule": str(u["schedule"]),
+                            "reason": str(u["reason"]),
+                        }
+                        for item in passing
+                        for u in item.loaded.schedules_unreadable
+                    ),
+                    *(
+                        {
+                            "plan_year": supp.plan_year,
+                            "supplement": supp.supplement,
+                            "document": supp.document_sha256,
+                            "title": supp.title,
+                            "page": int(u["page"]),
+                            "schedule": str(u["schedule"]),
+                            "reason": str(u["reason"]),
+                        }
+                        for supp in released_supplements
+                        for u in supp.schedules_unreadable
+                    ),
+                ]
+                schedules_csv_rows = [
+                    (
+                        release_id,
+                        instance.area.ars,
+                        a.position,
+                        a.schedule,
+                        a.row_key,
+                        a.printed_label,
+                        a.section,
+                        a.is_total,
+                        a.column_meaning,
+                        a.basis,
+                        a.basis_inferred,
+                        a.fiscal_year,
+                        a.as_of_date,
+                        a.maturity_year,
+                        a.maturity_open_ended,
+                        a.amount,
+                        a.unit,
+                        a.precision_eur,
+                        a.source_kind,
+                        a.source_plan_year,
+                        a.source_supplement,
+                        a.document_sha256,
+                        a.page,
+                        a.source_line,
+                        a.selected,
+                        a.footnote,
+                    )
+                    for a in reconciled_schedules.amounts
+                ]
+                schedule_checks_csv_rows = (
+                    [
+                        (
+                            release_id,
+                            instance.area.ars,
+                            c.position,
+                            c.schedule,
+                            c.check_kind,
+                            c.subject,
+                            c.fiscal_year,
+                            c.as_of_date,
+                            c.status,
+                            c.expected_amount,
+                            c.observed_amount,
+                            c.diff_amount,
+                            c.tolerance,
+                            c.unit,
+                            c.source_kind,
+                            c.source_plan_year,
+                            c.source_supplement,
+                            c.document_sha256,
+                            c.page,
+                            c.source_line,
+                            c.other_schedule,
+                            c.other_document_sha256,
+                            c.other_page,
+                            c.note,
+                            c.note_en,
+                        )
+                        for c in reconciled_schedules.checks
+                    ]
+                    if reconciled_schedules.tables
+                    else []
+                )
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
                     label=label,
@@ -5404,6 +5969,9 @@ def release(
                     tax_overview_corrections=tax_reconciled.corrections,
                     tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
                     tax_overview_unreadable=released_tax_unreadable,
+                    schedules_rows=schedules_csv_rows,
+                    schedule_checks_rows=schedule_checks_csv_rows,
+                    schedules_unreadable=released_schedules_unreadable,
                     skipped_pages=released_skipped_pages,
                     outlined_pages=released_outlined_pages,
                     tax_overview_omitted=released_tax_omitted,
@@ -5452,6 +6020,8 @@ def release(
         tax_overview_unapplied=tax_reconciled.unapplied_corrections,
         tax_overview_uncompared=tax_reconciled.uncompared_lines,
         tax_overview_classified_unlabeled=tax_reconciled.classified_unlabeled,
+        schedule_tables=len(reconciled_schedules.tables),
+        schedule_checks=len(reconciled_schedules.checks),
     )
 
 

@@ -13,6 +13,7 @@ writing, and writes deterministic UTF-8 JSON with sorted keys.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Mapping, Sequence
@@ -42,6 +43,7 @@ from haushalt.answers import (
 from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
 from haushalt.instance import InstanceConfigError, load_instance
+from haushalt.schedules import build_schedules_answer
 from haushalt.series import (
     ReleaseSeriesContext,
     build_comparisons_answer,
@@ -292,6 +294,7 @@ def build_frozen_answers(
     *,
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
+    population_by_ars: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen operation answer for ``data``.
 
@@ -581,6 +584,19 @@ def build_frozen_answers(
                 )
             )
         require_statement_checks(data)
+        pop_answer = population_by_ars.get(ars) if population_by_ars is not None else None
+        answers.append(
+            (
+                "getSchedules",
+                f"/v1/budget/{ars}/schedules",
+                build_schedules_answer(
+                    data,
+                    ars,
+                    require_stored_checks=True,
+                    population=pop_answer,
+                ),
+            )
+        )
 
     if warnings is not None:
         warnings.extend(found_warnings)
@@ -589,6 +605,19 @@ def build_frozen_answers(
             _LOGGER.warning("%s", mismatch.format_warning())
 
     return answers
+
+
+def _load_frozen_population(
+    api_dir: Path | None,
+    ars: str,
+) -> Mapping[str, Any] | None:
+    if api_dir is None:
+        return None
+    pop_path = api_dir / "v1" / "population" / f"{ars}.json"
+    if not pop_path.is_file():
+        return None
+    parsed = json.loads(pop_path.read_text(encoding="utf-8"))
+    return parsed if isinstance(parsed, Mapping) else None
 
 
 def freeze_release(
@@ -600,6 +629,8 @@ def freeze_release(
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
     profile: StateProfile | None = None,
+    population_api_dir: Path | None = None,
+    population_by_ars: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[Path]:
     """Validate and write every frozen answer of a release to ``out_dir``.
 
@@ -633,10 +664,18 @@ def freeze_release(
             raise ValueError(msg)
         data = load_release(source, release=release, profile=profile)
     found_warnings: list[AccountsItemsMismatch] = []
+    pop_map: dict[str, Mapping[str, Any]] = (
+        dict(population_by_ars) if population_by_ars is not None else {}
+    )
+    if data.release.ars not in pop_map:
+        loaded_pop = _load_frozen_population(population_api_dir or out_dir, data.release.ars)
+        if loaded_pop is not None:
+            pop_map[data.release.ars] = loaded_pop
     answers = build_frozen_answers(
         data,
         product_areas=product_areas,
         warnings=found_warnings,
+        population_by_ars=pop_map or None,
     )
     _verify_answer_blocks(answers, profile=data.profile)
     written = write_frozen_answers(
@@ -684,6 +723,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
+    parser.add_argument(
+        "--population-api-dir",
+        type=Path,
+        default=None,
+        help="Optional frozen API directory holding v1/population/<ars>.json for debt per resident.",
+    )
     return parser
 
 
@@ -712,6 +757,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 release=args.release,
                 spec_path=spec_path,
                 profile=profile,
+                population_api_dir=args.population_api_dir,
             )
     except (
         config.ConfigError,

@@ -370,8 +370,10 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             _insert_cash_checks,
             _insert_caveat_checks,
             _insert_lens_unit_checks,
+            _insert_published_schedules,
             _insert_supplement_checks,
         )
+        from haushalt.schedules import ReconciledSchedules, reconcile_schedules
         from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
         from haushalt.supplements_api import compute_supplement_checks
 
@@ -398,6 +400,22 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_caveat_checks(cur, release_id=rel.release_id, checks=cav_checks)
         lu_checks = sample.lens_unit_checks or compute_lens_unit_checks(enriched_sample)
         _insert_lens_unit_checks(cur, release_id=rel.release_id, checks=lu_checks)
+        sched_reconciled = (
+            ReconciledSchedules(
+                tables=sample.schedule_tables,
+                rows=sample.schedule_rows,
+                amounts=sample.schedule_amounts,
+                checks=sample.schedule_checks,
+            )
+            if sample.schedule_checks
+            else reconcile_schedules((), profile=sample.profile)
+        )
+        _insert_published_schedules(
+            cur,
+            release_id=rel.release_id,
+            ars=rel.ars,
+            reconciled=sched_reconciled,
+        )
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -908,6 +926,7 @@ def build_sample_release() -> PublishedRelease:
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -936,6 +955,7 @@ def build_sample_release() -> PublishedRelease:
         base,
         cash_checks=cash_checks,
         accounts_column_checks=acc_col_checks,
+        schedule_checks=reconcile_schedules((), profile=base.profile).checks,
     )
     return replace(
         enriched,

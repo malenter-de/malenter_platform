@@ -808,6 +808,7 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
             elif (
                 "FROM published.haushalt_held_back" in q
                 or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
                 or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []
@@ -981,7 +982,11 @@ def test_release_publishes_unit_and_ancestors_for_financial_only_released_table(
                     (101, 18, "plan", 2026, 400),
                     (101, 26, "plan", 2026, 100),
                 ]
-            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
+            elif (
+                "FROM core.release" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
+            ):
                 self._all = []
             return self
 
@@ -1135,7 +1140,11 @@ def test_release_label_uses_local_calendar_date_not_utc_date(
                     (100, 18, "plan", 2026, 400),
                     (100, 26, "plan", 2026, 100),
                 ]
-            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
+            elif (
+                "FROM core.release" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
+            ):
                 self._all = []
             return self
 
@@ -1257,6 +1266,7 @@ def test_release_leaves_no_output_directory_if_commit_fails(
             elif (
                 "FROM published.haushalt_held_back" in q
                 or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
                 or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []
@@ -1380,6 +1390,7 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
             elif (
                 "FROM published.haushalt_held_back" in q
                 or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
                 or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []
@@ -1756,6 +1767,7 @@ def test_release_keeps_staged_files_and_names_path_when_post_commit_rename_fails
             elif (
                 "FROM published.haushalt_held_back" in q
                 or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
                 or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []
@@ -2086,6 +2098,7 @@ def _sample_release_export_rows(
             json.dumps(list(getattr(d, "skipped_pages", ())), ensure_ascii=False),
             list(getattr(d, "outlined_pages", ())),
             getattr(d, "source_lines", None),
+            json.dumps(list(getattr(d, "schedules_unreadable", ())), ensure_ascii=False),
         )
         for d in sample_release.documents
     ]
@@ -2578,16 +2591,17 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
         == "19992bece455ba973ccec933c41176d8f472d59ca10fb9b148b6318921d84def"
     )
 
-    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 6)
-    assert tuple(doc_rows[0][-6:]) == (
+    doc_rows, stripped_docs = _strip_trailing_csv_columns(release_dir / "documents.csv", 7)
+    assert tuple(doc_rows[0][-7:]) == (
         "supplement",
         "source_date",
         "tax_overview_unreadable",
         "skipped_pages",
         "outlined_pages",
         "source_lines",
+        "schedules_unreadable",
     )
-    assert all(row[-6:] == ["", "", "[]", "[]", "", ""] for row in doc_rows[1:])
+    assert all(row[-7:] == ["", "", "[]", "[]", "", "", "[]"] for row in doc_rows[1:])
     assert len(stripped_docs) == 499
     assert (
         hashlib.sha256(stripped_docs).hexdigest()
@@ -2981,7 +2995,11 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         ]
                     )
                 self._all = out_plan
-            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
+            elif (
+                "FROM core.release" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
+            ):
                 self._all = []
             return self
 
@@ -3150,16 +3168,16 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "b7f685619495cef001e8d5281821993ee58e73d0c4ec35a665c9c279a7916ce8",
         ),
         "datapackage.json": (
-            19847,
-            "77c035687a6e480c41ca40e8efb9c140407b6ce7792f0e4fdb85148533223d4a",
+            20231,
+            "4e375ff31c680756d6fd9a6aae5e58d6010b2568222077bc5c7113e5394a8eea",
         ),
         "documents.csv": (
-            608,
-            "c1d37cf8fa2b2aa9f5c87ed2690ace7982462f5673cebfb1161c8b6e17e5fd1b",
+            635,
+            "c3fb22f7f3a5936057bc41d5529bbc548c279ebe15abaa80527dc56fbab93cbb",
         ),
         "manifest.json": (
             1154,
-            "9a2638cc3ceea2e24d86986be8eff00451a67bc9d510ea50f1d86520b43015a0",
+            "c1bde45d301ed56034c572341fd945ad98fa2d536ad3faf61b98fdb2765723c4",
         ),
         "units.csv": (
             929,
@@ -3182,7 +3200,7 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         (
             "documents.csv",
-            6,
+            7,
             499,
             "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
         ),
@@ -3381,7 +3399,11 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         ]
                     )
                 self._all = rows
-            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
+            elif (
+                "FROM core.release" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
+            ):
                 self._all = []
             elif "FROM published.haushalt_amount" in q:
                 self._all = [
@@ -3973,7 +3995,7 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
                 self._all = []
             elif "INSERT INTO core.release" in q:
                 self._one = (7,)
-            elif "FROM core.document d JOIN core.source" in q:
+            elif "FROM core.document d JOIN core.source" in q or "FROM haushalt.schedule_" in q:
                 self._all = []
             elif "FROM published.haushalt_amount" in q:
                 self._all = list(self.amended_amount_rows)
@@ -4345,6 +4367,7 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
                 "FROM core.document d JOIN core.source" in q
                 or "FROM published.haushalt_amount" in q
                 or "FROM haushalt.tax_overview" in q
+                or "FROM haushalt.schedule_" in q
                 or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []

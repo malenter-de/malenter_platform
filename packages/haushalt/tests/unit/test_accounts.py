@@ -471,8 +471,8 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
     # Total files = 20 plan/municipality + 1 topics + 1 series + 1 supplements + 1 caveats
-    # + 2 accounts + 5 income + 4 comparisons + 4 flow + 4 investments.
-    assert len(written) == 43
+    # + 1 schedules + 2 accounts + 5 income + 4 comparisons + 4 flow + 4 investments.
+    assert len(written) == 44
 
 
 def _without_corrections(value: Any) -> Any:
@@ -525,6 +525,7 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
 
     rel_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    schedules_rel = f"v1/budget/{ars}/schedules.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
@@ -536,7 +537,7 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        {tax_overview_rel, schedules_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
         | income_rels
         | series_year_rels
     )
@@ -840,6 +841,37 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None
             elif "FROM published.haushalt_topic" in q:
+                self._rows = []
+            elif "FROM published.haushalt_schedule_check" in q:
+                self._rows = [
+                    (
+                        c.position,
+                        c.schedule,
+                        c.check_kind,
+                        c.subject,
+                        c.fiscal_year,
+                        c.as_of_date,
+                        c.status,
+                        c.expected_amount,
+                        c.observed_amount,
+                        c.diff_amount,
+                        c.tolerance,
+                        c.unit,
+                        c.source_kind,
+                        c.source_plan_year,
+                        c.source_supplement,
+                        c.document_sha256,
+                        c.page,
+                        c.source_line,
+                        c.other_schedule,
+                        c.other_document_sha256,
+                        c.other_page,
+                        c.note,
+                        c.note_en,
+                    )
+                    for c in combined.schedule_checks
+                ]
+            elif "FROM published.haushalt_schedule" in q:
                 self._rows = []
             return self
 
