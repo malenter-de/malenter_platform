@@ -48,7 +48,7 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 		"bundestagswahl-2021",
 		"bundestagswahl-2017",
 	]);
-	assert.match(oberdorfHtml, /data-place-membership[\s\S]*municipal street list 2021/);
+	assert.match(oberdorfHtml, /data-place-membership[\s\S]*Straßenverzeichnis 2021/);
 
 	// Seefeld begins later (2021): 3 election rows, no 2017 row.
 	const seefeldHtml = await readFile(path.join(distDir, "ort/seefeld/index.html"), "utf8");
@@ -145,21 +145,23 @@ test("Decision 3: consecutive identical membership runs render as one row naming
 	assert.match(mitteEn, /Federal election 2021[\s\S]*to[\s\S]*Federal election 2025/);
 });
 
-test("Decision 4: English-only membership evidence carries lang='en' on German pages", async () => {
+test("Decision 4: bilingual membership evidence renders in page language without lang='en' override", async () => {
 	const distDir = ensureFixtureDist();
 	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
-	const deCells = [...oberdorfDe.matchAll(/<td class="evidence-cell"([^>]*)>/g)];
+	const deCells = [...oberdorfDe.matchAll(/<td class="evidence-cell"([^>]*)>([\s\S]*?)<\/td>/g)];
 	assert.ok(deCells.length > 0, "Expected evidence cells on DE place page");
 	for (const match of deCells) {
-		assert.match(match[1], /\blang="en"/, `DE evidence cell must carry lang="en": ${match[0]}`);
+		assert.doesNotMatch(match[1], /\blang=/, `DE evidence cell needs no foreign lang attribute: ${match[0]}`);
 	}
+	assert.match(deCells.map((m) => m[2]).join("\n"), /Straßenverzeichnis 2021/);
 
 	const oberdorfEn = await readFile(path.join(distDir, "en/place/oberdorf/index.html"), "utf8");
-	const enCells = [...oberdorfEn.matchAll(/<td class="evidence-cell"([^>]*)>/g)];
+	const enCells = [...oberdorfEn.matchAll(/<td class="evidence-cell"([^>]*)>([\s\S]*?)<\/td>/g)];
 	assert.ok(enCells.length > 0, "Expected evidence cells on EN place page");
 	for (const match of enCells) {
 		assert.doesNotMatch(match[1], /\blang=/, `EN evidence cell needs no redundant lang attribute: ${match[0]}`);
 	}
+	assert.match(enCells.map((m) => m[2]).join("\n"), /municipal street list 2021/);
 });
 
 test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares and votes for every election", async () => {

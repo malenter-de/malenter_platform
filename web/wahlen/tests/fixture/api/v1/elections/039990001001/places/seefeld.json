@@ -18,7 +18,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "First time as separate District 2 after splitting from Oberdorf (municipal street list 2021)."
+			"evidence": {
+				"de": "Erstmals eigener Wahlbezirk 2 nach Ausgliederung aus Oberdorf (Straßenverzeichnis 2021).",
+				"en": "First time as separate District 2 after splitting from Oberdorf (municipal street list 2021)."
+			}
 		},
 		{
 			"election": "gemeindewahl-2023",
@@ -27,7 +30,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "District 2 per polling-district assignment for the 2023 municipal election."
+			"evidence": {
+				"de": "Wahlbezirk 2 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023.",
+				"en": "District 2 per polling-district assignment for the 2023 municipal election."
+			}
 		},
 		{
 			"election": "bundestagswahl-2025",
@@ -36,7 +42,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "District 2 unchanged compared with 2021 and 2023 (municipal street list 2025)."
+			"evidence": {
+				"de": "Wahlbezirk 2 unverändert gegenüber 2021 und 2023 (Straßenverzeichnis 2025).",
+				"en": "District 2 unchanged compared with 2021 and 2023 (municipal street list 2025)."
+			}
 		}
 	],
 	"kinds": [
