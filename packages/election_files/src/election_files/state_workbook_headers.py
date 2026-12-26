@@ -339,6 +339,7 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
 
     grid = _propagate_merged_grid(sheet, code_row_idx, width)
     roles: dict[str, int] = {}
+    seen_codes: set[str] = set()
     has_second = "F" in codes
     d_inv = d_val = f_inv = f_val = None
     d_opts: list[OptionCol] = []
@@ -369,6 +370,12 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
                 )
             roles[role] = c
             continue
+
+        if code in seen_codes:
+            raise ElectionFileError(
+                f"Duplicate column code {code!r} at column {c + 1} in {filename} ({sheet.name})"
+            )
+        seen_codes.add(code)
 
         if code in _TURNOUT_CODES:
             _check_code_heading_alignment(

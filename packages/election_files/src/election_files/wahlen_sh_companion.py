@@ -424,9 +424,16 @@ def _parse_horizontal_companion(
     assert_row_has_no_formulas(sheet, code_row_idx + 1, filename=filename)
     code_row = sheet.rows[code_row_idx]
     code_cols: list[tuple[int, str]] = []
+    seen_codes: set[str] = set()
     for c_idx, raw in enumerate(code_row):
         text = str(raw).strip() if raw is not None else ""
         if _CODE_RE.fullmatch(text):
+            if text in seen_codes:
+                raise ElectionFileError(
+                    f"Duplicate code {text!r} in companion {filename} "
+                    f"({sheet.name}:row {code_row_idx + 1})"
+                )
+            seen_codes.add(text)
             code_cols.append((c_idx, text))
     has_f_codes = any(code.startswith("F") for _, code in code_cols)
 
@@ -460,9 +467,18 @@ def _parse_horizontal_companion(
                 year=year,
                 state_prefix=state_prefix,
             )
+            seen_wks: set[str] = set()
             for row_no, wk_label, row in matrix_rows:
                 assert_row_has_no_formulas(sheet, row_no, filename=filename)
                 wk_num = _extract_wk_num(wk_label)
+                if wk_label in seen_wks or (wk_num is not None and wk_num in seen_wks):
+                    raise ElectionFileError(
+                        f"Duplicate constituency {wk_label!r} in companion {filename} "
+                        f"({sheet.name}:row {row_no})"
+                    )
+                seen_wks.add(wk_label)
+                if wk_num is not None:
+                    seen_wks.add(wk_num)
                 for c_idx, code in code_cols:
                     val = str(cell_at(row, c_idx) or "").strip()
                     if not val or val == "…":
