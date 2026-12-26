@@ -265,6 +265,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 		let label = null;
 		if (pathname === "/" || pathname === "/en/") {
 			if (faults.missingReleaseLabel) label = null;
+			else if (faults.dropLabelOnPath === pathname) label = null;
 			else if (faults.wrongReleaseLabel) label = "2025-01-01.1";
 			else if (faults.transientStaleLabel && hit === 1 && pathname === "/") label = "2025-12-01.1";
 			else label = "2026-03-01.1";
@@ -498,4 +499,14 @@ test("L6: contest sub-page (/wahl/<slug>/erststimme/) is its own kind and gets f
 	const res = await runCli(["--label", "2026-03-01.1", "--sample-size", "0"]);
 	assert.notEqual(res.status, 0, "Bad header on contest sub-page must fail even with --sample-size 0");
 	assert.match(res.stderr, /X-Content-Type-Options/);
+});
+
+test("L1: both start pages (/ and /en/) must name the release label", async () => {
+	for (const missingPath of ["/", "/en/"]) {
+		resetFaults();
+		faults.dropLabelOnPath = missingPath;
+		const res = await runCli(["--label", "2026-03-01.1"]);
+		assert.notEqual(res.status, 0, `Dropping release label on ${missingPath} alone must fail`);
+		assert.match(res.stderr, new RegExp(`Start page ${missingPath}.*missing release label`, "i"));
+	}
 });
