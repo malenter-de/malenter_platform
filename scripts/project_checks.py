@@ -2698,7 +2698,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.state_workbook": frozenset({"read_state_workbook"}),
     "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
     "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
-    "election_files.xls_formulas": frozenset({"inspect_xls_metadata"}),
+    "election_files.xls_formulas": frozenset({"inspect_xls_formulas", "inspect_xls_metadata"}),
 }
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser
