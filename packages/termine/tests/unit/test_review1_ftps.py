@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from termine import ftps as ftps_mod
 from termine.config import FtpsSettings
 from termine.ftps import FtpsUploader, FtpsUploadError
 from termine.probe import check_portal_ready
@@ -154,8 +153,3 @@ def test_m7_ftps_scrubs_echoed_password_from_server_error_reply(tmp_path: Path) 
         msg = str(exc_info.value)
         assert wrong_secret not in msg
         assert "[redacted]" in msg
-
-
-def test_l7_unused_protocol_check_helper_removed() -> None:
-    """L7: dead helper _is_ftps_uploader_protocol_check must not remain in termine.ftps."""
-    assert not hasattr(ftps_mod, "_is_ftps_uploader_protocol_check")

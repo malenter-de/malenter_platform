@@ -31,6 +31,7 @@ class LocalFtpsServer:
         password: str = "test-secret-pw",
         break_once_at: str | None = None,
         echo_password_on_fail: bool = False,
+        retr_error_reply: str | None = None,
     ) -> None:
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -39,6 +40,7 @@ class LocalFtpsServer:
         self.password = password
         self._break_once_at = break_once_at
         self._echo_password_on_fail = echo_password_on_fail
+        self._retr_error_reply = retr_error_reply
 
         self._lock = threading.Lock()
         self.connection_count = 0
@@ -247,6 +249,9 @@ class LocalFtpsServer:
                 elif verb == "RETR":
                     if not prot_p or pasv_sock is None:
                         send("522 PROT P and PASV required")
+                        continue
+                    if self._retr_error_reply is not None:
+                        send(self._retr_error_reply)
                         continue
                     try:
                         target = self._resolve_path(cwd, arg)
