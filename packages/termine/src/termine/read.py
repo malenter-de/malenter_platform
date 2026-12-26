@@ -9,6 +9,8 @@ the database, and never designs a second intake.
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -192,12 +194,12 @@ def _read_one_record(
     }
     options = _build_reader_options(source, zone=zone, country=country)
 
-    try:
+    def _invoke_sandbox(target_path: Path, kind_name: str) -> Reading:
         raw_json = run_reader_in_sandbox(
-            raw_path,
+            target_path,
             _SANDBOX_READER_TARGET,
             str,
-            kind=intake_kind,
+            kind=kind_name,
             kwargs={
                 "fetch": fetch_dict,
                 "fmt": source.format,
@@ -207,7 +209,20 @@ def _read_one_record(
             error_types=(EventFeedsError,),
             limits=limits,
         )
-        reading = reading_from_json(raw_json)
+        return reading_from_json(raw_json)
+
+    try:
+        try:
+            reading = _invoke_sandbox(raw_path, intake_kind)
+        except IntakeError:
+            if not source.quirks.empty_page_text or intake_kind == "html":
+                raise
+            # A source declaring quirks.empty_page_text may receive an HTML notice
+            # when empty; verify it through malenter.intake's html gate and sandbox.
+            with tempfile.TemporaryDirectory(prefix="termine-empty-html-") as tmp_dir:
+                html_copy = Path(tmp_dir) / f"{source.id}.html"
+                shutil.copy2(raw_path, html_copy)
+                reading = _invoke_sandbox(html_copy, "html")
     except SandboxUnavailableError:
         raise
     except IntakeError:

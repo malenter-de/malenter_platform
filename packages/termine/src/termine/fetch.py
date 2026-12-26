@@ -168,38 +168,39 @@ def _fetch_one_url(
     last_modified: str | None,
     max_bytes: int,
     max_redirects: int,
+    timeout_seconds: float,
 ) -> tuple[str, int | None, bytes | None, httpx.Headers, str | None]:
-    """Perform one bounded GET with strict https + declared-host redirects.
-
-    Returns ``(kind, http_status, body_bytes, headers, detail)`` where ``kind``
-    is one of ``'ok'``, ``'not_modified'``, ``'http_error'``, ``'size_exceeded'``,
-    or ``'unreachable'``.
-    """
+    """Perform one bounded GET with strict https + declared-host redirects and total deadline."""
     current_url = url
     headers: dict[str, str] = {}
     if etag:
         headers["If-None-Match"] = etag
     if last_modified:
         headers["If-Modified-Since"] = last_modified
+    deadline = time.monotonic() + timeout_seconds
 
     for hop in range(max_redirects + 1):
-        parsed = urlsplit(current_url)
+        try:
+            parsed = urlsplit(current_url)
+            parsed_port = parsed.port
+        except ValueError:
+            return ("unreachable", None, None, httpx.Headers(), "malformed address")
         if parsed.scheme.lower() != "https" or not parsed.hostname:
             return ("unreachable", None, None, httpx.Headers(), "address is not https")
         if (
             parsed.hostname.lower() != declared_host
-            or _effective_port("https", parsed.port) != declared_port
+            or _effective_port("https", parsed_port) != declared_port
         ):
-            return (
-                "unreachable",
-                None,
-                None,
-                httpx.Headers(),
-                "redirect outside declared host",
-            )
+            return ("unreachable", None, None, httpx.Headers(), "redirect outside declared host")
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return ("unreachable", None, None, httpx.Headers(), "request timed out")
 
         try:
-            with client.stream("GET", current_url, headers=headers) as resp:
+            with client.stream(
+                "GET", current_url, headers=headers, timeout=httpx.Timeout(remaining)
+            ) as resp:
                 status = resp.status_code
                 resp_headers = resp.headers
 
@@ -214,26 +215,24 @@ def _fetch_one_url(
                             "redirect missing Location header",
                         )
                     if hop >= max_redirects:
+                        return ("unreachable", status, None, resp_headers, "too many redirects")
+                    try:
+                        next_url = urljoin(current_url, location.strip())
+                        next_parsed = urlsplit(next_url)
+                        next_port = next_parsed.port
+                    except ValueError:
                         return (
                             "unreachable",
                             status,
                             None,
                             resp_headers,
-                            "too many redirects",
+                            "malformed redirect Location",
                         )
-                    next_url = urljoin(current_url, location.strip())
-                    next_parsed = urlsplit(next_url)
                     if next_parsed.scheme.lower() != "https" or not next_parsed.hostname:
-                        return (
-                            "unreachable",
-                            status,
-                            None,
-                            resp_headers,
-                            "redirect outside https",
-                        )
+                        return ("unreachable", status, None, resp_headers, "redirect outside https")
                     if (
                         next_parsed.hostname.lower() != declared_host
-                        or _effective_port("https", next_parsed.port) != declared_port
+                        or _effective_port("https", next_port) != declared_port
                     ):
                         return (
                             "unreachable",
@@ -260,6 +259,8 @@ def _fetch_one_url(
 
                 buf = bytearray()
                 for chunk in resp.iter_bytes():
+                    if time.monotonic() > deadline:
+                        return ("unreachable", None, None, httpx.Headers(), "request timed out")
                     buf.extend(chunk)
                     if len(buf) > max_bytes:
                         return (
@@ -378,6 +379,7 @@ def fetch_sources(
                 ),
                 max_bytes=settings.max_bytes,
                 max_redirects=settings.max_redirects,
+                timeout_seconds=settings.timeout_seconds,
             )
 
             resp_etag = resp_headers.get("etag") or (prev_source.etag if prev_source else None)

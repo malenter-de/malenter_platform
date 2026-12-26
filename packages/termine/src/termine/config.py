@@ -11,6 +11,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from malenter.config import ConfigError
 from malenter.instance import (
@@ -210,6 +211,43 @@ def calendar_fetch_settings_path(instance_dir: Path) -> Path:
     return instance_dir / "calendar" / "fetch.toml"
 
 
+def _instance_identifying_tokens(instance_dir: Path) -> tuple[str, ...]:
+    """Collect casefolded municipality, project and portal names from ``instance.toml``."""
+    inst_toml = instance_dir / "instance.toml"
+    if not inst_toml.is_file():
+        return ()
+    raw = read_toml(inst_toml)
+    tokens: list[str] = []
+
+    def _add(val: object) -> None:
+        if isinstance(val, str):
+            cleaned = val.strip().casefold()
+            if len(cleaned) >= 3:
+                tokens.append(cleaned)
+                if "." in cleaned:
+                    stem = cleaned.split(".", 1)[0]
+                    if len(stem) >= 3:
+                        tokens.append(stem)
+
+    area = raw.get("area")
+    if isinstance(area, Mapping):
+        _add(area.get("name"))
+    project = raw.get("project")
+    if isinstance(project, Mapping):
+        _add(project.get("name"))
+    portals = raw.get("portals")
+    if isinstance(portals, Mapping):
+        for portal in portals.values():
+            if isinstance(portal, Mapping):
+                _add(portal.get("project_name"))
+                site = portal.get("site")
+                if isinstance(site, str):
+                    host = urlsplit(site).hostname
+                    if host:
+                        _add(host)
+    return tuple(dict.fromkeys(tokens))
+
+
 def load_fetch_settings(instance_dir: Path) -> FetchSettings:
     """Read and strictly validate ``<instance_dir>/calendar/fetch.toml``."""
     path = calendar_fetch_settings_path(instance_dir)
@@ -217,7 +255,7 @@ def load_fetch_settings(instance_dir: Path) -> FetchSettings:
     reject_unknown_keys(raw, _FETCH_TOML_KEYS, path)
 
     user_agent = require_non_empty_str(raw, "user_agent", path, "user_agent")
-    low_ua = user_agent.lower()
+    low_ua = user_agent.casefold()
     if any(ch in user_agent for ch in ("\r", "\n", "\x00")) or any(
         tok in low_ua for tok in ("http://", "https://", "@")
     ):
@@ -226,6 +264,13 @@ def load_fetch_settings(instance_dir: Path) -> FetchSettings:
             "user_agent",
             "must be a neutral single-line user agent without URLs or addresses",
         )
+    for ident in _instance_identifying_tokens(instance_dir):
+        if ident in low_ua:
+            raise field_error(
+                path,
+                "user_agent",
+                "must not name the instance's municipality, project or portal",
+            )
 
     timeout_seconds = _positive_float(raw, "timeout_seconds", path, DEFAULT_FETCH_TIMEOUT_SECONDS)
     max_bytes = _positive_int(raw, "max_bytes", path, DEFAULT_FETCH_MAX_BYTES)
