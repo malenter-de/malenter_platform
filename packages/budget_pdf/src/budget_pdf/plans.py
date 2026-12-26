@@ -925,6 +925,14 @@ def _fills_gap(number: int, previous: int, table: Table, below: list[Parsed]) ->
     return number == previous and number + 1 not in table.rows and following == number + 2
 
 
+@dataclass
+class _ReadState:
+    """Internal per-table cursor carried across pages during PDF parsing."""
+
+    last: Row | Item | SubRow | None = None
+    row: Row | None = None
+
+
 def read_rows(
     table: Table,
     page: Page,
@@ -932,6 +940,7 @@ def read_rows(
     layout: Grid,
     *,
     profile: StateProfile,
+    state: _ReadState | None = None,
 ) -> None:
     """Read the rows below the column-number line into the table.
 
@@ -947,7 +956,8 @@ def read_rows(
     unnumbered total row (`= ...`) is placed by its label and position
     between numbered rows, and noted in `Table.notes`.
     """
-    current = table.last
+    read_state = state if state is not None else _ReadState()
+    current = read_state.last
     last_y: float | None = None
     previous = max(table.rows) if table.bare_plan and table.rows else 0
     pending_groups: list[str] = []
@@ -987,7 +997,7 @@ def read_rows(
         ):
             # Repeated row header at the top of a continued detailed page.
             previous = parsed.row
-            current = table.row = table.rows[parsed.row]
+            current = read_state.row = table.rows[parsed.row]
             last_y = line.y0
             continue
         if (
@@ -1035,7 +1045,7 @@ def read_rows(
                 table.problems.append(
                     f"page {page.number}: row number {parsed.row} again after {previous}"
                 )
-                table.row = None
+                read_state.row = None
             parsed.words.insert(0, str(parsed.row))
             parsed.row = None
         line_h = max(line.y1 - line.y0, 1.0)
@@ -1082,9 +1092,9 @@ def read_rows(
             if parsed.row in table.rows:
                 first = table.rows[parsed.row].page
                 table.problems.append(f"row {parsed.row} twice, pages {first} and {page.number}")
-                current = table.row = None
+                current = read_state.row = None
                 continue
-            current = table.row = Row(
+            current = read_state.row = Row(
                 parsed.row,
                 page.number,
                 parsed.groups,
@@ -1094,7 +1104,7 @@ def read_rows(
                 comparison=parsed.comparison,
                 dashes=parsed.dashes,
             )
-            table.rows[parsed.row] = table.row
+            table.rows[parsed.row] = read_state.row
         elif parsed.subrow is not None:
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
@@ -1133,7 +1143,7 @@ def read_rows(
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
             pending_y = None
-            if table.row is None:
+            if read_state.row is None:
                 table.problems.append(f"page {page.number}: item {parsed.item} below no row")
                 current = None
                 continue
@@ -1162,7 +1172,7 @@ def read_rows(
                 item_kind, item_account, item_product = None, None, None
             current = Item(
                 parsed.item,
-                table.row.number,
+                read_state.row.number,
                 page.number,
                 parsed.groups,
                 parsed.words,
@@ -1173,10 +1183,10 @@ def read_rows(
                 account=item_account,
                 product=item_product,
             )
-            if table.row.number in form_totals:
+            if read_state.row.number in form_totals:
                 table.extra.append(current)
             else:
-                table.row.items.append(current)
+                read_state.row.items.append(current)
         elif layout.three_line and parsed.marks:
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
@@ -1286,7 +1296,7 @@ def read_rows(
             pending_amounts, pending_twice, pending_unknown = {}, [], []
             pending_y = None
             current = None
-    table.last = current
+    read_state.last = current
 
 
 def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
@@ -1487,6 +1497,7 @@ def read_tables(
     """
     reading = Reading()
     tables = reading.tables
+    read_states: dict[int, _ReadState] = {}
     in_project_list = False
     for page in pages:
         reading.pages += 1
@@ -1620,7 +1631,14 @@ def read_tables(
                 )
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
-        read_rows(table, page, body, columns, profile=profile)
+        read_rows(
+            table,
+            page,
+            body,
+            columns,
+            profile=profile,
+            state=read_states.setdefault(id(table), _ReadState()),
+        )
     seen_bare: dict[
         tuple[tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool], bool], int
     ] = {}

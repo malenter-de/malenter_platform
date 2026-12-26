@@ -187,8 +187,6 @@ class Table:
     extra: list[Item] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
-    last: Row | Item | SubRow | None = None
-    row: Row | None = None
     supplement: int | None = None
     overall: bool = False
     accounts: bool = False

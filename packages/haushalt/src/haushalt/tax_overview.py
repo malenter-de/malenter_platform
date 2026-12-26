@@ -1,7 +1,7 @@
 """Map, verify, and reconcile preliminary-report tax overview tables (§ 6 (1) no. 1 GemHVO).
 
 Pure domain logic shared between :mod:`haushalt.load` and :mod:`haushalt.release`:
-- :func:`map_tax_overviews` converts :class:`budget_pdf.tax_overview.TaxOverviewTable`
+- :func:`map_tax_overviews` converts :class:`malenter.reading.TaxOverviewTable`
   objects into validated database rows for ``haushalt.tax_overview_table`` and
   ``haushalt.tax_overview_amount``.
 - :func:`reconcile_tax_overviews` applies reviewed ``[[tax_overview_column]]``

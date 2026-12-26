@@ -1277,7 +1277,8 @@ def apply_amends_to_table(
     Raises:
         CorrectionsError: If any amend targets a missing/ambiguous line or
             unknown column, duplicates a cell, mismatches ``printed``, or leaves
-            the table failing or incomplete under :func:`budget_pdf.checks.check`.
+            the table failing or incomplete under
+            :func:`malenter.statement_checks.check`.
     """
     columns_by_no: dict[int, tuple[str, int | None]] = {}
     for line in lines:

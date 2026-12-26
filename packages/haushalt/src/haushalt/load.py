@@ -1045,17 +1045,17 @@ def load_reading(
 
     Args:
         connection: Open ``psycopg`` connection (with ``malenter_loader`` rights).
-        reading: Parsed reading from ``budget_pdf``.
+        reading: Core :class:`malenter.reading.Reading` returned by a budget reader.
         instance: Validated instance configuration.
         source: Validated source declaration and state file.
         plan_year: Budget year the document plans.
-        filename: Original PDF filename (matched against the source state).
+        filename: Original document filename (matched against the source state).
         sha256: Lower-case 64-character hex SHA-256 of the file.
         file_bytes: Size of the file in bytes.
         fetched_at: When the file was fetched (ISO date/time, ``date``, or ``datetime``).
-        parser: Parser package name (default ``"budget_pdf"``).
-        parser_version: Parser version string; defaults to the installed
-            ``budget_pdf`` distribution version.
+        parser: Declared reader name (default ``"budget_pdf"``).
+        parser_version: Reader version string; defaults to the installed
+            distribution version of ``parser`` when it is a declared reader.
 
     Returns:
         A :class:`LoadResult` with the new load id and counts.
@@ -1101,11 +1101,18 @@ def load_reading(
             f"{reading.document_kind!r}"
         )
         raise LoadError(msg)
-    version = (
-        reader_version(parser)
-        if parser_version is None and parser in READER_SPECS
-        else (budget_pdf_version() if parser_version is None else parser_version)
-    )
+    if parser_version is None:
+        if parser in READER_SPECS:
+            version = reader_version(parser)
+        else:
+            known = ", ".join(sorted(READER_SPECS))
+            msg = (
+                f"Unknown reader {parser!r}: pass parser_version explicitly or use a "
+                f"declared reader ({known})"
+            )
+            raise LoadError(msg)
+    else:
+        version = parser_version
     mapped = map_reading(reading, profile=instance.profile, plan_year=plan_year)
     if mapped.supplement is not None and state_doc.kind == "annual_accounts":
         msg = (
