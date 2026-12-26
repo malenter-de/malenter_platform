@@ -231,7 +231,8 @@ brackets.
 - **Likely duplicates (reported, not stored):** shown events of different
   sources (not two council systems) sharing a coming day where either the
   place is the same and start or title differs; or title and start match and
-  the place is missing on one side; or everything matches the certain-join rule
+  one side has no place (or has only an unresolved printed place while the
+  other has a declared `place_id`); or everything matches the certain-join rule
   except the other event has a coming date the leader lacks. A pair that would
   meet the certain-join rule but is refused because a third-party leader
   already holds another council meeting is also listed with its own reason;

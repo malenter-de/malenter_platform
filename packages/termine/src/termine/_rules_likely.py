@@ -110,12 +110,18 @@ def collect_likely_duplicates(
     ]
     by_place: dict[tuple[str, int | str], list[int]] = defaultdict(list)
     by_title_with_place: dict[str, list[int]] = defaultdict(list)
+    by_title_resolved: dict[str, list[int]] = defaultdict(list)
+    by_title_unresolved: dict[str, list[int]] = defaultdict(list)
     by_title_no_place: dict[str, list[int]] = defaultdict(list)
     for pos, ldr_idx in enumerate(shown_with_coming):
         if ldr_idx.place_key is not None:
             by_place[ldr_idx.place_key].append(pos)
             if ldr_idx.norm_title:
                 by_title_with_place[ldr_idx.norm_title].append(pos)
+                if ldr_idx.event.place_id is not None:
+                    by_title_resolved[ldr_idx.norm_title].append(pos)
+                else:
+                    by_title_unresolved[ldr_idx.norm_title].append(pos)
         elif ldr_idx.norm_title:
             by_title_no_place[ldr_idx.norm_title].append(pos)
 
@@ -228,50 +234,76 @@ def collect_likely_duplicates(
                         )
                         break
 
-    # Branch 2: same title and start on a shared coming day, place missing on one side.
-    for norm_title, no_place_positions in by_title_no_place.items():
-        with_place_positions = by_title_with_place.get(norm_title)
-        if not with_place_positions:
-            continue
-        for pos_a in with_place_positions:
-            for pos_b in no_place_positions:
-                p1, p2 = (pos_a, pos_b) if pos_a < pos_b else (pos_b, pos_a)
-                first_idx = shown_with_coming[p1]
-                second_idx = shown_with_coming[p2]
-                first = first_idx.event
-                second = second_idx.event
-                if first.source_id == second.source_id:
-                    continue
-                if first_idx.is_council and second_idx.is_council:
-                    continue
-                second_days_set = second_idx.coming_days_set
-                if first_idx.coming_days_set.isdisjoint(second_days_set):
-                    continue
-                first_all_by_day = first_idx.all_starts_by_day
-                second_coming_by_day = second_idx.coming_starts_by_day
-                for day in first_idx.coming_days_sorted:
-                    if day in second_days_set and not first_all_by_day[day].isdisjoint(
-                        second_coming_by_day[day]
-                    ):
-                        missing_side = (
-                            second.source_id if first_idx.place_key is not None else first.source_id
-                        )
-                        likely.append(
-                            likely_cls(
-                                leader_event_id=first.event_id,
-                                leader_public_id=first.public_id,
-                                leader_source_id=first.source_id,
-                                leader_title=first.title,
-                                other_event_id=second.event_id,
-                                other_public_id=second.public_id,
-                                other_source_id=second.source_id,
-                                other_title=second.title,
-                                day=day,
-                                differs=("place_missing",),
-                                detail=f"same title and start, place missing on {missing_side}",
+    # Branch 2: same title and start on a shared coming day, place missing or unresolved on one side.
+    def _add_branch2_pairs(
+        left_by_title: Mapping[str, list[int]],
+        right_by_title: Mapping[str, list[int]],
+        *,
+        differs: tuple[str, ...],
+        label: str,
+        side_has_place: str,
+    ) -> None:
+        for norm_title, right_positions in right_by_title.items():
+            left_positions = left_by_title.get(norm_title)
+            if not left_positions:
+                continue
+            for pos_a in left_positions:
+                for pos_b in right_positions:
+                    p1, p2 = (pos_a, pos_b) if pos_a < pos_b else (pos_b, pos_a)
+                    first_idx = shown_with_coming[p1]
+                    second_idx = shown_with_coming[p2]
+                    first = first_idx.event
+                    second = second_idx.event
+                    if first.source_id == second.source_id:
+                        continue
+                    if first_idx.is_council and second_idx.is_council:
+                        continue
+                    second_days_set = second_idx.coming_days_set
+                    if first_idx.coming_days_set.isdisjoint(second_days_set):
+                        continue
+                    first_all_by_day = first_idx.all_starts_by_day
+                    second_coming_by_day = second_idx.coming_starts_by_day
+                    for day in first_idx.coming_days_sorted:
+                        if day in second_days_set and not first_all_by_day[day].isdisjoint(
+                            second_coming_by_day[day]
+                        ):
+                            first_has = (
+                                first_idx.place_key is not None
+                                if side_has_place == "any"
+                                else first.place_id is not None
                             )
-                        )
-                        break
+                            missing_side = second.source_id if first_has else first.source_id
+                            likely.append(
+                                likely_cls(
+                                    leader_event_id=first.event_id,
+                                    leader_public_id=first.public_id,
+                                    leader_source_id=first.source_id,
+                                    leader_title=first.title,
+                                    other_event_id=second.event_id,
+                                    other_public_id=second.public_id,
+                                    other_source_id=second.source_id,
+                                    other_title=second.title,
+                                    day=day,
+                                    differs=differs,
+                                    detail=f"same title and start, {label} on {missing_side}",
+                                )
+                            )
+                            break
+
+    _add_branch2_pairs(
+        by_title_with_place,
+        by_title_no_place,
+        differs=("place_missing",),
+        label="place missing",
+        side_has_place="any",
+    )
+    _add_branch2_pairs(
+        by_title_resolved,
+        by_title_unresolved,
+        differs=("place_unresolved",),
+        label="place unresolved",
+        side_has_place="resolved",
+    )
 
     likely.sort(
         key=lambda item: (

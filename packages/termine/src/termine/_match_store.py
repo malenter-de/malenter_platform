@@ -164,7 +164,7 @@ def resolve_occurrence_place(
     norm = normalize_place(printed_text or "")
     if not norm:
         return (event_place_id, False)
-    if event_place_id is not None and event_place_corrected:
+    if event_place_corrected:
         event_norm = normalize_place(event_printed_text or "")
         if norm == event_norm:
             return (event_place_id, False)
@@ -371,18 +371,21 @@ def sync_places(
 
 def load_db_state(
     cur: psycopg.Cursor[Any],
+    *,
+    for_update: bool = False,
 ) -> tuple[
     list[DbEvent],
     dict[int, list[DbSourceRecord]],
     dict[int, list[DbOccurrence]],
 ]:
     """Load all events, linked source records and occurrences from ``termine``."""
+    lock_clause = " FOR UPDATE" if for_update else ""
     ev_rows = cur.execute(
-        """
+        f"""
         SELECT id, public_id, title, category, place_id, council_meeting,
                corrected, joined_into, updated_at
         FROM termine.event
-        ORDER BY id ASC
+        ORDER BY id ASC{lock_clause}
         """
     ).fetchall()
     events = [

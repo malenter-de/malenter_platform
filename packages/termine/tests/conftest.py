@@ -79,6 +79,7 @@ def _translate_sql(query: str) -> str:
     sql = re.sub(r"\bIS\s+NOT\s+DISTINCT\s+FROM\b", "IS", sql, flags=re.IGNORECASE)
     sql = re.sub(r"\bIS\s+DISTINCT\s+FROM\b", "IS NOT", sql, flags=re.IGNORECASE)
     sql = re.sub(r"::(?:date|integer|text)\b", "", sql, flags=re.IGNORECASE)
+    sql = re.sub(r"\bFOR\s+UPDATE\b", "", sql, flags=re.IGNORECASE)
     sql = re.sub(r"\btrue\b", "1", sql, flags=re.IGNORECASE)
     sql = re.sub(r"\bfalse\b", "0", sql, flags=re.IGNORECASE)
     sql = sql.replace("%s", "?")

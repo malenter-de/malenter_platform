@@ -134,7 +134,7 @@ def match_instance(
             places_catalog=places_catalog,
             dry_run=dry_run,
         )
-        db_events, records_by_event, occs_by_event = load_db_state(cur)
+        db_events, records_by_event, occs_by_event = load_db_state(cur, for_update=not dry_run)
 
         new_event_place: dict[int, int | None] = {}
         new_occ_place: dict[int, int | None] = {}
@@ -333,18 +333,34 @@ def match_instance(
             for ev in db_events:
                 desired_pid = new_event_place[ev.id]
                 desired_cat = new_event_category[ev.id]
-                if desired_pid != ev.place_id or desired_cat != ev.category:
+                pid_changed = desired_pid != ev.place_id
+                cat_changed = desired_cat != ev.category
+                live_corrected: frozenset[str] = ev.corrected
+                if pid_changed or cat_changed:
+                    corr_row = cur.execute(
+                        "SELECT corrected FROM termine.event WHERE id = %s",
+                        (ev.id,),
+                    ).fetchone()
+                    if corr_row is not None:
+                        live_corrected = frozenset(str(c) for c in (corr_row[0] or ()))
+                if pid_changed and "place_id" not in live_corrected:
                     cur.execute(
-                        "UPDATE termine.event SET place_id = %s, category = %s WHERE id = %s",
-                        (desired_pid, desired_cat, ev.id),
+                        "UPDATE termine.event SET place_id = %s WHERE id = %s",
+                        (desired_pid, ev.id),
                     )
-                for occ in occs_by_event.get(ev.id, []):
-                    desired_occ_pid = new_occ_place[occ.id]
-                    if desired_occ_pid != occ.place_id:
-                        cur.execute(
-                            "UPDATE termine.occurrence SET place_id = %s WHERE id = %s",
-                            (desired_occ_pid, occ.id),
-                        )
+                if cat_changed and "category" not in live_corrected:
+                    cur.execute(
+                        "UPDATE termine.event SET category = %s WHERE id = %s",
+                        (desired_cat, ev.id),
+                    )
+                if not (pid_changed and "place_id" in live_corrected):
+                    for occ in occs_by_event.get(ev.id, []):
+                        desired_occ_pid = new_occ_place[occ.id]
+                        if desired_occ_pid != occ.place_id:
+                            cur.execute(
+                                "UPDATE termine.occurrence SET place_id = %s WHERE id = %s",
+                                (desired_occ_pid, occ.id),
+                            )
 
             for ev_id in to_clear:
                 cur.execute("UPDATE termine.event SET joined_into = NULL WHERE id = %s", (ev_id,))

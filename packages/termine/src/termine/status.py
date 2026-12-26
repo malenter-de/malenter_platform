@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -56,19 +57,19 @@ class CalendarStatusSummary:
     places_not_found: int
 
 
-def _count_unmatched_places(
+def _collect_unmatched_places(
     cur: psycopg.Cursor[Any],
     *,
     ref_time: datetime,
     zone: str,
-    source_id: str | None = None,
-) -> int:
-    """Count distinct normalised printed places without a resolved place on coming shown dates."""
+) -> tuple[dict[str, set[str]], set[str]]:
+    """Collect unmatched normalised place spellings per source and calendar-wide in one pass."""
     tz = ZoneInfo(zone)
     place_lookup = load_place_lookup(cur)
     db_events, records_by_event, occs_by_event = load_db_state(cur)
 
-    missing_norms: set[str] = set()
+    per_source: dict[str, set[str]] = defaultdict(set)
+    all_missing: set[str] = set()
     for ev in db_events:
         if ev.joined_into is not None:
             continue
@@ -76,8 +77,6 @@ def _count_unmatched_places(
         if not recs:
             continue
         leading_rec = next((r for r in recs if r.leads), recs[0])
-        if source_id is not None and leading_rec.source_id != source_id:
-            continue
         occs = occs_by_event.get(ev.id, [])
         loc_map = occurrence_location_texts(recs, occs, tz=tz)
         place_corrected = "place_id" in ev.corrected
@@ -98,8 +97,9 @@ def _count_unmatched_places(
                 place_lookup=place_lookup,
             )
             if is_missing:
-                missing_norms.add(norm)
-    return len(missing_norms)
+                per_source[leading_rec.source_id].add(norm)
+                all_missing.add(norm)
+    return (per_source, all_missing)
 
 
 def get_calendar_summary(
@@ -117,11 +117,11 @@ def get_calendar_summary(
         joined_row = cur.execute(
             "SELECT count(*) FROM termine.event WHERE joined_into IS NOT NULL"
         ).fetchone()
-        places_missing = _count_unmatched_places(cur, ref_time=ref_time, zone=zone)
+        _, all_missing = _collect_unmatched_places(cur, ref_time=ref_time, zone=zone)
     return CalendarStatusSummary(
         shown_events=int(shown_row[0]) if shown_row is not None else 0,
         joined_events=int(joined_row[0]) if joined_row is not None else 0,
-        places_not_found=places_missing,
+        places_not_found=len(all_missing),
     )
 
 
@@ -138,6 +138,7 @@ def get_sources_status(
     results: list[SourceStatus] = []
 
     with conn.cursor() as cur:
+        unmatched_by_source, _ = _collect_unmatched_places(cur, ref_time=ref_time, zone=zone)
         for source_id in sorted(sources):
             src = sources[source_id]
             last_run = cur.execute(
@@ -180,9 +181,7 @@ def get_sources_status(
             ).fetchall()
             shown_events = sum(1 for row in ev_rows if row[1] is None)
             joined_events = sum(1 for row in ev_rows if row[1] is not None)
-            places_not_found = _count_unmatched_places(
-                cur, ref_time=ref_time, zone=zone, source_id=source_id
-            )
+            places_not_found = len(unmatched_by_source.get(source_id, ()))
 
             occ_rows = cur.execute(
                 """
@@ -269,15 +268,16 @@ def format_sources_status(
     else:
         shown_total = sum(st.shown_events for st in statuses)
         joined_total = sum(st.joined_events for st in statuses)
-        places_total = sum(st.places_not_found for st in statuses)
-        lines.append(
-            f"total: shown={shown_total} joined={joined_total} places_not_found={places_total}"
-        )
+        lines.append(f"total: shown={shown_total} joined={joined_total}")
     return "\n".join(lines)
 
 
-def statuses_to_json(statuses: Sequence[SourceStatus]) -> str:
-    """Serialize ``statuses`` as formatted UTF-8 JSON."""
+def statuses_to_json(
+    statuses: Sequence[SourceStatus],
+    *,
+    summary: CalendarStatusSummary | None = None,
+) -> str:
+    """Serialize ``statuses`` (and optional deduplicated ``summary``) as formatted UTF-8 JSON."""
     payload = [
         {
             "source_id": st.source_id,
@@ -300,4 +300,17 @@ def statuses_to_json(statuses: Sequence[SourceStatus]) -> str:
         }
         for st in statuses
     ]
+    if summary is not None:
+        return json.dumps(
+            {
+                "sources": payload,
+                "total": {
+                    "shown_events": summary.shown_events,
+                    "joined_events": summary.joined_events,
+                    "places_not_found": summary.places_not_found,
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
     return json.dumps(payload, ensure_ascii=False, indent=2)
