@@ -220,3 +220,86 @@ def test_xls_error_cell_is_refused_not_null(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"#REF!.*ref_error\.xls.*2017:I4"):
         read_election_file(bad, state_prefix="990")
+
+
+def test_companion_heading_row_repeating_a_code_is_refused(tmp_path: Path) -> None:
+    """Reproduce M3 (global companion): repeated code in heading row must raise ElectionFileError."""
+    comp = write_minimal_xlsx(
+        tmp_path / "dup_global_comp.xlsx",
+        [
+            (
+                "Feldbezeichnungen",
+                [["Landtagswahl 2022"], ["ALP", "BVP", "CVP"], ["D1", "D2", "D1"]],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "ltw.csv"
+    csv_path.write_text(
+        "Gemeinde;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Waehlende gesamt (B);"
+        "Briefwaehlende (B2b);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2\n"
+        "990770042042;77042001;STIMMBEZIRK;400;350;50;200;45;5;195;60;135\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"Duplicate code 'D1'.*dup_global_comp\.xlsx"):
+        read_election_file(csv_path, key="99077042", companion=comp)
+
+
+def test_companion_constituency_matrix_repeating_wk_is_refused(tmp_path: Path) -> None:
+    """Reproduce M3 (constituency companion): duplicate constituency row must raise ElectionFileError."""
+    comp = write_minimal_xlsx(
+        tmp_path / "dup_wk_comp.xlsx",
+        [
+            (
+                "Bundestagswahl 2025",
+                [
+                    ["Wahlkreis", "D1", "D2", "F1", "F2"],
+                    ["01 - Nord", "A (ALP)", "B (BVP)", "ALP", "BVP"],
+                    ["01 - Nord", "C (ALP)", "B (BVP)", "ALP", "BVP"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "btw.csv"
+    csv_path.write_text(
+        "Wahlkreis;Gemeinde;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Waehlende gesamt (B);"
+        "Briefwaehlende (B2b);Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D2;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;F2\n"
+        "01 - Nord;990770042042;77042001;STIMMBEZIRK;400;350;50;200;45;5;195;60;135;5;195;60;135\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"Duplicate constituency.*dup_wk_comp\.xlsx"):
+        read_election_file(csv_path, key="99077042", companion=comp)
+
+
+def test_workbook_repeating_code_A_is_refused(tmp_path: Path) -> None:
+    """Reproduce M3 (workbook): duplicate structural code 'A' must raise ElectionFileError."""
+    hd = [*_STATE_HD[:9], "Wahlberechtigte insgesamt", *_STATE_HD[9:]]
+    co = [*_STATE_CO[:9], "A", *_STATE_CO[9:]]
+    row = ["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 999, 150, 30, 180, 2, 178, 90, 88]
+    wb = write_minimal_xlsx(
+        tmp_path / "dup_code_a.xlsx",
+        [("2017", [["Landtagswahl 2017"], hd, co, row], None, None)],
+    )
+    with pytest.raises(ElectionFileError, match=r"Duplicate column code 'A'.*dup_code_a\.xlsx"):
+        read_election_file(wb, state_prefix="990")
+
+
+def test_workbook_repeating_option_code_D2_is_refused(tmp_path: Path) -> None:
+    """Reproduce M3 (workbook): duplicate option code 'D2' must raise ElectionFileError."""
+    hd = [*_STATE_HD, "CVP"]
+    co = [*_STATE_CO, "D2"]
+    row = ["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 40, 48]
+    wb = write_minimal_xlsx(
+        tmp_path / "dup_code_d2.xlsx",
+        [("2017", [["Landtagswahl 2017"], hd, co, row], None, None)],
+    )
+    with pytest.raises(ElectionFileError, match=r"Duplicate column code 'D2'.*dup_code_d2\.xlsx"):
+        read_election_file(wb, state_prefix="990")
