@@ -929,7 +929,8 @@ ${malenteHintsRaw}
 						assert.equal(row.linkCount, 1, `${vp.width}px ${spec.kind}: whole row stays strictly one link`);
 						assert.equal(row.hasArrow, true, `${vp.width}px ${spec.kind}: linked row must show arrow leading deeper`);
 					}
-					if (row.segKey && m.ringPctBySeg[row.segKey]) {
+					// The combined "other" slice sums multiple folded rows, so only 1-to-1 segments match a single row's share.
+					if (row.segKey && row.segKey !== "other" && m.ringPctBySeg[row.segKey]) {
 						assert.equal(
 							m.ringPctBySeg[row.segKey],
 							row.shareText,
