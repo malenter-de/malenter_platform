@@ -130,6 +130,7 @@ class _WahlenPreState:
     validator: ContractValidator
     out_dir: Path | None
     unit_keys: dict[int, str] = field(default_factory=dict)
+    release_id: int | None = None
     api_staging_dir: Path | None = None
     created_dataset_dir: Path | None = None
     api_file_count: int = 0
@@ -188,6 +189,7 @@ def _build_release_spec(
         pre_state: _WahlenPreState | None,
     ) -> None:
         assert pre_state is not None
+        pre_state.release_id = release_id
         rel_row = cur.execute(
             "SELECT label, released_at, licence FROM published.release WHERE release_id = %s",
             (release_id,),
@@ -513,9 +515,25 @@ def release(
             released_at=released_at,
             spec_tables_dir=spec_tables_dir,
         )
-    except Exception:
+    except Exception as exc:
         if state_box:
             pre = state_box[0]
+            committed = False
+            if pre.release_id is not None:
+                with contextlib.suppress(Exception), connection.cursor() as cur:
+                    committed = (
+                        cur.execute(
+                            "SELECT 1 FROM core.release WHERE id = %s",
+                            (pre.release_id,),
+                        ).fetchone()
+                        is not None
+                    )
+            if committed:
+                if pre.api_staging_dir is not None:
+                    raise ReleaseError(
+                        f"{exc} Staged api/ was also kept at {pre.api_staging_dir}."
+                    ) from exc
+                raise
             if pre.api_staging_dir is not None:
                 shutil.rmtree(pre.api_staging_dir, ignore_errors=True)
             if pre.created_dataset_dir is not None and pre.created_dataset_dir.is_dir():

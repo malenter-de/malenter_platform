@@ -52,6 +52,9 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
             matches = [a for a in self.areas if a["ars"] == params[0]]
             matches.sort(key=lambda a: (a["valid_to"] is not None, a["id"]))
             return _FakeResult([(matches[0]["name"],)] if matches else [])
+        if q == "SELECT 1 FROM core.release WHERE id = %s":
+            found = any(r["id"] == int(params[0]) for r in self.core_releases)
+            return _FakeResult([(1,)] if found else [])
         if "SELECT label FROM core.release WHERE dataset_id = %s AND label LIKE %s" in q:
             ds_id, like_pat = str(params[0]), str(params[1])
             prefix = like_pat[:-1] if like_pat.endswith("%") else like_pat
