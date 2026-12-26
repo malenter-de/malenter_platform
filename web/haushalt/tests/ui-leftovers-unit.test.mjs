@@ -742,7 +742,8 @@ function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRat
 				kinds: [
 					{
 						row: 1,
-						slug: "steuern",
+						slug_de: "steuern",
+						slug_en: "taxes",
 						label: "Steuern und ähnliche Abgaben",
 						amount_eur: 8_200_000,
 						plan_amount_eur: 8_200_000,
@@ -755,8 +756,30 @@ function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRat
 							unreported_count: 0,
 						},
 						accounts: [
-							{ item: "4012000", label: "Grundsteuer B", amount_eur: 3_100_000, is_row_fallback: false },
-							{ item: "4013000", label: "Gewerbesteuer", amount_eur: 5_100_000, is_row_fallback: false },
+							{
+								item: "4011000",
+								label: "Grundsteuer A (land- und forstwirtschaftliche Betriebe)",
+								amount_eur: 180_000,
+								is_row_fallback: false,
+							},
+							{
+								item: "4012000",
+								label: "Grundsteuer B (bebaute und bebaubare Grundstücke)",
+								amount_eur: 3_100_000,
+								is_row_fallback: false,
+							},
+							{
+								item: "4013000",
+								label: "Gewerbesteuer nach dem Gewerbesteuergesetz",
+								amount_eur: 5_100_000,
+								is_row_fallback: false,
+							},
+							...Array.from({ length: 18 }, (_, i) => ({
+								item: `404${String(i + 1).padStart(4, "0")}`,
+								label: `Gemeindesteuer- und Abgabenposition Nr. ${i + 1} laut Haushaltsplan`,
+								amount_eur: 25_000 + i * 3_500,
+								is_row_fallback: false,
+							})),
 						],
 						other_units: [],
 						dropped_original_accounts: [],
@@ -765,7 +788,8 @@ function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRat
 					},
 					{
 						row: 2,
-						slug: "zuwendungen",
+						slug_de: "zuwendungen",
+						slug_en: "transfers",
 						label: "Zuwendungen und allgemeine Umlagen",
 						amount_eur: 2_300_000,
 						plan_amount_eur: 2_300_000,
@@ -792,7 +816,8 @@ function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRat
 					},
 					{
 						row: 5,
-						slug: "gebuehren",
+						slug_de: "gebuehren",
+						slug_en: "fees",
 						label: "Öffentlich-rechtliche Leistungsentgelte",
 						amount_eur: 1_000_000,
 						plan_amount_eur: 1_000_000,
@@ -810,6 +835,27 @@ function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRat
 						all_dropped_original_accounts: [],
 						sources: [],
 					},
+					...Array.from({ length: 14 }, (_, i) => ({
+						row: 6 + i,
+						slug_de: `ertrag-${i + 1}`,
+						slug_en: `income-kind-${i + 1}`,
+						label: `Sonstige laufende Ertragsart Nr. ${i + 1} im Gesamtergebnisplan`,
+						amount_eur: 40_000 + i * 12_000,
+						plan_amount_eur: 40_000 + i * 12_000,
+						has_drilldown: false,
+						check: {
+							status: "ok",
+							accounts_sum_eur: null,
+							printed_row_eur: 40_000 + i * 12_000,
+							gap_eur: null,
+							unreported_count: 0,
+						},
+						accounts: [],
+						other_units: [],
+						dropped_original_accounts: [],
+						all_dropped_original_accounts: [],
+						sources: [],
+					})),
 				],
 				levies: {
 					transfers: {
@@ -952,10 +998,10 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		await readFile(path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"), "utf8"),
 	);
 	// F1: taxes and topics split cleanly when exceeding maxChars without dropping figures.
-	const topicsFixture = Array.from({ length: 6 }, (_, idx) => ({
+	const topicsFixture = Array.from({ length: 18 }, (_, idx) => ({
 		id: `topic-${idx + 1}`,
-		name_de: `Alltagsthema ${idx + 1}`,
-		name_en: `Everyday topic ${idx + 1}`,
+		name_de: `Alltagsthema ${idx + 1} mit ausführlichem Namen`,
+		name_en: `Everyday topic ${idx + 1} with descriptive name`,
 		description_de: `Beschreibung für Thema ${idx + 1}.`,
 		description_en: `Description for topic ${idx + 1}.`,
 		measure: "expenses",
@@ -1005,7 +1051,8 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 	);
 
 	// F1: tight maxChars forces both taxes and topics to split into numbered parts + base index file.
-	const tightTaxesMax = Math.max(1_350, Math.floor(taxesSingle.chars * 0.72));
+	assert.ok(taxesSingle.chars > 3_900, `expected taxesSingle > 3900 chars, got ${taxesSingle.chars}`);
+	const tightTaxesMax = Math.max(3_400, Math.floor(taxesSingle.chars * 0.85));
 	const splitTaxesSet = renderCompactBriefs({ ...base, maxChars: tightTaxesMax });
 	const taxesParts = splitTaxesSet.filter((f) => f.topic === "taxes" && !f.isIndex);
 	const taxesIndex = splitTaxesSet.find((f) => f.topic === "taxes" && f.isIndex);
@@ -1015,7 +1062,8 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		taxesCombined.includes("%") && taxesCombined.includes("Grundsteuer B") && taxesCombined.includes("8.200.000 €"),
 	);
 
-	const tightTopicsMax = Math.max(1_400, Math.floor(topicsSingle.chars * 0.65));
+	assert.ok(topicsSingle.chars > 4_000, `expected topicsSingle > 4000 chars, got ${topicsSingle.chars}`);
+	const tightTopicsMax = Math.max(3_400, Math.floor(topicsSingle.chars * 0.78));
 	const splitTopicsSet = renderCompactBriefs({ ...base, maxChars: tightTopicsMax });
 	const topicsParts = splitTopicsSet.filter((f) => f.topic === "topics" && !f.isIndex);
 	const topicsIndex = splitTopicsSet.find((f) => f.topic === "topics" && f.isIndex);

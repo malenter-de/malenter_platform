@@ -30,6 +30,59 @@ function formatFileLines(files: readonly AskAiFileRef[], site: URL | undefined):
 		.join("\n");
 }
 
+function compactSplitPromptLabels(files: readonly AskAiFileRef[]): AskAiFileRef[] {
+	const counts = new Map<BriefTopicId, number>();
+	for (const f of files) {
+		counts.set(f.topic, (counts.get(f.topic) ?? 0) + 1);
+	}
+	const seen = new Map<BriefTopicId, number>();
+	return files.map((f) => {
+		const total = counts.get(f.topic) ?? 1;
+		if (total <= 1) return f;
+		const idx = (seen.get(f.topic) ?? 0) + 1;
+		seen.set(f.topic, idx);
+		const stripped = f.promptLabel.replace(/\s*\([^)]*\)\s*$/, "").trim();
+		const base = stripped || f.promptLabel;
+		return { ...f, promptLabel: `${base} (${idx}/${total})` };
+	});
+}
+
+function collapseOneSplitTopic(
+	current: readonly AskAiFileRef[],
+	indexByTopic: ReadonlyMap<BriefTopicId, AskAiFileRef>,
+): AskAiFileRef[] | null {
+	const counts = new Map<BriefTopicId, number>();
+	for (const f of current) {
+		counts.set(f.topic, (counts.get(f.topic) ?? 0) + 1);
+	}
+	let bestTopic: BriefTopicId | null = null;
+	let bestCount = 1;
+	for (const [topic, count] of counts) {
+		if (count <= 1 || !indexByTopic.has(topic)) continue;
+		const better = count > bestCount || (count === bestCount && bestTopic === "overview" && topic !== "overview");
+		if (better) {
+			bestTopic = topic;
+			bestCount = count;
+		}
+	}
+	if (!bestTopic) return null;
+	const indexFile = indexByTopic.get(bestTopic);
+	if (!indexFile) return null;
+	const next: AskAiFileRef[] = [];
+	let inserted = false;
+	for (const f of current) {
+		if (f.topic === bestTopic) {
+			if (!inserted) {
+				next.push(indexFile);
+				inserted = true;
+			}
+		} else {
+			next.push(f);
+		}
+	}
+	return next;
+}
+
 /** Build the prepared main prompt listing all brief addresses and verify it stays within 1,500 characters. */
 export function buildAskAiPrompt(
 	locale: Locale,
@@ -37,15 +90,40 @@ export function buildAskAiPrompt(
 	site: URL | undefined,
 	files: readonly AskAiFileRef[],
 ): string {
+	const renderPrompt = (list: readonly AskAiFileRef[]) =>
+		fill(copy[locale].askAi.prompt, { municipality, fileList: formatFileLines(list, site) });
+
 	const dataFiles = files.filter((f) => !f.isIndex);
-	const fileList = formatFileLines(dataFiles, site);
-	const prompt = fill(copy[locale].askAi.prompt, { municipality, fileList });
-	if (prompt.length > MAX_ASK_AI_PROMPT_CHARS) {
-		throw new Error(
-			`Ask-AI prompt (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${prompt.length} characters.`,
-		);
+	const initial = renderPrompt(dataFiles);
+	if (initial.length <= MAX_ASK_AI_PROMPT_CHARS) return initial;
+
+	// Step 1 (hh-ui-notices L4): shorten verbose split parenthetical labels while keeping every direct data URL.
+	const compacted = renderPrompt(compactSplitPromptLabels(dataFiles));
+	if (compacted.length <= MAX_ASK_AI_PROMPT_CHARS) return compacted;
+
+	// Step 2: when multiple topics split simultaneously, collapse split topics with a base index file
+	// one at a time (largest split first) to their index URL, which links every numbered chunk.
+	const indexByTopic = new Map<BriefTopicId, AskAiFileRef>();
+	for (const f of files) {
+		if (f.isIndex) indexByTopic.set(f.topic, f);
 	}
-	return prompt;
+	let working: readonly AskAiFileRef[] = dataFiles;
+	let shortest = compacted;
+	while (true) {
+		const next = collapseOneSplitTopic(working, indexByTopic);
+		if (!next) break;
+		working = next;
+		const withFull = renderPrompt(working);
+		if (withFull.length <= MAX_ASK_AI_PROMPT_CHARS) return withFull;
+		if (withFull.length < shortest.length) shortest = withFull;
+		const withCompact = renderPrompt(compactSplitPromptLabels(working));
+		if (withCompact.length <= MAX_ASK_AI_PROMPT_CHARS) return withCompact;
+		if (withCompact.length < shortest.length) shortest = withCompact;
+	}
+
+	throw new Error(
+		`Ask-AI prompt (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${shortest.length} characters.`,
+	);
 }
 
 function selectTopicFiles(

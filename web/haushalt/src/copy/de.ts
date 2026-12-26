@@ -3366,6 +3366,7 @@ export const de = {
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitMoreSuffix: "+ {count} weitere",
 		splitIndexHeading: "Teile nach Aufgabenbereichen",
 		splitIndexIntro:
 			"Diese Liste ist auf {count} Dateien nach Aufgabenbereichen aufgeteilt, damit jede Datei unter {limit} Zeichen bleibt:",

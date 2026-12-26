@@ -3242,6 +3242,7 @@ export const en: Copy = {
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitMoreSuffix: "+ {count} more",
 		splitIndexHeading: "Parts by task area",
 		splitIndexIntro:
 			"This list is divided into {count} files by task area so each file stays within {limit} characters:",
