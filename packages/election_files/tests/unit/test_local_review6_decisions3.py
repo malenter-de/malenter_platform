@@ -391,10 +391,13 @@ def test_l4_pdf_decompressed_stream_size_limit_refused(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_l5_safe_intake_gate_blocks_outside_calls_to_pcwahl_tokenizer(tmp_path: Path) -> None:
+def test_l5_safe_intake_gate_blocks_outside_calls_to_pcwahl_tokenizer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """L5: find_safe_intake_violations rejects direct calls to tokenize_js / parse_pcwahl_assignments."""
     import importlib.util
 
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location(
         "project_checks", REPO_ROOT / "scripts" / "project_checks.py"
     )
