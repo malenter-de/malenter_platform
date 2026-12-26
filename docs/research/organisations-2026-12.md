@@ -34,9 +34,13 @@ overviews and one annual-accounts overview of its municipal holdings:
     (`Jahresabschluss_2019/2020/2021_ohne_Teilrechnungen.pdf`):** do not carry a
     machine-readable text-layer `Anhang 4.4` holdings overview (their annex
     pages 88–92, 92–96 and 98–100 carry undecodable glyph maps or blank/raster
-    pages). They are therefore omitted from `holdings_overviews.toml`; 2019–2021
-    actual figures are still captured from the historical columns of budget
-    plans 2020–2023.
+    pages). They are therefore omitted from `holdings_overviews.toml`. From the
+    historical columns of budget plans 2020–2023 (and `Anhang 4.4` of accounts
+    2022), 2019–2021 actuals are available for loans (`Nr. 15`), holder
+    payments (`Nr. 13`), and municipality-wide total debt (`Nr. 17`), plus 2021
+    actual results; there are no readable printed actual `result` figures
+    before 2021 and no readable printed actual `capital` or `share_pct` figures
+    before 2022 (the first readable annual accounts).
   - **1st supplementary budget 2025:** contains no `§ 6 Abs. 1 Nr. 13–17`
     holdings overviews and is omitted from `holdings_overviews.toml`.
 
