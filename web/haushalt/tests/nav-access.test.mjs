@@ -616,16 +616,16 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					de: {
 						glossary: { route: "/glossar/", name: "Glossar", inHeader: false, onHome: false },
 						data: { route: "/daten/", name: "Quellen und Daten", inHeader: false, onHome: true },
-						statistics: { route: "/statistik/", name: "Amtliche Statistik", inHeader: false, onHome: true },
+						statistics: { route: "/statistik/", name: "Amtliche Statistik", inHeader: false, onHome: false },
 						directory: { route: "/2026/verzeichnis/", name: "Aufgaben A–Z", inHeader: true, onHome: true },
-						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre", inHeader: true, onHome: true },
+						trend: { route: "/verlauf/", name: "Über die Jahre", inHeader: true, onHome: true },
 					},
 					en: {
 						glossary: { route: "/en/glossary/", name: "Glossary", inHeader: false, onHome: false },
 						data: { route: "/en/data/", name: "Sources and data", inHeader: false, onHome: true },
-						statistics: { route: "/en/statistics/", name: "Official statistics", inHeader: false, onHome: true },
+						statistics: { route: "/en/statistics/", name: "Official statistics", inHeader: false, onHome: false },
 						directory: { route: "/en/2026/index/", name: "Tasks A–Z", inHeader: true, onHome: true },
-						trend: { route: "/en/trend/task/", name: "Over the years", inHeader: true, onHome: true },
+						trend: { route: "/en/trend/", name: "Over the years", inHeader: true, onHome: true },
 					},
 				};
 
@@ -782,7 +782,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				const dirHtml = await readFile(routeToDistFile(distFixture, "/en/2026/index/"), "utf8");
 				assert.match(dirHtml, /Central administration/);
 				assert.match(dirHtml, /<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>/);
-				const trendHtml = await readFile(routeToDistFile(distFixture, "/en/trend/task/"), "utf8");
+				const trendHtml = await readFile(routeToDistFile(distFixture, "/en/trend/"), "utf8");
 				assert.match(trendHtml, /Schools and culture/);
 				assert.match(trendHtml, /<span\b[^>]*lang="de"[^>]*>Schule und Kultur<\/span>/);
 				const trendAreaHtml = await readFile(routeToDistFile(distFixture, "/en/trend/task/area-1/"), "utf8");

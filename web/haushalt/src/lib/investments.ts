@@ -517,6 +517,7 @@ export interface TrendInvestmentsRow {
 	isPlanning: boolean;
 	href?: string;
 	statusLabel: string | null;
+	statusText: string;
 	investingInExact: string | null;
 	investingOutExact: string | null;
 	investingBalanceExact: string | null;
@@ -646,11 +647,22 @@ export function prepareTrendInvestments(
 	const rows: TrendInvestmentsRow[] = ordered.map((rec) => {
 		const f = rec.figures;
 		const src = formatSource(rec);
+		const recIsProvisional =
+			rec.figure_kind !== undefined ? isPreliminaryFigureKind(rec.figure_kind) : rec.source_kind === "plan";
+		const statusText =
+			rec.status === "planning"
+				? tr.planningRowTag
+				: rec.status === "actual"
+					? recIsProvisional
+						? t.totalsStrip.basisProvisional
+						: t.totalsStrip.basisActual
+					: t.totalsStrip.basisPlanned;
 		return {
 			year: rec.fiscal_year,
 			isPlanning: rec.status === "planning",
 			href: rec.status === "planning" ? undefined : investmentsRoute(locale, rec.fiscal_year, "default"),
 			statusLabel: rec.status === "planning" ? tr.planningRowTag : null,
+			statusText,
 			investingInExact: fmtExact(f?.investing_in ?? null, locale, false),
 			investingOutExact: fmtExact(f?.investing_out ?? null, locale, false),
 			investingBalanceExact: fmtExact(f?.investing ?? null, locale, true),

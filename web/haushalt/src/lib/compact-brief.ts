@@ -15,7 +15,6 @@ import {
 	briefTopicPart,
 	briefTopicRoute,
 	dataDocumentsRoute,
-	developmentRoute,
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
@@ -746,7 +745,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 			fill(cb.sec6DebtPage, {
 				path: statisticsRoute(locale),
 				firstYear: fsModel.firstYear,
-				devPath: developmentRoute(locale),
+				devPath: `${trendRoute(locale)}#schulden`,
 			}),
 			"",
 		];
@@ -947,7 +946,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				"",
 				fill(cb.sec5RatesPathNote, {
 					path: statisticsRoute(locale),
-					devPath: developmentRoute(locale),
+					devPath: `${trendRoute(locale)}#steuersaetze`,
 				}),
 				...(rateBreakParts.length > 0
 					? ["", fill(cb.sec5RatesBreaksNote, { breaks: rateBreakParts.join(" | ") })]

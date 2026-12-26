@@ -18,6 +18,8 @@ export interface RedirectStubOptions {
 	linkLabel?: string;
 	/** Optional language tag on the link label (e.g. "de" for printed German names on English pages). */
 	linkLabelLang?: string;
+	/** Preserve the URL fragment (#anchor) across the client redirect when JavaScript is available. */
+	preserveHash?: boolean;
 }
 
 function escapeHtml(text: string): string {
@@ -55,6 +57,9 @@ export function resolveRedirectStub(options: RedirectStubOptions): {
 export const STUB_INLINE_CSS =
 	"body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:42rem;padding:0 1rem;line-height:1.5;color:#111;background:#fff}a{color:#0046ad}@media(prefers-color-scheme:dark){body{color:#f3f4f6;background:#111318}a{color:#7cb2ff}}";
 
+const PRESERVE_HASH_SCRIPT =
+	'if(location.hash){var m=document.querySelector("meta[http-equiv=refresh]");var c=m&&m.getAttribute("content");var r=c&&c.match(/url=(.+)$/i);if(r&&!r[1].includes("#"))location.replace(r[1]+location.hash)}';
+
 /** Render a standalone, self-contained HTML redirect stub (< 1 KB, zero external stylesheets). */
 export function renderRedirectHtml(options: RedirectStubOptions): string {
 	const { htmlLang, destination, linkLabel, linkLabelLang, message, pageTitle } = resolveRedirectStub(options);
@@ -63,7 +68,8 @@ export function renderRedirectHtml(options: RedirectStubOptions): string {
 	const safeMsg = escapeHtml(message);
 	const safeLabel = escapeHtml(linkLabel);
 	const langAttr = linkLabelLang ? ` lang="${escapeHtml(linkLabelLang)}"` : "";
-	return `<!doctype html><html lang="${escapeHtml(htmlLang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta http-equiv="refresh" content="0; url=${safeDest}"><title>${safeTitle}</title><style>${STUB_INLINE_CSS}</style></head><body><p>${safeMsg} <a href="${safeDest}"${langAttr}>${safeLabel}</a></p></body></html>`;
+	const hashScript = options.preserveHash ? `<script>${PRESERVE_HASH_SCRIPT}</script>` : "";
+	return `<!doctype html><html lang="${escapeHtml(htmlLang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta http-equiv="refresh" content="0; url=${safeDest}">${hashScript}<title>${safeTitle}</title><style>${STUB_INLINE_CSS}</style></head><body><p>${safeMsg} <a href="${safeDest}"${langAttr}>${safeLabel}</a></p></body></html>`;
 }
 
 /** Return an Astro Response serving a minimal redirect stub without full-page stylesheets. */

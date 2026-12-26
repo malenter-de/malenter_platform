@@ -901,7 +901,8 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 				/\s+,/,
 				`${homeRoute}: debt source line must not have a space before comma`,
 			);
-			assert.ok(card.includes(`href="${statsHref}"`), `${homeRoute}: card must link to ${statsHref}`);
+			const debtHref = locale === "de" ? "/verlauf/#schulden" : "/en/trend/#schulden";
+			assert.ok(card.includes(`href="${debtHref}"`), `${homeRoute}: card must link to ${debtHref}`);
 
 			// Covered year roots (2024, 2023) carry quiet line; uncovered (2025, 2026) do not.
 			for (const yr of [2024, 2023]) {
@@ -913,7 +914,7 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 					line.includes(locale === "de" ? "laut amtlicher Statistik" : "according to official statistics"),
 					`${yrRoute}: quiet line must say "laut amtlicher Statistik" / "according to official statistics"`,
 				);
-				assert.ok(line.includes(`href="${statsHref}"`), `${yrRoute}: quiet line must link to ${statsHref}`);
+				assert.ok(line.includes(`href="${debtHref}"`), `${yrRoute}: quiet line must link to ${debtHref}`);
 			}
 			for (const yr of [2025, 2026]) {
 				const yrRoute = locale === "de" ? `/${yr}/` : `/en/${yr}/`;

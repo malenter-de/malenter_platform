@@ -865,8 +865,8 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 		}
 
 		// --- Req 4: Investments course names "inkl. 1. Nachtrag" / "incl. 1st supplement" WITH real figures, no "((UTF-8" ---
-		const trendDe = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
-		const trendEn = await readFile(routeToDistFile(distDir, "/en/trend/task/"), "utf8");
+		const trendDe = await readFile(routeToDistFile(distDir, "/verlauf/"), "utf8");
+		const trendEn = await readFile(routeToDistFile(distDir, "/en/trend/"), "utf8");
 		const invRow2026De = trendDe.match(/<tr[^>]*data-trend-inv-year="2026"[\s\S]*?<\/tr>/i)?.[0] ?? "";
 		const invRow2026En = trendEn.match(/<tr[^>]*data-trend-inv-year="2026"[\s\S]*?<\/tr>/i)?.[0] ?? "";
 		assert.match(

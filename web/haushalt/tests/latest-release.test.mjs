@@ -212,14 +212,14 @@ describe("hh-web-latest: fixed newest-release addresses and minimal release diff
 		const yearHtml = await readFile(path.join(distA, "2026", "index.html"), "utf8");
 		const unitHtml = await readFile(path.join(distA, "2026", "einheit", "produktbudget-11101", "index.html"), "utf8");
 		const statsHtml = await readFile(path.join(distA, "statistik", "index.html"), "utf8");
-		const devHtml = await readFile(path.join(distA, "entwicklung", "index.html"), "utf8");
+		const devHtml = await readFile(path.join(distA, "verlauf", "index.html"), "utf8");
 
 		for (const [name, html] of [
 			["/", homeHtml],
 			["/2026/", yearHtml],
 			["/2026/einheit/produktbudget-11101/", unitHtml],
 			["/statistik/", statsHtml],
-			["/entwicklung/", devHtml],
+			["/verlauf/", devHtml],
 		]) {
 			assert.doesNotMatch(html, /class="foot-meta/, `${name}: footer must not carry .foot-meta release line`);
 			assert.equal(html.includes("2026-01-15.1"), false, `${name}: must not embed budget release label`);
@@ -252,7 +252,7 @@ describe("hh-web-latest: fixed newest-release addresses and minimal release diff
 		);
 		assert.ok(
 			devHtml.includes(`${siteOrigin}/daten/finanzstatistik/aktuell/api/v1/finance-stats/999990000000.json`),
-			"/entwicklung/ must link the fixed /daten/finanzstatistik/aktuell/api/... address",
+			"/verlauf/ must link the fixed /daten/finanzstatistik/aktuell/api/... address",
 		);
 
 		// --- Req 2: Data pages, llms.txt, and OpenAPI docs show BOTH addresses + citation sentence ---

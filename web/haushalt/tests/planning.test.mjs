@@ -773,8 +773,8 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 
 		// --- Req 3 + Layout Fit: Over the years of the root (/verlauf/aufgabe/ & /en/trend/task/) ---
 		for (const [locale, trendRoot, trendArea1] of [
-			["de", "/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/"],
-			["en", "/en/trend/task/", "/en/trend/task/area-1/"],
+			["de", "/verlauf/", "/verlauf/aufgabe/area-1/"],
+			["en", "/en/trend/", "/en/trend/task/area-1/"],
 		]) {
 			const htmlTrend = await readFile(routeToDistFile(distDir, trendRoot), "utf8");
 
@@ -878,7 +878,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 					"/2024/",
 					"/2026/investitionen/",
 					"/2024/investitionen/",
-					"/verlauf/aufgabe/",
+					"/verlauf/",
 					"/en/2026/investments/",
 				];
 				await browser.setViewport(375, 812);

@@ -1,0 +1,221 @@
+---
+import type { Locale } from "../../i18n/locales.ts";
+import type { DebtHistorySection } from "../../lib/development.ts";
+import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
+import type { TermTextSegment } from "../../lib/terms.ts";
+import { fill } from "../../lib/text.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
+import HistoryChart from "../HistoryChart.svelte";
+import TermText from "../TermText.astro";
+
+interface Props {
+	locale: Locale;
+	t: YearsCopy;
+	debt: DebtHistorySection;
+	chartWidth: number;
+	chartPadLeft: number;
+	chartPadRight: number;
+	sources: readonly FinanceStatsSourceCard[];
+	statsHref: string;
+	breaksIntroSegments?: TermTextSegment[];
+}
+
+const { locale, t, debt, chartWidth, chartPadLeft, chartPadRight, sources, statsHref, breaksIntroSegments } =
+	Astro.props;
+const tr = t.trend;
+const dev = t.development;
+const fs = t.financeStats;
+const dataLang = locale === "de" ? undefined : "de";
+---
+
+<section id="schulden" class="section rule-top" aria-labelledby="dev-debt-heading" data-dev-section="debt">
+	<div class="wrap section-stack">
+		<h2 id="dev-debt-heading" class="display-md">
+			{debt.heading}
+		</h2>
+		<p class="question-sentence" data-question-sentence="debt">
+			{debt.sentence}
+		</p>
+		{breaksIntroSegments && (
+			<p class="breaks-intro">
+				<TermText segments={breaksIntroSegments} />
+			</p>
+		)}
+
+		<div class="dev-chart-frame">
+			<HistoryChart
+				idPrefix={`dev-debt-${locale}`}
+				model={debt.chart}
+				fixedWidth={chartWidth}
+				fixedPadLeft={chartPadLeft}
+				fixedPadRight={chartPadRight}
+				breakLegendLabel={dev.breakLegend}
+				planLegendLabel={dev.planLegend}
+				accountsLegendLabel={dev.accountsLegend}
+				accountsPlanLegendLabel={dev.accountsPlanLegend}
+				accountsShortLabel={dev.accountsShortLabel}
+				planShortLabel={dev.planShortLabel}
+				missingGapWord={dev.missingGapWord}
+			/>
+		</div>
+
+		<p class="section-source-line" data-section-source="debt">
+			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			{sources.map((src, idx) => [
+				idx > 0 ? ", " : null,
+				dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+			])}
+			{" · "}
+			{tr.sectionSourceStatsAppendix}{" "}
+			<a class="source-link" href={statsHref}>
+				{t.nav.statistics}
+			</a>
+		</p>
+
+		<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="debt">
+			<summary class="dev-table-summary">{fill(dev.tableSummary, { title: debt.tableTitle })}</summary>
+			<div class="dev-table-body">
+				<p class="table-caption" aria-hidden="true">
+					{debt.tableCaption}
+				</p>
+				{debt.sharedYearDiffNote && (
+					<p class="series-diff-note" data-shared-year-diff="debt">
+						{debt.sharedYearDiffNote}
+					</p>
+				)}
+				{debt.nonPublicNote && (
+					<p class="series-diff-note" data-debt-non-public-note>
+						{debt.nonPublicNote}
+					</p>
+				)}
+				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+				<section class="dev-table-wrap" tabindex="0" aria-label={debt.tableRegionLabel}>
+					<table class="dev-table tnum">
+						<caption class="sr-only">
+							{debt.tableCaption}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">{dev.colYear}</th>
+								{debt.colTotalLabel && (
+									<th scope="col" class="num">
+										{debt.colTotalLabel}
+									</th>
+								)}
+								{debt.colNonPublicLabel && (
+									<th scope="col" class="num">
+										{debt.colNonPublicLabel}
+									</th>
+								)}
+								{debt.colWegweiserLabel && (
+									<th scope="col" class="num">
+										{debt.colWegweiserLabel}
+									</th>
+								)}
+								{debt.colStatPerResLabel && (
+									<th scope="col" class="num">
+										{debt.colStatPerResLabel}
+									</th>
+								)}
+								{debt.hasAnyBreaks && <th scope="col">{dev.colBreak}</th>}
+							</tr>
+						</thead>
+						<tbody>
+							{debt.tableRows.map((row) => (
+								<tr data-dev-debt-year={row.year}>
+									<th scope="row">{row.year}</th>
+									{debt.colTotalLabel && (
+										<td class={`num${row.totalEur.state === "value" ? "" : " muted-cell"}`}>
+											{row.totalEur.state === "value" ? (
+												<span title={row.totalEur.formatted.exact}>{row.totalEur.formatted.display}</span>
+											) : row.totalEur.state === "missing" ? (
+												<span class="gap-word" data-gap-cell>
+													{dev.missingGapWord}
+												</span>
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.notCollectedAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+									{debt.colNonPublicLabel && (
+										<td class={`num${row.nonPublicEur.state === "value" ? "" : " muted-cell"}`}>
+											{row.nonPublicEur.state === "value" ? (
+												<span title={row.nonPublicEur.formatted.exact}>{row.nonPublicEur.formatted.display}</span>
+											) : row.nonPublicEur.state === "missing" ? (
+												<span class="gap-word" data-gap-cell>
+													{dev.missingGapWord}
+												</span>
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.notCollectedAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+									{debt.colWegweiserLabel && (
+										<td class={`num${row.wegweiserPerResident.state === "value" ? "" : " muted-cell"}`}>
+											{row.wegweiserPerResident.state === "value" ? (
+												<span title={row.wegweiserPerResident.formatted.exact}>
+													{row.wegweiserPerResident.formatted.display}
+												</span>
+											) : row.wegweiserPerResident.state === "missing" ? (
+												<span class="gap-word" data-gap-cell>
+													{dev.missingGapWord}
+												</span>
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.notCollectedAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+									{debt.colStatPerResLabel && (
+										<td class={`num${row.statOfficePerResident.state === "value" ? "" : " muted-cell"}`}>
+											{row.statOfficePerResident.state === "value" ? (
+												<span title={row.statOfficePerResident.formatted.exact}>
+													{row.statOfficePerResident.formatted.display}
+												</span>
+											) : row.statOfficePerResident.state === "missing" ? (
+												<span class="gap-word" data-gap-cell>
+													{dev.missingGapWord}
+												</span>
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.notCollectedAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+									{debt.hasAnyBreaks && (
+										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
+											{row.breakNotes.length > 0 ? (
+												row.breakNotes.join(" · ")
+											) : (
+												<>
+													<span aria-hidden="true">{dev.notCollectedWord}</span>
+													<span class="sr-only">{dev.noBreakAlt}</span>
+												</>
+											)}
+										</td>
+									)}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+				<p class="csv-row">
+					<a class="csv-link" href={debt.csvHref} download={debt.csvFileName} data-dev-csv="debt">
+						{fill(dev.csvDownloadLabel, { title: debt.tableTitle })}
+					</a>
+					<span class="csv-meta">{fs.csvMeta}</span>
+				</p>
+			</div>
+		</details>
+	</div>
+</section>

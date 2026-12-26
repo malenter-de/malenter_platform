@@ -571,7 +571,7 @@ const deptDescendantCorrections =
 		: [];
 const deptAncestorSummaryLinks =
 	deptRedirectsHere && deptIndex
-		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.view, {
+		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.subpageView, {
 				deptRedirect,
 			})
 		: [];
@@ -588,7 +588,12 @@ const topicBacklinks = findTopicBacklinks({
 });
 
 const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
-	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+	formatMovedRefileLine(
+		entry,
+		detail.document,
+		locale,
+		unitRoute(locale, fiscalYear, entry.unit.slug, ctx.subpageView),
+	),
 );
 const unitCaveatCol = findCaveatUnitColumn(unitCaveat, ctx.column);
 const unitPageCorrectionSources: PageCorrectionSource[] = [
