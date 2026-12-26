@@ -372,7 +372,11 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						<div class="pe-title-block">
 							<span class="pe-year mono">{row.year}</span>
 							<div class="pe-title-wrap">
-								<a class="pe-link" href={row.href}>
+								<a
+									class="pe-link"
+									href={row.href}
+									aria-label={row.contestLabel ? `${row.title} (${row.contestLabel})` : undefined}
+								>
 									{row.title}
 								</a>
 								<span class="pe-meta">
@@ -384,7 +388,9 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						<a
 							class="text-link pe-open"
 							href={row.href}
-							aria-label={fill(t.place.openElectionAria, { title: row.title })}
+							aria-label={fill(t.place.openElectionAria, {
+								title: row.contestLabel ? `${row.title} (${row.contestLabel})` : row.title,
+							})}
 						>
 							{t.place.openElection}&#x2060;<span aria-hidden="true">›</span>
 						</a>

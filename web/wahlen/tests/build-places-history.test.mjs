@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir } from "./helpers/build.mjs";
 
 test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, comparisons, elections, and evidence", async () => {
 	const distDir = ensureFixtureDist();
@@ -190,10 +190,7 @@ test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares
 test("R2-F1: first-vote and second-vote place pages show matching contest strongest three and label multi-vote rows", async () => {
 	const distDir = ensureFixtureDist();
 	const btw25 = JSON.parse(
-		await readFile(
-			path.resolve("web/wahlen/tests/fixture/api/v1/elections/039990001001/elections/bundestagswahl-2025.json"),
-			"utf8",
-		),
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json"), "utf8"),
 	);
 	const oberdorfContests = btw25.places.find((p) => p.slug === "oberdorf").contests;
 	const firstLeader = oberdorfContests.find((c) => c.kind === "first_vote").options[0];
