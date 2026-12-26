@@ -2507,8 +2507,12 @@ def test_safe_intake_stage_passes_on_repository() -> None:
         "election_files.state_workbook",
         "election_files.wahlen_sh_companion",
         "election_files.wahlen_sh_csv",
+        "election_files.xls_formulas",
     ):
         assert expected_mod in mod.SAFE_INTAKE_READER_FUNCTIONS
+    assert {"inspect_xls_metadata", "inspect_xls_formulas"} <= mod.SAFE_INTAKE_READER_FUNCTIONS[
+        "election_files.xls_formulas"
+    ]
 
 
 def test_safe_intake_stage_goes_red_on_parser_import_outside_readers(tmp_path: Path) -> None:
