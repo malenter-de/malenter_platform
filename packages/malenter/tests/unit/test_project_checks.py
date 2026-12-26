@@ -3042,3 +3042,50 @@ def test_file_length_stage_covers_web_termine_files(tmp_path: Path) -> None:
     too_long.write_text("// line\n" * 601, encoding="utf-8")
     violations = mod.find_file_length_violations(tmp_path)
     assert any("web/termine/src/lib/huge.ts" in v and "601" in v for v in violations)
+
+
+def test_package_imports_isolates_beteiligungen_haushalt_and_reader(tmp_path: Path) -> None:
+    """Req 7: beteiligungen and haushalt import nothing of each other, and budget_pdf imports neither."""
+    mod = _load_project_checks()
+    for pkg in mod.ALLOWED_PACKAGE_IMPORTS:
+        src = tmp_path / "packages" / pkg / "src" / pkg
+        src.mkdir(parents=True)
+        (src / "__init__.py").write_text("", encoding="utf-8")
+
+    # Baseline clean synthetic tree passes
+    assert mod.find_package_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Every forbidden cross-edge must turn Package Imports red
+    forbidden_cases = [
+        ("beteiligungen", "bad_haushalt.py", "import haushalt.answers\n", "haushalt"),
+        (
+            "haushalt",
+            "bad_beteiligungen.py",
+            "from beteiligungen import answers\n",
+            "beteiligungen",
+        ),
+        (
+            "beteiligungen",
+            "bad_reader.py",
+            "from budget_pdf.holdings import read_holdings_overviews\n",
+            "budget_pdf",
+        ),
+        ("budget_pdf", "bad_haushalt.py", "import haushalt\n", "haushalt"),
+        ("budget_pdf", "bad_beteiligungen.py", "from beteiligungen import load\n", "beteiligungen"),
+        (
+            "budget_pdf",
+            "bad_core_orgs.py",
+            "from malenter import organisations\n",
+            "malenter.organisations",
+        ),
+    ]
+    for pkg, filename, snippet, expected_token in forbidden_cases:
+        target = tmp_path / "packages" / pkg / "src" / pkg / filename
+        target.write_text(snippet, encoding="utf-8")
+        try:
+            violations = mod.find_package_import_violations(tmp_path, allowed_exceptions={})
+            assert any(filename in v and expected_token in v for v in violations), (
+                f"expected Package Imports violation for {pkg}/{filename} ({expected_token}), got {violations}"
+            )
+        finally:
+            target.unlink()

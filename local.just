@@ -179,6 +179,26 @@ termine-publish *args:
 termine-preview folder:
     node web/termine/scripts/preview.mjs "{{folder}}"
 
+# === Organisations and Holdings ===
+
+# Read statutory holdings overviews inside the sandbox and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-load *args:
+    uv run --locked python -m malenter dataset beteiligungen load "$@"
+
+# Release organisations, holding relations, yearly facts and checks into published and dataset files (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-release *args:
+    uv run --locked python -m malenter dataset beteiligungen release "$@"
+
+# Write OpenAPI-validated frozen JSON answers for an organisations and holdings release (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+holdings-freeze *args:
+    uv run --locked python -m malenter dataset beteiligungen freeze "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)
