@@ -286,9 +286,9 @@ def test_html_column_sum_mismatch_refuses_reading(tmp_path: Path) -> None:
 
 
 def test_pdf_gridded_reads_remark_skips_hidden_text_and_checks_shares(tmp_path: Path) -> None:
-    """Requirements 5, 7, 9, 13: gridded PDF preserves remarks, ignores hidden text, flags share mismatch."""
+    """Requirements 5, 7, 9, 13: gridded PDF preserves remarks, flags share mismatch, refuses hidden ink/covers."""
     p = tmp_path / "grid.pdf"
-    p.write_bytes(_build_gridded_pdf(add_white_text=True, add_covered_text=True, add_remark=True))
+    p.write_bytes(_build_gridded_pdf(add_remark=True))
     reading = read_pdf_table(p, key=INVENTED_ARS, area_name="Neuburg am See")
     assert len(reading.units) == 1
     assert reading.units[0].postal_mode == "included"
@@ -298,7 +298,16 @@ def test_pdf_gridded_reads_remark_skips_hidden_text_and_checks_shares(tmp_path: 
     )
     remarks = [n.message for n in reading.notes if n.code == "source_remark"]
     assert any("Briefwahl im Wahlbezirk" in m for m in remarks)
-    assert not any("HIDDEN_INJECTION" in m or "COVERED_INJECTION" in m for m in remarks)
+
+    p_white = tmp_path / "grid_white.pdf"
+    p_white.write_bytes(_build_gridded_pdf(add_white_text=True))
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_text_color\]"):
+        read_pdf_table(p_white, key=INVENTED_ARS)
+
+    p_covered = tmp_path / "grid_covered.pdf"
+    p_covered.write_bytes(_build_gridded_pdf(add_covered_text=True))
+    with pytest.raises(ElectionFileError, match=r"\[covered_text\]"):
+        read_pdf_table(p_covered, key=INVENTED_ARS)
 
     p_bad_share = tmp_path / "bad_share.pdf"
     p_bad_share.write_bytes(_build_gridded_pdf(bad_share=True))

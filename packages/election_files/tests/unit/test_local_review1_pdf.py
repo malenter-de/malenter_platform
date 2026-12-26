@@ -292,52 +292,65 @@ def test_m3_pdf_checks_or_notes_entitled_share_empty_count_share_and_zero_entitl
 
 
 def test_m4_pdf_skips_render_mode_3_clipped_and_colored_cover_text(tmp_path: Path) -> None:
-    """M4 (PDF): invisible 3 Tr text, W n clipped text, and text under a later coloured cover are skipped."""
-    p = PdfPageSpec()
-    _draw_grid_header(p)
-    _draw_row(
-        p,
-        475.0,
-        [
-            (28.0, "1"),
-            (55.0, "Rathaus"),
-            (185.0, "200"),
-            (245.0, "100"),
-            (305.0, "4"),
-            (365.0, "96"),
-            (425.0, "60"),
-            (485.0, "36"),
-        ],
-    )
-    _draw_row(
-        p,
-        455.0,
-        [
-            (55.0, "Gesamt"),
-            (185.0, "200"),
-            (245.0, "100"),
-            (305.0, "4"),
-            (365.0, "96"),
-            (425.0, "60"),
-            (485.0, "36"),
-        ],
-    )
-    # 1. Invisible text render mode (3 Tr)
-    p.add_text(55.0, 420.0, "OCR_INVISIBLE_LAYER", size=9.0, render_mode=3)
-    # 2. Clipped-out text (clip rect [0, 0, 10, 10] excludes text at (55, 405))
-    hex_clip = b"CLIPPED_SECRET".hex().upper()
-    p.add_raw_op(f"q 0 0 10 10 re W n BT /F1 9 Tf 1 0 0 1 55 405 Tm <{hex_clip}> Tj ET Q")
-    # 3. Text covered by a LATER coloured (grey) opaque rectangle
-    p.add_text(55.0, 390.0, "COLOR_COVERED_SECRET", size=9.0)
-    p.add_filled_rect(45.0, 385.0, 260.0, 402.0, rgb=(0.5, 0.5, 0.5))
+    """M4 (PDF): W n clipped text is skipped; 3 Tr and later coloured covers are refused."""
 
-    f = tmp_path / "hidden_pdf.pdf"
-    f.write_bytes(build_pdf_bytes([p]))
-    r = read_pdf_table(f, key=INVENTED_ARS)
-    all_notes = " ".join(n.message for n in r.notes)
-    assert "OCR_INVISIBLE_LAYER" not in all_notes
-    assert "CLIPPED_SECRET" not in all_notes
-    assert "COLOR_COVERED_SECRET" not in all_notes
+    def _base() -> PdfPageSpec:
+        p = PdfPageSpec()
+        _draw_grid_header(p)
+        _draw_row(
+            p,
+            475.0,
+            [
+                (28.0, "1"),
+                (55.0, "Rathaus"),
+                (185.0, "200"),
+                (245.0, "100"),
+                (305.0, "4"),
+                (365.0, "96"),
+                (425.0, "60"),
+                (485.0, "36"),
+            ],
+        )
+        _draw_row(
+            p,
+            455.0,
+            [
+                (55.0, "Gesamt"),
+                (185.0, "200"),
+                (245.0, "100"),
+                (305.0, "4"),
+                (365.0, "96"),
+                (425.0, "60"),
+                (485.0, "36"),
+            ],
+        )
+        return p
+
+    # 1. Clipped-out text (clip rect [0, 0, 10, 10] excludes text at (55, 405)) is skipped
+    p_clip = _base()
+    hex_clip = b"CLIPPED_SECRET".hex().upper()
+    p_clip.add_raw_op(f"q 0 0 10 10 re W n BT /F1 9 Tf 1 0 0 1 55 405 Tm <{hex_clip}> Tj ET Q")
+    f_clip = tmp_path / "clipped.pdf"
+    f_clip.write_bytes(build_pdf_bytes([p_clip]))
+    r = read_pdf_table(f_clip, key=INVENTED_ARS)
+    assert "CLIPPED_SECRET" not in " ".join(n.message for n in r.notes)
+
+    # 2. Invisible text render mode (3 Tr) is refused
+    p_mode3 = _base()
+    p_mode3.add_text(55.0, 420.0, "OCR_INVISIBLE_LAYER", size=9.0, render_mode=3)
+    f_mode3 = tmp_path / "mode3.pdf"
+    f_mode3.write_bytes(build_pdf_bytes([p_mode3]))
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_render_mode\]"):
+        read_pdf_table(f_mode3, key=INVENTED_ARS)
+
+    # 3. Text covered by a LATER coloured (grey) opaque rectangle is refused with [covered_text]
+    p_cov = _base()
+    p_cov.add_text(55.0, 390.0, "COLOR_COVERED_SECRET", size=9.0)
+    p_cov.add_filled_rect(45.0, 385.0, 260.0, 402.0, rgb=(0.5, 0.5, 0.5))
+    f_cov = tmp_path / "covered.pdf"
+    f_cov.write_bytes(build_pdf_bytes([p_cov]))
+    with pytest.raises(ElectionFileError, match=r"\[covered_text\]"):
+        read_pdf_table(f_cov, key=INVENTED_ARS)
 
 
 def test_m5_pdf_preamble_remark_above_header_is_preserved_as_note(tmp_path: Path) -> None:

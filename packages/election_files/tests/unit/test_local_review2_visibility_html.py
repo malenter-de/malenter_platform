@@ -74,14 +74,13 @@ def test_m2_pdf_white_text_on_earlier_dark_band_is_visible(tmp_path: Path) -> No
 
     p_bad = tmp_path / "white_dark_bad.pdf"
     p_bad.write_bytes(make_pdf("999"))
-    with pytest.raises(ElectionFileError, match="column_sum_mismatch"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_text_color\]"):
         read_pdf_table(p_bad, key=INVENTED_ARS)
 
     p_ok = tmp_path / "white_dark_ok.pdf"
     p_ok.write_bytes(make_pdf("200"))
-    r = read_pdf_table(p_ok, key=INVENTED_ARS)
-    assert len(r.printed_totals) == 1
-    assert r.printed_totals[0].contests[0].turnout.entitled == 200
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_text_color\]"):
+        read_pdf_table(p_ok, key=INVENTED_ARS)
 
 
 def test_m2_html_white_ink_on_dark_ancestor_bgcolor_is_visible(tmp_path: Path) -> None:
@@ -133,9 +132,8 @@ def test_m3_pdf_render_mode_7_row_is_invisible(tmp_path: Path) -> None:
         p.add_text(x, 455.0, t, size=9.0, render_mode=7)
     f = tmp_path / "mode7.pdf"
     f.write_bytes(build_pdf_bytes([p]))
-    r = read_pdf_table(f, key=INVENTED_ARS)
-    assert [u.printed_name for u in r.units] == ["Rathaus"]
-    assert not any("PHANTOM" in n.message for n in r.notes)
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_render_mode\]"):
+        read_pdf_table(f, key=INVENTED_ARS)
 
 
 @pytest.mark.parametrize("color_val", ["#FFFFFF", "white", "#fff"])

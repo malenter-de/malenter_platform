@@ -104,20 +104,14 @@ def test_m4_separation_black_tint_1_kept_and_tint_0_skipped(tmp_path: Path) -> N
 
     p = tmp_path / "sep_black.pdf"
     p.write_bytes(build_pdf_bytes([page]))
-    r = read_pdf_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
-    remarks = [n.message for n in r.notes if n.code == "source_remark"]
-    assert any("ohne Briefwahl Bezirk 7" in m for m in remarks), (
-        f"Expected /Separation /Black tint-1 remark, got: {remarks}"
-    )
-    assert not any("PHANTOM_ZERO_TINT" in m for m in remarks), (
-        f"Tint-0 text must be skipped, got: {remarks}"
-    )
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
+        read_pdf_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
 
 
 def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     tmp_path: Path,
 ) -> None:
-    """Unsupported spot colour (/Separation /SpotOrange) or /Lab refuses with undecidable_text_visibility."""
+    """Unsupported spot colour (/Separation /SpotOrange) or /Lab refuses with [unsupported_color_space]."""
     page_spot = _base_gridded_page()
     page_spot.extra_objects["__FN__"] = (
         b"<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0.5 0] /N 1 >>"
@@ -130,7 +124,7 @@ def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     )
     p_spot = tmp_path / "spot_unknown.pdf"
     p_spot.write_bytes(build_pdf_bytes([page_spot]))
-    with pytest.raises(ElectionFileError, match="undecidable_text_visibility"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
         read_pdf_table(p_spot, key=NEUBURG_ARS)
 
     page_lab = _base_gridded_page()
@@ -142,73 +136,69 @@ def test_m4_unsupported_color_space_refused_with_undecidable_text_visibility(
     )
     p_lab = tmp_path / "lab_space.pdf"
     p_lab.write_bytes(build_pdf_bytes([page_lab]))
-    with pytest.raises(ElectionFileError, match="undecidable_text_visibility"):
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_color_space\]"):
         read_pdf_table(p_lab, key=NEUBURG_ARS)
 
 
 def test_m4_outlined_text_1_tr_white_fill_black_stroke_is_kept(tmp_path: Path) -> None:
-    """Render mode 1 (stroke only) with white fill and black stroke is visible and kept."""
+    """Render mode 1 (stroke only) is refused under strict real-file PDF allowlist."""
     page = _base_gridded_page()
     page.add_raw_op(
         f"q 1 1 1 rg 0 0 0 RG 1 Tr BT /F1 9.00 Tf 1 0 0 1 25.00 350.00 Tm <{_hex('Hinweis Umriss')}> Tj ET Q"
     )
     p = tmp_path / "outlined_1tr.pdf"
     p.write_bytes(build_pdf_bytes([page]))
-    r = read_pdf_table(p, key=NEUBURG_ARS)
-    remarks = [n.message for n in r.notes if n.code == "source_remark"]
-    assert any("Hinweis Umriss" in m for m in remarks), (
-        f"Expected 1 Tr outlined remark to be kept, got: {remarks}"
-    )
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_render_mode\]"):
+        read_pdf_table(p, key=NEUBURG_ARS)
 
 
 def test_m4_hidden_text_under_polygon_curve_image_alpha0_and_offpage_is_skipped(
     tmp_path: Path,
 ) -> None:
-    """Text under a white polygon, rounded shape, image, /ca 0, or off-page must be skipped."""
-    page = _base_gridded_page()
-    page.extra_objects["__GS0__"] = b"<< /Type /ExtGState /ca 0.0 /CA 0.0 >>"
-    page.extra_objects["__IMG__"] = (
-        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 "
-        b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\xff\nendstream"
-    )
-    page.extra_resources["ExtGState"] = "<< /GS0 __GS0__ >>"
-    page.extra_resources["XObject"] = "<< /Im1 __IMG__ >>"
+    """Off-page text is skipped; later polygon/curve/image covers and /ca 0 are refused."""
+    # Off-page text outside MediaBox [0 0 842 595] stays skipped
+    p_off_spec = _base_gridded_page()
+    p_off_spec.add_text(900.0, 240.0, "HIDDEN_OFFPAGE", size=9.0)
+    p_off = tmp_path / "offpage.pdf"
+    p_off.write_bytes(build_pdf_bytes([p_off_spec]))
+    r = read_pdf_table(p_off, key=NEUBURG_ARS)
+    assert "HIDDEN_OFFPAGE" not in " ".join(n.message for n in r.notes)
 
-    # 1. Text covered by a white filled polygon (triangle/quad with non-axis edges -> LTCurve)
-    page.add_text(25.0, 350.0, "HIDDEN_POLY", size=9.0)
-    page.add_raw_op("q 1 1 1 rg 15 340 m 200 340 l 210 370 l 15 370 l h f Q")
+    # Later polygon, Bezier curve, and image covers all refuse with [covered_text]
+    for name, op, extra in [
+        ("poly", "q 1 1 1 rg 15 340 m 200 340 l 210 370 l 15 370 l h f Q", None),
+        (
+            "round",
+            "q 1 1 1 rg 15 340 m 100 338 180 338 200 340 c 202 355 202 365 200 370 c 100 372 50 372 15 370 c h f Q",
+            None,
+        ),
+        ("img", "q 200 0 0 30 15 340 cm /Im1 Do Q", "img"),
+    ]:
+        pg = _base_gridded_page()
+        if extra == "img":
+            pg.extra_objects["__IMG__"] = (
+                b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 "
+                b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\xff\nendstream"
+            )
+            pg.extra_resources["XObject"] = "<< /Im1 __IMG__ >>"
+        pg.add_text(25.0, 350.0, "COVERED_TEXT", size=9.0)
+        pg.add_raw_op(op)
+        pf = tmp_path / f"cover_{name}.pdf"
+        pf.write_bytes(build_pdf_bytes([pg]))
+        with pytest.raises(ElectionFileError, match=r"\[covered_text\]"):
+            read_pdf_table(pf, key=NEUBURG_ARS)
 
-    # 2. Text covered by a white filled rounded shape (Bezier curves -> LTCurve)
-    page.add_text(25.0, 320.0, "HIDDEN_ROUND", size=9.0)
-    page.add_raw_op(
-        "q 1 1 1 rg 15 310 m 100 308 180 308 200 310 c 202 325 202 335 200 340 c "
-        "100 342 50 342 15 340 c h f Q"
-    )
-
-    # 3. Text covered by an opaque XObject image painted after it
-    page.add_text(25.0, 290.0, "HIDDEN_IMAGE", size=9.0)
-    page.add_raw_op("q 200 0 0 30 15 280 cm /Im1 Do Q")
-
-    # 4. Text with ExtGState opacity /ca 0
-    page.add_raw_op(
+    # ExtGState opacity /ca 0 refuses with [unsupported_graphics_state]
+    pg_a0 = _base_gridded_page()
+    pg_a0.extra_objects["__GS0__"] = b"<< /Type /ExtGState /ca 0.0 /CA 0.0 >>"
+    pg_a0.extra_resources["ExtGState"] = "<< /GS0 __GS0__ >>"
+    pg_a0.add_raw_op(
         f"q /GS0 gs 0 0 0 rg BT /F1 9.00 Tf 1 0 0 1 25.00 260.00 Tm <{_hex('HIDDEN_ALPHA')}> Tj ET Q"
     )
-
-    # 5. Text placed outside the page MediaBox [0 0 842 595]
-    page.add_text(900.0, 240.0, "HIDDEN_OFFPAGE", size=9.0)
-
-    p = tmp_path / "hidden_pdf_variants.pdf"
-    p.write_bytes(build_pdf_bytes([page]))
-    r = read_pdf_table(p, key=NEUBURG_ARS)
-    all_notes = " ".join(n.message for n in r.notes)
-    for forbidden in (
-        "HIDDEN_POLY",
-        "HIDDEN_ROUND",
-        "HIDDEN_IMAGE",
-        "HIDDEN_ALPHA",
-        "HIDDEN_OFFPAGE",
-    ):
-        assert forbidden not in all_notes, f"{forbidden} leaked into notes: {all_notes!r}"
+    pf_a0 = tmp_path / "alpha0.pdf"
+    pf_a0.write_bytes(build_pdf_bytes([pg_a0]))
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_graphics_state\]"):
+        read_pdf_table(pf_a0, key=NEUBURG_ARS)
 
 
 # ---------------------------------------------------------------------------
