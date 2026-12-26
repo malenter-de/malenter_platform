@@ -286,6 +286,10 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.statement_checks import (
+        compute_accounts_column_checks,
+        compute_cash_checks,
+    )
     from haushalt.supplements_api import compute_supplement_checks
 
     merged = replace(
@@ -303,6 +307,8 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         result_checks=compute_result_checks(merged),
         supplement_checks=compute_supplement_checks(merged),
         caveat_checks=compute_caveat_checks(merged),
+        cash_checks=compute_cash_checks(merged),
+        accounts_column_checks=compute_accounts_column_checks(merged),
     )
 
 
@@ -797,6 +803,34 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         c.financial_unit_count,
                     )
                     for c in combined.lens_unit_checks
+                ]
+            elif "FROM published.haushalt_cash_check" in q:
+                self._rows = [
+                    (
+                        f"{c.sha256} ",
+                        c.doc_kind,
+                        c.plan_year,
+                        c.status,
+                        c.rolls_forward,
+                        c.opening_unpopulated,
+                        list(c.columns),
+                        list(c.breaks),
+                    )
+                    for c in combined.cash_checks
+                ]
+            elif "FROM published.haushalt_accounts_column_check" in q:
+                self._rows = [
+                    (
+                        c.fiscal_year,
+                        c.column_no,
+                        c.column_fiscal_year,
+                        c.role,
+                        c.cell_count,
+                        c.nonzero_count,
+                        c.filled,
+                        c.reason,
+                    )
+                    for c in combined.accounts_column_checks
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None

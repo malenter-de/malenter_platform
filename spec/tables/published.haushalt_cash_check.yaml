@@ -1,0 +1,58 @@
+table: published.haushalt_cash_check
+description: >-
+  Release-time cash roll-forward and post-supplement basis check per released
+  base document (budget plan or annual accounts): determines by rule whether
+  the overall financial statement's cash rows roll forward (closing of one
+  year equals opening of the next), whether opening cash is unpopulated, and
+  which post-supplement planning years remain on the original plan's basis.
+primary_key: [release_id, ars, sha256]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of the released base document checked during release.
+  - name: doc_kind
+    type: text
+    description: "Document kind checked: `budget_plan` or `annual_accounts`."
+    codes: [budget_plan, annual_accounts]
+  - name: plan_year
+    type: integer
+    description: The plan year (for `budget_plan`) or closing fiscal year (for `annual_accounts`).
+  - name: status
+    type: text
+    description: >-
+      Overall cash roll-forward check verdict: `ok` when cash rows roll forward
+      across all active columns, `partial_original_basis` when base cash rows
+      roll forward and post-supplement years stay on the original plan's basis,
+      `not_comparable` when opening cash is unpopulated or roll-forward breaks,
+      or `absent` when the document carries no overall financial cash rows.
+    codes: [ok, not_comparable, partial_original_basis, absent]
+  - name: rolls_forward
+    type: boolean
+    description: >-
+      Whether the document's own cash rows roll forward (closing balance of
+      each year equals opening balance of the next within rounding, excluding
+      explicit post-supplement basis transitions).
+  - name: opening_unpopulated
+    type: boolean
+    description: >-
+      True when opening cash is zero in every fiscal-year column while closing
+      cash or cash change is non-zero, making closing cash balances
+      non-comparable across years.
+  - name: columns
+    type: jsonb
+    description: >-
+      Ordered JSON array of per-column cash checks (`column`, `fiscal_year`,
+      `role`, `opening_eur`, `closing_eur`, `comparable`, `basis`,
+      `rolls_forward_from_prev`).
+  - name: breaks
+    type: jsonb
+    description: >-
+      JSON array of documented roll-forward breaks (`from_year`, `to_year`,
+      `prev_closing_eur`, `next_opening_eur`, `diff_eur`, `kind`).

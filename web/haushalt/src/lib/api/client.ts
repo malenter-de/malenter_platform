@@ -6,6 +6,8 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
+	ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT,
+	CASH_CHECK_REFREEZE_HINT,
 	CAVEATS_REFREEZE_HINT,
 	COMPARISONS_REFREEZE_HINT,
 	FLOW_REFREEZE_HINT,
@@ -14,6 +16,7 @@ import {
 	SERIES_REFREEZE_HINT,
 	SUPPLEMENTS_REFREEZE_HINT,
 	TOPICS_REFREEZE_HINT,
+	validateAccountsColumnChecks,
 	validateCaveatsPayload,
 	validateComparisonsPayload,
 	validateDocumentCorrections,
@@ -41,6 +44,7 @@ export type { ReleaseManifestFile };
 
 export type AccountCashEffect = components["schemas"]["AccountCashEffect"];
 export type AccountsChecks = components["schemas"]["AccountsChecks"];
+export type AccountsColumnCheck = components["schemas"]["AccountsColumnCheck"];
 export type AccountsItem = components["schemas"]["AccountsItem"];
 export type AccountsKindFigures = components["schemas"]["AccountsKindFigures"];
 export type AccountsSummary = components["schemas"]["AccountsSummary"];
@@ -55,6 +59,11 @@ export type BudgetOverviewAccountsDiff = components["schemas"]["BudgetOverviewAc
 export type BudgetTaxLevyHistory = components["schemas"]["BudgetTaxLevyHistory"];
 export type BudgetTaxLevyLine = components["schemas"]["BudgetTaxLevyLine"];
 export type BudgetTaxesKindRef = components["schemas"]["BudgetTaxesKindRef"];
+export type CashCheck = components["schemas"]["CashCheck"];
+export type CashCheckBreak = components["schemas"]["CashCheckBreak"];
+export type CashCheckColumn = components["schemas"]["CashCheckColumn"];
+export type CashCheckColumnBasis = components["schemas"]["CashCheckColumnBasis"];
+export type CashCheckStatus = CashCheck["status"];
 export type CaveatAccounts = components["schemas"]["CaveatAccounts"];
 export type CaveatAccountsNode = components["schemas"]["CaveatAccountsNode"];
 export type CaveatAccountsUnit = components["schemas"]["CaveatAccountsUnit"];
@@ -208,6 +217,9 @@ export type TopicPartsSupplement = components["schemas"]["TopicPartsSupplement"]
 export type TopicSupplementChange = components["schemas"]["TopicSupplementChange"];
 export type TopicYear = components["schemas"]["TopicYear"];
 export type TopicYearSupplement = components["schemas"]["TopicYearSupplement"];
+export { ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT, CASH_CHECK_REFREEZE_HINT };
+
+export type UnreadablePage = components["schemas"]["UnreadablePage"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitLink = components["schemas"]["UnitLink"];
 export type UnitMove = components["schemas"]["UnitMove"];
@@ -677,6 +689,7 @@ export async function getAccounts(ars: string, fiscalYear: number): Promise<Annu
 	validateKindEntries(raw.result, `${opPath} result`);
 	validateKindEntries(raw.financial, `${opPath} financial`);
 	validateDocumentCorrections(raw.document.corrections, opPath);
+	validateAccountsColumnChecks(raw.checks, opPath);
 	// Older frozen releases omit `items` on AnnualAccounts rows; default missing arrays to []
 	// so builds against older releases keep working without page changes.
 	return {

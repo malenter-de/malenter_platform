@@ -20,15 +20,15 @@ pytestmark = pytest.mark.system
 
 PLANS = [f"Haushaltsplan_{year}.pdf" for year in (2021, 2023, 2024, 2025, 2026)]
 
-# Baseline including the dated overall Ergebnisplan read since b69a012 (+1
-# overall result table per year; all partial counts and amounts unchanged):
+# Baseline including both dated overall Ergebnisplan and Finanzplan (+1 overall
+# financial table and +324 amounts per year compared to result-only baseline):
 # stem -> (exit_code, tables, verdicts by status, amounts).
 YEARLY_EXPECTED = {
-    "Haushaltsplan_2021": (0, 128, {"exact": 80, "rounding": 48}, 32_535),
-    "Haushaltsplan_2023": (0, 129, {"exact": 87, "rounding": 42}, 26_715),
-    "Haushaltsplan_2024": (0, 127, {"exact": 74, "rounding": 53}, 26_222),
-    "Haushaltsplan_2025": (0, 139, {"exact": 84, "rounding": 55}, 28_655),
-    "Haushaltsplan_2026": (0, 259, {"exact": 172, "rounding": 87}, 53_142),
+    "Haushaltsplan_2021": (0, 129, {"exact": 80, "rounding": 49}, 32_859),
+    "Haushaltsplan_2023": (0, 130, {"exact": 87, "rounding": 43}, 27_039),
+    "Haushaltsplan_2024": (0, 128, {"exact": 74, "rounding": 54}, 26_546),
+    "Haushaltsplan_2025": (0, 140, {"exact": 84, "rounding": 56}, 28_979),
+    "Haushaltsplan_2026": (0, 260, {"exact": 172, "rounding": 88}, 53_466),
 }
 
 # Non-table outlined annex pages (drawn as filled vector curves with text footers
@@ -310,7 +310,10 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
         assert len(tables) == want_tables, plan
         assert dict(Counter(t["status"] for t in tables)) == want_statuses, plan
         overall_tables = [t for t in tables if t["overall"] == "yes"]
-        assert [(t["statement"], t["key"]) for t in overall_tables] == [("result", "")], plan
+        assert [(t["statement"], t["key"]) for t in overall_tables] == [
+            ("result", ""),
+            ("financial", ""),
+        ], plan
         for table in tables:
             assert table["status"] != "failed", table
             assert table["supplement"] == "", table
