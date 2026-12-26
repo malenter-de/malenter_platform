@@ -3121,10 +3121,12 @@ export const en: Copy = {
 					{
 						text: "Where does the money in {municipality}'s budget come from, and how high are property tax and trade tax?",
 						files: ["taxes"],
+						contentTags: ["rates", "taxes", "income-kinds"],
 					},
 					{
 						text: "How much does {municipality} pay to the district and the state, for example through the district levy?",
 						files: ["taxes", "topics"],
+						contentTags: ["levies"],
 					},
 				],
 			},
@@ -3135,6 +3137,7 @@ export const en: Copy = {
 					{
 						text: "How high is {municipality}'s debt, how high are the interest expenses, and are new loans planned?",
 						files: ["overview"],
+						contentTags: ["debt", "loans", "interest"],
 					},
 					{
 						text: "What are the largest investments planned in {municipality}'s latest budget plan?",
@@ -3170,6 +3173,7 @@ export const en: Copy = {
 					{
 						text: "Does the latest budget plan end in a surplus or a deficit, and what did a supplementary budget change?",
 						files: ["overview", "supplements"],
+						contentTags: ["years"],
 					},
 				],
 			},

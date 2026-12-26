@@ -74,6 +74,7 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 				entry.files,
 				text,
 				"areaCodes" in entry ? entry.areaCodes : undefined,
+				"contentTags" in entry ? entry.contentTags : undefined,
 			),
 		};
 	}),

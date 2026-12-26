@@ -357,12 +357,23 @@ test("Unit (Reqs 1–5): shared head <= 900 chars, end marker, main-area splitti
 				q.files,
 				q.text,
 				q.areaCodes,
+				q.contentTags,
 			);
 			assertNoAttachmentPrompt(prompt.slice(0, prompt.lastIndexOf("\n")), locale, `split-tasks Q${i + 1} ${locale}`);
 			const urls = [...prompt.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
+			// Under Review 2 M3, when a question's preferred areaCodes span two split task chunks
+			// (e.g. Sport area 4 and Kultur area 2), both matching chunks are named rather than dropping one.
+			const maxExpected = q.files.reduce(
+				(sum, topicId) =>
+					sum +
+					(topicId === "tasks" && q.areaCodes && q.areaCodes.length > 1
+						? Math.min(taskFiles.length, q.areaCodes.length)
+						: 1),
+				0,
+			);
 			assert.ok(
-				urls.length >= 1 && urls.length <= 2,
-				`${locale} split-tasks Q${i + 1}: must name strictly 1–2 files even when tasks splits, got ${urls.length}: ${urls.join(", ")}`,
+				urls.length >= 1 && urls.length <= maxExpected,
+				`${locale} split-tasks Q${i + 1}: expected 1–${maxExpected} files, got ${urls.length}: ${urls.join(", ")}`,
 			);
 		}
 	}
@@ -1792,7 +1803,16 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 
 		for (let i = 0; i < allQuestions.length; i += 1) {
 			const q = allQuestions[i];
-			const fullText = buildExampleQuestionPrompt(locale, "Musterstadt", siteUrl, files, q.files, q.text, q.areaCodes);
+			const fullText = buildExampleQuestionPrompt(
+				locale,
+				"Musterstadt",
+				siteUrl,
+				files,
+				q.files,
+				q.text,
+				q.areaCodes,
+				q.contentTags,
+			);
 			assertNoAttachmentPrompt(fullText.slice(0, fullText.lastIndexOf("\n")), locale, `real-size Q${i + 1} ${locale}`);
 			const urls = [...fullText.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
 			assert.ok(

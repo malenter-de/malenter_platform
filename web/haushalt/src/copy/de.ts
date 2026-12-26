@@ -51,6 +51,8 @@ export interface AskAiQuestionGroup {
 		files: readonly BriefTopicId[];
 		/** Standard municipal product-area codes used to pick the matching chunk if a topic list splits. */
 		areaCodes?: readonly string[];
+		/** Semantic chunk tags (e.g. rates, levies, years, debt) used to pick matching chunks if a brief splits. */
+		contentTags?: readonly string[];
 	}[];
 }
 
@@ -3245,10 +3247,12 @@ export const de = {
 					{
 						text: "Woher kommt das Geld im Haushalt von {municipality}, und wie hoch sind Grundsteuer und Gewerbesteuer?",
 						files: ["taxes"],
+						contentTags: ["rates", "taxes", "income-kinds"],
 					},
 					{
 						text: "Wie viel gibt {municipality} an den Kreis und das Land ab, zum Beispiel über die Kreisumlage?",
 						files: ["taxes", "topics"],
+						contentTags: ["levies"],
 					},
 				],
 			},
@@ -3259,6 +3263,7 @@ export const de = {
 					{
 						text: "Wie hoch sind die Schulden von {municipality}, wie viel Zinsen fallen an und welche neuen Kredite sind geplant?",
 						files: ["overview"],
+						contentTags: ["debt", "loans", "interest"],
 					},
 					{
 						text: "Wofür plant {municipality} im aktuellen Haushaltsplan die größten Investitionen?",
@@ -3294,6 +3299,7 @@ export const de = {
 					{
 						text: "Schließt der aktuelle Haushaltsplan mit einem Überschuss oder Fehlbetrag ab, und was hat ein Nachtragshaushalt daran geändert?",
 						files: ["overview", "supplements"],
+						contentTags: ["years"],
 					},
 				],
 			},

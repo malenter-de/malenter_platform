@@ -10,7 +10,7 @@ import { fill } from "./text.ts";
 /** Hard character limit for the prepared resident prompt in every language. */
 export const MAX_ASK_AI_PROMPT_CHARS = 1_500;
 
-/** Maximum number of files an example question prompt may name. */
+/** Maximum number of files an example question prompt names when no list splits. */
 export const MAX_EXAMPLE_QUESTION_FILES = 2;
 
 export interface AskAiFileRef {
@@ -18,6 +18,7 @@ export interface AskAiFileRef {
 	path: string;
 	promptLabel: string;
 	areaCodes?: readonly string[];
+	contentTags?: readonly string[];
 	isIndex?: boolean;
 }
 
@@ -42,19 +43,17 @@ function shortenSplitBase(rawBase: string): string {
 	return words[0];
 }
 
-function shortenSplitDetails(rawDetails: string): string {
-	return rawDetails
-		.split(",")
-		.map((part) => {
-			const words = part.trim().split(/\s+/).filter(Boolean);
-			if (words.length === 0) return "";
-			return words[0];
-		})
-		.filter(Boolean)
-		.join(", ");
+interface ParsedSplitLabel {
+	file: AskAiFileRef;
+	isSplit: boolean;
+	shortBase: string;
+	hints: string[];
+	idx: number;
+	total: number;
+	droppedAny: boolean;
 }
 
-function compactSplitPromptLabels(files: readonly AskAiFileRef[]): AskAiFileRef[] {
+function parseSplitLabels(files: readonly AskAiFileRef[]): ParsedSplitLabel[] {
 	const counts = new Map<BriefTopicId, number>();
 	for (const f of files) {
 		counts.set(f.topic, (counts.get(f.topic) ?? 0) + 1);
@@ -62,20 +61,73 @@ function compactSplitPromptLabels(files: readonly AskAiFileRef[]): AskAiFileRef[
 	const seen = new Map<BriefTopicId, number>();
 	return files.map((f) => {
 		const total = counts.get(f.topic) ?? 1;
-		if (total <= 1) return f;
+		if (total <= 1) {
+			return { file: f, isSplit: false, shortBase: f.promptLabel, hints: [], idx: 1, total: 1, droppedAny: false };
+		}
 		const idx = (seen.get(f.topic) ?? 0) + 1;
 		seen.set(f.topic, idx);
 		const parenMatch = f.promptLabel.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
 		if (parenMatch) {
-			const shortBase = shortenSplitBase(parenMatch[1].trim());
-			const shortDetails = shortenSplitDetails(parenMatch[2]);
-			if (shortBase && shortDetails) {
-				return { ...f, promptLabel: `${shortBase} (${shortDetails})` };
+			const shortBase = shortenSplitBase(parenMatch[1].trim()) || parenMatch[1].trim();
+			const hints = parenMatch[2]
+				.split(",")
+				.map((part) => part.trim())
+				.filter(Boolean);
+			return { file: f, isSplit: true, shortBase, hints, idx, total, droppedAny: false };
+		}
+		const shortBase = shortenSplitBase(f.promptLabel) || f.promptLabel;
+		return { file: f, isSplit: true, shortBase, hints: [], idx, total, droppedAny: false };
+	});
+}
+
+function renderParsedSplitLabels(parsed: readonly ParsedSplitLabel[]): AskAiFileRef[] {
+	return parsed.map((p) => {
+		if (!p.isSplit) return p.file;
+		if (p.hints.length > 0) {
+			const detail = p.droppedAny ? `${p.hints.join(", ")}, …` : p.hints.join(", ");
+			return { ...p.file, promptLabel: `${p.shortBase} (${detail})` };
+		}
+		return { ...p.file, promptLabel: `${p.shortBase} ${p.idx}/${p.total}` };
+	});
+}
+
+/**
+ * Progressively compact split file labels so the rendered prompt stays within
+ * `MAX_ASK_AI_PROMPT_CHARS` without ever cutting inside an area or compound word
+ * (Review 2 L2): first shortens verbose base prefixes while keeping every whole
+ * hint intact, then drops whole trailing hints one at a time from the longest
+ * split label until the prompt fits.
+ */
+function fitPromptWithWholeHints(
+	files: readonly AskAiFileRef[],
+	renderPrompt: (list: readonly AskAiFileRef[]) => string,
+	maxChars = MAX_ASK_AI_PROMPT_CHARS,
+): { prompt: string; fits: boolean } {
+	const parsed = parseSplitLabels(files);
+	let current = renderPrompt(renderParsedSplitLabels(parsed));
+	if (current.length <= maxChars) return { prompt: current, fits: true };
+
+	while (true) {
+		let longestIdx = -1;
+		let longestDetailLen = 0;
+		for (let i = 0; i < parsed.length; i += 1) {
+			const p = parsed[i];
+			if (!p.isSplit || p.hints.length === 0) continue;
+			const len = p.hints.join(", ").length;
+			if (len > longestDetailLen) {
+				longestDetailLen = len;
+				longestIdx = i;
 			}
 		}
-		const shortBase = shortenSplitBase(f.promptLabel);
-		return { ...f, promptLabel: `${shortBase || f.promptLabel} ${idx}/${total}` };
-	});
+		if (longestIdx === -1) break;
+		// Drop the last whole hint (never cutting inside a compound like "Ver-" or "Natur-").
+		parsed[longestIdx].hints.pop();
+		parsed[longestIdx].droppedAny = true;
+		current = renderPrompt(renderParsedSplitLabels(parsed));
+		if (current.length <= maxChars) return { prompt: current, fits: true };
+	}
+
+	return { prompt: current, fits: current.length <= maxChars };
 }
 
 function collapseOneSplitTopic(
@@ -128,9 +180,10 @@ export function buildAskAiPrompt(
 	const initial = renderPrompt(dataFiles);
 	if (initial.length <= MAX_ASK_AI_PROMPT_CHARS) return initial;
 
-	// Step 1 (hh-ui-notices L4): shorten verbose split parenthetical labels while keeping every direct data URL.
-	const compacted = renderPrompt(compactSplitPromptLabels(dataFiles));
-	if (compacted.length <= MAX_ASK_AI_PROMPT_CHARS) return compacted;
+	// Step 1 (hh-ui-notices L4 / Review 2 L2): shorten verbose base prefixes and drop
+	// whole trailing hints if needed (never cutting inside compounds like "Ver-").
+	const step1 = fitPromptWithWholeHints(dataFiles, renderPrompt);
+	if (step1.fits) return step1.prompt;
 
 	// Step 2: when multiple topics split simultaneously, collapse split topics with a base index file
 	// one at a time (largest split first) to their index URL, which links every numbered chunk.
@@ -139,7 +192,7 @@ export function buildAskAiPrompt(
 		if (f.isIndex) indexByTopic.set(f.topic, f);
 	}
 	let working: readonly AskAiFileRef[] = dataFiles;
-	let shortest = compacted;
+	let shortest = step1.prompt;
 	while (true) {
 		const next = collapseOneSplitTopic(working, indexByTopic);
 		if (!next) break;
@@ -147,9 +200,9 @@ export function buildAskAiPrompt(
 		const withFull = renderPrompt(working);
 		if (withFull.length <= MAX_ASK_AI_PROMPT_CHARS) return withFull;
 		if (withFull.length < shortest.length) shortest = withFull;
-		const withCompact = renderPrompt(compactSplitPromptLabels(working));
-		if (withCompact.length <= MAX_ASK_AI_PROMPT_CHARS) return withCompact;
-		if (withCompact.length < shortest.length) shortest = withCompact;
+		const withCompact = fitPromptWithWholeHints(working, renderPrompt);
+		if (withCompact.fits) return withCompact.prompt;
+		if (withCompact.prompt.length < shortest.length) shortest = withCompact.prompt;
 	}
 
 	throw new Error(
@@ -157,46 +210,59 @@ export function buildAskAiPrompt(
 	);
 }
 
-function selectTopicFiles(
+function rankMatchingChunks(
 	matches: readonly AskAiFileRef[],
-	preferredAreaCodes: readonly string[] | undefined,
-	alreadySelectedCount: number,
-	maxSlots: number,
+	preferred: readonly string[] | undefined,
+	getKeys: (file: AskAiFileRef) => readonly string[] | undefined,
 ): AskAiFileRef[] {
-	if (maxSlots <= 0 || matches.length === 0) return [];
-	if (matches.length === 1) return [matches[0]];
-
-	const pref = preferredAreaCodes ?? [];
-	if (pref.length > 0) {
-		const scored = matches
-			.map((file, idx) => {
-				const codes = new Set(file.areaCodes ?? []);
-				let hits = 0;
-				let firstPref = Number.POSITIVE_INFINITY;
-				for (let i = 0; i < pref.length; i += 1) {
-					if (codes.has(pref[i])) {
-						hits += 1;
-						if (firstPref === Number.POSITIVE_INFINITY) firstPref = i;
-					}
+	const pref = preferred ?? [];
+	if (pref.length === 0) return [];
+	return matches
+		.map((file, idx) => {
+			const keys = new Set(getKeys(file) ?? []);
+			let hits = 0;
+			let firstPref = Number.POSITIVE_INFINITY;
+			for (let i = 0; i < pref.length; i += 1) {
+				if (keys.has(pref[i])) {
+					hits += 1;
+					if (firstPref === Number.POSITIVE_INFINITY) firstPref = i;
 				}
-				return { file, hits, firstPref, idx };
-			})
-			.filter((entry) => entry.hits > 0)
-			.sort((a, b) => b.hits - a.hits || a.firstPref - b.firstPref || a.idx - b.idx);
-		if (scored.length > 0) {
-			return scored.slice(0, maxSlots).map((entry) => entry.file);
-		}
-	}
-	// If a secondary topic split and no area code matches, keep the primary file(s)
-	// rather than pointing the AI app to an unrelated chunk.
-	if (alreadySelectedCount > 0) return [];
-	return matches.slice(0, maxSlots);
+			}
+			return { file, hits, firstPref, idx };
+		})
+		.filter((entry) => entry.hits > 0)
+		.sort((a, b) => b.hits - a.hits || a.firstPref - b.firstPref || a.idx - b.idx)
+		.map((entry) => entry.file);
 }
 
 /**
- * Build the focused prompt copied by an example question button: names only
- * the one or two files matching `topicIds` (picking matching main-area chunks
- * when a topic list splits), followed by the question itself.
+ * Select the chunks of one brief topic that hold the figures answering an example
+ * question (Review 2 M3): picks every chunk matching `preferredContentTags` or
+ * `preferredAreaCodes`; when chunks carry no matching metadata (or the question
+ * spans the whole topic), returns ALL chunks so no question ever points solely
+ * at a chunk lacking its answer.
+ */
+function selectTopicFiles(
+	matches: readonly AskAiFileRef[],
+	preferredAreaCodes: readonly string[] | undefined,
+	preferredContentTags: readonly string[] | undefined,
+): AskAiFileRef[] {
+	if (matches.length <= 1) return [...matches];
+
+	const byTag = rankMatchingChunks(matches, preferredContentTags, (f) => f.contentTags);
+	if (byTag.length > 0) return byTag;
+
+	const byArea = rankMatchingChunks(matches, preferredAreaCodes, (f) => f.areaCodes);
+	if (byArea.length > 0) return byArea;
+
+	return [...matches];
+}
+
+/**
+ * Build the focused prompt copied by an example question button: names the
+ * files matching `topicIds` (every chunk carrying the answer figures when a
+ * brief splits, falling back to all chunks of that list if metadata cannot
+ * narrow it down), followed by the question itself.
  */
 export function buildExampleQuestionPrompt(
 	locale: Locale,
@@ -206,33 +272,56 @@ export function buildExampleQuestionPrompt(
 	topicIds: readonly BriefTopicId[],
 	questionText: string,
 	preferredAreaCodes?: readonly string[],
+	preferredContentTags?: readonly string[],
 ): string {
 	const dataFiles = allFiles.filter((f) => !f.isIndex);
 	const selected: AskAiFileRef[] = [];
 	const seenPaths = new Set<string>();
-	for (let i = 0; i < topicIds.length; i += 1) {
-		const topicId = topicIds[i];
-		const remaining = MAX_EXAMPLE_QUESTION_FILES - selected.length;
-		if (remaining <= 0) break;
-		const reservedForLater = Math.min(topicIds.length - 1 - i, Math.max(0, remaining - 1));
-		const maxForThis = Math.max(1, remaining - reservedForLater);
+	for (const topicId of topicIds) {
 		const matches = dataFiles.filter((f) => f.topic === topicId);
-		const picked = selectTopicFiles(matches, preferredAreaCodes, selected.length, maxForThis);
+		const picked = selectTopicFiles(matches, preferredAreaCodes, preferredContentTags);
 		for (const file of picked) {
-			if (!seenPaths.has(file.path) && selected.length < MAX_EXAMPLE_QUESTION_FILES) {
+			if (!seenPaths.has(file.path)) {
 				seenPaths.add(file.path);
 				selected.push(file);
 			}
 		}
 	}
-	if (selected.length === 0 || selected.length > MAX_EXAMPLE_QUESTION_FILES) {
-		throw new Error(
-			`Example question topics [${topicIds.join(", ")}] selected ${selected.length} files (expected 1–${MAX_EXAMPLE_QUESTION_FILES}).`,
-		);
+	if (selected.length === 0) {
+		throw new Error(`Example question topics [${topicIds.join(", ")}] selected 0 files.`);
 	}
+
 	const ai = copy[locale].askAi;
-	const template = selected.length === 1 ? ai.questionPromptSingle : ai.questionPromptMulti;
-	const base = fill(template, { municipality, fileList: formatFileLines(selected, site) });
+	const renderBase = (list: readonly AskAiFileRef[]) => {
+		const template = list.length === 1 ? ai.questionPromptSingle : ai.questionPromptMulti;
+		return fill(template, { municipality, fileList: formatFileLines(list, site) });
+	};
+
+	let base = renderBase(selected);
+	if (base.length > MAX_ASK_AI_PROMPT_CHARS) {
+		const compact = fitPromptWithWholeHints(selected, renderBase);
+		base = compact.prompt;
+	}
+	if (base.length > MAX_ASK_AI_PROMPT_CHARS) {
+		const indexByTopic = new Map<BriefTopicId, AskAiFileRef>();
+		for (const f of allFiles) {
+			if (f.isIndex) indexByTopic.set(f.topic, f);
+		}
+		let working: readonly AskAiFileRef[] = selected;
+		while (base.length > MAX_ASK_AI_PROMPT_CHARS) {
+			const next = collapseOneSplitTopic(working, indexByTopic);
+			if (!next) break;
+			working = next;
+			const full = renderBase(working);
+			if (full.length <= MAX_ASK_AI_PROMPT_CHARS) {
+				base = full;
+				break;
+			}
+			const compact = fitPromptWithWholeHints(working, renderBase);
+			base = compact.prompt;
+		}
+	}
+
 	if (base.length > MAX_ASK_AI_PROMPT_CHARS) {
 		throw new Error(
 			`Ask-AI question prompt (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${base.length} characters.`,

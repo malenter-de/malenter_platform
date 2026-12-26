@@ -138,6 +138,8 @@ export interface CompactBriefFile {
 	chars: number;
 	headChars: number;
 	areaCodes?: readonly string[];
+	/** Content tags describing which sections or topics this chunk holds (e.g. rates, levies, topic:<id>). */
+	contentTags?: readonly string[];
 	/** True for a lightweight base index emitted alongside numbered split parts so bookmarked base URLs never 404. */
 	isIndex?: boolean;
 }
@@ -371,6 +373,7 @@ function wrapBriefFile(
 		promptLabel: string;
 		bodyLines: readonly string[];
 		areaCodes?: readonly string[];
+		contentTags?: readonly string[];
 		isIndex?: boolean;
 	},
 	enforce = true,
@@ -390,7 +393,8 @@ function wrapBriefFile(
 		text,
 		chars: text.length,
 		headChars: head.length,
-		...(spec.areaCodes ? { areaCodes: spec.areaCodes } : {}),
+		...(spec.areaCodes?.length ? { areaCodes: spec.areaCodes } : {}),
+		...(spec.contentTags?.length ? { contentTags: spec.contentTags } : {}),
 		...(spec.isIndex ? { isIndex: true } : {}),
 	};
 }
@@ -542,6 +546,10 @@ interface SectionBlock {
 	lines: readonly string[];
 	/** Optional override when this block begins a new numbered part (e.g. promoting ### to ##). */
 	standaloneLines?: readonly string[];
+	/** Optional main-area codes covered by this block (e.g. for curated topics). */
+	areaCodes?: readonly string[];
+	/** Optional semantic content tags describing what figures this block holds (e.g. rates, levies, years, debt). */
+	contentTags?: readonly string[];
 }
 
 /**
@@ -588,6 +596,8 @@ function buildSectionSplittableFiles(
 					(joined) => fill(ctx.cb.sectionSplitDescription, { sections: joined }),
 					meta.description,
 				);
+		const areaCodes = [...new Set(subset.flatMap((b) => b.areaCodes ?? []))];
+		const contentTags = [...new Set(subset.flatMap((b) => b.contentTags ?? []))];
 		return wrapBriefFile(
 			ctx,
 			{
@@ -597,6 +607,8 @@ function buildSectionSplittableFiles(
 				description,
 				promptLabel,
 				bodyLines: renderBlockSet(subset),
+				...(areaCodes.length > 0 ? { areaCodes } : {}),
+				...(contentTags.length > 0 ? { contentTags } : {}),
 			},
 			enforce,
 		);
@@ -936,16 +948,17 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 					]
 				: [];
 		return [
-			{ label: cb.overviewSections.years, lines: yearsBlockLines },
-			...cashBlock,
-			{ label: cb.overviewSections.loans, lines: loansBlockLines },
+			{ label: cb.overviewSections.years, lines: yearsBlockLines, contentTags: ["years"] },
+			...cashBlock.map((b) => ({ ...b, contentTags: ["cash"] })),
+			{ label: cb.overviewSections.loans, lines: loansBlockLines, contentTags: ["loans", "interest", "debt"] },
 			{
 				label: cb.overviewSections.debt,
 				lines: [`### ${cb.sec6DebtHeading}`, "", ...debtBody],
 				standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...debtBody],
+				contentTags: ["debt"],
 			},
-			{ label: cb.overviewSections.gaps, lines: gapsBlockLines },
-			{ label: cb.overviewSections.sources, lines: sourcesBlockLines },
+			{ label: cb.overviewSections.gaps, lines: gapsBlockLines, contentTags: ["gaps"] },
+			{ label: cb.overviewSections.sources, lines: sourcesBlockLines, contentTags: ["sources"] },
 		];
 	};
 
@@ -1069,7 +1082,7 @@ function renderTaxesFiles(ctx: BriefCtx): CompactBriefFile[] {
 				...renderTable([cb.sec5ColKind, cb.sec5ColRate], rateRows, dash),
 				"",
 			);
-			blocks.push({ label: cb.sec5RatesHeading, lines: ratesLines });
+			blocks.push({ label: cb.sec5RatesHeading, lines: ratesLines, contentTags: ["rates"] });
 		}
 	}
 
@@ -1405,7 +1418,11 @@ function renderTaxesFiles(ctx: BriefCtx): CompactBriefFile[] {
 	} else {
 		detailsLines.push(cb.sec5NoDetailsNote, "");
 	}
-	blocks.push({ label: cb.sec5DetailsHeading, lines: detailsLines });
+	blocks.push({
+		label: cb.sec5DetailsHeading,
+		lines: detailsLines,
+		contentTags: ["taxes", "transfers", "levies"],
+	});
 
 	const kindCols: { year: number; header: string; supp: boolean; byRow: Map<number, number> }[] = [];
 	const kindLabels = new Map<number, string>();
@@ -1454,7 +1471,7 @@ function renderTaxesFiles(ctx: BriefCtx): CompactBriefFile[] {
 	} else {
 		kindsLines.push(cb.sec5NoDataNote);
 	}
-	blocks.push({ label: cb.sec5KindsHeading, lines: kindsLines });
+	blocks.push({ label: cb.sec5KindsHeading, lines: kindsLines, contentTags: ["income-kinds"] });
 
 	return buildSectionSplittableFiles(ctx, "taxes", blocks, {
 		promptLabelForPart: (_partNum, sections) =>
@@ -1841,10 +1858,29 @@ function renderTopicsFiles(ctx: BriefCtx): CompactBriefFile[] {
 		}
 		topicLines.push("");
 
+		const topicAreaCodes = new Set<string>();
+		for (const code of topic.codes ?? []) {
+			const lead = code.trim().split(".")[0];
+			if (/^\d+$/.test(lead)) topicAreaCodes.add(lead);
+		}
+		for (const yr of topic.years ?? []) {
+			for (const part of yr.parts ?? []) {
+				const rawCode = ("area_code" in part && typeof part.area_code === "string" ? part.area_code : part.code) ?? "";
+				const lead = rawCode.trim().split(".")[0];
+				if (/^\d+$/.test(lead)) topicAreaCodes.add(lead);
+			}
+		}
+		const topicContentTags: string[] = [`topic:${topic.id}`];
+		if (topic.measure === "interest") topicContentTags.push("interest");
+		if (topic.measure === "income") topicContentTags.push("taxes");
+		if ((topic.items?.length ?? 0) > 0) topicContentTags.push("levies", "taxes");
+
 		return {
 			label: displayName,
 			lines: idx === 0 ? [...headerLines, ...topicLines] : topicLines,
 			standaloneLines: [...headerLines, ...topicLines],
+			...(topicAreaCodes.size > 0 ? { areaCodes: [...topicAreaCodes] } : {}),
+			contentTags: topicContentTags,
 		};
 	});
 

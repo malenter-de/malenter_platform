@@ -1209,7 +1209,9 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		{ topic: "tasks", path: "/haushalt-aufgaben-2.txt", promptLabel: "Aufgaben (Bereich 4)", areaCodes: ["4"] },
 		{ topic: "tasks", path: "/haushalt-aufgaben-3.txt", promptLabel: "Aufgaben (Bereich 5)", areaCodes: ["5"] },
 	];
-	// 1-slot left for tasks + areaCodes ["4", "2"]: first preferred ("4") wins over earlier chunk ("2").
+	// F6 / Review 2 M3: selectTopicFiles includes EVERY chunk matching preferred areaCodes
+	// in preference order (area 4 before area 2, never dropping area 2) and falls back to
+	// all chunks of a split topic when metadata cannot narrow it down.
 	const qSportCulture = buildExampleQuestionPrompt(
 		"de",
 		"Musterstadt",
@@ -1219,11 +1221,16 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		"Wie viel für Sport und Kultur?",
 		["4", "2"],
 	);
-	assert.ok(qSportCulture.includes("/haushalt-themen.txt") && qSportCulture.includes("/haushalt-aufgaben-2.txt"));
-	assert.equal(
-		qSportCulture.includes("/haushalt-aufgaben-1.txt"),
-		false,
-		"F6: 1 remaining slot picks first-preferred area 4",
+	assert.ok(
+		qSportCulture.includes("/haushalt-themen.txt") &&
+			qSportCulture.includes("/haushalt-aufgaben-2.txt") &&
+			qSportCulture.includes("/haushalt-aufgaben-1.txt") &&
+			!qSportCulture.includes("/haushalt-aufgaben-3.txt"),
+		"M3: Sport+Kultur question names topics + both matching area chunks (4 and 2), skipping unrelated area 5",
+	);
+	assert.ok(
+		qSportCulture.indexOf("/haushalt-aufgaben-2.txt") < qSportCulture.indexOf("/haushalt-aufgaben-1.txt"),
+		"F6: preferred area 4 chunk precedes secondary area 2 chunk",
 	);
 
 	// Tasks-only (2 slots available) + areaCodes ["4", "2"]: picks BOTH area-4 chunk first, then area-2 chunk.
@@ -1242,11 +1249,12 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		"F6: tasks-only picks both matching chunks in preference order (4 before 2)",
 	);
 
-	// Chunk with 2 matching areaCodes beats chunk with 1 matching areaCode.
+	// Chunk with 2 matching areaCodes ranks before chunk with 1 matching areaCode.
 	const bothHitFiles = [
 		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
 		{ topic: "tasks", path: "/haushalt-aufgaben-1.txt", promptLabel: "Aufgaben (4)", areaCodes: ["4"] },
 		{ topic: "tasks", path: "/haushalt-aufgaben-2.txt", promptLabel: "Aufgaben (2, 4)", areaCodes: ["2", "4"] },
+		{ topic: "tasks", path: "/haushalt-aufgaben-3.txt", promptLabel: "Aufgaben (5)", areaCodes: ["5"] },
 	];
 	const qBothHit = buildExampleQuestionPrompt(
 		"de",
@@ -1257,9 +1265,13 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		"Sport und Kultur?",
 		["4", "2"],
 	);
-	assert.ok(qBothHit.includes("/haushalt-aufgaben-2.txt") && !qBothHit.includes("/haushalt-aufgaben-1.txt"));
+	assert.ok(
+		qBothHit.indexOf("/haushalt-aufgaben-2.txt") < qBothHit.indexOf("/haushalt-aufgaben-1.txt") &&
+			!qBothHit.includes("/haushalt-aufgaben-3.txt"),
+	);
 
-	// Secondary split topic with no matching areaCode keeps only primary file (does not attach an unrelated chunk).
+	// M3: secondary split topic with no matching areaCode names ALL chunks of that split list
+	// rather than silently dropping the topic or picking only chunk 1.
 	const qUnmatchedSecondary = buildExampleQuestionPrompt(
 		"de",
 		"Musterstadt",
@@ -1270,7 +1282,10 @@ test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area 
 		["9"],
 	);
 	assert.ok(
-		qUnmatchedSecondary.includes("/haushalt-themen.txt") && !qUnmatchedSecondary.includes("/haushalt-aufgaben-"),
+		qUnmatchedSecondary.includes("/haushalt-themen.txt") &&
+			qUnmatchedSecondary.includes("/haushalt-aufgaben-1.txt") &&
+			qUnmatchedSecondary.includes("/haushalt-aufgaben-2.txt") &&
+			qUnmatchedSecondary.includes("/haushalt-aufgaben-3.txt"),
 	);
 });
 
@@ -1498,9 +1513,9 @@ test("Review 2 M3 (unit): split taxes and topics briefs name the chunks holding 
 		years: [2020, 2021, 2022, 2023, 2024, 2025, 2026].map((yr) => ({
 			fiscal_year: yr,
 			has_page: true,
-			amount_eur: amountEur + (yr - 2020) * 10_000,
+			amount_eur: yr === 2026 ? amountEur : amountEur - (2026 - yr) * 10_000,
 			own_income_eur: 100_000,
-			subsidy_eur: amountEur - 100_000,
+			subsidy_eur: (yr === 2026 ? amountEur : amountEur - (2026 - yr) * 10_000) - 100_000,
 			interest_paid_eur: null,
 			interest_income_eur: null,
 			net_interest_eur: null,
