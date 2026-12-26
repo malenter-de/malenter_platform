@@ -15,6 +15,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
+/** Default loopback preview port (distinct from budget 4321 and elections 4322). */
+export const DEFAULT_PREVIEW_PORT = 4323;
+
 const MIME_TYPES = {
 	".html": "text/html; charset=utf-8",
 	".css": "text/css; charset=utf-8",
@@ -61,8 +64,8 @@ export function buildPreviewSite(apiDir, outDir = path.join(pkgRoot, ".astro/pre
 	return path.resolve(outDir);
 }
 
-/** Serve `distDir` and `/api/v1/*.json` from `apiDir` on loopback 127.0.0.1 only. */
-export async function startPreviewServer(distDir, apiDir, port = 4322) {
+/** Serve `distDir` and `/api/v1/*.json` from `apiDir` on loopback 127.0.0.1 only, falling back to a free port if busy. */
+export async function startPreviewServer(distDir, apiDir, port = DEFAULT_PREVIEW_PORT) {
 	const resolvedRoot = path.resolve(distDir);
 	const resolvedApi = path.resolve(apiDir);
 
@@ -104,10 +107,30 @@ export async function startPreviewServer(distDir, apiDir, port = 4322) {
 		}
 	});
 
-	await new Promise((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(port, "127.0.0.1", () => resolve(undefined));
-	});
+	const listenOn = (candidatePort) =>
+		new Promise((resolve, reject) => {
+			const onError = (err) => {
+				server.off("listening", onListening);
+				reject(err);
+			};
+			const onListening = () => {
+				server.off("error", onError);
+				resolve(undefined);
+			};
+			server.once("error", onError);
+			server.once("listening", onListening);
+			server.listen(candidatePort, "127.0.0.1");
+		});
+
+	try {
+		await listenOn(port);
+	} catch (err) {
+		if (port !== 0 && err && typeof err === "object" && "code" in err && err.code === "EADDRINUSE") {
+			await listenOn(0);
+		} else {
+			throw err;
+		}
+	}
 
 	const addr = server.address();
 	const actualPort = typeof addr === "object" && addr ? addr.port : port;
@@ -125,9 +148,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		console.error("usage: node web/termine/scripts/preview.mjs <folder>");
 		process.exit(2);
 	}
-	const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 4322;
+	const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : DEFAULT_PREVIEW_PORT;
 	const distDir = buildPreviewSite(folder);
-	const srv = await startPreviewServer(distDir, folder, Number.isFinite(port) ? port : 4322);
+	const srv = await startPreviewServer(distDir, folder, Number.isFinite(port) ? port : DEFAULT_PREVIEW_PORT);
 	console.log(`Calendar preview listening on ${srv.url} (127.0.0.1 only)`);
 	for (const sig of ["SIGINT", "SIGTERM"]) {
 		process.on(sig, async () => {

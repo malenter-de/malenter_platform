@@ -250,46 +250,80 @@ function resolveInstanceFileSync(opts: { apiDir?: string; instanceFile?: string;
 	);
 }
 
+function requireHttpUrl(table: Record<string, unknown>, key: string, fieldPath: string, source: string): string {
+	const value = table[key];
+	if (typeof value !== "string" || !value.trim()) {
+		throw new Error(`${source}: missing required entry "${fieldPath}".`);
+	}
+	const trimmed = value.trim();
+	if (!URL.canParse(trimmed)) {
+		throw new Error(`${source}: invalid URL for "${fieldPath}" (${JSON.stringify(trimmed)}).`);
+	}
+	const parsed = new URL(trimmed);
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		throw new Error(`${source}: "${fieldPath}" must use http:// or https://.`);
+	}
+	return trimmed;
+}
+
+function parseTerminePortalOverrides(
+	doc: Record<string, unknown>,
+	source: string,
+): Pick<PortalConfig, "site" | "feedback"> {
+	const portals = doc.portals;
+	if (typeof portals !== "object" || portals === null || Array.isArray(portals)) {
+		throw new Error(`${source}: missing required [portals.termine] table (calendar portal origin).`);
+	}
+	const termine = (portals as Record<string, unknown>).termine;
+	if (typeof termine !== "object" || termine === null || Array.isArray(termine)) {
+		throw new Error(`${source}: missing required [portals.termine] table (calendar portal origin).`);
+	}
+	const rec = termine as Record<string, unknown>;
+	const site = requireHttpUrl(rec, "site", "portals.termine.site", source).replace(/\/+$/, "");
+	const feedbackRaw = rec.feedback;
+	if (typeof feedbackRaw !== "object" || feedbackRaw === null || Array.isArray(feedbackRaw)) {
+		throw new Error(`${source}: missing required [portals.termine.feedback] table.`);
+	}
+	const fb = feedbackRaw as Record<string, unknown>;
+	return {
+		site,
+		feedback: {
+			de: requireHttpUrl(fb, "de", "portals.termine.feedback.de", source),
+			en: requireHttpUrl(fb, "en", "portals.termine.feedback.en", source),
+		},
+	};
+}
+
 let cachedPortalKey: string | null = null;
 let cachedPortal: CalendarPortalConfig | null = null;
 
 /**
- * Load municipality name and `[portal]` legal/project addresses from the active
- * `instance.toml`. Optional `TERMINE_SITE` or `[portal].calendar_site` sets the
- * calendar portal's canonical origin; otherwise falls back to `[portal].site`.
+ * Load municipality name, shared `[portal]` legal/project addresses, and required
+ * `[portals.termine]` (`site` + `feedback`) from the active `instance.toml`.
+ * Never falls back to `[portal].site`.
  */
 export function loadCalendarPortalConfigSync(
 	opts: { apiDir?: string; instanceFile?: string; cwd?: string; noCache?: boolean } = {},
 ): CalendarPortalConfig {
 	const filePath = resolveInstanceFileSync(opts);
 	const info = statSync(filePath);
-	const envSite = process.env.TERMINE_SITE?.trim() ?? "";
-	const cacheKey = `${filePath}|${info.mtimeMs}|${info.size}|${envSite}`;
+	const cacheKey = `${filePath}|${info.mtimeMs}|${info.size}`;
 	if (!opts.noCache && cachedPortal && cachedPortalKey === cacheKey) {
 		return cachedPortal;
 	}
 	const raw = readFileSync(filePath, "utf8");
 	const portal = parsePortalConfig(raw, filePath);
-	const doc = parseToml(raw);
+	const doc = parseToml(raw) as Record<string, unknown>;
 	const area = doc.area as Record<string, unknown> | undefined;
 	const municipality = typeof area?.name === "string" && area.name.trim() ? area.name.trim() : "";
 	if (!municipality) {
 		throw new Error(`${filePath}: missing required [area].name for calendar portal.`);
 	}
-	const portalTable = doc.portal as Record<string, unknown> | undefined;
-	const calendarSiteRaw =
-		envSite || (typeof portalTable?.calendar_site === "string" ? portalTable.calendar_site.trim() : "");
-	let site = portal.site;
-	if (calendarSiteRaw) {
-		const parsed = new URL(calendarSiteRaw);
-		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-			throw new Error(`${filePath}: calendar site must use http:// or https://.`);
-		}
-		site = calendarSiteRaw.replace(/\/+$/, "");
-	}
+	const termine = parseTerminePortalOverrides(doc, filePath);
 	const result: CalendarPortalConfig = {
 		...portal,
-		site,
+		site: termine.site,
+		feedback: termine.feedback,
 		municipality,
 	};
 	if (!opts.noCache) {

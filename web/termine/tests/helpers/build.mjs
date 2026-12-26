@@ -22,7 +22,6 @@ export function runTermineBuild(apiDir, outDir, extraEnv = {}) {
 	};
 	delete env.TERMINE_API_DIR;
 	delete env.TERMINE_INSTANCE_FILE;
-	delete env.TERMINE_SITE;
 	if (apiDir !== undefined && apiDir !== null) {
 		env.TERMINE_API_DIR = path.resolve(apiDir);
 	}

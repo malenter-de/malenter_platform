@@ -8,8 +8,7 @@ level = "municipality"
 
 [portal]
 languages = ["de", "en"]
-site = "https://kalender.seedorf.invalid"
-calendar_site = "https://kalender.seedorf.invalid"
+site = "https://haushalt.seedorf.invalid"
 project_name = "Seedorf Offen"
 source_code = "https://code.seedorf.invalid/platform"
 
@@ -30,5 +29,12 @@ de = "https://seedorf.invalid/barrierefreiheit/"
 en = "https://seedorf.invalid/en/accessibility/"
 
 [portal.feedback]
+de = "https://seedorf.invalid/#haushalt"
+en = "https://seedorf.invalid/en/#budget"
+
+[portals.termine]
+site = "https://kalender.seedorf.invalid"
+
+[portals.termine.feedback]
 de = "https://seedorf.invalid/#kalender"
 en = "https://seedorf.invalid/en/#calendar"
