@@ -84,6 +84,11 @@ def format_summary(result: LoadResult) -> str:
             diagnostics.append(f"{len(result.skipped_pages)} skipped statement pages ({grouped})")
     if result.outlined_pages:
         diagnostics.append(f"{len(result.outlined_pages)} outlined page(s)")
+    if result.other_plan_years:
+        other_desc = ", ".join(str(y) for y in result.other_plan_years)
+        diagnostics.append(
+            f"other plan year(s) in document not loaded: {other_desc} (run again with --plan-year)"
+        )
     diag_suffix = f"; {'; '.join(diagnostics)}" if diagnostics else ""
     return (
         f"load {result.load_id}{supp_part}: {result.units} units, {result.tables} tables "

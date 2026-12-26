@@ -210,6 +210,7 @@ class MappedReading:
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
+    other_plan_years: tuple[int, ...] = ()
 
     @property
     def line_count(self) -> int:
@@ -247,6 +248,7 @@ class LoadResult:
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
+    other_plan_years: tuple[int, ...] = ()
 
 
 def budget_pdf_version() -> str:
@@ -685,8 +687,10 @@ def map_reading(
                 f"Reading carries plan year(s) ({years_desc}), none matching plan_year={plan_year}"
             )
             raise LoadError(msg)
+        other_plan_years = tuple(y for y in reading.years if y != plan_year)
     else:
         selected_tables = list(reading.tables)
+        other_plan_years = ()
 
     filtered_reading = (
         Reading(
@@ -792,6 +796,7 @@ def map_reading(
         tax_overview_unreadable=tuple(filtered_reading.tax_overview_unreadable),
         skipped_pages=tuple(filtered_reading.skipped),
         outlined_pages=tuple(filtered_reading.outlined),
+        other_plan_years=other_plan_years,
     )
 
 
@@ -1222,4 +1227,5 @@ def load_reading(
         tax_overview_unreadable=mapped.tax_overview_unreadable,
         skipped_pages=mapped.skipped_pages,
         outlined_pages=mapped.outlined_pages,
+        other_plan_years=mapped.other_plan_years,
     )
