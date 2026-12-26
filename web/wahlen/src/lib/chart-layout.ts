@@ -152,7 +152,7 @@ interface PendingLabel {
 	y: number;
 }
 
-const WRAP_EXTRA_Y = 15;
+const WRAP_EXTRA_Y = 16;
 
 function resolveEndLabels(
 	pending: PendingLabel[],

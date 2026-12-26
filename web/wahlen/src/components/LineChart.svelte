@@ -316,7 +316,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 								<tspan
 									class="end-label-name"
 									x={s.endLabel.nameLines.length > 1 ? s.endLabel.labelX : undefined}
-									dy={lineIdx === 0 ? "0" : "1.15em"}
+									dy={lineIdx === 0 ? "0" : "1.4em"}
 								>
 									{line}
 								</tspan>
@@ -324,7 +324,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 							<tspan class="end-label-val"> {s.endLabel.valueText}</tspan>
 							{#if s.endLabel.yearSuffix}
 								{#if s.endLabel.yearOnNewLine}
-									<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.15em">{s.endLabel.yearSuffix}</tspan>
+									<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.4em">{s.endLabel.yearSuffix}</tspan>
 								{:else}
 									<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
 								{/if}

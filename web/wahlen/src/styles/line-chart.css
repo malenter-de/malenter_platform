@@ -390,6 +390,21 @@
 		display: block;
 	}
 
+	.line-chart-block .axis-label,
+	.line-chart-block .axis-unit,
+	.line-chart-block .end-label {
+		font-size: 10px;
+	}
+
+	.line-chart-block.is-paired .chart-svg-wide {
+		max-width: 34rem;
+	}
+
+	.line-chart-block .end-label-year,
+	.line-chart-block .break-badge-text {
+		font-size: 9.5px;
+	}
+
 	.line-chart-block .chart-svg-narrow,
 	.line-chart-block .narrow-extra-box {
 		display: none;
