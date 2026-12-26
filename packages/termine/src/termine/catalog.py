@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -155,17 +155,14 @@ def resolve_area_lookup_key(area_ref: str, municipality_ars: str) -> tuple[str, 
     return ("local", build_local_key(municipality_ars, area_ref))
 
 
-def load_places_file(
-    path: Path,
-    *,
-    known_areas: Collection[str] | None = None,
-) -> PlacesCatalog:
+def load_places_file(path: Path) -> PlacesCatalog:
     """Read and strictly validate ``calendar/places.toml``.
 
     Refuses unknown keys, duplicate slugs, any spelling shared by two places
-    after :func:`normalize_place`, invalid ``area``/``outside``/``area_open``
-    combinations, and (when ``known_areas`` is provided) unknown areas, naming
-    both ``path`` and the offending entry.
+    after :func:`normalize_place`, and invalid ``area``/``outside``/``area_open``
+    combinations, naming both ``path`` and the offending entry. Existence of
+    referenced areas in ``core.area`` is checked against the database during
+    ``match``.
     """
     raw = read_toml(path)
     reject_unknown_keys(raw, _PLACES_TOP_KEYS, path)
@@ -177,7 +174,6 @@ def load_places_file(
     places: list[PlaceDecl] = []
     seen_slugs: set[str] = set()
     seen_spellings: dict[str, str] = {}
-    known_area_set = frozenset(known_areas) if known_areas is not None else None
 
     for idx, entry in enumerate(entries_raw):
         prefix = f"place[{idx}]"
@@ -239,13 +235,6 @@ def load_places_file(
                 "must set exactly one of 'area', 'outside = true', or 'area_open = true'",
             )
 
-        if known_area_set is not None and area is not None and area not in known_area_set:
-            raise field_error(
-                path,
-                f"{entry_label}.area",
-                f"references unknown core area {area!r}",
-            )
-
         own_spellings = {normalize_place(s) for s in (name, *aliases)}
         for norm in sorted(own_spellings):
             if norm in seen_spellings:
@@ -272,16 +261,12 @@ def load_places_file(
     return PlacesCatalog(path=path, places=tuple(places))
 
 
-def load_optional_places(
-    instance_dir: Path,
-    *,
-    known_areas: Collection[str] | None = None,
-) -> PlacesCatalog | None:
+def load_optional_places(instance_dir: Path) -> PlacesCatalog | None:
     """Load ``<instance_dir>/calendar/places.toml`` if present, else return ``None``."""
     path = calendar_places_path(instance_dir)
     if not path.exists():
         return None
-    return load_places_file(path, known_areas=known_areas)
+    return load_places_file(path)
 
 
 def load_categories_file(path: Path) -> CategoriesCatalog:

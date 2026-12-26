@@ -150,7 +150,7 @@ class TestMalenteCalendarDeclarations:
     def test_malente_places_and_categories_catalogs_validate_strictly(self) -> None:
         """Items 13 & 14: Malente's places.toml and categories.toml validate and match sources."""
         sources = load_all_calendar_sources(MALENTE_INSTANCE)
-        places = load_optional_places(MALENTE_INSTANCE, known_areas={"timmdorf"})
+        places = load_optional_places(MALENTE_INSTANCE)
         categories = load_optional_categories(MALENTE_INSTANCE)
         assert places is not None
         assert categories is not None
@@ -202,7 +202,7 @@ class TestMalenteCalendarDeclarations:
 
     def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
         """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""
-        places = load_optional_places(MALENTE_INSTANCE, known_areas={"timmdorf"})
+        places = load_optional_places(MALENTE_INSTANCE)
         assert places is not None
         lookup = build_place_lookup(places.places)
 

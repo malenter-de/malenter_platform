@@ -343,13 +343,8 @@ def decide_matches(
                 continue
             ev_idx = idx_by_id[ev.event_id]
             target_idx = idx_by_id[final_target.event_id]
-            if (
-                ev.source_id == final_target.source_id
-                or (ev_idx.is_council and final_target.event_id in leader_council_ids)
-                or not ev_idx.norm_title
-                or ev_idx.norm_title != target_idx.norm_title
-                or ev_idx.place_key is None
-                or ev_idx.place_key != target_idx.place_key
+            if ev.source_id == final_target.source_id or (
+                ev_idx.is_council and final_target.event_id in leader_council_ids
             ):
                 rejected_past.append(ev)
                 continue

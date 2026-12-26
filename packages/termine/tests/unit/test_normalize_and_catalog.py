@@ -78,7 +78,7 @@ class TestPlacesCatalogValidation:
             "area_open = true\n",
             encoding="utf-8",
         )
-        cat = load_places_file(p, known_areas={"altbach"})
+        cat = load_places_file(p)
         assert [pl.slug for pl in cat.places] == ["rathaus", "kapelle-nachbarort", "buergerhaus"]
         assert cat.places[0].area == "altbach"
         assert cat.places[1].outside is True
@@ -117,10 +117,6 @@ class TestPlacesCatalogValidation:
                 '[[place]]\nslug = "a"\nname = "Ort A"\noutside = true\narea_open = true\n',
                 r"places\.toml.*place\[0\].*'a'.*exactly one",
             ),
-            (
-                '[[place]]\nslug = "a"\nname = "Ort A"\narea = "nonexistent"\n',
-                r"places\.toml.*place\[0\].*'a'.*unknown core area",
-            ),
         ],
     )
     def test_invalid_places_refused_naming_file_and_entry(
@@ -129,7 +125,7 @@ class TestPlacesCatalogValidation:
         p = tmp_path / "places.toml"
         p.write_text(toml_text, encoding="utf-8")
         with pytest.raises(InstanceConfigError, match=match_re):
-            load_places_file(p, known_areas={"altbach"})
+            load_places_file(p)
 
 
 class TestCategoriesCatalogAndPureResolvers:
