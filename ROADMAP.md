@@ -118,14 +118,9 @@ own commits, not before.)*
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
 `hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
-on 2026-12-26: `hh-ui-years`, `hh-core-handover` and `hh-ui-cash`.
-The portal's lane:
-
-| Step | Package | What a resident gets |
-|---|---|---|
-| 1 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
-
-The platform's lane:
+on 2026-12-26: `hh-ui-years`, `hh-core-handover`, `hh-ui-cash` and
+`hh-proof-texts`. That empties the portal's lane until `bt-ui`; the platform's
+lane:
 
 | Step | Package | What changes |
 |---|---|---|

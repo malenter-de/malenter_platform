@@ -129,7 +129,7 @@ export const de = {
 			interest: "Zinsen",
 		},
 		basisNoteAccountsRootOnly:
-			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
+			"Geplant. Der veröffentlichte Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteSupplementPlan:
 			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das tatsächliche Ergebnis: {link}.",
 		basisNoteSupplementPlanProvisional:
@@ -347,7 +347,7 @@ export const de = {
 	statementExplainers: {
 		result: "Ergebnisplan: Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen.",
 		financial:
-			"Finanzplan: Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
+			"Finanzplan: Der Plan für das Geld, das in einem Jahr ein- und ausgeht, einschließlich Investitionen und Krediten.",
 	} satisfies Record<Statement, string>,
 	nodeKinds: {
 		root: "Gesamthaushalt",
@@ -677,7 +677,7 @@ export const de = {
 		unavailableUnassigned:
 			"Einheiten ohne Zuordnung im Produktrahmen lassen sich zwischen Plänen nicht nach Kennung zuordnen — deshalb ist hier kein Vergleich möglich.",
 		departmentUnlinkedNote:
-			"Sachbereiche sind über die Jahre noch nicht verknüpft – den Vergleich über die Jahre finden Sie nach Aufgabe:",
+			"Ämter sind über die Jahre noch nicht verknüpft – den Vergleich über die Jahre finden Sie nach Aufgabe:",
 		unitUnlinkedNote:
 			"Für einzelne Einheiten sind frühere Haushaltspläne noch nicht verknüpft, weil die Pläne Einheiten unterschiedlich schlüsseln und benennen. Dasselbe Jahr nach Aufgabe:",
 		sameYearByTaskLink: "Jahr {year} nach Aufgabe ansehen",
@@ -703,7 +703,7 @@ export const de = {
 		svgDescAccounts:
 			"Flussbild des Jahresabschlusses {year}: links die laufenden Einnahmen nach Art ({income}), in der Mitte die laufenden Ausgaben ({expenses}) und rechts die laufenden Ausgaben nach Art.",
 		accountsRightNote:
-			"Der Jahresabschluss {year} schlüsselt die Ausgaben nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Ausgabenarten.",
+			"Der veröffentlichte Jahresabschluss {year} schlüsselt die Ausgaben nur nach Arten auf, nicht nach Aufgabenbereichen — rechts stehen deshalb die Ausgabenarten.",
 		roundingNote:
 			"Rundungsdifferenz: Die Einzelzeilen sind auf ganze Euro gerundet; ihre Summe weicht um {diff} von der abgedruckten Gesamtsumme ({printed}) ab.",
 		footnoteSurplus: "Mit Zinsen und internen Verrechnungen: Überschuss {result}.",
@@ -717,10 +717,12 @@ export const de = {
 		footnoteAccountsWithoutResult:
 			"Das Bild zeigt die laufenden Einnahmen und Ausgaben laut Jahresabschluss; das Jahresergebnis umfasst zusätzlich Zinsen (Ergebnis nicht ausgewiesen).",
 		bridgeLinkLabel: "Von den Einnahmen zum Ergebnis",
-		tableFromCaption: "Woher: laufende Einnahmen {year} nach Art und etwaiger Fehlbetrag (Beträge in Euro).",
-		tableToCaption: "Wohin: laufende Ausgaben {year} nach Aufgabenbereich und etwaiger Überschuss (Beträge in Euro).",
+		tableFromCaption:
+			"Woher: laufende Einnahmen {year} nach Art, dazu der Fehlbetrag, falls es einen gibt (Beträge in Euro).",
+		tableToCaption:
+			"Wohin: laufende Ausgaben {year} nach Aufgabenbereich, dazu der Überschuss, falls es einen gibt (Beträge in Euro).",
 		tableToCaptionAccounts:
-			"Wohin: laufende Ausgaben {year} nach Art laut Jahresabschluss und etwaiger Überschuss (Beträge in Euro).",
+			"Wohin: laufende Ausgaben {year} nach Art laut Jahresabschluss, dazu der Überschuss, falls es einen gibt (Beträge in Euro).",
 		tableColItem: "Einnahmenart",
 		tableColArea: "Aufgabenbereich",
 		tableColExpenseKind: "Ausgabenart",
@@ -805,11 +807,11 @@ export const de = {
 		rowFallbackWithUnitSubLabel: "Summe laut Nachtrag · aus: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Summe laut Nachtrag · aus: {unitName}",
 		partialRemainderLabel: "Übrige Posten dieser Zeile (im Nachtrag nicht einzeln)",
-		partialRemainderSubLabel: "rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten)",
+		partialRemainderSubLabel: "rechnerischer Rest (Zeilensumme minus gerundete Posten aus dem Vorbericht)",
 		partialRemainderWithUnitSubLabel:
-			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName} ({code})",
+			"rechnerischer Rest (Zeilensumme minus gerundete Posten aus dem Vorbericht) · aus: {unitName} ({code})",
 		partialRemainderWithUnitNameOnlySubLabel:
-			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName}",
+			"rechnerischer Rest (Zeilensumme minus gerundete Posten aus dem Vorbericht) · aus: {unitName}",
 		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {kindName} ({year})",
 		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
 		provenanceSingle: "Aus: {unit} ({pages}).",
@@ -826,14 +828,14 @@ export const de = {
 		unreportedAccountsOne: "1 weiterer Posten ist in dieser Spalte nicht ausgewiesen.",
 		unreportedAccountsMany: "{count} weitere Posten sind in dieser Spalte nicht ausgewiesen.",
 		accountsOnlyNote:
-			"Der Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Posten. Die geplanten Posten stehen im Haushaltsplan:",
+			"Der veröffentlichte Jahresabschluss {year} nennt nur die Summen je Einnahmenart, keine einzelnen Posten. Die geplanten Posten stehen im Haushaltsplan:",
 		accountsOnlyPlanLink: "Geplante Einnahmen {year} ansehen",
 		accountsPlanDiffNote:
 			"Die einzelnen Posten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
 		taxOverviewSourceNote:
 			"Einzelne Posten für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 		basisNoteAccountsOnly:
-			"Die einzelnen Posten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
+			"Die einzelnen Posten stammen aus dem Haushaltsplan; der veröffentlichte Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
 		basisNoteAccountsKindNoPlanSubpage:
 			"Tatsächlich. Der Plan {year} hat für diese Art keine eigene Einzelkonten-Seite; den fortgeschriebenen Plan zeigt die Tabelle unten, die Plan-Übersicht aller Arten:",
 		negativeAccountRingNote:
@@ -865,21 +867,21 @@ export const de = {
 			totalTransfers: "Summe Umlagen und Abgaben",
 			totalInterest: "Summe Zinsen (gesamter Haushalt)",
 			totalInterestFinanceOnly: "Summe Zinsen (allgemeine Finanzwirtschaft)",
-			interestOtherUnitOne: "Übrige Zinsaufwendungen ({unitName})",
-			interestOtherUnitsMany: "Übrige Zinsaufwendungen ({count} weitere Einheiten)",
-			interestOtherUnitsGeneric: "Übrige Zinsaufwendungen (weitere Bereiche des Haushalts)",
+			interestOtherUnitOne: "Übrige Zinsausgaben ({unitName})",
+			interestOtherUnitsMany: "Übrige Zinsausgaben ({count} weitere Einheiten)",
+			interestOtherUnitsGeneric: "Übrige Zinsausgaben (weitere Bereiche des Haushalts)",
 			interestWholeNote:
-				"Enthält die gesamten Zinsaufwendungen aller Einheiten im Haushalt ({wholeExact}), nicht nur der allgemeinen Finanzwirtschaft.",
+				"Enthält die gesamten Zinsausgaben aller Einheiten im Haushalt ({wholeExact}), nicht nur der allgemeinen Finanzwirtschaft.",
 			interestPartialOnlyNote:
-				"Hinweis: Zeigt nur die Zinsaufwendungen der allgemeinen Finanzwirtschaft ({shownExact}); der gesamte Haushalt weist hier keinen abweichenden Gesamtwert aus.",
+				"Hinweis: Zeigt nur die Zinsausgaben der allgemeinen Finanzwirtschaft ({shownExact}); der gesamte Haushalt weist hier keinen abweichenden Gesamtwert aus.",
 			districtLevyKeyFigure: "Kreisumlage {amount}",
 			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} – auf der Einnahmenseite ansehen",
 			interestKeyFigure: "Zinsen {amount}",
-			interestKeyFigureLinkAria: "Zinsen {amount} – Kreditzinsen auf der Einnahmenseite ansehen",
+			interestKeyFigureLinkAria: "Zinsen {amount} – auf der Einnahmenseite ansehen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:
-				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
+				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der veröffentlichte Jahresabschluss {year} keine einzelnen Posten nennt.",
 			taxOverviewSourceNote:
 				"Einzelne Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 			rowOnlyTransferLabel: "Umlagen (im Plan nur als Summe gedruckt)",
@@ -1325,10 +1327,10 @@ export const de = {
 		} satisfies Record<FigureMode, string>,
 		ringCentreIncomeLabelProvisional: "Einnahmen {year} (vorläufiges Ergebnis)",
 		ringCentreInterestLabel: {
-			actual: "Gezahlte Zinsen {year} (tatsächlich)",
-			planned: "Gezahlte Zinsen {year} (geplant)",
+			actual: "Zinsausgaben {year} (tatsächlich)",
+			planned: "Zinsausgaben {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
-		ringCentreInterestLabelProvisional: "Gezahlte Zinsen {year} (vorläufiges Ergebnis)",
+		ringCentreInterestLabelProvisional: "Zinsausgaben {year} (vorläufiges Ergebnis)",
 		explainer:
 			"Dieses Thema bündelt zusammengehörige Aufgaben und Gebäude aus dem Haushaltsplan zu einer Alltagssumme (laufende Ausgaben ohne interne Verrechnungen). Jeder Eintrag führt direkt zum Teilplan.",
 		explainerIncome:
@@ -1363,12 +1365,12 @@ export const de = {
 		dirPartialDropped: "im Nachtrag nicht einzeln",
 		dirUnreported: "Einzelposten nicht ausgewiesen",
 		explainerInterest:
-			"Gezeigt werden die gesamten gezahlten Kreditzinsen (Zinsaufwendungen) aller Bereiche im Haushalt. Zinserträge stehen daneben; die Differenz ergibt den Nettobetrag der Startseite.",
-		interestPaidLabel: "Gezahlte Zinsen (brutto) · {year}, {basis}",
+			"Gezeigt werden die Zinsausgaben aller Bereiche, vor allem für Kredite (im Plan „Zinsen und sonstige Finanzaufwendungen“). Daneben stehen die Zinserträge; dazu zählen auch Gewinnanteile (im Plan „Finanzerträge“).",
+		interestPaidLabel: "Zinsausgaben (brutto) · {year}, {basis}",
 		interestIncomeLabel: "Zinserträge (Einnahmen) · {year}, {basis}",
 		interestNetLabel: "Zinsen netto (Finanzergebnis) · {year}, {basis}",
 		interestNetSentence:
-			"Die Startseite zeigt den Nettobetrag {netShort} (genau {netExact}): {receivedExact} Zinserträge abzüglich {paidExact} gezahlte Zinsen.",
+			"Die Startseite zeigt den Nettobetrag {netShort} (genau {netExact}): {receivedExact} Zinserträge abzüglich {paidExact} Zinsausgaben.",
 		leviesLinkLabel: "Alle Umlagen, Abgaben und Zinsen {year} im Überblick (Kreis und Land)",
 		taxesDetailLinkLabel: "Alle einzelnen Steuerposten {year} auf der Einnahmenseite ansehen",
 		ownIncomeLabel: "Eigene Einnahmen · {year}, {basis}",
@@ -1377,7 +1379,7 @@ export const de = {
 		subsidyWordBalanced: "ausgeglichen",
 		subsidyWordSurplus: "Überschuss",
 		subsidySentenceCovered:
-			"Eigene Einnahmen decken {share} der laufenden Ausgaben; die übrigen {subsidyShort} trägt die Gemeinde aus allgemeinen Mitteln (Zuschuss = Ausgaben minus eigene Einnahmen, ohne interne Verrechnungen).",
+			"Eigene Einnahmen, etwa Gebühren oder Zuweisungen von Land und Kreis, decken {share} der laufenden Ausgaben. Den Rest, {subsidyShort}, trägt die Gemeinde aus allgemeinen Mitteln: Das ist der Zuschuss (ohne interne Verrechnungen).",
 		subsidySentenceNone:
 			"Dieses Thema hat {year} keine eigenen Einnahmen; die laufenden Ausgaben von {expensesShort} trägt die Gemeinde vollständig aus allgemeinen Mitteln (ohne interne Verrechnungen).",
 		subsidySentenceSurplus:
@@ -1431,11 +1433,11 @@ export const de = {
 		yearsHeading: "Über die Jahre",
 		yearsChartCaption: "Ausgaben für „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
 		yearsChartCaptionIncome: "Einnahmen aus „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
-		yearsChartCaptionInterest: "Gezahlte Zinsen über die Jahre (gesamter Haushalt, nicht preisbereinigt)",
+		yearsChartCaptionInterest: "Zinsausgaben über die Jahre (gesamter Haushalt, nicht preisbereinigt)",
 		yearsChartAltPrefix: "Säulendiagramm der Ausgaben für „{topicName}“ nach Haushaltsjahr, nicht preisbereinigt:",
 		yearsChartAltPrefixIncome:
 			"Säulendiagramm der Einnahmen aus „{topicName}“ nach Haushaltsjahr, nicht preisbereinigt:",
-		yearsChartAltPrefixInterest: "Säulendiagramm der gezahlten Zinsen nach Haushaltsjahr, nicht preisbereinigt:",
+		yearsChartAltPrefixInterest: "Säulendiagramm der Zinsausgaben nach Haushaltsjahr, nicht preisbereinigt:",
 		yearsScopeNote:
 			"Hinweis: Frühere Haushaltspläne teilen Gebäude oder Einzelaufgaben teils anders auf; die Spalte „Bereiche“ zeigt, wie viele Einträge je Jahr zusammengezählt wurden.",
 		compositionChangedTag: "anders zusammengesetzt",
@@ -1481,7 +1483,7 @@ export const de = {
 		yearsTableCaptionIncomeMixed:
 			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
 		yearsTableCaptionInterest:
-			"Gezahlte Zinsen (brutto), Zinserträge und Netto-Zinsen des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
+			"Zinsausgaben (brutto), Zinserträge und Zinsen netto des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
 		yearsColBasis: "Grundlage",
 		yearsTableBasisNote:
 			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (tatsächlich vor geplant vor Finanzplanung).",
@@ -1512,11 +1514,11 @@ export const de = {
 		yearsCsvColSubsidyMixed: "Zuschuss Ergebnis (EUR)",
 		yearsCsvColSubsidyPlanned: "Zuschuss geplant (EUR)",
 		yearsCsvColSubsidyPlanning: "Zuschuss Finanzplanung (EUR)",
-		yearsCsvColInterestPaidActual: "Gezahlte Zinsen tatsächlich (EUR)",
-		yearsCsvColInterestPaidProvisional: "Gezahlte Zinsen vorläufiges Ergebnis (EUR)",
-		yearsCsvColInterestPaidMixed: "Gezahlte Zinsen Ergebnis (EUR)",
-		yearsCsvColInterestPaidPlanned: "Gezahlte Zinsen geplant (EUR)",
-		yearsCsvColInterestPaidPlanning: "Gezahlte Zinsen Finanzplanung (EUR)",
+		yearsCsvColInterestPaidActual: "Zinsausgaben tatsächlich (EUR)",
+		yearsCsvColInterestPaidProvisional: "Zinsausgaben vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestPaidMixed: "Zinsausgaben Ergebnis (EUR)",
+		yearsCsvColInterestPaidPlanned: "Zinsausgaben geplant (EUR)",
+		yearsCsvColInterestPaidPlanning: "Zinsausgaben Finanzplanung (EUR)",
 		yearsCsvColInterestIncomeActual: "Zinserträge tatsächlich (EUR)",
 		yearsCsvColInterestIncomeProvisional: "Zinserträge vorläufiges Ergebnis (EUR)",
 		yearsCsvColInterestIncomeMixed: "Zinserträge Ergebnis (EUR)",
@@ -1542,8 +1544,8 @@ export const de = {
 		backlinkWithPartCount: "(insgesamt {count} Teile: {amount})",
 		backlinkItemsOnly: "(nur ausgewählte Konten: {amount})",
 		backlinkItemsOnlyNoAmount: "(nur ausgewählte Konten)",
-		backlinkInterestWholeBudget: "(Kreditzinsen im gesamten Haushalt: {amount})",
-		backlinkInterestWholeBudgetNoAmount: "(Kreditzinsen im gesamten Haushalt)",
+		backlinkInterestWholeBudget: "(Zinsausgaben im gesamten Haushalt: {amount})",
+		backlinkInterestWholeBudgetNoAmount: "(Zinsausgaben im gesamten Haushalt)",
 		backlinkPartName: "„{part}“",
 		backlinkJoinAnd: " und ",
 		planActualHeading: "Plan und Ergebnis {year} nebeneinander",
@@ -1557,7 +1559,7 @@ export const de = {
 		planActualRowIncome: "Laufende Einnahmen",
 		planActualRowOwnIncome: "Eigene Einnahmen",
 		planActualRowSubsidy: "Zuschuss der Gemeinde",
-		planActualRowInterestPaid: "Gezahlte Zinsen (brutto)",
+		planActualRowInterestPaid: "Zinsausgaben (brutto)",
 		planActualRowInterestIncome: "Zinserträge",
 		planActualRowInterestNet: "Zinsen netto",
 		noVillageNote: "Für einzelne Dörfer oder Ortsteile nennt der Haushaltsplan diese Beträge nicht.",
@@ -1661,7 +1663,7 @@ export const de = {
 		unitsLeadProvisional:
 			"Auszahlungen für Investitionen nach Einheit laut vorläufigem Ergebnis im Haushaltsplan {sourcePlanYear}, absteigend nach Betrag.",
 		unitsLeadAccountsFallback:
-			"Der Jahresabschluss {year} nennt nur Gesamtsummen. Die Aufteilung nach Einheit zeigt deshalb die vorläufigen Werte aus dem Haushaltsplan {sourcePlanYear}:",
+			"Der veröffentlichte Jahresabschluss {year} nennt nur Gesamtsummen. Die Aufteilung nach Einheit zeigt deshalb die vorläufigen Werte aus dem Haushaltsplan {sourcePlanYear}:",
 		unitsAccountsDiffNote:
 			"Die aufgeführten Einheiten ergeben {unitsExact}; die Gesamtfinanzrechnung {year} weist {totalExact} aus (Differenz: {diffExact}).",
 		unitsPlanDiffNote:
@@ -1861,7 +1863,7 @@ export const de = {
 		q3TableCaption:
 			"Kommunale Hebesätze in Prozent je Jahr mit Quellenangabe je Jahr (Statistisches Amt bis {statLastYear}, danach Haushaltssatzung).",
 		q3SentenceFallback: "Die Hebesätze lagen {lastYear} bei {summary}.",
-		q4Heading: "Was geht an Kreis und Land – und was kommt zurück?",
+		q4Heading: "Was geht an Kreis und Land – und was kommt vom Land?",
 		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
 		q4PanelEur: "Gesamt",
 		q4PanelPerResident: "Je Einwohner/in",
@@ -2087,7 +2089,7 @@ export const de = {
 		chartPointPlanned: "geplant {amount}",
 		chartPointPlanning: "Finanzplanung – noch nicht beschlossen {amount}",
 		planningNote:
-			"Die gestrichelten Jahre zeigen die Finanzplanung – noch nicht beschlossen – eine unverbindliche Vorschau auf die kommenden Jahre, kein beschlossener Haushaltsplan.",
+			"Die gestrichelten Jahre zeigen die Finanzplanung – noch nicht beschlossen: eine unverbindliche Vorschau auf die kommenden Jahre.",
 		planningGlossaryTerm: "Finanzplanung",
 		accountingSwitchNote:
 			"Jahre vor {year} sind nicht vergleichbar: Zum {date} hat die Gemeinde von der Kameralistik auf die Doppik umgestellt ({source}).",
@@ -2182,7 +2184,7 @@ export const de = {
 		ringOrdinaryExpensesNote:
 			"Darstellung und Anteile zeigen die laufenden Ausgaben ohne interne Verrechnungen — nur diese addieren sich ohne Doppelzählung zur Gesamtsumme des Plans.",
 		accountsPlanOnlyNote:
-			"Der Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; die Aufteilung oben zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
+			"Der veröffentlichte Jahresabschluss {year} schlüsselt das Jahr nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; die Aufteilung oben zeigt deshalb den Haushaltsplan {sourcePlanYear} (geplant).",
 		accountsPlanDiffNote: {
 			task: "Die Aufteilung nach Aufgaben beruht auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist {accountsExact} aus (Differenz: {diffExact}).",
 			department:
@@ -2242,9 +2244,8 @@ export const de = {
 			rounding:
 				"Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet; geringfügige Abweichungen liegen im Rahmen der Rundung von Cent auf ganze Euro.",
 			sums_only:
-				"Teilweise geprüft: Die in der Quelle angegebenen Summen wurden nachgerechnet und stimmen; eine landesrechtliche Musterform liegt nicht vor.",
-			unchecked:
-				"Ungeprüft: Die Quelle liefert eine flache Liste ohne landesrechtliche Musterform und ohne gedruckte Summen.",
+				"Teilweise geprüft: Die in der Quelle angegebenen Summen wurden nachgerechnet und stimmen; eine Vorlage des Landes zum Vergleich gibt es nicht.",
+			unchecked: "Ungeprüft: Die Quelle ist eine einfache Liste ohne Vorlage des Landes und ohne gedruckte Summen.",
 		} satisfies Record<Check, string>,
 		modes: {
 			planned: {
@@ -2393,7 +2394,7 @@ export const de = {
 					"Liefert die mehrjährige Übersicht über Steuern, wichtigste Finanzzuweisungen und Umlagen aus den Vorberichten (§ 6 Abs. 1 Nr. 1 GemHVO), geprüft gegen die Jahresabschlüsse.",
 				accounts:
 					"Liefert einen einzelnen Jahresabschluss mit seinen Spalten, der Ergebnis- und Finanzrechnung nach Art sowie den Prüfungen über Dokumente hinweg.",
-				plan: "Enthält einen einzelnen Haushaltsplan (Stand inkl. etwaiger Nachtragshaushalte) mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
+				plan: "Enthält einen einzelnen Haushaltsplan (Stand inkl. Nachtragshaushalte) mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
 				originalPlan:
 					"Enthält den ursprünglich beschlossenen Haushaltsplan vor Anwendung von Nachtragshaushalten (`x-frozen: when-supplemented`).",
 				lens: "Liefert den vollständigen Baum eines Haushaltsplans (gültiger Stand) unter einer Sicht (task oder department).",
@@ -2478,7 +2479,7 @@ export const de = {
 			lead: "Woher die Zahlen auf diesen Seiten kommen und wie wir sie prüfen.",
 			heldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 			heldBackIntro:
-				"Manche Tabellen zeigen wir nicht: wenn ihre Summen nicht aufgehen, oder wenn das Dokument dort erkennbar Falsches enthält, zum Beispiel die Summen des ganzen Haushalts unter einer einzelnen Einheit. Solche Fälle halten wir in einer öffentlichen Korrekturliste fest. Ihre Einträge haben KI-Modelle geschrieben und gegen die Originaldokumente gelesen; ein Mensch hat sie nicht geprüft. Fehlt ein Teilergebnisplan, fehlen seine Beträge in den Summen darüber – das Warnzeichen steht deshalb nur dort, wo eine zurückgehaltene Tabelle eine angezeigte Summe tatsächlich verändert (nicht bei rein finanzplanseitigen Lücken und nicht, wenn die Gesamtsumme des Jahres durch einen Jahresabschluss oder einen anderen vollständigen Plan bestätigt ist). In dieser Veröffentlichung:",
+				"Manche Tabellen zeigen wir nicht: wenn ihre Summen nicht aufgehen oder wenn das Dokument dort erkennbar Falsches enthält, das wir nicht berichtigen können. Was wir berichtigen, steht in einer öffentlichen Korrekturliste. Ihre Einträge haben KI-Modelle geschrieben und gegen die Originaldokumente gelesen; ein Mensch hat sie nicht geprüft. Fehlt ein Teilergebnisplan, fehlen seine Beträge in den Summen darüber. Ein Warnzeichen steht nur dort, wo eine zurückgehaltene Tabelle eine angezeigte Summe tatsächlich verändert. Es entfällt, wenn ein Jahresabschluss oder ein anderer vollständiger Plan die Gesamtsumme des Jahres bestätigt. In dieser Veröffentlichung:",
 			correctionsLink:
 				"Die öffentliche Korrekturliste auf github.com ansehen (je Gemeinde eine Datei corrections.toml)",
 			heldBackPlanZero: "Haushaltsplan {planYear}: 0 Tabellen zurückgehalten ({tables} Tabellen freigegeben).",
@@ -2490,15 +2491,15 @@ export const de = {
 			heldBackDocWithDetail: "{docLabel}: {detail} zurückgehalten ({tables} Tabellen freigegeben).",
 			accountsSections: {
 				firstWithMaxDiff:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil die veröffentlichten Jahresabschlüsse den Haushalt nur nach Arten aufschlüsseln. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung wichen sie bis zu {maxDiff} vom Jahresabschluss ab. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Im Jahresdiagramm sind sie gestrichelt. Sie haben keine eigene Seite und deshalb keinen Link in der Jahresliste.",
 				firstZeroDiff:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung stimmten sie auf den Euro mit den Jahresabschlüssen überein. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil die veröffentlichten Jahresabschlüsse den Haushalt nur nach Arten aufschlüsseln. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. In dieser Veröffentlichung stimmten sie auf den Euro mit den Jahresabschlüssen überein. Alle Vergleiche stehen auf der Datenseite. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Im Jahresdiagramm sind sie gestrichelt. Sie haben keine eigene Seite und deshalb keinen Link in der Jahresliste.",
 				firstNoComparisons:
-					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
+					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil die veröffentlichten Jahresabschlüsse den Haushalt nur nach Arten aufschlüsseln. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Im Jahresdiagramm sind sie gestrichelt. Sie haben keine eigene Seite und deshalb keinen Link in der Jahresliste.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts: "Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner.",
-				missingWithoutAccountsAndPerCapita: "Die folgenden weiteren Bereiche fehlen in dieser Veröffentlichung noch:",
+				missingWithoutAccountsAndPerCapita: "Diese Angaben fehlen in dieser Veröffentlichung noch:",
 			},
 			missingWithoutPerCapita: "Noch nicht enthalten sind die Jahresabschlüsse.",
 			supplementsSection: {
@@ -2528,25 +2529,25 @@ export const de = {
 				censusClauseMany:
 					"Nach den Volkszählungen {years} wurde diese Einwohnerzahl neu bestimmt. Ein Sprung in diesen Jahren kann allein von der neuen Zahl kommen.",
 				nonPublicDebtClauseOne:
-					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und privaten Geldgebern. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum steht {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
+					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und anderen privaten Stellen. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum steht {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
 				nonPublicDebtClauseMany:
-					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und privaten Geldgebern. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum stehen {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
+					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und anderen privaten Stellen. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum stehen {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
 			},
 			sections: [
 				{
 					id: "actual-before-plan",
 					heading: "Welchen Wert ein Jahr zeigt – Ist-Ergebnis vor Plan",
-					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
+					body: "Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Gibt es das noch nicht, zeigen wir den Plan. Was ursprünglich geplant war, können Sie unter der Überschrift jedes Jahres aufrufen. Das Ist-Ergebnis steht in einem späteren Haushaltsplan, noch bevor der Jahresabschluss des Jahres fertig ist. Es ist deshalb vorläufig. Die endgültigen Zahlen können davon abweichen. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Im Jahresdiagramm sind sie gestrichelt. Sie haben keine eigene Seite und deshalb keinen Link in der Jahresliste.",
 				},
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
 					heading: "Jede Summe wird nachgerechnet",
-					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, übernehmen wir eine Tabelle unverändert. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Wo sich gedruckte Zahlen widersprechen, zeigen wir eine Korrektur nur, wenn andere gedruckte Zahlen den richtigen Wert belegen.",
+					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, übernehmen wir eine Tabelle unverändert. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen.",
 				},
 				{
 					id: "corrections",
@@ -2566,7 +2567,7 @@ export const de = {
 				{
 					id: "original-names",
 					heading: "Namen wie im Original",
-					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur, wo andere gedruckte Zahlen ihnen nachweislich widersprechen.",
+					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien.",
 				},
 				{
 					id: "truncated-labels",
@@ -2582,7 +2583,7 @@ export const de = {
 				{
 					id: "income-accounts",
 					heading: "Woher die einzelnen Steuern und Abgaben kommen",
-					body: "Auf der Einnahmenseite schlüsseln wir Steuern, Gelder von Land und Bund, Abgaben an Kreis und Land sowie Zinsen einzeln auf. Diese Beträge stehen im Haushaltsplan bei den allgemeinen Finanzen der Gemeinde, soweit der Plan sie dort einzeln abdruckt. Auch andere Bereiche der Gemeinde können Steuern oder Fördergelder einnehmen. Deshalb kann die Gesamtsumme im ganzen Haushalt größer sein als die einzeln aufgeführten Posten. Ein Jahresabschluss nennt nur die Summen je Einnahmenart und keine einzelnen Posten.",
+					body: "Auf der Einnahmenseite schlüsseln wir Steuern, Gelder von Land und Bund, Abgaben an Kreis und Land sowie Zinsen einzeln auf. Diese Beträge stehen im Haushaltsplan bei den allgemeinen Finanzen der Gemeinde, soweit der Plan sie dort einzeln abdruckt. Auch andere Bereiche der Gemeinde können Steuern oder Fördergelder einnehmen. Deshalb kann die Gesamtsumme im ganzen Haushalt größer sein als die einzeln aufgeführten Posten. Die veröffentlichten Jahresabschlüsse nennen nur die Summen je Einnahmenart und keine einzelnen Posten.",
 				},
 				{
 					id: "investments-loans",
@@ -2592,7 +2593,7 @@ export const de = {
 				{
 					id: "units-across-years",
 					heading: "Warum einzelne Ämter und Einheiten über die Jahre nicht verknüpft sind",
-					body: "Seiten über mehrere Jahre gibt es für die Aufgabenbereiche, noch nicht für einzelne Sachbereiche und Einheiten. Der Grund: Die Haushaltspläne der Gemeinde schlüsseln und benennen einzelne Einheiten und Sachbereiche über die Jahre unterschiedlich, sodass sie sich noch nicht zuverlässig über mehrere Pläne hinweg verknüpfen lassen.",
+					body: "Seiten über mehrere Jahre gibt es für die Aufgabenbereiche, noch nicht für einzelne Ämter und Einheiten. Der Grund: Die Haushaltspläne der Gemeinde schlüsseln und benennen einzelne Einheiten und Ämter über die Jahre unterschiedlich, sodass sie sich noch nicht zuverlässig über mehrere Pläne hinweg verknüpfen lassen.",
 				},
 				{
 					id: "missing",
@@ -2640,9 +2641,9 @@ export const de = {
 					term: "Finanzplan",
 					germanTerm: null,
 					short:
-						"Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
+						"Der Plan für das Geld, das in einem Jahr ein- und ausgeht, einschließlich Investitionen und Krediten.",
 					definition:
-						"Welche Zahlungen in einem Jahr tatsächlich ein- und ausgehen, einschließlich Investitionen und Krediten.",
+						"Der Plan für das Geld, das in einem Jahr ein- und ausgeht, einschließlich Investitionen und Krediten.",
 				},
 				{
 					id: "ertraege",
@@ -2685,7 +2686,7 @@ export const de = {
 					short:
 						"Ein Fehlbetrag entsteht, wenn die laufenden Ausgaben samt Zinsen höher sind als die Einnahmen – ein Überschuss, wenn mehr eingenommen als ausgegeben wird.",
 					definition:
-						"Ein Fehlbetrag entsteht, wenn die laufenden Ausgaben samt Zinsen höher sind als die Einnahmen – ein Überschuss, wenn mehr eingenommen als ausgegeben wird. Ein Fehlbetrag (Defizit) muss aus Rücklagen gedeckt werden, während ein Überschuss den Rücklagen zufließt.",
+						"Ein Fehlbetrag entsteht, wenn die laufenden Ausgaben samt Zinsen höher sind als die Einnahmen – ein Überschuss, wenn mehr eingenommen als ausgegeben wird. Ein Fehlbetrag (Defizit) verringert das Eigenkapital: Er wird aus Rücklagen gedeckt oder in spätere Jahre vorgetragen. Ein Überschuss erhöht das Eigenkapital.",
 				},
 				{
 					id: "ansatz",
@@ -2723,8 +2724,8 @@ export const de = {
 					id: "teilplan",
 					term: "Teilplan",
 					germanTerm: null,
-					short: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder einen Sachbereich.",
-					definition: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder einen Sachbereich.",
+					short: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder ein Amt.",
+					definition: "Der Plan für einen Teil des Haushalts, zum Beispiel ein Produkt oder ein Amt.",
 				},
 				{
 					id: "produkt",
@@ -2757,8 +2758,10 @@ export const de = {
 					id: "verpflichtungsermaechtigung",
 					term: "Verpflichtungsermächtigung",
 					germanTerm: null,
-					short: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
-					definition: "Die Erlaubnis, schon jetzt Verträge zu schließen, die erst in späteren Jahren Geld kosten.",
+					short:
+						"Die Erlaubnis, schon jetzt Verträge für Investitionen zu schließen, die erst in späteren Jahren bezahlt werden.",
+					definition:
+						"Die Erlaubnis, schon jetzt Verträge für Investitionen zu schließen, die erst in späteren Jahren bezahlt werden.",
 				},
 				{
 					id: "einwohner-amtlich",
@@ -2775,13 +2778,14 @@ export const de = {
 					germanTerm: null,
 					short: "Der eigentliche Haushalt der Gemeinde ohne ausgegliederte Betriebe und Gesellschaften.",
 					definition:
-						"Der eigentliche Haushalt der Gemeinde ohne rechtlich selbstständige Eigenbetriebe, Zweckverbände oder kommunale Gesellschaften. Die amtliche Schuldenstatistik betrachtet zuerst diesen Kernhaushalt.",
+						"Der eigentliche Haushalt der Gemeinde ohne Eigenbetriebe, Zweckverbände und kommunale Gesellschaften. Die amtliche Schuldenstatistik betrachtet zuerst diesen Kernhaushalt.",
 				},
 				{
 					id: "hebesatz",
 					term: "Hebesatz",
 					germanTerm: null,
-					short: "Der Prozentsatz, mit dem die Gemeinde Grundsteuer und Gewerbesteuer für ihr Gebiet festlegt.",
+					short:
+						"Der Prozentsatz, mit dem die Gemeinde bestimmt, wie hoch Grundsteuer und Gewerbesteuer vor Ort ausfallen.",
 					definition:
 						"Der Prozentsatz, mit dem die Gemeinde selbst bestimmt, wie hoch Grundsteuer und Gewerbesteuer vor Ort ausfallen. Ein höherer Hebesatz bedeutet höhere Steuern für Eigentümerinnen und Eigentümer sowie Betriebe.",
 				},
@@ -2809,7 +2813,7 @@ export const de = {
 					germanTerm: null,
 					short: "Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt.",
 					definition:
-						"Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt (Zeilen 44 bis 48 im Gesamtfinanzplan und in der Gesamtfinanzrechnung).",
+						"Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt (Endbestand an Finanzmitteln im Gesamtfinanzplan und in der Gesamtfinanzrechnung).",
 				},
 				{
 					id: "kassenkredit",
@@ -2818,16 +2822,15 @@ export const de = {
 					short:
 						"Ein kurzfristiger Überbrückungskredit, wenn das Geld auf den laufenden Konten vorübergehend nicht ausreicht.",
 					definition:
-						"Ein kurzfristiger Überbrückungskredit (Liquiditätskredit, kein langfristiger Investitionskredit), mit dem die Gemeinde laufende Zahlungen ausgleicht, wenn der Kassenbestand vorübergehend unter null fällt.",
+						"Ein kurzfristiger Kredit (Liquiditätskredit, kein Kredit für Investitionen), mit dem die Gemeinde pünktlich zahlt, wenn das eigene Geld dafür vorübergehend nicht reicht.",
 				},
 				{
 					id: "uebertragene-ermaechtigungen",
 					term: "Übertragene Ermächtigungen",
 					germanTerm: null,
-					short:
-						"Geld aus einem Jahr, das nicht ausgegeben wurde und im nächsten Jahr noch für denselben Zweck ausgegeben werden darf.",
+					short: "Die Erlaubnis, nicht ausgegebenes Geld später noch für denselben Zweck auszugeben.",
 					definition:
-						"Geld aus einem Haushaltsjahr, das nicht ausgegeben wurde und im folgenden Jahr noch für denselben Zweck ausgegeben werden darf (Haushaltsreste im Jahresabschluss).",
+						"Die Erlaubnis, nicht ausgegebenes Geld später noch für denselben Zweck auszugeben: im laufenden Betrieb bis zum Ende des folgenden Jahres, bei Investitionen in der Regel, bis alles bezahlt ist.",
 				},
 				{
 					id: "investition",
@@ -3003,7 +3006,7 @@ export const de = {
 				"Zahlungen für Investitionen, Kredite und laufende Verwaltung {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
 			commitmentHeading: "Verpflichtungsermächtigungen (für Folgejahre)",
 			commitmentExplainer:
-				"Verpflichtungsermächtigungen erlauben es der Gemeinde, Aufträge schon {year} zu vergeben, die erst in späteren Jahren bezahlt werden. Sie sind keine Auszahlungen des Jahres {year}.",
+				"Verpflichtungsermächtigungen erlauben es der Gemeinde, Aufträge für Investitionen schon {year} zu vergeben, die erst in späteren Jahren bezahlt werden. Sie sind keine Auszahlungen des Jahres {year}.",
 			commitmentRegionLabel: "Tabelle Verpflichtungsermächtigungen vorher und nachher",
 			commitmentCaption:
 				"Verpflichtungsermächtigungen {year} (für Auszahlungen in Folgejahren): ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
@@ -3224,7 +3227,7 @@ export const de = {
 				heading: "Familie und Bildung",
 				questions: [
 					{
-						text: "Wie viel gibt {municipality} für Kinderbetreuung und Schulen aus – und wie viel davon bleibt nach eigenen Einnahmen als Netto-Kosten bei der Gemeinde?",
+						text: "Wie viel gibt {municipality} für Kinderbetreuung und Schulen aus – und wie viel schießt die Gemeinde nach eigenen Einnahmen zu?",
 						files: ["topics", "tasks"],
 						areaCodes: ["3", "2"],
 					},
@@ -3310,7 +3313,7 @@ export const de = {
 		headRules: [
 			"Nur aus diesen Dateien antworten; fehlt etwas: „steht nicht in den Daten“.",
 			"Zu jeder Zahl Jahr und Stand nennen (Plan, vorl. Ergebnis, Abschluss, Finanzplanung).",
-			"Ausgaben ≠ Netto-Kosten: beide oder das Ergebnis nennen.",
+			"Ausgaben ≠ Zuschuss: beide oder das Ergebnis nennen.",
 			"Gültige Zahlen nach Nachtrag nutzen.",
 			"Am Schluss die Seitenadresse (Basis + Pfad ab /) des Jahres nennen.",
 		],
@@ -3329,7 +3332,7 @@ export const de = {
 			},
 			tasks: {
 				title: "Aufgabenbereiche und Produktgruppen",
-				description: "Ausgaben, eigene Einnahmen und Netto-Kosten nach Aufgabenbereichen und Produktgruppen.",
+				description: "Ausgaben, eigene Einnahmen und Zuschuss nach Aufgabenbereichen und Produktgruppen.",
 				promptLabel: "Aufgabenbereiche und Produktgruppen",
 			},
 			topics: {
@@ -3340,7 +3343,7 @@ export const de = {
 			},
 			units: {
 				title: "Einzelne Einrichtungen und Produkte",
-				description: "Alle Einheiten und Produkte des neuesten Plans (Ausgaben, Einnahmen, Netto).",
+				description: "Alle Einheiten und Produkte des neuesten Plans (Ausgaben, Einnahmen, Zuschuss).",
 				promptLabel: "Einzelne Einrichtungen und Produkte",
 			},
 			investments: {
@@ -3404,10 +3407,10 @@ export const de = {
 		sec4ColResult: "Ergebnis",
 		sec4ColInterest: "Zinsen (netto)",
 		sec4ColPerResident: "Ausg./Einw.",
-		sec4ColResidents: "Einwohner (Stichtag)",
+		sec4ColResidents: "Einwohnerinnen und Einwohner (Stichtag)",
 		sec4ColPage: "Pfad",
 		sec4PopulationNote:
-			"Je Einwohnerin/Einwohner: geteilt durch amtliche Einwohnerzahl am 31.12. des Vorjahres (sonst neueste frühere; Finanzplanung: neueste).",
+			"Je Einwohnerin und Einwohner: geteilt durch amtliche Einwohnerzahl am 31.12. des Vorjahres (sonst neueste frühere; Finanzplanung: neueste).",
 		sec4NoPopulationNote:
 			"Amtliche Einwohnerzahlen sind in dieser Veröffentlichung nicht enthalten; Pro-Kopf-Beträge werden daher nicht ausgewiesen.",
 		sec4StatusActualAccounts: "Ist (Abschluss)",
@@ -3427,7 +3430,7 @@ export const de = {
 		secCashPath: "Verlauf und Tabelle (Zeilen 44 bis 48): {path}",
 		secCarryoverHeading: "Übertragene Ermächtigungen aus Jahresabschlüssen",
 		secCarryoverIntro:
-			"Geld aus einem Abschlussjahr, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf (nur Positionen mit Betrag).",
+			"Geld aus einem Abschlussjahr, das nicht ausgegeben wurde und später noch für denselben Zweck ausgegeben werden darf (nur Positionen mit Betrag).",
 		secCarryoverYearLine: "{year} ({path}): {items}",
 		sec5Heading: "Steuern, Umlagen und Zuweisungen nach Jahren",
 		sec5KindsHeading: "Laufende Einnahmen nach Arten",
@@ -3446,7 +3449,7 @@ export const de = {
 		sec5DetailsPathLevy: "Umlagen {pattern} ({years})",
 		sec5DetailsPlanViewPaths: "Plan-Ansicht für {year} (Jahresabschluss ohne Einzelkonten): {paths}.",
 		sec5DetailsAccountsOnlyNote:
-			"Hinweis zu Jahresabschlüssen ({years}): Der Jahresabschluss weist Einnahmen nur nach Arten aus (Tabelle unten); einzelne Steuern, Zuweisungen und Umlagen für {years} stammen aus dem jeweiligen Haushaltsplan.",
+			"Hinweis zu Jahresabschlüssen ({years}): Der veröffentlichte Jahresabschluss weist Einnahmen nur nach Arten aus (Tabelle unten); einzelne Steuern, Zuweisungen und Umlagen für {years} stammen aus dem jeweiligen Haushaltsplan.",
 		sec5DetailsSupplementOriginalNote:
 			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (Seiten: {taxPath}, {transferPath}; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
 		sec5TaxOverviewRowSumsNote:
@@ -3473,7 +3476,7 @@ export const de = {
 		sec6ColStatus: "Status / Quelle",
 		sec6ColBorrowing: "Neue Kredite",
 		sec6ColRepayment: "Tilgung",
-		sec6ColInterestPaid: "Zinsen gezahlt",
+		sec6ColInterestPaid: "Zinsausgaben",
 		sec6ColInterestReceived: "Zinserträge",
 		sec6ColInterestNet: "Zinsen netto",
 		sec6ColPage: "Pfad",
@@ -3501,21 +3504,21 @@ export const de = {
 		sec6NoDebtStatsNote: "Amtliche Schuldenstatistiken (Kernhaushalt) sind in dieser Veröffentlichung nicht enthalten.",
 		sec7Heading: "Aufgabenbereiche und Produktgruppen",
 		sec7Intro:
-			"Ausgaben, eigene Einnahmen und Netto-Kosten (Ausgaben minus Einnahmen; positiv = aus allgemeinen Mitteln finanziert, negativ = Netto-Überschuss).",
+			"Ausgaben, eigene Einnahmen und Zuschuss (Ausgaben minus Einnahmen; positiv = aus allgemeinen Mitteln finanziert, negativ = Überschuss).",
 		sec7CombinedNote:
 			"Neuester Plan {planYear} ({planStatus}) und neuestes Ergebnis mit Aufgaben-Aufschlüsselung {actualYear} ({actualStatus}). Pfade mit {yearPlaceholder} gelten für das jeweils genannte Jahr.",
 		sec7PathPrefixNote: "Seitenpfad für Einträge ohne führendes „/“: {prefix}{slugPlaceholder}/.",
 		sec7SingleNote: "Neuester Haushaltsplan {year} ({status}).",
 		sec7AccountsOnlyActualNote:
-			"Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabenbereichen oder Produktgruppen (Pfad: {path}).",
+			"Der veröffentlichte Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabenbereichen oder Produktgruppen (Pfad: {path}).",
 		sec7ColCode: "Code",
 		sec7ColName: "Bereich / Produktgruppe",
 		sec7ColExpenses: "Ausgaben",
 		sec7ColIncome: "Einnahmen",
-		sec7ColNet: "Netto",
+		sec7ColNet: "Zuschuss",
 		sec7ColExpensesYear: "Ausg. {year}",
 		sec7ColIncomeYear: "Einn. {year}",
-		sec7ColNetYear: "Netto {year}",
+		sec7ColNetYear: "Zuschuss {year}",
 		sec7ColPage: "Pfad",
 		sec8Heading: "Alltagsthemen über die Jahre (mit Suchbegriffen)",
 		sec8Intro:
@@ -3525,12 +3528,12 @@ export const de = {
 			"Aktuell ({year}, {status}): Ausgaben {expenses}, eigene Einnahmen {income}, Zuschuss {subsidy}.",
 		sec8NewestSummaryIncome: "Aktuell ({year}, {status}): Einnahmen {income}.",
 		sec8NewestSummaryInterest:
-			"Aktuell ({year}, {status}): gezahlte Zinsen {paid}, Zinserträge {received}, Zinsen netto {net}.",
+			"Aktuell ({year}, {status}): Zinsausgaben {paid}, Zinserträge {received}, Zinsen netto {net}.",
 		sec8SupplementDroppedNote:
 			"Hinweis zu {year}: Der Nachtragshaushalt nennt für dieses Thema keine Einzelkonten, sondern nur Zeilensummen ({rowSums}; Einzelkonten des Ursprungsplans siehe {taxesPath}).",
 		sec8CourseLabelExpenses: "Verlauf (Ausgaben)",
 		sec8CourseLabelIncome: "Verlauf (Einnahmen)",
-		sec8CourseLabelInterest: "Verlauf (gezahlte Zinsen)",
+		sec8CourseLabelInterest: "Verlauf (Zinsausgaben)",
 		sec8TagActual: "Ist",
 		sec8TagProvisional: "vorl. Ergebnis",
 		sec8TagPlanned: "Plan",
@@ -3540,12 +3543,12 @@ export const de = {
 		sec8NoTopicsNote: "Für diese Veröffentlichung sind keine kuratierten Alltagsthemen hinterlegt.",
 		sec9Heading: "Alle Einheiten des neuesten Plans ({year}, {status})",
 		sec9Intro:
-			"Neuester Plan, nach Ausgaben sortiert; Netto = Ausgaben minus Einnahmen. Seitenpfad jeder Einheit: {pathPattern}",
+			"Neuester Plan, nach Ausgaben sortiert; Zuschuss = Ausgaben minus Einnahmen. Seitenadresse jeder Einheit: {pathPattern}",
 		sec9ColName: "Einheit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Ausgaben",
 		sec9ColIncome: "Einnahmen",
-		sec9ColNet: "Netto",
+		sec9ColNet: "Zuschuss",
 		sec9ColSlug: "Slug",
 		sec9NoUnitsNote: "Für den neuesten Plan liegen keine einzelnen Einheiten vor.",
 		sec10Heading: "Investitionen im neuesten Plan ({year}, {status})",
@@ -3635,7 +3638,7 @@ export const de = {
 		answerFollowUpOriginalPlan: "Nach dem ursprünglichen Plan {planYear} wären es Ende {lastYear} {lastAmount}.",
 		answerFollowUpPlan: "Nach dem {planLabel} wären es Ende {lastYear} {lastAmount}.",
 		negativePlanNote:
-			"Ein negativer geplanter Kassenbestand ist keine langfristige Schuld: Die Gemeinde bräuchte dann rechnerisch einen Kassenkredit; ein Plan ist allerdings keine Kontoprognose.",
+			"Ein negativer geplanter Kassenbestand ist keine langfristige Schuld. Nach dieser Rechnung bräuchte die Gemeinde dann einen Kassenkredit. Ein Plan sagt aber den Kontostand nicht voraus.",
 		chartTitle: "Kassenbestand am Jahresende ({firstYear}–{lastYear})",
 		chartAltPrefix: "Verlauf des Kassenbestands am Jahresende ({firstYear} bis {lastYear}, nicht preisbereinigt):",
 		legendAccounts: "Jahresabschluss",
@@ -3692,9 +3695,9 @@ export const de = {
 		sectionId: "uebertraege",
 		heading: "Was aus {year} noch ausgegeben werden darf",
 		leadWithPrintedTotal:
-			"Aus {year} wurden {total} als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
+			"Aus {year} wurden {total} als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und später noch für denselben Zweck ausgegeben werden darf.",
 		leadNoPrintedTotal:
-			"Aus {year} wurden Mittel als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
+			"Aus {year} wurden Mittel als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und später noch für denselben Zweck ausgegeben werden darf.",
 		unitLineOne: "1 Betrag aus {year} darf noch später ausgegeben werden:",
 		unitLineMany: "{count} Beträge aus {year} dürfen noch später ausgegeben werden:",
 		unitLineWithTotalOne: "Aus {year} wurden {total} übertragen (1 Posten):",
@@ -3790,7 +3793,7 @@ export const de = {
 			"Ein Haushaltsplan legt fest, wie viel Geld die Gemeinde einnehmen und ausgeben will.",
 			"Der laufende Betrieb steht im Ergebnisplan, etwa für Kitas, Personal und Straßen.",
 			"Bauten, Investitionen und Kredite stehen getrennt davon im Finanzplan.",
-			"Ein Plan zeigt geplante Beträge, ein Jahresabschluss die tatsächlich ausgegebenen.",
+			"Ein Plan zeigt geplante Beträge, ein Jahresabschluss die tatsächlichen.",
 		],
 		topAskAiPrompt: "Eigene Frage stellen?",
 		bottomAskAiPrompt: "Ihre Frage war nicht dabei?",
@@ -3807,11 +3810,11 @@ export const de = {
 			question: "Was ist ein kommunaler Haushalt – und was bedeutet „Fehlbetrag“?",
 			figure: "{year} ({status}): {result} {word}",
 			bodyDeficit:
-				"Ein Fehlbetrag bedeutet: Die laufenden Ausgaben übersteigen die laufenden Einnahmen. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+				"Ein Fehlbetrag bedeutet: Die Ausgaben samt Zinsen sind höher als die Einnahmen. Das betrifft ein Jahr, nicht die gesamten Schulden.",
 			bodySurplus:
-				"Ein Überschuss bedeutet: Die laufenden Einnahmen übersteigen die laufenden Ausgaben. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+				"Ein Überschuss bedeutet: Die Einnahmen sind höher als die Ausgaben samt Zinsen. Das betrifft ein Jahr, nicht die gesamten Schulden.",
 			bodyBalanced:
-				"Ausgeglichen bedeutet: Laufende Einnahmen und Ausgaben decken sich. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+				"Ausgeglichen bedeutet: Die Einnahmen sind so hoch wie die Ausgaben samt Zinsen. Das betrifft ein Jahr, nicht die gesamten Schulden.",
 			linkLabel: "Haushalt {year} ansehen",
 		},
 		q2: {
@@ -3855,7 +3858,7 @@ export const de = {
 			figure: "{year} ({status}): {amount} Kassenbestand",
 			body: "Der Kassenbestand zeigt das Geld am Jahresende laut Gesamtfinanzrechnung oder Gesamtfinanzplan.",
 			bodyNegativePlan:
-				"Der Kassenbestand zeigt das Geld am Jahresende. Ein Minus im Plan bedeutet rechnerisch einen Kassenkredit, keine Kontoprognose.",
+				"Der Kassenbestand zeigt das Geld am Jahresende. Ein Minus im Plan heißt: Nach dieser Rechnung bräuchte die Gemeinde einen Kassenkredit. Den Kontostand sagt ein Plan nicht voraus.",
 			linkLabel: "Kassenbestand über die Jahre",
 		},
 		q3: {
@@ -3926,9 +3929,9 @@ export const de = {
 		},
 		q9: {
 			question: "Wie viel Geld fließt an Kreis, Land und Banken?",
-			figureBoth: "{year} ({status}): {levyLabel} {levy}, Kreditzinsen {interest}",
+			figureBoth: "{year} ({status}): {levyLabel} {levy}, Zinsausgaben {interest}",
 			figureLevyOnly: "{year} ({status}): {levyLabel} {levy}",
-			figureInterestOnly: "{year} ({status}): Kreditzinsen {interest}",
+			figureInterestOnly: "{year} ({status}): Zinsausgaben {interest}",
 			levyLabelDistrict: "Kreisumlage",
 			levyLabelAll: "Umlagen an Kreis und Land",
 			bodyIncome: "Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite.",
@@ -3976,7 +3979,7 @@ export const de = {
 			linkLabel: "Aufgaben A–Z",
 		},
 		q12: {
-			question: "Wie viele Rücklagen hat {municipality} – und wo stehen die Gemeindewerke?",
+			question: "Wie hoch sind die Rücklagen von {municipality} – und wo stehen die Gemeindewerke?",
 			body: "{reservesGap} {worksGap}",
 		},
 		q13: {
