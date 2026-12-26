@@ -1,0 +1,291 @@
+"""PostgreSQL system tests for ``wahlen`` idempotency, versioning and pre-commit checks.
+
+Skipped cleanly when ``MALENTER_TEST_DATABASE_URL`` is unset; runs against a
+fresh throwaway PostGIS database under ``just test-db`` and in the GitHub
+``full`` job.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import replace
+from typing import Any
+
+import psycopg
+import pytest
+
+from malenter import db
+from malenter.load import LoadError
+from wahlen.checks import AcceptedCheck
+from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
+from wahlen.load import load_election_input
+from wahlen.model import OptionRow, VoteRow
+
+pytestmark = pytest.mark.system
+
+
+def _decl_for(bundle_cfg: Any, source_id: str) -> Any:
+    for decl in bundle_cfg.elections:
+        for src in decl.sources:
+            if src.meta.id == source_id:
+                return src
+    raise AssertionError(f"Source {source_id!r} not found")
+
+
+@pytest.mark.timeout(60)
+def test_db_idempotency_versioning_and_second_source_order(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """Req. 3: idempotent reload, new SHA-256 & reader bump keep old version, second_source order."""
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    ni_ars = bundle.ars
+    prim_decl = _decl_for(bundle.cfg, "ni-be-2024")
+    sec_decl = _decl_for(bundle.cfg, "ni-be-2024-second")
+
+    with psycopg.connect(database_url) as conn:
+        # Load second_source FIRST — never becomes primary.
+        r_sec = load_election_input(
+            conn,
+            bundle.referendum_second,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=sec_decl,
+            filename="be24_second.xlsx",
+            sha256=sec_decl.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        assert (r_sec.role, r_sec.action, r_sec.version) == ("second_source", "inserted", 1)
+        assert read_election_inputs_from_db(conn, ars=ni_ars) == ()
+
+        # Load primary AFTER second_source — triggers second_source cross-check on both!
+        r_p1 = load_election_input(
+            conn,
+            bundle.referendum_primary,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=prim_decl,
+            filename="be24.xlsx",
+            sha256=prim_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+            reader="state_workbook 0.1.0",
+        )
+        assert (r_p1.role, r_p1.action, r_p1.version) == ("primary", "inserted", 1)
+        with conn.cursor() as cur:
+            prim_checks = {c.name: c for c in read_checks_from_db(cur, load_id=r_p1.load_id)}
+            sec_checks = {c.name: c for c in read_checks_from_db(cur, load_id=r_sec.load_id)}
+        assert prim_checks["second_source"].passed is True
+        assert sec_checks["second_source"].passed is True
+
+        # Identical SHA-256 + identical reader -> unchanged, no new load row.
+        r_same = load_election_input(
+            conn,
+            bundle.referendum_primary,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=prim_decl,
+            filename="be24.xlsx",
+            sha256=prim_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+            reader="state_workbook 0.1.0",
+        )
+        assert (r_same.action, r_same.load_id, r_same.version) == ("unchanged", r_p1.load_id, 1)
+
+        # Newer reader version -> version 2 becomes current; version 1 stays intact.
+        r_p2 = load_election_input(
+            conn,
+            bundle.referendum_primary,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=prim_decl,
+            filename="be24.xlsx",
+            sha256=prim_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+            reader="state_workbook 0.2.0",
+        )
+        assert (r_p2.action, r_p2.version) == ("updated", 2)
+
+        # New SHA-256 (corrected file) -> version 3 becomes current; versions 1 and 2 stay intact.
+        new_sha = hashlib.sha256(b"corrected-be24").hexdigest()
+        r_p3 = load_election_input(
+            conn,
+            bundle.referendum_primary,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=prim_decl,
+            filename="be24_korr.xlsx",
+            sha256=new_sha,
+            file_bytes=2050,
+            fetched_at="2026-12-26",
+            reader="state_workbook 0.2.0",
+        )
+        assert (r_p3.action, r_p3.version) == ("updated", 3)
+
+        rows = conn.execute(
+            """
+            SELECT version, is_current, (SELECT count(*) FROM wahlen.unit u WHERE u.load_id = l.id)
+            FROM wahlen.load l
+            WHERE l.role = 'primary'
+            ORDER BY version ASC
+            """
+        ).fetchall()
+        assert rows == [(1, False, 3), (2, False, 3), (3, True, 3)]
+
+
+@pytest.mark.timeout(60)
+def test_db_checks_stop_load_and_accepted_red_check_stored(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """Req. 4: red checks roll back with file/unit/figures; accepted red checks commit with reason."""
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    prim_decl = _decl_for(bundle.cfg, "ni-be-2024")
+    sec_decl = _decl_for(bundle.cfg, "ni-be-2024-second")
+
+    with psycopg.connect(database_url) as conn:
+        # 1. Wrong vote sum -> rolls back completely; error names file, unit and figures.
+        bad_unit = replace(
+            bundle.referendum_primary.units[2],
+            contests=(
+                replace(
+                    bundle.referendum_primary.units[2].contests[0],
+                    turnout=replace(
+                        bundle.referendum_primary.units[2].contests[0].turnout, valid=999
+                    ),
+                ),
+            ),
+        )
+        bad_sum = replace(
+            bundle.referendum_primary,
+            units=(*bundle.referendum_primary.units[:2], bad_unit),
+        )
+        with pytest.raises(LoadError) as exc_sum:
+            load_election_input(
+                conn,
+                bad_sum,
+                cfg=bundle.cfg,
+                publisher_source=bundle.publisher_source,
+                source_decl=prim_decl,
+                filename="bad_sum.xlsx",
+                sha256=prim_decl.meta.sha256,
+                file_bytes=2048,
+                fetched_at="2026-12-25",
+            )
+        msg_sum = str(exc_sum.value)
+        assert "bad_sum.xlsx" in msg_sum and "003" in msg_sum and "999" in msg_sum
+        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+
+        # 2. Polling district belonging to no place -> rolls back completely.
+        stray_unit = replace(
+            bundle.referendum_primary.units[2], number="099", source_ref="stray.xlsx:row 9"
+        )
+        bad_place = replace(
+            bundle.referendum_primary, units=(*bundle.referendum_primary.units, stray_unit)
+        )
+        with pytest.raises(LoadError, match=r"bad_place\.xlsx.*099"):
+            load_election_input(
+                conn,
+                bad_place,
+                cfg=bundle.cfg,
+                publisher_source=bundle.publisher_source,
+                source_decl=prim_decl,
+                filename="bad_place.xlsx",
+                sha256=prim_decl.meta.sha256,
+                file_bytes=2048,
+                fetched_at="2026-12-25",
+            )
+        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+
+        # 3. Unmapped ballot option -> rolls back completely.
+        fed_decl = _decl_for(bundle.cfg, "ni-btw-2025")
+        bad_opt_contest = replace(
+            bundle.federal_primary.contests[0],
+            options=(
+                *bundle.federal_primary.contests[0].options[:3],
+                OptionRow(4, "list", "Unbekannte Liste XYZ", "XYZ", "XYZ"),
+            ),
+        )
+        bad_opt = replace(bundle.federal_primary, contests=(bad_opt_contest,))
+        with pytest.raises(LoadError, match=r"bad_opt\.zip.*Unbekannte Liste XYZ"):
+            load_election_input(
+                conn,
+                bad_opt,
+                cfg=bundle.cfg,
+                publisher_source=bundle.publisher_source,
+                source_decl=fed_decl,
+                filename="bad_opt.zip",
+                sha256=fed_decl.meta.sha256,
+                file_bytes=2048,
+                fetched_at="2026-12-25",
+            )
+        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (0,)
+
+        # 4. Accepted red check -> commits and stores accepted=True + accepted_reason.
+        cfg_accept = replace(
+            bundle.cfg,
+            accepted_checks=(
+                AcceptedCheck(
+                    election="buergerentscheid-2024",
+                    check="votes_equal_valid",
+                    reason="Official print misprints valid total as 999 in unit 003.",
+                ),
+                AcceptedCheck(
+                    election="buergerentscheid-2024",
+                    check="ballots_equal_voters",
+                    reason="Official print misprints valid total as 999 in unit 003.",
+                ),
+            ),
+        )
+        res_acc = load_election_input(
+            conn,
+            bad_sum,
+            cfg=cfg_accept,
+            publisher_source=bundle.publisher_source,
+            source_decl=prim_decl,
+            filename="accepted_bad_sum.xlsx",
+            sha256=prim_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+        )
+        with conn.cursor() as cur:
+            stored = {c.name: c for c in read_checks_from_db(cur, load_id=res_acc.load_id)}
+        assert stored["votes_equal_valid"].passed is False
+        assert stored["votes_equal_valid"].status == "failed"
+        assert stored["votes_equal_valid"].accepted is True
+        assert stored["votes_equal_valid"].accepted_reason == (
+            "Official print misprints valid total as 999 in unit 003."
+        )
+
+        # 5. Differing second_source against stored primary -> rolls back and leaves primary alone.
+        diff_unit = replace(
+            bundle.referendum_second.units[2],
+            contests=(
+                replace(
+                    bundle.referendum_second.units[2].contests[0],
+                    votes=(VoteRow(1, votes=60), VoteRow(2, votes=49)),
+                ),
+            ),
+        )
+        diff_second = replace(
+            bundle.referendum_second,
+            units=(*bundle.referendum_second.units[:2], diff_unit),
+        )
+        with pytest.raises(LoadError, match=r"diff_second\.xlsx.*second_source"):
+            load_election_input(
+                conn,
+                diff_second,
+                cfg=bundle.cfg,
+                publisher_source=bundle.publisher_source,
+                source_decl=sec_decl,
+                filename="diff_second.xlsx",
+                sha256=sec_decl.meta.sha256,
+                file_bytes=1024,
+                fetched_at="2026-12-25",
+            )
+        assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (1,)

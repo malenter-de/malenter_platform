@@ -447,15 +447,17 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
 (`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
-and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
-`wa-votes` (`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
-`wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
+and municipal elections plus `wahlen-sh.de` second sources), `wa-load`
+(schema `wahlen` in migration `0033`, transactional loader, database read-back
+and `just pipeline` wiring), `wa-records` and `wa-votes` (`packages/wahlen`),
+`wa-web-base`, `wa-web-places`, `wa-web-council` and `wa-web-home`
+(`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
 `scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
 `sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'
-pages, the database loader, the data/method/glossary views, and switching
-`haushalt.yml` onto the shared upload/check scripts are still to do. What it is:
-[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
-answered (2026-12-25); the table there holds the decisions.)*
+pages, `wa-release` (`published.wahlen_*`), the data/method/glossary views, and
+switching `haushalt.yml` onto the shared upload/check scripts are still to do.
+What it is: [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions
+are answered (2026-12-25); the table there holds the decisions.)*
 
 ### Milestones
 

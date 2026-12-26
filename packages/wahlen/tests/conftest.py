@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import sys
 import zipfile
 from dataclasses import dataclass
 from datetime import date
@@ -262,6 +263,20 @@ class WahlenTestHelpers:
     make_unit: Any
     make_election: Any
     write_federal_zip: Any
+
+
+@pytest.fixture
+def invented_municipality(tmp_path: Path) -> Any:
+    """Build the invented Lower Saxony municipality fixture covering all 5 special scenarios."""
+    path = Path(__file__).resolve().parent / "invented_fixture.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_invented_fixture", path)
+    if spec is None or spec.loader is None:
+        msg = f"Could not load invented fixture module from {path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.build_invented_municipality(tmp_path)
 
 
 @pytest.fixture(scope="session")

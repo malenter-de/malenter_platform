@@ -457,15 +457,15 @@ gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
 migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
-`finanzstatistik`, `termine`, `intake`, `published`) default privileges;
+`finanzstatistik`, `termine`, `wahlen`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
+the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`) as well as
 `core.source` and `core.document`, and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
+domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, plus `public` for PostGIS) and writes
 `core.release` and `published` (including `published.source`,
 `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and
 `published.termine_*`);

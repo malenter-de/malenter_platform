@@ -186,9 +186,9 @@ loader, no publishing:
    dataset declares no register command of its own and no active register
    command sets `registers_all = true`.
 3. Every declared load command (such as `budget-load`, `population-load`,
-   `finance-stats-load`) in `(source.order, document.order)` order (plans
+   `finance-stats-load`, `wahlen-load`) in `(source.order, document.order)` order (plans
    before their supplements, population workbooks before the historical
-   timeline CSV).
+   timeline CSV, primary election files before `wahlen-sh.de` second sources).
 4. Each active dataset's declared release, optional freeze, and optional proof
    commands in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
@@ -388,8 +388,10 @@ until it accepts connections, runs
 package discovered by `python -m malenter datasets --packages`
 against it and removes the container afterwards whether the tests pass or fail.
 Loading population workbooks is documented in
-[population-pipeline.md](population-pipeline.md), and loading official finance
-statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md).
+[population-pipeline.md](population-pipeline.md), official finance
+statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md), and
+election files (`just wahlen-load --instance instances/<name> --source <id>
+--fetched-at <date> <file>`) in [packages/wahlen/README.md](../../packages/wahlen/README.md).
 
 On GitHub the `full` job of `ci.yml` runs them too: `scripts/ci-setup.sh`
 starts the same container there, and a database test without a server fails in
