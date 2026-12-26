@@ -202,9 +202,115 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 			} finally {
 				await srvSlow.close();
 			}
+			// L3: A hanging live /api/v1/dates.json must time out and fall back to the built hashed copy.
+			const srvHang = await startTermineServer(outDir, {
+				liveDatesStatus: 200,
+				liveDatesPayload: fx.dates,
+				liveDatesDelayMs: 12_000,
+			});
+			try {
+				await browser.goto(`${srvHang.origin}/?q=zeppelin`);
+				const hitAfterHang = await waitForCondition(
+					browser,
+					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t === '1 Termin' ? t : null; })()`,
+					4500,
+				);
+				assert.equal(hitAfterHang, "1 Termin", "L3: hanging live fetch must fall back to built copy within timeout");
+			} finally {
+				await srvHang.close();
+			}
 		} finally {
 			await browser.close();
 		}
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
+
+test("M3 + L4: cut SSR window never claims exact feed coverage, and empty 60-day window with later dates avoids false no-hits", async () => {
+	await mkdir(astroTmp, { recursive: true });
+	const tmp = await mkdtemp(path.join(astroTmp, "test-m3-l4-"));
+	try {
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
+		const baseFx = generateFixture(FIXTURE_NOW);
+		const sample = baseFx.dates.dates.find(
+			(d) => d.starts_on === "2026-05-15" && d.starts_at && d.feeds.includes("alles"),
+		);
+		assert.ok(sample);
+		const day = (n) => new Date(Date.UTC(2026, 4, 15 + n)).toISOString().slice(0, 10);
+
+		// M3: 80 dates all in feed "alles" -> cut SSR window (<=60 dates) must NOT render data-subscribe-exact.
+		const fxM3 = structuredClone(baseFx);
+		fxM3.dates.dates = [];
+		for (let i = 0; i < 80; i += 1) {
+			const on = day(1 + Math.floor(i / 2));
+			fxM3.dates.dates.push({
+				...sample,
+				event: `70000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+				title: `Alles-Termin ${i}`,
+				starts_on: on,
+				starts_at: `${on}T${i % 2 === 0 ? "10" : "15"}:00:00+02:00`,
+				ends_at: null,
+				ends_on: null,
+				series: false,
+				change: null,
+				feeds: ["alles"],
+			});
+		}
+		const apiM3 = path.join(tmp, "api-m3");
+		const outM3 = path.join(tmp, "dist-m3");
+		writeFixtureBundle(apiM3, fxM3);
+		const resM3 = runTermineBuild(apiM3, outM3);
+		assert.equal(resM3.status, 0, `${resM3.stdout}\n${resM3.stderr}`);
+		const htmlM3 = stripPropsAndScripts(await readFile(path.join(outM3, "index.html"), "utf8"));
+		assert.doesNotMatch(
+			htmlM3,
+			/data-subscribe-exact/,
+			"M3: cut start page must not claim feed holds exactly the window",
+		);
+		assert.match(htmlM3, /data-subscribe-holds-more/, "M3: cut start page must disclose feed holds more dates");
+		assert.match(htmlM3, /80/, "M3: feed count must come from whole built file (80)");
+
+		// L4: Only 2 upcoming dates, both 90 days ahead -> must NOT render data-no-hits ("Keine Termine für diese Auswahl").
+		const fxL4 = structuredClone(baseFx);
+		fxL4.dates.dates = [
+			{
+				...sample,
+				event: "80000000-0000-4000-8000-000000000001",
+				title: "Spätsommerfest",
+				starts_on: "2026-08-15",
+				starts_at: "2026-08-15T14:00:00+02:00",
+				ends_at: null,
+				ends_on: null,
+				series: false,
+				change: null,
+				feeds: ["alles"],
+			},
+			{
+				...sample,
+				event: "80000000-0000-4000-8000-000000000002",
+				title: "Erntemarkt",
+				starts_on: "2026-08-20",
+				starts_at: "2026-08-20T11:00:00+02:00",
+				ends_at: null,
+				ends_on: null,
+				series: false,
+				change: null,
+				feeds: ["alles"],
+			},
+		];
+		const apiL4 = path.join(tmp, "api-l4");
+		const outL4 = path.join(tmp, "dist-l4");
+		writeFixtureBundle(apiL4, fxL4);
+		const resL4 = runTermineBuild(apiL4, outL4);
+		assert.equal(resL4.status, 0, `${resL4.stdout}\n${resL4.stderr}`);
+		const htmlL4 = stripPropsAndScripts(await readFile(path.join(outL4, "index.html"), "utf8"));
+		assert.doesNotMatch(
+			htmlL4,
+			/data-no-hits/,
+			"L4: empty 60-day window with later dates must not show filter no-hits",
+		);
+		assert.match(htmlL4, /href="\/monat\/2026-08\/"/, "L4: later month must be linked");
 	} finally {
 		await rm(tmp, { recursive: true, force: true });
 	}
