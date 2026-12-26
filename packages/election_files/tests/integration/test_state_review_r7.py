@@ -133,3 +133,56 @@ def test_l3_votes_beside_blank_valid_emit_note(tmp_path: Path) -> None:
     assert len(mm) == 1
     assert mm[0].source_ref == "T:row 5"
     assert "148" in mm[0].message
+
+
+def _mt_rows(data_rows: list[list[object]], *, with_postal: bool = True) -> list[list[object]]:
+    top: list[object] = [""] * (10 if with_postal else 9) + [1, "ALP", "Partei"]
+    sub: list[object] = [
+        "Lfd. Nr",
+        "Gemeindekennziffer",
+        "Gemeindename",
+        "Regulär zu vergebende Sitze",
+        "Tatsächlich vergebene Sitze",
+        "Wahlberechtigte",
+        "Wähler insgesamt",
+        *(["Darunter Briefwähler"] if with_postal else []),
+        "Ungültige Stimmen",
+        "Gültige Stimmen",
+        "Stimmen",
+        "Mandate Frauen",
+        "Mandate Männer",
+    ]
+    return [
+        ["Endgültige Ergebnisse der Gemeindewahlen am 6. Mai 2018"],
+        top,
+        sub,
+        *data_rows,
+    ]
+
+
+def test_l4_municipal_table_keeps_county_summary_key_and_accepts_7_and_8_digits(
+    tmp_path: Path,
+) -> None:
+    """L4: 7/8-digit municipality keys accepted; 4/5-digit summary key kept as 5-digit county."""
+    rows = _mt_rows(
+        [
+            [1, 1055028, "Norddorf", 3, 3, 100, 50, 10, 1, 49, 49, 1, 2],
+            [2, "01055029", "Süddorf", 3, 3, 100, 50, 10, 1, 49, 49, 1, 2],
+            ["Kreis Testland gesamt", 1055, "", 6, 6, 200, 100, 20, 2, 98, 98, 2, 4],
+        ]
+    )
+    p = write_minimal_xlsx(tmp_path / "mt_county_sum.xlsx", [("Daten", rows, None, None)])
+    reading = read_election_file(p)
+    by_key = {u.area_key: u for u in reading.printed_totals}
+    assert set(by_key) == {"01055028", "01055029", "01055"}
+    county = by_key["01055"]
+    assert county.printed_name == "Kreis Testland gesamt"
+    assert any(a.level == "district" and a.key == "01055" for a in county.areas)
+
+
+def test_l4_municipal_table_refuses_short_key_on_municipality_row(tmp_path: Path) -> None:
+    """L4: a 4- or 5-digit key on a non-summary municipality row must be refused."""
+    rows = _mt_rows([[1, 1055, "Norddorf", 3, 3, 100, 50, 10, 1, 49, 49, 1, 2]])
+    p = write_minimal_xlsx(tmp_path / "mt_short_key.xlsx", [("Daten", rows, None, None)])
+    with pytest.raises(ElectionFileError, match="Gemeindekennziffer"):
+        read_election_file(p)
