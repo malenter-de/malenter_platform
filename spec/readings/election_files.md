@@ -44,7 +44,7 @@ Each entry is a `Unit`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS) |
+| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), or a higher-level area key (such as a 2-digit state code) for a higher-level summary row in `printed_totals[]` |
 | `number` | `str` | District number as printed; `""` for a municipality-level row in `printed_totals[]` |
 | `printed_name` | `str \| null` | District name as printed (from the file or its companion name file), or `null` when absent |
 | `kind` | `UnitKind` | `ballot_box`, `postal`, or `total` |
@@ -148,19 +148,25 @@ at construction and JSON validation):
   value in an integer column, a formula in a read data cell (including any
   formula cell omitting the optional XML `r` cell-reference attribute), an Excel
   error value (`#REF!`, `#N/A`, `#DIV/0!`, etc. — OOXML `t="e"` or BIFF
-  `BOOLERR` error cell), a damaged file, an unsupported or mismatched file
-  extension, an invalid title date, or a shifted/misaligned merged heading (in
-  `.xlsx`, Strict Open XML `.xlsx`, and `.xls`) stops the reading with
-  `ElectionFileError` naming the file and location. Special polling districts
-  (`Sonderwahlbezirke`, district numbers starting with `8`) are marked with a
-  `special_district` note; printed source remarks (`Hinweis:`) and companion
-  text boxes are preserved with `source_remark` and `companion_remark`. When a
-  statistical-office workbook or municipal table contains additional non-empty
-  worksheets beyond the first, each unread non-empty sheet is recorded in
-  `notes[]` with `extra_sheet_ignored` naming the sheet. When a municipal table
-  skips a printed summary row (such as `… gesamt`) that carries formulas, the
-  reading records a `skipped_formula_total` note naming the skipped row and its
-  `source_ref`.
+  `BOOLERR` error cell), an `.xlsx` worksheet whose XML metadata cannot be
+  inspected (such as a missing workbook XML, missing relationship, or mismatched
+  worksheet ZIP member name), a damaged file, an unsupported or mismatched file
+  extension, an invalid title date, a shifted/misaligned merged heading (in
+  `.xlsx`, Strict Open XML `.xlsx`, and `.xls`), an option column whose only
+  text comes from a heading spanning multiple option codes, or a repeated option
+  name within one contest stops the reading with `ElectionFileError` naming the
+  file and location. Special polling districts (`Sonderwahlbezirke`, district
+  numbers starting with `8`) are marked with a `special_district` note; printed
+  source remarks (`Hinweis:`) and companion text boxes are preserved with
+  `source_remark` and `companion_remark`. When a statistical-office workbook or
+  municipal table contains additional non-empty worksheets beyond the first,
+  each unread non-empty sheet is recorded in `notes[]` with
+  `extra_sheet_ignored` naming the sheet. When a municipal table encounters a
+  printed summary row (such as `… gesamt`), it checks whether the row carries
+  spreadsheet formulas: if it does, the row is skipped with a
+  `skipped_formula_total` note naming the skipped row and its `source_ref`; if
+  it carries plain values without formulas, it is emitted in `printed_totals[]`
+  as a `total` unit.
 - **Row widths, paired turnout and archive members are checked strictly.** A
   CSV row shorter or longer than its header, an ambiguous extra result CSV
   member, or a damaged archive fails cleanly with `ElectionFileError` (naming
@@ -184,7 +190,13 @@ at construction and JSON validation):
   (`entitled_with_card + entitled_added`) of the municipalities linked to it is
   never filed as a single municipality's own postal district: it stays a joint
   postal district and carries a `postal_district_exceeds_cards` note naming both
-  figures, without guessing which other municipalities share it. Where a file
+  figures, without guessing which other municipalities share it. Where a postal
+  row (or group of postal rows sharing a key) has no municipality linked to it
+  in the file, it has nothing to exceed: instead of
+  `postal_district_exceeds_cards` against `0`, it stays a joint postal district
+  and carries an `unlinked_postal_district` note stating that no municipality is
+  linked to it. Both rules apply across workbook and portal CSV readers. Where a
+  file
   carries postal districts, a `postal_mode_unstated` note never claims "no
   separate postal unit" as a fact and instead states that the file does not name
   the postal district. A municipality's own unshared postal district is not
