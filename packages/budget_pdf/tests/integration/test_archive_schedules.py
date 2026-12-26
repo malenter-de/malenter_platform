@@ -98,6 +98,9 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja25_by_key["equity_reserves_5yr"].check_status == "exact"
     assert ja25_by_key["debt_overview_report"].check_status == "exact"
     assert ja25_by_key["third_party_funds_memo"].check_status == "exact"
+    assert "cash_flow_memo" in ja25_by_key
+    assert ja25_by_key["cash_flow_memo"].is_empty_notice is True
+    assert ja25_by_key["cash_flow_memo"].pages == (90,)
 
     # 4. Plan 2022: unreadable VE page 78 reported cleanly
     r_p22 = read_schedules(
@@ -108,14 +111,33 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     )
     assert any(u.schedule == "ve_maturities" and u.page == 78 for u in r_p22.unreadable)
 
-    # 5. Annual accounts 2021: third-party funds readable, coded-font schedules marked unreadable
+    # 5. Annual accounts 2021 via production read_tables path: coded-font schedules point into
+    # their coded section blocks (annex >= p. 9, report >= p. 55), never cover page 1..3.
+    from budget_pdf.plans import read_tables
+    from budget_pdf.text import read_pages
+    from haushaltsrecht import get_state_profile
+
+    profile = get_state_profile(state)
+    full_ja21 = read_tables(
+        read_pages(by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"]),
+        profile=profile,
+        document_kind="annual_accounts",
+        document_year=2021,
+    )
+    assert any(t.schedule == "third_party_funds_memo" for t in full_ja21.schedules)
+    ja21_unreadable = {u.schedule: u for u in full_ja21.schedules_unreadable}
+    assert {"liabilities_maturity", "equity_reserves_5yr", "debt_overview_report"} <= set(
+        ja21_unreadable
+    )
+    assert ja21_unreadable["liabilities_maturity"].page >= 9
+    assert ja21_unreadable["equity_reserves_5yr"].page >= 55
+    assert ja21_unreadable["debt_overview_report"].page >= 55
     r_ja21 = read_schedules(
         by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"],
         document_kind="annual_accounts",
         document_year=2021,
         state=state,
     )
-    assert any(t.schedule == "third_party_funds_memo" for t in r_ja21.tables)
-    assert {"liabilities_maturity", "equity_reserves_5yr", "debt_overview_report"} <= {
-        u.schedule for u in r_ja21.unreadable
-    }
+    assert [(u.schedule, u.page) for u in r_ja21.unreadable] == [
+        (u.schedule, u.page) for u in full_ja21.schedules_unreadable
+    ]

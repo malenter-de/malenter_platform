@@ -640,3 +640,98 @@ def test_liabilities_maturity_memo_row_4_4_reference_does_not_collide_with_row_4
     # Every (row_key, column_meaning, fiscal_year) must be unique
     cell_keys = [(r.row_key, r.column_meaning, r.fiscal_year) for r in tbl.rows]
     assert len(cell_keys) == len(set(cell_keys))
+
+
+def test_coded_font_annual_accounts_pinpoints_schedule_blocks_in_german() -> None:
+    """Finding 5: coded-font schedules must point to their section block (not cover page 1) in German."""
+    profile = get_state_profile("SH")
+    pages = [
+        Page(number=1, lines=[_line([_w(50, "\ufffd" * 30, 700)])], repaired=0, unknown=150),
+        Page(number=2, lines=[_line([_w(50, "\ufffd" * 30, 700)])], repaired=0, unknown=545),
+        Page(number=5, lines=[_line([_w(50, "Schlussbilanz 2021 AKTIVA", 750)])]),
+        Page(number=8, lines=[_line([_w(50, "Schlussbilanz 2021 PASSIVA", 750)])]),
+        *[
+            Page(number=n, lines=[_line([_w(50, "\ufffd" * 40, 700)])], repaired=0, unknown=1500)
+            for n in range(9, 21)
+        ],
+        Page(number=21, lines=[_line([_w(50, "Anlagenspiegel zur Schlussbilanz 2021", 750)])]),
+        *[
+            Page(number=n, lines=[_line([_w(50, "\ufffd" * 40, 700)])], repaired=0, unknown=1600)
+            for n in range(23, 36)
+        ],
+        Page(number=36, lines=[_line([_w(50, "Ergebnisrechnung 2021", 750)])]),
+    ]
+    reading = read_schedules_pages(
+        pages, document_kind="annual_accounts", document_year=2021, profile=profile
+    )
+    by_sched = {u.schedule: u for u in reading.unreadable}
+    assert by_sched["liabilities_maturity"].page == 9
+    assert by_sched["equity_reserves_5yr"].page == 23
+    assert by_sched["debt_overview_report"].page == 23
+    for u in reading.unreadable:
+        assert "nicht lesbar" in u.reason.lower(), u.reason
+        assert "not readable" not in u.reason.lower(), u.reason
+
+
+def test_cash_flow_memo_blank_page_emits_empty_notice_table() -> None:
+    """Finding 5 (related): JA 2025 p. 90 prints cash-flow memo heading with no rows -> empty notice."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=90,
+        lines=[
+            _line([_w(50, "Finanzrechnung 2025", 780)]),
+            _line([_w(50, "Nachrichtlich:", 740)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "an das Land abzuführender Beitrag nach § 21 Abs. 2 AG-KHG, Einzahlungen aus der Veräußerung von Finanzanlagen und Tilgung von Krediten für Investitionen",
+                        720,
+                    )
+                ]
+            ),
+            _line([_w(260, "in EUR", 690), _w(340, "in EUR", 690), _w(420, "in EUR", 690)]),
+            _line([_w(50, "1 Bei Ämtern sind zusätzlich die Zeilen 35 d auszuweisen.", 620)]),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    memo = next((t for t in reading.tables if t.schedule == "cash_flow_memo"), None)
+    assert memo is not None
+    assert memo.is_empty_notice is True
+    assert memo.pages == (90,)
+    assert memo.check_status == "empty_notice"
+
+
+def test_read_tables_does_not_buffer_all_non_schedule_pages() -> None:
+    """Finding 9: read_tables streams pages and retains only schedule/landmark/coded candidates."""
+    import gc
+    import weakref
+
+    from budget_pdf.plans import read_tables
+
+    profile = get_state_profile("SH")
+    refs: list[weakref.ref[Page]] = []
+    max_live_ordinary = 0
+
+    def _page_stream():
+        nonlocal max_live_ordinary
+        for n in range(1, 61):
+            pg = Page(number=n, lines=[_line([_w(50, f"Unrelated narrative page {n}", 700)])])
+            refs.append(weakref.ref(pg))
+            yield pg
+            del pg
+            gc.collect()
+            live = sum(1 for r in refs if r() is not None)
+            max_live_ordinary = max(max_live_ordinary, live)
+
+    reading = read_tables(
+        _page_stream(),
+        profile=profile,
+        document_kind="budget_plan",
+        document_year=2026,
+    )
+    assert reading.pages == 60
+    # Streaming read_tables must not retain all 60 unrelated pages in memory at once.
+    assert max_live_ordinary < 15, f"read_tables retained {max_live_ordinary} unrelated pages"
