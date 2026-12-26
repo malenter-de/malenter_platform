@@ -38,6 +38,7 @@ from beteiligungen.answers import (
     get_organisation,
     list_organisation_areas,
     list_organisations,
+    load_release,
 )
 from beteiligungen.freeze import build_frozen_answers, freeze_release
 from beteiligungen.instance import HoldingsSourceConfig, load_holdings_source, load_instance
@@ -527,7 +528,8 @@ def test_transfer_two_municipalities_joint_owner_conversion_and_grandchild(
         get_organisation(conn, "991620000001", "does-not-exist", release=rel.label)
 
     # 6. Full OpenAPI 3.1 validation & frozen JSON write
-    answers = build_frozen_answers(conn, release=rel.label, spec_path=SPEC_PATH)
+    snapshot = load_release(conn, rel.label)
+    answers = build_frozen_answers(snapshot, spec_path=SPEC_PATH)
     routes = {route for _op, route, _payload in answers}
     assert "/v1/organisations" in routes
     assert "/v1/organisations/991620000001" in routes

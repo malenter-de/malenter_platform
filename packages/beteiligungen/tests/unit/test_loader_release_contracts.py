@@ -471,13 +471,13 @@ class _FakeCursor:
             "d.source_id = %s" in low or "ds.source_id = %s" in low
         ):
             if "dataset_document_source" in low:
-                wanted, ds_id, ds_src_id, doc_src_id, area_id = (
+                wanted, doc_src_id, ds_src_id, area_id = (
                     set(p[0]),
                     str(p[1]),
                     str(p[2]),
-                    str(p[3]),
-                    p[4],
+                    p[3],
                 )
+                ds_id = "beteiligungen"
             else:
                 wanted, ds_id, ds_src_id, doc_src_id, area_id = (
                     set(p[0]),
