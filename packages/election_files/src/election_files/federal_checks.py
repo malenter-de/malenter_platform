@@ -149,6 +149,18 @@ def validate_contest_options(
                     mismatched_indices.append((r_idx, row_sum, new_uc.turnout.valid))
                 else:
                     valid_row_indices.append(r_idx)
+            elif any(v.votes is not None for v in new_uc.votes):
+                row_sum = sum(v.votes for v in new_uc.votes if v.votes is not None)
+                notes.append(
+                    ReadingNote(
+                        code="votes_sum_mismatch",
+                        message=(
+                            f"Option votes sum to {row_sum}, printed valid is missing "
+                            f"({remapped_contest.kind})"
+                        ),
+                        source_ref=rows[r_idx].source_ref,
+                    )
+                )
 
         if mismatched_indices:
             offenders = _find_single_non_option_headings(
