@@ -559,3 +559,100 @@ test("Brief 5 (browser): at 375 px no middot separator stands alone on a line an
 		await topicServer.close();
 	}
 });
+
+test("Brief 6 & hh-ui-years L1 (browser): wrapped per-resident panel titles do not clip at 320 px WCAG 1.4.12 and /statistik/ narrow charts keep >= 4 year labels", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const WCAG_SPACING_CSS =
+		"* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+
+	// 1. Brief 6: /verlauf/ at 320 px with WCAG 1.4.12 text spacing renders "Je Einwohnerin und Einwohner" without clipping or overlap.
+	await browser.setViewport(320, 812);
+	await browser.goto(`${server.origin}/verlauf/`);
+	const verlaufCheck = await browser.eval(`(() => {
+		const style = document.createElement("style");
+		style.textContent = ${JSON.stringify(WCAG_SPACING_CSS)};
+		document.head.appendChild(style);
+		const found = [];
+		const issues = [];
+		for (const svg of document.querySelectorAll(".history-svg-narrow")) {
+			const svgRect = svg.getBoundingClientRect();
+			if (svgRect.width === 0 || svgRect.height === 0) continue;
+			for (const pt of svg.querySelectorAll("text.panel-title")) {
+				const txt = (pt.textContent || "").replace(/\\s+/g, " ").trim();
+				found.push(txt);
+				const r = pt.getBoundingClientRect();
+				if (r.left < svgRect.left - 1 || r.right > svgRect.right + 1 || r.top < svgRect.top - 1) {
+					issues.push({ kind: "clip", txt, left: Math.round(r.left), right: Math.round(r.right), svgRight: Math.round(svgRect.right) });
+				}
+				const panel = pt.closest(".history-panel");
+				if (panel) {
+					for (const other of panel.querySelectorAll("text.y-tick, text.history-break-label, text.history-gap-label")) {
+						const or = other.getBoundingClientRect();
+						if (or.width === 0 || or.height === 0) continue;
+						const ox = Math.min(r.right, or.right) - Math.max(r.left, or.left);
+						const oy = Math.min(r.bottom, or.bottom) - Math.max(r.top, or.top);
+						if (ox > 1 && oy > 1) {
+							issues.push({ kind: "overlap", txt, other: other.textContent?.trim() });
+						}
+					}
+				}
+			}
+		}
+		return { found, issues };
+	})()`);
+	assert.ok(
+		verlaufCheck.found.some((txt) => txt.includes("Je Einwohnerin") && txt.includes("und Einwohner")),
+		`expected "Je Einwohnerin und Einwohner" panel title on /verlauf/, got ${JSON.stringify(verlaufCheck.found)}`,
+	);
+	assert.equal(
+		verlaufCheck.found.some((txt) => txt.includes("Einwohner/in")),
+		false,
+		"slashed Einwohner/in must not appear on /verlauf/",
+	);
+	assert.deepEqual(verlaufCheck.issues, [], "wrapped panel titles must not clip or overlap at 320 px WCAG 1.4.12");
+
+	// 2. hh-ui-years L1: /statistik/ long-series charts (>12 years) show >= 4 year labels at 320 px (WCAG 1.4.12) and 699 px with zero overlap.
+	for (const [w, withSpacing] of [
+		[320, true],
+		[699, false],
+	]) {
+		await browser.setViewport(w, 900);
+		await browser.goto(`${server.origin}/statistik/`);
+		const statsCheck = await browser.eval(`(() => {
+			if (${withSpacing}) {
+				const style = document.createElement("style");
+				style.textContent = ${JSON.stringify(WCAG_SPACING_CSS)};
+				document.head.appendChild(style);
+			}
+			const longCharts = [];
+			const overlaps = [];
+			for (const svg of document.querySelectorAll(".years-svg-narrow")) {
+				const svgRect = svg.getBoundingClientRect();
+				if (svgRect.width === 0 || svgRect.height === 0) continue;
+				const barYears = new Set([...svg.querySelectorAll("[data-year]")].map((el) => el.dataset.year).filter(Boolean));
+				if (barYears.size <= 12) continue;
+				const ticks = [...svg.querySelectorAll("text.year-tick")];
+				const tickRects = ticks.map((el) => ({ txt: el.textContent?.trim(), r: el.getBoundingClientRect() }));
+				longCharts.push({ bars: barYears.size, tickCount: ticks.length, ticks: tickRects.map((t) => t.txt) });
+				for (let i = 1; i < tickRects.length; i += 1) {
+					const a = tickRects[i - 1];
+					const b = tickRects[i];
+					if (a.r.right > b.r.left - 1) {
+						overlaps.push({ a: a.txt, b: b.txt, aRight: Math.round(a.r.right), bLeft: Math.round(b.r.left) });
+					}
+				}
+			}
+			return { longCharts, overlaps };
+		})()`);
+		assert.deepEqual(statsCheck.overlaps, [], `/statistik/ @ ${w}px: narrow year ticks must not overlap`);
+		for (const c of statsCheck.longCharts) {
+			assert.ok(
+				c.tickCount >= 4,
+				`/statistik/ @ ${w}px: long-series chart (${c.bars} years) should show >= 4 year labels, got ${c.tickCount} (${JSON.stringify(c.ticks)})`,
+			);
+		}
+	}
+});

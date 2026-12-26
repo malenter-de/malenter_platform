@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
+import { de } from "../src/copy/de.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
 import { prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
@@ -301,4 +302,75 @@ test("Brief 4 (unit): ring and topic labels use two-line room before cutting and
 	for (const fullName of testLabels) {
 		assert.ok(ringHtml.includes(fullName), `full name "${fullName}" must remain in list and <title>`);
 	}
+});
+
+test("Brief 6 (unit): development per-resident panel titles write both forms out and wrap in narrow HistoryChart", async () => {
+	assert.equal(de.development.q1PanelPerResident, "Je Einwohnerin und Einwohner");
+	assert.equal(de.development.q4PanelPerResident, "Je Einwohnerin und Einwohner");
+	assert.equal(
+		JSON.stringify(de).includes("Einwohner/in"),
+		false,
+		"de.ts must not contain slashed Einwohner/in anywhere",
+	);
+
+	// Verify narrow HistoryChart wraps long panel title across multiple <tspan> lines.
+	const labelRowsUrl = await import.meta.resolve("../src/lib/label-rows.ts");
+	const historyChartUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/HistoryChart.svelte"), {
+		"d3-scale": import.meta.resolve("d3-scale"),
+		"d3-shape": import.meta.resolve("d3-shape"),
+		"../lib/label-rows.ts": labelRowsUrl,
+	});
+	const HistoryChart = (await import(historyChartUrl)).default;
+	const { body } = render(HistoryChart, {
+		props: {
+			idPrefix: "test-hist",
+			model: {
+				captionTitle: "Schulden (2020–2024)",
+				altSentence: "Schuldenverlauf.",
+				years: [2020, 2021, 2022, 2023, 2024],
+				breakNotes: [],
+				panels: [
+					{
+						id: "total",
+						title: "Gesamt",
+						yTicks: [
+							{ value: 0, label: "0 €" },
+							{ value: 1000, label: "1.000 €" },
+						],
+						breaks: [],
+						gapYears: [],
+						gapRange: null,
+						series: [],
+					},
+					{
+						id: "per-resident",
+						title: "Je Einwohnerin und Einwohner",
+						yTicks: [
+							{ value: 0, label: "0 €" },
+							{ value: 500, label: "500 €" },
+						],
+						breaks: [],
+						gapYears: [],
+						gapRange: null,
+						series: [],
+					},
+				],
+			},
+			fixedWidth: 680,
+			fixedPadLeft: 92,
+			fixedPadRight: 28,
+			breakLegendLabel: "Bruch",
+			planLegendLabel: "Plan",
+			accountsLegendLabel: "Jahresabschluss",
+			missingGapWord: "fehlt",
+		},
+	});
+	const narrowMatch = body.match(/<svg class="history-svg-narrow[\s\S]*?<\/svg>/);
+	assert.ok(narrowMatch, "expected narrow HistoryChart SVG");
+	const perResTitle = [
+		...narrowMatch[0].matchAll(/<text\b[^>]*class="panel-title[^"]*"[^>]*>([\s\S]*?)<\/text>/gi),
+	].find((m) => m[1].includes("Einwohnerin"));
+	assert.ok(perResTitle, "expected wrapped per-resident panel title in narrow SVG");
+	const tspans = [...perResTitle[1].matchAll(/<tspan\b/gi)];
+	assert.ok(tspans.length >= 2, `expected multi-line <tspan> wrap for long panel title, got: ${perResTitle[1]}`);
 });
