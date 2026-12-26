@@ -139,6 +139,7 @@ export const en: Copy = {
 	chart: {
 		breaksHeading: "Breaks in the series",
 		foldedPartiesToggle: "Expand other ({count} smaller parties)",
+		foldedPartiesToggleSingular: "Expand other (1 smaller party)",
 		foldedPartiesAria: "History of smaller parties folded under Other",
 		narrowMoreToggle: "Show {count} more parties in chart",
 		narrowMoreToggleSingular: "Show 1 more party in chart",
@@ -152,6 +153,7 @@ export const en: Copy = {
 		districtSingular: "Polling district {numbers}",
 		districtPlural: "Polling districts {numbers}",
 		electionsCount: "{count} elections",
+		electionsCountSingular: "1 election",
 		breakBadge: "with comparability break",
 		unresolvedHeading: "Elections without place assignment",
 		unresolvedLead:

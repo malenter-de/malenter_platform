@@ -103,7 +103,11 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 						kind: t.kinds[history.kind],
 						municipality: catalogue.area.name,
 					})}
-					foldedToggleLabel={fill(t.chart.foldedPartiesToggle, { count: model.foldedSeries.length })}
+					foldedToggleLabel={
+						model.foldedSeries.length === 1
+							? t.chart.foldedPartiesToggleSingular
+							: fill(t.chart.foldedPartiesToggle, { count: model.foldedSeries.length })
+					}
 					foldedAriaLabel={t.chart.foldedPartiesAria}
 					narrowMoreToggleLabel={narrowMoreLabel}
 					breaksHeading={t.chart.breaksHeading}

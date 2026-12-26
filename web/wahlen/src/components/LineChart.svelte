@@ -369,10 +369,13 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 					<li class="break-item">
 						<span class="break-num mono" aria-hidden="true">{brk.number}</span>
 						<span class="break-text">
-							<strong class="tnum">{formatBreakPeriod(brk.fromYear, brk.toYear)}</strong>
 							{#if !brk.isShared && brk.seriesLabels.length > 0}
-								<span lang={dataLang}> ({brk.seriesLabels.join(", ")})</span>
-							{/if}: {brk.reason}
+								<strong class="tnum">{formatBreakPeriod(brk.fromYear, brk.toYear)}</strong>
+								<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>
+							{:else}
+								<strong class="tnum">{`${formatBreakPeriod(brk.fromYear, brk.toYear)}:`}</strong>
+							{/if}
+							{brk.reason}
 						</span>
 					</li>
 				{/each}
@@ -410,10 +413,13 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 								<li class="break-item">
 									<span class="break-num mono" aria-hidden="true">{brk.number}</span>
 									<span class="break-text">
-										<strong class="tnum">{formatBreakPeriod(brk.fromYear, brk.toYear)}</strong>
 										{#if !brk.isShared && brk.seriesLabels.length > 0}
-											<span lang={dataLang}> ({brk.seriesLabels.join(", ")})</span>
-										{/if}: {brk.reason}
+											<strong class="tnum">{formatBreakPeriod(brk.fromYear, brk.toYear)}</strong>
+											<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>
+										{:else}
+											<strong class="tnum">{`${formatBreakPeriod(brk.fromYear, brk.toYear)}:`}</strong>
+										{/if}
+										{brk.reason}
 									</span>
 								</li>
 							{/each}

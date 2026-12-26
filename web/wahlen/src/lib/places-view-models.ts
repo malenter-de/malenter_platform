@@ -49,6 +49,7 @@ export interface PlaceOverviewCard {
 	readonly entitledInYear: string;
 	readonly districtsText: string;
 	readonly electionsCount: number;
+	readonly electionsCountText: string;
 	readonly hasBreak: boolean;
 }
 
@@ -146,10 +147,12 @@ function findLatestMembership(membership: readonly PlaceMembership[], entitledIn
 
 /** Build the /orte/ overview strictly preserving the order of listPlaces.places. */
 export function buildPlacesOverview(placeList: PlaceList, catalogue: Catalogue, locale: Locale): PlacesOverviewModel {
+	const t = copy[locale];
 	const electionBySlug = new Map(catalogue.elections.map((ref) => [ref.slug, ref]));
 	const places: PlaceOverviewCard[] = placeList.places.map((p) => {
 		const ref = electionBySlug.get(p.entitled_in);
 		const latestMem = findLatestMembership(p.membership, p.entitled_in);
+		const electionsCount = p.membership.length;
 		return {
 			slug: p.slug,
 			name: p.name,
@@ -158,7 +161,11 @@ export function buildPlacesOverview(placeList: PlaceList, catalogue: Catalogue, 
 			entitledInTitle: ref ? ref.title[locale] : p.entitled_in,
 			entitledInYear: ref ? isoYear(ref.date) : "",
 			districtsText: latestMem ? formatDistrictNumbers(latestMem.unit_numbers, locale) : "",
-			electionsCount: p.membership.length,
+			electionsCount,
+			electionsCountText:
+				electionsCount === 1
+					? t.places.electionsCountSingular
+					: fill(t.places.electionsCount, { count: electionsCount }),
 			hasBreak: p.membership.some((m) => !m.comparable),
 		};
 	});

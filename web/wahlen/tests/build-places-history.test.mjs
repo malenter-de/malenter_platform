@@ -255,11 +255,11 @@ test("L4: break descriptions have no space before colon and singular counts use 
 		}
 	}
 
-	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
-	assert.doesNotMatch(oberdorfDe, /1 kleinere Parteien/, "DE must use singular '1 kleinere Partei'");
-	assert.match(oberdorfDe, /Übrige \(1 kleinere Partei\) aufklappen/);
+	const gemeindeDe = await readFile(path.join(distDir, "verlauf/gemeinde/index.html"), "utf8");
+	assert.doesNotMatch(gemeindeDe, /1 kleinere Parteien/, "DE must use singular '1 kleinere Partei'");
+	assert.match(gemeindeDe, /Übrige \(1 kleinere Partei\) aufklappen/);
 
-	const oberdorfEn = await readFile(path.join(distDir, "en/place/oberdorf/index.html"), "utf8");
-	assert.doesNotMatch(oberdorfEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
-	assert.match(oberdorfEn, /Expand other \(1 smaller party\)/);
+	const gemeindeEn = await readFile(path.join(distDir, "en/history/municipal-council/index.html"), "utf8");
+	assert.doesNotMatch(gemeindeEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
+	assert.match(gemeindeEn, /Expand other \(1 smaller party\)/);
 });
