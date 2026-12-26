@@ -25,9 +25,11 @@ Supported input formats via `python -m wahlen read`:
   `--companion` field-name `.xlsx` workbook.
 
 Additional local formats supported by `election_files.read_election_file`
-(not yet reachable through `wahlen read` — `.js`, `.html`, `.htm`, and `.pdf`
-require `malenter.intake` support for those endings and a `--area-name` option
-in `wahlen read`, which are tracked separately):
+(not yet reachable through `wahlen read` — `.js`, `.html`, and `.htm` require
+`malenter.intake` support for those endings, `.pdf` is already admitted by
+`malenter.intake` but lacks a dispatch branch in `wahlen/reader.py`, and
+multi-municipality pages require an `--area-name` option in `wahlen read`;
+those changes live outside `election_files` and are tracked separately):
 
 - Local result pages and tables (dispatched strictly by content, never by
   filename, year or municipality; caller supplies `key`, recorded as
