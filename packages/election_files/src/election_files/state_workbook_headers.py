@@ -366,11 +366,6 @@ def _resolve_option_heading(
 
 def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> WorkbookSpec:
     """Parse multi-row headings and letter codes of a headed statistical-office sheet."""
-    code_row = sheet.rows[code_row_idx]
-    width = len(code_row)
-    codes = [str(cell_at(code_row, c) or "").strip() for c in range(width)]
-    _validate_merged_headers(sheet, code_row_idx, codes, filename=filename)
-
     header_start = 0
     title_lines: list[str] = []
     for r_idx in range(code_row_idx):
@@ -382,6 +377,11 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             header_start = r_idx + 1
         else:
             break
+
+    code_row = sheet.rows[code_row_idx]
+    width = max(len(sheet.rows[r]) for r in range(header_start, code_row_idx + 1))
+    codes = [str(cell_at(code_row, c) or "").strip() for c in range(width)]
+    _validate_merged_headers(sheet, code_row_idx, codes, filename=filename)
 
     grid = _propagate_merged_grid(sheet, code_row_idx, width)
     multi_opt_cells = _multi_option_merge_cells(sheet, code_row_idx, codes)
