@@ -9,8 +9,10 @@
 // - Print media and forced-colors (light & dark) pass cleanly.
 
 import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser,
@@ -138,6 +140,106 @@ test("hemicycle gives way to the seats table at 320 px, shows compact SVG at 375
 		};
 	})()`);
 	assert.deepEqual(at1280, { wideVisible: true, labelCount: 6, overlaps: [], clipped: [] });
+});
+
+test("F3: long group names wrap inside the hemicycle at 704 and 1280 px, truncate cleanly with ellipsis when needed, and stay full in table & accessible name", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const longName = "Unabhängige Wählergemeinschaft Bad Malente";
+	const extraLongName = "Unabhängige Wählergemeinschaft Bad Malente Gremsmühlen und Umgebung";
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-long-labels-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let longServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const councilPath = path.join(apiDir, "v1/elections/039990001001/council.json");
+		const council = JSON.parse(await readFile(councilPath, "utf8"));
+		const rename = (s) => (s === "Bürgerforum Erlenhagen" ? longName : s === "UBE" ? extraLongName : s);
+		for (const g of council.seats.groups) g.name = rename(g.name);
+		for (const m of council.members) m.group = rename(m.group);
+		for (const ch of council.changes) ch.group = rename(ch.group);
+		await writeFile(councilPath, JSON.stringify(council, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Long-label build failed:\n${res.stdout}\n${res.stderr}`);
+		longServer = await startStaticServer(outDir);
+
+		for (const width of [704, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${longServer.origin}/gemeindevertretung/`);
+			const metrics = await browser.eval(`(() => {
+				const wide = document.querySelector(".hemicycle-wide");
+				const wideRect = wide.getBoundingClientRect();
+				const labels = [...wide.querySelectorAll(".group-label")].map((el) => {
+					const r = el.getBoundingClientRect();
+					const title = el.querySelector("title")?.textContent?.trim() ?? "";
+					const tspans = [...el.querySelectorAll("tspan")].map((ts) => ts.textContent.trim());
+					return {
+						ariaLabel: el.getAttribute("aria-label") ?? "",
+						title,
+						tspans,
+						text: tspans.join(" "),
+						left: r.left,
+						right: r.right,
+						top: r.top,
+						bottom: r.bottom,
+					};
+				});
+				const overlaps = [];
+				for (let i = 0; i < labels.length; i++) {
+					for (let j = i + 1; j < labels.length; j++) {
+						const a = labels[i];
+						const b = labels[j];
+						if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+							overlaps.push([a.text, b.text]);
+						}
+					}
+				}
+				const clipped = labels.filter(
+					(l) =>
+						l.left < wideRect.left - 1 ||
+						l.right > wideRect.right + 1 ||
+						l.top < wideRect.top - 1 ||
+						l.bottom > wideRect.bottom + 1,
+				);
+				const tableText = document.querySelector("[data-council-seats-table]").textContent;
+				return { wideVisible: getComputedStyle(wide).display !== "none", labels, overlaps, clipped, tableText };
+			})()`);
+			assert.equal(metrics.wideVisible, true, `@ ${width}px: wide hemicycle must be visible`);
+			assert.deepEqual(metrics.overlaps, [], `@ ${width}px: group labels overlap: ${JSON.stringify(metrics.overlaps)}`);
+			assert.deepEqual(
+				metrics.clipped.map((c) => c.text),
+				[],
+				`@ ${width}px: group labels clipped outside SVG viewBox: ${JSON.stringify(metrics.clipped)}`,
+			);
+			assert.ok(metrics.tableText.includes(longName), `@ ${width}px: full name missing in seats table`);
+			assert.ok(metrics.tableText.includes(extraLongName), `@ ${width}px: extra-long name missing in seats table`);
+
+			const longLabel = metrics.labels.find(
+				(l) => l.ariaLabel.includes(longName) && !l.ariaLabel.includes("Gremsmühlen"),
+			);
+			const extraLabel = metrics.labels.find((l) => l.ariaLabel.includes(extraLongName));
+			assert.ok(longLabel, `@ ${width}px: missing accessible name for "${longName}"`);
+			assert.ok(extraLabel, `@ ${width}px: missing accessible name for "${extraLongName}"`);
+			assert.equal(longLabel.title, `${longName} · 3`);
+			assert.equal(extraLabel.title, `${extraLongName} · 2`);
+			assert.match(
+				extraLabel.text,
+				/… · 2$/,
+				`@ ${width}px: truncated label must end with word-end ellipsis before seats`,
+			);
+		}
+	} finally {
+		if (longServer) await longServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
 
 test("council members table does not overflow or clip Since dates on phones (320 and 375 px)", async (t) => {

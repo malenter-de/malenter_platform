@@ -87,9 +87,15 @@ const LABEL_MIN_Y = 64;
 const LABEL_MAX_Y = 268;
 const LABEL_LINE_HEIGHT = 15;
 const LABEL_BLOCK_GAP = 14;
+const LABEL_MAX_WIDTH = 152;
+const LABEL_MAX_LINES = 3;
 
 function round2(n: number): number {
 	return Math.round(n * 100) / 100;
+}
+
+function polar(radius: number, angle: number): [number, number] {
+	return [round2(CX + radius * Math.cos(angle)), round2(CY - radius * Math.sin(angle))];
 }
 
 /** Deterministic non-colour shape assigned to a group index. */
@@ -192,25 +198,88 @@ function buildSeatMarkPath(shape: GroupShape, x: number, y: number, r: number): 
 	}
 }
 
+function estimateLabelWidth(text: string): number {
+	let w = 0;
+	for (const ch of text) {
+		if ("WMÄÖÜGOQDmw".includes(ch)) w += 10.5;
+		else if (ch >= "A" && ch <= "Z") w += 8.8;
+		else if ("ijlItfr1.,·- ".includes(ch)) w += 4.6;
+		else if (ch === "…") w += 9.5;
+		else w += 7.6;
+	}
+	return w;
+}
+
+function fitWithEllipsis(text: string, suffix: string): string {
+	const limit = LABEL_MAX_WIDTH - estimateLabelWidth(`…${suffix}`);
+	let out = "";
+	for (const ch of text) {
+		if (estimateLabelWidth(out + ch) > limit) break;
+		out += ch;
+	}
+	return `${out.trimEnd()}…${suffix}`;
+}
+
 function wrapLabelLines(name: string, seats: number): string[] {
-	const full = `${name} · ${seats}`;
-	if (full.length <= 18) return [full];
+	const suffix = ` · ${seats}`;
+	const full = `${name}${suffix}`;
+	if (estimateLabelWidth(full) <= LABEL_MAX_WIDTH) return [full];
+
 	const words = name.split(/\s+/).filter(Boolean);
-	if (words.length <= 1) return [name, `${seats}`];
-	const mid = Math.ceil(words.length / 2);
-	const first = words.slice(0, mid).join(" ");
-	const second = `${words.slice(mid).join(" ")} · ${seats}`;
-	return [first, second];
+	const lines: string[] = [];
+	let wordIdx = 0;
+
+	while (wordIdx < words.length && lines.length < LABEL_MAX_LINES) {
+		const isLastLine = lines.length === LABEL_MAX_LINES - 1;
+		if (isLastLine) {
+			const rest = words.slice(wordIdx);
+			const joined = `${rest.join(" ")}${suffix}`;
+			if (estimateLabelWidth(joined) <= LABEL_MAX_WIDTH) {
+				lines.push(joined);
+			} else {
+				const kept: string[] = [];
+				for (const word of rest) {
+					const cand = `${[...kept, word].join(" ")} …${suffix}`;
+					if (estimateLabelWidth(cand) <= LABEL_MAX_WIDTH) kept.push(word);
+					else break;
+				}
+				lines.push(kept.length > 0 ? `${kept.join(" ")} …${suffix}` : fitWithEllipsis(rest[0], suffix));
+			}
+			return lines;
+		}
+
+		let cur = words[wordIdx++];
+		if (estimateLabelWidth(cur) > LABEL_MAX_WIDTH) {
+			lines.push(fitWithEllipsis(cur, ""));
+			continue;
+		}
+		while (wordIdx < words.length) {
+			const next = `${cur} ${words[wordIdx]}`;
+			if (estimateLabelWidth(next) <= LABEL_MAX_WIDTH) {
+				cur = next;
+				wordIdx++;
+			} else {
+				break;
+			}
+		}
+		lines.push(cur);
+	}
+
+	const last = lines[lines.length - 1] ?? "";
+	if (estimateLabelWidth(`${last}${suffix}`) <= LABEL_MAX_WIDTH) {
+		lines[lines.length - 1] = `${last}${suffix}`;
+	} else if (lines.length < LABEL_MAX_LINES) {
+		lines.push(`${seats}`);
+	} else {
+		lines[lines.length - 1] = fitWithEllipsis(last, suffix);
+	}
+	return lines;
 }
 
 function arcSvgPath(radius: number, startAngle: number, endAngle: number): string {
-	const x1 = round2(CX + radius * Math.cos(startAngle));
-	const y1 = round2(CY - radius * Math.sin(startAngle));
-	const x2 = round2(CX + radius * Math.cos(endAngle));
-	const y2 = round2(CY - radius * Math.sin(endAngle));
-	const span = Math.abs(startAngle - endAngle);
-	const largeArc = span > Math.PI ? 1 : 0;
-	return `M${x1} ${y1} A${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2}`;
+	const [x1, y1] = polar(radius, startAngle);
+	const [x2, y2] = polar(radius, endAngle);
+	return `M${x1} ${y1} A${radius} ${radius} 0 ${Math.abs(startAngle - endAngle) > Math.PI ? 1 : 0} 1 ${x2} ${y2}`;
 }
 
 interface PendingLabel {
@@ -265,9 +334,7 @@ function buildMajorityMarker(
 ): HemicycleMajorityMarker {
 	const innerMost = radii[0] - 18;
 	const outerTip = ARC_RADIUS + 16;
-	const labelDist = ARC_RADIUS + 36;
 	const clampedMaj = Math.min(Math.max(majority, 1), Math.max(total, 1));
-
 	const leftSeats = assignedSeats.slice(0, clampedMaj);
 	const rightSeats = assignedSeats.slice(clampedMaj);
 
@@ -278,94 +345,51 @@ function buildMajorityMarker(
 		straightAngle = Math.max(0.01, leftSeats[leftSeats.length - 1].angle - 0.04);
 	}
 
-	const sx1 = round2(CX + innerMost * Math.cos(straightAngle));
-	const sy1 = round2(CY - innerMost * Math.sin(straightAngle));
-	const sx2 = round2(CX + outerTip * Math.cos(straightAngle));
-	const sy2 = round2(CY - outerTip * Math.sin(straightAngle));
-
+	const [sx1, sy1] = polar(innerMost, straightAngle);
+	const [sx2, sy2] = polar(outerTip, straightAngle);
 	let straightMin = Infinity;
 	for (const seat of assignedSeats) {
 		const d = distPointToSegment(seat.x, seat.y, sx1, sy1, sx2, sy2);
 		if (d < straightMin) straightMin = d;
 	}
 
-	let path: string;
-	let x1 = sx1;
-	let y1 = sy1;
-	let x2 = sx2;
-	let y2 = sy2;
-	let outerAngle = straightAngle;
+	let path = `M${sx1} ${sy1} L${sx2} ${sy2}`;
+	let [x1, y1, x2, y2, outerAngle] = [sx1, sy1, sx2, sy2, straightAngle];
 
-	if (assignedSeats.length < 2 || straightMin >= markRadius + 1.5) {
-		path = `M${sx1} ${sy1} L${sx2} ${sy2}`;
-	} else {
+	if (assignedSeats.length >= 2 && straightMin < markRadius + 1.5) {
 		// Step radially through each row's own gap and along mid-radius arcs between rows.
+		// leftSeats and rightSeats preserve descending angle order.
 		const rowGaps = radii.map((r) => {
 			const rl = leftSeats.filter((s) => s.radius === r);
 			const rr = rightSeats.filter((s) => s.radius === r);
-			const count = rl.length + rr.length;
-			const step = count > 0 ? Math.PI / count : 0.1;
-			if (rl.length > 0 && rr.length > 0) {
-				let minLeft = Infinity;
-				for (const s of rl) if (s.angle < minLeft) minLeft = s.angle;
-				let maxRight = -Infinity;
-				for (const s of rr) if (s.angle > maxRight) maxRight = s.angle;
-				return (minLeft + maxRight) / 2;
-			}
-			if (rr.length === 0 && rl.length > 0) {
-				let minLeft = Infinity;
-				for (const s of rl) if (s.angle < minLeft) minLeft = s.angle;
-				return Math.max(0.01, minLeft - step / 2);
-			}
-			let maxRight = -Infinity;
-			for (const s of rr) if (s.angle > maxRight) maxRight = s.angle;
-			return Math.min(Math.PI - 0.01, maxRight + step / 2);
+			const step = rl.length + rr.length > 0 ? Math.PI / (rl.length + rr.length) : 0.1;
+			if (rl.length > 0 && rr.length > 0) return (rl[rl.length - 1].angle + rr[0].angle) / 2;
+			if (rr.length === 0 && rl.length > 0) return Math.max(0.01, rl[rl.length - 1].angle - step / 2);
+			return Math.min(Math.PI - 0.01, rr[0].angle + step / 2);
 		});
 
-		const parts: string[] = [];
-		x1 = round2(CX + innerMost * Math.cos(rowGaps[0]));
-		y1 = round2(CY - innerMost * Math.sin(rowGaps[0]));
-		parts.push(`M${x1} ${y1}`);
-
+		[x1, y1] = polar(innerMost, rowGaps[0]);
+		const parts = [`M${x1} ${y1}`];
 		for (let i = 0; i < radii.length; i++) {
 			const nextR = i < radii.length - 1 ? (radii[i] + radii[i + 1]) / 2 : outerTip;
 			const a = rowGaps[i];
-			const lx = round2(CX + nextR * Math.cos(a));
-			const ly = round2(CY - nextR * Math.sin(a));
+			const [lx, ly] = polar(nextR, a);
 			parts.push(`L${lx} ${ly}`);
-
 			if (i < radii.length - 1 && Math.abs(rowGaps[i + 1] - a) > 1e-4) {
 				const na = rowGaps[i + 1];
-				const ax = round2(CX + nextR * Math.cos(na));
-				const ay = round2(CY - nextR * Math.sin(na));
-				const sweep = na < a ? 1 : 0;
-				parts.push(`A${round2(nextR)} ${round2(nextR)} 0 0 ${sweep} ${ax} ${ay}`);
+				const [ax, ay] = polar(nextR, na);
+				parts.push(`A${round2(nextR)} ${round2(nextR)} 0 0 ${na < a ? 1 : 0} ${ax} ${ay}`);
 			}
 		}
-
 		outerAngle = rowGaps[radii.length - 1];
-		x2 = round2(CX + outerTip * Math.cos(outerAngle));
-		y2 = round2(CY - outerTip * Math.sin(outerAngle));
+		[x2, y2] = polar(outerTip, outerAngle);
 		path = parts.join(" ");
 	}
 
-	const majLabelX = round2(CX + labelDist * Math.cos(outerAngle));
-	const majLabelY = round2(CY - labelDist * Math.sin(outerAngle));
-	const majAnchor: "start" | "middle" | "end" =
+	const [labelX, labelY] = polar(ARC_RADIUS + 36, outerAngle);
+	const labelAnchor: "start" | "middle" | "end" =
 		Math.abs(outerAngle - Math.PI / 2) < 0.18 ? "middle" : outerAngle > Math.PI / 2 ? "end" : "start";
-
-	return {
-		majority,
-		angle: outerAngle,
-		path,
-		x1,
-		y1,
-		x2,
-		y2,
-		labelX: majLabelX,
-		labelY: majLabelY,
-		labelAnchor: majAnchor,
-	};
+	return { majority, angle: outerAngle, path, x1, y1, x2, y2, labelX, labelY, labelAnchor };
 }
 
 /**
@@ -519,6 +543,7 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 
 	const groups: HemicycleGroupArc[] = rawArcs.map((a, i) => {
 		const ly = resolvedY.get(i) ?? round2(CY - (ARC_RADIUS + 14) * Math.sin(a.midAngle));
+		const firstLineY = round2(ly - ((a.lines.length - 1) * LABEL_LINE_HEIGHT) / 2);
 		const isLeft = a.side === "left";
 		const labelX = isLeft ? LABEL_LEFT_X : LABEL_RIGHT_X;
 		const elbowX = isLeft ? LABEL_LEFT_X + 10 : LABEL_RIGHT_X - 10;
@@ -539,7 +564,7 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 			arcPath: arcSvgPath(ARC_RADIUS, a.startAngle, a.endAngle),
 			leaderPath: `M${ax} ${ay} L${bx} ${by} L${elbowX} ${ly}`,
 			labelX,
-			labelY: ly,
+			labelY: firstLineY,
 			labelAnchor: isLeft ? "end" : "start",
 			labelLines: a.lines,
 		};
