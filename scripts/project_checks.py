@@ -2347,6 +2347,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "election_files": frozenset(),
     "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
+    "beteiligungen": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
     "termine": frozenset({"malenter", "event_feeds"}),
@@ -2360,6 +2361,7 @@ ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
     {
         "malenter.reading",
         "malenter.statement_checks",
+        "malenter.holdings_reading",
     }
 )
 
@@ -2382,6 +2384,7 @@ ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
         "AccountChartInfo",
         "FormRowSpec",
         "FormattedAccountLabel",
+        "HoldingsOverviewForm",
         "InvalidFrameworkCodeError",
         "RowBlock",
         "Rule",
@@ -3076,6 +3079,7 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
 SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
+    "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),

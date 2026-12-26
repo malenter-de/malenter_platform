@@ -179,12 +179,18 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
     inst, _ = _materialize_synthetic_malente(tmp_path)
     reg = datasets.discover_datasets()
 
-    # Create a baseline release root holding the three released datasets (no wahlen baseline).
+    # Create a baseline release root holding the released datasets (no wahlen baseline).
     baseline_root = tmp_path / "baseline"
     baseline_payloads = {
         "haushalt": {"amounts.csv": b"year,amount\n2025,1\n"},
         "bevoelkerung": {"population.csv": b"year,pop\n2025,10000\n"},
         "finanzstatistik": {"indicators.csv": b"year,val\n2025,42\n"},
+        "beteiligungen": {
+            "organisations.csv": b"key,kind\nworks,company\n",
+            "organisation_relations.csv": b"holder,held\ntown,works\n",
+            "facts.csv": b"year,val\n2025,7\n",
+            "checks.csv": b"check,status\nsum,passed\n",
+        },
     }
     for ds_id, files in baseline_payloads.items():
         folder = baseline_root / ds_id / "2026-12-20.1"
@@ -206,7 +212,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
     plan_text = plan_buf.getvalue()
     assert "No release step declared (load only): wahlen" in plan_text
 
-    # Live run with fake runner must complete exit 0 and compare all three released datasets.
+    # Live run with fake runner must complete exit 0 and compare every released dataset.
     out_live = tmp_path / "out_live"
     executed_names: list[str] = []
 
@@ -234,8 +240,8 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
     )
     assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 30
     assert "release:wahlen" not in executed_names
-    assert sorted(live_res.release_labels) == ["bevoelkerung", "finanzstatistik", "haushalt"]
-    assert len(live_res.comparisons) == 3
+    assert sorted(live_res.release_labels) == sorted(baseline_payloads)
+    assert len(live_res.comparisons) == sum(map(len, baseline_payloads.values()))
     assert all(c.identical for c in live_res.comparisons)
 
 

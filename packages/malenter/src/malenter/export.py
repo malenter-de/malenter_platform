@@ -123,6 +123,17 @@ def load_table_spec(
     table_name = raw.get("table")
     table_desc = raw.get("description")
     raw_pk = raw.get("primary_key")
+    if raw_pk is None:
+        raw_unique = raw.get("unique")
+        if (
+            isinstance(raw_unique, list)
+            and raw_unique
+            and isinstance(raw_unique[0], list)
+            and all(isinstance(col, str) for col in raw_unique[0])
+        ):
+            # Tables identified by UNIQUE NULLS NOT DISTINCT over nullable columns have no
+            # non-null primary key; omitting primaryKey keeps datapackage.json Table Schema valid.
+            raw_pk = []
     raw_columns = raw.get("columns")
 
     if not isinstance(table_name, str) or not table_name.strip():

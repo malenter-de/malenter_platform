@@ -825,11 +825,14 @@ def load_validated_published_sources(
     cur: psycopg.Cursor[Any],
     release_obj: ReleaseRow,
     referenced_source_ids: Iterable[str],
+    *,
+    require_licence: bool = True,
 ) -> tuple[SourceRow, ...]:
     """Read and validate ``published.source`` rows for ``release_obj``.
 
     Ensures at least one source row exists, every row carries a non-empty
-    licence, and every identifier in ``referenced_source_ids`` is present.
+    licence when ``require_licence=True``, and every identifier in
+    ``referenced_source_ids`` is present.
     """
     raw_sources = load_published_release_sources(cur, release_obj.release_id)
     if not raw_sources:
@@ -839,13 +842,14 @@ def load_validated_published_sources(
         )
         raise ValueError(msg)
 
-    for src in raw_sources:
-        if not src.licence:
-            msg = (
-                f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
-                "has no licence."
-            )
-            raise ValueError(msg)
+    if require_licence:
+        for src in raw_sources:
+            if not src.licence:
+                msg = (
+                    f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
+                    "has no licence."
+                )
+                raise ValueError(msg)
 
     known_ids = {src.source_id for src in raw_sources}
     missing_ids = sorted({sid for sid in referenced_source_ids if sid not in known_ids})

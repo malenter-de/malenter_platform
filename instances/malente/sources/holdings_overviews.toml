@@ -1,0 +1,139 @@
+# Statutory holdings overviews (§ 6 Abs. 1 Nr. 13-17 GemHVO SH and Annex 4.4)
+# contained in Malente's archived budget plans, supplementary budgets and annual
+# accounts. Reads the same archived originals as malente_budget_documents under
+# archive "budget", using the pure holdings overview reader budget_pdf.holdings.
+#
+# Archive gaps (see docs/research/organisations-2026-12.md):
+# - Haushaltsplan_2022.pdf pp. 73 and 75 are raster scans (recorded in skipped).
+# - Jahresabschluss 2019-2021 PDFs carry no readable text-layer Annex 4.4 table.
+# - 1. Nachtragshaushaltsplan 2025 contains no Nr. 13-17 holdings overviews.
+id = "malente_holdings_overviews"
+dataset = "beteiligungen"
+# German title and publisher as named by the municipality.
+# Source licence stays unset (null) like budget_documents.toml: the municipality's
+# PDFs carry no open licence statement; our own released dataset stays CC-BY-4.0.
+title = "Beteiligungsübersichten der Gemeinde Malente"
+publisher = "Gemeinde Malente"
+address = "https://www.malente.de/buergerservice-politik/rathaus/finanzen"
+
+[manual_check]
+reason = "Reads the holdings overviews from the budget plans, supplementary budgets and annual accounts already watched by budget_documents.toml; review and add new documents once archived."
+month = 1
+
+[ingest]
+file = "instances/malente/sources/holdings_overviews.toml"
+entry = "[[load.documents]] (add each newly archived plan, supplement or annual accounts PDF)"
+catalogue = "MALENTE_DE/HAUSHALT"
+
+[load]
+archive = "budget"
+order = 140
+reader = "budget_pdf.holdings"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/haushaltsplan_2020.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2020
+order = 1
+title = "Haushaltsplan 2020 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/haushaltsplan_2020.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2021.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2021
+order = 2
+title = "Haushaltsplan 2021 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2021.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2022.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2022
+order = 3
+title = "Haushaltsplan 2022 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2022.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2023.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2023
+order = 4
+title = "Haushaltsplan 2023 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2023.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2024.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2024
+order = 5
+title = "Haushaltsplan 2024 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2024.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2025.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2025
+order = 6
+title = "Haushaltsplan 2025 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2025.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Haushaltsplan_2026.pdf"
+fetched_at = "2026-12-16"
+kind = "budget_plan"
+year = 2026
+order = 7
+title = "Haushaltsplan 2026 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2026.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"
+fetched_at = "2026-12-16"
+kind = "supplementary_budget"
+year = 2026
+order = 8
+title = "1. Nachtragshaushaltsplan 2026 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Jahresabschluss_2022_ohne_Teilrechnungen.pdf"
+fetched_at = "2026-12-16"
+kind = "annual_accounts"
+year = 2022
+order = 9
+title = "Jahresabschluss 2022 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2022_ohne_Teilrechnungen.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Jahresabschluss_2023_ohne_Teilrechnungen.pdf"
+fetched_at = "2026-12-16"
+kind = "annual_accounts"
+year = 2023
+order = 10
+title = "Jahresabschluss 2023 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2023_ohne_Teilrechnungen.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Jahresabschluss_2024_ohne_Teilrechnungen.pdf"
+fetched_at = "2026-12-16"
+kind = "annual_accounts"
+year = 2024
+order = 11
+title = "Jahresabschluss 2024 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2024_ohne_Teilrechnungen.pdf"
+
+[[load.documents]]
+path = "2026-12-16/Finanzen/Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+fetched_at = "2026-12-16"
+kind = "annual_accounts"
+year = 2025
+order = 12
+title = "Jahresabschluss 2025 der Gemeinde Malente"
+official_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2025_ohne_Teilrechnungen.pdf"

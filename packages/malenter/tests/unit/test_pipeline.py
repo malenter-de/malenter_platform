@@ -1971,6 +1971,7 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
         "finanzstatistik",
         "termine",
         "wahlen",
+        "beteiligungen",
     ]
 
     assert malenter_cli.main(["datasets", "--packages"]) == 0
@@ -1981,6 +1982,7 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
         "finanzstatistik",
         "termine",
         "wahlen",
+        "beteiligungen",
     ]
 
     # dataset <id> <step> forwards flags verbatim (including --help) to the declared module.

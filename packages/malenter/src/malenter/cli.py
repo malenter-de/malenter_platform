@@ -64,6 +64,7 @@ class DatasetCliSpec:
     format_release_summary: Callable[[Any], str]
     freeze_release_fn: Callable[..., list[Path]]
     configure_load_parser: Callable[[argparse.ArgumentParser], None] | None = None
+    prepare_file_kwargs: Callable[[argparse.Namespace], Mapping[str, Any]] | None = None
     prepare_load_kwargs: Callable[[argparse.Namespace], Mapping[str, Any]] | None = None
     extra_commands: Mapping[str, ExtraCommand] = field(default_factory=dict)
     caught_exceptions: tuple[type[BaseException], ...] = ()
@@ -176,7 +177,8 @@ def _run_load_command(spec: DatasetCliSpec, args: argparse.Namespace) -> Sequenc
     conninfo = db.psycopg_url(url)
 
     # Read and validate every file before opening a database connection.
-    prepared = spec.prepare_files(file_paths, instance=instance, source=source)
+    file_kwargs = spec.prepare_file_kwargs(args) if spec.prepare_file_kwargs is not None else {}
+    prepared = spec.prepare_files(file_paths, instance=instance, source=source, **file_kwargs)
     extra_kwargs = spec.prepare_load_kwargs(args) if spec.prepare_load_kwargs is not None else {}
 
     with psycopg.connect(conninfo) as conn:

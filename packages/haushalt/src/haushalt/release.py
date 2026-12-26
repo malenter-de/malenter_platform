@@ -367,7 +367,7 @@ class RefiledTable:
     """One loaded table filed under another unit during a release, with its reason and note."""
 
     plan_year: int
-    page: int
+    page: int | None
     statement: str
     from_unit_slug: str
     from_level: str
@@ -468,6 +468,8 @@ class AmendedCell:
         }
         if self.note_en is not None:
             entry["note_en"] = self.note_en
+        if self.source_line is not None:
+            entry["source_line"] = self.source_line
         return entry
 
 
@@ -3141,7 +3143,13 @@ def _insert_published_plan(
     correction_rows: list[tuple[Any, ...]] = []
     ordered_refiles = sorted(
         evaluated.summary.refiled_tables,
-        key=lambda item: (item.page, item.statement, item.to_unit_slug, item.part),
+        key=lambda item: (
+            item.page or 0,
+            item.source_line or 0,
+            item.statement,
+            item.to_unit_slug,
+            item.part,
+        ),
     )
     ordered_amends = sorted(
         evaluated.summary.amended_cells,
@@ -3149,7 +3157,8 @@ def _insert_published_plan(
             item.unit_slug,
             item.statement,
             item.part,
-            item.page,
+            item.page or 0,
+            item.source_line or 0,
             item.row,
             item.item or "",
             item.column,
@@ -3200,7 +3209,7 @@ def _insert_published_plan(
                 None,
                 None,
                 None,
-                None,
+                ref.source_line,
             )
         )
     for am in ordered_amends:
@@ -3855,6 +3864,142 @@ def _insert_accounts_checks(
     )
 
 
+def _correction_rows_from_summary(
+    summary: PlanReleaseSummary,
+    *,
+    whole_budget_levels: frozenset[str],
+) -> list[CorrectionRow]:
+    """Build ordered ``CorrectionRow`` snapshot entries for one evaluated plan summary."""
+    corr_list: list[CorrectionRow] = []
+    for ref in sorted(
+        summary.refiled_tables,
+        key=lambda r: (r.page or 0, r.source_line or 0, r.statement, r.to_unit_slug, r.part),
+    ):
+        corr_list.append(
+            CorrectionRow(
+                kind="refile",
+                unit_slug=ref.to_unit_slug,
+                unit_level=ref.to_level,
+                unit_key=ref.to_key,
+                unit_name=ref.to_unit_name,
+                statement=ref.statement,
+                part=ref.part,
+                page=ref.page,
+                printed_level=ref.from_level,
+                printed_key=ref.from_key,
+                printed_name=ref.from_unit_name,
+                row_no=None,
+                item_no=None,
+                label=None,
+                column_no=None,
+                fiscal_year=None,
+                column_kind=None,
+                printed_eur=None,
+                corrected_eur=None,
+                note=ref.note,
+                note_en=ref.note_en,
+                unit_is_whole_budget=ref.to_level in whole_budget_levels,
+                printed_code=ref.from_code,
+                printed_unit_slug=ref.from_unit_slug,
+                group_id=ref.group_id,
+                group_title=ref.group_title,
+                group_title_en=ref.group_title_en,
+                group_reason=ref.group_reason,
+                group_reason_en=ref.group_reason_en,
+                source_line=ref.source_line,
+            )
+        )
+    for am in sorted(
+        summary.amended_cells,
+        key=lambda a: (
+            a.page or 0,
+            a.source_line or 0,
+            a.statement,
+            a.unit_slug,
+            a.part,
+            a.row,
+            a.item or "",
+            a.column,
+        ),
+    ):
+        corr_list.append(
+            CorrectionRow(
+                kind="amend",
+                unit_slug=am.unit_slug,
+                unit_level=am.unit_level,
+                unit_key=am.unit_key,
+                unit_name=am.unit_name,
+                statement=am.statement,
+                part=am.part,
+                page=am.page,
+                printed_level=None,
+                printed_key=None,
+                printed_name=None,
+                row_no=am.row,
+                item_no=am.item,
+                label=am.label,
+                column_no=am.column,
+                fiscal_year=am.fiscal_year,
+                column_kind=am.column_kind,
+                printed_eur=am.printed,
+                corrected_eur=am.corrected,
+                note=am.note,
+                note_en=am.note_en,
+                unit_is_whole_budget=am.unit_level in whole_budget_levels,
+                printed_code=None,
+                printed_unit_slug=None,
+                group_id=am.group_id,
+                group_title=am.group_title,
+                group_title_en=am.group_title_en,
+                group_reason=am.group_reason,
+                group_reason_en=am.group_reason_en,
+                source_line=am.source_line,
+            )
+        )
+    for zt in sorted(
+        summary.zeroed_tables,
+        key=lambda z: (z.unit_slug, z.statement, z.part),
+    ):
+        corr_list.append(
+            CorrectionRow(
+                kind="zero_table",
+                unit_slug=zt.unit_slug,
+                unit_level=zt.unit_level,
+                unit_key=zt.unit_key,
+                unit_name=zt.unit_name,
+                statement=zt.statement,
+                part=zt.part,
+                page=zt.pages[0],
+                printed_level=None,
+                printed_key=None,
+                printed_name=None,
+                row_no=None,
+                item_no=None,
+                label=None,
+                column_no=None,
+                fiscal_year=None,
+                column_kind=None,
+                printed_eur=None,
+                corrected_eur=None,
+                note=zt.note,
+                note_en=zt.note_en,
+                unit_is_whole_budget=zt.unit_level in whole_budget_levels,
+                printed_code=None,
+                printed_unit_slug=None,
+                group_id=zt.group_id,
+                group_title=zt.group_title,
+                group_title_en=zt.group_title_en,
+                group_reason=zt.group_reason,
+                group_reason_en=zt.group_reason_en,
+                printed_pages=zt.pages,
+                evidence_pages=zt.evidence_pages,
+                printed_source=zt.printed_source,
+                printed_totals=zt.printed_totals,
+            )
+        )
+    return corr_list
+
+
 def _build_snapshot_for_income_checks(
     cur: psycopg.Cursor[Any],
     *,
@@ -3903,7 +4048,7 @@ def _build_snapshot_for_income_checks(
         cur.execute(
             """
             SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
-                   fiscal_year, amount_eur, document_sha256, page
+                   fiscal_year, amount_eur, document_sha256, page, source_line
             FROM published.haushalt_supplement_overall
             WHERE release_id = %s
             ORDER BY plan_year, statement, supplement, row_no, column_no
@@ -4043,7 +4188,8 @@ def _build_snapshot_for_income_checks(
             fiscal_year=None if r[7] is None else int(r[7]),
             amount_eur=int(r[8]),
             document_sha256=str(r[9]).strip(),
-            page=int(r[10]),
+            page=None if r[10] is None else int(r[10]),
+            source_line=None if len(r) <= 11 or r[11] is None else int(r[11]),
         )
         for r in supp_overall_raw
         if len(r) >= 11
@@ -4984,130 +5130,10 @@ def release(
                             key=lambda h: (h.unit_slug, h.statement, h.part),
                         )
                     ]
-                corr_list: list[CorrectionRow] = []
-                for ref in sorted(
-                    item.summary.refiled_tables,
-                    key=lambda r: (r.page, r.statement, r.to_unit_slug, r.part),
-                ):
-                    corr_list.append(
-                        CorrectionRow(
-                            kind="refile",
-                            unit_slug=ref.to_unit_slug,
-                            unit_level=ref.to_level,
-                            unit_key=ref.to_key,
-                            unit_name=ref.to_unit_name,
-                            statement=ref.statement,
-                            part=ref.part,
-                            page=ref.page,
-                            printed_level=ref.from_level,
-                            printed_key=ref.from_key,
-                            printed_name=ref.from_unit_name,
-                            row_no=None,
-                            item_no=None,
-                            label=None,
-                            column_no=None,
-                            fiscal_year=None,
-                            column_kind=None,
-                            printed_eur=None,
-                            corrected_eur=None,
-                            note=ref.note,
-                            note_en=ref.note_en,
-                            unit_is_whole_budget=ref.to_level in whole_budget_levels,
-                            printed_code=ref.from_code,
-                            printed_unit_slug=ref.from_unit_slug,
-                            group_id=ref.group_id,
-                            group_title=ref.group_title,
-                            group_title_en=ref.group_title_en,
-                            group_reason=ref.group_reason,
-                            group_reason_en=ref.group_reason_en,
-                        )
-                    )
-                for am in sorted(
-                    item.summary.amended_cells,
-                    key=lambda a: (
-                        a.page,
-                        a.statement,
-                        a.unit_slug,
-                        a.part,
-                        a.row,
-                        a.item or "",
-                        a.column,
-                    ),
-                ):
-                    corr_list.append(
-                        CorrectionRow(
-                            kind="amend",
-                            unit_slug=am.unit_slug,
-                            unit_level=am.unit_level,
-                            unit_key=am.unit_key,
-                            unit_name=am.unit_name,
-                            statement=am.statement,
-                            part=am.part,
-                            page=am.page,
-                            printed_level=None,
-                            printed_key=None,
-                            printed_name=None,
-                            row_no=am.row,
-                            item_no=am.item,
-                            label=am.label,
-                            column_no=am.column,
-                            fiscal_year=am.fiscal_year,
-                            column_kind=am.column_kind,
-                            printed_eur=am.printed,
-                            corrected_eur=am.corrected,
-                            note=am.note,
-                            note_en=am.note_en,
-                            unit_is_whole_budget=am.unit_level in whole_budget_levels,
-                            printed_code=None,
-                            printed_unit_slug=None,
-                            group_id=am.group_id,
-                            group_title=am.group_title,
-                            group_title_en=am.group_title_en,
-                            group_reason=am.group_reason,
-                            group_reason_en=am.group_reason_en,
-                        )
-                    )
-                for zt in sorted(
-                    item.summary.zeroed_tables,
-                    key=lambda z: (z.unit_slug, z.statement, z.part),
-                ):
-                    corr_list.append(
-                        CorrectionRow(
-                            kind="zero_table",
-                            unit_slug=zt.unit_slug,
-                            unit_level=zt.unit_level,
-                            unit_key=zt.unit_key,
-                            unit_name=zt.unit_name,
-                            statement=zt.statement,
-                            part=zt.part,
-                            page=zt.pages[0],
-                            printed_level=None,
-                            printed_key=None,
-                            printed_name=None,
-                            row_no=None,
-                            item_no=None,
-                            label=None,
-                            column_no=None,
-                            fiscal_year=None,
-                            column_kind=None,
-                            printed_eur=None,
-                            corrected_eur=None,
-                            note=zt.note,
-                            note_en=zt.note_en,
-                            unit_is_whole_budget=zt.unit_level in whole_budget_levels,
-                            printed_code=None,
-                            printed_unit_slug=None,
-                            group_id=zt.group_id,
-                            group_title=zt.group_title,
-                            group_title_en=zt.group_title_en,
-                            group_reason=zt.group_reason,
-                            group_reason_en=zt.group_reason_en,
-                            printed_pages=zt.pages,
-                            evidence_pages=zt.evidence_pages,
-                            printed_source=zt.printed_source,
-                            printed_totals=zt.printed_totals,
-                        )
-                    )
+                corr_list = _correction_rows_from_summary(
+                    item.summary,
+                    whole_budget_levels=whole_budget_levels,
+                )
                 if corr_list:
                     snapshot_corr_by_doc[doc_key] = corr_list
             snapshot = _build_snapshot_for_income_checks(

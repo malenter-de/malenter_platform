@@ -5,6 +5,7 @@ from haushaltsrecht.forms import Rule
 from haushaltsrecht.profiles import (
     SCHLESWIG_HOLSTEIN,
     STATE_PROFILES,
+    HoldingsOverviewForm,
     StateProfile,
     UnknownStateError,
     get_state_profile,
@@ -24,6 +25,7 @@ __all__ = [
     "AccountChartInfo",
     "FormRowSpec",
     "FormattedAccountLabel",
+    "HoldingsOverviewForm",
     "InvalidFrameworkCodeError",
     "RowBlock",
     "Rule",
