@@ -75,12 +75,7 @@ import {
 	formatPagesOrDerived,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import {
-	assignEllipsisFreeRingLabels,
-	assignRingShortLabels,
-	formatPages,
-	type PreparedLevelExplorer,
-} from "./view-helpers.ts";
+import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
 const TYPO_MINUS = "\u2212";
 
@@ -359,7 +354,7 @@ export function prepareIncomeOverviewExplorer(params: {
 	const segDisplayItems = positiveItems.slice(0, headCount).map((item) => displayForKind(item));
 	const segSources = segDisplayItems.map((d) => d.label);
 	if (overflow) segSources.push(t.explorer.otherSegment);
-	const segShortLabels = assignRingShortLabels(segSources);
+	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -665,7 +660,7 @@ export function prepareIncomeKindExplorer(params: {
 	}
 
 	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
-	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
+	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -676,8 +671,7 @@ export function prepareIncomeKindExplorer(params: {
 		segments.push({
 			key: String(i),
 			label: part.label,
-			shortLabel: ringLabel ?? undefined,
-			preferNumberKey: ringLabel === null,
+			shortLabel: ringLabel,
 			labelLang: part.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(part.amount),
@@ -1024,8 +1018,16 @@ export function prepareAccountsIncomeKindView(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveItems.slice(0, headCount).map((it) => it.label);
-	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
+	const segNameCounts = new Map<string, number>();
+	for (const it of positiveItems.slice(0, headCount)) {
+		const key = it.label.trim().toLowerCase();
+		segNameCounts.set(key, (segNameCounts.get(key) ?? 0) + 1);
+	}
+	const segSources = positiveItems.slice(0, headCount).map((it) => {
+		const key = it.label.trim().toLowerCase();
+		return (segNameCounts.get(key) ?? 0) > 1 && it.item ? `${it.label} (${it.item})` : it.label;
+	});
+	const segShortLabels = assignRingShortLabels(segSources, Number.POSITIVE_INFINITY);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -1037,8 +1039,7 @@ export function prepareAccountsIncomeKindView(params: {
 		segments.push({
 			key: String(i),
 			label: it.label,
-			shortLabel: ringLabel ?? undefined,
-			preferNumberKey: ringLabel === null,
+			shortLabel: ringLabel,
 			labelLang: it.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(amt),

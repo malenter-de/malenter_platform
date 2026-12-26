@@ -2147,9 +2147,9 @@ test("Session S1 (unit): duplicate full names show printed product number in lis
 	});
 	for (const row of uniqPrepared.rows) {
 		assert.equal(row.ariaLabel, undefined, `S1: unique row "${row.label}" must not get an ariaLabel override`);
-		assert.equal(row.subLabel?.includes("11201") || row.subLabel?.includes("12101"), false);
+		assert.equal(Boolean(row.subLabel?.includes("11201") || row.subLabel?.includes("12101")), false);
 	}
 	for (const seg of uniqPrepared.segments) {
-		assert.equal(seg.shortLabel?.includes("11201") || seg.shortLabel?.includes("12101"), false);
+		assert.equal(Boolean(seg.shortLabel?.includes("11201") || seg.shortLabel?.includes("12101")), false);
 	}
 });

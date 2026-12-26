@@ -41,8 +41,10 @@ interface Props {
 	colorShade?: ShadeStep;
 	/** True when a top-level area with its own colour is folded into the grey "Übrige" ring segment. */
 	foldedInOther?: boolean;
-	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
+	/** Optional visual number linking demoted ring segments to their list rows (M7 / S2). */
 	segmentNumber?: number;
+	/** Optional visual number shown only below 960 px where narrow ring uses outside number keys (< 5.6 %). */
+	narrowSegmentNumber?: number;
 	/** Optional print-only list number pairing truncated desktop ring labels to their list rows (Review 4 L5). */
 	printSegmentNumber?: number;
 	/** Optional secondary note below the row (e.g. share of the whole budget). */
@@ -75,6 +77,7 @@ const {
 	colorShade,
 	foldedInOther = false,
 	segmentNumber,
+	narrowSegmentNumber,
 	printSegmentNumber,
 	subLabel,
 	subLabelSegments,
@@ -127,6 +130,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
+		{:else if narrowSegmentNumber !== undefined}
+			<span class="bar-num bar-num-narrow-only tnum" data-bar-num aria-hidden="true">{narrowSegmentNumber}</span>
 		{:else if printSegmentNumber !== undefined}
 			<span class="bar-num bar-num-print-only tnum" data-bar-num-print aria-hidden="true">{printSegmentNumber}</span>
 		{/if}
@@ -465,6 +470,16 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 .bar-sub :global(.term-trigger) {
 	position: relative;
 	z-index: 2;
+}
+
+.bar-num-narrow-only {
+	display: none;
+}
+
+@media screen and (max-width: 959px) {
+	.bar-num-narrow-only {
+		display: inline-flex;
+	}
 }
 
 @media screen {

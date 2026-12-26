@@ -62,7 +62,7 @@ import {
 	type SupplementNoticeData,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, displayNodeLabel, RING_SHORT_LABEL_MAX_CHARS } from "./view-helpers.ts";
+import { assignRingShortLabels, displayNodeLabel } from "./view-helpers.ts";
 
 function csvCell(value: string | number | null | undefined): string {
 	if (value === null || value === undefined) return "";
@@ -96,12 +96,12 @@ export function findTopicYear(topic: Pick<Topic, "years">, fiscalYear: number): 
 }
 
 /**
- * Shorten ring labels for a topic explorer using the shared two-line ring budget:
- * uses the available room first, truncates strictly at whole words only beyond
- * that room, and keeps colliding / equal-base parenthetical pairs distinct.
+ * Prepare ring labels for a topic explorer without cutting before LevelExplorer
+ * measures the free width beside the ring (Review 2 L1), keeping equal-base
+ * parenthetical pairs distinct.
  */
-function assignTopicRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
-	return assignRingShortLabels(labels, maxChars);
+function assignTopicRingShortLabels(labels: readonly string[]): string[] {
+	return assignRingShortLabels(labels, Number.POSITIVE_INFINITY);
 }
 
 /** Format a language-neutral `TopicPartRef` into a localized display label. */
@@ -480,20 +480,31 @@ export function prepareTopicExplorer(
 		const siblings = partsByLabel.get(part.label) ?? [];
 		const collides = siblings.length > 1;
 		let rowLabel = disp.label;
+		let rowAriaLabel: string | undefined;
 		let subLabel: string | undefined;
 		let subLabelLang: string | undefined;
 		if (collides) {
 			const isBuilding = part.kind === "unit" && Boolean(part.building_for);
-			if (isBuilding) {
+			const areaDistinct =
+				Boolean(part.area_label) &&
+				siblings.filter((s) => s.area_label === part.area_label && Boolean(s.building_for) === isBuilding).length === 1;
+			const printedNum = part.unit_key?.trim() || part.code?.trim() || null;
+			if (isBuilding && areaDistinct) {
 				rowLabel = `${disp.label} (${t.directory.buildingTag})`;
-				subLabel = part.area_label ? `${t.directory.buildingTag} · ${part.area_label}` : t.directory.buildingTag;
+				subLabel = part.area_label ? `${t.directory.buildingTag}\u00A0· ${part.area_label}` : t.directory.buildingTag;
+			} else if (part.area_label && areaDistinct) {
+				rowLabel = `${disp.label} (${part.area_label})`;
+				subLabel = part.area_label;
+				subLabelLang = locale === "de" ? undefined : "de";
+			} else if (printedNum) {
+				rowLabel = `${disp.label} (${printedNum})`;
+				const codeTag = fill(t.topics.partCodePrefix, { code: printedNum });
+				subLabel = part.area_label ? `${codeTag}\u00A0· ${part.area_label}` : codeTag;
+				if (href) rowAriaLabel = `${disp.label} (${codeTag})`;
 			} else if (part.area_label) {
 				rowLabel = `${disp.label} (${part.area_label})`;
 				subLabel = part.area_label;
 				subLabelLang = locale === "de" ? undefined : "de";
-			} else if (part.code) {
-				rowLabel = `${disp.label} (${part.code})`;
-				subLabel = fill(t.topics.partCodePrefix, { code: part.code });
 			}
 		} else if (part.area_label) {
 			subLabel = part.area_label;
@@ -504,6 +515,7 @@ export function prepareTopicExplorer(
 		rows.push({
 			id: part.id,
 			label: rowLabel,
+			ariaLabel: rowAriaLabel,
 			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(val, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(val, locale) : t.lensView.notReported,

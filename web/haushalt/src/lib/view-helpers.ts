@@ -153,7 +153,7 @@ import {
 import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { fill, INLINE_SEP, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
 	ariaLabel: string;
@@ -1328,29 +1328,57 @@ export function prepareLevelExplorer(
 		};
 	});
 
-	// Disambiguate accessible link names when sibling rows share a visible label
-	// (WCAG 2.4.4 & 2.5.3: Label in Name preserved by keeping the visible label first).
-	const hrefsByRowLabel = new Map<string, Set<string>>();
+	// Session S1: when two or more sibling entries carry the same full name, show the
+	// printed product number from the answers in the list's second line, beside the name
+	// in the ring's label, and in the link's accessible name (WCAG 2.4.4 & 2.5.3).
+	// Entries with unique names stay untouched.
+	const labelCounts = new Map<string, number>();
 	for (const row of rows) {
-		if (!row.href) continue;
-		const set = hrefsByRowLabel.get(row.label) ?? new Set<string>();
-		set.add(row.href);
-		hrefsByRowLabel.set(row.label, set);
+		const key = row.label.trim().toLowerCase();
+		labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
 	}
+	const resolvePrintedNumber = (itemNode: Node | undefined): string | null => {
+		if (!itemNode) return null;
+		if (itemNode.kind === "unit" && itemNode.unit) {
+			const unitKey = itemNode.unit.key?.trim();
+			const level = itemNode.unit.level?.trim() ?? "";
+			if (unitKey && unitKey.toLowerCase() !== level.toLowerCase()) return unitKey;
+		}
+		const code = itemNode.code?.trim();
+		return code || null;
+	};
+	const duplicateNumberBySegKey = new Map<string, string>();
 	for (let i = 0; i < rows.length; i++) {
 		const row = rows[i];
-		if (!row.href || (hrefsByRowLabel.get(row.label)?.size ?? 0) <= 1) continue;
+		const key = row.label.trim().toLowerCase();
+		if ((labelCounts.get(key) ?? 0) <= 1) continue;
 		const itemNode = grouped.rows[i]?.node;
-		const disambig = itemNode ? (formatNodeIdentifier(itemNode, locale) ?? itemNode.id) : row.id;
-		row.ariaLabel = `${row.label} (${disambig})`;
+		const printedNum = resolvePrintedNumber(itemNode);
+		const disambig = itemNode ? (formatNodeIdentifier(itemNode, locale) ?? printedNum ?? itemNode.id) : row.id;
+		if (printedNum) {
+			duplicateNumberBySegKey.set(row.segmentKey, printedNum);
+		}
+		if (disambig && (!row.subLabel || !row.subLabel.includes(disambig))) {
+			row.subLabel = row.subLabel ? `${disambig}${INLINE_SEP}${row.subLabel}` : disambig;
+			if (row.subLabelSegments) {
+				row.subLabelSegments = [{ kind: "text", value: `${disambig}${INLINE_SEP}` }, ...row.subLabelSegments];
+			}
+		}
+		if (row.href) {
+			row.ariaLabel = `${row.label} (${disambig})`;
+		}
 	}
 
+	// Review 2 L1: pass uncut ring label sources to LevelExplorer so free width is
+	// measured first (up to 3 lines) before any name is shortened.
 	const segmentShortSources = grouped.segments.map((seg) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
 		const disp = segNode ? displayNodeLabel(segNode, locale, index, areasEn) : null;
-		return seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
+		const base = seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
+		const dupNum = seg.isOther ? undefined : duplicateNumberBySegKey.get(seg.key);
+		return dupNum && !base.includes(dupNum) ? `${base} (${dupNum})` : base;
 	});
-	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
+	const segmentShortLabels = assignRingShortLabels(segmentShortSources, Number.POSITIVE_INFINITY);
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
@@ -1594,7 +1622,7 @@ export function prepareUnitKindExplorer(
 	const hasNegativeKind = items.some((item) => item.amount < 0);
 	const unitShortSources = positiveRows.slice(0, headCount).map((r) => r.label);
 	if (overflow) unitShortSources.push(t.explorer.otherSegment);
-	const unitShortLabels = assignRingShortLabels(unitShortSources);
+	const unitShortLabels = assignRingShortLabels(unitShortSources, Number.POSITIVE_INFINITY);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
