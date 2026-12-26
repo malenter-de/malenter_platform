@@ -803,20 +803,63 @@ function shortenWords(text: string, maxChars: number): string {
 	return head.length < clean.length ? `${head} …` : clean;
 }
 
+function isWordPrefixOf(prefixWords: readonly string[], fullWords: readonly string[]): boolean {
+	if (prefixWords.length === 0 || prefixWords.length > fullWords.length) return false;
+	for (let i = 0; i < prefixWords.length; i += 1) {
+		if (prefixWords[i].toLowerCase() !== fullWords[i].toLowerCase()) return false;
+	}
+	return true;
+}
+
 /**
  * Derive pairwise-distinct whole-word short labels for all segments of one ring.
- * When two distinct source labels shorten to the same text, disambiguate them
- * using their differing trailing words — or their distinguishing parenthetical
- * qualifiers when the base name is identical — without cutting inside any word.
+ * Groups pairs whose shortened texts are equal OR where one label was cut with "…"
+ * before the first word that distinguishes it from another label in the same ring,
+ * then keeps the telling words (or parenthetical qualifiers) without cutting inside words.
  */
 export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
 	const result = labels.map((label) => shortenRingLabel(label, maxChars));
-	const groups = new Map<string, number[]>();
+	const baseWords = labels.map((label) => splitTrailingParen(label).base.split(/\s+/).filter(Boolean));
+	const cutPrefixWords = result.map((short) =>
+		short.endsWith(" …") ? short.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
+	);
+
+	// Build connected components of colliding indices (exact duplicate OR cut before first differing word).
+	const parent = labels.map((_, i) => i);
+	const find = (x: number): number => {
+		let cur = x;
+		while (parent[cur] !== cur) {
+			parent[cur] = parent[parent[cur]];
+			cur = parent[cur];
+		}
+		return cur;
+	};
+	const union = (a: number, b: number) => {
+		const ra = find(a);
+		const rb = find(b);
+		if (ra !== rb) parent[rb] = ra;
+	};
+
+	for (let i = 0; i < labels.length; i += 1) {
+		for (let j = i + 1; j < labels.length; j += 1) {
+			if (result[i].toLowerCase() === result[j].toLowerCase()) {
+				union(i, j);
+				continue;
+			}
+			const cutI = cutPrefixWords[i];
+			const cutJ = cutPrefixWords[j];
+			if ((cutI && isWordPrefixOf(cutI, baseWords[j])) || (cutJ && isWordPrefixOf(cutJ, baseWords[i]))) {
+				union(i, j);
+			}
+		}
+	}
+
+	const groups = new Map<number, number[]>();
 	for (let i = 0; i < result.length; i++) {
-		const key = result[i].toLowerCase();
-		const list = groups.get(key) ?? [];
+		const root = find(i);
+		const list = groups.get(root) ?? [];
 		list.push(i);
-		groups.set(key, list);
+		groups.set(root, list);
 	}
 
 	for (const indices of groups.values()) {
@@ -878,50 +921,9 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 		// If every item in the collision group genuinely has the exact same source text, leave as-is.
 		if (new Set(bases).size < 2) continue;
 
-		const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
-		let sharedPrefix = 0;
-		const minLen = Math.min(...wordLists.map((w) => w.length));
-		while (
-			sharedPrefix < minLen &&
-			wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
-		) {
-			sharedPrefix += 1;
-		}
-
+		const disambiguated = disambiguateWordCollisionGroup(bases, maxChars);
 		for (let k = 0; k < indices.length; k++) {
-			const idx = indices[k];
-			const words = wordLists[k];
-			const tailWords = words.slice(sharedPrefix);
-			const tail = tailWords.join(" ");
-			if (!tail) {
-				result[idx] = bases[k];
-				continue;
-			}
-			// Fit prefix + " … " + distinguishing tail into maxChars, shrinking the shared prefix first
-			// so the differing words that tell two segments apart always survive.
-			let candidate = tail;
-			for (let keep = Math.min(2, sharedPrefix); keep >= 1; keep -= 1) {
-				const prefix = trimTrailingStopTokens(words.slice(0, keep)).join(" ");
-				if (!prefix) continue;
-				const attempt = `${prefix} … ${tail}`;
-				if (attempt.length <= maxChars) {
-					candidate = attempt;
-					break;
-				}
-			}
-			if (candidate.length > maxChars && tailWords.length > 1) {
-				const keptTail: string[] = [];
-				for (let tIdx = tailWords.length - 1; tIdx >= 0; tIdx -= 1) {
-					const next = keptTail.length === 0 ? tailWords[tIdx] : `${tailWords[tIdx]} ${keptTail.join(" ")}`;
-					if (`… ${next}`.length <= maxChars || keptTail.length === 0) {
-						keptTail.unshift(tailWords[tIdx]);
-					} else {
-						break;
-					}
-				}
-				candidate = `… ${keptTail.join(" ")}`;
-			}
-			result[idx] = candidate.length <= bases[k].length ? candidate : bases[k];
+			result[indices[k]] = disambiguated[k];
 		}
 
 		// Final fallback if shortened forms still collide (e.g. only parentheticals differed).
@@ -941,6 +943,80 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 		}
 	}
 	return result;
+}
+
+/**
+ * Disambiguate a group of distinct labels that shortened to the same string by
+ * stripping both their longest shared word prefix and longest shared word suffix,
+ * keeping the telling differing words (recursing on any sub-group that still collides).
+ */
+export function disambiguateWordCollisionGroup(bases: readonly string[], maxChars: number): string[] {
+	const wordLists = bases.map((b) => b.split(/\s+/).filter(Boolean));
+	const minLen = Math.min(...wordLists.map((w) => w.length));
+	let sharedPrefix = 0;
+	while (
+		sharedPrefix < minLen &&
+		wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
+	) {
+		sharedPrefix += 1;
+	}
+	let sharedSuffix = 0;
+	while (
+		sharedPrefix + sharedSuffix < minLen &&
+		wordLists.every(
+			(w) =>
+				w[w.length - 1 - sharedSuffix].toLowerCase() ===
+				wordLists[0][wordLists[0].length - 1 - sharedSuffix].toLowerCase(),
+		)
+	) {
+		sharedSuffix += 1;
+	}
+
+	const out = bases.map((base, k) => {
+		const words = wordLists[k];
+		const diffEnd = words.length - sharedSuffix;
+		const diffWords = words.slice(sharedPrefix, diffEnd);
+		const coreSource = diffWords.length > 0 ? diffWords : words.slice(sharedPrefix);
+		if (coreSource.length === 0) return base;
+		const rawCore = coreSource.join(" ");
+		const core =
+			rawCore.length <= maxChars ? rawCore : shortenWords(rawCore, Math.max(10, maxChars - (sharedPrefix > 0 ? 2 : 0)));
+
+		let candidate = sharedPrefix > 0 ? `… ${core}` : core;
+		if (candidate.length > maxChars && sharedPrefix > 0) {
+			candidate = `… ${shortenWords(rawCore, Math.max(8, maxChars - 2))}`;
+		}
+		for (let keep = Math.min(2, sharedPrefix); keep >= 1; keep -= 1) {
+			const prefix = trimTrailingStopTokens(words.slice(0, keep)).join(" ");
+			if (!prefix) continue;
+			const attempt = `${prefix} … ${core}`;
+			if (attempt.length <= maxChars) {
+				candidate = attempt;
+				break;
+			}
+		}
+		return candidate.length <= base.length ? candidate : base;
+	});
+
+	// Refine any smaller sub-group that still collided (e.g. 3+ items where 2 diverge further in).
+	const subBuckets = new Map<string, number[]>();
+	for (let k = 0; k < out.length; k += 1) {
+		const key = out[k].toLowerCase();
+		const list = subBuckets.get(key) ?? [];
+		list.push(k);
+		subBuckets.set(key, list);
+	}
+	for (const subIndices of subBuckets.values()) {
+		if (subIndices.length < 2 || subIndices.length === bases.length) continue;
+		const subBases = subIndices.map((i) => bases[i]);
+		if (new Set(subBases.map((b) => b.toLowerCase())).size < 2) continue;
+		const refined = disambiguateWordCollisionGroup(subBases, maxChars);
+		for (let j = 0; j < subIndices.length; j += 1) {
+			out[subIndices[j]] = refined[j];
+		}
+	}
+
+	return out;
 }
 
 /**

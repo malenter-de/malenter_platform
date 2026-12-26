@@ -824,39 +824,96 @@ const ringData = $derived.by(() => {
 			}
 		}
 
-		// Guarantee two distinct segments on the same ring never end up shortened to the exact same text.
-		const byRendered = new Map<string, DesktopArcItem[]>();
-		for (const item of arcs) {
-			if (!item.showFullLabel || item.nameLines.length === 0) continue;
-			const key = item.nameLines.join(" ").toLowerCase();
-			const list = byRendered.get(key) ?? [];
-			list.push(item);
-			byRendered.set(key, list);
+		// Guarantee two distinct segments on the same ring never end up shortened to the exact same text
+		// or cut before the first word that distinguishes them, even after fitting into availW (H1).
+		const visibleArcs = arcs.filter((a) => a.showFullLabel && a.nameLines.length > 0);
+		const arcRendered = visibleArcs.map((a) => a.nameLines.join(" "));
+		const arcSourceWords = visibleArcs.map((a) => a.segment.label.trim().split(/\s+/).filter(Boolean));
+		const arcCutPrefix = arcRendered.map((r) =>
+			r.endsWith(" …") ? r.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
+		);
+		const arcParent = visibleArcs.map((_, i) => i);
+		const findArc = (x: number): number => {
+			let cur = x;
+			while (arcParent[cur] !== cur) {
+				arcParent[cur] = arcParent[arcParent[cur]];
+				cur = arcParent[cur];
+			}
+			return cur;
+		};
+		const isPrefix = (pfx: readonly string[], full: readonly string[]): boolean =>
+			pfx.length > 0 && pfx.length <= full.length && pfx.every((w, idx) => w.toLowerCase() === full[idx].toLowerCase());
+		for (let i = 0; i < visibleArcs.length; i += 1) {
+			for (let j = i + 1; j < visibleArcs.length; j += 1) {
+				const sameRendered = arcRendered[i].toLowerCase() === arcRendered[j].toLowerCase();
+				const cutI = arcCutPrefix[i];
+				const cutJ = arcCutPrefix[j];
+				const cutHit =
+					(cutI !== null && isPrefix(cutI, arcSourceWords[j])) || (cutJ !== null && isPrefix(cutJ, arcSourceWords[i]));
+				if (sameRendered || cutHit) {
+					const ra = findArc(i);
+					const rb = findArc(j);
+					if (ra !== rb) arcParent[rb] = ra;
+				}
+			}
+		}
+		const byRendered = new Map<number, DesktopArcItem[]>();
+		for (let i = 0; i < visibleArcs.length; i += 1) {
+			const root = findArc(i);
+			const list = byRendered.get(root) ?? [];
+			list.push(visibleArcs[i]);
+			byRendered.set(root, list);
 		}
 		for (const group of byRendered.values()) {
 			if (group.length < 2) continue;
 			const distinctSources = new Set(group.map((g) => g.segment.label.trim().toLowerCase()));
 			if (distinctSources.size < 2) continue;
 			const wordLists = group.map((g) => g.segment.label.trim().split(/\s+/).filter(Boolean));
-			let shared = 0;
 			const minLen = Math.min(...wordLists.map((w) => w.length));
+			let sharedPrefix = 0;
 			while (
-				shared < minLen &&
-				wordLists.every((w) => w[shared].toLowerCase() === wordLists[0][shared].toLowerCase())
+				sharedPrefix < minLen &&
+				wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
 			) {
-				shared += 1;
+				sharedPrefix += 1;
 			}
-			for (let k = 0; k < group.length; k += 1) {
-				const item = group[k];
+			let sharedSuffix = 0;
+			while (
+				sharedPrefix + sharedSuffix < minLen &&
+				wordLists.every(
+					(w) =>
+						w[w.length - 1 - sharedSuffix].toLowerCase() ===
+						wordLists[0][wordLists[0].length - 1 - sharedSuffix].toLowerCase(),
+				)
+			) {
+				sharedSuffix += 1;
+			}
+			const buildAttempt = (k: number, includePrefix: boolean): string => {
 				const words = wordLists[k];
-				const tail = words.slice(shared).join(" ");
-				if (!tail) continue;
-				const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
-				const disambig = shared > 0 ? `${words[0]} … ${tail}` : tail;
-				const fitted = fitRingLabelLines(disambig, availW, 3, 15.5);
-				if (fitted.fits && fitted.lines.length > 0) {
-					item.nameLines = fitted.lines;
-					item.boxH = 24 + fitted.lines.length * 19;
+				const diffWords = words.slice(sharedPrefix, words.length - sharedSuffix);
+				const core = (diffWords.length > 0 ? diffWords : words.slice(sharedPrefix)).join(" ");
+				if (!core) return group[k].segment.label.trim();
+				if (includePrefix && sharedPrefix > 0) return `${words[0]} … ${core}`;
+				return sharedPrefix > 0 ? `… ${core}` : core;
+			};
+			const tryFitGroup = (includePrefix: boolean): { lines: string[] }[] | null => {
+				const fittedList: { lines: string[] }[] = [];
+				for (let k = 0; k < group.length; k += 1) {
+					const item = group[k];
+					const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
+					const fitted = fitRingLabelLines(buildAttempt(k, includePrefix), availW, 3, 15.5);
+					if (!fitted.fits || fitted.lines.length === 0) return null;
+					fittedList.push(fitted);
+				}
+				const renderedKeys = new Set(fittedList.map((f) => f.lines.join(" ").toLowerCase()));
+				return renderedKeys.size === fittedList.length ? fittedList : null;
+			};
+			const chosen = tryFitGroup(true) ?? tryFitGroup(false);
+			if (chosen) {
+				for (let k = 0; k < group.length; k += 1) {
+					const item = group[k];
+					item.nameLines = chosen[k].lines;
+					item.boxH = 24 + chosen[k].lines.length * 19;
 					overflowed = true;
 				}
 			}

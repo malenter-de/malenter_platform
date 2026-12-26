@@ -1319,47 +1319,45 @@ test("Review 1 H1 (unit): assignRingShortLabels and rendered LevelExplorer keep 
 		isOther: false,
 		amountShort: "250.000 €",
 		amountExact: "250.000 €",
-		amount: 250_000,
-		share: 25,
 		shareLabel: "25 %",
+		shareDirectLabel: "25 %",
+		share: 0.25,
+		value: 250_000,
 		colorSlot: String((i % 6) + 1),
-		ariaLabel: `${label}: 250.000 € (25 %)`,
-		href: null,
 	}));
 	const rows = segments.map((s) => ({
 		id: s.key,
 		label: s.label,
 		amountShort: s.amountShort,
 		amountExact: s.amountExact,
-		amount: s.amount,
-		share: s.share,
 		shareLabel: s.shareLabel,
+		share: s.share,
 		colorSlot: s.colorSlot,
-		href: null,
+		segmentKey: s.key,
 	}));
 	const { body } = render(LevelExplorer, {
 		props: {
-			segments,
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "1,0 Mio. €",
+			centreAmountExact: "1.000.000 €",
+			centreLabel: "Ausgaben",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "1,0 Mio. €",
+			sumSummaryDetail: "genau 1.000.000 €",
 			rows,
-			total: 1_000_000,
-			totalShort: "1,0 Mio. €",
-			totalExact: "1.000.000 €",
-			centreLabel: "Geplante Ausgaben 2026",
-			locale: "de",
-			pictureId: "h1-ring",
-			summaryText: "Zusammen: 1,0 Mio. €",
-			sumDetailText: "Genau 1.000.000 €.",
-			chartTitle: "Verteilung 2026",
-			chartDesc: "Verteilung",
-			listHeading: "Aufgaben",
+			segments,
 		},
 	});
-	// Extract the desktop ring label texts (each <text class="ring-label">...</text>).
-	const ringTexts = [...body.matchAll(/<text\b[^>]*class="ring-label[^"]*"[^>]*>([\s\S]*?)<\/text>/g)].map((m) =>
-		m[1]
-			.replace(/<[^>]+>/g, " ")
-			.replace(/\s+/g, " ")
-			.trim(),
+	const desktopMatch = body.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/);
+	assert.ok(desktopMatch, "expected desktop ring SVG");
+	const ringTexts = [...desktopMatch[0].matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map(
+		(m) =>
+			m[1]
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim(),
 	);
 	assert.equal(
 		ringTexts.length,
