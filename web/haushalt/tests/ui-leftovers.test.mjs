@@ -14,6 +14,7 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const financeStatsApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
@@ -1039,4 +1040,177 @@ test("Review 1 H2 & M1 (built + browser): zero double spaces before middot and n
 			`H2: ${route} .source-line must never leave a lone "·" on a visual line across 280–460 px`,
 		);
 	}
+});
+
+test("Review 2 M2 (browser): no built page across all fixtures leaves a lone middot on its own line at 320–600 px", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const setWidthFast = (width) =>
+		browser.send("Emulation.setDeviceMetricsOverride", {
+			width,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: true,
+		});
+	const gotoFast = async (url) => {
+		const loaded = browser.nextEvent("Page.loadEventFired");
+		await browser.send("Page.navigate", { url });
+		await loaded;
+	};
+	const seenBodies = new Set();
+	const sweepDist = async (label, dir, activeServer) => {
+		const htmlFiles = (await readdir(dir, { recursive: true }))
+			.map(String)
+			.filter((f) => f.endsWith(".html"))
+			.sort();
+		const hits = [];
+		let checkedPages = 0;
+		let fontsWarmed = false;
+		const widths = [320, 336, 352, 360, 375, 384, 400, 416, 432, 448, 464, 480, 512, 544, 576, 600];
+		await setWidthFast(600);
+		for (const rel of htmlFiles) {
+			const html = await readFile(path.join(dir, rel), "utf8");
+			if (!html.includes("·") && !html.includes("&middot;") && !html.includes("&#183;")) continue;
+			if (/<meta\s+http-equiv=["']refresh["']/i.test(html)) continue;
+			const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*)<\/body>/i);
+			const bodyKey = bodyMatch ? bodyMatch[1] : html;
+			if (seenBodies.has(bodyKey)) continue;
+			seenBodies.add(bodyKey);
+
+			const route = rel === "index.html" ? "/" : `/${rel.replace(/(?:^|\/)index\.html$/, "/").replace(/^\/+/, "")}`;
+			checkedPages += 1;
+			await gotoFast(`${activeServer.origin}${route}`);
+			if (!fontsWarmed) {
+				await browser.waitForFonts();
+				fontsWarmed = true;
+			}
+
+			const found = await browser.eval(`(() => {
+				if (!document.body) return null;
+				const SKIP = "[popover], .sr-only, .term-fallback-link, script, style, svg";
+				const BLOCK = "p, li, dt, dd, td, th, figcaption, footer, nav, h1, h2, h3, h4, summary, header, div, section";
+				const byHost = new Map();
+				const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+				let node;
+				while ((node = walker.nextNode())) {
+					const val = node.nodeValue || "";
+					if (!val.includes("·")) continue;
+					const parent = node.parentElement;
+					if (!parent || parent.closest(SKIP)) continue;
+					const host = parent.closest(BLOCK) || document.body;
+					let list = byHost.get(host);
+					if (!list) {
+						list = [];
+						byHost.set(host, list);
+					}
+					for (let i = 0; i < val.length; i += 1) {
+						if (val[i] === "·") list.push({ node, idx: i });
+					}
+				}
+				if (byHost.size === 0) return null;
+
+				const origW = document.body.style.width;
+				const origMaxW = document.body.style.maxWidth;
+				const rDot = document.createRange();
+				const rNode = document.createRange();
+				const rChar = document.createRange();
+				let hit = null;
+				for (const w of ${JSON.stringify(widths)}) {
+					document.body.style.width = w + "px";
+					document.body.style.maxWidth = w + "px";
+					for (const [host, dots] of byHost) {
+						const hr = host.getBoundingClientRect();
+						if (hr.width === 0 || hr.height === 0) continue;
+						for (const { node: dn, idx } of dots) {
+							rDot.setStart(dn, idx);
+							rDot.setEnd(dn, idx + 1);
+							const dr = rDot.getBoundingClientRect();
+							if (dr.width === 0 || dr.height === 0) continue;
+							const dotMidY = (dr.top + dr.bottom) / 2;
+							const tol = Math.max(dr.height, 10) * 0.6;
+							let hasPeer = false;
+							const w2 = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+							let tn;
+							while ((tn = w2.nextNode())) {
+								const txt = tn.nodeValue || "";
+								if (!txt.trim()) continue;
+								if (tn.parentElement?.closest(SKIP)) continue;
+								rNode.selectNodeContents(tn);
+								let overlaps = false;
+								for (const nr of rNode.getClientRects()) {
+									if (nr.width === 0 || nr.height === 0) continue;
+									if (nr.top - tol <= dotMidY && dotMidY <= nr.bottom + tol) {
+										overlaps = true;
+										break;
+									}
+								}
+								if (!overlaps) continue;
+								for (let j = 0; j < txt.length; j += 1) {
+									const ch = txt[j];
+									if (!ch.trim() || ch === "·") continue;
+									rChar.setStart(tn, j);
+									rChar.setEnd(tn, j + 1);
+									const cr = rChar.getBoundingClientRect();
+									if (cr.width === 0 || cr.height === 0) continue;
+									const cMidY = (cr.top + cr.bottom) / 2;
+									if (Math.abs(cMidY - dotMidY) <= tol) {
+										hasPeer = true;
+										break;
+									}
+								}
+								if (hasPeer) break;
+							}
+							if (!hasPeer) {
+								hit = {
+									w,
+									tag: host.tagName.toLowerCase(),
+									cls: host.className || "",
+									text: (host.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 120),
+								};
+								break;
+							}
+						}
+						if (hit) break;
+					}
+					if (hit) break;
+				}
+				document.body.style.width = origW;
+				document.body.style.maxWidth = origMaxW;
+				return hit;
+			})()`);
+			if (found) {
+				hits.push({ fixture: label, route, ...found });
+			}
+		}
+		assert.ok(checkedPages > 0, `${label}: expected > 0 unique built HTML pages checked`);
+		return hits;
+	};
+
+	const allHits = [...(await sweepDist("fixture", distDir, server))];
+	for (const [label, apiDir] of [
+		["fixture-accounts", accountsApiRoot],
+		["fixture-taxes", taxesApiRoot],
+	]) {
+		const extraTmp = await mkdtemp(path.join(os.tmpdir(), `hh-m2-${label}-`));
+		let extraSrv = null;
+		try {
+			const extraDist = path.join(extraTmp, "dist");
+			buildSiteToOutDir(apiDir, extraDist, {
+				BEVOELKERUNG_API_DIR: popApiRoot,
+				FINANZSTATISTIK_API_DIR: financeStatsApiRoot,
+			});
+			extraSrv = await startDistServer(extraDist);
+			allHits.push(...(await sweepDist(label, extraDist, extraSrv)));
+		} finally {
+			if (extraSrv) await extraSrv.close();
+			await rm(extraTmp, { recursive: true, force: true });
+		}
+	}
+	assert.deepEqual(
+		allHits.slice(0, 15),
+		[],
+		`M2: found ${allHits.length} built page(s) with a lone "·" separator on its own visual line across 320–600 px`,
+	);
 });
