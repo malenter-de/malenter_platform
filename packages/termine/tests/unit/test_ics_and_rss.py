@@ -226,6 +226,7 @@ def test_verification_rejects_count_start_end_or_status_difference() -> None:
         # Other open-data licences named across the research notes:
         (None, "CC-BY-4.0", "CC-BY-4.0", True),
         (None, "DL-DE-BY-2.0", "DL-DE-BY-2.0", True),
+        (None, "ODbL-1.0", "ODbL-1.0", True),
         (None, "CC0-1.0", "CC0-1.0", False),
         # Item-level CC-BY-SA overrides a CC-BY-4.0 source/dataset licence.
         ("CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-SA-4.0", True),
