@@ -7,10 +7,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 
 from event_feeds import read_bytes, reading_to_json
+from malenter.instance import load_instance
 from malenter.register import load_instance_datasets
+from termine import cli
 from termine.catalog import (
     build_place_lookup,
     load_optional_categories,
@@ -19,6 +22,7 @@ from termine.catalog import (
     validate_source_categories,
 )
 from termine.load import load_readings_folder
+from termine.match import match_instance
 from termine.sources import find_unexpected_public_originals, load_all_calendar_sources
 from termine.status import get_sources_status
 
@@ -195,6 +199,44 @@ class TestMalenteCalendarDeclarations:
             "Lütjenburg",
         ):
             assert resolve_place_text(town_alone, lookup) is None
+
+    @pytest.mark.parametrize("command", ["match", "load"])
+    def test_malente_match_and_default_load_succeed_on_fresh_database(
+        self,
+        command: str,
+        tmp_path: Path,
+        make_termine_db: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """F1: real Malente files match and load cleanly on a database seeded only by repo code."""
+        db = make_termine_db()
+        inst = load_instance(MALENTE_INSTANCE)
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        t0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+
+        # Direct dry-run and live match_instance must succeed without pre-seeded villages.
+        dry_rep = match_instance(db, instance=inst, sources=sources, as_of=t0, dry_run=True)
+        assert dry_rep.places_loaded == 25
+        assert db.execute("SELECT count(*) FROM termine.place").fetchone() == (0,)
+
+        class _Ctx:
+            def __enter__(self) -> Any:
+                return db
+
+            def __exit__(self, *_: object) -> None:
+                return None
+
+        monkeypatch.setattr(cli.config, "database_url", lambda: "postgresql://u:p@127.0.0.1/t")
+        monkeypatch.setattr(psycopg, "connect", lambda *_a, **_k: _Ctx())
+
+        argv = [command, "--instance", str(MALENTE_INSTANCE)]
+        if command == "load":
+            argv += ["--readings", str(tmp_path)]
+        rc = cli.main(argv)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert db.execute("SELECT count(*) FROM termine.place").fetchone() == (25,)
 
 
 class TestNeubachEndToEndFolderLoad:
