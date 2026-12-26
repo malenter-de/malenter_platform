@@ -116,46 +116,13 @@
 		forced-color-adjust: none;
 	}
 
-	.series-line {
-		stroke: CanvasText;
-	}
-
-	.chart-marker {
-		fill: CanvasText;
-		stroke: Canvas;
-	}
-
-	.chart-marker.is-hollow {
-		fill: Canvas;
-		stroke: CanvasText;
-	}
-
-	.break-rule {
-		stroke: CanvasText;
-	}
-
-	.break-badge-bg {
-		fill: Canvas;
-		stroke: CanvasText;
-	}
-
-	.axis-label,
-	.axis-unit,
-	.end-label,
-	.end-label-val,
-	.end-label-year,
-	.break-badge-text {
-		fill: CanvasText;
-	}
-
 	.bar-track-wrap,
 	.seat-bar,
 	.badge,
 	.filter-link,
 	.contest-link,
 	.party-pill,
-	.breaks-panel,
-	.folded-box {
+	.breaks-panel {
 		border: 1px solid CanvasText;
 	}
 
