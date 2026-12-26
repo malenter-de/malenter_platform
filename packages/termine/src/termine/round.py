@@ -160,6 +160,16 @@ def run_round(
         # Step 1: fetch
         try:
             round_state = load_round_state(round_state_path)
+
+            def _record_pending(source_id: str, rec_path: Path) -> None:
+                nonlocal round_state
+                resolved = str(rec_path.resolve())
+                if round_state.pending_fetch_records.get(source_id) != resolved:
+                    updated_pending = dict(round_state.pending_fetch_records)
+                    updated_pending[source_id] = resolved
+                    round_state = replace(round_state, pending_fetch_records=updated_pending)
+                    save_round_state(round_state_path, round_state)
+
             fetch_res = fetch_sources(
                 sources,
                 settings=fetch_settings,
@@ -168,6 +178,7 @@ def run_round(
                 as_of=now,
                 verify=fetch_verify,
                 sleep_fn=sleep_fn,
+                on_record_written=_record_pending,
             )
             pending_records = dict(round_state.pending_fetch_records)
             for outcome in fetch_res.outcomes:

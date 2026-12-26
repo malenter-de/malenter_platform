@@ -29,6 +29,7 @@ from termine._fetch_http import (
     keep_prev_state,
     parse_retry_after,
     persist_fetched_outcome,
+    sanitize_header_validator,
 )
 from termine.config import FetchSettings
 from termine.fetch_state import (
@@ -292,6 +293,7 @@ def fetch_sources(
     as_of: datetime | None = None,
     verify: bool | ssl.SSLContext = True,
     sleep_fn: Callable[[float], None] = time.sleep,
+    on_record_written: Callable[[str, Path], None] | None = None,
 ) -> FetchRoundResult:
     """Fetch all eligible, due calendar sources into ``out_dir`` and update ``state_path``.
 
@@ -366,29 +368,53 @@ def fetch_sources(
             requested_hosts_in_round.add(host)
 
             cached_bytes = _cached_payload_bytes(prev_source)
-            use_validators = prev_source is not None and cached_bytes is not None
-
-            kind, http_status, body, resp_headers, detail = _fetch_one_url(
-                client,
-                deadline_box,
-                src.address,
-                declared_host=host,
-                declared_port=declared_port,
-                etag=prev_source.etag if use_validators and prev_source is not None else None,
-                last_modified=(
-                    prev_source.last_modified
-                    if use_validators and prev_source is not None
-                    else None
-                ),
-                max_bytes=settings.max_bytes,
-                max_redirects=settings.max_redirects,
-                timeout_seconds=settings.timeout_seconds,
-                now=now,
+            same_address = prev_source is not None and prev_source.address == src.address
+            use_validators = same_address and cached_bytes is not None
+            send_etag = (
+                sanitize_header_validator(prev_source.etag)
+                if use_validators and prev_source is not None
+                else None
+            )
+            send_lm = (
+                sanitize_header_validator(prev_source.last_modified)
+                if use_validators and prev_source is not None
+                else None
             )
 
-            resp_etag = resp_headers.get("etag") or (prev_source.etag if prev_source else None)
-            resp_lm = resp_headers.get("last-modified") or (
-                prev_source.last_modified if prev_source else None
+            try:
+                kind, http_status, body, resp_headers, detail = _fetch_one_url(
+                    client,
+                    deadline_box,
+                    src.address,
+                    declared_host=host,
+                    declared_port=declared_port,
+                    etag=send_etag,
+                    last_modified=send_lm,
+                    max_bytes=settings.max_bytes,
+                    max_redirects=settings.max_redirects,
+                    timeout_seconds=settings.timeout_seconds,
+                    now=now,
+                )
+            except Exception:
+                kind, http_status, body, resp_headers, detail = (
+                    "unreachable",
+                    None,
+                    None,
+                    httpx.Headers(),
+                    "unexpected fetch error",
+                )
+
+            header_etag = sanitize_header_validator(resp_headers.get("etag"))
+            header_lm = sanitize_header_validator(resp_headers.get("last-modified"))
+            resp_etag = header_etag or (
+                sanitize_header_validator(prev_source.etag)
+                if same_address and prev_source
+                else None
+            )
+            resp_lm = header_lm or (
+                sanitize_header_validator(prev_source.last_modified)
+                if same_address and prev_source
+                else None
             )
             retry_after = parse_retry_after(resp_headers.get("retry-after"), now=now)
 
@@ -401,6 +427,11 @@ def fetch_sources(
                 decode_for_scan(body), src.quirks
             )
 
+            def _record_and_notify(outcome: FetchSourceOutcome, _sid: str = source_id) -> None:
+                outcomes.append(outcome)
+                if on_record_written is not None and outcome.record_path is not None:
+                    on_record_written(_sid, outcome.record_path)
+
             if is_status_refusal or is_body_refusal:
                 refused_hosts_in_round.add(host)
                 updated_backoff = record_host_refusal(
@@ -411,7 +442,7 @@ def fetch_sources(
                     max_pause_seconds=settings.max_backoff_seconds,
                     retry_after_seconds=retry_after,
                 )
-                outcomes.append(
+                _record_and_notify(
                     persist_fetched_outcome(
                         store,
                         state_path=state_path,
@@ -423,8 +454,8 @@ def fetch_sources(
                         http_status=http_status,
                         source_state=keep_prev_state(prev_source, now=now, state="refused"),
                         record_sha256=hashlib.sha256(body).hexdigest() if body else None,
-                        record_etag=resp_headers.get("etag"),
-                        record_last_modified=resp_headers.get("last-modified"),
+                        record_etag=header_etag,
+                        record_last_modified=header_lm,
                         reason=f"refused (pause {updated_backoff.pause_seconds}s)",
                     )
                 )
@@ -438,7 +469,7 @@ def fetch_sources(
                         out_dir / f"{source_id}{SOURCE_FORMAT_EXTENSIONS[src.format]}"
                     )
                     write_bytes_atomic(payload_path_304, cached_bytes)
-                outcomes.append(
+                _record_and_notify(
                     persist_fetched_outcome(
                         store,
                         state_path=state_path,
@@ -460,6 +491,7 @@ def fetch_sources(
                                 if payload_path_304 is not None
                                 else (prev_source.payload_path if prev_source else None)
                             ),
+                            address=src.address,
                         ),
                         record_sha256=prev_source.sha256 if prev_source else None,
                         record_etag=resp_etag,
@@ -474,7 +506,7 @@ def fetch_sources(
                 payload_path = out_dir / f"{source_id}{SOURCE_FORMAT_EXTENSIONS[src.format]}"
                 write_bytes_atomic(payload_path, body)
                 sha = hashlib.sha256(body).hexdigest()
-                outcomes.append(
+                _record_and_notify(
                     persist_fetched_outcome(
                         store,
                         state_path=state_path,
@@ -487,15 +519,16 @@ def fetch_sources(
                         source_state=SourceFetchState(
                             last_attempt_at=now,
                             last_ok_at=now,
-                            etag=resp_headers.get("etag"),
-                            last_modified=resp_headers.get("last-modified"),
+                            etag=header_etag,
+                            last_modified=header_lm,
                             sha256=sha,
                             state="ok",
                             payload_path=str(payload_path.resolve()),
+                            address=src.address,
                         ),
                         record_sha256=sha,
-                        record_etag=resp_headers.get("etag"),
-                        record_last_modified=resp_headers.get("last-modified"),
+                        record_etag=header_etag,
+                        record_last_modified=header_lm,
                         payload_path=payload_path,
                     )
                 )
@@ -504,7 +537,7 @@ def fetch_sources(
             fail_state: FetchRecordState = (
                 "unreadable" if kind == "size_exceeded" else "unreachable"
             )
-            outcomes.append(
+            _record_and_notify(
                 persist_fetched_outcome(
                     store,
                     state_path=state_path,

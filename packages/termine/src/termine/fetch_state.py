@@ -33,6 +33,7 @@ class SourceFetchState:
     sha256: str | None = None
     state: str | None = None
     payload_path: str | None = None
+    address: str | None = None
 
 
 @dataclass(slots=True)
@@ -89,11 +90,17 @@ def is_source_due(
     *,
     now: datetime,
 ) -> bool:
-    """Return True when the source has never been tried or its ``every`` interval elapsed."""
+    """Return True when the source has never been tried or its ``every`` interval elapsed.
+
+    Allows a small timer-jitter grace window (up to 60 seconds, capped at 10% of
+    the interval) so a periodic timer firing a few seconds early does not skip
+    an entire cadence window.
+    """
     if source_state is None or source_state.last_attempt_at is None:
         return True
     interval = parse_every(every)
-    return now >= source_state.last_attempt_at + interval
+    tolerance = min(timedelta(seconds=60), interval / 10)
+    return now + tolerance >= source_state.last_attempt_at + interval
 
 
 def is_host_paused(
@@ -210,6 +217,7 @@ def load_fetch_state(path: Path) -> FetchStateStore:
             sha256=_parse_opt_str(entry.get("sha256"), path, "sha256"),
             state=_parse_opt_str(entry.get("state"), path, "state"),
             payload_path=_parse_opt_str(entry.get("payload_path"), path, "payload_path"),
+            address=_parse_opt_str(entry.get("address"), path, "address"),
         )
 
     hosts: dict[str, HostBackoffState] = {}
@@ -254,6 +262,7 @@ def save_fetch_state(path: Path, store: FetchStateStore) -> None:
                 "sha256": st.sha256,
                 "state": st.state,
                 "payload_path": st.payload_path,
+                "address": st.address,
             }
             for sid, st in sorted(store.sources.items())
         },

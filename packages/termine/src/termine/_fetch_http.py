@@ -156,12 +156,22 @@ def attach_deadline_backend(transport: httpx.HTTPTransport) -> DeadlineBox:
     return box
 
 
+def sanitize_header_validator(value: str | None) -> str | None:
+    """Keep only single-line ASCII validator headers (``ETag`` / ``Last-Modified``)."""
+    if not value:
+        return None
+    cleaned = value.strip()
+    if not cleaned or not cleaned.isascii() or any(ch in cleaned for ch in ("\r", "\n", "\x00")):
+        return None
+    return cleaned
+
+
 def parse_retry_after(header_val: str | None, *, now: datetime) -> int | None:
     """Parse an HTTP ``Retry-After`` header (seconds or HTTP-date) into positive seconds."""
     if not header_val:
         return None
     cleaned = header_val.strip()
-    if cleaned.isdigit():
+    if cleaned.isascii() and cleaned.isdecimal():
         val = int(cleaned)
         return val if val > 0 else None
     try:
@@ -189,6 +199,7 @@ def keep_prev_state(
         sha256=prev_source.sha256 if prev_source else None,
         state=state,
         payload_path=prev_source.payload_path if prev_source else None,
+        address=prev_source.address if prev_source else None,
     )
 
 
