@@ -1536,8 +1536,18 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			dataDeHtml.match(/<table\b[^>]*data-accounts-checks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "",
 		);
 
+		const budgetSummary = JSON.parse(
+			await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"),
+		);
+		const accYears = budgetSummary.years
+			.filter((y) => Boolean(y.accounts))
+			.map((y) => y.fiscal_year)
+			.sort((a, b) => a - b);
+		const maxAccYear = Math.max(...accYears);
+		const planYears = budgetSummary.plans.map((p) => p.plan_year).sort((a, b) => a - b);
+
 		// 1. Annual accounts: rows, items, carryovers, cash_check, and previous_year diffs in their exact owning blocks.
-		for (const accYear of [2024, 2025]) {
+		for (const accYear of accYears) {
 			const acc = JSON.parse(
 				await readFile(path.join(accountsApiRoot, `v1/budget/999990000000/accounts/${accYear}.json`), "utf8"),
 			);
@@ -1648,29 +1658,49 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				const priorRestatementText = visibleText(
 					priorYearHtml.match(/<p\b[^>]*data-previous-year-restatement[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
 				);
-				for (const [k, cents] of [
-					["income_diff_cents", prev.income_diff_cents],
-					["expenses_diff_cents", prev.expenses_diff_cents],
-					["result_diff_cents", prev.result_diff_cents],
+				const priorIncomeHtml = await getPageHtml(`/${prev.prior_year}/einnahmen/`);
+				const priorIncomeRestatementText = visibleText(
+					priorIncomeHtml.match(/<p\b[^>]*data-previous-year-restatement[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+				);
+				const priorIncomeEnHtml = await getPageHtml(`/en/${prev.prior_year}/income/`);
+				const priorIncomeEnRestatementText = visibleText(
+					priorIncomeEnHtml.match(/<p\b[^>]*data-previous-year-restatement[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+				);
+				for (const [k, cents, labelDe] of [
+					["income_diff_cents", prev.income_diff_cents, "Erträge"],
+					["expenses_diff_cents", prev.expenses_diff_cents, "Aufwendungen"],
+					["result_diff_cents", prev.result_diff_cents, "Ergebnis"],
 				]) {
 					if (!cents) continue;
-					const eurFormatted = (Math.abs(cents) / 100).toFixed(2).replace(".", ",");
-					if (!priorRestatementText.includes(eurFormatted)) {
+					const sign = cents > 0 ? "+" : "\u2212";
+					const signedFormatted = `${sign}${(Math.abs(cents) / 100).toFixed(2).replace(".", ",")}`;
+					const labelledSigned = new RegExp(`${labelDe}[^,;.]*${signedFormatted.replace("+", "\\+")}`);
+					if (!labelledSigned.test(priorRestatementText)) {
 						missingAmounts.push(
-							`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing in [data-previous-year-restatement] on /${prev.prior_year}/`,
+							`accounts/${accYear} previous_year ${k} (${labelDe} ${signedFormatted}) missing in [data-previous-year-restatement] on /${prev.prior_year}/`,
 						);
 					}
-					if (!dataChecksTableText.includes(eurFormatted)) {
+					if (!labelledSigned.test(priorIncomeRestatementText)) {
 						missingAmounts.push(
-							`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing in [data-accounts-checks-table] on /daten/`,
+							`accounts/${accYear} previous_year ${k} (${labelDe} ${signedFormatted}) missing in [data-previous-year-restatement] on /${prev.prior_year}/einnahmen/`,
+						);
+					}
+					if (!priorIncomeEnRestatementText) {
+						missingAmounts.push(
+							`accounts/${accYear} previous_year ${k} missing [data-previous-year-restatement] on /en/${prev.prior_year}/income/`,
+						);
+					}
+					if (!labelledSigned.test(dataChecksTableText)) {
+						missingAmounts.push(
+							`accounts/${accYear} previous_year ${k} (${labelDe} ${signedFormatted}) missing in [data-accounts-checks-table] on /daten/`,
 						);
 					}
 				}
 			}
 		}
 
-		// 2. Plan cash_check columns across plans 2025 & 2026 -> checked in [data-years-cash-table] visible text.
-		for (const py of [2025, 2026]) {
+		// 2. Plan cash_check columns across released plans -> checked in [data-years-cash-table] visible text.
+		for (const py of planYears) {
 			const planObj = JSON.parse(
 				await readFile(path.join(accountsApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"),
 			);
@@ -1680,7 +1710,7 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			}
 			for (const cc of planObj.cash_check?.columns ?? []) {
 				if (!cc.comparable) continue;
-				if (cc.fiscal_year !== null && cc.fiscal_year <= 2025) {
+				if (cc.fiscal_year !== null && cc.fiscal_year <= maxAccYear) {
 					usedOmissions.add(`plan:${py}:cash_check:superseded_by_accounts`);
 					continue;
 				}
@@ -1697,11 +1727,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			}
 		}
 
-		// 3. Whole-budget `gesamthaushalt` unit table amounts across plans 2025 & 2026 -> checked in plan tables visible text.
-		for (const [py, owningRoute] of [
-			[2025, "/2025/einheit/gesamthaushalt/"],
-			[2026, "/2026/einheit/gesamthaushalt/"],
-		]) {
+		// 3. Whole-budget `gesamthaushalt` unit table amounts across released plans -> checked in plan tables visible text.
+		for (const py of planYears) {
+			const owningRoute = `/${py}/einheit/gesamthaushalt/`;
 			const gh = JSON.parse(
 				await readFile(
 					path.join(accountsApiRoot, `v1/budget/999990000000/plans/${py}/units/gesamthaushalt.json`),
