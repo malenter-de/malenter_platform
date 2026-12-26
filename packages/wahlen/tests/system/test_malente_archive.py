@@ -220,7 +220,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         ("FWM", 672, 15.8),
         ("GRÜNE", 520, 12.2),
         ("FDP", 456, 10.7),
-        ("Bürgerinnen für Malente", 386, 9.1),
+        ("Bürger-innen für Malente", 386, 9.1),
     ]
     assert gw18["seats"]["regular"] == 23
     assert gw18["seats"]["total"] == 28

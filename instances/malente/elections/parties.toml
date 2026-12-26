@@ -14,7 +14,7 @@ key = "buerger-innen-fuer-malente"
 short_name = "Bürger-innen für Malente"
 name = "Bürger-innen für Malente"
 kind = "voter_group"
-aliases = ["Bürger-innen für Malente", "Bürgerinnen für Malente"]
+aliases = ["Bürger-innen für Malente"]
 
 [[party]]
 key = "fuer-malente"

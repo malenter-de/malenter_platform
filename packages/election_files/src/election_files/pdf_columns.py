@@ -77,7 +77,7 @@ def _join_wrapped_header(lines: list[str]) -> str:
         if not out:
             out = part
         elif out.endswith("-") and not part.startswith("-"):
-            out = out[:-1] + part
+            out = (out + part) if re.match(r"^innen(?:\b|$)", part, re.I) else (out[:-1] + part)
         elif out.lower().endswith("/in") and part.lower().startswith("nen"):
             out = out + part
         else:
