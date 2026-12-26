@@ -282,30 +282,22 @@ def _verify_xlsx_member_limits(
             ) from exc
 
 
+_SheetXmlMeta = tuple[
+    tuple[MergeRange, ...],
+    dict[int, tuple[FormulaCell, ...]],
+    dict[int, tuple[tuple[str, str], ...]],
+    tuple[str, ...],
+]
+
+
 def _inspect_xlsx_xml(
     path: Path,
     *,
     max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     max_members: int = DEFAULT_MAX_ZIP_MEMBERS,
-) -> dict[
-    str,
-    tuple[
-        tuple[MergeRange, ...],
-        dict[int, tuple[FormulaCell, ...]],
-        dict[int, tuple[tuple[str, str], ...]],
-        tuple[str, ...],
-    ],
-]:
+) -> dict[str, _SheetXmlMeta]:
     """Read merged cell ranges, formulas, error cells and drawing texts from an ``.xlsx``."""
-    result: dict[
-        str,
-        tuple[
-            tuple[MergeRange, ...],
-            dict[int, tuple[FormulaCell, ...]],
-            dict[int, tuple[tuple[str, str], ...]],
-            tuple[str, ...],
-        ],
-    ] = {}
+    result: dict[str, _SheetXmlMeta] = {}
     try:
         zf_ctx = zipfile.ZipFile(path, "r")
     except ZIP_CORRUPT_ERRORS as exc:
@@ -317,7 +309,7 @@ def _inspect_xlsx_xml(
         )
         names = set(zf.namelist())
         if "xl/workbook.xml" not in names or "xl/_rels/workbook.xml.rels" not in names:
-            return result
+            raise ElectionFileError(f"Missing workbook XML metadata in {path.name}")
         try:
             wb_xml = ET.fromstring(
                 read_zip_member(zf, "xl/workbook.xml", max_bytes=max_member_bytes)
@@ -348,10 +340,15 @@ def _inspect_xlsx_xml(
                 None,
             )
             if not sheet_name or not rid or rid not in rel_targets:
-                continue
+                raise ElectionFileError(
+                    f"Unresolvable worksheet relationship for {sheet_name or '<unnamed>'!r} "
+                    f"in {path.name}"
+                )
             member = rel_targets[rid]
             if member not in names:
-                continue
+                raise ElectionFileError(
+                    f"Worksheet XML member {member!r} for {sheet_name!r} not found in {path.name}"
+                )
             merges, formulas_by_row, errors_by_row = _stream_sheet_xml(
                 zf, member, filename=path.name, max_bytes=max_member_bytes
             )
@@ -425,9 +422,11 @@ def read_workbook_sheets(
             raw_rows = wb.get_sheet_by_name(sname).to_python(skip_empty_area=False)
             trimmed = tuple(_trim_row(r) for r in raw_rows)
             if suffix == ".xlsx":
-                merges, formulas_by_row, errors_by_row, drawing_texts = xml_meta.get(
-                    sname, ((), {}, {}, ())
-                )
+                if sname not in xml_meta:
+                    raise ElectionFileError(
+                        f"Could not inspect worksheet XML metadata for {sname!r} in {path.name}"
+                    )
+                merges, formulas_by_row, errors_by_row, drawing_texts = xml_meta[sname]
             else:
                 merges = tuple(
                     MergeRange(min_row=r1, min_col=c1, max_row=r2, max_col=c2, ref=ref)
