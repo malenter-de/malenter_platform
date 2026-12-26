@@ -16,7 +16,11 @@ from termine.answers import (
     PublishedSourceRow,
     PublishedTermineRelease,
 )
+from termine.feeds import load_feeds, load_termine_portal_site, match_occurrence_feeds
+from termine.licences import format_bilingual_terms
 from termine.release import TermineReleaseResult
+from termine.sources import load_all_calendar_sources
+from termine.status import get_sources_status
 
 SECRET_TITLE = "Geheimer Vereinsabend 2027"
 SECRET_PERSON = "Dr. Erika Mustermann"
@@ -265,6 +269,14 @@ class FakeReleaseStore:
             ORDER BY e.public_id, o.starts_on
             """
         ).fetchall()
+        all_sources = load_all_calendar_sources(instance.root)
+        released_sources = {sid: s for sid, s in all_sources.items() if s.release is not None}
+        feeds_catalog = load_feeds(instance.root)
+        portal_site, _ = load_termine_portal_site(instance.root)
+        base_site = portal_site.rstrip("/")
+        statuses = {
+            st.source_id: st for st in get_sources_status(conn, all_sources, as_of=as_of, zone=zone)
+        }
         dates = tuple(
             PublishedDateRow(
                 ars=instance.area.ars,
@@ -292,104 +304,66 @@ class FakeReleaseStore:
                 place_lon=None,
                 category=str(r[2]),
                 organiser=None,
-                feeds=("alles", str(r[2])),
+                feeds=match_occurrence_feeds(
+                    feeds_catalog,
+                    category=str(r[2]),
+                    village="altbach",
+                    source_id=str(r[8]),
+                    source_feeds=released_sources[str(r[8])].feeds,
+                ),
                 source_id=str(r[8]),
-                source_name=str(r[8]),
-                source_url=f"https://{r[8]}.neubach.example/",
+                source_name=released_sources[str(r[8])].name,
+                source_url=released_sources[str(r[8])].homepage,
                 further_sources=(),
                 change=None,
                 corrected=(),
                 read_by_model=False,
-                licence=None,
+                licence=released_sources[str(r[8])].licence,
                 council_meeting_source=None,
                 council_meeting_number=None,
                 sequence=rel_id - 1,
                 updated_at=released_at,
             )
             for r in rows
+            if str(r[8]) in released_sources and str(r[7]) != "withdrawn"
         )
-        feeds = (
+        feeds = tuple(
             PublishedFeedRow(
                 ars=instance.area.ars,
-                position=0,
-                slug="alles",
-                title_de="Alles",
-                title_en="All",
-                description_de="Alle Termine.",
-                description_en="All dates.",
-                feed_group="all",
-                ics_url=f"{self.portal_site}/abo/alles.ics",
-                rss_url=f"{self.portal_site}/abo/alles.xml",
-                ahead=len(dates),
-            ),
-            PublishedFeedRow(
-                ars=instance.area.ars,
-                position=1,
-                slug="rathaus",
-                title_de="Rathaus",
-                title_en="Town hall",
-                description_de="Rathaus.",
-                description_en="Town hall.",
-                feed_group="topic",
-                ics_url=f"{self.portal_site}/abo/rathaus.ics",
-                rss_url=f"{self.portal_site}/abo/rathaus.xml",
-                ahead=sum(1 for d in dates if d.category == "rathaus"),
-            ),
-            PublishedFeedRow(
-                ars=instance.area.ars,
-                position=2,
-                slug="kirche",
-                title_de="Kirche",
-                title_en="Church",
-                description_de="Kirche.",
-                description_en="Church.",
-                feed_group="topic",
-                ics_url=f"{self.portal_site}/abo/kirche.ics",
-                rss_url=f"{self.portal_site}/abo/kirche.xml",
-                ahead=sum(1 for d in dates if d.category == "kirche"),
-            ),
+                position=feed.position,
+                slug=feed.slug,
+                title_de=feed.title_de,
+                title_en=feed.title_en,
+                description_de=feed.description_de,
+                description_en=feed.description_en,
+                feed_group=feed.group,
+                ics_url=f"{base_site}/abo/{feed.slug}.ics",
+                rss_url=f"{base_site}/abo/{feed.slug}.xml",
+                ahead=sum(1 for d in dates if feed.slug in d.feeds),
+            )
+            for feed in feeds_catalog.feeds
         )
-        sources = (
-            PublishedSourceRow(
-                ars=instance.area.ars,
-                source_id="council",
-                name="Gemeinde Neubach",
-                homepage="https://council.neubach.example/",
-                kind="calendar",
-                licence=None,
-                terms_de="Öffentlich.",
-                terms_en="Public.",
-                last_good_reading=released_at,
-                stale=False,
-                ahead=sum(1 for d in dates if d.source_id == "council"),
-            ),
-            PublishedSourceRow(
-                ars=instance.area.ars,
-                source_id="parish",
-                name="Kirchengemeinde Neubach",
-                homepage="https://parish.neubach.example/",
-                kind="calendar",
-                licence=None,
-                terms_de="Öffentlich.",
-                terms_en="Public.",
-                last_good_reading=released_at,
-                stale=False,
-                ahead=sum(1 for d in dates if d.source_id == "parish"),
-            ),
-            PublishedSourceRow(
-                ars=instance.area.ars,
-                source_id="webpage",
-                name="Webseite",
-                homepage="https://web.neubach.example/",
-                kind="page",
-                licence=None,
-                terms_de="Seite.",
-                terms_en="Page.",
-                last_good_reading=None,
-                stale=True,
-                ahead=0,
-            ),
-        )
+        sources_rows: list[PublishedSourceRow] = []
+        for sid in sorted(released_sources):
+            src = released_sources[sid]
+            terms_de, terms_en = format_bilingual_terms(src)
+            st = statuses.get(sid)
+            sources_rows.append(
+                PublishedSourceRow(
+                    ars=instance.area.ars,
+                    source_id=src.id,
+                    name=src.name,
+                    homepage=src.homepage,
+                    kind="page" if src.format == "page" else "calendar",
+                    licence=src.licence,
+                    terms_de=terms_de,
+                    terms_en=terms_en,
+                    last_good_reading=st.last_good_at if st is not None else None,
+                    stale=st.stale if st is not None else True,
+                    ahead=sum(1 for d in dates if d.source_id == src.id),
+                )
+            )
+        sources = tuple(sources_rows)
         info = ReleaseRow(
             release_id=rel_id,
             dataset_id="termine",
