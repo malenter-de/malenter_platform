@@ -253,6 +253,8 @@ def _build_comparison_row(
     derived: bool,
     original_page: int | None = None,
     supplement_page: int | None = None,
+    original_source_line: int | None = None,
+    supplement_source_line: int | None = None,
 ) -> dict[str, Any]:
     diff_eur = (
         None if original_eur is None or in_force_eur is None else int(in_force_eur - original_eur)
@@ -262,7 +264,7 @@ def _build_comparison_row(
         if (diff_eur is None or original_eur is None or original_eur == 0 or signed)
         else float(diff_eur / abs(original_eur))
     )
-    return {
+    row: dict[str, Any] = {
         "key": key,
         "original_eur": original_eur,
         "in_force_eur": in_force_eur,
@@ -274,6 +276,11 @@ def _build_comparison_row(
         "original_page": original_page,
         "supplement_page": None if derived else supplement_page,
     }
+    if original_source_line is not None:
+        row["original_source_line"] = original_source_line
+    if not derived and supplement_source_line is not None:
+        row["supplement_source_line"] = supplement_source_line
+    return row
 
 
 def _extract_unit_metric_pages(
@@ -1156,7 +1163,10 @@ def _compute_plan_supplement_summary(
     original_dept_tree: Mapping[str, Any] | None,
     income_for_plan_year: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
-    overall_supp_pages: Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
+    overall_supp_pages: Mapping[
+        tuple[str, int, str, tuple[int | None, str], int],
+        int | tuple[int | None, int | None],
+    ]
     | None = None,
     stored_tov_verdicts: Mapping[tuple[str, str, int, int, str, int], bool] | None = None,
     out_tov_verdicts: list[dict[str, Any]] | None = None,
@@ -1220,12 +1230,16 @@ def _compute_plan_supplement_summary(
         supp_ref: Mapping[str, Any],
         section_orig_page: int | None,
         section_supp_page: int | None,
-    ) -> tuple[int | None, int | None]:
+        section_orig_line: int | None = None,
+        section_supp_line: int | None = None,
+    ) -> tuple[int | None, int | None, int | None, int | None]:
         tbl_orig, tbl_supp = overall_unit_pages.get(key, (None, None))
         orig_p = tbl_orig if tbl_orig is not None else section_orig_page
+        orig_sl = section_orig_line if orig_p is None else None
         if derived:
-            return orig_p, None
+            return orig_p, None, orig_sl, None
         supp_p: int | None = None
+        supp_sl: int | None = None
         if overall_supp_pages is not None:
             supp_no = int(supp_ref["number"])
             supp_sha = str(supp_ref["sha256"])
@@ -1241,11 +1255,15 @@ def _compute_plan_supplement_summary(
             for rno in candidate_rows:
                 hit = overall_supp_pages.get((statement, supp_no, supp_sha, col_key, rno))
                 if hit is not None:
-                    supp_p = hit
+                    if isinstance(hit, tuple):
+                        supp_p, supp_sl = hit
+                    else:
+                        supp_p = hit
                     break
-        if supp_p is None:
+        if supp_p is None and supp_sl is None:
             supp_p = tbl_supp if tbl_supp is not None else section_supp_page
-        return orig_p, supp_p
+            supp_sl = section_supp_line if supp_p is None else None
+        return orig_p, supp_p, orig_sl, supp_sl
 
     # 1. Overall result totals
     in_force_total = _find_figure(plan.get("totals"), plan_year, "plan")
@@ -1276,6 +1294,19 @@ def _compute_plan_supplement_summary(
         else int(rep_total_map["page"])
     )
 
+    res_section_supp_line = (
+        None
+        if res_derived
+        or rep_total_map is None
+        or rep_total_map.get("supplement_source_line") is None
+        else int(rep_total_map["supplement_source_line"])
+    )
+    res_section_orig_line = (
+        None
+        if rep_total_map is None or rep_total_map.get("source_line") is None
+        else int(rep_total_map["source_line"])
+    )
+
     result_rows: list[dict[str, Any]] = []
     for key, signed in _RESULT_SPECS:
         cur_v = (
@@ -1289,7 +1320,7 @@ def _compute_plan_supplement_summary(
             orig_v = None if rep_total_map.get(key) is None else int(rep_total_map[key])
         else:
             orig_v = None
-        row_orig_p, row_supp_p = _overall_row_pages(
+        row_orig_p, row_supp_p, row_orig_sl, row_supp_sl = _overall_row_pages(
             statement="result",
             key=key,
             col_key=(plan_year, "plan"),
@@ -1297,6 +1328,8 @@ def _compute_plan_supplement_summary(
             supp_ref=res_supp_ref,
             section_orig_page=res_section_orig_page,
             section_supp_page=res_section_supp_page,
+            section_orig_line=res_section_orig_line,
+            section_supp_line=res_section_supp_line,
         )
         result_rows.append(
             _build_comparison_row(
@@ -1307,10 +1340,12 @@ def _compute_plan_supplement_summary(
                 derived=res_derived,
                 original_page=row_orig_p,
                 supplement_page=row_supp_p,
+                original_source_line=row_orig_sl,
+                supplement_source_line=row_supp_sl,
             )
         )
 
-    result_totals = {
+    result_totals: dict[str, Any] = {
         "figure_kind": figure_kind_for_column("budget_plan", "plan"),
         "derived": res_derived,
         "supplement_number": int(res_supp_ref["number"]),
@@ -1319,6 +1354,10 @@ def _compute_plan_supplement_summary(
         "original_page": res_section_orig_page,
         "rows": result_rows,
     }
+    if res_section_supp_line is not None:
+        result_totals["supplement_source_line"] = res_section_supp_line
+    if res_section_orig_line is not None:
+        result_totals["original_source_line"] = res_section_orig_line
 
     # 2. Overall financial totals & commitments
     root_node = task_root or dept_root
@@ -1349,6 +1388,16 @@ def _compute_plan_supplement_summary(
     fin_section_orig_page = (
         None if rep_fin_map is None or rep_fin_map.get("page") is None else int(rep_fin_map["page"])
     )
+    fin_section_supp_line = (
+        None
+        if fin_derived or rep_fin_map is None or rep_fin_map.get("supplement_source_line") is None
+        else int(rep_fin_map["supplement_source_line"])
+    )
+    fin_section_orig_line = (
+        None
+        if rep_fin_map is None or rep_fin_map.get("source_line") is None
+        else int(rep_fin_map["source_line"])
+    )
 
     financial_rows: list[dict[str, Any]] = []
     if in_force_fin is not None or orig_fin is not None:
@@ -1366,7 +1415,7 @@ def _compute_plan_supplement_summary(
                 orig_v = None
             if cur_v is None and orig_v is None:
                 continue
-            row_orig_p, row_supp_p = _overall_row_pages(
+            row_orig_p, row_supp_p, row_orig_sl, row_supp_sl = _overall_row_pages(
                 statement="financial",
                 key=key,
                 col_key=(plan_year, "plan"),
@@ -1374,6 +1423,8 @@ def _compute_plan_supplement_summary(
                 supp_ref=fin_supp_ref,
                 section_orig_page=fin_section_orig_page,
                 section_supp_page=fin_section_supp_page,
+                section_orig_line=fin_section_orig_line,
+                section_supp_line=fin_section_supp_line,
             )
             financial_rows.append(
                 _build_comparison_row(
@@ -1384,6 +1435,8 @@ def _compute_plan_supplement_summary(
                     derived=fin_derived,
                     original_page=row_orig_p,
                     supplement_page=row_supp_p,
+                    original_source_line=row_orig_sl,
+                    supplement_source_line=row_supp_sl,
                 )
             )
 
@@ -1398,6 +1451,10 @@ def _compute_plan_supplement_summary(
             "original_page": fin_section_orig_page,
             "rows": financial_rows,
         }
+        if fin_section_supp_line is not None:
+            financial_totals["supplement_source_line"] = fin_section_supp_line
+        if fin_section_orig_line is not None:
+            financial_totals["original_source_line"] = fin_section_orig_line
 
     in_force_comm = _find_figure(
         root_node.get("financial") if root_node else None, None, "commitment"
@@ -1445,7 +1502,19 @@ def _compute_plan_supplement_summary(
             if rep_comm_map is None or rep_comm_map.get("page") is None
             else int(rep_comm_map["page"])
         )
-        comm_row_orig_p, comm_row_supp_p = _overall_row_pages(
+        comm_section_supp_line = (
+            None
+            if comm_derived
+            or rep_comm_map is None
+            or rep_comm_map.get("supplement_source_line") is None
+            else int(rep_comm_map["supplement_source_line"])
+        )
+        comm_section_orig_line = (
+            None
+            if rep_comm_map is None or rep_comm_map.get("source_line") is None
+            else int(rep_comm_map["source_line"])
+        )
+        comm_row_orig_p, comm_row_supp_p, comm_row_orig_sl, comm_row_supp_sl = _overall_row_pages(
             statement="financial",
             key="commitment",
             col_key=(None, "commitment"),
@@ -1453,6 +1522,8 @@ def _compute_plan_supplement_summary(
             supp_ref=comm_supp_ref,
             section_orig_page=comm_section_orig_page,
             section_supp_page=comm_section_supp_page,
+            section_orig_line=comm_section_orig_line,
+            section_supp_line=comm_section_supp_line,
         )
         commitment = {
             "figure_kind": figure_kind_for_column("budget_plan", "commitment"),
@@ -1469,8 +1540,14 @@ def _compute_plan_supplement_summary(
                 derived=comm_derived,
                 original_page=comm_row_orig_p,
                 supplement_page=comm_row_supp_p,
+                original_source_line=comm_row_orig_sl,
+                supplement_source_line=comm_row_supp_sl,
             ),
         }
+        if comm_section_supp_line is not None:
+            commitment["supplement_source_line"] = comm_section_supp_line
+        if comm_section_orig_line is not None:
+            commitment["original_source_line"] = comm_section_orig_line
 
     result_changed = any(r["changed"] for r in result_rows)
     financial_changed = any(r["changed"] for r in financial_rows)
@@ -1584,7 +1661,7 @@ def _compute_plan_supplement_summary(
             if _is_whole_budget:
                 # The unit repeats the overall plan's rows, so it names their pages too.
                 is_commitment = measure_key == "commitment"
-                orig_p, supp_p = _overall_row_pages(
+                orig_p, supp_p, _orig_sl, _supp_sl = _overall_row_pages(
                     statement=(
                         "result" if measure_key in overall_result_row_by_key else "financial"
                     ),
@@ -2234,7 +2311,11 @@ def build_supplements_answer_from_loaders(
     stored_checks: Mapping[int, SupplementCheckRow] | None = None,
     require_stored_checks: bool = False,
     overall_supp_pages_by_year: Mapping[
-        int, Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
+        int,
+        Mapping[
+            tuple[str, int, str, tuple[int | None, str], int],
+            int | tuple[int | None, int | None],
+        ],
     ]
     | None = None,
     profile: StateProfile,
@@ -2478,10 +2559,10 @@ def _collect_release_inputs(
     )
 
     overall_supp_pages_by_year: dict[
-        int, dict[tuple[str, int, str, tuple[int | None, str], int], int]
+        int, dict[tuple[str, int, str, tuple[int | None, str], int], tuple[int | None, int | None]]
     ] = {}
     for ov_row in data.supplement_overall:
-        if ov_row.ars != ars or ov_row.page is None:
+        if ov_row.ars != ars or (ov_row.page is None and ov_row.source_line is None):
             continue
         ov_role = column_role(ov_row.kind, ov_row.fiscal_year, ov_row.plan_year)
         ov_fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year
@@ -2493,7 +2574,7 @@ def _collect_release_inputs(
                 (ov_fy, ov_role),
                 ov_row.row_no,
             )
-        ] = ov_row.page
+        ] = (ov_row.page, ov_row.source_line)
 
     return {
         "budget": budget,

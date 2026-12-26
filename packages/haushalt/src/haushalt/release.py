@@ -367,7 +367,7 @@ class RefiledTable:
     """One loaded table filed under another unit during a release, with its reason and note."""
 
     plan_year: int
-    page: int
+    page: int | None
     statement: str
     from_unit_slug: str
     from_level: str
@@ -468,6 +468,8 @@ class AmendedCell:
         }
         if self.note_en is not None:
             entry["note_en"] = self.note_en
+        if self.source_line is not None:
+            entry["source_line"] = self.source_line
         return entry
 
 
@@ -3903,7 +3905,7 @@ def _build_snapshot_for_income_checks(
         cur.execute(
             """
             SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
-                   fiscal_year, amount_eur, document_sha256, page
+                   fiscal_year, amount_eur, document_sha256, page, source_line
             FROM published.haushalt_supplement_overall
             WHERE release_id = %s
             ORDER BY plan_year, statement, supplement, row_no, column_no
@@ -4043,7 +4045,8 @@ def _build_snapshot_for_income_checks(
             fiscal_year=None if r[7] is None else int(r[7]),
             amount_eur=int(r[8]),
             document_sha256=str(r[9]).strip(),
-            page=int(r[10]),
+            page=None if r[10] is None else int(r[10]),
+            source_line=None if len(r) <= 11 or r[11] is None else int(r[11]),
         )
         for r in supp_overall_raw
         if len(r) >= 11
@@ -4987,7 +4990,7 @@ def release(
                 corr_list: list[CorrectionRow] = []
                 for ref in sorted(
                     item.summary.refiled_tables,
-                    key=lambda r: (r.page, r.statement, r.to_unit_slug, r.part),
+                    key=lambda r: (r.page or 0, r.statement, r.to_unit_slug, r.part),
                 ):
                     corr_list.append(
                         CorrectionRow(
@@ -5025,7 +5028,8 @@ def release(
                 for am in sorted(
                     item.summary.amended_cells,
                     key=lambda a: (
-                        a.page,
+                        a.page or 0,
+                        a.source_line or 0,
                         a.statement,
                         a.unit_slug,
                         a.part,
@@ -5065,6 +5069,7 @@ def release(
                             group_title_en=am.group_title_en,
                             group_reason=am.group_reason,
                             group_reason_en=am.group_reason_en,
+                            source_line=am.source_line,
                         )
                     )
                 for zt in sorted(

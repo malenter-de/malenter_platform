@@ -2547,7 +2547,8 @@ def _collect_unit_links(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_indexes: Mapping[int, _LensIndex],
     *,
-    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int | None, int | None], str]
+    | None = None,
 ) -> list[dict[str, Any]]:
     links: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
@@ -2638,7 +2639,8 @@ def _collect_unit_links(
                         to_slug,
                         str(c.get("statement") or ""),
                         int(c.get("part") or 0),
-                        int(c.get("page") or 0),
+                        None if c.get("page") is None else int(c["page"]),
+                        None if c.get("source_line") is None else int(c["source_line"]),
                     )
                 )
                 if refile_source_slugs is not None
@@ -3112,7 +3114,8 @@ def build_series_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     profile: StateProfile,
-    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int | None, int | None], str]
+    | None = None,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
     units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
     tax_overview: Mapping[str, Any] | None = None,
@@ -4076,11 +4079,14 @@ def build_series_answer(
             corr.statement,
             corr.part,
             corr.page,
+            corr.source_line,
         ): corr.printed_unit_slug
         for doc in data.documents
         if doc.kind == "budget_plan"
         for corr in doc.corrections
-        if corr.kind == "refile" and corr.printed_unit_slug is not None and corr.page is not None
+        if corr.kind == "refile"
+        and corr.printed_unit_slug is not None
+        and (corr.page is not None or corr.source_line is not None)
     }
     return build_series_answer_from_loaders(
         release=_release_dict(data.release),
