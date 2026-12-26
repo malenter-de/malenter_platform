@@ -14,10 +14,12 @@ from wahlen.math_rules import (
     READER_NOTE_INCLUDED_WITH_POSTAL,
     READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL,
     READER_NOTE_UNSTATED_POSTAL_MODE,
+    REASON_CURR_UNKNOWN_BASIS,
     REASON_DIFFERENT_BASIS,
     REASON_INCLUDED_WITH_POSTAL,
     REASON_MIXED_POSTAL_WITHOUT_POSTAL,
     REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_PREV_UNKNOWN_BASIS,
     REASON_UNKNOWN_BASIS,
     resolve_postal_basis,
 )
@@ -217,8 +219,12 @@ def test_m1_every_pair_of_district_modes_through_get_election_and_get_history(
             expected_reason = spec_extra[curr_spec]
         elif prev_spec in spec_extra:
             expected_reason = spec_extra[prev_spec]
-        elif "unknown" in (prev_basis, curr_basis):
+        elif prev_basis == "unknown" and curr_basis == "unknown":
             expected_reason = REASON_UNKNOWN_BASIS.to_dict()
+        elif curr_basis == "unknown":
+            expected_reason = REASON_CURR_UNKNOWN_BASIS.to_dict()
+        elif prev_basis == "unknown":
+            expected_reason = REASON_PREV_UNKNOWN_BASIS.to_dict()
         else:
             expected_reason = REASON_DIFFERENT_BASIS.to_dict()
         assert comp["reason"] == expected_reason

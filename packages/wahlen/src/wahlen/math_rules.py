@@ -65,8 +65,16 @@ REASON_DIFFERENT_BASIS = BilingualText(
     en="Different counting basis between elections.",
 )
 REASON_UNKNOWN_BASIS = BilingualText(
-    de="Die Quelle gibt nicht an, ob Briefwahlstimmen enthalten sind.",
-    en="The source does not state whether postal votes are included.",
+    de="Die Quellen beider Wahlen geben nicht an, ob Briefwahlstimmen enthalten sind.",
+    en="Neither election's source states whether postal votes are included.",
+)
+REASON_CURR_UNKNOWN_BASIS = BilingualText(
+    de="Die Quelle dieser Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+    en="This election's source does not state whether postal votes are included.",
+)
+REASON_PREV_UNKNOWN_BASIS = BilingualText(
+    de="Die Quelle der vorherigen Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+    en="The previous election's source does not state whether postal votes are included.",
 )
 REASON_COUNTED_WITH_OTHER = BilingualText(
     de="Urnenwahlbezirk wurde mit einem anderen Wahlbezirk zusammen ausgezählt.",
@@ -428,8 +436,12 @@ def comparison_refusal_reason(
         return curr_extra_refusal
     if prev_extra_refusal is not None:
         return prev_extra_refusal
-    if curr_basis == "unknown" or prev_basis == "unknown":
+    if curr_basis == "unknown" and prev_basis == "unknown":
         return REASON_UNKNOWN_BASIS
+    if curr_basis == "unknown":
+        return REASON_CURR_UNKNOWN_BASIS
+    if prev_basis == "unknown":
+        return REASON_PREV_UNKNOWN_BASIS
     if curr_joint_postal or prev_joint_postal:
         return REASON_JOINT_POSTAL
     if curr_counted_with_other or prev_counted_with_other:
@@ -473,6 +485,7 @@ __all__ = [
     "READER_NOTE_UNSTATED_POSTAL_MODE",
     "REASON_AREA_KEY_MISMATCH",
     "REASON_COUNTED_WITH_OTHER",
+    "REASON_CURR_UNKNOWN_BASIS",
     "REASON_DIFFERENT_BASIS",
     "REASON_DIFFERENT_KIND",
     "REASON_FIRST_ELECTION",
@@ -487,6 +500,7 @@ __all__ = [
     "REASON_OTHER_MUNICIPALITY_POSTAL",
     "REASON_PLACE_MISSING_PREV",
     "REASON_POSTAL_IN_BALLOT_BOX",
+    "REASON_PREV_UNKNOWN_BASIS",
     "REASON_UNIT_NOT_COMPARED",
     "REASON_UNKNOWN_BASIS",
     "ElectionAnomalies",

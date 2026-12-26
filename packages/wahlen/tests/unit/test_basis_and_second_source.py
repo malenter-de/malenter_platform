@@ -12,7 +12,9 @@ from malenter.freeze import ContractValidator
 from wahlen.answers import get_election, get_place, prepare_wahlen_data
 from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.math_rules import (
+    REASON_CURR_UNKNOWN_BASIS,
     REASON_DIFFERENT_BASIS,
+    REASON_PREV_UNKNOWN_BASIS,
     REASON_UNKNOWN_BASIS,
     comparison_refusal_reason,
 )
@@ -78,8 +80,12 @@ def test_every_basis_pair_comparison_rule(prev_basis: Basis, curr_basis: Basis) 
         prev_basis=prev_basis,
         curr_basis=curr_basis,
     )
-    if prev_basis == "unknown" or curr_basis == "unknown":
+    if prev_basis == "unknown" and curr_basis == "unknown":
         assert reason == REASON_UNKNOWN_BASIS
+    elif curr_basis == "unknown":
+        assert reason == REASON_CURR_UNKNOWN_BASIS
+    elif prev_basis == "unknown":
+        assert reason == REASON_PREV_UNKNOWN_BASIS
     elif prev_basis != curr_basis:
         assert reason == REASON_DIFFERENT_BASIS
     else:
