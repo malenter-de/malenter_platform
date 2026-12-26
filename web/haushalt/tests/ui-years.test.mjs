@@ -1194,6 +1194,17 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				locale === "de" ? csvText.includes(",ja") : csvText.includes(",yes"),
 				`F2 (${route}): tasks CSV must mark held-back figures:\n${csvText}`,
 			);
+			// The file leaves the page without its caption: its header names expenses, and each row says what the result is.
+			const csvHeader = csvText.split("\r\n")[0];
+			assert.equal(
+				csvHeader.match(locale === "de" ? /[Aa]usgaben/g : /[Ee]xpenses/g)?.length,
+				2,
+				`F2 (${route}): both amount columns must name expenses: ${csvHeader}`,
+			);
+			assert.ok(
+				csvText.includes(locale === "de" ? ",9200000,vorläufiges Ergebnis," : ",9200000,provisional result,"),
+				`F2 (${route}): tasks CSV must say whether the result is provisional:\n${csvText}`,
+			);
 
 			// F2 + F7 + Point 3: tasks sentence is a whole sentence with no space before punctuation, carries held-back mark
 			const tasksSentenceHtml = html.match(/<p\b[^>]*data-question-sentence="tasks"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
@@ -1215,8 +1226,8 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			assert.match(
 				tasksVisibleText,
 				locale === "de"
-					? /^Am meisten kostet .+:\s+.+ im Jahr 2024 \(vorläufiges Ergebnis\),\s+.+ sind für 2026 geplant\.$/
-					: /^Most goes to .+:\s+.+ in 2024 \(provisional result\),\s+with .+ planned for 2026\.$/,
+					? /^Der größte Posten im Plan 2026 ist .+:\s+.+\. 2024 waren es .+ \(vorläufiges Ergebnis\)\.$/
+					: /^The largest item in the 2026 plan is .+:\s+.+\. In 2024 it was .+ \(provisional result\)\.$/,
 				`Point 3 (${route}): tasks answer must be a whole sentence without stray punctuation spaces, got "${tasksVisibleText}"`,
 			);
 
@@ -1811,7 +1822,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				// and "fehlt" gap labels never overlap each other at 320, 375, or 1280 px.
 				for (const w of [320, 375]) {
 					await browser.setViewport(w, 900);
-					for (const route of ["/verlauf/", "/statistik/"]) {
+					for (const route of ["/verlauf/", "/statistik/", "/en/trend/", "/en/statistics/"]) {
 						for (const spacing of [false, true]) {
 							await browser.goto(`${srv.origin}${route}`);
 							if (spacing) {

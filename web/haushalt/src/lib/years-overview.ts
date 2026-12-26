@@ -34,10 +34,12 @@ function escapeCsvCell(value: string): string {
 /** Build the numeric CSV data-URI for the tasks overview table on `/verlauf/`. */
 export function buildTasksCsvHref(parts: readonly TrendPartItem[], locale: Locale): string {
 	const tr = copy[locale].trend;
+	const strip = copy[locale].totalsStrip;
 	const headers = [
 		tr.tasksColArea,
 		tr.tasksCsvColActualYear,
 		tr.tasksCsvColActualEur,
+		tr.tasksCsvColActualStatus,
 		tr.tasksCsvColActualHeldBack,
 		tr.tasksCsvColPlannedYear,
 		tr.tasksCsvColPlannedEur,
@@ -47,6 +49,11 @@ export function buildTasksCsvHref(parts: readonly TrendPartItem[], locale: Local
 		p.label,
 		p.actualYear !== null && p.actualYear !== undefined ? String(p.actualYear) : "",
 		p.actualAmountEur !== null && p.actualAmountEur !== undefined ? String(p.actualAmountEur) : "",
+		p.actualAmountEur !== null && p.actualAmountEur !== undefined
+			? p.actualIsProvisional
+				? strip.basisProvisional
+				: strip.basisActual
+			: "",
 		p.actualAmountEur !== null && p.actualAmountEur !== undefined
 			? p.actualHeldBack
 				? tr.tasksCsvYes

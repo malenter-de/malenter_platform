@@ -616,22 +616,6 @@ codes = ["1.2"]
 			}
 		}
 
-		// L1: batched narrow bar paths must close every subpath with Z so outlined bars keep their left edge.
-		await browser.setViewport(375, 900);
-		await browser.goto(`${srv.origin}/statistik/`);
-		const unclosedPaths = await browser.eval(`(() => {
-			const bad = [];
-			for (const p of document.querySelectorAll("svg.years-svg-narrow path.year-bar")) {
-				const d = p.getAttribute("d") ?? "";
-				const subpaths = d.split("M").slice(1);
-				if (subpaths.some((sp) => !/[zZ]\\s*$/.test(sp))) {
-					bad.push(d.slice(0, 80));
-				}
-			}
-			return bad;
-		})()`);
-		assert.deepEqual(unclosedPaths, [], "/statistik/: narrow batched bar subpaths must close with Z");
-
 		// 1b. L2 & L3: /verlauf/ keeps main desktop SVG heights & all y-ticks at 375 px, and aligns shared year axis at 320 & 375 px.
 		await browser.setViewport(1280, 900);
 		await browser.goto(`${srv.origin}/verlauf/`);

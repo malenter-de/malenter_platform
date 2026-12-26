@@ -17,7 +17,7 @@ import type {
 	StepSeriesPoint,
 	TaxRatesSourceTransition,
 } from "../lib/finance-stats.ts";
-import { splitStepSegments } from "../lib/label-rows.ts";
+import { SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
 
 interface Props {
 	idPrefix: string;
@@ -62,7 +62,6 @@ const {
 
 const NARROW_WIDTH = 360;
 const NARROW_ALIGNED_WIDTH = 492;
-const NARROW_ALIGNED_PAD_LEFT = 146;
 const NARROW_ALIGNED_PAD_RIGHT = 36;
 const isAligned = $derived(fixedWidth !== undefined);
 
@@ -71,7 +70,7 @@ function buildStepLayout(isNarrow: boolean) {
 	const maxTickLen = yTicks.length > 0 ? Math.max(...yTicks.map((t) => t.label.length)) : 0;
 	const padLeft = isNarrow
 		? isAligned
-			? NARROW_ALIGNED_PAD_LEFT
+			? SHARED_NARROW_PAD_LEFT
 			: Math.max(76, Math.ceil(maxTickLen * 13.5) + 14)
 		: (fixedPadLeft ?? 80);
 	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 24) : (fixedPadRight ?? 32);

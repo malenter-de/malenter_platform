@@ -13,7 +13,7 @@
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { HistoryChartModel, HistoryPoint } from "../lib/development.ts";
-import { buildGapLabelGroups } from "../lib/label-rows.ts";
+import { buildGapLabelGroups, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
 
 interface Props {
 	idPrefix: string;
@@ -48,7 +48,6 @@ const {
 const PANEL_HEIGHT_SINGLE = 248;
 const PANEL_HEIGHT_STACKED = 212;
 const NARROW_WIDTH = 492;
-const NARROW_PAD_LEFT = 146;
 const NARROW_PAD_RIGHT = 36;
 const NARROW_PANEL_STACKED = 204;
 const PANEL_GAP = 28;
@@ -81,7 +80,7 @@ function splitLineSegments(points: readonly HistoryPoint[], breakYears: Readonly
 
 function buildHistoryLayout(isNarrow: boolean) {
 	const width = isNarrow ? NARROW_WIDTH : fixedWidth;
-	const padLeft = isNarrow ? NARROW_PAD_LEFT : fixedPadLeft;
+	const padLeft = isNarrow ? SHARED_NARROW_PAD_LEFT : fixedPadLeft;
 	const padRight = isNarrow ? NARROW_PAD_RIGHT : fixedPadRight;
 	const years = model.years;
 	const minYear = years[0] ?? 0;

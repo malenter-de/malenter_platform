@@ -1,5 +1,8 @@
 // Rows for chart labels that stand side by side and must not run into each other.
 
+/** Left margin of the aligned charts on a phone: holds "€15 million" at 320 px with WCAG 1.4.12 text spacing. */
+export const SHARED_NARROW_PAD_LEFT = 160;
+
 export interface LabelSpan {
 	left: number;
 	right: number;
