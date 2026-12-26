@@ -9,15 +9,15 @@
 // Imports no catalogue or formatter.
 
 import { scaleLinear } from "d3-scale";
+import { SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
 import type {
-	BreakNoteEntry,
+	ChartBreakMarker,
+	ChartBreakNote,
 	ChartYTick,
-	ResolvedSeriesBreak,
 	StepChartSeries,
 	StepSeriesPoint,
-	TaxRatesSourceTransition,
-} from "../lib/finance-stats.ts";
-import { SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
+	StepSourceTransition,
+} from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;
@@ -27,14 +27,14 @@ interface Props {
 	years: readonly number[];
 	yTicks: readonly ChartYTick[];
 	series: readonly StepChartSeries[];
-	breaks?: readonly ResolvedSeriesBreak[];
-	breakNotes?: readonly BreakNoteEntry[];
+	breaks?: readonly ChartBreakMarker[];
+	breakNotes?: readonly ChartBreakNote[];
 	breakLegendLabel?: string;
 	/** When set, a break note whose verbatim text equals this string is omitted below the chart (already shown above). */
 	omitLeadBreakText?: string | null;
 	/** Hide the prose source-transition paragraph below the chart (e.g. when moved into the folded table). */
 	hideSourceNote?: boolean;
-	sourceTransition?: TaxRatesSourceTransition | null;
+	sourceTransition?: StepSourceTransition | null;
 	/** Optional fixed geometry overrides so multiple stacked charts share exact year alignment. */
 	fixedPadLeft?: number;
 	fixedPadRight?: number;

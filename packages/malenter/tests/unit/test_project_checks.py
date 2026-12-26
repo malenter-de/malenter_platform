@@ -3089,3 +3089,111 @@ def test_package_imports_isolates_beteiligungen_haushalt_and_reader(tmp_path: Pa
             )
         finally:
             target.unlink()
+
+
+def test_component_imports_stage_passes_on_repository() -> None:
+    """Component Imports passes on the repository with zero allowlist exceptions."""
+    mod = _load_project_checks()
+    assert mod.find_component_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Component Imports" in stage_names
+    assert "Component Imports" in mod.STAGE_INPUTS
+    assert mod.ALLOWED_COMPONENT_IMPORT_EXCEPTIONS == {}
+
+
+def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: Path) -> None:
+    """Any dataset-module or API-type import in src/components/ or statement.ts fails."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    nested_dir = comp_dir / "years"
+    nested_dir.mkdir(parents=True)
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    lib_dir.mkdir(parents=True)
+
+    # Clean neutral component and statement module pass.
+    (lib_dir / "statement.ts").write_text(
+        'import type { ChartSlot } from "./colours.ts";\nexport type S = ChartSlot;\n',
+        encoding="utf-8",
+    )
+    (comp_dir / "Clean.svelte").write_text(
+        '<script lang="ts">\n'
+        'import { scaleLinear } from "d3-scale";\n'
+        'import type { S } from "../lib/statement.ts";\n'
+        'import { formatEuroPlain } from "../lib/format.ts";\n'
+        'import Other from "./Other.svelte";\n'
+        "</script>\n",
+        encoding="utf-8",
+    )
+    assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Forbidden cases that must turn the stage red.
+    bad_cases = [
+        (
+            comp_dir / "BadApiType.svelte",
+            '<script lang="ts">\nimport type { Budget } from "../lib/api/index.ts";\n</script>\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "BadDataset.astro",
+            '---\nimport { resolveYearContext } from "../lib/budget.ts";\n---\n',
+            "../lib/budget.ts",
+        ),
+        (
+            nested_dir / "BadNestedType.astro",
+            '---\nimport type { PreparedTrendPage } from "../../lib/compare.ts";\n---\n',
+            "../../lib/compare.ts",
+        ),
+        (
+            comp_dir / "BadDynamic.ts",
+            'export async function load() { return import("../lib/income.ts"); }\n',
+            "../lib/income.ts",
+        ),
+        (
+            comp_dir / "BadInlineType.ts",
+            'export type X = import("../lib/api/schema.d.ts").components;\n',
+            "../lib/api/schema.d.ts",
+        ),
+        (
+            comp_dir / "BadRoutes.astro",
+            '---\nimport { yearRoute } from "../i18n/routes.ts";\n---\n',
+            "../i18n/routes.ts",
+        ),
+    ]
+    for path, content, expected in bad_cases:
+        path.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(path.name in v and expected in v for v in violations), (
+                f"expected Component Imports violation for {path.name} ({expected}), got {violations}"
+            )
+            # Allowing by file with a non-empty reason suppresses only that file.
+            rel = path.relative_to(tmp_path).as_posix()
+            assert (
+                mod.find_component_import_violations(
+                    tmp_path, allowed_exceptions={rel: "temporary migration exception"}
+                )
+                == []
+            )
+            # An empty reason fails the gate.
+            empty_reason_violations = mod.find_component_import_violations(
+                tmp_path, allowed_exceptions={rel: "   "}
+            )
+            assert any("empty reason" in v for v in empty_reason_violations)
+        finally:
+            path.unlink()
+
+    # Forbidden import inside statement.ts itself must also fail.
+    (lib_dir / "statement.ts").write_text(
+        'import type { Budget } from "./api/index.ts";\nexport type Bad = Budget;\n',
+        encoding="utf-8",
+    )
+    stmt_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("statement.ts" in v and "./api/index.ts" in v for v in stmt_violations)
+
+    # Stale exception entry must fail so the list may only shrink.
+    (lib_dir / "statement.ts").write_text("export type Clean = string;\n", encoding="utf-8")
+    stale_violations = mod.find_component_import_violations(
+        tmp_path,
+        allowed_exceptions={"web/haushalt/src/components/Gone.svelte": "old reason"},
+    )
+    assert any("stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS" in v for v in stale_violations)

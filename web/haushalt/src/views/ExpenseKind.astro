@@ -42,8 +42,9 @@ import { formatEuroShort } from "../lib/format.ts";
 import { buildDistinctTitle } from "../lib/page-meta.ts";
 import { buildExpenseKindContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import type { TrailStep } from "../lib/statement.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatPages } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;

@@ -233,10 +233,16 @@ What makes a component replaceable on its own:
   page needs is a plain path without parameters: a finite list that can
   be written out. Filtering and paging exist only in the running API.
 - **The portal's own layers are separate too:** the data module (the
-  generated client), the chart and navigation components (Svelte, no
-  knowledge of Astro), and the pages. Moving from a static Astro site
-  to a SvelteKit application replaces the pages and keeps the other
-  two.
+  generated client under `src/lib/api/`), the neutral statement shape
+  (`src/lib/statement.ts`) and per-dataset adapters (`src/lib/*`, which
+  turn read-API answers into that shape), the chart, table, notice and
+  navigation components (`src/components/`, importing only the neutral
+  shape, neutral helpers and other components — never an API type and
+  never a dataset module, enforced by the `Component Imports` gate
+  stage in `scripts/project_checks.py`), and the views and pages
+  (`src/views/`, `src/pages/`). Moving from a static Astro site to a
+  SvelteKit application replaces the views and pages and keeps the
+  client, adapters, neutral shape and Svelte components.
 - **Nothing in a component names a municipality.** What differs
   between municipalities is data: the instance's configuration, the
   state's product framework and chart of accounts as code lists, the
@@ -440,13 +446,21 @@ database. Which file holds whose statement on which pages is
 configuration of the instance. What two readers need alike (words with
 their position, columns, decoding) is one package both import.
 
-**The portal knows statements, not enterprises.** A page takes a statement
-in one neutral shape (whose, which year, planned or actual, parts with
-amounts, sources); one adapter per dataset fills that shape from the read
-API. The same pictures, tables, notices and source lines serve the budget
-and an enterprise. Which organisations exist, their names and addresses
-come from the answers: an instance without enterprises has neither pages
-nor links for them, without a switch in the code.
+**The portal knows statements, not enterprises.** Shared UI components
+under `web/haushalt/src/components/` consume only one neutral statement
+shape (`web/haushalt/src/lib/statement.ts`: `StatementView` — whose,
+which year, planned, actual or provisional, parts with amounts and
+links, course over the years, notices, sources — together with the
+shared chart, table and notice shapes), neutral helpers and other
+components; the `Component Imports` gate stage in
+`scripts/project_checks.py` rejects any API-type or dataset-module
+import there. One adapter per dataset (for the budget, the modules
+under `web/haushalt/src/lib/`) turns answers of the read API into that
+shape; dataset-specific page sections live under `src/views/`. The
+same pictures, tables, notices and source lines serve the budget and an
+enterprise. Which organisations exist, their names and addresses come
+from the answers: an instance without enterprises has neither pages nor
+links for them, without a switch in the code.
 
 ## Release
 

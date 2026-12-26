@@ -3,20 +3,17 @@
 // Follows the landing page's core/LanguageLinks.astro: no browser-language
 // detection, no redirect, no script; aria-current marks the active language.
 import { type Locale, localeInfo, locales } from "../i18n/locales.ts";
-import { type PageKey, routes } from "../i18n/routes.ts";
 
 interface Props {
 	locale: Locale;
-	/** The page's key in src/i18n/routes.ts, when using a static route. */
-	page?: PageKey;
-	/** Explicit per-locale addresses for dynamic routes; overrides `page`. */
-	alternates?: Record<Locale, string>;
+	/** Explicit per-locale addresses for this page. */
+	alternates: Record<Locale, string>;
 	/** Accessible name of this language navigation, from src/copy/. */
 	label: string;
 }
 
-const { locale, page, alternates, label } = Astro.props;
-const targets = alternates ?? (page ? routes[page] : routes.home);
+const { locale, alternates, label } = Astro.props;
+const targets = alternates;
 ---
 
 {locales.length > 1 && (

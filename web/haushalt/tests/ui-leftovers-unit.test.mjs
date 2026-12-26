@@ -40,6 +40,10 @@ async function compileSvelteToDataUrl(filePath, extraRewrites = {}) {
 	const source = await readFile(filePath, "utf8");
 	const compiled = compile(source, { filename: filePath, generate: "server", css: "injected" });
 	let code = compiled.js.code;
+	code = code.replace(/(from\s+)["'](\.[^"']+\.ts)["']/g, (_, from, relSpec) => {
+		const target = path.resolve(path.dirname(filePath), relSpec);
+		return `${from}${JSON.stringify(pathToFileURL(target).href)}`;
+	});
 	const replacements = {
 		"svelte/internal/server": import.meta.resolve("svelte/internal/server"),
 		...extraRewrites,

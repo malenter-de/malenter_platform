@@ -12,8 +12,8 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import type { HistoryChartModel, HistoryPoint } from "../lib/development.ts";
 import { buildGapLabelGroups, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
+import type { HistoryChartModel, HistoryPoint } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;
@@ -151,7 +151,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		if (breakNumByYear.has(bn.year)) continue;
 		const num = numberedBreakNotes.length + 1;
 		breakNumByYear.set(bn.year, num);
-		numberedBreakNotes.push({ num, year: bn.year, kind: bn.kind, text: bn.text });
+		numberedBreakNotes.push({ num, year: bn.year, kind: bn.kind ?? "", text: bn.text });
 	}
 	const shownBadgeYears = new Set<number>();
 

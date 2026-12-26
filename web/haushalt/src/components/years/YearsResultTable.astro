@@ -1,92 +1,65 @@
 ---
-import type { PreparedTrendPage } from "../../lib/compare.ts";
-import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
-import { tokenize } from "../../lib/text.ts";
-import { annotateTrendSupplementOnly, splitSourceSupplementLabel, type YearsCopy } from "../../lib/years-overview.ts";
+// Foldable multi-year statement table (income, actual, planned, planning,
+// result, diff, optional per-resident column, sources and CSV download).
+// Imports only the neutral statement shape and child components.
+import type { CourseTableModel } from "../../lib/statement.ts";
 import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 
 interface Props {
-	t: YearsCopy;
-	trend: PreparedTrendPage;
-	displayNodeName: string;
-	tableRegionLabel: string;
-	yearsTermTracker: SectionTermTracker;
-	trendSuppTracker: SectionTermTracker;
-	planningPopLegendSegments?: TermTextSegment[];
+	table: CourseTableModel;
 }
 
-const { t, trend, displayNodeName, tableRegionLabel, yearsTermTracker, trendSuppTracker, planningPopLegendSegments } =
-	Astro.props;
-const ov = t.overview;
-const tr = t.trend;
+const { table } = Astro.props;
 ---
 
-{trend.rows.length > 0 ? (
+{table.rows.length > 0 ? (
 	<details class="dev-table-details arbo-surface" data-print-expand data-years-table="result">
-		<summary class="dev-table-summary">{tr.resultTableSummary}</summary>
+		<summary class="dev-table-summary">{table.summary}</summary>
 		<div class="dev-table-body">
 			<p id="trend-years-table-caption" class="table-caption" data-table-caption>
-				{tokenize(
-					trend.showIncomeAndResult
-						? trend.actualColHeader === ov.tableColProvisional
-							? tr.tableCaptionRootWithResultProvisional
-							: trend.actualColHeader === ov.tableColActualMixed
-								? tr.tableCaptionRootWithResultMixed
-								: tr.tableCaptionRootWithResult
-						: trend.actualColHeader === ov.tableColProvisional
-							? tr.tableCaptionProvisional
-							: trend.actualColHeader === ov.tableColActualMixed
-								? tr.tableCaptionMixed
-								: tr.tableCaption,
-				).map((part) =>
-					part.kind === "text" ? (
-						<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
-					) : part.key === "nodeName" ? (
-						displayNodeName
-					) : null,
-				)}
+				<TermText segments={table.captionSegments} />
 			</p>
 			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
-			<section class="years-table-wrap" tabindex="0" aria-label={tableRegionLabel}>
+			<section class="years-table-wrap" tabindex="0" aria-label={table.regionLabel}>
 				<table class="years-table tnum" data-trend-years-table aria-labelledby="trend-years-table-caption">
 					<thead>
 						<tr>
-							<th scope="col">{ov.tableColYear}</th>
-							{trend.showIncomeAndResult && (
+							<th scope="col">{table.colYear}</th>
+							{table.showIncomeAndResult && (
 								<th scope="col" class="num">
-									{tr.tableColIncome}
+									{table.colIncome}
 								</th>
 							)}
 							<th scope="col" class="num">
-								{trend.actualColHeader}
+								{table.colActual}
 							</th>
 							<th scope="col" class="num">
-								{ov.tableColPlanned}
+								{table.colPlanned}
 							</th>
-							{trend.hasAnyPlanning && (
+							{table.hasAnyPlanning && (
 								<th scope="col" class="num">
-									{tr.tableColPlanning}
+									{table.colPlanning}
 								</th>
 							)}
-							{trend.showIncomeAndResult && (
+							{table.showIncomeAndResult && (
 								<th scope="col" class="num">
-									{tr.tableColResult}
+									{table.colResult}
 								</th>
 							)}
 							<th scope="col" class="num">
-								{ov.tableColDiff}
+								{table.colDiff}
 							</th>
-							{trend.hasPerCapita && (
+							{table.hasPerCapita && (
 								<th scope="col" class="num">
-									{t.perCapita.tableColPerCapita}
+									{table.colPerCapita}
 								</th>
 							)}
-							<th scope="col">{ov.tableColSources}</th>
+							<th scope="col">{table.colSources}</th>
 						</tr>
 					</thead>
 					<tbody>
-						{trend.rows.map((row) => (
+						{table.rows.map((row) => (
 							<tr
 								id={`jahr-${row.year}`}
 								data-trend-year={row.year}
@@ -106,7 +79,7 @@ const tr = t.trend;
 										</span>
 									)}
 								</th>
-								{trend.showIncomeAndResult && (
+								{table.showIncomeAndResult && (
 									<td class="num" data-trend-income-cell>
 										{row.bestIncomeShort && row.bestIncomeExact ? (
 											<span title={row.bestIncomeExact}>
@@ -118,7 +91,7 @@ const tr = t.trend;
 												<span class="dash" aria-hidden="true">
 													–
 												</span>
-												<span class="sr-only">{t.lensView.notReported}</span>
+												<span class="sr-only">{table.notReportedLabel}</span>
 											</>
 										)}
 									</td>
@@ -130,10 +103,10 @@ const tr = t.trend;
 												<span aria-hidden="true">{row.actualShort}</span>
 												<span class="sr-only">{row.actualExact}</span>
 											</span>
-											{row.actualIsProvisional && trend.actualColHeader === ov.tableColActualMixed && (
+											{row.actualIsProvisional && table.showMixedProvisionalTag && (
 												<span class="per-capita-tag" data-provisional-tag>
 													{" "}
-													({ov.tableCellProvisionalTag})
+													({table.provisionalCellTag})
 												</span>
 											)}
 										</>
@@ -142,14 +115,14 @@ const tr = t.trend;
 											<span class="dash" aria-hidden="true">
 												–
 											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
+											<span class="sr-only">{table.notReportedLabel}</span>
 										</>
 									)}
 									{row.actualHeldBack && (
 										<span class="held-back-mark" data-held-back-mark>
 											{" "}
 											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											<span class="sr-only"> {table.heldBackShortAlt}</span>
 										</span>
 									)}
 								</td>
@@ -164,18 +137,18 @@ const tr = t.trend;
 											<span class="dash" aria-hidden="true">
 												–
 											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
+											<span class="sr-only">{table.notReportedLabel}</span>
 										</>
 									)}
 									{row.plannedHeldBack && (
 										<span class="held-back-mark" data-held-back-mark>
 											{" "}
 											<span aria-hidden="true">⚠</span>
-											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+											<span class="sr-only"> {table.heldBackShortAlt}</span>
 										</span>
 									)}
 								</td>
-								{trend.hasAnyPlanning && (
+								{table.hasAnyPlanning && (
 									<td class="num" data-trend-planning-cell>
 										{row.planningShort && row.planningExact ? (
 											<span title={row.planningExact}>
@@ -187,19 +160,19 @@ const tr = t.trend;
 												<span class="dash" aria-hidden="true">
 													–
 												</span>
-												<span class="sr-only">{t.lensView.notReported}</span>
+												<span class="sr-only">{table.notReportedLabel}</span>
 											</>
 										)}
 										{row.planningHeldBack && (
 											<span class="held-back-mark" data-held-back-mark>
 												{" "}
 												<span aria-hidden="true">⚠</span>
-												<span class="sr-only"> {ov.heldBackShortAlt}</span>
+												<span class="sr-only"> {table.heldBackShortAlt}</span>
 											</span>
 										)}
 									</td>
 								)}
-								{trend.showIncomeAndResult && (
+								{table.showIncomeAndResult && (
 									<td class="num" data-trend-result-cell>
 										{row.bestResultShort && row.bestResultExact ? (
 											<>
@@ -211,7 +184,7 @@ const tr = t.trend;
 													<span class="held-back-mark" data-held-back-mark>
 														{" "}
 														<span aria-hidden="true">⚠</span>
-														<span class="sr-only"> {ov.heldBackShortAlt}</span>
+														<span class="sr-only"> {table.heldBackShortAlt}</span>
 													</span>
 												)}
 											</>
@@ -220,7 +193,7 @@ const tr = t.trend;
 												<span class="dash" aria-hidden="true">
 													–
 												</span>
-												<span class="sr-only">{t.lensView.notReported}</span>
+												<span class="sr-only">{table.notReportedLabel}</span>
 											</>
 										)}
 									</td>
@@ -241,7 +214,7 @@ const tr = t.trend;
 												<span class="held-back-mark" data-held-back-mark>
 													{" "}
 													<span aria-hidden="true">⚠</span>
-													<span class="sr-only"> {ov.heldBackDiffAlt}</span>
+													<span class="sr-only"> {table.heldBackDiffAlt}</span>
 												</span>
 											)}
 										</>
@@ -250,11 +223,11 @@ const tr = t.trend;
 											<span class="dash" aria-hidden="true">
 												–
 											</span>
-											<span class="sr-only">{t.lensView.notReported}</span>
+											<span class="sr-only">{table.notReportedLabel}</span>
 										</>
 									)}
 								</td>
-								{trend.hasPerCapita && (
+								{table.hasPerCapita && (
 									<td class="num" data-trend-per-capita>
 										{row.perCapitaShort && row.perCapitaTitle ? (
 											<>
@@ -262,9 +235,7 @@ const tr = t.trend;
 													<span aria-hidden="true">{row.perCapitaShort}</span>
 													<span class="sr-only">{row.perCapitaTitle}</span>
 												</span>
-												{row.perCapitaIsPlanned && (
-													<span class="per-capita-tag"> ({t.perCapita.trendCellPlannedTag})</span>
-												)}
+												{row.perCapitaIsPlanned && <span class="per-capita-tag"> ({table.perCapitaPlannedTag})</span>}
 												{row.perCapitaIsPlanning && row.perCapitaPlanningAlt && (
 													<span class="planning-pop-mark" data-planning-pop-mark>
 														<span aria-hidden="true">*</span>
@@ -275,7 +246,7 @@ const tr = t.trend;
 													<span class="held-back-mark" data-held-back-mark>
 														{" "}
 														<span aria-hidden="true">⚠</span>
-														<span class="sr-only"> {ov.heldBackShortAlt}</span>
+														<span class="sr-only"> {table.heldBackShortAlt}</span>
 													</span>
 												)}
 												{row.perCapitaFallbackDate && (
@@ -290,14 +261,13 @@ const tr = t.trend;
 												<span class="dash" aria-hidden="true">
 													–
 												</span>
-												<span class="sr-only">{row.perCapitaAbsentLabel ?? t.lensView.notReported}</span>
+												<span class="sr-only">{row.perCapitaAbsentLabel ?? table.notReportedLabel}</span>
 											</>
 										)}
 									</td>
 								)}
 								<td class="sources-cell">
 									{row.sources.map((src, sIdx) => {
-										const splitSupp = splitSourceSupplementLabel(src.label, trendSuppTracker);
 										const hasNext = sIdx < row.sources.length - 1;
 										return (
 											<>
@@ -305,26 +275,28 @@ const tr = t.trend;
 												<InlinePart sep={hasNext}>
 													<span class="source-item">
 														{src.href ? (
-															splitSupp ? (
+															src.splitBase && src.splitParenSegments ? (
 																<>
 																	<a class="source-doc-link" href={src.href}>
-																		{splitSupp.base}
+																		{src.splitBase}
 																	</a>{" "}
-																	<TermText segments={splitSupp.parenSegments} />
+																	<TermText segments={src.splitParenSegments} />
 																</>
 															) : (
 																<a class="source-doc-link" href={src.href}>
 																	{src.label}
 																</a>
 															)
+														) : src.plainSegments ? (
+															<TermText segments={src.plainSegments} />
 														) : (
-															<TermText segments={annotateTrendSupplementOnly(src.label, trendSuppTracker)} />
+															src.label
 														)}
 														{src.heldBackDetail && (
 															<span class="held-back-detail" data-held-back-mark>
 																{" "}
 																<span aria-hidden="true">⚠</span>
-																<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+																<span class="sr-only"> {table.heldBackShortAlt}:</span> {src.heldBackDetail}
 															</span>
 														)}
 													</span>
@@ -338,20 +310,24 @@ const tr = t.trend;
 					</tbody>
 				</table>
 			</section>
-			{trend.planningPopLegend && (
+			{table.planningPopLegend && (
 				<p class="planning-pop-legend" data-planning-pop-legend>
-					{planningPopLegendSegments ? <TermText segments={planningPopLegendSegments} /> : trend.planningPopLegend}
+					{table.planningPopLegendSegments ? (
+						<TermText segments={table.planningPopLegendSegments} />
+					) : (
+						table.planningPopLegend
+					)}
 				</p>
 			)}
 			<p class="csv-row">
-				<a class="csv-link" href={trend.csvHref} download={trend.csvFileName} data-years-csv="result">
-					{ov.sourceLineCsvLink}
+				<a class="csv-link" href={table.csvHref} download={table.csvFileName} data-years-csv="result">
+					{table.csvLabel}
 				</a>
 			</p>
 		</div>
 	</details>
 ) : (
 	<p class="trend-missing-note" data-trend-missing>
-		{t.lensView.notReported}
+		{table.notReportedLabel}
 	</p>
 )}

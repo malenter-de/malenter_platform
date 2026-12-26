@@ -39,7 +39,6 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import type { PreparedAccountsItemsTable } from "../lib/accounts-items.ts";
 import {
 	type AnnualAccounts,
 	getAccounts,
@@ -74,6 +73,7 @@ import {
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import type { PreparedAccountsItemsTable, SupplementNoticeData, TrailStep } from "../lib/statement.ts";
 import { unitGapSentence } from "../lib/sum-sentence.ts";
 import {
 	buildSourceSupplementItems,
@@ -82,10 +82,9 @@ import {
 	formatPagesOrDerived,
 	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
-	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatPages } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;

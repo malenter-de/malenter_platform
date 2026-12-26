@@ -5,9 +5,6 @@
 // sparkline geometry, and per-resident figures (joining `Population`).
 // Never matches nodes across plans on the client.
 
-import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
-import type { TrendPartItem } from "../components/TrendPartsList.svelte";
-import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -66,14 +63,12 @@ import {
 	buildAncestorSummaryLinks,
 	collectCorrectionGlossaryIds,
 	collectPageCorrections,
-	type FoldableCorrectionDisclosure,
 	findCaveatAccounts,
 	findCaveatSeriesNode,
 	findCaveatSeriesPoint,
 	formatCorrectionDetail,
 	type PageCorrectionDisclosures,
 	type PageCorrectionSource,
-	type SummaryUnitLink,
 } from "./corrections.ts";
 import {
 	formatDate,
@@ -97,6 +92,16 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import type {
+	CompareCell,
+	CompareRow,
+	FoldableCorrectionDisclosure,
+	LeadCompareEntryProp,
+	OverviewChartSlotInput,
+	SummaryUnitLink,
+	TrailStep,
+	TrendPartItem,
+} from "./statement.ts";
 import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
@@ -104,7 +109,6 @@ import {
 	formatHeldBackDetail,
 	OVERVIEW_CHART_MIN_YEARS,
 	type OverviewSourceEntry,
-	type TrailStep,
 } from "./view-helpers.ts";
 
 export type BasisKind = "actual" | "plan";
@@ -119,27 +123,8 @@ export interface PlanSnapshot {
 	taskIndex: LensIndex | null;
 }
 
-export interface LeadCompareEntry {
-	kind: "other-basis" | "prev-year";
-	term: string;
-	amountShort: string;
-	amountExact: string;
-	amountHeldBack: boolean;
-	amountHeldBackAlt: string;
-	amountCorrected?: boolean;
-	amountCorrectedAlt?: string;
-	diffText: string | null;
-	diffExact: string | null;
-	diffPct: string | null;
-	diffHeldBack: boolean;
-	diffHeldBackAlt: string;
-	diffCorrected?: boolean;
-	noDiffNote: string | null;
-	heldBackNote: string | null;
-	correctedNote?: string | null;
+export interface LeadCompareEntry extends LeadCompareEntryProp {
 	correctionSources?: readonly PageCorrectionSource[];
-	sourceLabel?: string | null;
-	sourceHref?: string | null;
 }
 
 export interface PreparedPartsCompare {

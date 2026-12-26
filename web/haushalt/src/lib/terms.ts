@@ -5,34 +5,8 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, glossaryAnchor } from "../i18n/routes.ts";
+import type { TermPopoverData, TermTextSegment } from "./statement.ts";
 import { fill, glueInlineMiddots } from "./text.ts";
-
-export interface TermPopoverData {
-	/** Unique DOM id for the native popover element. */
-	id: string;
-	/** Stable glossary term id (anchor target on /glossar/ or /en/glossary/). */
-	termId: GlossaryTermId;
-	/** Visible surface text rendered inside the dotted-underlined trigger button. */
-	label: string;
-	/** Glossary term title shown at the top of the popover. */
-	term: string;
-	/** One-sentence definition from the glossary catalogue. */
-	definition: string;
-	/** Anchor URL targeting the term on the glossary page. */
-	href: string;
-	/** Visible link text inside the popover ("im Glossar" / "in the glossary"). */
-	linkLabel: string;
-	/** Accessible name disambiguating links to different term anchors (WCAG 2.4.4 & 2.5.3). */
-	linkAriaLabel: string;
-	/** Optional language tag on the visible trigger text. */
-	lang?: string;
-	/** Immediately preceding opening punctuation kept on the same line as the trigger (e.g. "("). */
-	leadingPunct?: string;
-	/** Immediately following closing/sentence punctuation kept on the same line as the trigger (e.g. ").", "."). */
-	trailingPunct?: string;
-}
-
-export type TermTextSegment = { kind: "text"; value: string } | { kind: "term"; term: TermPopoverData };
 
 interface TermPattern {
 	termId: GlossaryTermId;
@@ -390,19 +364,6 @@ export function annotateTextWithTerms(
 		segments.push({ kind: "text", value: sourceText.slice(cursor) });
 	}
 	return segments;
-}
-
-/** Append literal trailing punctuation (such as ":") to the end of a segment list without splitting it from a trailing Term. */
-export function appendSegmentTrailingPunct(segments: readonly TermTextSegment[], punct: string): TermTextSegment[] {
-	if (!punct || segments.length === 0) return [...segments];
-	const out = segments.map((s) => (s.kind === "term" ? { kind: "term" as const, term: { ...s.term } } : { ...s }));
-	const last = out[out.length - 1];
-	if (last.kind === "term") {
-		last.term.trailingPunct = `${last.term.trailingPunct ?? ""}${punct}`;
-	} else {
-		last.value = `${last.value}${punct}`;
-	}
-	return out;
 }
 
 /** Check whether a TermTextSegment array contains at least one interactive Term popover. */

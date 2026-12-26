@@ -184,106 +184,17 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
-import type { TermPopoverData, TermTextSegment } from "../lib/terms.ts";
+import type {
+	ExplorerOtherSliceGroup,
+	ExplorerRow,
+	ExplorerSegment,
+	OuterRingProps,
+	RingAnswerSentence,
+	RingCentreSecondary,
+} from "../lib/statement.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
-
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-type ShadeStep = 1 | 2 | 3 | 4 | 5;
-
-export interface RingAnswerRun {
-	text: string;
-	lang?: string;
-	term?: TermPopoverData;
-}
-
-export interface RingAnswerSentence {
-	text: string;
-	runs: readonly RingAnswerRun[];
-}
-
-export interface ExplorerRow {
-	id: string;
-	/** Optional HTML anchor id for jumping directly to this row (e.g. from a flow band). */
-	anchorId?: string;
-	label: string;
-	ariaLabel?: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	amountShort: string;
-	amountExact: string;
-	shareLabel: string;
-	share: number;
-	maxShare?: number;
-	colorSlot?: ChartSlot;
-	colorShade?: ShadeStep;
-	segmentKey: string;
-	href?: string;
-	subLabel?: string;
-	subLabelSegments?: readonly TermTextSegment[];
-	ringSubLabel?: string;
-	subLabelLang?: string;
-	note?: string;
-	reported?: boolean;
-}
-
-export interface ExplorerSegment {
-	key: string;
-	label: string;
-	shortLabel?: string;
-	/** When true, show the ranked number key on the ring instead of a long truncated text label. */
-	preferNumberKey?: boolean;
-	labelLang?: string;
-	isOther: boolean;
-	amountShort: string;
-	amountExact: string;
-	shareLabel: string;
-	shareDirectLabel: string;
-	share: number;
-	value: number;
-	colorSlot: ChartSlot;
-	colorShade?: ShadeStep;
-	href?: string;
-}
-
-export interface ExplorerOtherSliceGroup {
-	values: readonly number[];
-	shareDenom: number;
-	count: number;
-	label: string;
-	shortLabel: string;
-	href?: string;
-	formatShort: (val: number) => string;
-	formatExact: (val: number) => string;
-	formatPct: (frac: number) => string;
-	formatRounded: (frac: number) => string;
-	formatNote: (shareLabel: string) => string;
-}
-
-export interface OuterRingSliceProps {
-	startAngle: number;
-	endAngle: number;
-	title?: string;
-	titleLang?: string;
-	href?: string;
-}
-
-export interface OuterRingProps {
-	slices: OuterRingSliceProps[];
-	highlight: OuterRingSliceProps;
-	colorSlot: ChartSlot;
-	nodeName: string;
-	nodeNameLang?: string;
-	shareNoteAfter: string;
-}
-
-export interface RingCentreSecondary {
-	label: string;
-	amountShort: string;
-	amountExact: string;
-}
 
 interface Props {
 	/** Anchor id placed on the picture block so drill-down links land directly here. */

@@ -15,6 +15,7 @@ import {
 	formatSignedEuroCents,
 } from "./format.ts";
 import { fileNameFromUrl, resolveLicence } from "./licences.ts";
+import type { PerCapitaCensusBreakProps } from "./statement.ts";
 import { fill, tokenize } from "./text.ts";
 
 /**
@@ -51,15 +52,6 @@ export interface PerCapitaAmount {
 	exactFormatted: string;
 	roundedLabel: string;
 	exactLabel: string;
-}
-
-/** Pre-formatted census-break note parts when a per-resident series crosses a census transition. */
-export interface PerCapitaCensusBreakProps {
-	summary: string;
-	beforeBases: string;
-	bases: string;
-	basesLang: string | undefined;
-	afterBases: string;
 }
 
 /** Pre-formatted one-sentence attribution parts (keeping publisher separable for `lang="de"` on English pages and linking the licence text). */

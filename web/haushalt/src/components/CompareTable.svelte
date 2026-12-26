@@ -8,46 +8,7 @@
 // Below 48 rem, rows and cells switch to `display: block`, and no rule sets a
 // width above 20 rem. Imports no catalogue or formatter.
 
-export type CompareCell =
-	| {
-			comparable: true;
-			amountShort: string;
-			amountExact: string;
-			amountHeldBack: boolean;
-			amountCorrected?: boolean;
-			/** True when the comparison amount comes from a budget plan's preliminary result column. */
-			isProvisional?: boolean;
-			/** Basis word shown when year-before has only the other basis (rule 2, no diff). */
-			basisWord: string | null;
-			diffShort: string | null;
-			diffExact: string | null;
-			diffPct: string | null;
-			diffHeldBack: boolean;
-			diffCorrected?: boolean;
-	  }
-	| {
-			comparable: false;
-			notComparableLabel: string;
-			reasonText: string | null;
-	  };
-
-export interface CompareRow {
-	id: string;
-	label: string;
-	ariaLabel?: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	href?: string;
-	currentAmountShort: string | null;
-	currentAmountExact: string | null;
-	currentHeldBack: boolean;
-	currentCorrected?: boolean;
-	currentMissingLabel: string;
-	currentMissingReason: string | null;
-	otherBasis: CompareCell | null;
-	prevYear: CompareCell;
-}
+import type { CompareRow } from "../lib/statement.ts";
 
 interface Props {
 	sectionId: string;

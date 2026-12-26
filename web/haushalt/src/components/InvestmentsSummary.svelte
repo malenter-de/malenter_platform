@@ -9,8 +9,8 @@
 // Ships no JavaScript and imports no catalogue or formatter.
 
 import { scaleLinear } from "d3-scale";
-import type { InvestmentsSummaryModel } from "../lib/investments.ts";
-import type { TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type InvestmentsSummaryModel, type TermTextSegment } from "../lib/statement.ts";
+import { INLINE_SEP_GLUE } from "../lib/text.ts";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
 
@@ -24,16 +24,8 @@ interface Props {
 
 const { idPrefix, model, captionSegments, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
 
-const INLINE_SEP_GLUE = "\u00A0·";
-const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] => {
-	if (segments.length === 0) return [];
-	const last = segments[segments.length - 1];
-	const nextLast: TermTextSegment =
-		last.kind === "term"
-			? { kind: "term", term: { ...last.term, trailingPunct: `${last.term.trailingPunct ?? ""}${INLINE_SEP_GLUE}` } }
-			: { kind: "text", value: `${last.value}${INLINE_SEP_GLUE}` };
-	return [...segments.slice(0, -1), nextLast];
-};
+const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] =>
+	appendSegmentTrailingPunct(segments, INLINE_SEP_GLUE);
 
 const WIDTH = 560;
 const LABEL_X = 8;

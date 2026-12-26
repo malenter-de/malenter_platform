@@ -8,7 +8,7 @@
 // planning years stand as plain text without links. Imports no catalogue or formatter.
 
 import { scaleBand, scaleLinear } from "d3-scale";
-import type { TrendInvestmentsChartSlot } from "../lib/investments.ts";
+import type { TrendInvestmentsChartSlot } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;

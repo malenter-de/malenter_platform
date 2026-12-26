@@ -3,7 +3,7 @@
 // below the totals on /{year}/investitionen/ (Req 2): sorted descending with
 // area colour swatch, amount, share and unit link; units below 1 % fold into
 // one closed <details>. Imports no copy catalogue or formatter.
-import type { InvestmentUnitItem, PreparedInvestmentUnits } from "../lib/investments.ts";
+import type { InvestmentUnitItem, PreparedInvestmentUnits } from "../lib/statement.ts";
 
 interface Props {
 	model: PreparedInvestmentUnits;

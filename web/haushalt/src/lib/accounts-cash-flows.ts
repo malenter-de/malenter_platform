@@ -4,7 +4,6 @@
 // Never sums carryover rows to invent a total when the accounts print none,
 // never prints zero for carryover, and never prints unfilled columns.
 
-import type { TableColumnHeader, TableRowData } from "../components/BudgetTable.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -35,6 +34,7 @@ import {
 	formatSignedChangeExact,
 } from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
+import type { TableColumnHeader, TableRowData } from "./statement.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 function escapeCsvCell(value: string): string {

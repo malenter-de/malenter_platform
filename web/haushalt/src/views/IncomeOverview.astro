@@ -78,6 +78,7 @@ import {
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import type { SupplementNoticeData, TrailStep } from "../lib/statement.ts";
 import {
 	buildSourceSupplementItems,
 	collectPageSupplements,
@@ -88,11 +89,10 @@ import {
 	formatTopicPartsSupplementNotice,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
-	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, buildTotalsStripItems, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, buildTotalsStripItems } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;

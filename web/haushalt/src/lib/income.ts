@@ -9,12 +9,6 @@
 // backend (`packages/haushalt/src/haushalt/income.py`, `getIncome`).
 // This module only formats and prepares view models from `Income` API answers.
 
-import type {
-	ExplorerOtherSliceGroup,
-	ExplorerRow,
-	ExplorerSegment,
-	OuterRingProps,
-} from "../components/LevelExplorer.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -35,7 +29,6 @@ import {
 	type AccountsNettedBreakdownItem,
 	type ExtractedAccountsKindBreakdown,
 	formatTopAccountsPreview,
-	type PreparedAccountsItemsTable,
 	prepareAccountsItemsTableModel,
 	selectTopAccountsPreview,
 } from "./accounts-items.ts";
@@ -59,21 +52,25 @@ import {
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
 import { isOtherIncomeKind } from "./flow.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal, formatPartShare, formatShare } from "./format.ts";
-import {
-	type ItemCourseBasis,
-	type PreparedItemsCourse,
-	prepareItemsCourseModel,
-	type RawItemCourseSeries,
-	type RawItemCourseYear,
-} from "./items-course.ts";
+import { prepareItemsCourseModel, type RawItemCourseSeries, type RawItemCourseYear } from "./items-course.ts";
 import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { rowPlainName } from "./row-blocks.ts";
+import type {
+	DroppedOriginalItemRowView,
+	DroppedOriginalItemsTableModel,
+	ExplorerOtherSliceGroup,
+	ExplorerRow,
+	ExplorerSegment,
+	ItemCourseBasis,
+	LevyGroupView,
+	LevySourceLinkView,
+	OuterRingProps,
+	PreparedAccountsItemsTable,
+	PreparedDistrictStateLevies,
+	PreparedItemsCourse,
+} from "./statement.ts";
 import { sumSentence, unitGapSentence } from "./sum-sentence.ts";
-import {
-	type DroppedOriginalItemRowView,
-	type DroppedOriginalItemsTableModel,
-	formatPagesOrDerived,
-} from "./supplements.ts";
+import { formatPagesOrDerived } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer, tellApartByUnit } from "./view-helpers.ts";
 
@@ -1191,52 +1188,6 @@ export function prepareAccountsIncomeKindView(params: {
 		accountsTableModel,
 		allPages,
 	};
-}
-
-export interface LevyRowView {
-	id: string;
-	item: string;
-	label: string;
-	labelLang?: string;
-	amountShort: string;
-	amountExact: string;
-	taxShareLabel: string;
-}
-
-export interface LevySourceLinkView {
-	label: string;
-	labelLang?: string;
-	href: string;
-	pagesText: string;
-}
-
-export interface LevyGroupView {
-	anchorId?: string;
-	heading: string;
-	rows: LevyRowView[];
-	totalLabel: string;
-	totalShort: string;
-	totalExact: string;
-	totalTaxShareLabel: string;
-	scopeNote?: string | null;
-	taxOverviewNote?: string | null;
-	gapNote: string | null;
-	unreportedNote: string | null;
-}
-
-export interface PreparedDistrictStateLevies {
-	sectionId: string;
-	heading: string;
-	intro: string;
-	basisNote: string | null;
-	tableRegionLabel: string;
-	colPosition: string;
-	colAmount: string;
-	colTaxShare: string;
-	transfers: LevyGroupView | null;
-	interest: LevyGroupView | null;
-	sourcePrefix: string;
-	sources: LevySourceLinkView[];
 }
 
 /** Prepare pre-formatted props for DistrictStateLevies.svelte purely from API `DistrictStateLevies`. */

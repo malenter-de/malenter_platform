@@ -32,8 +32,6 @@ import type {
 
 import { type ChartSlot, MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep } from "./colours.ts";
 
-export { CHART_SLOTS, type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
-
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
 export const MIN_SEGMENT_SHARE = 0.02;
 export const PICTURE_ANCHOR = "bild";

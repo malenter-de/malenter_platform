@@ -1,13 +1,12 @@
 ---
+import HistoryChart from "../../components/HistoryChart.svelte";
+import InlinePart from "../../components/InlinePart.astro";
+import TermText from "../../components/TermText.astro";
 import type { Locale } from "../../i18n/locales.ts";
 import type { DebtHistorySection } from "../../lib/development.ts";
-import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
-import type { TermTextSegment } from "../../lib/terms.ts";
+import type { SourceCard, TermTextSegment } from "../../lib/statement.ts";
 import { fill, joinInlineParts } from "../../lib/text.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
-import HistoryChart from "../HistoryChart.svelte";
-import InlinePart from "../InlinePart.astro";
-import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
@@ -16,7 +15,7 @@ interface Props {
 	chartWidth: number;
 	chartPadLeft: number;
 	chartPadRight: number;
-	sources: readonly FinanceStatsSourceCard[];
+	sources: readonly SourceCard[];
 	statsHref: string;
 	breaksIntroSegments?: TermTextSegment[];
 }

@@ -16,7 +16,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { indexLensTree } from "../src/lib/budget.ts";
@@ -488,6 +488,10 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				const src = await readFile(abs, "utf8");
 				const compiled = compile(src, { filename: abs, generate: "server", css: "injected" });
 				let code = compiled.js.code;
+				code = code.replace(/(from\s+)["'](\.[^"']+\.ts)["']/g, (_, from, relSpec) => {
+					const target = path.resolve(path.dirname(abs), relSpec);
+					return `${from}${JSON.stringify(pathToFileURL(target).href)}`;
+				});
 				const replacements = new Map([
 					["svelte/internal/server", import.meta.resolve("svelte/internal/server")],
 					["d3-shape", import.meta.resolve("d3-shape")],

@@ -6,49 +6,9 @@
 // year's column to the year's page or the level in that year when `href` is
 // given, with a visible focus indicator. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
+import type { ChartSlot } from "../lib/colours.ts";
 import { type LabelSpan, placeInRow } from "../lib/label-rows.ts";
-
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-
-export interface OverviewChartSlotInput {
-	year: number;
-	present: boolean;
-	href?: string;
-	actualExpenses: number | null;
-	actualShort: string | null;
-	plannedExpenses: number | null;
-	plannedShort: string | null;
-	planningExpenses?: number | null;
-	planningShort?: string | null;
-	bestIncome?: number | null;
-	bestIncomeShort?: string | null;
-	bestResult?: number | null;
-	bestResultShort?: string | null;
-	bestBasis?: "actual" | "plan" | "planning" | null;
-	hasHeldBack: boolean;
-	heldBackText: string | null;
-	hasCorrected?: boolean;
-	correctedText?: string | null;
-	compositionChanged?: boolean;
-	compositionText?: string | null;
-	missingNote?: string | null;
-	markAlt: string;
-}
-
-export interface OverviewChartCensusBreak {
-	year: number;
-	label: string;
-}
-
-export interface OverviewChartYTick {
-	value: number;
-	label: string;
-}
-
-export interface OverviewChartBreakNote {
-	year: number;
-	text: string;
-}
+import type { ChartBreakMarker, ChartBreakNote, ChartYTick, OverviewChartSlotInput } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;
@@ -72,12 +32,12 @@ interface Props {
 	/** Optional plain-text summary below the SVG explaining empty bars for missing years (e.g. Neu-M3). */
 	emptyBarsNote?: string;
 	/** Optional census-break vertical dividers positioned between `year - 1` and `year`. */
-	censusBreaks?: readonly OverviewChartCensusBreak[];
+	censusBreaks?: readonly ChartBreakMarker[];
 	legendCensusBreak?: string;
 	/** Optional verbatim break sentences rendered directly below the chart. */
-	breakNotes?: readonly OverviewChartBreakNote[];
+	breakNotes?: readonly ChartBreakNote[];
 	/** Optional pre-formatted y-axis reference ticks (left axis + light gridlines). */
-	yTicks?: readonly OverviewChartYTick[];
+	yTicks?: readonly ChartYTick[];
 	/** Shorter layout for compact multi-chart grids. */
 	compact?: boolean;
 	/** Colour slot for the chart's bars and legend ("neutral" for root, area slot below). */

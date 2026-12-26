@@ -8,22 +8,12 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type { GlossaryTermId } from "../i18n/routes.ts";
 import { formatEuroShort, formatPartShare } from "./format.ts";
-import { annotateTextWithTerms, createSectionTermTracker, type TermPopoverData } from "./terms.ts";
+import type { RingAnswerRun, RingAnswerSentence } from "./statement.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "./terms.ts";
 import { fill, tokenize } from "./text.ts";
 
 export type RingAnswerMeasure = "expenses" | "income" | "interest";
 export type RingAnswerMode = "planned" | "actual" | "provisional";
-
-export interface RingAnswerRun {
-	text: string;
-	lang?: string;
-	term?: TermPopoverData;
-}
-
-export interface RingAnswerSentence {
-	text: string;
-	runs: readonly RingAnswerRun[];
-}
 
 export interface RingAnswerPart {
 	label: string;

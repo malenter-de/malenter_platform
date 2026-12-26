@@ -35,97 +35,38 @@ import {
 	type SeriesList,
 } from "./api/index.ts";
 import { canonicalIncomeKindView, canonicalYearView, getNavigableYears } from "./budget.ts";
-import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep, shadeForRank } from "./colours.ts";
+import { INCOME_SLOT, incomeColour, shadeForRank } from "./colours.ts";
 import {
-	type BreakNoteEntry,
 	buildCombinedTaxRates,
 	buildFinanceStatsSourceFiles,
-	type ChartYTick,
 	deduplicateAxisTicks,
 	extractSeriesBreaks,
-	type FinanceStatsSourceCard,
 	type FormattedStatValue,
 	formatExactCsvValue,
 	formatStatValue,
 	mergeBreakNotes,
 	parseExactDecimal,
 	populationCensusBreakMarks,
-	type ResolvedSeriesBreak,
 	readPointExactNumber,
 	type TaxRatesChartModel,
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import type {
+	ChartBreakMarker,
+	ChartYTick,
+	HistoryChartModel,
+	HistoryChartPanel,
+	HistoryGapRange,
+	HistorySeries,
+	SourceCard,
+} from "./statement.ts";
 import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every long-series chart on `/verlauf/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;
 export const SHARED_PAD_LEFT = 118;
 export const SHARED_PAD_RIGHT = 32;
-
-export type HistorySeriesKind = "stat" | "stat-alt" | "accounts" | "overview-result" | "plan";
-
-export interface HistoryPoint {
-	year: number;
-	value: number | null;
-	display: string | null;
-	exact: string | null;
-	markAlt: string;
-	isPlan?: boolean;
-	isGap?: boolean;
-}
-
-export interface HistorySeries {
-	id: string;
-	label: string;
-	unitLabel: string;
-	colorSlot: ChartSlot;
-	colorShade: ShadeStep;
-	lineStyle: "solid" | "dashed" | "dotted";
-	markerShape: "circle" | "square" | "diamond" | "triangle";
-	seriesKind: HistorySeriesKind;
-	/** Standalone points (e.g. planned budget year) are never connected by a line to results. */
-	connectLine: boolean;
-	breakYears: readonly number[];
-	gapYears: readonly number[];
-	points: readonly HistoryPoint[];
-}
-
-export interface HistoryBreakMarker {
-	year: number;
-	label: string;
-	kind: string;
-}
-
-export interface HistoryGapRange {
-	fromYear: number;
-	toYear: number;
-	label: string;
-}
-
-export interface HistoryChartPanel {
-	id: string;
-	title?: string;
-	unitLabel: string;
-	yTicks: readonly ChartYTick[];
-	series: readonly HistorySeries[];
-	breaks: readonly HistoryBreakMarker[];
-	gapYears: readonly number[];
-	gapRange?: HistoryGapRange | null;
-}
-
-export interface HistoryChartModel {
-	captionTitle: string;
-	description: string;
-	altSentence: string;
-	years: readonly number[];
-	panels: readonly HistoryChartPanel[];
-	breakNotes: readonly BreakNoteEntry[];
-	gapNote?: string | null;
-	hasPlanMarkers: boolean;
-	hasAccountsSeries: boolean;
-	hasGapLabels: boolean;
-}
 
 /** Cell state distinguishing a real value, a mid-series missing gap ("fehlt"), and before/after coverage ("–"). */
 export type HistoryCell =
@@ -257,7 +198,7 @@ export interface DevelopmentPageModel {
 	chartWidth: number;
 	chartPadLeft: number;
 	chartPadRight: number;
-	sources: readonly FinanceStatsSourceCard[];
+	sources: readonly SourceCard[];
 	debt: DebtHistorySection | null;
 	taxes: TaxHistorySection | null;
 	taxRates: TaxRatesHistorySection | null;
@@ -348,10 +289,10 @@ function buildCsvHref(headers: readonly string[], rows: readonly (readonly strin
 	return tableCsvDataHref(`\uFEFF${lines.join("\r\n")}\r\n`);
 }
 
-function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, locale: Locale): ResolvedSeriesBreak[] {
+function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, locale: Locale): ChartBreakMarker[] {
 	if (!breaks || breaks.length === 0) return [];
 	const dev = copy[locale].development;
-	const out: ResolvedSeriesBreak[] = [];
+	const out: ChartBreakMarker[] = [];
 	const seen = new Set<string>();
 	for (const brk of [...breaks].sort((a, b) => a.fiscal_year - b.fiscal_year)) {
 		const text = (locale === "de" ? brk.text_de : brk.text_en).trim();
@@ -368,12 +309,8 @@ function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, 
 	return out;
 }
 
-function dedupBreakMarkers(
-	breaks: readonly ResolvedSeriesBreak[],
-	minYear: number,
-	maxYear: number,
-): HistoryBreakMarker[] {
-	const byYear = new Map<number, HistoryBreakMarker>();
+function dedupBreakMarkers(breaks: readonly ChartBreakMarker[], minYear: number, maxYear: number): ChartBreakMarker[] {
+	const byYear = new Map<number, ChartBreakMarker>();
 	for (const b of [...breaks].sort((a, b) => a.year - b.year)) {
 		if (b.year <= minYear || b.year > maxYear) continue;
 		if (!byYear.has(b.year)) {
@@ -387,7 +324,7 @@ function resolvePerResidentBreaks(
 	series: FinanceIndicatorSeries | null,
 	population: Population | null,
 	locale: Locale,
-): ResolvedSeriesBreak[] {
+): ChartBreakMarker[] {
 	if (!series) return [];
 	const docBreaks = extractSeriesBreaks(series, locale);
 	if (docBreaks.length > 0) return docBreaks;
@@ -501,7 +438,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 
 	// Build sources cards for `#quelle` straight from `financeStats.sources[].files`.
-	const sources: FinanceStatsSourceCard[] = financeStats.sources.map((src) => {
+	const sources: SourceCard[] = financeStats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
@@ -1012,8 +949,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	if (hasAnyTaxEurData) {
 		const taxSeriesList: HistorySeries[] = [];
 		const allTaxEurVals: number[] = [];
-		const taxChartBreakLists: ResolvedSeriesBreak[][] = [];
-		const taxTableBreakLists: ResolvedSeriesBreak[][] = [];
+		const taxChartBreakLists: ChartBreakMarker[][] = [];
+		const taxTableBreakLists: ChartBreakMarker[][] = [];
 		if (overviewBreaks.length > 0 && resolvedTaxSpecs.some((r) => r.ovResultMap.size > 0 || r.ovPlanMap.size > 0)) {
 			taxTableBreakLists.push(overviewBreaks);
 		}

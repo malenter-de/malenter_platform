@@ -30,116 +30,20 @@ import {
 	CASH_SLUG_OTHER_IN,
 	CASH_SLUG_OTHER_OUT,
 } from "./row-blocks.ts";
+import type {
+	CashBreakNote,
+	CashChartModel,
+	CashChartSeries,
+	CashHistoryModel,
+	CashNonComparableNote,
+	CashPoint,
+	CashSeriesKind,
+	CashSourceItem,
+	CashTableRow,
+	ChartYTick,
+} from "./statement.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill } from "./text.ts";
-
-export type CashSeriesKind = "accounts" | "provisional" | "plan" | "original_plan";
-
-export interface CashPoint {
-	year: number;
-	value: number;
-	displayShort: string;
-	displayExact: string;
-	seriesKind: CashSeriesKind;
-	statusLabel: string;
-	docSha256: string;
-	docLabel: string;
-	markAlt: string;
-	breakBefore: boolean;
-}
-
-export interface CashTableRow {
-	year: number;
-	seriesKind: CashSeriesKind;
-	statusLabel: string;
-	docSha256: string;
-	docHref: string;
-	docLabel: string;
-	row44: number | null;
-	row45: number | null;
-	row46: number | null;
-	row47: number | null;
-	row48: number | null;
-	row44Text: string | null;
-	row45Text: string | null;
-	row46Text: string | null;
-	row47Text: string | null;
-	row48Text: string | null;
-	note: string | null;
-}
-
-export interface CashNonComparableNote {
-	docSha256: string;
-	docLabel: string;
-	docHref: string;
-	text: string;
-}
-
-export interface CashBreakNote {
-	number: number;
-	fromYear: number;
-	toYear: number;
-	kind: string;
-	docSha256: string;
-	text: string;
-}
-
-export interface CashChartYTick {
-	value: number;
-	label: string;
-}
-
-export interface CashChartSeries {
-	id: CashSeriesKind;
-	label: string;
-	points: CashPoint[];
-}
-
-export interface CashChartModel {
-	captionTitle: string;
-	altSentence: string;
-	years: number[];
-	yMin: number;
-	yMax: number;
-	yTicks: CashChartYTick[];
-	hasZeroBaseline: boolean;
-	hasNegativeValues: boolean;
-	series: CashChartSeries[];
-	breakYears: number[];
-	breaks: CashBreakNote[];
-	legendAccounts: string;
-	legendProvisional: string;
-	legendPlanInForce: string;
-	legendOriginalPlan: string;
-	legendZeroLine: string;
-}
-
-export interface CashSourceItem {
-	label: string;
-	href: string;
-	sha256: string;
-}
-
-export interface CashHistoryModel {
-	heading: string;
-	answerSentence: string;
-	latestAccountsPoint: CashPoint | null;
-	latestPlanPoint: CashPoint | null;
-	hasNegativePlannedBalance: boolean;
-	negativePlanNote: string | null;
-	hasOriginalPlanStretch: boolean;
-	hasAccountsMissingDetailRows: boolean;
-	chart: CashChartModel;
-	tableSummary: string;
-	tableCaption: string;
-	tableRegionLabel: string;
-	rows: CashTableRow[];
-	breaks: CashBreakNote[];
-	nonComparableNotes: CashNonComparableNote[];
-	sources: CashSourceItem[];
-	csvHref: string;
-	csvFileName: string;
-}
 
 export interface CashHistoryInputs {
 	budget: Budget;
@@ -319,7 +223,7 @@ function computeNiceYTicks(
 	minVal: number,
 	maxVal: number,
 	locale: Locale,
-): { yMin: number; yMax: number; ticks: CashChartYTick[] } {
+): { yMin: number; yMax: number; ticks: ChartYTick[] } {
 	const lo = Math.min(0, minVal);
 	const hi = Math.max(0, maxVal);
 	const span = hi - lo || 1_000_000;

@@ -4,43 +4,7 @@
 // sparkline over at most the ten newest years with a text alternative, and a
 // link to the part's own trend page. Imports no catalogue or formatter.
 
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-
-export interface TrendPartSparkPoint {
-	fiscalYear: number;
-	role: string;
-	isActual: boolean;
-	x: number;
-	y: number;
-}
-
-export interface TrendPartItem {
-	id: string;
-	label: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	href: string;
-	colorSlot?: ChartSlot;
-	actualLabel: string | null;
-	actualYear?: number | null;
-	actualAmountEur?: number | null;
-	actualIsProvisional?: boolean;
-	actualShort: string | null;
-	actualExact: string | null;
-	actualHeldBack: boolean;
-	plannedLabel: string | null;
-	plannedYear?: number | null;
-	plannedAmountEur?: number | null;
-	plannedShort: string | null;
-	plannedExact: string | null;
-	plannedHeldBack: boolean;
-	notReportedLabel?: string;
-	heldBackShortAlt: string;
-	sparkPaths: readonly string[];
-	sparkPoints: readonly TrendPartSparkPoint[];
-	sparkAlt: string;
-}
+import type { TrendPartItem } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;

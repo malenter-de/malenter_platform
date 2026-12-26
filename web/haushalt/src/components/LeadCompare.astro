@@ -6,31 +6,8 @@
 // warning marks where Document.held_back > 0. Any corrections on comparison
 // figures are collected at page level into the unified CorrectionDisclosure.
 // Imports no catalogue or formatter.
-import type { PageCorrectionSource } from "../lib/corrections.ts";
+import type { LeadCompareEntryProp } from "../lib/statement.ts";
 import InlinePart from "./InlinePart.astro";
-
-export interface LeadCompareEntryProp {
-	kind: "other-basis" | "prev-year";
-	term: string;
-	amountShort: string;
-	amountExact: string;
-	amountHeldBack: boolean;
-	amountHeldBackAlt: string;
-	amountCorrected?: boolean;
-	amountCorrectedAlt?: string;
-	diffText: string | null;
-	diffExact: string | null;
-	diffPct: string | null;
-	diffHeldBack: boolean;
-	diffHeldBackAlt: string;
-	diffCorrected?: boolean;
-	noDiffNote: string | null;
-	heldBackNote: string | null;
-	correctedNote?: string | null;
-	correctionSources?: readonly PageCorrectionSource[];
-	sourceLabel?: string | null;
-	sourceHref?: string | null;
-}
 
 interface Props {
 	entries: readonly LeadCompareEntryProp[];

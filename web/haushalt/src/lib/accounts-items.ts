@@ -3,7 +3,6 @@
 // reused by `income.ts` for the printed table and CSV download). Keeps all
 // catalogue/formatter/chart-of-accounts logic out of Svelte components.
 
-import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -24,14 +23,17 @@ import type { AccountsKindFigures, AnnualAccounts } from "./api/index.ts";
 import { countIndividualByAmounts, escapeCsvCell, PICTURE_ANCHOR, sumAmounts } from "./budget.ts";
 import { type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep, shadeForRank } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatPartShare, formatSignedChangeExact } from "./format.ts";
-import {
-	type PreparedItemsCourse,
-	prepareItemsCourseModel,
-	type RawItemCourseSeries,
-	type RawItemCourseYear,
-} from "./items-course.ts";
+import { prepareItemsCourseModel, type RawItemCourseSeries, type RawItemCourseYear } from "./items-course.ts";
 import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { type RowMetaLike, requireRowBlock, rowPlainName } from "./row-blocks.ts";
+import type {
+	AccountsItemsTableRowView,
+	ExplorerRow,
+	ExplorerSegment,
+	OuterRingProps,
+	PreparedAccountsItemsTable,
+	PreparedItemsCourse,
+} from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
@@ -86,48 +88,6 @@ export interface ExtractedAccountsKindBreakdown {
 	/** True when any account listed in `topPreviewLine` is cut off at the 50-char plan field limit ("…"). */
 	hasTruncatedTopPreview: boolean;
 	pages: number[];
-}
-
-export interface AccountsItemsTableRowView {
-	id: string;
-	item: string;
-	label: string;
-	labelLang?: string;
-	cashEffect: AccountCashEffect | null;
-	cashEffectNote: string | null;
-	truncatedNote: string | null;
-	actualExact: string | null;
-	updatedPlanExact: string | null;
-	diffExact: string | null;
-	pageText: string;
-	pageNumber: number | null;
-	notReportedLabel: string;
-}
-
-export interface PreparedAccountsItemsTable {
-	heading: string;
-	caption: string;
-	regionLabel: string;
-	colAccount: string;
-	colLabel: string;
-	colActual: string;
-	colUpdatedPlan: string;
-	colDiff: string;
-	colPage: string;
-	hasUpdatedPlan: boolean;
-	rows: AccountsItemsTableRowView[];
-	totalLabel: string;
-	totalActualExact: string | null;
-	totalUpdatedPlanExact: string | null;
-	totalDiffExact: string | null;
-	notReportedLabel: string;
-	roundingSummary: string;
-	roundingNote: string | null;
-	truncatedLabelNote: string | null;
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
 }
 
 function findColumnIndices(accounts: AnnualAccounts): { actualIdx: number; updatedPlanIdx: number } {

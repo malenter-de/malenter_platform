@@ -1,29 +1,55 @@
 ---
+// Multi-document source box and glossary fold for multi-year overview pages.
+// Imports only the neutral statement shape, neutral locales and child components.
 import type { Locale } from "../../i18n/locales.ts";
-import { routes, urlHost } from "../../i18n/routes.ts";
-import type { Document } from "../../lib/api/index.ts";
-import type { PreparedTrendPage } from "../../lib/compare.ts";
-import type { DevelopmentPageModel } from "../../lib/development.ts";
-import { fill } from "../../lib/text.ts";
-import type { buildTermNotes } from "../../lib/view-helpers.ts";
-import type { YearsCopy } from "../../lib/years-overview.ts";
+import type { OfficialDocumentLink, SourceCard, TermNoteItem } from "../../lib/statement.ts";
 import InlinePart from "../InlinePart.astro";
 import TermNotes from "../TermNotes.astro";
 import TextWithLicence from "../TextWithLicence.astro";
 
 interface Props {
 	locale: Locale;
-	t: YearsCopy;
-	trend: PreparedTrendPage;
-	budgetSourcesText: string;
-	devModel: DevelopmentPageModel | null;
-	newestPlanDoc: Document | null;
-	statsHref: string;
-	trendTermNotes: ReturnType<typeof buildTermNotes>;
+	ariaLabel: string;
+	hasExternalSources: boolean;
+	sourcePrefix: string;
+	sourcesText: string;
+	officialDoc?: OfficialDocumentLink | null;
+	externalSources: readonly SourceCard[];
+	leavingNotice: string;
+	specialistsSummary: string;
+	methodHref: string;
+	methodLabel: string;
+	dataHref: string;
+	dataLabel: string;
+	statsLink?: { href: string; label: string } | null;
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	termNotesHeading: string;
+	termNotes: readonly TermNoteItem[];
 }
 
-const { locale, t, trend, budgetSourcesText, devModel, newestPlanDoc, statsHref, trendTermNotes } = Astro.props;
-const ov = t.overview;
+const {
+	locale,
+	ariaLabel,
+	hasExternalSources,
+	sourcePrefix,
+	sourcesText,
+	officialDoc,
+	externalSources,
+	leavingNotice,
+	specialistsSummary,
+	methodHref,
+	methodLabel,
+	dataHref,
+	dataLabel,
+	statsLink,
+	csvHref,
+	csvFileName,
+	csvLabel,
+	termNotesHeading,
+	termNotes,
+} = Astro.props;
 const dataLang = locale === "de" ? undefined : "de";
 ---
 
@@ -34,28 +60,28 @@ const dataLang = locale === "de" ? undefined : "de";
 			class="source-box arbo-surface trend-source"
 			data-source-notice
 			data-trend-source
-			data-dev-sources={devModel ? "" : undefined}
-			aria-label={t.source.heading}
+			data-dev-sources={hasExternalSources ? "" : undefined}
+			aria-label={ariaLabel}
 		>
 			<p class="source-line" data-source-line>
-				<InlinePart sep={Boolean(newestPlanDoc)}>
-					<span class="source-prefix">{ov.sourceLinePrefix}</span> {budgetSourcesText}
+				<InlinePart sep={Boolean(officialDoc)}>
+					<span class="source-prefix">{sourcePrefix}</span> {sourcesText}
 				</InlinePart>
-				{newestPlanDoc && (
+				{officialDoc && (
 					<>
 						{" "}
-						<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+						<a class="source-ext" href={officialDoc.href} rel="noopener noreferrer external">
+							{officialDoc.label}
 						</a>{" "}
-						<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+						<span class="source-leaving">{`(${officialDoc.leavingNotice})`}</span>
 					</>
 				)}
 			</p>
 
-			{devModel && devModel.sources.length > 0 && (
+			{externalSources.length > 0 && (
 				<>
 					<ul class="sources-list">
-						{devModel.sources.map((src) => (
+						{externalSources.map((src) => (
 							<li data-dev-source={src.key}>
 								<InlinePart sep>
 									{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
@@ -81,30 +107,30 @@ const dataLang = locale === "de" ? undefined : "de";
 						))}
 					</ul>
 					<p class="source-leaving" data-dev-sources-leaving>
-						{t.source.leavingNotice}
+						{leavingNotice}
 					</p>
 				</>
 			)}
 
 			<details class="source-specialists" data-source-specialists data-print-expand>
-				<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+				<summary class="source-specialists-summary">{specialistsSummary}</summary>
 				<div class="source-specialists-body">
 					<p class="source-method">
-						<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
-						<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
-						{devModel && (
-							<a class="source-method-link" href={statsHref} data-source-stats-link>
-								{t.nav.statistics}
+						<a class="source-method-link" href={methodHref}>{methodLabel}</a>
+						<a class="source-method-link" href={dataHref} data-source-data-link>{dataLabel}</a>
+						{statsLink && (
+							<a class="source-method-link" href={statsLink.href} data-source-stats-link>
+								{statsLink.label}
 							</a>
 						)}
-						<a class="source-method-link" href={trend.csvHref} download={trend.csvFileName}>
-							{ov.sourceLineCsvLink}
+						<a class="source-method-link" href={csvHref} download={csvFileName}>
+							{csvLabel}
 						</a>
 					</p>
 				</div>
 			</details>
 		</aside>
 
-		<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />
+		<TermNotes heading={termNotesHeading} items={termNotes} />
 	</div>
 </section>

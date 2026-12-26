@@ -3628,6 +3628,170 @@ def check_core_dataset_names() -> None:
         sys.exit(1)
 
 
+_COMPONENT_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_COMPONENT_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+_COMPONENT_REQUIRE_RE = re.compile(r"""\brequire\s*\(\s*["'`]([^"'`]+)["'`]\s*\)""")
+_COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
+    {
+        "web/haushalt/src/lib/format.ts",
+        "web/haushalt/src/lib/text.ts",
+        "web/haushalt/src/lib/label-rows.ts",
+        "web/haushalt/src/lib/terms.ts",
+        "web/haushalt/src/lib/colours.ts",
+        "web/haushalt/src/lib/licences.ts",
+        "web/haushalt/src/lib/search-core.js",
+        "web/haushalt/src/lib/search-core.d.ts",
+        "web/haushalt/src/i18n/locales.ts",
+    }
+)
+_STATEMENT_SHAPE_PATH = "web/haushalt/src/lib/statement.ts"
+_COMPONENT_ALLOWED_EXTERNAL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*(?:/[A-Za-z0-9._-]+)*$")
+
+# Files under web/haushalt/src/components/ temporarily permitted to import a
+# dataset module or API type, keyed by repo-relative path -> reason. Stale
+# entries fail the gate so this list may only shrink.
+ALLOWED_COMPONENT_IMPORT_EXCEPTIONS: dict[str, str] = {}
+
+
+def _resolve_haushalt_import_rel(root: Path, file_path: Path, spec: str) -> str | None:
+    """Resolve a relative or alias import inside ``web/haushalt`` to a repo-relative POSIX path."""
+    root_resolved = root.resolve()
+    probe = spec.split("?", 1)[0].split("#", 1)[0]
+    if probe.startswith("."):
+        target = (file_path.parent / probe).resolve()
+    elif probe.startswith(("/", "~/", "@/")):
+        trimmed = probe.lstrip("/~@")
+        if trimmed.startswith("src/"):
+            target = (root_resolved / "web/haushalt" / trimmed).resolve()
+        else:
+            target = (root_resolved / "web/haushalt/src" / trimmed).resolve()
+    else:
+        return None
+    try:
+        return target.relative_to(root_resolved).as_posix()
+    except ValueError:
+        return target.as_posix()
+
+
+def _is_allowed_component_target(
+    rel_target: str,
+    *,
+    allow_components_and_styles: bool,
+    allow_statement_shape: bool,
+) -> bool:
+    """Return whether a resolved repo-relative import target is permitted."""
+    if allow_components_and_styles and (
+        rel_target.startswith("web/haushalt/src/components/")
+        or rel_target.startswith("web/haushalt/src/styles/")
+    ):
+        return True
+    allowed = set(_COMPONENT_NEUTRAL_HELPER_PATHS)
+    if allow_statement_shape:
+        allowed.add(_STATEMENT_SHAPE_PATH)
+    if rel_target in allowed:
+        return True
+    # Also permit extensionless TS/JS imports pointing to an allowed neutral helper.
+    return any(f"{rel_target}{ext}" in allowed for ext in (".ts", ".js", ".d.ts"))
+
+
+def find_component_import_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[str, str] = ALLOWED_COMPONENT_IMPORT_EXCEPTIONS,
+) -> list[str]:
+    """Refuse API-type and dataset-module imports in ``web/haushalt/src/components/`` and ``statement.ts``.
+
+    Components may import only ``src/lib/statement.ts``, neutral helpers
+    (``format``, ``text``, ``label-rows``, ``terms``, ``colours``, ``licences``,
+    ``search-core``, ``i18n/locales``), shared styles, standard external
+    packages (such as ``d3-scale`` or ``d3-shape``), and other components.
+    ``src/lib/statement.ts`` itself may import only neutral helpers.
+    """
+    violations: list[str] = []
+    for rel_path, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(
+                f"ALLOWED_COMPONENT_IMPORT_EXCEPTIONS[{rel_path!r}] has an empty reason"
+            )
+
+    matched_exceptions: set[str] = set()
+    scan_targets: list[tuple[Path, bool, bool]] = []
+    components_dir = root / "web/haushalt/src/components"
+    if components_dir.is_dir():
+        for file_path in sorted(components_dir.rglob("*")):
+            if not file_path.is_file() or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES:
+                continue
+            rel_parts = file_path.relative_to(components_dir).parts
+            if any(part in _COMPONENT_IMPORT_SKIP_DIRS for part in rel_parts):
+                continue
+            scan_targets.append((file_path, True, True))
+
+    statement_file = root / _STATEMENT_SHAPE_PATH
+    if statement_file.is_file():
+        scan_targets.append((statement_file, False, False))
+
+    for file_path, allow_components_and_styles, allow_statement_shape in scan_targets:
+        rel_path = file_path.relative_to(root).as_posix()
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        code_text = _strip_js_comments_preserving_lines(raw_text)
+        specs = _iter_wahlen_import_specs(code_text)
+        for req_match in _COMPONENT_REQUIRE_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, req_match.start()) + 1
+            specs.append((lineno, req_match.group(1)))
+
+        file_violations: list[str] = []
+        for lineno, spec in sorted(specs):
+            # Ignore CSS data/hash URLs (e.g. url(#clip) or url(data:...))
+            if spec.startswith(("#", "data:", "http://", "https://")):
+                continue
+            rel_target = _resolve_haushalt_import_rel(root, file_path, spec)
+            if rel_target is not None:
+                if _is_allowed_component_target(
+                    rel_target,
+                    allow_components_and_styles=allow_components_and_styles,
+                    allow_statement_shape=allow_statement_shape,
+                ):
+                    continue
+                file_violations.append(
+                    f"{rel_path}:{lineno}: forbidden import {spec!r} (resolves to {rel_target!r}); "
+                    "components may import only src/lib/statement.ts, neutral helpers, styles and other components"
+                )
+            elif not _COMPONENT_ALLOWED_EXTERNAL_RE.match(spec) or spec.startswith(
+                ("haushalt/", "@haushalt/", "src/")
+            ):
+                file_violations.append(
+                    f"{rel_path}:{lineno}: forbidden non-external import {spec!r}; "
+                    "components may import only src/lib/statement.ts, neutral helpers, styles and other components"
+                )
+
+        if file_violations:
+            if rel_path in allowed_exceptions:
+                matched_exceptions.add(rel_path)
+            else:
+                violations.extend(file_violations)
+
+    for stale_path in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_component_imports() -> None:
+    """Gate stage refusing API-type and dataset-module imports in web/haushalt/src/components/."""
+    violations = find_component_import_violations(PROJECT_ROOT)
+    if violations:
+        print("forbidden dataset or API imports found in web/haushalt/src/components/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
@@ -3639,6 +3803,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("File Length", check_file_length),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
     ("Termine Shared Boundary", check_termine_shared_boundary),
+    ("Component Imports", check_component_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -3651,6 +3816,7 @@ STAGE_GROUPS: dict[str, str] = {
     "File Length": "repo",
     "Wahlen Shared Imports": "repo",
     "Termine Shared Boundary": "repo",
+    "Component Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -3717,6 +3883,11 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Wahlen Shared Imports": [
         "scripts/project_checks.py",
         "web/wahlen/**",
+    ],
+    "Component Imports": [
+        "scripts/project_checks.py",
+        "web/haushalt/src/components/**",
+        "web/haushalt/src/lib/statement.ts",
     ],
 }
 TYPE_TARGETS: list[Path] = []
