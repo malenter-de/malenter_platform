@@ -65,6 +65,11 @@ with tarfile.open(out_path, "w:gz") as tf:
         info = tarfile.TarInfo("api/v1/pipe")
         info.type = tarfile.FIFOTYPE
         tf.addfile(info)
+    elif kind == "duplicate":
+        for payload in (b'{"first":true}', b'{"second":true}'):
+            info = tarfile.TarInfo("api/v1/elections.json")
+            info.size = len(payload)
+            tf.addfile(info, io.BytesIO(payload))
 `;
 	execFileSync("python3", ["-c", py, outPath, kind], { stdio: "pipe" });
 }
@@ -170,6 +175,7 @@ test("unpackAndVerifyReleaseArchive refuses absolute paths, traversal, links, de
 			["chrdev", /device or FIFO/i],
 			["blkdev", /device or FIFO/i],
 			["fifo", /device or FIFO/i],
+			["duplicate", /duplicate archive member path/i],
 		];
 		for (const [kind, pattern] of cases) {
 			const tarPath = path.join(work, `${kind}.tar.gz`);
@@ -186,7 +192,64 @@ test("unpackAndVerifyReleaseArchive refuses absolute paths, traversal, links, de
 	}
 });
 
-test("unpackAndVerifyReleaseArchive refuses tampered SHA-256, unlisted extra files, and OpenAPI contract errors", async () => {
+async function loadCompleteArchiveEntries(cleanUnpack) {
+	const sumsText = await readFile(path.join(cleanUnpack, CHECKSUM_FILENAME), "utf8");
+	const entries = [{ name: CHECKSUM_FILENAME, data: Buffer.from(sumsText, "utf8") }];
+	for (const line of sumsText.split(/\r?\n/)) {
+		if (!line) continue;
+		const relPath = line.slice(66);
+		entries.push({ name: relPath, data: await readFile(path.join(cleanUnpack, ...relPath.split("/"))) });
+	}
+	return entries;
+}
+
+test("M2: tampered byte in an otherwise complete archive fails strictly with SHA-256 mismatch", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "wahlen-m2-sum-"));
+	try {
+		const validArchive = path.join(work, "valid.tar.gz");
+		await packReleaseArchive({ sourceDir: fixtureDir, outFile: validArchive, specPath });
+		const cleanUnpack = path.join(work, "clean");
+		await unpackAndVerifyReleaseArchive({ archivePath: validArchive, outDir: cleanUnpack, specPath });
+
+		const entries = await loadCompleteArchiveEntries(cleanUnpack);
+		const tamperedEntries = entries.map((e) =>
+			e.name === "api/v1/elections.json"
+				? { name: e.name, data: Buffer.from(e.data.toString("utf8").replace("Erlenhagen", "Tamperstadt"), "utf8") }
+				: e,
+		);
+		const badSumTar = path.join(work, "bad-sum.tar.gz");
+		await writeFile(badSumTar, createDeterministicTarGz(tamperedEntries));
+		await assert.rejects(
+			() => unpackAndVerifyReleaseArchive({ archivePath: badSumTar, outDir: path.join(work, "o1"), specPath }),
+			/SHA-256 mismatch/,
+		);
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
+
+test("M2: omitting one listed file from an otherwise complete archive fails strictly with missing from archive", async () => {
+	const work = await mkdtemp(path.join(tmpdir(), "wahlen-m2-missing-"));
+	try {
+		const validArchive = path.join(work, "valid.tar.gz");
+		await packReleaseArchive({ sourceDir: fixtureDir, outFile: validArchive, specPath });
+		const cleanUnpack = path.join(work, "clean");
+		await unpackAndVerifyReleaseArchive({ archivePath: validArchive, outDir: cleanUnpack, specPath });
+
+		const entries = await loadCompleteArchiveEntries(cleanUnpack);
+		const missingOneEntries = entries.filter((e) => e.name !== "api/v1/elections.json");
+		const missingTar = path.join(work, "missing.tar.gz");
+		await writeFile(missingTar, createDeterministicTarGz(missingOneEntries));
+		await assert.rejects(
+			() => unpackAndVerifyReleaseArchive({ archivePath: missingTar, outDir: path.join(work, "o1"), specPath }),
+			/missing from archive/,
+		);
+	} finally {
+		await rm(work, { recursive: true, force: true });
+	}
+});
+
+test("unpackAndVerifyReleaseArchive refuses unlisted extra files and OpenAPI contract errors", async () => {
 	const work = await mkdtemp(path.join(tmpdir(), "wahlen-tamper-"));
 	try {
 		const validArchive = path.join(work, "valid.tar.gz");
@@ -194,40 +257,20 @@ test("unpackAndVerifyReleaseArchive refuses tampered SHA-256, unlisted extra fil
 		const cleanUnpack = path.join(work, "clean");
 		await unpackAndVerifyReleaseArchive({ archivePath: validArchive, outDir: cleanUnpack, specPath });
 
-		const sumsText = await readFile(path.join(cleanUnpack, CHECKSUM_FILENAME), "utf8");
-		const electionsBuf = await readFile(path.join(cleanUnpack, "api/v1/elections.json"));
+		const entries = await loadCompleteArchiveEntries(cleanUnpack);
 
-		// 1. Tampered file content (checksum mismatch).
-		const badSumTar = path.join(work, "bad-sum.tar.gz");
-		const tamperedBuf = Buffer.from(electionsBuf.toString("utf8").replace("Erlenhagen", "Tamperstadt"), "utf8");
-		await writeFile(
-			badSumTar,
-			createDeterministicTarGz([
-				{ name: CHECKSUM_FILENAME, data: Buffer.from(sumsText, "utf8") },
-				{ name: "api/v1/elections.json", data: tamperedBuf },
-			]),
-		);
-		await assert.rejects(
-			() => unpackAndVerifyReleaseArchive({ archivePath: badSumTar, outDir: path.join(work, "o1"), specPath }),
-			/SHA-256 mismatch|missing from archive/i,
-		);
-
-		// 2. Extra unlisted file smuggled into archive.
+		// 1. Extra unlisted file smuggled into an otherwise complete archive.
 		const extraTar = path.join(work, "extra.tar.gz");
 		await writeFile(
 			extraTar,
-			createDeterministicTarGz([
-				{ name: CHECKSUM_FILENAME, data: Buffer.from(sumsText, "utf8") },
-				{ name: "api/v1/elections.json", data: electionsBuf },
-				{ name: "api/v1/smuggled.json", data: Buffer.from("{}", "utf8") },
-			]),
+			createDeterministicTarGz([...entries, { name: "api/v1/smuggled.json", data: Buffer.from("{}", "utf8") }]),
 		);
 		await assert.rejects(
 			() => unpackAndVerifyReleaseArchive({ archivePath: extraTar, outDir: path.join(work, "o2"), specPath }),
 			/unlisted file/i,
 		);
 
-		// 3. Valid SHA256SUMS over an answer that violates spec/api/wahlen.openapi.yaml.
+		// 2. Valid SHA256SUMS over an answer that violates spec/api/wahlen.openapi.yaml.
 		const badPayload = Buffer.from(JSON.stringify({ broken: true }), "utf8");
 		const { createHash } = await import("node:crypto");
 		const badHex = createHash("sha256").update(badPayload).digest("hex");
