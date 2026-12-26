@@ -151,7 +151,6 @@ def write_load_payload(
 ) -> None:
     """Write notes, contests, options, units, turnout, votes, seats and place_unit rows."""
     neg_note_by_ref: dict[str | None, int] = {}
-    first_neg_note_id: int | None = None
     for pos, note in enumerate(election_input.notes, start=1):
         nrow = cur.execute(
             """
@@ -166,8 +165,6 @@ def write_load_payload(
         nid = int(nrow[0])
         if note.code == "negative_vote_count":
             neg_note_by_ref.setdefault(note.source_ref, nid)
-            if first_neg_note_id is None:
-                first_neg_note_id = nid
 
     seat_totals = _seat_totals_by_contest(election_input)
     contest_ids: dict[tuple[str, int], int] = {}
@@ -307,16 +304,12 @@ def write_load_payload(
                 oid = option_ids[(uc.contest_kind, uc.contest_position, vote.option_position)]
                 neg_note_id: int | None = None
                 if vote.votes is not None and vote.votes < 0:
-                    neg_note_id = (
-                        neg_note_by_ref.get(unit.source_ref)
-                        or neg_note_by_ref.get(None)
-                        or first_neg_note_id
-                    )
+                    neg_note_id = neg_note_by_ref.get(unit.source_ref) or neg_note_by_ref.get(None)
                     if neg_note_id is None:
                         raise LoadError(
                             f"{filename}: unit {unit.number or 'total'} ({unit.source_ref}) "
                             f"{uc.contest_kind} option {vote.option_position} has negative vote "
-                            f"count {vote.votes} without a negative_vote_count note"
+                            f"count {vote.votes} without a matching negative_vote_count note"
                         )
                 share_val = None if vote.printed_share is None else Decimal(vote.printed_share)
                 cur.execute(

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -204,11 +204,12 @@ def load_election_input(
     role = source_decl.meta.role
     source_key = source_decl.meta.id
 
-    if fetched_dt.date() != source_decl.meta.retrieved_on:
+    fetched_utc_date = fetched_dt.astimezone(UTC).date()
+    if fetched_utc_date != source_decl.meta.retrieved_on:
         raise LoadError(
-            f"{clean_name}: --fetched-at {fetched_dt.date().isoformat()} does not match "
-            f"retrieved_on {source_decl.meta.retrieved_on.isoformat()} in elections/sources.toml "
-            f"for {source_key!r}"
+            f"{clean_name}: --fetched-at resolves to UTC date {fetched_utc_date.isoformat()}, "
+            f"which does not match retrieved_on {source_decl.meta.retrieved_on.isoformat()} "
+            f"in elections/sources.toml for {source_key!r}"
         )
     if publisher_source.publisher != source_decl.meta.publisher:
         raise LoadError(
@@ -249,6 +250,10 @@ def load_election_input(
             fetched_at=fetched_dt,
             update_title=True,
         )
+        cur.execute(
+            "UPDATE core.document SET fetched_at = %s WHERE id = %s",
+            (fetched_dt, document_id),
+        )
 
         # Compute option party mapping & coverage before creating/updating election.
         try:
@@ -277,6 +282,19 @@ def load_election_input(
             gaps=cfg.gaps,
         )
         prev_election = prev_by_id.get(election_id)
+
+        # Retire current loads whose source_key was dropped from elections/sources.toml.
+        elec_decl = next((e for e in cfg.elections if e.slug == election_input.slug), None)
+        if elec_decl is not None:
+            keep_keys = sorted({*(s.meta.id for s in elec_decl.sources), source_key})
+            cur.execute(
+                """
+                UPDATE wahlen.load
+                SET is_current = false
+                WHERE election_id = %s AND is_current AND NOT (source_key = ANY(%s))
+                """,
+                (election_id, keep_keys),
+            )
 
         # Idempotency check: same SHA-256, reader and role -> keep payload, re-check & sync metadata.
         current_same = cur.execute(
@@ -534,6 +552,7 @@ def load_election_files(
     files: Sequence[Path],
     fetched_at: datetime | date | str,
     companion: Path | None = None,
+    election_source_id: str | None = None,
     reader: str | None = None,
     verify_sha256: bool = True,
 ) -> tuple[ElectionLoadResult, ...]:
@@ -542,6 +561,8 @@ def load_election_files(
         raise LoadError("At least one election file path is required")
     if companion is not None and len(files) > 1:
         raise LoadError("--companion may only be passed when loading a single file")
+    if election_source_id is not None and len(files) > 1:
+        raise LoadError("--election-source may only be passed when loading a single file")
     return tuple(
         load_election_file(
             connection,
@@ -550,6 +571,7 @@ def load_election_files(
             file_path=path,
             fetched_at=fetched_at,
             companion=companion,
+            election_source_id=election_source_id,
             reader=reader,
             verify_sha256=verify_sha256,
         )

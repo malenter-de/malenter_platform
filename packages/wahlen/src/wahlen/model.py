@@ -327,7 +327,13 @@ class _ReadingTurnoutProto(Protocol):
     @property
     def voters(self) -> int | None: ...
     @property
+    def voters_without_card(self) -> int | None: ...
+    @property
     def voters_with_card(self) -> int | None: ...
+    @property
+    def voters_ballot_box_with_card(self) -> int | None: ...
+    @property
+    def voters_postal(self) -> int | None: ...
     @property
     def invalid(self) -> int | None: ...
     @property
@@ -451,12 +457,10 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
                     entitled_with_card=uc.turnout.entitled_with_card,
                     entitled_added=uc.turnout.entitled_added,
                     voters=uc.turnout.voters,
-                    voters_without_card=getattr(uc.turnout, "voters_without_card", None),
+                    voters_without_card=uc.turnout.voters_without_card,
                     voters_with_card=uc.turnout.voters_with_card,
-                    voters_ballot_box_with_card=getattr(
-                        uc.turnout, "voters_ballot_box_with_card", None
-                    ),
-                    voters_postal=getattr(uc.turnout, "voters_postal", None),
+                    voters_ballot_box_with_card=uc.turnout.voters_ballot_box_with_card,
+                    voters_postal=uc.turnout.voters_postal,
                     invalid=uc.turnout.invalid,
                     valid=uc.turnout.valid,
                 ),

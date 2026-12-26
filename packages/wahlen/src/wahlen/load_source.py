@@ -189,7 +189,7 @@ def resolve_election_file(
         ids = ", ".join(s.meta.id for _, s in matched)
         raise LoadError(
             f"{file_path}: matches multiple declarations in elections/sources.toml ({ids}); "
-            "pass an archive-relative path or explicit source_id"
+            "pass an archive-relative path or --election-source <id>"
         )
 
     decl, source_decl = matched[0]

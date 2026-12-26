@@ -177,6 +177,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional explicit companion field-name workbook (.xlsx) for a coded CSV.",
     )
     load_p.add_argument(
+        "--election-source",
+        default=None,
+        help=(
+            "Optional source id from elections/sources.toml when one file serves "
+            "multiple election declarations."
+        ),
+    )
+    load_p.add_argument(
         "files",
         nargs="+",
         type=Path,
@@ -290,6 +298,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     files=args.files,
                     fetched_at=args.fetched_at,
                     companion=args.companion,
+                    election_source_id=args.election_source,
                 )
             for res in results:
                 print(

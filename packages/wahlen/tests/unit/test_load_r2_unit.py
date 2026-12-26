@@ -378,12 +378,21 @@ def test_r2_l8_second_sources_read_back_in_declared_order_not_load_order(
     sha_aa = hashlib.sha256(b"aa-second").hexdigest()
     decl_zz = replace(sec_decl, meta=replace(sec_decl.meta, id="zz-second", sha256=sha_zz))
     decl_aa = replace(sec_decl, meta=replace(sec_decl.meta, id="aa-second", sha256=sha_aa))
+    cfg_two_sec = replace(
+        bundle.cfg,
+        elections=tuple(
+            replace(e, sources=(prim_decl, decl_zz, decl_aa))
+            if e.slug == "buergerentscheid-2024"
+            else e
+            for e in bundle.cfg.elections
+        ),
+    )
 
     conn = fake_wahlen_conn_factory()
     load_election_input(
         conn,
         bundle.referendum_primary,
-        cfg=bundle.cfg,
+        cfg=cfg_two_sec,
         publisher_source=bundle.publisher_source,
         source_decl=prim_decl,
         filename="be24.xlsx",
@@ -395,7 +404,7 @@ def test_r2_l8_second_sources_read_back_in_declared_order_not_load_order(
     load_election_input(
         conn,
         replace(bundle.referendum_second, sources=(decl_zz.meta,)),
-        cfg=bundle.cfg,
+        cfg=cfg_two_sec,
         publisher_source=bundle.publisher_source,
         source_decl=decl_zz,
         filename="be24_zz.xlsx",
@@ -406,7 +415,7 @@ def test_r2_l8_second_sources_read_back_in_declared_order_not_load_order(
     load_election_input(
         conn,
         replace(bundle.referendum_second, sources=(decl_aa.meta,)),
-        cfg=bundle.cfg,
+        cfg=cfg_two_sec,
         publisher_source=bundle.publisher_source,
         source_decl=decl_aa,
         filename="be24_aa.xlsx",

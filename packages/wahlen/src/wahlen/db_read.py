@@ -131,7 +131,8 @@ def read_election_inputs_from_db(
             ]
             if source_order is not None and slug in source_order:
                 declared = {k: idx for idx, k in enumerate(source_order[slug])}
-                second_pairs.sort(key=lambda pair: (declared.get(pair[1], len(declared)), pair[1]))
+                second_pairs = [pair for pair in second_pairs if pair[1] in declared]
+                second_pairs.sort(key=lambda pair: (declared[pair[1]], pair[1]))
             second_ids = [pair[0] for pair in second_pairs]
             if not primary_ids:
                 continue
