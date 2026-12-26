@@ -218,6 +218,15 @@ test-db:
         exit 1
     fi
     mapfile -t dataset_pkgs <<< "$raw_pkgs"
+    # A package can bring database tests before it registers as a dataset.
+    for dir in packages/*/tests/system; do
+        pkg="${dir%/tests/system}"
+        grep -rq MALENTER_TEST_DATABASE_URL "$dir" || continue
+        case " packages/malenter ${dataset_pkgs[*]} " in
+            *" $pkg "*) ;;
+            *) dataset_pkgs+=("$pkg") ;;
+        esac
+    done
     MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter "${dataset_pkgs[@]}"
 
 # Verify host prerequisites not managed by uv/pnpm (checked at the end of `just setup`).

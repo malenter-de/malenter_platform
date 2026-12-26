@@ -10,6 +10,7 @@ both sides. Why it is built this way:
 | `api/<application>.openapi.yaml` | The read API of an application: every address, parameter and answer. Written before the code; operations marked `x-frozen` are also written out as files by a release | The API (a test compares the document its code produces with this one) and every client: the portal's types are generated from it |
 | `release/<dataset>/` | The files a release of a dataset writes, and their layout | The release that writes them and everyone who reads them |
 | `readings/<reader>.md` | The neutral reading a format reader returns and writes as JSON | The reader package (`packages/<reader>`) and every loader that consumes it |
+| `termine.md` | Calendar source declarations, event identity, change rules and council-meeting keys | `packages/termine`, instance source declarations under `instances/<instance>/calendar/sources/`, and downstream calendar packages |
 | `dataset.schema.json` | The `dataset.toml` manifest beside each application package's modules: id, order, commands, repeat recipes, source requirements, comparison files and test-archive declarations | Every application package registering a `malenter.datasets` entry point and the core pipeline (`packages/malenter`) |
 | `draft/<dataset>/` | A contract before its first code: proposed tables, API and release | Nobody yet; each part moves to its place above in the commit that builds it |
 

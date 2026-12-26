@@ -1,0 +1,38 @@
+# Municipal events feed of Gemeinde Malente (malente.de/veranstaltungen/feed).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+# NOTE (open decision): sources-2026-12.md verified /veranstaltungen/feed as Atom (not RSS 2.0)
+# and /veranstaltungen as offering a TYPO3 cHash iCalendar link. event_feeds currently reads
+# RSS 2.0 only (rejecting Atom as not_a_calendar), so this source stays format = "page" and
+# lane = "proposal" until either Atom support is added to event_feeds or the page's iCalendar
+# link is used.
+
+id = "gemeinde_veranstaltungen"
+name = "Gemeinde Malente – Veranstaltungen"
+homepage = "https://www.malente.de/veranstaltungen"
+format = "page"
+address = "https://www.malente.de/veranstaltungen/feed"
+lane = "proposal"
+every = "6h"
+rank = 2
+feeds = ["alles", "veranstaltungen"]
+default_category = "veranstaltungen"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public municipal events Atom feed (no robots.txt, no reuse terms on imprint); empty on 2026-12-25. Kept on format='page', lane='proposal' until Atom or the /veranstaltungen iCalendar link is wired. Facts only."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []

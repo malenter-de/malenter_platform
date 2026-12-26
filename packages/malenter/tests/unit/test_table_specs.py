@@ -357,7 +357,15 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
     assert "unique_violation" in upgrade_sql
     assert "GRANT USAGE ON SCHEMA public TO malenter_owner" in upgrade_sql
 
-    for schema in ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published"):
+    for schema in (
+        "core",
+        "haushalt",
+        "bevoelkerung",
+        "finanzstatistik",
+        "intake",
+        "published",
+        "termine",
+    ):
         assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
         assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
         assert (
@@ -879,7 +887,7 @@ def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
     """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
     platform_create_re = re.compile(
         r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-        r"(core|haushalt|bevoelkerung|finanzstatistik|intake|published)\.",
+        r"(core|haushalt|bevoelkerung|finanzstatistik|intake|published|termine)\.",
         re.IGNORECASE,
     )
     set_owner_re = re.compile(
@@ -2106,11 +2114,108 @@ def test_migration_0027_declares_area_schemes_relation_uniqueness_and_guards(
 
 
 @pytest.mark.unit
-def test_migration_0028_creates_all_statements_checks_and_load_diagnostics(
+def test_migration_0028_adds_termine_schema_tables_and_expected_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0028 adds the termine schema and its seven tables with narrow role rights."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    expected_tables = (
+        "termine.run",
+        "termine.place",
+        "termine.organiser",
+        "termine.source_record",
+        "termine.event",
+        "termine.occurrence",
+        "termine.event_record",
+    )
+    for table_name in expected_tables:
+        assert table_name in specs_by_table
+
+    run_cols = {c["name"]: c for c in specs_by_table["termine.run"]["columns"]}
+    assert run_cols["state"]["codes"] == [
+        "ok",
+        "empty",
+        "unreadable",
+        "not_a_calendar",
+        "refused",
+        "unreachable",
+    ]
+    occ_spec = specs_by_table["termine.occurrence"]
+    assert occ_spec["unique"] == [["event_id", "original_starts_on", "original_start_time"]]
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, sequences, schemas, default_tables, default_sequences, owners = (
+        _evaluate_migration_privileges(
+            upgrade_buf.getvalue(),
+            role_privilege_contract.roles,
+        )
+    )
+    assert schemas["termine"] == {
+        "malenter_loader": frozenset({"USAGE"}),
+        "malenter_release": frozenset({"USAGE"}),
+        "malenter_api": frozenset(),
+    }
+    for table_name in expected_tables:
+        assert relations[table_name] == {
+            "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_release": frozenset({"SELECT"}),
+            "malenter_api": frozenset(),
+        }
+        assert owners[table_name] == "malenter_owner"
+    for seq_name in (
+        "termine.run_id_seq",
+        "termine.place_id_seq",
+        "termine.organiser_id_seq",
+        "termine.source_record_id_seq",
+        "termine.event_id_seq",
+        "termine.occurrence_id_seq",
+    ):
+        assert sequences[seq_name] == {
+            "malenter_loader": frozenset({"USAGE", "SELECT"}),
+            "malenter_release": frozenset(),
+            "malenter_api": frozenset(),
+        }
+    assert default_tables[("malenter_owner", "termine")] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert default_sequences[("malenter_owner", "termine")] == {
+        "malenter_loader": frozenset({"USAGE", "SELECT"}),
+        "malenter_release": frozenset(),
+        "malenter_api": frozenset(),
+    }
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0027:0028", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "CREATE SCHEMA termine" in step_sql
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert (
+        "UNIQUE NULLS NOT DISTINCT (event_id, original_starts_on, original_start_time)" in step_sql
+    )
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0027", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    for table_name in reversed(expected_tables):
+        assert f"DROP TABLE IF EXISTS {table_name}" in downgrade_sql
+    assert "DROP SCHEMA IF EXISTS termine" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0029_creates_all_statements_checks_and_load_diagnostics(
     role_privilege_contract: Any,
     spec_tables_dir: Path,
 ) -> None:
-    """Revision 0028 adds load diagnostics, zero_table metadata, cash check and accounts column check."""
+    """Revision 0029 adds load diagnostics, zero_table metadata, cash check and accounts column check."""
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     assert "published.haushalt_cash_check" in specs_by_table
     assert "published.haushalt_accounts_column_check" in specs_by_table
@@ -2159,7 +2264,7 @@ def test_migration_0028_creates_all_statements_checks_and_load_diagnostics(
 
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0027:0028", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0029", sql=True)
     step_sql = step_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in step_sql
     assert "CREATE TABLE published.haushalt_cash_check" in step_sql
@@ -2169,7 +2274,7 @@ def test_migration_0028_creates_all_statements_checks_and_load_diagnostics(
 
     downgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(downgrade_buf):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0028:0027", sql=True)
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0028", sql=True)
     downgrade_sql = downgrade_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_accounts_column_check" in downgrade_sql

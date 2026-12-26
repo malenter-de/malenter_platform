@@ -2025,6 +2025,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
+    "termine": frozenset({"malenter", "event_feeds"}),
     "wahlen": frozenset({"malenter", "election_files"}),
 }
 

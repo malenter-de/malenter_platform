@@ -308,3 +308,11 @@ title = "Amtliche Finanzstatistik der Gemeinde Malente"
 description = "Amtliche Finanzkennzahlen zur Gemeinde Malente aus den Gemeindetabellen der Kernhaushaltsschulden und dem Realsteuervergleich (Statistischer Bericht L II 7) des Statistischen Amtes für Hamburg und Schleswig-Holstein, dem Wegweiser Kommune der Bertelsmann Stiftung sowie den Realsteuer-Hebesätzen aus den Haushaltssatzungen der Gemeinde Malente. Die statistischen Werte werden von Dritten aus den kommunalen Abschlüssen abgeleitet und können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde im Portal abweichen."
 licence = "DL-DE-BY-2.0"
 cadence = "yearly"
+
+[datasets.termine]
+# The dataset's entry in core.dataset, written by `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Termine in Malente"
+description = "Öffentliche Termine aus der Gemeinde Malente und ihren Dörfern sowie Sitzungstermine des Kreises Ostholstein aus den Kalendern von Gemeinde, Kreis, Tourismuszentrale, Kirchengemeinde, Vereinen und Parteien, jeweils mit Quelle und Stand der letzten Abfrage."
+licence = "CC-BY-4.0"
+cadence = "daily"

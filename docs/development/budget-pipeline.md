@@ -403,7 +403,7 @@ uv run --locked python -m haushalt load \
   count broken down across `exact`, `rounding`, `failed` and `incomplete`, line
   count, amount count, and load diagnostics (`skipped_pages`, `outlined_pages`,
   and `tax_overview_unreadable`, persisted on `haushalt.load` since migration
-  `0028`). Exits `0` when committed, `1` with `error: <reason>`
+  `0029`). Exits `0` when committed, `1` with `error: <reason>`
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
   a PDF after a reader fix or correction creates a new load without overwriting
@@ -529,7 +529,7 @@ uv run --locked python -m haushalt.release \
     `getIncome`), and reports the counts and any `mismatch` rows (year, view,
     section, slug, accounts sum, printed row, and gap) in the release summary;
   - for cash roll-forward and annual-accounts column-fill checks (migration
-    `0028`): `haushalt.release` checks every released document's overall
+    `0029`): `haushalt.release` checks every released document's overall
     financial cash rows (`44`–`48`) for year-to-year roll-forward continuity
     (`closing[t] == opening[t+1]` within 1 EUR rounding) and post-supplement
     original-plan basis (`ok`, `not_comparable`, `partial_original_basis`,

@@ -2750,7 +2750,7 @@ def _evaluate_plans(
         if not plan.diagnostics_recorded:
             warn_msg = (
                 f"Load {plan.load_id} ({plan.kind} {plan.plan_year}) has no page or tax-overview "
-                "diagnostics recorded (loaded before migration 0028); re-load to record them."
+                "diagnostics recorded (loaded before migration 0029); re-load to record them."
             )
             logging.getLogger(__name__).warning("%s", warn_msg)
             plan_warnings.append(warn_msg)
