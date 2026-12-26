@@ -201,8 +201,11 @@ at construction and JSON validation):
   to it in the file, it has nothing to exceed: instead of
   `postal_district_exceeds_cards` against `0`, it stays a joint postal district
   and carries an `unlinked_postal_district` note stating that no municipality is
-  linked to it. Both rules apply across workbook and portal CSV readers. Where a
-  file
+  linked to it. Where the file itself assigns such an unlinked postal row to one
+  municipality, it keeps its place under that municipality and carries an
+  `unlinked_postal_district` note stating that the file assigns it there rather
+  than calling it a joint postal district. Both rules apply across workbook and
+  portal CSV readers. Where a file
   carries postal districts, a `postal_mode_unstated` note never claims "no
   separate postal unit" as a fact and instead states that the file does not name
   the postal district. A municipality's own unshared postal district is not
