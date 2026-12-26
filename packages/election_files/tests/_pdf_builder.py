@@ -27,14 +27,20 @@ class PdfPageSpec:
         *,
         size: float = 10.0,
         rgb: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        render_mode: int | None = None,
     ) -> None:
         """Paint ``text`` at ``(x, y)`` using WinAnsi-encoded Helvetica."""
         encoded = text.encode("cp1252")
         hex_str = encoded.hex().upper()
         r, g, b = rgb
+        tr = f"{render_mode} Tr " if render_mode is not None else ""
         self.ops.append(
-            f"q {r:.3f} {g:.3f} {b:.3f} rg BT /F1 {size:.2f} Tf 1 0 0 1 {x:.2f} {y:.2f} Tm <{hex_str}> Tj ET Q"
+            f"q {r:.3f} {g:.3f} {b:.3f} rg BT {tr}/F1 {size:.2f} Tf 1 0 0 1 {x:.2f} {y:.2f} Tm <{hex_str}> Tj ET Q"
         )
+
+    def add_raw_op(self, op: str) -> None:
+        """Append a raw PDF content-stream operator line."""
+        self.ops.append(op)
 
     def add_line(self, x0: float, y0: float, x1: float, y1: float, *, width: float = 0.5) -> None:
         """Stroke a straight vector line segment."""
