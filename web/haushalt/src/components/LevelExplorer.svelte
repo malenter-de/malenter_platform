@@ -867,6 +867,9 @@ const ringData = $derived.by(() => {
 		};
 	};
 
+	const sideOuterAligned: Record<"right" | "left", boolean> = { right: false, left: false };
+	const seenLayoutStates = new Set<string>();
+
 	// Desktop side-label relaxation keeping svgWidth FIXED at DESKTOP_W (960) and ringCx FIXED at 480.
 	const layoutDesktopArcs = () => {
 		const sideTotalHeight = (side: "right" | "left") => {
@@ -909,16 +912,23 @@ const ringData = $derived.by(() => {
 			}
 		}
 
+		// Snapshot pass-start state so `changed` reflects actual net changes after both fitting
+		// and collision disambiguation (F1: prevents colliding pairs from skipping the S2 clearance check).
+		const prevState = arcs.map((a) => ({
+			showFullLabel: a.showFullLabel,
+			lines: a.nameLines.join("\n"),
+			boxH: a.boxH,
+		}));
+
 		// Place labelX cleanly outside the ring contour; measure actual free width beside the ring
 		// (wrapping onto up to three lines first before cutting, and only demoting when no place is free).
-		let changed = false;
 		for (const item of arcs) {
 			const top = item.labelY - item.boxH / 2;
 			const bottom = item.labelY + item.boxH / 2;
 			const closestDy =
 				ringCy >= top && ringCy <= bottom ? 0 : Math.min(Math.abs(top - ringCy), Math.abs(bottom - ringCy));
 			const ringX = closestDy < desktopClearR ? Math.sqrt(desktopClearR * desktopClearR - closestDy * closestDy) : 0;
-			const offset = Math.max(14, ringX + 10);
+			const offset = sideOuterAligned[item.side] ? desktopClearR + 10 : Math.max(14, ringX + 10);
 			item.labelX = item.side === "right" ? DESKTOP_CX + offset : DESKTOP_CX - offset;
 
 			const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
@@ -926,65 +936,62 @@ const ringData = $derived.by(() => {
 			if (item.showFullLabel && labelSource) {
 				const fitted = fitRingLabelLines(labelSource, availW, labelSource.includes("\n") ? 4 : 3, 15.5);
 				if (fitted.fits && fitted.lines.length > 0) {
-					const nextH = 24 + fitted.lines.length * 19;
-					if (fitted.lines.join("\n") !== item.nameLines.join("\n") || Math.abs(nextH - item.boxH) > 0.5) {
-						item.nameLines = fitted.lines;
-						item.boxH = nextH;
-						changed = true;
-					}
+					item.nameLines = fitted.lines;
+					item.boxH = 24 + fitted.lines.length * 19;
 				} else if (!item.segment.isOther) {
 					demoteToNumber(item);
-					changed = true;
 				}
 			}
 		}
 
 		// Guarantee two distinct segments on the same ring never end up shortened to the exact same text
-		// or cut before the first word that distinguishes them, even after fitting into availW (H1).
-		const visibleArcs = arcs.filter((a) => a.showFullLabel && a.nameLines.length > 0);
-		const arcRendered = visibleArcs.map((a) => a.nameLines.join(" "));
-		const arcSourceWords = visibleArcs.map((a) =>
-			(a.segment.shortLabel || a.segment.label).trim().split(/\s+/).filter(Boolean),
-		);
-		const arcCutPrefix = arcRendered.map((r) =>
-			r.endsWith(" …") ? r.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
-		);
-		const arcParent = visibleArcs.map((_, i) => i);
-		const findArc = (x: number): number => {
-			let cur = x;
-			while (arcParent[cur] !== cur) {
-				arcParent[cur] = arcParent[arcParent[cur]];
-				cur = arcParent[cur];
-			}
-			return cur;
-		};
+		// or cut before the first word that distinguishes them, even after fitting into availW (H1, F2).
+		const normWord = (w: string): string => w.replace(/[,;:]+$/, "").toLowerCase();
 		const isPrefix = (pfx: readonly string[], full: readonly string[]): boolean =>
-			pfx.length > 0 && pfx.length <= full.length && pfx.every((w, idx) => w.toLowerCase() === full[idx].toLowerCase());
-		for (let i = 0; i < visibleArcs.length; i += 1) {
-			for (let j = i + 1; j < visibleArcs.length; j += 1) {
-				const sameRendered = arcRendered[i].toLowerCase() === arcRendered[j].toLowerCase();
-				const cutI = arcCutPrefix[i];
-				const cutJ = arcCutPrefix[j];
-				const cutHit =
-					(cutI !== null && isPrefix(cutI, arcSourceWords[j])) || (cutJ !== null && isPrefix(cutJ, arcSourceWords[i]));
-				if (sameRendered || cutHit) {
-					const ra = findArc(i);
-					const rb = findArc(j);
-					if (ra !== rb) arcParent[rb] = ra;
+			pfx.length > 0 && pfx.length <= full.length && pfx.every((w, idx) => normWord(w) === normWord(full[idx]));
+
+		const groupCollidingIndices = (
+			rendered: readonly string[],
+			cutPrefixes: readonly (readonly string[] | null)[],
+			fullWords: readonly (readonly string[])[],
+		): number[][] => {
+			const parent = rendered.map((_, i) => i);
+			const find = (x: number): number => {
+				let cur = x;
+				while (parent[cur] !== cur) {
+					parent[cur] = parent[parent[cur]];
+					cur = parent[cur];
+				}
+				return cur;
+			};
+			for (let i = 0; i < rendered.length; i += 1) {
+				for (let j = i + 1; j < rendered.length; j += 1) {
+					const sameRendered = rendered[i].toLowerCase() === rendered[j].toLowerCase();
+					const cutI = cutPrefixes[i];
+					const cutJ = cutPrefixes[j];
+					const cutHit =
+						(cutI !== null && isPrefix(cutI, fullWords[j])) || (cutJ !== null && isPrefix(cutJ, fullWords[i]));
+					if (sameRendered || cutHit) {
+						const ra = find(i);
+						const rb = find(j);
+						if (ra !== rb) parent[rb] = ra;
+					}
 				}
 			}
-		}
-		const byRendered = new Map<number, DesktopArcItem[]>();
-		for (let i = 0; i < visibleArcs.length; i += 1) {
-			const root = findArc(i);
-			const list = byRendered.get(root) ?? [];
-			list.push(visibleArcs[i]);
-			byRendered.set(root, list);
-		}
-		for (const group of byRendered.values()) {
-			if (group.length < 2) continue;
+			const buckets = new Map<number, number[]>();
+			for (let i = 0; i < rendered.length; i += 1) {
+				const root = find(i);
+				const list = buckets.get(root) ?? [];
+				list.push(i);
+				buckets.set(root, list);
+			}
+			return [...buckets.values()];
+		};
+
+		const disambiguateDesktopGroup = (group: DesktopArcItem[], depth = 0): { lines: string[] }[] | null => {
+			if (group.length < 2 || depth > 6) return null;
 			const distinctSources = new Set(group.map((g) => (g.segment.shortLabel || g.segment.label).trim().toLowerCase()));
-			if (distinctSources.size < 2) continue;
+			if (distinctSources.size < 2) return null;
 			const wordLists = group.map((g) => (g.segment.shortLabel || g.segment.label).trim().split(/\s+/).filter(Boolean));
 			const minLen = Math.min(...wordLists.map((w) => w.length));
 			let sharedPrefix = 0;
@@ -1005,118 +1012,203 @@ const ringData = $derived.by(() => {
 			) {
 				sharedSuffix += 1;
 			}
-			const buildAttempt = (k: number, includePrefix: boolean): string => {
-				const words = wordLists[k];
+			const coreWordLists = wordLists.map((words) => {
 				const diffWords = words.slice(sharedPrefix, words.length - sharedSuffix);
-				const core = (diffWords.length > 0 ? diffWords : words.slice(sharedPrefix)).join(" ");
-				if (!core) return (group[k].segment.shortLabel || group[k].segment.label).trim();
-				if (includePrefix && sharedPrefix > 0) return `${words[0]} … ${core}`;
-				return sharedPrefix > 0 ? `… ${core}` : core;
-			};
-			const tryFitGroup = (includePrefix: boolean): { lines: string[] }[] | null => {
+				return diffWords.length > 0 ? diffWords : words.slice(sharedPrefix);
+			});
+
+			const tryFit = (includePrefix: boolean): { lines: string[] }[] | null => {
 				const fittedList: { lines: string[] }[] = [];
+				const renderedCoreCut: (string[] | null)[] = [];
+				const renderedFull: string[] = [];
 				for (let k = 0; k < group.length; k += 1) {
 					const item = group[k];
+					const words = wordLists[k];
+					const coreWords = coreWordLists[k];
+					const core = coreWords.join(" ");
+					const prefixStr = sharedPrefix > 0 ? (includePrefix ? `${words[0]} … ` : "… ") : "";
+					const attempt = core ? `${prefixStr}${core}` : (item.segment.shortLabel || item.segment.label).trim();
 					const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
-					const fitted = fitRingLabelLines(buildAttempt(k, includePrefix), availW, 3, 15.5);
+					const fitted = fitRingLabelLines(attempt, availW, 3, 15.5);
 					if (!fitted.fits || fitted.lines.length === 0) return null;
 					fittedList.push(fitted);
+					const flat = fitted.lines.join(" ");
+					renderedFull.push(flat);
+					if (flat.endsWith(" …")) {
+						const withoutTail = flat.slice(0, -2).trim();
+						const withoutHead =
+							prefixStr && withoutTail.toLowerCase().startsWith(prefixStr.trim().toLowerCase())
+								? withoutTail.slice(prefixStr.trim().length).trim()
+								: withoutTail;
+						const keptWords = withoutHead.split(/\s+/).filter(Boolean);
+						renderedCoreCut.push(keptWords.length > 0 ? keptWords : null);
+					} else {
+						renderedCoreCut.push(null);
+					}
 				}
-				const renderedKeys = new Set(fittedList.map((f) => f.lines.join(" ").toLowerCase()));
-				return renderedKeys.size === fittedList.length ? fittedList : null;
+
+				// Refine any proper sub-group whose fitted cores still collide or cut before their differing word (F2).
+				const subGroups = groupCollidingIndices(renderedFull, renderedCoreCut, coreWordLists);
+				for (const subIndices of subGroups) {
+					if (subIndices.length < 2 || subIndices.length === group.length) continue;
+					const subItems = subIndices.map((idx) => group[idx]);
+					const refined = disambiguateDesktopGroup(subItems, depth + 1);
+					if (!refined) return null;
+					for (let j = 0; j < subIndices.length; j += 1) {
+						fittedList[subIndices[j]] = refined[j];
+					}
+				}
+
+				const finalRendered = fittedList.map((f) => f.lines.join(" ").toLowerCase());
+				if (new Set(finalRendered).size !== fittedList.length) return null;
+				// Verify no full-group collision remains unresolved when no proper sub-group split it.
+				const unresolved = subGroups.some((sg) => sg.length === group.length);
+				if (unresolved) return null;
+				return fittedList;
 			};
-			const chosen = tryFitGroup(true) ?? tryFitGroup(false);
+
+			return tryFit(true) ?? tryFit(false);
+		};
+
+		const visibleArcs = arcs.filter((a) => a.showFullLabel && a.nameLines.length > 0);
+		const arcRendered = visibleArcs.map((a) => a.nameLines.join(" "));
+		const arcSourceWords = visibleArcs.map((a) =>
+			(a.segment.shortLabel || a.segment.label).trim().split(/\s+/).filter(Boolean),
+		);
+		const arcCutPrefix = arcRendered.map((r) =>
+			r.endsWith(" …") ? r.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
+		);
+		for (const indices of groupCollidingIndices(arcRendered, arcCutPrefix, arcSourceWords)) {
+			if (indices.length < 2) continue;
+			const group = indices.map((idx) => visibleArcs[idx]);
+			const chosen = disambiguateDesktopGroup(group);
 			if (chosen) {
 				for (let k = 0; k < group.length; k += 1) {
-					const item = group[k];
-					const nextH = 24 + chosen[k].lines.length * 19;
-					if (chosen[k].lines.join("\n") !== item.nameLines.join("\n") || Math.abs(nextH - item.boxH) > 0.5) {
-						item.nameLines = chosen[k].lines;
-						item.boxH = nextH;
-						changed = true;
-					}
+					group[k].nameLines = chosen[k].lines;
+					group[k].boxH = 24 + chosen[k].lines.length * 19;
 				}
 			}
 		}
 
+		let changed = arcs.some(
+			(a, i) =>
+				a.showFullLabel !== prevState[i].showFullLabel ||
+				a.nameLines.join("\n") !== prevState[i].lines ||
+				Math.abs(a.boxH - prevState[i].boxH) > 0.5,
+		);
+		const stateSig = `${sideOuterAligned.right ? 1 : 0}${sideOuterAligned.left ? 1 : 0}:${arcs
+			.map((a) => `${a.showFullLabel ? 1 : 0}:${a.nameLines.join("|")}`)
+			.join(";")}`;
+		if (changed && seenLayoutStates.has(stateSig)) {
+			// Break 2-cycle width oscillations (e.g. 1-line disambiguated -> wider availW near pole -> 3-line full -> narrower)
+			// so the S2 clearance check always runs.
+			changed = false;
+		}
+		seenLayoutStates.add(stateSig);
+
 		// S2 clearance check: verify every full label stays inside the picture, does not overlap another
 		// label, and no leader line crosses another leader line, another label, or the ring itself.
-		// When crowded, demote the smallest-share full-labelled slice on the congested side to a number.
+		// When crowded, demote the smallest-share full-labelled slice to a number.
 		for (const item of arcs) {
 			computeLeaderFor(item, ringCy);
 		}
 		if (!changed) {
-			let victim: DesktopArcItem | null = null;
-			const pickSmaller = (a: DesktopArcItem, b: DesktopArcItem): DesktopArcItem | null => {
+			const directVictims = new Set<DesktopArcItem>();
+			const crowdedSides = new Set<"right" | "left">();
+			const recordPairCollision = (a: DesktopArcItem, b: DesktopArcItem) => {
 				const cand = [a, b].filter((x) => x.showFullLabel);
-				if (cand.length === 0) return null;
-				cand.sort((x, y) => x.segment.share - y.segment.share || y.rowNumber - x.rowNumber);
-				return cand[0];
+				if (cand.length > 0) {
+					cand.sort((x, y) => x.segment.share - y.segment.share || y.rowNumber - x.rowNumber);
+					directVictims.add(cand[0]);
+				} else {
+					crowdedSides.add(a.side);
+					crowdedSides.add(b.side);
+				}
 			};
 
 			for (const side of ["right", "left"] as const) {
-				const list = arcs.filter((a) => a.side === side).sort((a, b) => a.labelY - b.labelY);
 				if (sideTotalHeight(side) > DESKTOP_MAX_H) {
-					const demotable = list
-						.filter((a) => a.showFullLabel)
-						.sort((a, b) => a.segment.share - b.segment.share || b.rowNumber - a.rowNumber);
-					if (demotable.length > 0) {
-						victim = demotable[0];
-						break;
+					crowdedSides.add(side);
+				}
+			}
+
+			const boxes = arcs.map((a) => labelBoxFor(a));
+			for (let i = 0; i < arcs.length; i += 1) {
+				const a = arcs[i];
+				const ba = boxes[i];
+				if (
+					a.showFullLabel &&
+					(ba.top < padY - 2 || ba.bottom > svgHeight - padY + 2 || ba.left < 2 || ba.right > DESKTOP_W - 2)
+				) {
+					directVictims.add(a);
+				}
+				for (const [s1, s2] of a.leaderSegs) {
+					if (a.showFullLabel && segmentCutsCircle(s1, s2, DESKTOP_CX, ringCy, desktopEdgeR - 2)) {
+						directVictims.add(a);
 					}
 				}
-				const boxes = list.map((a) => labelBoxFor(a));
-				for (let i = 0; i < list.length && !victim; i += 1) {
-					const a = list[i];
-					const ba = boxes[i];
-					if (
-						a.showFullLabel &&
-						(ba.top < padY - 2 || ba.bottom > svgHeight - padY + 2 || ba.left < 2 || ba.right > DESKTOP_W - 2)
-					) {
-						victim = a;
-						break;
-					}
-					for (const [s1, s2] of a.leaderSegs) {
-						if (a.showFullLabel && segmentCutsCircle(s1, s2, DESKTOP_CX, ringCy, desktopEdgeR - 2)) {
-							victim = a;
-							break;
-						}
-					}
-					if (victim) break;
-					for (let j = i + 1; j < list.length && !victim; j += 1) {
-						const b = list[j];
-						const bb = boxes[j];
-						if (ba.bottom > bb.top) {
-							victim = pickSmaller(a, b);
-							break;
-						}
+				for (let j = i + 1; j < arcs.length; j += 1) {
+					const b = arcs[j];
+					const bb = boxes[j];
+					let collides = ba.left < bb.right && bb.left < ba.right && ba.top < bb.bottom && bb.top < ba.bottom;
+					if (!collides) {
 						for (const [a1, a2] of a.leaderSegs) {
 							if (segmentHitsBox(a1, a2, bb)) {
-								victim = pickSmaller(a, b);
+								collides = true;
 								break;
 							}
 							for (const [b1, b2] of b.leaderSegs) {
 								if (segmentsCross(a1, a2, b1, b2)) {
-									victim = pickSmaller(a, b);
+									collides = true;
 									break;
 								}
 							}
-							if (victim) break;
+							if (collides) break;
 						}
-						if (victim) break;
+					}
+					if (!collides) {
 						for (const [b1, b2] of b.leaderSegs) {
 							if (segmentHitsBox(b1, b2, ba)) {
-								victim = pickSmaller(a, b);
+								collides = true;
 								break;
 							}
 						}
 					}
+					if (collides) {
+						recordPairCollision(a, b);
+					}
 				}
-				if (victim) break;
 			}
-			if (victim) {
-				demoteToNumber(victim);
+
+			const alignSides = new Set<"right" | "left">();
+			for (const side of crowdedSides) {
+				if (!sideOuterAligned[side]) alignSides.add(side);
+			}
+			for (const v of directVictims) {
+				if (!sideOuterAligned[v.side]) alignSides.add(v.side);
+			}
+			if (alignSides.size > 0) {
+				for (const side of alignSides) {
+					sideOuterAligned[side] = true;
+				}
+				seenLayoutStates.clear();
 				changed = true;
+			} else {
+				const candidates: DesktopArcItem[] = [...directVictims];
+				if (candidates.length === 0 && crowdedSides.size > 0) {
+					for (const a of arcs) {
+						if (a.showFullLabel && crowdedSides.has(a.side)) {
+							candidates.push(a);
+						}
+					}
+				}
+				candidates.sort((x, y) => x.segment.share - y.segment.share || y.rowNumber - x.rowNumber);
+				const victim = candidates[0] ?? null;
+				if (victim) {
+					demoteToNumber(victim);
+					seenLayoutStates.clear();
+					changed = true;
+				}
 			}
 		}
 
@@ -1124,7 +1216,7 @@ const ringData = $derived.by(() => {
 	};
 
 	let desktopLayout = layoutDesktopArcs();
-	for (let pass = 0; pass < arcs.length + 4 && desktopLayout.changed; pass += 1) {
+	for (let pass = 0; pass < arcs.length * 3 + 8 && desktopLayout.changed; pass += 1) {
 		desktopLayout = layoutDesktopArcs();
 	}
 
