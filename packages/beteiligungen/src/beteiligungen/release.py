@@ -950,8 +950,16 @@ def _prepare_release(
         fiscal_year = int(row[5])
         metric = str(row[6])
         basis = str(row[7])
-        val = Decimal(str(row[8]))
+        basis_inferred = bool(row[25])
         overview = str(row[11])
+        if basis == "actual" and basis_inferred and overview != "nr16_investments":
+            msg = (
+                f"Loaded holdings facts still contain pre-upgrade inferred actual rows "
+                f"(e.g. {org_key} {fiscal_year} {metric} in {overview}); "
+                "load the holdings documents again before releasing."
+            )
+            raise ReleaseError(msg)
+        val = Decimal(str(row[8]))
         printed_name = str(row[12])
         doc_sha = str(row[17]).strip()
         facts_by_doc_entity[(doc_sha, overview, printed_name, fiscal_year)][metric] = val
@@ -977,7 +985,7 @@ def _prepare_release(
                 document_sha256=doc_sha,
                 page=None if row[18] is None else int(row[18]),
                 source_line=None if row[19] is None else int(row[19]),
-                basis_inferred=bool(row[25]),
+                basis_inferred=basis_inferred,
             )
         )
 

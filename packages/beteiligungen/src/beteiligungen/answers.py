@@ -32,6 +32,7 @@ from malenter.freeze import (
     release_dict,
     resolve_published_release,
 )
+from malenter.organisations import periods_overlap
 from malenter.release import SourceRow
 
 __all__ = [
@@ -330,6 +331,36 @@ def load_release(
         )
         for r in raw_checks
     )
+
+    periods_by_org: dict[str, list[tuple[date | None, date | None]]] = defaultdict(list)
+    for org in orgs:
+        periods_by_org[org.key].append((org.valid_from, org.valid_to))
+    for fact in facts:
+        if fact.basis == "actual" and fact.basis_inferred and fact.overview != "nr16_investments":
+            msg = (
+                f"Release {rel_obj.label} predates the holdings overview upgrade "
+                f"(inferred actual {fact.organisation_key} {fact.fiscal_year} {fact.metric} "
+                f"in {fact.overview}); reload holdings documents, then release and freeze again."
+            )
+            raise ValueError(msg)
+        if fact.basis == "unstated" and fact.note is None:
+            msg = (
+                f"Release {rel_obj.label} lacks the reader note on unstated fact "
+                f"{fact.organisation_key} {fact.fiscal_year} {fact.metric}; "
+                "release and freeze again."
+            )
+            raise ValueError(msg)
+        org_periods = periods_by_org.get(fact.organisation_key, ())
+        if org_periods and fact.note is None:
+            yr_start = date(fact.fiscal_year, 1, 1)
+            yr_end = date(fact.fiscal_year, 12, 31)
+            if not any(periods_overlap(vf, vt, yr_start, yr_end) for vf, vt in org_periods):
+                msg = (
+                    f"Release {rel_obj.label} lacks the out-of-period reader note on "
+                    f"{fact.organisation_key} {fact.fiscal_year} {fact.metric}; "
+                    "release and freeze again."
+                )
+                raise ValueError(msg)
 
     return PublishedHoldingsRelease(
         release=rel_obj,
