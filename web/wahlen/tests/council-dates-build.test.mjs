@@ -48,6 +48,22 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 			assert.ok(html.includes(group), `${label}: missing group "${group}"`);
 		}
 
+		// F5: missing direct_seats (null on FDP) renders hidden not-reported text matching missing `since`.
+		const fdpSeatRow = html.match(/data-council-seat-row="FDP"[\s\S]*?<\/tr>/)?.[0] ?? "";
+		assert.ok(fdpSeatRow.length > 0, `${label}: missing FDP seat row`);
+		assert.match(
+			fdpSeatRow,
+			/<span[^>]*aria-hidden="true"[^>]*>–<\/span>/,
+			`${label}: null direct_seats needs aria-hidden dash`,
+		);
+		assert.match(
+			fdpSeatRow,
+			label === "de"
+				? /<span[^>]*class="sr-only[^"]*"[^>]*>keine Angabe<\/span>/
+				: /<span[^>]*class="sr-only[^"]*"[^>]*>not stated<\/span>/,
+			`${label}: null direct_seats must announce hidden not-reported wording`,
+		);
+
 		// Contact sentence present; no telephone, postal address, or email address in main content.
 		assert.match(html, /data-members-contact-note/, `${label}: missing contact-details sentence`);
 		const mainHtml = html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ?? "";

@@ -49,7 +49,7 @@
 				"name": "FDP",
 				"party_key": "fdp",
 				"seats": 1,
-				"direct_seats": 0
+				"direct_seats": null
 			}
 		]
 	},

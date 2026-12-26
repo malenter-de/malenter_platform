@@ -19,6 +19,7 @@ interface Props {
 	colGroup: string;
 	colSeats: string;
 	colDirectSeats: string;
+	notReportedLabel: string;
 	csvHref: string;
 	csvFileName: string;
 	csvLabel: string;
@@ -37,6 +38,7 @@ const {
 	colGroup,
 	colSeats,
 	colDirectSeats,
+	notReportedLabel,
 	csvHref,
 	csvFileName,
 	csvLabel,
@@ -196,7 +198,14 @@ function groupColour(name: string): string {
 						</th>
 						<td class="cell-num cell-seats">{row.seats}</td>
 						{#if hasDirectSeats}
-							<td class="cell-num">{row.directSeats ?? "–"}</td>
+							<td class="cell-num">
+								{#if row.directSeats !== null}
+									{row.directSeats}
+								{:else}
+									<span aria-hidden="true">–</span>
+									<span class="sr-only">{notReportedLabel}</span>
+								{/if}
+							</td>
 						{/if}
 					</tr>
 				{/each}
