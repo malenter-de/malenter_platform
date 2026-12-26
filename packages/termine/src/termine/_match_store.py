@@ -433,14 +433,22 @@ def set_event_join(
         if old_target == target_event_id:
             return
         if target_event_id is None:
-            cur.execute(
-                "UPDATE termine.event SET joined_into = NULL, updated_at = %s WHERE id = %s",
-                (when, event_id),
-            )
+            touched_clear = {event_id}
             if old_target is not None:
+                touched_clear.add(old_target)
+            cur.execute(
+                "UPDATE termine.event SET joined_into = NULL WHERE id = %s",
+                (event_id,),
+            )
+            for touched_id in sorted(touched_clear):
+                ts_row = cur.execute(
+                    "SELECT updated_at FROM termine.event WHERE id = %s",
+                    (touched_id,),
+                ).fetchone()
+                new_ts = when if ts_row is None or when >= ts_row[0] else ts_row[0]
                 cur.execute(
                     "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                    (when, old_target),
+                    (new_ts, touched_id),
                 )
             return
 
@@ -449,7 +457,12 @@ def set_event_join(
         if old_target is not None:
             touched.add(old_target)
         for touched_id in sorted(touched):
+            ts_row = cur.execute(
+                "SELECT updated_at FROM termine.event WHERE id = %s",
+                (touched_id,),
+            ).fetchone()
+            new_ts = when if ts_row is None or when >= ts_row[0] else ts_row[0]
             cur.execute(
                 "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                (when, touched_id),
+                (new_ts, touched_id),
             )

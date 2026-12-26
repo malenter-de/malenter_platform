@@ -7,11 +7,18 @@ over immutable event/occurrence snapshots and tested directly with unit tests.
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+from termine._rules_likely import (
+    EventIndex,
+    build_event_index,
+    collect_likely_duplicates,
+    present_slot,
+)
 from termine.checks import is_coming_occurrence
 from termine.identity import extract_council_meeting
 from termine.normalize import normalize_place, normalize_title
@@ -86,7 +93,7 @@ class MatchDecision:
     joins: Mapping[int, int]
     """Final ``event_id -> leader_event_id`` mapping for every joined event."""
     unjoined: tuple[UnjoinEvent, ...]
-    """Existing joins that are cleared to ``NULL``."""
+    """Existing joins that are cleared or replaced by another leader."""
     likely_duplicates: tuple[LikelyDuplicate, ...]
     """Likely duplicate pairs among shown events, not stored in the database."""
 
@@ -94,13 +101,6 @@ class MatchDecision:
 def is_council_meeting_event(event: MatchEvent) -> bool:
     """Return whether ``event`` originates from a council meeting system."""
     return event.council_meeting is not None or extract_council_meeting(event.event_key) is not None
-
-
-def _present_slot(occ: MatchOccurrence, tz: ZoneInfo) -> tuple[date, time | None]:
-    if occ.starts_at is None:
-        return (occ.starts_on, None)
-    local = occ.starts_at.astimezone(tz)
-    return (occ.starts_on, local.time().replace(tzinfo=None))
 
 
 def _coming_occurrences(
@@ -163,7 +163,7 @@ def _leader_slot_set(leader: MatchEvent, tz: ZoneInfo) -> set[tuple[date, time |
     """All ``(day, start_time)`` slots of ``leader``, both present and ``original_*``."""
     slots: set[tuple[date, time | None]] = set()
     for occ in leader.occurrences:
-        slots.add(_present_slot(occ, tz))
+        slots.add(present_slot(occ, tz))
         slots.add((occ.original_starts_on, occ.original_start_time))
     return slots
 
@@ -183,10 +183,6 @@ def is_certain_match(
     if is_council_meeting_event(candidate) and is_council_meeting_event(leader):
         return False
 
-    cand_coming = _coming_occurrences(candidate, as_of=as_of, zone=zone)
-    if not cand_coming:
-        return False
-
     norm_cand_title = normalize_title(candidate.title)
     norm_lead_title = normalize_title(leader.title)
     if not norm_cand_title or norm_cand_title != norm_lead_title:
@@ -194,9 +190,13 @@ def is_certain_match(
     if not is_same_place(candidate, leader):
         return False
 
+    cand_coming = _coming_occurrences(candidate, as_of=as_of, zone=zone)
+    if not cand_coming:
+        return False
+
     tz = ZoneInfo(zone)
     leader_slots = _leader_slot_set(leader, tz)
-    return all(_present_slot(occ, tz) in leader_slots for occ in cand_coming)
+    return all(present_slot(occ, tz) in leader_slots for occ in cand_coming)
 
 
 def validate_join_map(join_map: Mapping[int, int]) -> None:
@@ -213,136 +213,6 @@ def validate_join_map(join_map: Mapping[int, int]) -> None:
             raise JoinInvariantError(msg)
 
 
-def _classify_likely_pair(
-    first: MatchEvent,
-    second: MatchEvent,
-    *,
-    first_coming: Sequence[MatchOccurrence],
-    second_coming: Sequence[MatchOccurrence],
-    tz: ZoneInfo,
-) -> LikelyDuplicate | None:
-    """Classify an unordered pair ``(first, second)`` of shown events under item 7."""
-    if first.source_id == second.source_id:
-        return None
-    if is_council_meeting_event(first) and is_council_meeting_event(second):
-        return None
-    if not first_coming or not second_coming:
-        return None
-
-    first_days = {occ.starts_on for occ in first_coming}
-    second_days = {occ.starts_on for occ in second_coming}
-    shared_days = sorted(first_days & second_days)
-    if not shared_days:
-        return None
-
-    same_title = bool(normalize_title(first.title)) and (
-        normalize_title(first.title) == normalize_title(second.title)
-    )
-    same_place = is_same_place(first, second)
-    place_missing_one = has_place(first) != has_place(second)
-
-    first_all_slots = _leader_slot_set(first, tz)
-    second_coming_slots = [_present_slot(occ, tz) for occ in second_coming]
-
-    def _starts_on_day_for_first(day: date) -> set[time | None]:
-        return {slot_time for slot_day, slot_time in first_all_slots if slot_day == day}
-
-    def _starts_on_day_for_second(day: date) -> set[time | None]:
-        return {slot_time for slot_day, slot_time in second_coming_slots if slot_day == day}
-
-    # Branch 3: everything as in item 6 except the second event has a coming date the leader lacks.
-    if same_title and same_place:
-        lacked = [slot for slot in second_coming_slots if slot not in first_all_slots]
-        matching_days = [
-            day
-            for day in shared_days
-            if _starts_on_day_for_first(day) & _starts_on_day_for_second(day)
-        ]
-        if matching_days and lacked:
-            missing_days_str = ", ".join(sorted({d.isoformat() for d, _ in lacked}))
-            return LikelyDuplicate(
-                leader_event_id=first.event_id,
-                leader_public_id=first.public_id,
-                leader_source_id=first.source_id,
-                leader_title=first.title,
-                other_event_id=second.event_id,
-                other_public_id=second.public_id,
-                other_source_id=second.source_id,
-                other_title=second.title,
-                day=matching_days[0],
-                differs=("extra_coming_date",),
-                detail=f"other event has coming date(s) leader lacks ({missing_days_str})",
-            )
-
-    # Branch 1: same place and the start or the title differs on a shared coming day.
-    if same_place:
-        for day in shared_days:
-            same_start = bool(_starts_on_day_for_first(day) & _starts_on_day_for_second(day))
-            if not same_title and not same_start:
-                return LikelyDuplicate(
-                    leader_event_id=first.event_id,
-                    leader_public_id=first.public_id,
-                    leader_source_id=first.source_id,
-                    leader_title=first.title,
-                    other_event_id=second.event_id,
-                    other_public_id=second.public_id,
-                    other_source_id=second.source_id,
-                    other_title=second.title,
-                    day=day,
-                    differs=("title", "start"),
-                    detail="same place, title and start differ",
-                )
-            if not same_title:
-                return LikelyDuplicate(
-                    leader_event_id=first.event_id,
-                    leader_public_id=first.public_id,
-                    leader_source_id=first.source_id,
-                    leader_title=first.title,
-                    other_event_id=second.event_id,
-                    other_public_id=second.public_id,
-                    other_source_id=second.source_id,
-                    other_title=second.title,
-                    day=day,
-                    differs=("title",),
-                    detail="same place, title differs",
-                )
-            if not same_start:
-                return LikelyDuplicate(
-                    leader_event_id=first.event_id,
-                    leader_public_id=first.public_id,
-                    leader_source_id=first.source_id,
-                    leader_title=first.title,
-                    other_event_id=second.event_id,
-                    other_public_id=second.public_id,
-                    other_source_id=second.source_id,
-                    other_title=second.title,
-                    day=day,
-                    differs=("start",),
-                    detail="same place, start differs",
-                )
-
-    # Branch 2: same title and start on a shared coming day, and place is missing on one side.
-    if same_title and place_missing_one:
-        for day in shared_days:
-            if _starts_on_day_for_first(day) & _starts_on_day_for_second(day):
-                missing_side = second.source_id if has_place(first) else first.source_id
-                return LikelyDuplicate(
-                    leader_event_id=first.event_id,
-                    leader_public_id=first.public_id,
-                    leader_source_id=first.source_id,
-                    leader_title=first.title,
-                    other_event_id=second.event_id,
-                    other_public_id=second.public_id,
-                    other_source_id=second.source_id,
-                    other_title=second.title,
-                    day=day,
-                    differs=("place_missing",),
-                    detail=f"same title and start, place missing on {missing_side}",
-                )
-
-    return None
-
-
 def decide_matches(
     events: Sequence[MatchEvent],
     *,
@@ -355,8 +225,8 @@ def decide_matches(
     """
     tz = ZoneInfo(zone)
     by_id: dict[int, MatchEvent] = {e.event_id: e for e in events}
-    coming_by_id: dict[int, tuple[MatchOccurrence, ...]] = {
-        e.event_id: _coming_occurrences(e, as_of=as_of, zone=zone) for e in events
+    idx_by_id: dict[int, EventIndex] = {
+        e.event_id: build_event_index(e, as_of=as_of, tz=tz) for e in events
     }
 
     desired_joins: dict[int, int] = {}
@@ -366,7 +236,7 @@ def decide_matches(
     # Item 9: a join whose events have no coming date any more stays as it is.
     for ev in events:
         target_id = ev.current_joined_into
-        if target_id is None or coming_by_id[ev.event_id]:
+        if target_id is None or idx_by_id[ev.event_id].coming:
             continue
         target = by_id.get(target_id)
         if (
@@ -375,21 +245,22 @@ def decide_matches(
             or target.current_joined_into is not None
         ):
             continue
-        if not coming_by_id[target.event_id]:
+        if not idx_by_id[target.event_id].coming:
             desired_joins[ev.event_id] = target.event_id
             frozen_past_ids.add(ev.event_id)
         else:
             past_with_coming_leader.append(ev)
 
+    past_with_coming_ids = {ev.event_id for ev in past_with_coming_leader}
     active_events = [
         ev
         for ev in events
-        if ev.event_id not in frozen_past_ids and ev not in past_with_coming_leader
+        if ev.event_id not in frozen_past_ids and ev.event_id not in past_with_coming_ids
     ]
     ordered = sorted(
         active_events,
         key=lambda e: (
-            _all_coming_withdrawn(coming_by_id[e.event_id]),
+            _all_coming_withdrawn(idx_by_id[e.event_id].coming),
             e.source_rank,
             e.source_id,
             e.event_key,
@@ -397,43 +268,78 @@ def decide_matches(
     )
 
     leaders: list[MatchEvent] = []
+    leaders_by_title_place: dict[tuple[str, tuple[str, int | str]], list[EventIndex]] = defaultdict(
+        list
+    )
+    # Track leaders that already represent or contain a council meeting (item 10, F6).
+    leader_council_ids: set[int] = set()
+
     for candidate in ordered:
-        if coming_by_id[candidate.event_id]:
+        cand_idx = idx_by_id[candidate.event_id]
+        if cand_idx.coming and cand_idx.norm_title and cand_idx.place_key is not None:
             matched_leader: MatchEvent | None = None
-            for leader in leaders:
-                if is_certain_match(candidate, leader, as_of=as_of, zone=zone):
+            bucket = leaders_by_title_place.get((cand_idx.norm_title, cand_idx.place_key), ())
+            for leader_idx in bucket:
+                leader = leader_idx.event
+                if candidate.source_id == leader.source_id:
+                    continue
+                if cand_idx.is_council and leader.event_id in leader_council_ids:
+                    continue
+                if all(slot in leader_idx.all_slots for slot in cand_idx.coming_slots):
                     matched_leader = leader
                     break
             if matched_leader is not None:
                 desired_joins[candidate.event_id] = matched_leader.event_id
+                if cand_idx.is_council:
+                    leader_council_ids.add(matched_leader.event_id)
                 continue
         leaders.append(candidate)
+        if cand_idx.norm_title and cand_idx.place_key is not None:
+            leaders_by_title_place[(cand_idx.norm_title, cand_idx.place_key)].append(cand_idx)
+        if cand_idx.is_council:
+            leader_council_ids.add(candidate.event_id)
 
     leader_ids = {ldr.event_id for ldr in leaders}
 
-    # Preserve an existing past-child join into a still-active leader only while
-    # the target still leads and non-date fields still satisfy item 6.
-    for ev in past_with_coming_leader:
+    # Item 9 (F7): preserve an existing past-child join into a still-active leader, or follow
+    # that leader if it joined a better source that also covers the child's dates.
+    for ev in sorted(
+        past_with_coming_leader,
+        key=lambda e: (e.source_rank, e.source_id, e.event_key),
+    ):
         target_id = ev.current_joined_into
         assert target_id is not None
-        target = by_id.get(target_id)
+        final_target_id = desired_joins.get(target_id, target_id)
+        final_target = by_id.get(final_target_id)
+        if final_target is None or final_target.event_id not in leader_ids:
+            continue
+        ev_idx = idx_by_id[ev.event_id]
+        target_idx = idx_by_id[final_target.event_id]
         if (
-            target is not None
-            and target.event_id in leader_ids
-            and ev.source_id != target.source_id
-            and not (is_council_meeting_event(ev) and is_council_meeting_event(target))
-            and bool(normalize_title(ev.title))
-            and normalize_title(ev.title) == normalize_title(target.title)
-            and is_same_place(ev, target)
+            ev.source_id == final_target.source_id
+            or (ev_idx.is_council and final_target.event_id in leader_council_ids)
+            or not ev_idx.norm_title
+            or ev_idx.norm_title != target_idx.norm_title
+            or ev_idx.place_key is None
+            or ev_idx.place_key != target_idx.place_key
         ):
-            desired_joins[ev.event_id] = target.event_id
+            continue
+        if final_target_id != target_id and (
+            not ev.occurrences
+            or not all(present_slot(occ, tz) in target_idx.all_slots for occ in ev.occurrences)
+        ):
+            continue
+        desired_joins[ev.event_id] = final_target.event_id
+        if ev_idx.is_council:
+            leader_council_ids.add(final_target.event_id)
 
     validate_join_map(desired_joins)
 
+    # Item 9 (F8): report every previous join that was cleared or replaced by another leader.
     unjoined: list[UnjoinEvent] = []
     for ev in sorted(events, key=lambda e: (e.source_id, e.event_key)):
         prev_leader_id = ev.current_joined_into
-        if prev_leader_id is not None and ev.event_id not in desired_joins:
+        if prev_leader_id is not None and desired_joins.get(ev.event_id) != prev_leader_id:
             prev_leader = by_id.get(prev_leader_id)
             unjoined.append(
                 UnjoinEvent(
@@ -448,33 +354,10 @@ def decide_matches(
                 )
             )
 
-    # Item 7: likely duplicates among shown events with coming dates.
-    shown_with_coming = [ldr for ldr in leaders if coming_by_id[ldr.event_id]]
-    likely: list[LikelyDuplicate] = []
-    for idx, first in enumerate(shown_with_coming):
-        for second in shown_with_coming[idx + 1 :]:
-            pair = _classify_likely_pair(
-                first,
-                second,
-                first_coming=coming_by_id[first.event_id],
-                second_coming=coming_by_id[second.event_id],
-                tz=tz,
-            )
-            if pair is not None:
-                likely.append(pair)
-
-    likely.sort(
-        key=lambda item: (
-            item.day,
-            item.leader_source_id,
-            str(item.leader_public_id),
-            item.other_source_id,
-            str(item.other_public_id),
-        )
-    )
+    likely = collect_likely_duplicates(leaders, idx_by_id, likely_cls=LikelyDuplicate)
 
     return MatchDecision(
         joins=desired_joins,
         unjoined=tuple(unjoined),
-        likely_duplicates=tuple(likely),
+        likely_duplicates=likely,
     )

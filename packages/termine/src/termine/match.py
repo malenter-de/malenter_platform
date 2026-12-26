@@ -281,13 +281,11 @@ def match_instance(
             if old_target is not None:
                 visible_changed_events.add(old_target)
                 to_clear.append(ev.id)
-                if new_target is None:
-                    joins_undone += 1
+                joins_undone += 1
             if new_target is not None:
                 visible_changed_events.add(new_target)
                 to_set.append((ev.id, new_target))
-                if old_target is None:
-                    joins_created += 1
+                joins_created += 1
 
         # Unmatched printed places across shown events' coming dates (status != withdrawn).
         unmatched_counts: dict[str, int] = defaultdict(int)
@@ -346,10 +344,13 @@ def match_instance(
             for ev_id, target_id in to_set:
                 apply_checked_join(cur, ev_id, target_id)
 
+            ev_by_id = {ev.id: ev for ev in db_events}
             for ev_id in sorted(visible_changed_events):
+                existing_ts = ev_by_id[ev_id].updated_at
+                new_ts = write_ts if write_ts >= existing_ts else existing_ts
                 cur.execute(
                     "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                    (write_ts, ev_id),
+                    (new_ts, ev_id),
                 )
 
             if places_catalog is not None:

@@ -197,7 +197,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     reports.append(report)
                     print(format_load_report(report))
                 if not args.no_match:
-                    match_as_of = max((r.fetched_at for r in reports), default=None)
+                    applied_fetched = [r.fetched_at for r in reports if not r.held]
+                    match_as_of = max(applied_fetched) if applied_fetched else None
                     match_rep = match_instance(
                         conn,
                         instance=instance,

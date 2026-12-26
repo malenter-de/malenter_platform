@@ -201,9 +201,9 @@ brackets.
   `original_*` slot, whatever the date's status; two date-only occurrences on
   the same day match, timed vs date-only do not). A new join requires at least
   one coming date.
-- **Never joined:** two events of the same source, or meetings of two council
-  systems (`council_meeting` set or both keys of the form
-  `ALLRIS-Sitzung-<n>`).
+- **Never joined:** two events of the same source, or two council meetings
+  (`council_meeting` set or keys of the form `ALLRIS-Sitzung-<n>`), whether
+  directly or under a shared third-party leader.
 - **Who leads:** lowest `rank`, then `source_id`, then `event_key`. An event
   whose coming dates are all `withdrawn` does not lead while another could; an
   event cancelled by its source does. Candidates are compared with leaders
@@ -211,8 +211,10 @@ brackets.
   independent of loading order and never chains (`joined_into` never points to
   itself or to a joined event).
 - **Existing joins:** a join whose events have no coming date any more stays as
-  it is. A join that no longer meets the certain-join rule is undone (`NULL`)
-  and reported.
+  it is. A past event joined into a still-active leader stays with that leader
+  while title and place still match, and follows the leader if the leader joins
+  a better source that also covers its dates. Any previous join that is cleared
+  to `NULL` or replaced by another leader is reported as undone.
 - **Likely duplicates (reported, not stored):** shown events of different
   sources (not two council systems) sharing a coming day where either the
   place is the same and start or title differs; or title and start match and
@@ -222,7 +224,9 @@ brackets.
   runs place sync, place/category assignment and cross-source matching in one
   transaction (`--dry-run` changes nothing and prints the same report).
   `python -m termine load` runs `match` at its end unless `--no-match` is
-  passed. Repeating `match` changes nothing, `updated_at` included; only a
+  passed, using the newest `fetched_at` among applied readings (ignoring held
+  readings). Repeating `match` changes nothing, `updated_at` included; only a
   reader-visible change (place, category, join made or undone — on the leading
-  event as well) updates `termine.event.updated_at`. `status` reports the
-  number of shown events, joined events, and places not found.
+  event as well) updates `termine.event.updated_at`, and `updated_at` never
+  moves backwards. `status` reports the number of shown events, joined events,
+  and places not found.
