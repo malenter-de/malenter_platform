@@ -312,6 +312,15 @@ its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
 `incomplete`); form-free readings receive `sums_only` or `unchecked` (never
 `exact`), and the release decides what is published.
 
+If upgrading from revision `0029` to `0030` aborts because an existing
+`core.document` carries pre-`0030` `haushalt.load` rows under more than one
+`plan_year` (a superseded wrong-year load from before two-year budgets), inspect
+its loads as the database owner (`SELECT id, plan_year, loaded_at FROM
+haushalt.load WHERE document_id = <id> ORDER BY loaded_at, id`), delete the
+superseded wrong-year load row(s) (`DELETE FROM haushalt.load WHERE id = <id>`,
+which cascades to that load's `haushalt.*` rows while leaving the current load
+and `published.*` untouched), and re-run `just db-migrate`.
+
 ## Releasing budget plans
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a login role that
