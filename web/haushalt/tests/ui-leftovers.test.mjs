@@ -1042,7 +1042,7 @@ test("Review 1 H2 & M1 (built + browser): zero double spaces before middot and n
 	}
 });
 
-test("Review 2 M2 (browser): no built page across all fixtures leaves a lone middot on its own line at 320–600 px", async (t) => {
+test("Review 2 M2 (browser): no built page across all fixtures leaves a lone or line-leading middot at 320–600 px", async (t) => {
 	if (!browser || !server) {
 		t.skip("headless Chromium not available");
 		return;
@@ -1130,7 +1130,7 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 						if (dr.width === 0 || dr.height === 0) continue;
 						const dotMidY = (dr.top + dr.bottom) / 2;
 						const tol = Math.max(dr.height, 10) * 0.6;
-						let hasPeer = false;
+						let hasLeftPeer = false;
 						const w2 = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
 						let tn;
 						while ((tn = w2.nextNode())) {
@@ -1141,7 +1141,7 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 							let overlaps = false;
 							for (const nr of rNode.getClientRects()) {
 								if (nr.width === 0 || nr.height === 0) continue;
-								if (nr.top - tol <= dotMidY && dotMidY <= nr.bottom + tol) {
+								if (nr.top - tol <= dotMidY && dotMidY <= nr.bottom + tol && nr.left < dr.left + 2) {
 									overlaps = true;
 									break;
 								}
@@ -1155,14 +1155,14 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 								const cr = rChar.getBoundingClientRect();
 								if (cr.width === 0 || cr.height === 0) continue;
 								const cMidY = (cr.top + cr.bottom) / 2;
-								if (Math.abs(cMidY - dotMidY) <= tol) {
-									hasPeer = true;
+								if (Math.abs(cMidY - dotMidY) <= tol && cr.right <= dr.left + 3) {
+									hasLeftPeer = true;
 									break;
 								}
 							}
-							if (hasPeer) break;
+							if (hasLeftPeer) break;
 						}
-						if (!hasPeer) {
+						if (!hasLeftPeer) {
 							return {
 								tag: host.tagName.toLowerCase(),
 								cls: host.className || "",
@@ -1231,7 +1231,7 @@ test("Review 2 M2 (browser): no built page across all fixtures leaves a lone mid
 	assert.deepEqual(
 		allHits.slice(0, 15),
 		[],
-		`M2: found ${allHits.length} built page(s) with a lone "·" separator on its own visual line across 320–600 px`,
+		`M2: found ${allHits.length} built page(s) with a lone or line-leading "·" separator across 320–600 px`,
 	);
 });
 
