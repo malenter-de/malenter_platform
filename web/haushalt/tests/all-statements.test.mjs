@@ -601,13 +601,18 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 					},
 				];
 				for (const lens of ["task", "department"]) {
-					const rootNode = (m1PlanCav.lenses?.[lens] ?? []).find((n) => n.node_id === "root");
-					const col = rootNode?.columns?.find((c) => c.fiscal_year === 2025 && c.role === "plan");
+					m1PlanCav.lenses[lens] ??= [];
+					let rootNode = m1PlanCav.lenses[lens].find((n) => n.id === "root");
+					if (!rootNode) {
+						rootNode = { id: "root", kind: "root", unit_slug: null, columns: [], moved_away_refiles: [] };
+						m1PlanCav.lenses[lens].push(rootNode);
+					}
+					const col = rootNode.columns.find((c) => c.fiscal_year === 2025 && c.role === "plan");
 					if (col) {
 						col.any_short_form_changed = false;
 						col.direct_corrections = [m1Corr];
 						col.measures = m1Measures;
-					} else if (rootNode) {
+					} else {
 						rootNode.columns.push({
 							fiscal_year: 2025,
 							role: "plan",
@@ -670,9 +675,9 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 		for (const [route, expectedSkippedRe] of [
 			[
 				"daten/index.html",
-				/Nicht eingelesen: 4 nachrichtliche Seiten, 250 Seiten Teilfinanzplan B \(Maßnahmenlisten\)\./,
+				/Nicht als Tabelle eingelesen: 4 nachrichtliche Seiten, 250 Seiten Teilfinanzplan B \(Maßnahmenlisten\)\./,
 			],
-			["en/data/index.html", /Not read: 4 memo pages, 250 Teilfinanzplan B pages \(project lists\)\./],
+			["en/data/index.html", /Not read as tables: 4 memo pages, 250 Teilfinanzplan B pages \(project lists\)\./],
 		]) {
 			const html = await readFile(path.join(distDir, route), "utf8");
 			assert.match(html, /data-doc-unreadable-tax/, `${route}: missing data-doc-unreadable-tax`);

@@ -2248,15 +2248,15 @@ export const de = {
 			docsCorrectionsShortMany: "{count} Korrekturen",
 			docsUnreadableTaxShortOne: "Steuerübersicht nicht lesbar",
 			docsUnreadableTaxShortMany: "{count} Steuerübersichten nicht lesbar",
-			docsSkippedShortOne: "1 Seite nicht eingelesen",
-			docsSkippedShortMany: "{count} Seiten nicht eingelesen",
+			docsSkippedShortOne: "1 Tabellenseite nicht eingelesen",
+			docsSkippedShortMany: "{count} Tabellenseiten nicht eingelesen",
 			docsShaSummary: "Prüfsummen (SHA-256) der gelesenen Dateien anzeigen ({count})",
 			docsDetailsHeading: "Zurückgehaltene Tabellen und Korrekturen je Dokument",
 			docsDetailsHeadingNoHeldBack: "Korrekturen und Hinweise je Dokument",
 			docUnreadableTaxHeading: "Nicht maschinenlesbare Steuerübersicht (§ 6 Abs. 1 Nr. 1 GemHVO):",
 			docUnreadableTaxEntry:
 				"Die Steuer- und Umlagenübersicht auf {pageLink} liegt im Originaldokument nicht als lesbarer Text vor (z. B. als Bild eingebettet) und konnte daher nicht automatisch eingelesen werden.",
-			docSkippedLine: "Nicht eingelesen: {parts}.",
+			docSkippedLine: "Nicht als Tabelle eingelesen: {parts}.",
 			docSkippedMemoOne: "1 nachrichtliche Seite",
 			docSkippedMemoMany: "{count} nachrichtliche Seiten",
 			docSkippedProjectListOne: "1 Seite Teilfinanzplan B (Maßnahmenlisten)",
@@ -2465,7 +2465,7 @@ export const de = {
 				{
 					id: "recomputed-totals",
 					heading: "Jede Summe wird nachgerechnet",
-					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, zeigen wir eine Tabelle. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Fällt uns ein Widerspruch im Dokument auf, zeigen wir die betroffene Tabelle nicht.",
+					body: "Ein Haushaltsplan enthält viele Summen. Wir rechnen jede davon nach. Nur wenn alles aufgeht, bis auf Rundungen um wenige Cent, übernehmen wir eine Tabelle unverändert. So ist sicher, dass richtig gelesen wurde. Ob die Gemeinde richtig geplant oder gerechnet hat, kann diese Prüfung nicht sagen. Wo sich gedruckte Zahlen widersprechen, zeigen wir eine Korrektur nur, wenn andere gedruckte Zahlen den richtigen Wert belegen.",
 				},
 				{
 					id: "corrections",

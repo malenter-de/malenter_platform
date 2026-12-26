@@ -2135,15 +2135,15 @@ export const en: Copy = {
 			docsCorrectionsShortMany: "{count} corrections",
 			docsUnreadableTaxShortOne: "tax overview unreadable",
 			docsUnreadableTaxShortMany: "{count} tax overviews unreadable",
-			docsSkippedShortOne: "1 page not read",
-			docsSkippedShortMany: "{count} pages not read",
+			docsSkippedShortOne: "1 statement page not read",
+			docsSkippedShortMany: "{count} statement pages not read",
 			docsShaSummary: "Show SHA-256 checksums of the files read ({count})",
 			docsDetailsHeading: "Held-back tables and corrections by document",
 			docsDetailsHeadingNoHeldBack: "Corrections and notes by document",
 			docUnreadableTaxHeading: "Tax overview not machine-readable (§ 6 Abs. 1 Nr. 1 GemHVO):",
 			docUnreadableTaxEntry:
 				"The tax and levy overview on {pageLink} has no machine-readable text layer in the original document (for example, embedded as an image) and could not be read automatically.",
-			docSkippedLine: "Not read: {parts}.",
+			docSkippedLine: "Not read as tables: {parts}.",
 			docSkippedMemoOne: "1 memo page",
 			docSkippedMemoMany: "{count} memo pages",
 			docSkippedProjectListOne: "1 Teilfinanzplan B page (project lists)",
@@ -2346,7 +2346,7 @@ export const en: Copy = {
 				{
 					id: "recomputed-totals",
 					heading: "Every total is recomputed",
-					body: "A budget plan holds many totals. We recompute every one of them. We only show a table when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where we notice a contradiction in a document, we do not show the table concerned.",
+					body: "A budget plan holds many totals. We recompute every one of them. We take a table over unchanged only when everything adds up, apart from rounding by a few cents. That makes sure the figures were read correctly. Whether the municipality planned or calculated correctly is something this check cannot tell. Where printed figures contradict each other, we show a correction only when other printed figures prove the right value.",
 				},
 				{
 					id: "corrections",

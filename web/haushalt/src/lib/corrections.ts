@@ -923,10 +923,24 @@ function buildImpactSuffix(
 	if (relevant.length === 0) {
 		return !anyShortFormChanged && hasCaveats ? c.foldShortFormUnchanged : null;
 	}
-	if (relevant.some((m) => m.changes_short_form)) {
+	if (anyShortFormChanged && relevant.some((m) => m.changes_short_form)) {
 		return c.foldHeadlineChanged;
 	}
 	return c.foldShortFormUnchanged;
+}
+
+const RESULT_HEADLINE_MEASURES: ReadonlySet<CaveatMeasure> = new Set(["income", "expenses", "result"]);
+
+/**
+ * Filter a caveat column's measure impacts to the three result-statement headline
+ * figures (`income`, `expenses`, `result`), so financial-only short-form changes
+ * never promote a result-page disclosure or mark the headline figure as changed.
+ */
+export function selectResultHeadlineMeasures(
+	measures: readonly MeasureCorrectionImpact[] | undefined,
+): MeasureCorrectionImpact[] | undefined {
+	if (!measures) return undefined;
+	return measures.filter((m) => RESULT_HEADLINE_MEASURES.has(m.measure));
 }
 
 /**
