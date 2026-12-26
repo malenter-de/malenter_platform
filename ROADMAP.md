@@ -141,7 +141,6 @@ could not be read, by name). The rest follows in this order:
 
 | Package | Holds |
 |---|---|
-| `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
 | `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
