@@ -190,6 +190,8 @@ def read_wahlen_sh_csv(
         state_prefix=resolved_prefix,
         companion=cmap,
     )
+    if not identities:
+        raise ElectionFileError(f"Election CSV {path.name} contains headings but no data rows")
 
     matched = [
         item

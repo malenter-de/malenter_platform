@@ -163,8 +163,13 @@ class ParsedStatKey:
 def parse_statistical_key(raw: str, *, source_ref: str) -> ParsedStatKey:
     """Split a statistical district key such as ``77042001`` or ``77044007/2``."""
     text = raw.strip()
-    if text.isdigit() and len(text) < 8:
-        text = text.zfill(8)
+    if text.isascii() and text.isdigit():
+        if len(text) < 7:
+            raise ElectionFileError(
+                f"Damaged short statistical district key {raw!r} ({source_ref})"
+            )
+        if len(text) == 7:
+            text = text.zfill(8)
     match = _STAT_KEY_RE.fullmatch(text)
     if not match:
         raise ElectionFileError(f"Malformed statistical district key {raw!r} ({source_ref})")
