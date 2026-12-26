@@ -289,8 +289,8 @@ def _extract_unit_metric_pages(
     plan_year: int,
     is_whole_budget: bool = False,
     profile: StateProfile,
-) -> dict[str, tuple[int | None, int | None]]:
-    """Extract per-metric ``(original_page, supplement_page)`` from all tables of a unit detail."""
+) -> dict[str, tuple[int | None, int | None, int | None, int | None]]:
+    """Extract per-metric ``(orig_page, supp_page, orig_line, supp_line)`` from a unit detail."""
     if not isinstance(detail, Mapping):
         return {}
 
@@ -303,6 +303,8 @@ def _extract_unit_metric_pages(
 
     orig_pages_by_key: dict[str, list[int]] = {}
     supp_pages_by_key: dict[str, list[int]] = {}
+    orig_lines_by_key: dict[str, list[int]] = {}
+    supp_lines_by_key: dict[str, list[int]] = {}
 
     for tbl in detail.get("tables") or ():
         stmt = str(tbl.get("statement") or "")
@@ -338,6 +340,7 @@ def _extract_unit_metric_pages(
             raw_item = ln.get("item")
             item_str = None if raw_item is None else str(raw_item).strip()
             line_page = None if ln.get("page") is None else int(ln["page"])
+            line_sl = None if ln.get("source_line") is None else int(ln["source_line"])
             reps = ln.get("replaced") or ()
 
             def _record(
@@ -345,6 +348,7 @@ def _extract_unit_metric_pages(
                 col_idx: int,
                 _reps: Sequence[Any] = reps,
                 _line_page: int | None = line_page,
+                _line_sl: int | None = line_sl,
             ) -> None:
                 rep = _reps[col_idx] if col_idx < len(_reps) else None
                 if isinstance(rep, Mapping):
@@ -352,13 +356,23 @@ def _extract_unit_metric_pages(
                     orig_p = _line_page if op is None else int(op)
                     sp = rep.get("supplement_page")
                     supp_p = None if bool(rep.get("derived")) or sp is None else int(sp)
+                    osl = rep.get("source_line")
+                    orig_sl = _line_sl if osl is None else int(osl)
+                    ssl = rep.get("supplement_source_line")
+                    supp_sl = None if bool(rep.get("derived")) or ssl is None else int(ssl)
                 else:
                     orig_p = _line_page
                     supp_p = None
+                    orig_sl = _line_sl
+                    supp_sl = None
                 if orig_p is not None:
                     orig_pages_by_key.setdefault(m_key, []).append(orig_p)
                 if supp_p is not None:
                     supp_pages_by_key.setdefault(m_key, []).append(supp_p)
+                if orig_sl is not None:
+                    orig_lines_by_key.setdefault(m_key, []).append(orig_sl)
+                if supp_sl is not None:
+                    supp_lines_by_key.setdefault(m_key, []).append(supp_sl)
 
             if stmt == "result" and plan_col_idx is not None and item_str is None:
                 m_key = result_key_by_row.get(row_no)
@@ -381,11 +395,24 @@ def _extract_unit_metric_pages(
                         if m_key is not None:
                             _record(m_key, plan_col_idx)
 
-    out: dict[str, tuple[int | None, int | None]] = {}
-    for key in set(orig_pages_by_key) | set(supp_pages_by_key):
+    out: dict[str, tuple[int | None, int | None, int | None, int | None]] = {}
+    all_keys = (
+        set(orig_pages_by_key)
+        | set(supp_pages_by_key)
+        | set(orig_lines_by_key)
+        | set(supp_lines_by_key)
+    )
+    for key in all_keys:
         ops = orig_pages_by_key.get(key)
         sps = supp_pages_by_key.get(key)
-        out[key] = (min(ops) if ops else None, min(sps) if sps else None)
+        ols = orig_lines_by_key.get(key)
+        sls = supp_lines_by_key.get(key)
+        out[key] = (
+            min(ops) if ops else None,
+            min(sps) if sps else None,
+            min(ols) if ols else None,
+            min(sls) if sls else None,
+        )
     return out
 
 
@@ -1233,9 +1260,15 @@ def _compute_plan_supplement_summary(
         section_orig_line: int | None = None,
         section_supp_line: int | None = None,
     ) -> tuple[int | None, int | None, int | None, int | None]:
-        tbl_orig, tbl_supp = overall_unit_pages.get(key, (None, None))
+        tbl_orig, tbl_supp, tbl_orig_sl, tbl_supp_sl = overall_unit_pages.get(
+            key, (None, None, None, None)
+        )
         orig_p = tbl_orig if tbl_orig is not None else section_orig_page
-        orig_sl = section_orig_line if orig_p is None else None
+        orig_sl = (
+            (tbl_orig_sl if tbl_orig_sl is not None else section_orig_line)
+            if orig_p is None
+            else None
+        )
         if derived:
             return orig_p, None, orig_sl, None
         supp_p: int | None = None
@@ -1262,7 +1295,11 @@ def _compute_plan_supplement_summary(
                     break
         if supp_p is None and supp_sl is None:
             supp_p = tbl_supp if tbl_supp is not None else section_supp_page
-            supp_sl = section_supp_line if supp_p is None else None
+            supp_sl = (
+                (tbl_supp_sl if tbl_supp_sl is not None else section_supp_line)
+                if supp_p is None
+                else None
+            )
         return orig_p, supp_p, orig_sl, supp_sl
 
     # 1. Overall result totals
@@ -1641,13 +1678,17 @@ def _compute_plan_supplement_summary(
             derived: bool,
             rep_map: Mapping[str, Any] | None,
             _u_changes: list[dict[str, Any]] = u_changes,
-            _u_metric_pages: Mapping[str, tuple[int | None, int | None]] = u_metric_pages,
+            _u_metric_pages: Mapping[
+                str, tuple[int | None, int | None, int | None, int | None]
+            ] = u_metric_pages,
             _is_whole_budget: bool = slug == overall_unit_slug,
         ) -> None:
             if orig_val == cur_val:
                 return
             diff_val = None if orig_val is None or cur_val is None else cur_val - orig_val
-            tbl_orig_p, tbl_supp_p = _u_metric_pages.get(measure_key, (None, None))
+            tbl_orig_p, tbl_supp_p, _tbl_orig_sl, _tbl_supp_sl = _u_metric_pages.get(
+                measure_key, (None, None, None, None)
+            )
             rep_orig_p = (
                 None if rep_map is None or rep_map.get("page") is None else int(rep_map["page"])
             )
