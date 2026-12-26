@@ -11,11 +11,13 @@
 set -euo pipefail
 
 echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
+echo "REQUIRE_LFTP=1" >>"$GITHUB_ENV"
 
-# The readers run in bwrap, and the proof reads the documents with pdftotext.
-if ! command -v bwrap >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1; then
+# The readers run in bwrap, the proof reads the documents with pdftotext, and
+# the deploy foreign-path tests verify the rendered lftp script against real lftp.
+if ! command -v bwrap >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1 || ! command -v lftp >/dev/null 2>&1; then
     sudo apt-get update -qq
-    sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils
+    sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils lftp
 fi
 
 # Ubuntu refuses a user namespace to a program without an AppArmor profile, and

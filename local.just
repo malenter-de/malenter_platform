@@ -179,6 +179,18 @@ termine-publish *args:
 termine-preview folder:
     node web/termine/scripts/preview.mjs "{{folder}}"
 
+# Fetch (or read from --from-dir) and OpenAPI-validate /api/v1/{dates,feeds,sources}.json for a calendar portal build
+[group('data')]
+[positional-arguments]
+termine-fetch *args:
+    node web/termine/scripts/fetch-api.mjs "$@"
+
+# Check the live calendar portal and all feeds listed in /api/v1/feeds.json (read-only)
+[group('web')]
+[positional-arguments]
+termine-check-live *args:
+    node scripts/check-live-portal.mjs --portal termine --check-feeds "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)

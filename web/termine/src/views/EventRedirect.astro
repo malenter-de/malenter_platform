@@ -1,0 +1,49 @@
+---
+// Small script-free redirect page rendered at /termin/<from>/ and /en/event/<from>/
+// for joined events listed in `dates.json`'s `redirects` array (Requirement 4).
+import { copy } from "../copy/index.ts";
+import { eventAlternates, eventRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+interface Props {
+	locale: Locale;
+	fromId: string;
+	targetId: string;
+	targetTitle: string;
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+}
+
+const { locale, fromId, targetId, targetTitle, data, portal } = Astro.props;
+const t = copy[locale];
+const targetPath = eventRoute(locale, targetId);
+const alternates = eventAlternates(fromId);
+---
+
+<Layout
+	{locale}
+	{portal}
+	{alternates}
+	title={t.redirect.title}
+	description={t.redirect.body}
+	licenceId={data.dates.licence}
+	noindex={true}
+	metaRefreshTo={targetPath}
+	canonicalOverride={targetPath}
+>
+	<section class="arbo-surface cal-empty" data-event-redirect={targetId}>
+		<h1 class="display-lg">{t.redirect.heading}</h1>
+		<p>{t.redirect.body}</p>
+		<div class="cal-btn-row">
+			<a class="cal-btn cal-btn-primary" href={targetPath} data-redirect-target>
+				{fill(t.redirect.goToEvent, { title: targetTitle })}
+			</a>
+			<a class="cal-btn" href={PAGE_BY_KEY.home.paths[locale]}>
+				{t.redirect.backHome}
+			</a>
+		</div>
+	</section>
+</Layout>

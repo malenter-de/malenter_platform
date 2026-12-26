@@ -17,6 +17,7 @@ import {
 } from "../lib/calendar-logic.ts";
 import { type Locale, locales } from "../shared/locales.ts";
 import EventDetail from "../views/EventDetail.astro";
+import EventRedirect from "../views/EventRedirect.astro";
 import Home from "../views/Home.astro";
 import MonthArchive from "../views/MonthArchive.astro";
 import Sources from "../views/Sources.astro";
@@ -30,6 +31,8 @@ interface StaticProps {
 	builtEventIds: readonly string[];
 	eventId?: string;
 	occurrences?: readonly CalendarDate[];
+	redirectTargetId?: string;
+	redirectTargetTitle?: string;
 	monthKey?: string;
 	allMonthKeys?: readonly string[];
 }
@@ -92,7 +95,32 @@ export async function getStaticPaths() {
 		}
 	}
 
-	// 3. Static month pages beyond the first 60 days in every locale.
+	// 3. Redirect stub pages for joined events (`redirects` in dates.json).
+	const seenRedirects = new Set<string>();
+	for (const pair of data.dates.redirects ?? []) {
+		if (!pair.from || !pair.to || pair.from === pair.to) continue;
+		if (eventsMap.has(pair.from) || seenRedirects.has(pair.from)) continue;
+		const targetOccurrences = eventsMap.get(pair.to);
+		if (!targetOccurrences || targetOccurrences.length === 0) continue;
+		seenRedirects.add(pair.from);
+		for (const locale of locales) {
+			paths.push({
+				params: { slug: pathToSlugParam(eventRoute(locale, pair.from)) },
+				props: {
+					locale,
+					view: "redirect",
+					data,
+					portal,
+					builtEventIds,
+					eventId: pair.from,
+					redirectTargetId: pair.to,
+					redirectTargetTitle: targetOccurrences[0].title,
+				},
+			});
+		}
+	}
+
+	// 4. Static month pages beyond the first 60 days in every locale.
 	for (const monthKey of allMonthKeys) {
 		for (const locale of locales) {
 			paths.push({
@@ -113,14 +141,35 @@ export async function getStaticPaths() {
 	return paths;
 }
 
-const { locale, view, data, portal, builtEventIds, eventId, occurrences, monthKey, allMonthKeys } =
-	Astro.props as StaticProps;
+const {
+	locale,
+	view,
+	data,
+	portal,
+	builtEventIds,
+	eventId,
+	occurrences,
+	redirectTargetId,
+	redirectTargetTitle,
+	monthKey,
+	allMonthKeys,
+} = Astro.props as StaticProps;
 ---
 
 {view === "home" && <Home {locale} {data} {portal} {builtEventIds} />}
 {view === "subscribe" && <Subscribe {locale} {data} {portal} />}
 {view === "sources" && <Sources {locale} {data} {portal} />}
 {view === "event" && eventId && occurrences && <EventDetail {locale} {eventId} {occurrences} {data} {portal} />}
+{view === "redirect" && eventId && redirectTargetId && redirectTargetTitle && (
+	<EventRedirect
+		{locale}
+		fromId={eventId}
+		targetId={redirectTargetId}
+		targetTitle={redirectTargetTitle}
+		{data}
+		{portal}
+	/>
+)}
 {view === "month" && monthKey && allMonthKeys && (
 	<MonthArchive {locale} {monthKey} {allMonthKeys} {builtEventIds} {data} {portal} />
 )}

@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,74 @@ const RELEASE_FOLDER_RE = /^daten\/[^/]+\//;
 const ASTRO_PREFIX = "_astro/";
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const UNSAFE_CONTROL_RE = /[\0\r\n]/;
+const PCRE_ONLY_RE = /\(\?/;
+const LITERAL_DIR_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Compile and validate repeatable `--foreign <regex>` POSIX ERE patterns.
+ * Rejects empty patterns, control characters, invalid regex syntax, and PCRE
+ * group extensions (`(?...`) unsupported by lftp's POSIX ERE matcher.
+ * @param {readonly string[] | undefined} rawPatterns
+ * @returns {Array<{ raw: string; regex: RegExp; ancestorDirs: string[] }>}
+ */
+export function compileForeignPatterns(rawPatterns) {
+	if (!rawPatterns || rawPatterns.length === 0) return [];
+	/** @type {Array<{ raw: string; regex: RegExp; ancestorDirs: string[] }>} */
+	const compiled = [];
+	for (const raw of rawPatterns) {
+		if (typeof raw !== "string" || raw.length === 0 || UNSAFE_CONTROL_RE.test(raw)) {
+			throw new Error(`Invalid --foreign regex pattern: ${JSON.stringify(raw)}`);
+		}
+		if (PCRE_ONLY_RE.test(raw)) {
+			throw new Error(`--foreign regex must be POSIX ERE (no '(?' group): ${JSON.stringify(raw)}`);
+		}
+		let regex;
+		try {
+			regex = new RegExp(raw);
+		} catch (err) {
+			throw new Error(`Invalid --foreign regex ${JSON.stringify(raw)}: ${err instanceof Error ? err.message : err}`);
+		}
+		/** @type {string[]} */
+		const ancestorDirs = [];
+		if (raw.startsWith("^")) {
+			const segments = raw.slice(1).split("/");
+			let prefix = "";
+			for (let i = 0; i < segments.length - 1; i += 1) {
+				const seg = segments[i];
+				if (!LITERAL_DIR_SEGMENT_RE.test(seg)) break;
+				prefix = `${prefix}${seg}/`;
+				if (!regex.test(prefix)) {
+					ancestorDirs.push(prefix);
+				}
+			}
+		}
+		compiled.push({ raw, regex, ancestorDirs });
+	}
+	return compiled;
+}
+
+/**
+ * Return true when `relPath` matches any compiled `--foreign` pattern.
+ * @param {string} relPath
+ * @param {ReadonlyArray<{ regex: RegExp }>} foreign
+ * @returns {boolean}
+ */
+export function isForeignPath(relPath, foreign) {
+	return foreign.some((entry) => entry.regex.test(relPath));
+}
+
+/**
+ * Return true when directory `dirPathNoSlash` matches a foreign pattern or is a
+ * literal ancestor directory of one (so incremental cleanup never removes it).
+ * @param {string} dirPathNoSlash
+ * @param {ReadonlyArray<{ regex: RegExp; ancestorDirs: string[] }>} foreign
+ * @returns {boolean}
+ */
+function isForeignOrAncestorDir(dirPathNoSlash, foreign) {
+	if (foreign.length === 0) return false;
+	const withSlash = `${dirPathNoSlash}/`;
+	return foreign.some((entry) => entry.regex.test(withSlash) || entry.ancestorDirs.includes(withSlash));
+}
 
 /**
  * Deterministic code-point comparator for POSIX relative paths.
@@ -154,15 +222,31 @@ export function parseManifest(rawText) {
  *
  * @param {{ version: number; files: Record<string, string> }} localManifest
  * @param {string | { version: number; files: Record<string, string> } | null | undefined} remoteInput
- * @param {{ forceFull?: boolean; remoteManifestExists?: boolean }} [options]
+ * @param {{ forceFull?: boolean; remoteManifestExists?: boolean; foreignPatterns?: readonly string[] }} [options]
  */
 export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	const localCheck = validateManifestObject(localManifest);
 	if (!localCheck.ok) {
 		throw new Error(`Invalid local deploy manifest (${localCheck.reason})`);
 	}
+	const foreign = compileForeignPatterns(options.foreignPatterns);
 	const localFiles = localCheck.manifest.files;
 	const localPaths = Object.keys(localFiles).sort(comparePaths);
+	for (const relPath of localPaths) {
+		if (isForeignPath(relPath, foreign)) {
+			throw new Error(`Refusing to deploy path owned by a foreign upload: ${relPath}`);
+		}
+	}
+	const foreignPatterns = foreign.map((entry) => entry.raw);
+	const missingForeignAncestorDirs =
+		foreign.length === 0
+			? []
+			: [
+					...new Set(
+						foreign.flatMap((entry) => entry.ancestorDirs.filter((anc) => !localPaths.some((p) => p.startsWith(anc)))),
+					),
+				].sort(comparePaths);
+	const foreignMeta = foreign.length > 0 ? { foreignPatterns, missingForeignAncestorDirs } : {};
 	const remoteManifestExists = options.remoteManifestExists ?? (remoteInput !== null && remoteInput !== undefined);
 
 	/** @type {"full" | "incremental"} */
@@ -232,6 +316,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 			remoteManifestExists,
 			overwritesExistingReleaseOrAsset: false,
 			noOp: false,
+			...foreignMeta,
 			releaseUploads,
 			assetUploads,
 			pageUploads,
@@ -269,6 +354,9 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	const remotePaths = Object.keys(remoteFiles).sort(comparePaths);
 	for (const relPath of remotePaths) {
 		if (!Object.hasOwn(localFiles, relPath)) {
+			if (isForeignPath(relPath, foreign)) {
+				continue;
+			}
 			if (isProtectedReleasePath(relPath)) {
 				preservedReleases.push(relPath);
 			} else {
@@ -292,7 +380,13 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		for (const relPath of deletions) {
 			let dir = path.posix.dirname(relPath);
 			while (dir !== "." && dir !== "") {
-				if (dir !== "daten" && dir !== "_astro" && !liveDirs.has(dir) && !isProtectedReleasePath(`${dir}/`)) {
+				if (
+					dir !== "daten" &&
+					dir !== "_astro" &&
+					!liveDirs.has(dir) &&
+					!isProtectedReleasePath(`${dir}/`) &&
+					!isForeignOrAncestorDir(dir, foreign)
+				) {
 					candidateDirs.add(dir);
 				}
 				dir = path.posix.dirname(dir);
@@ -315,6 +409,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		remoteManifestExists: true,
 		overwritesExistingReleaseOrAsset,
 		noOp,
+		...foreignMeta,
 		releaseUploads,
 		assetUploads,
 		pageUploads,
@@ -386,6 +481,10 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 
 	if (plan.mode === "full") {
 		const normDist = distDir.replace(/\/+$/, "");
+		const normStage = stageDir.replace(/\/+$/, "");
+		const foreignExcludes = (plan.foreignPatterns ?? []).map((rx) => ` --exclude ${quoteLftpArg(rx)}`).join("");
+		const deleteSourceDir =
+			(plan.missingForeignAncestorDirs?.length ?? 0) > 0 ? `${normStage}/full-delete/` : `${normDist}/`;
 		lines.push(`# Full upload (reason: ${plan.reason})`);
 		// A full run overwrites every file, so the list goes before the first one.
 		removeRemoteManifestLines();
@@ -407,7 +506,7 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 			"# 3. Pages and root files including daten/index.html, excluding .htaccess (unconditional transfer, no --delete)",
 		);
 		lines.push(
-			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' --exclude '^\\.htaccess$' ${quoteLftpArg(`${normDist}/`)} ./`,
+			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' --exclude '^\\.htaccess$'${foreignExcludes} ${quoteLftpArg(`${normDist}/`)} ./`,
 		);
 		if (plan.htaccessUploads.length > 0) {
 			lines.push(
@@ -420,7 +519,7 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 		lines.push(`echo ${DELETION_MARKER}`);
 		lines.push("# 5. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		lines.push(
-			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/' ${quoteLftpArg(`${normDist}/`)} ./`,
+			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/'${foreignExcludes} ${quoteLftpArg(deleteSourceDir)} ./`,
 		);
 		lines.push("# Write the new file list last, after all deletions succeeded");
 		lines.push(`put ${localManifestArg} -o ${remoteManifestArg}`);
@@ -604,11 +703,14 @@ export function validateDatasetInputs({ population = "", financeStats = "", with
 
 /**
  * Walk `distDir` recursively and compute the SHA-256 manifest of every regular file.
+ * When `options.foreignPatterns` is provided, refuses any file matching a foreign pattern.
  * @param {string} distDir
+ * @param {{ foreignPatterns?: readonly string[] }} [options]
  * @returns {Promise<{ version: number; files: Record<string, string> }>}
  */
-export async function buildManifest(distDir) {
+export async function buildManifest(distDir, options = {}) {
 	const root = path.resolve(distDir);
+	const foreign = compileForeignPatterns(options.foreignPatterns);
 	/** @type {Array<{ relPath: string; fullPath: string }>} */
 	const entries = [];
 
@@ -627,6 +729,9 @@ export async function buildManifest(distDir) {
 				const relPath = nextParts.join("/");
 				if (!isSafeRelPath(relPath)) {
 					throw new Error(`Unsafe file path in dist/: ${JSON.stringify(relPath)}`);
+				}
+				if (isForeignPath(relPath, foreign)) {
+					throw new Error(`Refusing to include foreign path in dist/ manifest: ${relPath}`);
 				}
 				entries.push({ relPath, fullPath });
 			} else {
@@ -656,6 +761,30 @@ export async function buildManifest(distDir) {
  */
 export async function stageUploads(plan, distDir, stageDir) {
 	await rm(stageDir, { recursive: true, force: true });
+	if (plan.mode === "full") {
+		const missingAncestors = plan.missingForeignAncestorDirs ?? [];
+		if (missingAncestors.length === 0) {
+			return;
+		}
+		const deleteTree = path.join(stageDir, "full-delete");
+		await mkdir(deleteTree, { recursive: true });
+		const allLocal = [...plan.releaseUploads, ...plan.assetUploads, ...plan.pageUploads, ...plan.htaccessUploads];
+		for (const relPath of allLocal) {
+			const src = path.join(distDir, ...relPath.split("/"));
+			const dst = path.join(deleteTree, ...relPath.split("/"));
+			await mkdir(path.dirname(dst), { recursive: true });
+			try {
+				await link(src, dst);
+			} catch {
+				await copyFile(src, dst);
+			}
+		}
+		for (const anc of missingAncestors) {
+			const trimmed = anc.replace(/\/+$/, "");
+			await mkdir(path.join(deleteTree, ...trimmed.split("/")), { recursive: true });
+		}
+		return;
+	}
 	if (plan.mode !== "incremental" || plan.noOp) {
 		return;
 	}
@@ -687,12 +816,12 @@ export async function stageUploads(plan, distDir, stageDir) {
 }
 
 /**
- * Parse simple `--flag value` and `--flag` CLI arguments.
+ * Parse simple `--flag value` and `--flag` CLI arguments (with repeatable `--foreign`).
  * @param {string[]} args
- * @returns {Record<string, string | boolean>}
+ * @returns {Record<string, string | boolean | string[]>}
  */
 function parseCliFlags(args) {
-	/** @type {Record<string, string | boolean>} */
+	/** @type {Record<string, string | boolean | string[]>} */
 	const out = {};
 	for (let i = 0; i < args.length; i += 1) {
 		const arg = args[i];
@@ -702,6 +831,15 @@ function parseCliFlags(args) {
 		const key = arg.slice(2);
 		if (key === "full" || key === "remote-manifest-exists") {
 			out[key] = true;
+		} else if (key === "foreign") {
+			const value = args[i + 1];
+			if (value === undefined) {
+				throw new Error("Missing value for --foreign");
+			}
+			const list = Array.isArray(out.foreign) ? out.foreign : [];
+			list.push(value);
+			out.foreign = list;
+			i += 1;
 		} else {
 			const value = args[i + 1];
 			if (value === undefined) {
@@ -739,12 +877,32 @@ async function main(argv) {
 	}
 
 	if (cmd === "manifest") {
-		const [distDir, outFile] = rest;
-		if (!distDir || !outFile) {
-			console.error("Usage: deploy-sync.mjs manifest <distDir> <outFile>");
+		/** @type {string[]} */
+		const positional = [];
+		/** @type {string[]} */
+		const foreignPatterns = [];
+		for (let i = 0; i < rest.length; i += 1) {
+			if (rest[i] === "--foreign") {
+				const value = rest[i + 1];
+				if (value === undefined) {
+					console.error("Missing value for --foreign");
+					process.exit(2);
+				}
+				foreignPatterns.push(value);
+				i += 1;
+			} else if (rest[i].startsWith("--")) {
+				console.error(`Unknown option for manifest: ${rest[i]}`);
+				process.exit(2);
+			} else {
+				positional.push(rest[i]);
+			}
+		}
+		const [distDir, outFile] = positional;
+		if (!distDir || !outFile || positional.length !== 2) {
+			console.error("Usage: deploy-sync.mjs manifest <distDir> <outFile> [--foreign <regex>]...");
 			process.exit(2);
 		}
-		const manifest = await buildManifest(distDir);
+		const manifest = await buildManifest(distDir, { foreignPatterns });
 		await mkdir(path.dirname(path.resolve(outFile)), { recursive: true });
 		await writeFile(outFile, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 		console.log(`Wrote deploy manifest (${Object.keys(manifest.files).length} files) to ${outFile}`);
@@ -762,10 +920,11 @@ async function main(argv) {
 		const planEnv = typeof flags["plan-env"] === "string" ? flags["plan-env"] : "";
 		const forceFull = flags.full === true;
 		const remoteManifestExistsFlag = flags["remote-manifest-exists"] === true;
+		const foreignPatterns = Array.isArray(flags.foreign) ? flags.foreign : [];
 
 		if (!distDir || !localManifestPath || !stageDir || !lftpOut) {
 			console.error(
-				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--remote-manifest-exists] [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>] [--plan-env <file>]",
+				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--remote-manifest-exists] [--full] [--foreign <regex>]... --stage-dir <dir> --lftp-out <file> [--github-output <file>] [--plan-env <file>]",
 			);
 			process.exit(2);
 		}
@@ -792,6 +951,7 @@ async function main(argv) {
 		const plan = selectDeployPlan(localParsed.manifest, remoteRaw, {
 			forceFull,
 			remoteManifestExists: remoteManifestExistsFlag || remoteRaw !== null,
+			foreignPatterns,
 		});
 		await stageUploads(plan, distDir, stageDir);
 		const lftpScript = renderLftpScript(plan, {

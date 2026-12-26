@@ -18,13 +18,14 @@ import { fileURLToPath } from "node:url";
 
 const NEUTRAL_USER_AGENT = "PortalLiveCheck/1.0";
 const RELEASE_LABEL_RE = /\b[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\b/;
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const EXEC_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 
 function usage() {
 	console.error(
 		"Usage: node scripts/check-live-portal.mjs (--instance <file-or-dir> [--portal <name>] | <base-url>)\n" +
-			"         [--label <YYYY-MM-DD.N>] [--http-url <url>] [--sample-size <n>]\n" +
-			"         [--timeout-ms <ms>] [--retry-pause-ms <ms>] [--max-duration-ms <ms>]\n" +
+			"         [--label <YYYY-MM-DD.N>] [--data-time <iso>] [--check-feeds] [--http-url <url>]\n" +
+			"         [--sample-size <n>] [--timeout-ms <ms>] [--retry-pause-ms <ms>] [--max-duration-ms <ms>]\n" +
 			"         [--max-attempts <n>] [--min-cert-days <n>] [--ca-file <pem>]",
 	);
 	process.exit(2);
@@ -64,18 +65,20 @@ export function readPortalSiteFromInstance(targetPath, portalName = "") {
 
 function parseArgs(argv) {
 	const opts = {
-		baseUrl: "", instance: "", portal: "", expectedLabel: "", httpUrl: "", caFile: "",
+		baseUrl: "", instance: "", portal: "", expectedLabel: "", expectedDataTime: "", checkFeeds: false, httpUrl: "", caFile: "",
 		sampleSize: 20, maxAttempts: 3, minCertDays: 14,
 		timeoutMs: Number(process.env.LIVE_CHECK_TIMEOUT_MS ?? 30_000),
 		retryPauseMs: Number(process.env.LIVE_CHECK_RETRY_PAUSE_MS ?? 2_000),
 		maxDurationMs: Number(process.env.LIVE_CHECK_MAX_DURATION_MS ?? 480_000),
 	};
-	const strFlags = { "--instance": "instance", "--portal": "portal", "--label": "expectedLabel", "--http-url": "httpUrl", "--ca-file": "caFile" };
+	const strFlags = { "--instance": "instance", "--portal": "portal", "--label": "expectedLabel", "--data-time": "expectedDataTime", "--http-url": "httpUrl", "--ca-file": "caFile" };
 	const intFlags = { "--sample-size": "sampleSize", "--timeout-ms": "timeoutMs", "--retry-pause-ms": "retryPauseMs", "--max-duration-ms": "maxDurationMs", "--max-attempts": "maxAttempts", "--min-cert-days": "minCertDays" };
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		if (arg === "-h" || arg === "--help") usage();
-		if (Object.hasOwn(strFlags, arg)) {
+		if (arg === "--check-feeds") {
+			opts.checkFeeds = true;
+		} else if (Object.hasOwn(strFlags, arg)) {
 			if (i + 1 >= argv.length) usage();
 			opts[strFlags[arg]] = argv[++i];
 		} else if (Object.hasOwn(intFlags, arg)) {
@@ -116,6 +119,16 @@ export function extractPageReleaseLabel(html) {
 	if (attr) return attr[1].match(RELEASE_LABEL_RE)?.[0] ?? null;
 	const sec = html.match(/<section\b[^>]*\bdata-release-section\b[^>]*>([\s\S]*?)<\/section>/i);
 	return sec ? (sec[1].match(RELEASE_LABEL_RE)?.[0] ?? null) : null;
+}
+
+/** Extract the data timestamp named by a page (`<meta name="data-written-at" content="...">`). */
+export function extractPageDataTime(html) {
+	const meta =
+		html.match(/<meta\b[^>]*\bname=["']data-written-at["'][^>]*\bcontent=["']([^"']+)["']/i) ??
+		html.match(/<meta\b[^>]*\bcontent=["']([^"']+)["'][^>]*\bname=["']data-written-at["']/i);
+	if (!meta) return null;
+	const val = meta[1].trim();
+	return ISO_DATETIME_RE.test(val) && !Number.isNaN(Date.parse(val)) ? val : null;
 }
 
 /** Group a URL pathname into a portal-agnostic page kind (including depth-3 sub-pages). */
@@ -356,9 +369,17 @@ export async function runLivePortalCheck(opts) {
 		const ct = hdr(resp.headers, "content-type").toLowerCase();
 		if (resp.status !== 200 || !ct.includes("text/html") || !ct.includes("utf-8")) return false;
 		if (!evaluateSecurityHeaders(resp.headers, resp.body).every(([ok]) => ok)) return false;
-		if (!opts.expectedLabel) return true;
-		const found = extractPageReleaseLabel(resp.body);
-		return requireLabel ? found === opts.expectedLabel : found === null || found === opts.expectedLabel;
+		if (opts.expectedLabel) {
+			const found = extractPageReleaseLabel(resp.body);
+			if (requireLabel ? found !== opts.expectedLabel : found !== null && found !== opts.expectedLabel) return false;
+		}
+		if (opts.expectedDataTime) {
+			const foundTime = extractPageDataTime(resp.body);
+			if (requireLabel ? foundTime !== opts.expectedDataTime : foundTime !== null && foundTime !== opts.expectedDataTime) {
+				return false;
+			}
+		}
+		return true;
 	};
 
 	try {
@@ -416,11 +437,14 @@ export async function runLivePortalCheck(opts) {
 
 		const { representatives, sample } = selectSitemapPages(sitemapUrls, opts.sampleSize);
 		const releaseLabelsFound = new Map();
+		const dataTimesFound = new Map();
 		const checkedStartPages = new Set();
 		const recordLabel = (pathname, html) => {
 			if (isStartPath(pathname)) checkedStartPages.add(pathname);
 			const found = extractPageReleaseLabel(html);
 			if (found) releaseLabelsFound.set(pathname, found);
+			const foundTime = extractPageDataTime(html);
+			if (foundTime) dataTimesFound.set(pathname, foundTime);
 		};
 		if (homeRes.status === 200) recordLabel("/", homeRes.body);
 
@@ -483,6 +507,26 @@ export async function runLivePortalCheck(opts) {
 			const distinct = [...new Set(releaseLabelsFound.values())];
 			if (distinct.length === 1) pass(`Consistent release label (${distinct[0]}) across ${releaseLabelsFound.size} page(s)`);
 			else fail(`Conflicting release labels: ${JSON.stringify([...releaseLabelsFound.entries()])}`);
+		}
+
+		if (opts.expectedDataTime) {
+			for (const sp of checkedStartPages) {
+				if (!dataTimesFound.has(sp)) {
+					fail(`Start page ${sp} is missing data time '${opts.expectedDataTime}'`);
+				}
+			}
+			if (dataTimesFound.size === 0) fail(`No fetched page named data time '${opts.expectedDataTime}'`);
+			for (const [p, found] of dataTimesFound.entries()) {
+				if (found === opts.expectedDataTime) pass(`Page ${p} names expected data time ${found}`);
+				else fail(`Page ${p} names data time ${found}, expected ${opts.expectedDataTime}`);
+			}
+		} else if (!opts.expectedLabel && dataTimesFound.size > 0) {
+			for (const sp of checkedStartPages) {
+				if (!dataTimesFound.has(sp)) fail(`Start page ${sp} is missing data time`);
+			}
+			const distinctTimes = [...new Set(dataTimesFound.values())];
+			if (distinctTimes.length === 1) pass(`Consistent data time (${distinctTimes[0]}) across ${dataTimesFound.size} page(s)`);
+			else fail(`Conflicting data times: ${JSON.stringify([...dataTimesFound.entries()])}`);
 		}
 
 		if (homeRes.status === 200 && checkBudget()) {
@@ -550,6 +594,79 @@ export async function runLivePortalCheck(opts) {
 			if (redirRes.status === 301 && loc === expectedLoc) pass(`HTTP redirect -> 301 ${loc}`);
 			else fail(`HTTP redirect expected 301 '${expectedLoc}', got ${redirRes.status} '${loc || "<missing>"}'`);
 		} else skip("HTTP -> HTTPS 301 redirect (plain HTTP target without --http-url)");
+		if (opts.checkFeeds && checkBudget()) {
+			const feedsRes = await fetchWithRetry(`${origin}/api/v1/feeds.json`, { retryOn404: true });
+			const feedsCt = hdr(feedsRes.headers, "content-type").toLowerCase();
+			let feedsList = null;
+			if (feedsRes.status === 200 && feedsCt.includes("application/json")) {
+				try {
+					const parsed = JSON.parse(feedsRes.body);
+					if (Array.isArray(parsed?.feeds) && parsed.feeds.length > 0) feedsList = parsed.feeds;
+				} catch {
+					// handled below
+				}
+			}
+			if (!feedsList) {
+				fail(`GET /api/v1/feeds.json failed (HTTP ${feedsRes.status}, ct='${feedsCt || "<missing>"}')`);
+			} else {
+				pass(`GET /api/v1/feeds.json -> 200 (${feedsList.length} feed(s))`);
+				checkShortCache("API /api/v1/feeds.json", feedsRes.headers);
+				for (const feed of feedsList) {
+					if (!checkBudget()) break;
+					const slug = typeof feed?.slug === "string" ? feed.slug : "<unknown>";
+					for (const [kind, rawUrl, wantType, checkBody, bodyDesc] of [
+						["ics", feed?.ics, "text/calendar", (b) => b.startsWith("BEGIN:VCALENDAR"), "BEGIN:VCALENDAR"],
+						["rss", feed?.rss, "application/rss+xml", (b) => /<rss\b/i.test(b), "<rss"],
+					]) {
+						let parsedUrl;
+						try {
+							parsedUrl = new URL(String(rawUrl));
+						} catch {
+							fail(`Feed '${slug}' (${kind}): invalid URL '${rawUrl}'`);
+							continue;
+						}
+						if (parsedUrl.origin !== origin) {
+							fail(`Feed '${slug}' (${kind}): URL '${parsedUrl.href}' lies outside ${origin}`);
+							continue;
+						}
+						const feedRes = await fetchWithRetry(parsedUrl.href, {
+							retryOn404: true,
+							predicate: (r) => r.status === 200 && hdr(r.headers, "content-type").toLowerCase().includes(wantType),
+						});
+						const ct = hdr(feedRes.headers, "content-type").toLowerCase();
+						const hasUtf8 = kind !== "ics" || ct.includes("utf-8");
+						if (feedRes.status === 200 && ct.includes(wantType) && hasUtf8 && checkBody(feedRes.body)) {
+							pass(`Feed ${parsedUrl.pathname}: 200 ${ct} (${bodyDesc})`);
+							checkShortCache(`feed ${parsedUrl.pathname}`, feedRes.headers);
+						} else {
+							fail(
+								`Feed ${parsedUrl.pathname}: expected 200 ${wantType}${kind === "ics" ? "; utf-8" : ""} starting with ${bodyDesc}, got ${feedRes.status} '${ct || "<missing>"}'`,
+							);
+						}
+						if (httpBase && checkBudget()) {
+							const httpFeedUrl = `${httpBase}${parsedUrl.pathname}${parsedUrl.search}`;
+							const expectedTarget = `https://${base.host}${parsedUrl.pathname}${parsedUrl.search}`;
+							const redir = await fetchWithRetry(httpFeedUrl, {
+								predicate: (r) => r.status === 301 && hdr(r.headers, "location") === expectedTarget,
+							});
+							const loc = hdr(redir.headers, "location");
+							if (redir.status !== 301 || loc !== expectedTarget) {
+								fail(`Feed HTTP redirect ${parsedUrl.pathname}: expected 301 '${expectedTarget}', got ${redir.status} '${loc || "<missing>"}'`);
+							} else {
+								const followed = await fetchWithRetry(loc, { retryOn404: true });
+								const fct = hdr(followed.headers, "content-type").toLowerCase();
+								const fUtf8 = kind !== "ics" || fct.includes("utf-8");
+								if (followed.status === 200 && fct.includes(wantType) && fUtf8 && checkBody(followed.body)) {
+									pass(`Feed HTTP -> HTTPS ${parsedUrl.pathname}: 301 -> 200 ${fct}`);
+								} else {
+									fail(`Feed HTTP -> HTTPS ${parsedUrl.pathname}: redirected target failed (${followed.status}, '${fct || "<missing>"}')`);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
 		if (base.protocol === "https:" && checkBudget()) {
 			const port = base.port ? Number.parseInt(base.port, 10) : 443;
 			let certOk = false;

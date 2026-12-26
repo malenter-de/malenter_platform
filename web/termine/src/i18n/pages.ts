@@ -6,7 +6,7 @@
 import type { Locale } from "../shared/locales.ts";
 
 export type StaticPageKey = "home" | "subscribe" | "sources";
-export type PageView = "home" | "subscribe" | "sources" | "event" | "month";
+export type PageView = "home" | "subscribe" | "sources" | "event" | "month" | "redirect";
 
 export interface StaticPageEntry {
 	readonly key: StaticPageKey;
