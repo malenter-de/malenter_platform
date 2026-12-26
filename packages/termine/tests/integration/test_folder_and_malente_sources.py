@@ -223,6 +223,25 @@ class TestMalenteCalendarDeclarations:
             resolved = resolve_place_text(spelling, lookup)
             assert resolved is not None and resolved.slug == slug, (spelling, resolved)
 
+    def test_f7_malente_locality_names_match_elections_places(self) -> None:
+        """F7: every [[area.localities]] entry in instance.toml matches elections/places.toml."""
+        import tomllib
+
+        inst = load_instance(MALENTE_INSTANCE)
+        elections_raw = tomllib.loads(
+            (MALENTE_INSTANCE / "elections" / "places.toml").read_text(encoding="utf-8")
+        )
+        elections_by_slug = {
+            str(entry["slug"]): str(entry["name"]) for entry in elections_raw.get("place", [])
+        }
+        assert inst.localities
+        for loc in inst.localities:
+            assert loc.slug in elections_by_slug, f"Unknown locality slug {loc.slug!r}"
+            assert loc.name == elections_by_slug[loc.slug], (
+                f"Locality {loc.slug!r}: instance.toml has {loc.name!r}, "
+                f"elections/places.toml has {elections_by_slug[loc.slug]!r}"
+            )
+
     @pytest.mark.parametrize("command", ["match", "load"])
     def test_malente_match_and_default_load_succeed_on_fresh_database(
         self,
