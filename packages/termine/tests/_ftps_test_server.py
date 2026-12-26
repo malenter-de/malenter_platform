@@ -30,6 +30,7 @@ class LocalFtpsServer:
         user: str = "feeduser",
         password: str = "test-secret-pw",
         break_once_at: str | None = None,
+        echo_password_on_fail: bool = False,
     ) -> None:
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -37,6 +38,7 @@ class LocalFtpsServer:
         self.user = user
         self.password = password
         self._break_once_at = break_once_at
+        self._echo_password_on_fail = echo_password_on_fail
 
         self._lock = threading.Lock()
         self.connection_count = 0
@@ -153,6 +155,8 @@ class LocalFtpsServer:
             return data_conn
 
         try:
+            if self._consume_break("CONNECT"):
+                return
             send("220 Local FTPS Test Server Ready")
             while not self._stop.is_set():
                 line = recv_line()
@@ -164,6 +168,8 @@ class LocalFtpsServer:
                     self.commands_seen.append(verb)
 
                 if verb == "AUTH":
+                    if self._consume_break("AUTH"):
+                        break
                     if arg.upper() in ("TLS", "SSL"):
                         send("234 Proceed with TLS")
                         sock = self._ssl_ctx.wrap_socket(sock, server_side=True)
@@ -177,9 +183,13 @@ class LocalFtpsServer:
                         pending_user = arg
                         send("331 Password required")
                 elif verb == "PASS":
+                    if self._consume_break("LOGIN"):
+                        break
                     if pending_user == self.user and arg == self.password:
                         logged_in = True
                         send("230 Logged in")
+                    elif self._echo_password_on_fail:
+                        send(f"530 Login incorrect for {arg}")
                     else:
                         send("530 Login incorrect")
                 elif verb == "PBSZ":
@@ -213,6 +223,8 @@ class LocalFtpsServer:
                     except PermissionError:
                         send("550 Permission denied")
                 elif verb == "MKD":
+                    if self._consume_break("MKD"):
+                        break
                     try:
                         target = self._resolve_path(cwd, arg)
                         if target.exists():
@@ -291,6 +303,8 @@ class LocalFtpsServer:
                         break
                     send("226 Transfer complete")
                 elif verb == "RNFR":
+                    if self._consume_break("RNFR"):
+                        break
                     try:
                         target = self._resolve_path(cwd, arg)
                         if target.exists():
