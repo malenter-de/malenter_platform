@@ -258,7 +258,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
 
     accounts_reading = HoldingsReading(
         document_kind="annual_accounts",
-        document_year=2025,
+        document_year=2024,
         pages=40,
         facts=(
             HoldingsFact(

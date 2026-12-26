@@ -449,13 +449,27 @@ class _FakeCursor:
                     return _FakeResult([(d["id"], d["title"], d["official_url"])])
             return _FakeResult([])
 
-        if "from core.document" in low and "where filename = any(%s)" in low:
-            wanted = set(p[0])
-            rows = [
-                (d["filename"], d["id"])
-                for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
-                if d["filename"] in wanted
-            ]
+        if "from core.document" in low and "filename = any(%s)" in low:
+            if "d.source_id = %s" in low:
+                wanted, src_id, area_id = set(p[0]), p[1], p[2]
+                doc_ids_for_area = {
+                    f["document_id"]
+                    for f in self._db.holding_facts.values()
+                    if f["area_id"] == area_id
+                }
+                rows = [
+                    (d["filename"], d["id"])
+                    for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
+                    if d["filename"] in wanted
+                    and (d["source_id"] == src_id or d["id"] in doc_ids_for_area)
+                ]
+            else:
+                wanted = set(p[0])
+                rows = [
+                    (d["filename"], d["id"])
+                    for d in sorted(self._db.documents.values(), key=lambda x: x["id"])
+                    if d["filename"] in wanted
+                ]
             return _FakeResult(rows)
 
         if low.startswith("insert into core.document"):
@@ -776,18 +790,24 @@ class _FakeCursor:
             return _FakeResult([])
 
         if "from core.organisation o" in low:
-            if "oa.ars = %s" in low:
-                owner_ars = p[0]
-                allowed_keys = set(p[1]) if len(p) > 1 else None
+            if "unnest(%s::text[], %s::date[])" in low:
+                allowed_periods = set(zip(p[0], p[1], strict=True))
+                owner_ars = p[2]
+                allowed_keys = None
             else:
-                owner_ars = None
-                allowed_keys = set(p[0]) if p else None
+                allowed_periods = None
+                owner_ars = p[0]
+                allowed_keys = set(p[1])
             rows = []
             for o in self._db.organisations.values():
-                if owner_ars is not None:
-                    oa = self._db.areas.get(o.get("owner_area_id"))
-                    if oa is None or oa["ars"] != owner_ars:
-                        continue
+                oa = self._db.areas.get(o.get("owner_area_id"))
+                if oa is None or oa["ars"] != owner_ars:
+                    continue
+                if (
+                    allowed_periods is not None
+                    and (o["key"], o["valid_from"]) not in allowed_periods
+                ):
+                    continue
                 if allowed_keys is not None and o["key"] not in allowed_keys:
                     continue
                 sa = self._db.areas.get(o["seat_area_id"]) if o["seat_area_id"] else None
@@ -1406,7 +1426,7 @@ def test_m2_transfer_end_to_end_through_loader_release_and_freeze(
     )
     accounts_reading = HoldingsReading(
         document_kind="annual_accounts",
-        document_year=2025,
+        document_year=2024,
         pages=40,
         facts=(
             HoldingsFact(
@@ -2207,3 +2227,629 @@ def test_r2_l7_loader_refuses_empty_reading(tmp_path: Path) -> None:
             official_url="https://nord.example.invalid/ja_2021.pdf",
             document_title="Jahresabschluss 2021",
         )
+
+
+def test_r3_m1_annual_accounts_outrank_next_budget_plan_for_actual() -> None:
+    """R3 MED-1: annual accounts of Y (audited in Y+1) outrank budget plans of Y+1 and Y+2."""
+    # Case 1 (Kurverwaltung 2023): accounts 2023 (-135,000) beats plan 2025 (-437,000)
+    kur_items = [
+        FactSelectionInput(
+            row_id=1,
+            ars="010550028028",
+            organisation_key="kurverwaltung-malente",
+            holder_key="gemeinde-malente",
+            fiscal_year=2023,
+            metric="holder_payment",
+            basis="actual",
+            value=Decimal("-437000"),
+            overview="nr13_overview",
+            document_year=2025,
+            document_kind="budget_plan",
+            document_sha256="1" * 64,
+            page=64,
+            source_line=None,
+        ),
+        FactSelectionInput(
+            row_id=2,
+            ars="010550028028",
+            organisation_key="kurverwaltung-malente",
+            holder_key="gemeinde-malente",
+            fiscal_year=2023,
+            metric="holder_payment",
+            basis="actual",
+            value=Decimal("-135000"),
+            overview="annex44_overview",
+            document_year=2023,
+            document_kind="annual_accounts",
+            document_sha256="2" * 64,
+            page=35,
+            source_line=None,
+        ),
+    ]
+    sel, _st, chks = resolve_fact_selections(kur_items)
+    assert sel[2] is True
+    assert sel[1] is False
+    assert chks[0].selected_value == Decimal("-135000")
+
+    # Case 2 (Gemeindewerke AöR 2024): accounts 2024 (4,000) beats plan 2026 (44,000)
+    aoer_items = [
+        FactSelectionInput(
+            row_id=10,
+            ars="010550028028",
+            organisation_key="gemeindewerke-malente-aoer",
+            holder_key="gemeinde-malente",
+            fiscal_year=2024,
+            metric="holder_payment",
+            basis="actual",
+            value=Decimal("44000"),
+            overview="nr13_overview",
+            document_year=2026,
+            document_kind="budget_plan",
+            document_sha256="3" * 64,
+            page=74,
+            source_line=None,
+        ),
+        FactSelectionInput(
+            row_id=11,
+            ars="010550028028",
+            organisation_key="gemeindewerke-malente-aoer",
+            holder_key="gemeinde-malente",
+            fiscal_year=2024,
+            metric="holder_payment",
+            basis="actual",
+            value=Decimal("4000"),
+            overview="annex44_overview",
+            document_year=2024,
+            document_kind="annual_accounts",
+            document_sha256="4" * 64,
+            page=38,
+            source_line=None,
+        ),
+    ]
+    sel2, _st2, chks2 = resolve_fact_selections(aoer_items)
+    assert sel2[11] is True
+    assert sel2[10] is False
+    assert chks2[0].selected_value == Decimal("4000")
+
+    # Case 3 (Review 2 LOW-1 preserved): plan 2026 still beats older accounts 2022
+    later_plan_items = [
+        FactSelectionInput(
+            row_id=20,
+            ars="010550028028",
+            organisation_key="gemeindewerke-malente-aoer",
+            holder_key=None,
+            fiscal_year=2022,
+            metric="result",
+            basis="actual",
+            value=Decimal("10000"),
+            overview="annex44_overview",
+            document_year=2022,
+            document_kind="annual_accounts",
+            document_sha256="5" * 64,
+            page=30,
+            source_line=None,
+        ),
+        FactSelectionInput(
+            row_id=21,
+            ars="010550028028",
+            organisation_key="gemeindewerke-malente-aoer",
+            holder_key=None,
+            fiscal_year=2022,
+            metric="result",
+            basis="actual",
+            value=Decimal("12000"),
+            overview="nr13_overview",
+            document_year=2026,
+            document_kind="budget_plan",
+            document_sha256="6" * 64,
+            page=74,
+            source_line=None,
+        ),
+    ]
+    sel3, _st3, _chks3 = resolve_fact_selections(later_plan_items)
+    assert sel3[21] is True
+    assert sel3[20] is False
+
+
+def test_r3_m2_holdings_loader_does_not_invent_source_date_on_core_document(
+    tmp_path: Path,
+) -> None:
+    """R3 MED-2: holdings loader leaves core.document.source_date NULL when source declares none."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2027,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2027,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        db.connection(),
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2027.pdf",
+        sha256="f" * 64,
+        file_bytes=2048,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2027.pdf",
+        document_title="Haushaltsplan 2027",
+    )
+    doc = next(iter(db.documents.values()))
+    assert doc["source_date"] is None
+
+
+def test_r3_l1a_moving_conversion_date_later_reloads_cleanly(tmp_path: Path) -> None:
+    """R3 LOW-1a: moving a conversion date later in chronological TOML order reloads cleanly."""
+    two_period_orgs = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "municipal_enterprise"
+name = "Stadtwerke Nord Eigenbetrieb"
+purpose_de = "Eigenbetrieb bis zur Umwandlung."
+purpose_en = "Municipal enterprise before conversion."
+valid_to = "2020-12-31"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "public_institution"
+name = "Stadtwerke Nord AöR"
+purpose_de = "Anstalt öffentlichen Rechts."
+purpose_en = "Public-law institution."
+valid_from = "2021-01-01"
+"""
+    instance, org_config, source = _setup_transfer_instance(tmp_path, orgs_toml=two_period_orgs)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=30,
+        facts=(
+            HoldingsFact(
+                printed_name="Stadtwerke Nord AöR",
+                section="IV. Kommunalunternehmen",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("500000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=12,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+
+    moved_later = two_period_orgs.replace(
+        'valid_to = "2020-12-31"', 'valid_to = "2021-06-30"'
+    ).replace('valid_from = "2021-01-01"', 'valid_from = "2021-07-01"')
+    inst2, cfg2, src2 = _setup_transfer_instance(tmp_path, orgs_toml=moved_later)
+    load_holdings_reading(
+        conn,
+        instance=inst2,
+        org_config=cfg2,
+        source=src2,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    periods = sorted(
+        (o["valid_from"], o["valid_to"])
+        for o in db.organisations.values()
+        if o["key"] == "stadtwerke"
+    )
+    assert periods == [(None, date(2021, 6, 30)), (date(2021, 7, 1), None)]
+
+
+def test_r3_l1b_period_removed_from_config_is_excluded_from_release(tmp_path: Path) -> None:
+    """R3 LOW-1b: deleting one period of a multi-period organisation excludes it from release."""
+    two_period_orgs = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "municipal_enterprise"
+name = "Stadtwerke Nord Eigenbetrieb"
+purpose_de = "Eigenbetrieb bis zur Umwandlung."
+purpose_en = "Municipal enterprise before conversion."
+valid_to = "2020-12-31"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "public_institution"
+name = "Stadtwerke Nord AöR"
+purpose_de = "Anstalt öffentlichen Rechts."
+purpose_en = "Public-law institution."
+valid_from = "2021-01-01"
+"""
+    instance, org_config, source = _setup_transfer_instance(tmp_path, orgs_toml=two_period_orgs)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=30,
+        facts=(
+            HoldingsFact(
+                printed_name="Stadtwerke Nord AöR",
+                section="IV. Kommunalunternehmen",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("500000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=12,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+
+    single_period = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "public_institution"
+name = "Stadtwerke Nord AöR"
+purpose_de = "Anstalt öffentlichen Rechts."
+purpose_en = "Public-law institution."
+valid_from = "2021-01-01"
+"""
+    inst2, cfg2, src2 = _setup_transfer_instance(tmp_path, orgs_toml=single_period)
+    load_holdings_reading(
+        conn,
+        instance=inst2,
+        org_config=cfg2,
+        source=src2,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    rel = release(
+        conn,
+        inst2,
+        released_by="tester",
+        out_dir=tmp_path / "rel_period",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    org_detail = get_organisation(conn, "991620000001", "stadtwerke", release=rel.label)
+    assert len(org_detail["periods"]) == 1
+    assert org_detail["periods"][0]["valid_from"] == "2021-01-01"
+
+
+def test_r3_l1c_relation_source_document_is_scoped_to_municipality_in_shared_db(
+    tmp_path: Path,
+) -> None:
+    """R3 LOW-1c: source_document lookup never links another municipality's file with the same name."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+    nord_reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=30,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=12,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=nord_reading,
+        filename="plan_2025.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan Nord 2025",
+    )
+
+    sued_dir = tmp_path / "sued"
+    sued_dir.mkdir()
+    (sued_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH")
+        .replace("991620000001", "991620000002")
+        .replace("Nordhausen-Muster", "Suedhausen-Muster"),
+        encoding="utf-8",
+    )
+    (sued_dir / "organisations.toml").write_text(
+        """
+[[organisations]]
+key = "stadt-sued"
+kind = "municipality"
+name = "Suedhausen-Muster"
+purpose_de = "Musterkommune Süd."
+purpose_en = "Invented municipality South."
+seat_ars = "991620000002"
+area_ars = "991620000002"
+
+[[organisations]]
+key = "sued-werke"
+kind = "company"
+name = "Süd Werke GmbH"
+purpose_de = "Versorgung Süd."
+purpose_en = "South utility."
+
+[[relations]]
+holder = "stadt-sued"
+held = "sued-werke"
+kind = "share"
+share_pct = "100"
+source_document = "plan_2025.pdf"
+""",
+        encoding="utf-8",
+    )
+    sued_inst = load_instance(sued_dir)
+    sued_cfg = load_organisations_config(sued_dir / "organisations.toml")
+    sued_src = HoldingsSourceConfig(
+        id="sued_holdings",
+        title="Beteiligungen Süd",
+        publisher="Stadt Suedhausen-Muster",
+        address="https://sued.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+    sued_reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2026,
+        pages=20,
+        facts=(
+            HoldingsFact(
+                printed_name="Süd Werke GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2026,
+                metric="capital",
+                basis="plan",
+                value=Decimal("25000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=10,
+            ),
+        ),
+    )
+    load_holdings_reading(
+        conn,
+        instance=sued_inst,
+        org_config=sued_cfg,
+        source=sued_src,
+        reading=sued_reading,
+        filename="plan_2026.pdf",
+        sha256="2" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://sued.example.invalid/plan_2026.pdf",
+        document_title="Haushaltsplan Süd 2026",
+    )
+    rel_sued = release(
+        conn,
+        sued_inst,
+        released_by="tester",
+        out_dir=tmp_path / "rel_sued_doc",
+        released_at=datetime(2026, 12, 26, 12, 10, tzinfo=UTC),
+    )
+    sued_detail = get_organisation(conn, "991620000002", "sued-werke", release=rel_sued.label)
+    assert sued_detail["relations"]["held_by"][0]["document_sha256"] is None
+
+
+def test_r3_l4a_share_capital_recomputation_keeps_unrounded_rounding_verdict(
+    tmp_path: Path,
+) -> None:
+    """R3 LOW-4a: release evaluates share_capital against unrounded ratio, avoiding spurious status flips."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+
+    reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="plan",
+                value=Decimal("12783000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+            ),
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="holder_capital",
+                basis="plan",
+                value=Decimal("1280"),
+                unit="EUR",
+                precision_eur=10,
+                overview="nr13_overview",
+                page=20,
+                holder_specific=True,
+            ),
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="share_pct",
+                basis="plan",
+                value=Decimal("0.01"),
+                unit="percent",
+                precision_eur=None,
+                overview="nr13_overview",
+                page=20,
+                holder_specific=True,
+            ),
+        ),
+        sum_checks=(
+            HoldingsSumCheck(
+                overview="nr13_overview",
+                check_kind="share_capital",
+                subject="Verbundwerk GmbH:2025",
+                fiscal_year=2025,
+                printed_value=Decimal("0.01"),
+                computed_value=Decimal("0.0100"),
+                tolerance=Decimal("0.0100"),
+                status="rounding",
+                page=20,
+            ),
+        ),
+    )
+
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="plan_2025.pdf",
+        sha256="7" * 64,
+        file_bytes=2048,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2025.pdf",
+        document_title="Haushaltsplan 2025",
+    )
+    release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_l4a",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    share_chk = next(row for row in db.published_checks if row[4] == "share_capital")
+    assert share_chk[10] == "rounding"
+    assert share_chk[14] is None
+
+
+def test_r3_l4b_single_document_multi_overview_conflict_counts_distinct_documents() -> None:
+    """R3 LOW-4b: two readings from one document report '2 readings in 1 document', not '2 documents'."""
+    items = [
+        FactSelectionInput(
+            row_id=1,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2025,
+            metric="loans",
+            basis="plan",
+            value=Decimal("500000"),
+            overview="nr14_financial_position",
+            document_year=2025,
+            document_kind="budget_plan",
+            document_sha256="7" * 64,
+            page=21,
+            source_line=None,
+        ),
+        FactSelectionInput(
+            row_id=2,
+            ars="991620000001",
+            organisation_key="verbundwerk-gmbh",
+            holder_key=None,
+            fiscal_year=2025,
+            metric="loans",
+            basis="plan",
+            value=Decimal("500000"),
+            overview="nr15_loans",
+            document_year=2025,
+            document_kind="budget_plan",
+            document_sha256="7" * 64,
+            page=22,
+            source_line=None,
+        ),
+    ]
+    _sel, _st, checks = resolve_fact_selections(items)
+    assert len(checks) == 1
+    assert "2 readings in 1 document" in checks[0].note
+    assert "2 documents" not in checks[0].note
