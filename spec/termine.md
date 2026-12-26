@@ -144,9 +144,12 @@ Validation refuses any unknown key, duplicate `slug`, spelling colliding
 between two places after normalising, invalid `area`/`outside`/`area_open`
 combination (must be exactly one of `area`, `outside = true`, or
 `area_open = true`), or an `area` not known in `core.area`, naming both the
-file and the entry. Before checking `core.area`, `match` seeds any localities
-declared under `[[area.localities]]` in `instance.toml` into `core.area` and
-`core.area_relation` (idempotently; skipped without writes on `--dry-run`).
+file and the entry. Before checking `core.area`, `match` validates that `[area]` and any localities
+declared under `[[area.localities]]` in `instance.toml` do not conflict with
+existing `core.area` rows (on both live runs and `--dry-run`, naming
+`instance.toml` and the entry on conflict) and seeds missing localities into
+`core.area` and `core.area_relation` (idempotently; skipped without writes on
+`--dry-run`).
 `match` inserts or updates declared places in `termine.place` with
 `declared = true` and never deletes existing `termine.place` rows; rows no
 longer declared in `places.toml` are marked `declared = false` so lookups
@@ -237,6 +240,6 @@ brackets.
   passed, using the newest `fetched_at` among applied readings (ignoring held
   readings). Repeating `match` changes nothing, `updated_at` included; only a
   reader-visible change (place, category, join made or undone — on the leading
-  event as well) updates `termine.event.updated_at`, and `updated_at` never
-  moves backwards. `status` reports the number of shown events, joined events,
+  event as well) updates `termine.event.updated_at`, and neither `load` nor
+  `match` ever moves `termine.event.updated_at` backwards. `status` reports the number of shown events, joined events,
   and places not found.

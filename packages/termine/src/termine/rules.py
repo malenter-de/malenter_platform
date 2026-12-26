@@ -229,11 +229,14 @@ def decide_matches(
         e.event_id: build_event_index(e, as_of=as_of, tz=tz) for e in events
     }
 
-    desired_joins: dict[int, int] = {}
+    frozen_past_joins: dict[int, int] = {}
     frozen_past_ids: set[int] = set()
-    past_with_coming_leader: list[MatchEvent] = []
+    candidate_past_children: list[MatchEvent] = []
 
     # Item 9: a join whose events have no coming date any more stays as it is.
+    # For a past child under a coming leader, decide upfront whether it can still
+    # stay (matching title/place/source/council); undone past children enter
+    # active_events so they can lead other events on the first run (F2).
     for ev in events:
         target_id = ev.current_joined_into
         if target_id is None or idx_by_id[ev.event_id].coming:
@@ -246,92 +249,118 @@ def decide_matches(
         ):
             continue
         if not idx_by_id[target.event_id].coming:
-            desired_joins[ev.event_id] = target.event_id
+            frozen_past_joins[ev.event_id] = target.event_id
             frozen_past_ids.add(ev.event_id)
-        else:
-            past_with_coming_leader.append(ev)
+            continue
+        ev_idx = idx_by_id[ev.event_id]
+        target_idx = idx_by_id[target.event_id]
+        if (
+            ev.source_id != target.source_id
+            and not (ev_idx.is_council and target_idx.is_council)
+            and bool(ev_idx.norm_title)
+            and ev_idx.norm_title == target_idx.norm_title
+            and ev_idx.place_key is not None
+            and ev_idx.place_key == target_idx.place_key
+        ):
+            candidate_past_children.append(ev)
 
-    past_with_coming_ids = {ev.event_id for ev in past_with_coming_leader}
+    remaining_past_children = sorted(
+        candidate_past_children,
+        key=lambda e: (e.source_rank, e.source_id, e.event_key),
+    )
+    remaining_past_ids = {ev.event_id for ev in remaining_past_children}
     active_events = [
         ev
         for ev in events
-        if ev.event_id not in frozen_past_ids and ev.event_id not in past_with_coming_ids
+        if ev.event_id not in frozen_past_ids and ev.event_id not in remaining_past_ids
     ]
-    ordered = sorted(
-        active_events,
-        key=lambda e: (
-            _all_coming_withdrawn(idx_by_id[e.event_id].coming),
-            e.source_rank,
-            e.source_id,
-            e.event_key,
-        ),
-    )
 
-    leaders: list[MatchEvent] = []
-    leaders_by_title_place: dict[tuple[str, tuple[str, int | str]], list[EventIndex]] = defaultdict(
-        list
-    )
-    # Track leaders that already represent or contain a council meeting (item 10, F6).
-    leader_council_ids: set[int] = set()
+    while True:
+        desired_joins = dict(frozen_past_joins)
+        ordered = sorted(
+            active_events,
+            key=lambda e: (
+                _all_coming_withdrawn(idx_by_id[e.event_id].coming),
+                e.source_rank,
+                e.source_id,
+                e.event_key,
+            ),
+        )
 
-    for candidate in ordered:
-        cand_idx = idx_by_id[candidate.event_id]
-        if cand_idx.coming and cand_idx.norm_title and cand_idx.place_key is not None:
-            matched_leader: MatchEvent | None = None
-            bucket = leaders_by_title_place.get((cand_idx.norm_title, cand_idx.place_key), ())
-            for leader_idx in bucket:
-                leader = leader_idx.event
-                if candidate.source_id == leader.source_id:
+        leaders: list[MatchEvent] = []
+        leaders_by_title_place: dict[tuple[str, tuple[str, int | str]], list[EventIndex]] = (
+            defaultdict(list)
+        )
+        # Track leaders that already represent or contain a council meeting (item 10, F6).
+        leader_council_ids: set[int] = set()
+
+        for candidate in ordered:
+            cand_idx = idx_by_id[candidate.event_id]
+            if cand_idx.coming and cand_idx.norm_title and cand_idx.place_key is not None:
+                matched_leader: MatchEvent | None = None
+                bucket = leaders_by_title_place.get((cand_idx.norm_title, cand_idx.place_key), ())
+                for leader_idx in bucket:
+                    leader = leader_idx.event
+                    if candidate.source_id == leader.source_id:
+                        continue
+                    if cand_idx.is_council and leader.event_id in leader_council_ids:
+                        continue
+                    if all(slot in leader_idx.all_slots for slot in cand_idx.coming_slots):
+                        matched_leader = leader
+                        break
+                if matched_leader is not None:
+                    desired_joins[candidate.event_id] = matched_leader.event_id
+                    if cand_idx.is_council:
+                        leader_council_ids.add(matched_leader.event_id)
                     continue
-                if cand_idx.is_council and leader.event_id in leader_council_ids:
-                    continue
-                if all(slot in leader_idx.all_slots for slot in cand_idx.coming_slots):
-                    matched_leader = leader
-                    break
-            if matched_leader is not None:
-                desired_joins[candidate.event_id] = matched_leader.event_id
-                if cand_idx.is_council:
-                    leader_council_ids.add(matched_leader.event_id)
+            leaders.append(candidate)
+            if cand_idx.norm_title and cand_idx.place_key is not None:
+                leaders_by_title_place[(cand_idx.norm_title, cand_idx.place_key)].append(cand_idx)
+            if cand_idx.is_council:
+                leader_council_ids.add(candidate.event_id)
+
+        leader_ids = {ldr.event_id for ldr in leaders}
+
+        # Item 9 (F7): preserve an existing past-child join into a still-active leader, or follow
+        # that leader if it joined a better source that also covers the child's dates.
+        rejected_past: list[MatchEvent] = []
+        for ev in remaining_past_children:
+            target_id = ev.current_joined_into
+            assert target_id is not None
+            final_target_id = desired_joins.get(target_id, target_id)
+            final_target = by_id.get(final_target_id)
+            if final_target is None or final_target.event_id not in leader_ids:
+                rejected_past.append(ev)
                 continue
-        leaders.append(candidate)
-        if cand_idx.norm_title and cand_idx.place_key is not None:
-            leaders_by_title_place[(cand_idx.norm_title, cand_idx.place_key)].append(cand_idx)
-        if cand_idx.is_council:
-            leader_council_ids.add(candidate.event_id)
+            ev_idx = idx_by_id[ev.event_id]
+            target_idx = idx_by_id[final_target.event_id]
+            if (
+                ev.source_id == final_target.source_id
+                or (ev_idx.is_council and final_target.event_id in leader_council_ids)
+                or not ev_idx.norm_title
+                or ev_idx.norm_title != target_idx.norm_title
+                or ev_idx.place_key is None
+                or ev_idx.place_key != target_idx.place_key
+            ):
+                rejected_past.append(ev)
+                continue
+            if final_target_id != target_id and (
+                not ev.occurrences
+                or not all(present_slot(occ, tz) in target_idx.all_slots for occ in ev.occurrences)
+            ):
+                rejected_past.append(ev)
+                continue
+            desired_joins[ev.event_id] = final_target.event_id
+            if ev_idx.is_council:
+                leader_council_ids.add(final_target.event_id)
 
-    leader_ids = {ldr.event_id for ldr in leaders}
-
-    # Item 9 (F7): preserve an existing past-child join into a still-active leader, or follow
-    # that leader if it joined a better source that also covers the child's dates.
-    for ev in sorted(
-        past_with_coming_leader,
-        key=lambda e: (e.source_rank, e.source_id, e.event_key),
-    ):
-        target_id = ev.current_joined_into
-        assert target_id is not None
-        final_target_id = desired_joins.get(target_id, target_id)
-        final_target = by_id.get(final_target_id)
-        if final_target is None or final_target.event_id not in leader_ids:
-            continue
-        ev_idx = idx_by_id[ev.event_id]
-        target_idx = idx_by_id[final_target.event_id]
-        if (
-            ev.source_id == final_target.source_id
-            or (ev_idx.is_council and final_target.event_id in leader_council_ids)
-            or not ev_idx.norm_title
-            or ev_idx.norm_title != target_idx.norm_title
-            or ev_idx.place_key is None
-            or ev_idx.place_key != target_idx.place_key
-        ):
-            continue
-        if final_target_id != target_id and (
-            not ev.occurrences
-            or not all(present_slot(occ, tz) in target_idx.all_slots for occ in ev.occurrences)
-        ):
-            continue
-        desired_joins[ev.event_id] = final_target.event_id
-        if ev_idx.is_council:
-            leader_council_ids.add(final_target.event_id)
+        if not rejected_past:
+            break
+        rejected_ids = {ev.event_id for ev in rejected_past}
+        remaining_past_children = [
+            ev for ev in remaining_past_children if ev.event_id not in rejected_ids
+        ]
+        active_events.extend(rejected_past)
 
     validate_join_map(desired_joins)
 

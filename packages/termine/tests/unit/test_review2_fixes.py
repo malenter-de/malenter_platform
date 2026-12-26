@@ -213,12 +213,14 @@ def test_f3_loader_never_moves_event_updated_at_backwards(
     assert ts_b is not None and ts_b[0] >= t_match
 
     # Reading's own timestamps stay untouched (still t_earlier).
-    run_row = db.execute("SELECT fetched_at FROM termine.run ORDER BY id DESC LIMIT 1").fetchone()
-    assert run_row is not None and run_row[0] == t_earlier
-    rec_row = db.execute(
-        "SELECT last_seen_at FROM termine.source_record WHERE key = %s", ("a",)
+    run_row = db.execute(
+        "SELECT id, fetched_at FROM termine.run ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    assert rec_row is not None and rec_row[0] == t_earlier
+    assert run_row is not None and run_row[1] == t_earlier
+    rec_row = db.execute(
+        "SELECT last_seen_run_id FROM termine.source_record WHERE key = %s", ("a",)
+    ).fetchone()
+    assert rec_row is not None and rec_row[0] == run_row[0]
 
 
 def test_f4_dry_run_matches_live_error_for_renamed_locality_and_municipality(

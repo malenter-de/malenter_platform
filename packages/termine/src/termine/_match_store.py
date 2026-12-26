@@ -14,7 +14,8 @@ import psycopg
 
 from malenter.areas import build_local_key, find_area
 from malenter.instance import InstanceConfig, field_error
-from malenter.load import ensure_instance_areas
+from malenter.load import ensure_instance_areas, validate_instance_areas
+from termine._store import touch_event_updated_at
 from termine.catalog import PlacesCatalog, resolve_area_lookup_key
 from termine.normalize import normalize_place
 from termine.rules import JoinInvariantError
@@ -204,6 +205,7 @@ def sync_places(
 
     Returns ``(spelling_to_place_id, place_id_to_slug, visibly_changed_place_ids, places_changed)``.
     """
+    validate_instance_areas(cur, instance)
     existing_rows = cur.execute(
         """
         SELECT id, slug, name, aliases, address, area_id, outside, declared
@@ -514,15 +516,7 @@ def set_event_join(
                 (event_id,),
             )
             for touched_id in sorted(touched_clear):
-                ts_row = cur.execute(
-                    "SELECT updated_at FROM termine.event WHERE id = %s",
-                    (touched_id,),
-                ).fetchone()
-                new_ts = when if ts_row is None or when >= ts_row[0] else ts_row[0]
-                cur.execute(
-                    "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                    (new_ts, touched_id),
-                )
+                touch_event_updated_at(cur, touched_id, when)
             return
 
         apply_checked_join(cur, event_id, target_event_id)
@@ -530,12 +524,4 @@ def set_event_join(
         if old_target is not None:
             touched.add(old_target)
         for touched_id in sorted(touched):
-            ts_row = cur.execute(
-                "SELECT updated_at FROM termine.event WHERE id = %s",
-                (touched_id,),
-            ).fetchone()
-            new_ts = when if ts_row is None or when >= ts_row[0] else ts_row[0]
-            cur.execute(
-                "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                (new_ts, touched_id),
-            )
+            touch_event_updated_at(cur, touched_id, when)

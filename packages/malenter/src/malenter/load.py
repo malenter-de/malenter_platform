@@ -15,8 +15,8 @@ from typing import Any, Protocol
 
 import psycopg
 
-from malenter.areas import build_local_key, store_area, store_area_relation
-from malenter.instance import ISO_DATE_PATTERN, AreaConfig, InstanceConfig
+from malenter.areas import build_local_key, find_area, store_area, store_area_relation
+from malenter.instance import ISO_DATE_PATTERN, AreaConfig, InstanceConfig, field_error
 
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
@@ -143,6 +143,44 @@ def ensure_area(cur: psycopg.Cursor[Any], area: AreaConfig) -> int:
     return int(created[0])
 
 
+def validate_instance_areas(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> None:
+    """Verify declared ``[area]`` and ``[[area.localities]]`` do not conflict with ``core.area``.
+
+    Read-only so ``--dry-run`` and live runs fail with the exact same
+    :class:`malenter.instance.InstanceConfigError` naming ``instance.toml`` and
+    the conflicting entry.
+    """
+    instance_toml = instance.root / "instance.toml"
+    existing_muni = find_area(cur, key_scheme="ars", key=instance.area.ars)
+    if existing_muni is not None and (
+        existing_muni.name != instance.area.name or existing_muni.level != instance.area.level
+    ):
+        raise field_error(
+            instance_toml,
+            "area",
+            (
+                f"municipality {instance.area.ars!r} already exists in core.area "
+                f"as {existing_muni.name!r} (level={existing_muni.level!r}), "
+                f"not {instance.area.name!r} (level={instance.area.level!r})"
+            ),
+        )
+    for loc in instance.localities:
+        loc_key = build_local_key(instance.area.ars, loc.slug)
+        existing_loc = find_area(cur, key_scheme="local", key=loc_key)
+        if existing_loc is not None and (
+            existing_loc.name != loc.name or existing_loc.level != "locality"
+        ):
+            raise field_error(
+                instance_toml,
+                f"area.localities ({loc.slug!r})",
+                (
+                    f"locality {loc.slug!r} ({loc_key!r}) already exists in core.area "
+                    f"as {existing_loc.name!r} (level={existing_loc.level!r}), "
+                    f"not {loc.name!r}"
+                ),
+            )
+
+
 def ensure_instance_areas(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
     """Seed ``instance.area`` and any declared ``instance.localities`` into ``core.area*``.
 
@@ -150,6 +188,7 @@ def ensure_instance_areas(cur: psycopg.Cursor[Any], instance: InstanceConfig) ->
     on ``core.area`` and ``core.area_relation``). Returns the municipality's
     ``core.area.id``.
     """
+    validate_instance_areas(cur, instance)
     muni_id = ensure_area(cur, instance.area)
     for loc in instance.localities:
         loc_key = build_local_key(instance.area.ars, loc.slug)

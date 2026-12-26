@@ -32,6 +32,7 @@ from termine._match_views import (
     get_joined_events,
     get_occurrence_places,
 )
+from termine._store import touch_event_updated_at
 from termine.catalog import (
     CategoriesCatalog,
     PlacesCatalog,
@@ -352,12 +353,7 @@ def match_instance(
 
             ev_by_id = {ev.id: ev for ev in db_events}
             for ev_id in sorted(visible_changed_events):
-                existing_ts = ev_by_id[ev_id].updated_at
-                new_ts = write_ts if write_ts >= existing_ts else existing_ts
-                cur.execute(
-                    "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                    (new_ts, ev_id),
-                )
+                touch_event_updated_at(cur, ev_id, write_ts, existing=ev_by_id[ev_id].updated_at)
 
         joined_count = len(decision.joins)
         shown_count = len(db_events) - joined_count
