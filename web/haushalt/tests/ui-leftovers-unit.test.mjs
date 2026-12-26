@@ -1261,3 +1261,118 @@ test("Brief 3 (guard): no file in src/ drops bound punctuation by post-filtering
 		);
 	}
 });
+
+test("Review 1 H1 (unit): assignRingShortLabels and rendered LevelExplorer keep differing middle words when shared suffix is long", async () => {
+	const pairA = [
+		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Malkwitz einschließlich aller Brücken und Durchlässe",
+		"Unterhaltung und Erneuerung kommunaler Gemeindestraßen im Ortsteil Kreuzfeld einschließlich aller Brücken und Durchlässe",
+	];
+	const shortA = assignRingShortLabels(pairA);
+	assert.notEqual(shortA[0], shortA[1], `H1 Pair A must stay distinct: ${JSON.stringify(shortA)}`);
+	assert.ok(shortA[0].includes("Malkwitz"), `H1 Pair A[0] must keep "Malkwitz", got "${shortA[0]}"`);
+	assert.ok(shortA[1].includes("Kreuzfeld"), `H1 Pair A[1] must keep "Kreuzfeld", got "${shortA[1]}"`);
+
+	const pairB = [
+		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Bad Malente Gremsmühlen Fahrzeuge und Geräte",
+		"Freiwillige Feuerwehr und Brandschutz der Gemeindewehr Ortswehr Kreuzfeld Fahrzeuge und Geräte",
+	];
+	const shortB = assignRingShortLabels(pairB);
+	assert.notEqual(shortB[0], shortB[1], `H1 Pair B must stay distinct: ${JSON.stringify(shortB)}`);
+	assert.ok(
+		shortB[0].includes("Bad") && shortB[0].includes("Malente"),
+		`H1 Pair B[0] must keep "Bad Malente", got "${shortB[0]}"`,
+	);
+	assert.ok(shortB[1].includes("Kreuzfeld"), `H1 Pair B[1] must keep "Kreuzfeld", got "${shortB[1]}"`);
+
+	// Three-way collision where two items share an extra middle word and diverge later.
+	const tripleC = [
+		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt Ost mit Straßenbeleuchtung und Entwässerung",
+		"Tiefbau Gemeindestraßen Bereich Nord Abschnitt West mit Straßenbeleuchtung und Entwässerung",
+		"Tiefbau Gemeindestraßen Bereich Süd Abschnitt Mitte mit Straßenbeleuchtung und Entwässerung",
+	];
+	const shortC = assignRingShortLabels(tripleC);
+	assert.equal(new Set(shortC).size, 3, `H1 Triple C must produce 3 distinct labels: ${JSON.stringify(shortC)}`);
+	assert.ok(shortC[0].includes("Ost"), `H1 Triple C[0] must keep "Ost", got "${shortC[0]}"`);
+	assert.ok(shortC[1].includes("West"), `H1 Triple C[1] must keep "West", got "${shortC[1]}"`);
+	assert.ok(shortC[2].includes("Süd"), `H1 Triple C[2] must keep "Süd", got "${shortC[2]}"`);
+
+	// Verify the rendered LevelExplorer desktop ring also preserves the telling words and keeps fitted lines distinct.
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
+	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
+		"d3-scale": import.meta.resolve("d3-scale"),
+		"./Term.svelte": termUrl,
+	});
+	const levelExplorerUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), {
+		"d3-shape": import.meta.resolve("d3-shape"),
+		"./BarRow.svelte": barRowUrl,
+		"./PerResidentAmount.svelte": perResUrl,
+		"./Term.svelte": termUrl,
+	});
+	const LevelExplorer = (await import(levelExplorerUrl)).default;
+	const allFour = [...pairA, ...pairB];
+	const allShorts = assignRingShortLabels(allFour);
+	const segments = allFour.map((label, i) => ({
+		key: `h1-${i}`,
+		label,
+		shortLabel: allShorts[i],
+		isOther: false,
+		amountShort: "250.000 €",
+		amountExact: "250.000 €",
+		amount: 250_000,
+		share: 25,
+		shareLabel: "25 %",
+		colorSlot: String((i % 6) + 1),
+		ariaLabel: `${label}: 250.000 € (25 %)`,
+		href: null,
+	}));
+	const rows = segments.map((s) => ({
+		id: s.key,
+		label: s.label,
+		amountShort: s.amountShort,
+		amountExact: s.amountExact,
+		amount: s.amount,
+		share: s.share,
+		shareLabel: s.shareLabel,
+		colorSlot: s.colorSlot,
+		href: null,
+	}));
+	const { body } = render(LevelExplorer, {
+		props: {
+			segments,
+			rows,
+			total: 1_000_000,
+			totalShort: "1,0 Mio. €",
+			totalExact: "1.000.000 €",
+			centreLabel: "Geplante Ausgaben 2026",
+			locale: "de",
+			pictureId: "h1-ring",
+			summaryText: "Zusammen: 1,0 Mio. €",
+			sumDetailText: "Genau 1.000.000 €.",
+			chartTitle: "Verteilung 2026",
+			chartDesc: "Verteilung",
+			listHeading: "Aufgaben",
+		},
+	});
+	// Extract the desktop ring label texts (each <text class="ring-label">...</text>).
+	const ringTexts = [...body.matchAll(/<text\b[^>]*class="ring-label[^"]*"[^>]*>([\s\S]*?)<\/text>/g)].map((m) =>
+		m[1]
+			.replace(/<[^>]+>/g, " ")
+			.replace(/\s+/g, " ")
+			.trim(),
+	);
+	assert.equal(
+		ringTexts.length,
+		4,
+		`expected 4 rendered ring labels, got ${ringTexts.length}: ${JSON.stringify(ringTexts)}`,
+	);
+	assert.equal(
+		new Set(ringTexts).size,
+		4,
+		`rendered ring labels must be pairwise distinct: ${JSON.stringify(ringTexts)}`,
+	);
+	assert.ok(ringTexts[0].includes("Malkwitz"), `ring[0] must keep "Malkwitz", got "${ringTexts[0]}"`);
+	assert.ok(ringTexts[1].includes("Kreuzfeld"), `ring[1] must keep "Kreuzfeld", got "${ringTexts[1]}"`);
+	assert.ok(ringTexts[2].includes("Malente"), `ring[2] must keep "Malente", got "${ringTexts[2]}"`);
+	assert.ok(ringTexts[3].includes("Kreuzfeld"), `ring[3] must keep "Kreuzfeld", got "${ringTexts[3]}"`);
+});
