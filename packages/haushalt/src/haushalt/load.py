@@ -451,6 +451,7 @@ def format_check_notes(
     parts: list[str] = [*table.problems, *table.notes]
     parts.extend(extra_notes)
     parts.extend(verdict.missing)
+    parts.extend(verdict.notes)
     parts.extend(
         f"row {finding.row} column {finding.column}: "
         f"printed {finding.printed}, computed {finding.computed} ({finding.source})"

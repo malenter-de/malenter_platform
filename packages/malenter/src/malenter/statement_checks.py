@@ -140,6 +140,7 @@ class Verdict:
     status: str
     findings: list[Finding] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -379,15 +380,29 @@ def _check_form_free(table: Table) -> Verdict:
     if not table.printed_totals:
         return Verdict("unchecked", findings, missing)
 
+    notes: list[str] = []
     tolerance = 0 if table.cents else (len(table.items) + 1) // 2
     for col_no, printed in sorted(table.printed_totals.items()):
         computed = sum(item.amounts.get(col_no, 0) for item in table.items)
         if computed != printed:
             findings.append(Finding(0, col_no, printed, computed, tolerance, "items"))
 
+    unproven_cols = sorted(known_col_nos - set(table.printed_totals))
+    if unproven_cols:
+        col_list = ", ".join(str(c) for c in unproven_cols)
+        noun = "column" if len(unproven_cols) == 1 else "columns"
+        notes.append(f"unproven {noun} without printed total: {col_list}")
+
     if any(not f.rounding for f in findings):
-        return Verdict("failed", findings, missing)
-    return Verdict("sums_only", findings, missing)
+        return Verdict("failed", findings, missing, notes)
+    if findings:
+        col_list = ", ".join(str(f.column) for f in findings)
+        noun = "column" if len(findings) == 1 else "columns"
+        notes.append(
+            f"printed total matched within rounding tolerance (+/-{tolerance}) "
+            f"for {noun}: {col_list}"
+        )
+    return Verdict("sums_only", findings, missing, notes)
 
 
 def check(table: Table, *, profile: StatementFormProfile | None = None) -> Verdict:
