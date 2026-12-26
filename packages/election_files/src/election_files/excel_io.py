@@ -33,8 +33,14 @@ _ZIP_MAGICS = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 _CELL_REF_RE = re.compile(r"^([A-Z]+)(\d+)$")
 _PLAIN_INT_RE = re.compile(r"^-?\d+$")
 _GROUPED_INT_RE = re.compile(r"^-?\d{1,3}(?:\.\d{3})+$")
-_SPREADSHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-_REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_SPREADSHEET_NS = (
+    "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "http://purl.oclc.org/ooxml/spreadsheetml/main",
+)
+_REL_NS = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships",
+)
 _PKG_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
@@ -158,11 +164,9 @@ def _stream_sheet_xml(
     merges: list[MergeRange] = []
     formulas_by_row: dict[int, list[FormulaCell]] = {}
     errors_by_row: dict[int, list[tuple[str, str]]] = {}
-    tag_merge = f"{{{_SPREADSHEET_NS}}}mergeCell"
-    tag_c = f"{{{_SPREADSHEET_NS}}}c"
-    tag_f = f"{{{_SPREADSHEET_NS}}}f"
-    tag_v = f"{{{_SPREADSHEET_NS}}}v"
-    tag_row = f"{{{_SPREADSHEET_NS}}}row"
+    tags_merge = {f"{{{ns}}}mergeCell" for ns in _SPREADSHEET_NS}
+    tags_c = {f"{{{ns}}}c" for ns in _SPREADSHEET_NS}
+    tags_row = {f"{{{ns}}}row" for ns in _SPREADSHEET_NS}
 
     class _BoundedStream:
         def __init__(self, raw_stream: Any) -> None:
@@ -182,7 +186,7 @@ def _stream_sheet_xml(
         with zf.open(info, "r") as raw_stream:
             bounded = _BoundedStream(raw_stream)
             for _event, elem in ET.iterparse(bounded, events=("end",)):
-                if elem.tag == tag_merge:
+                if elem.tag in tags_merge:
                     ref = elem.attrib.get("ref", "")
                     if ":" in ref:
                         start_ref, end_ref = ref.split(":", 1)
@@ -193,10 +197,11 @@ def _stream_sheet_xml(
                         r1, c1 = parse_cell_ref(ref)
                         merges.append(MergeRange(r1, c1, r1, c1, ref))
                     elem.clear()
-                elif elem.tag == tag_c:
+                elif elem.tag in tags_c:
+                    ns_pfx = elem.tag.rsplit("}", 1)[0] + "}"
                     ref = elem.attrib.get("r", "").strip()
                     if elem.attrib.get("t") == "e":
-                        v_el = elem.find(tag_v)
+                        v_el = elem.find(f"{ns_pfx}v")
                         err_text = (v_el.text or "").strip() if v_el is not None else ""
                         err_text = err_text or "#ERROR"
                         if not ref:
@@ -206,7 +211,7 @@ def _stream_sheet_xml(
                             )
                         row_no, _col_idx = parse_cell_ref(ref)
                         errors_by_row.setdefault(row_no, []).append((ref, err_text))
-                    f_el = elem.find(tag_f)
+                    f_el = elem.find(f"{ns_pfx}f")
                     if f_el is not None:
                         formula_text = (f_el.text or "").strip()
                         if not ref:
@@ -224,7 +229,7 @@ def _stream_sheet_xml(
                             )
                         )
                     elem.clear()
-                elif elem.tag == tag_row:
+                elif elem.tag in tags_row:
                     elem.clear()
     except ElectionFileError:
         raise
@@ -335,9 +340,13 @@ def _inspect_xlsx_xml(
             if rid and target:
                 rel_targets[rid] = _normalize_xlsx_target("xl", target)
 
-        for sheet_el in wb_xml.findall(f".//{{{_SPREADSHEET_NS}}}sheet"):
+        sheet_els = [el for ns in _SPREADSHEET_NS for el in wb_xml.findall(f".//{{{ns}}}sheet")]
+        for sheet_el in sheet_els:
             sheet_name = sheet_el.attrib.get("name", "")
-            rid = sheet_el.attrib.get(f"{{{_REL_NS}}}id")
+            rid = next(
+                (sheet_el.attrib[k] for ns in _REL_NS if (k := f"{{{ns}}}id") in sheet_el.attrib),
+                None,
+            )
             if not sheet_name or not rid or rid not in rel_targets:
                 continue
             member = rel_targets[rid]
