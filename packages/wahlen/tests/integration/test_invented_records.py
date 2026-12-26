@@ -298,8 +298,30 @@ def test_invented_municipality_with_coming_and_council_records(
     assert "past (due by 2025-05-11)" in rec_out
     assert "https://musterhausen.example.invalid/wahlen/bm2025" in rec_out
 
-    # Removing both files and re-freezing into out1 prunes coming.json and council.json
+    # Single-file cases and pruning: coming.toml only, then council.toml only, then neither
+    (inst / "elections" / "council.toml").unlink()
+    assert (
+        wahlen_main(
+            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+        )
+        == 0
+    )
+    assert (base / "coming.json").exists()
+    assert not (base / "council.json").exists()
+    assert len(list(out1.rglob("*.json"))) == 13
+
     (inst / "elections" / "coming.toml").unlink()
+    (inst / "elections" / "council.toml").write_text(_COUNCIL_TOML, encoding="utf-8")
+    assert (
+        wahlen_main(
+            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+        )
+        == 0
+    )
+    assert not (base / "coming.json").exists()
+    assert (base / "council.json").exists()
+    assert len(list(out1.rglob("*.json"))) == 13
+
     (inst / "elections" / "council.toml").unlink()
     assert (
         wahlen_main(
@@ -309,3 +331,4 @@ def test_invented_municipality_with_coming_and_council_records(
     )
     assert not (base / "coming.json").exists()
     assert not (base / "council.json").exists()
+    assert len(list(out1.rglob("*.json"))) == 12

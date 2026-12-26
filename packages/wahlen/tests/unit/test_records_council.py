@@ -187,54 +187,98 @@ def test_council_answer_majority_ordering_and_openapi(
     ]
     assert payload["earlier"][0]["seats"]["majority"] == 3
     assert payload["earlier"][1]["date"] == "2013-05-26"
+    # Even-total majority is total // 2 + 1 (not (total + 1) // 2)
+    assert compute_majority(30) == 16
+    assert compute_majority(6) == 4
+    assert compute_majority(2) == 2
 
     # Elsewhere: canonical level order
     assert [e["level"] for e in payload["elsewhere"]] == ["district", "federal"]
 
 
 @pytest.mark.parametrize(
-    ("mutate", "expected_fragment"),
+    ("mutate", "expected_entry", "expected_fragment"),
     [
         # Members per group unlike seats of group
-        (lambda r: r["member"].pop(), "declares 1 seat(s) but lists 0 member(s)"),
+        (
+            lambda r: r["member"].pop(),
+            "group (Bürgerliste)",
+            "declares 1 seat(s) but lists 0 member(s)",
+        ),
         # Groups' seats unlike total (top-level and earlier)
-        (lambda r: r.update({"total": 6}), "does not equal total 6"),
-        (lambda r: r["earlier"][0].update({"total": 9}), "does not equal total 9"),
+        (lambda r: r.update({"total": 6}), "council", "does not equal total 6"),
+        (
+            lambda r: r["earlier"][0].update({"total": 9}),
+            "earlier[0] (gemeindewahl-2013)",
+            "does not equal total 9",
+        ),
         # Member of unknown group
-        (lambda r: r["member"][0].update({"group": "Grüne"}), "unknown group 'Grüne'"),
+        (
+            lambda r: r["member"][0].update({"group": "Grüne"}),
+            "member[0] (Ada Eins)",
+            "unknown group 'Grüne'",
+        ),
+        # Change of unknown group
+        (
+            lambda r: r["change"][1].update({"group": "Grüne"}),
+            "change[1] (Grüne)",
+            "unknown group 'Grüne'",
+        ),
         # Member twice (including whitespace/case difference)
         (
             lambda r: (r["member"][1].update({"name": "  ada   EINS "}),),
+            "member[1]",
             "listed more than once",
         ),
         # Change without date and without note
-        (lambda r: r["change"][0].pop("note"), "neither 'date' nor 'note'"),
+        (
+            lambda r: r["change"][0].pop("note"),
+            "change[0] (CDU)",
+            "neither 'date' nor 'note'",
+        ),
         # Change with date but no source_url
-        (lambda r: r["change"][1].pop("source_url"), "sets 'date' without 'source_url'"),
+        (
+            lambda r: r["change"][1].pop("source_url"),
+            "change[1] (SPD)",
+            "sets 'date' without 'source_url'",
+        ),
         # Change with source_url but no date
         (
             lambda r: r["change"][0].update({"source_url": "https://town.example.invalid/x.pdf"}),
+            "change[0] (CDU)",
             "sets 'source_url' without 'date'",
         ),
         # Member since without since_url and vice versa
-        (lambda r: r["member"][0].pop("since_url"), "sets 'since' without 'since_url'"),
+        (
+            lambda r: r["member"][0].pop("since_url"),
+            "member[0] (Ada Eins)",
+            "sets 'since' without 'since_url'",
+        ),
         (
             lambda r: r["member"][1].update({"since_url": "https://town.example.invalid/x.pdf"}),
+            "member[1] (Ben Zwei)",
             "sets 'since_url' without 'since'",
         ),
         # Non-http(s) URLs
-        (lambda r: r.update({"source_url": "mailto:rat@example.invalid"}), "absolute http(s)"),
+        (
+            lambda r: r.update({"source_url": "mailto:rat@example.invalid"}),
+            "council",
+            "absolute http(s)",
+        ),
         (
             lambda r: r["earlier"][0].update({"source_url": "relative/file.pdf"}),
+            "earlier[0] (gemeindewahl-2013)",
             "absolute http(s)",
         ),
         (
             lambda r: r["elsewhere"][0].update({"url": "javascript:alert(1)"}),
+            "elsewhere[0] (federal)",
             "absolute http(s)",
         ),
         # profile_url on another host than member list
         (
             lambda r: r["member"][0].update({"profile_url": "https://other.example.invalid/p/1"}),
+            "member[0] (Ada Eins)",
             "differs from member list host",
         ),
         # profile_url on different port than member list
@@ -242,20 +286,62 @@ def test_council_answer_majority_ordering_and_openapi(
             lambda r: r["member"][0].update(
                 {"profile_url": "https://council.example.invalid:8443/p/1"}
             ),
+            "member[0] (Ada Eins)",
             "differs from member list host",
         ),
-        # Unknown keys: contact details and computed fields
-        (lambda r: r["member"][0].update({"telephone": "+49 40 123"}), "unknown key 'telephone'"),
-        (lambda r: r["member"][0].update({"address": "Hauptstr. 1"}), "unknown key 'address'"),
-        (lambda r: r["member"][0].update({"email": "a@example.invalid"}), "unknown key 'email'"),
-        (lambda r: r["member"][0].update({"birth_year": 1970}), "unknown key 'birth_year'"),
-        (lambda r: r.update({"majority": 3}), "unknown key 'majority'"),
+        # Unknown keys in every table: contact details, computed fields, group/earlier/elsewhere
+        (
+            lambda r: r["member"][0].update({"telephone": "+49 40 123"}),
+            "member[0]",
+            "unknown key 'telephone'",
+        ),
+        (
+            lambda r: r["member"][0].update({"address": "Hauptstr. 1"}),
+            "member[0]",
+            "unknown key 'address'",
+        ),
+        (
+            lambda r: r["member"][0].update({"email": "a@example.invalid"}),
+            "member[0]",
+            "unknown key 'email'",
+        ),
+        (
+            lambda r: r["member"][0].update({"birth_year": 1970}),
+            "member[0]",
+            "unknown key 'birth_year'",
+        ),
+        (lambda r: r.update({"majority": 3}), "council", "unknown key 'majority'"),
+        (
+            lambda r: r["group"][0].update({"chair": "Ada"}),
+            "group[0]",
+            "unknown key 'chair'",
+        ),
+        (
+            lambda r: r["earlier"][0].update({"note": "extra"}),
+            "earlier[0]",
+            "unknown key 'note'",
+        ),
+        (
+            lambda r: r["earlier"][0]["groups"][0].update({"extra": 1}),
+            "earlier[0] (gemeindewahl-2013).groups[0]",
+            "unknown key 'extra'",
+        ),
+        (
+            lambda r: r["elsewhere"][0].update({"extra": "x"}),
+            "elsewhere[0]",
+            "unknown key 'extra'",
+        ),
         # Unknown party key in group
-        (lambda r: r["group"][0].update({"party": "no-such-party"}), "unknown party key"),
+        (
+            lambda r: r["group"][0].update({"party": "no-such-party"}),
+            "group[0] (CDU)",
+            "unknown party key",
+        ),
     ],
 )
 def test_council_validation_checks_stop_with_one_sentence(
     mutate: Any,
+    expected_entry: str,
     expected_fragment: str,
 ) -> None:
     raw = copy.deepcopy(_valid_council_raw())
@@ -265,6 +351,7 @@ def test_council_validation_checks_stop_with_one_sentence(
         parse_council_config(raw, path, party_registry=load_party_registry())
     msg = str(exc_info.value)
     assert str(path) in msg
+    assert expected_entry in msg
     assert expected_fragment in msg
     assert "\n" not in msg
 
@@ -391,7 +478,28 @@ def test_seats_twice_check_agreement_absence_and_mismatch(
             council, (copy.replace(el_matching, seats=wrong_direct),)
         )
 
-    # 6. Mismatch on earlier council stops freeze too
+    # 6. Mismatch on total alone (same group rows) and on group set alone (same total)
+    wrong_total_only = SeatsRow(total=6, majority=3, groups=matching_seats.groups)
+    with pytest.raises(RecordValidationError, match="council total seats"):
+        validate_council_seats_against_elections(
+            council, (copy.replace(el_matching, seats=wrong_total_only),)
+        )
+
+    wrong_group_set = SeatsRow(
+        total=5,
+        majority=3,
+        groups=(
+            SeatGroupRow(name="CDU", party_key="cdu", seats=2, direct_seats=2),
+            SeatGroupRow(name="SPD", party_key="spd", seats=2, direct_seats=1),
+            SeatGroupRow(name="Freie Liste", party_key=None, seats=1, direct_seats=0),
+        ),
+    )
+    with pytest.raises(RecordValidationError, match="council seat groups differ"):
+        validate_council_seats_against_elections(
+            council, (copy.replace(el_matching, seats=wrong_group_set),)
+        )
+
+    # 7. Mismatch on earlier council stops freeze too
     wrong_earlier = copy.replace(
         helpers.make_election(
             "gemeindewahl-2013",

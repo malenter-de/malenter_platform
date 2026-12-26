@@ -83,6 +83,15 @@ def _valid_coming_raw() -> dict[str, Any]:
                 "source_url": "https://example.invalid/council",
                 "checked_on": date(2026, 12, 25),
             },
+            {
+                "kind": "district_council",
+                "certainty": "fixed",
+                "date": date(2027, 12, 31),
+                "title": {"de": "Kreistagswahl", "en": "County council election"},
+                "when": {"de": "31. Dezember 2027", "en": "31 December 2027"},
+                "source_url": "https://example.invalid/district",
+                "checked_on": date(2026, 12, 25),
+            },
         ]
     }
 
@@ -123,11 +132,12 @@ def test_coming_sorting_and_openapi_validation(
     )
 
     items = payload["coming"]
-    # 2027-04-18 (state) -> 2027-12-30 (mayor) -> 2027 announced (municipal_council)
-    # -> 2029-01-26 (federal) -> 2029 announced (european)
+    # 2027-04-18 (state) -> 2027-12-30 (mayor) -> 2027-12-31 (district_council)
+    # -> 2027 announced (municipal_council) -> 2029-01-26 (federal) -> 2029 announced (european)
     assert [i["kind"] for i in items] == [
         "state",
         "mayor",
+        "district_council",
         "municipal_council",
         "federal",
         "european",
@@ -137,10 +147,11 @@ def test_coming_sorting_and_openapi_validation(
     assert items[0]["year"] == 2027
     assert items[0]["note"] is None
     assert items[1]["year"] == 2028
-    assert items[2]["from"] is None
-    assert items[2]["to"] is None
-    assert items[2]["year"] == 2027
-    assert items[3]["note"] == {"de": "Gesetzlicher Zeitraum.", "en": "Statutory window."}
+    assert items[2]["from"] == "2027-12-31"
+    assert items[3]["from"] is None
+    assert items[3]["to"] is None
+    assert items[3]["year"] == 2027
+    assert items[4]["note"] == {"de": "Gesetzlicher Zeitraum.", "en": "Statutory window."}
 
 
 def test_coming_fixed_accepts_equal_from_and_to() -> None:
@@ -260,6 +271,21 @@ def test_past_coming_elections_omitted_with_single_line_notice(
             lambda r: r["coming"][0].update({"date": date(2029, 5, 1)}),
             "coming[0] (european)",
             "announced",
+        ),
+        (
+            lambda r: r["coming"][0].pop("year"),
+            "coming[0] (european)",
+            "requires 'year'",
+        ),
+        (
+            lambda r: r["coming"][1].update({"year": 2028}),
+            "coming[1] (federal)",
+            "lies outside",
+        ),
+        (
+            lambda r: r["coming"][1].update({"year": 2030}),
+            "coming[1] (federal)",
+            "lies outside",
         ),
         (
             lambda r: r["coming"][0].update({"source_url": "ftp://example.invalid/dates"}),
