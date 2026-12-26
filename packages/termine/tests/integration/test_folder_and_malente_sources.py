@@ -200,6 +200,29 @@ class TestMalenteCalendarDeclarations:
         ):
             assert resolve_place_text(town_alone, lookup) is None
 
+    def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
+        """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""
+        places = load_optional_places(MALENTE_INSTANCE, known_areas={"timmdorf"})
+        assert places is not None
+        lookup = build_place_lookup(places.places)
+
+        for generic in ("Gemeindehaus", "Tränke", "Badestelle / Bolzplatz"):
+            assert resolve_place_text(generic, lookup) is None, (
+                f"Bare generic name {generic!r} must not match a venue"
+            )
+
+        expected = {
+            "Gemeindehaus Scharbeutz": "gemeindehaus-scharbeutz",
+            "Gemeindehaus, Strandallee 111, Scharbeutz, 23683": "gemeindehaus-scharbeutz",
+            "Tränke Timmdorf": "traenke-timmdorf",
+            "Tränke, Dorfstraße 3, Timmdorf-Malente": "traenke-timmdorf",
+            "Badestelle / Bolzplatz Timmdorf": "badestelle-bolzplatz-timmdorf",
+            "Badestelle / Bolzplatz, Am Behlersee, Timmdorf": "badestelle-bolzplatz-timmdorf",
+        }
+        for spelling, slug in expected.items():
+            resolved = resolve_place_text(spelling, lookup)
+            assert resolved is not None and resolved.slug == slug, (spelling, resolved)
+
     @pytest.mark.parametrize("command", ["match", "load"])
     def test_malente_match_and_default_load_succeed_on_fresh_database(
         self,
