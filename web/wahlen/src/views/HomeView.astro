@@ -1,16 +1,17 @@
 ---
 // Start page view rendered at `/` and `/en/`.
-// Shows the latest election of any kind with ranked bars, share, votes, turnout
-// and "Übrige" to unfold, followed by earlier elections (one row each with its
-// strongest three) and official sources. Unfrozen parts (places, dates, council,
-// turnout history) are omitted rather than rendered empty.
+// Shows "Wie hat dein Ort gewählt?" with every place as a one-tap link, the
+// latest election with ranked bars, a compact turnout picture with its last
+// values as text, earlier elections, and official sources.
+import LineChart from "../components/LineChart.svelte";
 import ResultBars from "../components/ResultBars.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, PlaceList, TurnoutHistory } from "../lib/api/client.ts";
 import { formatIsoDate, isoYear } from "../lib/format.ts";
-import { electionPath, electionsPath } from "../lib/pages.ts";
+import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
+import { electionPath, electionsPath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
 import {
 	buildBarItems,
 	buildElectionTitleIndex,
@@ -25,11 +26,18 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	placeList: PlaceList;
+	turnoutHistory: TurnoutHistory;
 }
 
-const { locale, catalogue, detailsBySlug } = Astro.props;
+const { locale, catalogue, detailsBySlug, placeList, turnoutHistory } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+
+const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale);
+const turnoutHeading = turnoutSummary.earliestYear
+	? fill(t.home.turnoutHeadingSince, { year: turnoutSummary.earliestYear })
+	: t.home.turnoutHeading;
 
 const latestRef = catalogue.elections[0] ?? null;
 const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
@@ -81,6 +89,29 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 			</div>
 			<p class="lead">{t.home.subtitle}</p>
 		</div>
+
+		{placeList.places.length > 0 && (
+			<section class="home-places-card arbo-surface" aria-labelledby="home-places-heading" data-home-places>
+				<div class="home-places-head">
+					<h2 id="home-places-heading" class="display-md">
+						{t.home.placesHeading}
+					</h2>
+					<a class="text-link" href={placesPath(locale)}>
+						{t.home.allPlacesLink} <span aria-hidden="true">›</span>
+					</a>
+				</div>
+				<p class="home-places-lead">{t.home.placesLead}</p>
+				<ul class="home-places-list">
+					{placeList.places.map((place) => (
+						<li>
+							<a class="place-chip" href={placePath(locale, place.slug)} lang={dataLang}>
+								{place.name}
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		)}
 
 		{latestRef && latestDetail ? (
 			<article class="latest-card arbo-surface" data-latest-election={latestRef.slug}>
@@ -147,6 +178,38 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 			</article>
 		) : (
 			<p class="lead">{t.home.noElections}</p>
+		)}
+
+		{(turnoutSummary.series.length > 0 || turnoutSummary.lastValues.length > 0) && (
+			<section class="home-turnout-card arbo-surface" aria-labelledby="home-turnout-heading" data-home-turnout-card>
+				<div class="home-places-head">
+					<h2 id="home-turnout-heading" class="display-md">
+						{turnoutHeading}
+					</h2>
+					<a class="text-link" href={turnoutPath(locale)} data-home-turnout-link>
+						{t.home.turnoutDetailLink} <span aria-hidden="true">›</span>
+					</a>
+				</div>
+				{turnoutSummary.series.length > 0 && (
+					<LineChart
+						series={turnoutSummary.series}
+						timelineDates={turnoutSummary.timelineDates}
+						compact={true}
+						forceYMax={100}
+						ariaLabel={fill(t.home.turnoutMiniAria, { municipality: catalogue.area.name })}
+					/>
+				)}
+				{turnoutSummary.lastValues.length > 0 && (
+					<ul class="home-turnout-values tnum" data-home-turnout-values>
+						{turnoutSummary.lastValues.map((item) => (
+							<li class="home-turnout-item">
+								<span class={`top-dot ${item.colourClass}`} aria-hidden="true"></span>
+								<span>{item.text}</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
 		)}
 	</div>
 </section>
@@ -219,6 +282,73 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 .hero-head {
 	display: grid;
 	gap: 0.65rem;
+}
+
+.home-places-card,
+.home-turnout-card {
+	padding: clamp(1rem, 2.8vw, 1.55rem);
+	display: grid;
+	gap: 0.75rem;
+}
+
+.home-places-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.35rem 1rem;
+}
+
+.home-places-lead {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.home-places-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+}
+
+.place-chip {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--blue);
+	font-size: 0.9rem;
+	font-weight: 590;
+	text-decoration: none;
+}
+
+.place-chip:hover {
+	background: var(--area-soft);
+	border-color: var(--area-text);
+	color: var(--area-text);
+}
+
+.home-turnout-values {
+	margin: 0;
+	padding: 0.65rem 0 0;
+	border-top: 1px solid var(--arbo-hairline);
+	list-style: none;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.home-turnout-item {
+	display: flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	font-size: 0.88rem;
+	color: var(--ink);
 }
 
 .latest-card {

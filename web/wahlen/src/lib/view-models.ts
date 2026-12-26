@@ -18,7 +18,7 @@ import type {
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
 import { formatCount, formatPercent, formatPoints, formatSignedCount, readableUnitNumber } from "./format.ts";
-import { contestOrdinalInKind, pickLeadingContestIndex } from "./pages.ts";
+import { contestOrdinalInKind, pickLeadingContestIndex, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
 export interface BarItem {
@@ -59,6 +59,7 @@ export interface PlaceCell {
 export interface PlaceTableRow {
 	id: string;
 	label: string;
+	href?: string;
 	kind: "yardstick" | "place" | "district" | "postal";
 	basis: Basis;
 	basisBadge?: string;
@@ -359,6 +360,7 @@ export function buildPlacesTable(
 	parties: readonly Party[],
 	locale: Locale,
 	activeContestIndex?: number,
+	linkedPlaceSlugs?: ReadonlySet<string>,
 ): PlacesTableModel | null {
 	if (detail.places.length === 0) return null;
 
@@ -436,6 +438,7 @@ export function buildPlacesTable(
 		rows.push({
 			id: placeRowId,
 			label: place.name,
+			href: !linkedPlaceSlugs || linkedPlaceSlugs.has(place.slug) ? placePath(locale, place.slug) : undefined,
 			kind: "place",
 			basis: place.basis,
 			basisBadge: rowBasisBadge,

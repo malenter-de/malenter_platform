@@ -1,0 +1,117 @@
+// Built-site verification for wa-web-places Requirements 1–6:
+// - /orte/ lists every place in API order with entitled count and districts
+// - /ort/<slug>/ renders place header, switcher, kind switch, lines, paired
+//   municipality comparisons, break reason, folded parties, election rows, and membership evidence
+// - /verlauf/<kind>/ renders lines, full party/election table, gaps, and CSV
+// - /wahlbeteiligung/ renders turnout chart, omitted-kind note, postal chart, table, and CSV
+// - Start renders "Wie hat dein Ort gewählt?" and compact turnout with text values
+// - One election links every place row to its /ort/<slug>/ page.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { ensureFixtureDist } from "./helpers/build.mjs";
+
+test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, comparisons, elections, and evidence", async () => {
+	const distDir = ensureFixtureDist();
+
+	// 1. /orte/ preserves exact API order: Oberdorf, Seefeld, Erlenhagen-Mitte.
+	const orteHtml = await readFile(path.join(distDir, "orte/index.html"), "utf8");
+	const cardSlugs = [...orteHtml.matchAll(/data-place-card="([^"]+)"/g)].map((m) => m[1]);
+	assert.deepEqual(cardSlugs, ["oberdorf", "seefeld", "erlenhagen-mitte"]);
+	assert.match(orteHtml, /1\.000 Wahlberechtigte/);
+	assert.match(orteHtml, /Wahlbezirk 1/);
+	assert.match(orteHtml, /Wahlbezirke 3, 4/);
+
+	const placesEnHtml = await readFile(path.join(distDir, "en/places/index.html"), "utf8");
+	assert.match(placesEnHtml, /1,000 entitled voters/);
+
+	// 2. /ort/oberdorf/ renders header meta, zero-JS place switcher, kind switch,
+	//    lines, paired municipality comparisons, break reason, election rows, and membership evidence.
+	const oberdorfHtml = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
+	assert.match(oberdorfHtml, /data-place-switcher/);
+	assert.match(oberdorfHtml, /href="\/ort\/seefeld\/"/);
+	assert.match(oberdorfHtml, /href="\/ort\/erlenhagen-mitte\/"/);
+	assert.match(oberdorfHtml, /data-place-kind-switch[\s\S]*href="\/ort\/oberdorf\/gemeinde\/"/);
+	assert.match(oberdorfHtml, /1\.000 Wahlberechtigte \(2025\) · Wahlbezirk 1/);
+	assert.match(oberdorfHtml, /data-chart-breaks[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
+	assert.match(oberdorfHtml, /data-place-compare[\s\S]*Oberdorf neben Erlenhagen/);
+	assert.match(oberdorfHtml, /beides an der Urne gezählt/);
+	assert.match(oberdorfHtml, /data-folded-series/);
+	assert.match(oberdorfHtml, /data-postal-context[\s\S]*24,0/);
+
+	const electionRows = [...oberdorfHtml.matchAll(/data-place-election-row="([^"]+)"/g)].map((m) => m[1]);
+	assert.deepEqual(electionRows, [
+		"bundestagswahl-2025",
+		"gemeindewahl-2023",
+		"bundestagswahl-2021",
+		"bundestagswahl-2017",
+	]);
+	assert.match(oberdorfHtml, /data-place-membership[\s\S]*Straßenverzeichnis 2021/);
+
+	// Seefeld begins later (2021): 3 election rows, no 2017 row.
+	const seefeldHtml = await readFile(path.join(distDir, "ort/seefeld/index.html"), "utf8");
+	const seefeldRows = [...seefeldHtml.matchAll(/data-place-election-row="([^"]+)"/g)].map((m) => m[1]);
+	assert.deepEqual(seefeldRows, ["bundestagswahl-2025", "gemeindewahl-2023", "bundestagswahl-2021"]);
+});
+
+test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render charts, complete tables, and valid CSV downloads", async () => {
+	const distDir = ensureFixtureDist();
+
+	// 3. /verlauf/bundestag/
+	const histHtml = await readFile(path.join(distDir, "verlauf/bundestag/index.html"), "utf8");
+	assert.match(histHtml, /data-history-chart[\s\S]*data-line-chart/);
+	assert.match(histHtml, /data-history-table/);
+	const partyRows = [...histHtml.matchAll(/data-history-party-row="([^"]+)"/g)].map((m) => m[1]);
+	assert.ok(partyRows.length >= 13, `Expected >= 13 parties in federal history table, got ${partyRows.length}`);
+	assert.ok(partyRows.includes("bsw") && partyRows.includes("piraten") && partyRows.includes("oedp"));
+	const histCsvHref = histHtml.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
+	assert.ok(histCsvHref, "Missing CSV download on /verlauf/bundestag/");
+	const histCsv = decodeURIComponent(histCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(histCsv, /Christlich Demokratische Union Deutschlands,cdu/);
+	assert.match(histCsv, /Piratenpartei Deutschland,piraten/);
+
+	// 4. /wahlbeteiligung/
+	const turnoutHtml = await readFile(path.join(distDir, "wahlbeteiligung/index.html"), "utf8");
+	assert.match(turnoutHtml, /data-turnout-chart[\s\S]*data-line-chart/);
+	assert.match(turnoutHtml, /data-turnout-omitted[\s\S]*Europawahl/);
+	assert.match(turnoutHtml, /data-postal-chart[\s\S]*data-line-chart/);
+	assert.match(turnoutHtml, /data-turnout-table/);
+	const turnoutRows = [...turnoutHtml.matchAll(/data-turnout-row="([^"]+)"/g)].map((m) => m[1]);
+	assert.equal(turnoutRows.length, 5);
+	const turnoutCsvHref = turnoutHtml.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
+	assert.ok(turnoutCsvHref, "Missing CSV download on /wahlbeteiligung/");
+	const turnoutCsv = decodeURIComponent(turnoutCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(turnoutCsv, /Bundestagswahl 2025,2025-02-23/);
+	assert.match(turnoutCsv, /Europawahl 2024,2024-06-09/);
+});
+
+test("Req 6: Start page shows 'Wie hat dein Ort gewählt?' + compact turnout, and One election links every place", async () => {
+	const distDir = ensureFixtureDist();
+
+	const homeDe = await readFile(path.join(distDir, "index.html"), "utf8");
+	assert.match(homeDe, /Wie hat dein Ort gewählt\?/);
+	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/oberdorf\/"/);
+	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/seefeld\/"/);
+	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/erlenhagen-mitte\/"/);
+	assert.match(homeDe, /data-home-turnout-card[\s\S]*data-line-chart/);
+	assert.match(homeDe, /data-home-turnout-values[\s\S]*82,0/);
+	assert.match(homeDe, /href="\/wahlbeteiligung\/"/);
+
+	const homeEn = await readFile(path.join(distDir, "en/index.html"), "utf8");
+	assert.match(homeEn, /How did your place vote\?/);
+	assert.match(homeEn, /href="\/en\/place\/oberdorf\/"/);
+	assert.match(homeEn, /href="\/en\/turnout\/"/);
+
+	// One election links each place row to its /ort/<slug>/ page.
+	const btw25De = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+	const placesSectionDe = btw25De.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
+	assert.match(placesSectionDe, /href="\/ort\/oberdorf\/"/);
+	assert.match(placesSectionDe, /href="\/ort\/seefeld\/"/);
+	assert.match(placesSectionDe, /href="\/ort\/erlenhagen-mitte\/"/);
+
+	const btw25En = await readFile(path.join(distDir, "en/election/bundestagswahl-2025/index.html"), "utf8");
+	const placesSectionEn = btw25En.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
+	assert.match(placesSectionEn, /href="\/en\/place\/oberdorf\/"/);
+});

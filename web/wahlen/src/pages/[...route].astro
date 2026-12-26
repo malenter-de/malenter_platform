@@ -103,7 +103,15 @@ const footerKinds = publishedElectionKinds(catalogue);
 	release={catalogue.release}
 	historyKinds={footerKinds}
 >
-	{page.view === "home" && <HomeView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />}
+	{page.view === "home" && (
+		<HomeView
+			locale={locale}
+			catalogue={catalogue}
+			detailsBySlug={detailsBySlug}
+			placeList={placeList}
+			turnoutHistory={turnoutHistory}
+		/>
+	)}
 	{page.view === "elections" && (
 		<ElectionsView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} filterKind={page.filterKind} />
 	)}
@@ -112,6 +120,7 @@ const footerKinds = publishedElectionKinds(catalogue);
 			locale={locale}
 			catalogue={catalogue}
 			detail={activeDetail}
+			placeList={placeList}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
 		/>

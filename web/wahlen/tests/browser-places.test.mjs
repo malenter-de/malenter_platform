@@ -1,0 +1,194 @@
+// Live headless Chromium + axe-core verification for wa-web-places routes
+// (Requirement 9):
+// - Zero horizontal overflow at 320 px, 375 px, and 1280 px in light and dark
+// - Zero axe-core accessibility violations across places, place, history, turnout
+// - Full functionality without JavaScript (using withoutScript helper):
+//   place switcher, folded small parties, kind switch, 320 px narrow SVG chart
+// - Print media and forced-colors emulation (light + dark schemes).
+
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { ensureFixtureDist } from "./helpers/build.mjs";
+import {
+	findHeadlessChrome,
+	launchCdpBrowser,
+	loadAxeCoreSource,
+	startStaticServer,
+	withoutScript,
+} from "./helpers/chrome.mjs";
+
+const NEW_ROUTES = [
+	"/orte/",
+	"/en/places/",
+	"/ort/oberdorf/",
+	"/ort/erlenhagen-mitte/",
+	"/en/place/oberdorf/",
+	"/verlauf/bundestag/",
+	"/en/history/federal/",
+	"/wahlbeteiligung/",
+	"/en/turnout/",
+];
+
+const chromeBin = findHeadlessChrome();
+let server;
+let browser;
+let axeSource = null;
+
+before(async () => {
+	if (!chromeBin) return;
+	const distDir = ensureFixtureDist();
+	server = await startStaticServer(distDir);
+	browser = await launchCdpBrowser(chromeBin);
+	const loaded = await loadAxeCoreSource();
+	axeSource = loaded?.source ?? null;
+});
+
+after(async () => {
+	if (browser) await browser.close();
+	if (server) await server.close();
+});
+
+async function runAxe(label, { skip = [] } = {}) {
+	if (!axeSource) throw new Error("axe-core bundle not found");
+	await browser.eval(`(() => { if (!window.axe) { ${axeSource} } })()`);
+	const result = await browser.eval(`(async () => {
+		const r = await window.axe.run(document, {
+			runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] },
+			rules: ${JSON.stringify(Object.fromEntries(skip.map((rule) => [rule, { enabled: false }])))},
+		});
+		return r.violations.map(v => ({
+			id: v.id,
+			impact: v.impact,
+			help: v.help,
+			nodes: v.nodes.slice(0, 3).map(n => n.html)
+		}));
+	})()`);
+	assert.deepEqual(result, [], `${label}: axe-core found violations:\n${JSON.stringify(result, null, 2)}`);
+}
+
+test("new views have zero horizontal overflow and zero axe violations at 320, 375 and 1280 px in light & dark", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const theme of ["light", "dark"]) {
+		for (const width of [320, 375, 1280]) {
+			await browser.setViewport(width, 900);
+			const routes =
+				width === 375 ? ["/orte/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"] : NEW_ROUTES;
+			for (const route of routes) {
+				await browser.goto(`${server.origin}${route}`);
+				await browser.eval(`(() => {
+					document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+					return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+				})()`);
+
+				const metrics = await browser.eval(`(() => ({
+					scrollWidth: document.documentElement.scrollWidth,
+					clientWidth: document.documentElement.clientWidth
+				}))()`);
+				assert.ok(
+					metrics.scrollWidth <= metrics.clientWidth,
+					`${route} (${theme} @ ${width}px): horizontal overflow (${metrics.scrollWidth} > ${metrics.clientWidth})`,
+				);
+
+				await runAxe(`${route} (${theme} @ ${width}px)`);
+			}
+		}
+	}
+});
+
+test("places, charts, folded parties, and place switcher work without JavaScript (including 320 px narrow SVG)", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await withoutScript(browser, async (page) => {
+		// 1. At 320 px on /ort/oberdorf/ without JS: narrow SVG is visible, wide SVG hidden, zero overflow.
+		await page.setViewport(320, 900);
+		await page.goto(`${server.origin}/ort/oberdorf/`);
+		const placeNoJs = await page.eval(`(() => {
+			const wide = document.querySelector("[data-place-series-card] .chart-svg-wide");
+			const narrow = document.querySelector("[data-place-series-card] .chart-svg-narrow");
+			const switcher = document.querySelector("[data-place-switcher]");
+			const switcherClosedBefore = Boolean(switcher) && !switcher.open;
+			if (switcher) switcher.querySelector("summary").click();
+			const switcherLinks = switcher ? switcher.querySelectorAll("a").length : 0;
+
+			const folded = document.querySelector("[data-place-series-card] [data-folded-series]");
+			const foldedClosedBefore = Boolean(folded) && !folded.open;
+			if (folded) folded.querySelector("summary").click();
+			const foldedOpenAfter = Boolean(folded?.open);
+
+			const breaksText = document.querySelector("[data-place-series-card] [data-chart-breaks]")?.textContent?.trim() ?? "";
+
+			return {
+				overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+				wideHidden: Boolean(wide) && getComputedStyle(wide).display === "none",
+				narrowVisible: Boolean(narrow) && getComputedStyle(narrow).display !== "none",
+				switcherClosedBefore,
+				switcherOpenAfter: Boolean(switcher?.open),
+				switcherLinks,
+				foldedClosedBefore,
+				foldedOpenAfter,
+				breaksText,
+			};
+		})()`);
+
+		assert.equal(placeNoJs.overflow, false, "/ort/oberdorf/ @ 320px must not overflow without JS");
+		assert.equal(placeNoJs.wideHidden, true, "Wide SVG must be hidden at 320px");
+		assert.equal(placeNoJs.narrowVisible, true, "Narrow SVG must be visible at 320px");
+		assert.equal(placeNoJs.switcherClosedBefore, true);
+		assert.equal(placeNoJs.switcherOpenAfter, true, "Place switcher must open without JS");
+		assert.equal(placeNoJs.switcherLinks, 3);
+		assert.equal(placeNoJs.foldedClosedBefore, true);
+		assert.equal(placeNoJs.foldedOpenAfter, true, "Folded parties <details> must open without JS");
+		assert.match(placeNoJs.breaksText, /Seefeld/, "Break reason must be readable without hover or JS");
+
+		// 2. Kind switch link navigates to municipal council without JS.
+		await page.goto(`${server.origin}/ort/oberdorf/gemeinde/`);
+		const activeKind = await page.eval(
+			`document.querySelector('[data-place-kind-switch] a[aria-current="page"]')?.textContent?.trim()`,
+		);
+		assert.equal(activeKind, "Gemeinde");
+	});
+});
+
+test("print media and forced-colors mode work cleanly on place, history, and turnout views", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+
+	// Print media hides switchers and CSV bar, keeps wide SVG visible.
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	const printMetrics = await browser.eval(`(() => ({
+		switcherHidden: getComputedStyle(document.querySelector("[data-place-switcher]")).display === "none",
+		kindSwitchHidden: getComputedStyle(document.querySelector("[data-place-kind-switch]")).display === "none",
+		wideSvgVisible: getComputedStyle(document.querySelector("[data-place-series-card] .chart-svg-wide")).display !== "none",
+	}))()`);
+	assert.deepEqual(printMetrics, { switcherHidden: true, kindSwitchHidden: true, wideSvgVisible: true });
+
+	// Forced-colors emulation (light + dark): axe-core clean & lines/markers rendered.
+	for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		for (const scheme of ["light", "dark"]) {
+			await browser.send("Emulation.setEmulatedMedia", {
+				media: "screen",
+				features: [
+					{ name: "forced-colors", value: "active" },
+					{ name: "prefers-color-scheme", value: scheme },
+				],
+			});
+			await runAxe(`${route} (forced-colors ${scheme})`, { skip: ["color-contrast"] });
+			const svgCount = await browser.eval(`document.querySelectorAll(".line-chart-svg .series-line").length`);
+			assert.ok(svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
+		}
+	}
+	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+});
