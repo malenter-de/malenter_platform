@@ -3,7 +3,7 @@ description: >-
   The tables read from a document but not released, one row each, with the
   unit they belong to and the reason, copied when the release is written,
   so that an answer can name them without reading anything but `published`.
-primary_key: [release_id, sha256, unit_slug, statement, part]
+primary_key: [release_id, plan_year, sha256, unit_slug, statement, part]
 columns:
   - name: release_id
     type: integer
@@ -38,3 +38,6 @@ columns:
     type: text
     nullable: true
     description: Plain-language English explanation for readers saying why the table was not released; null when none was provided.
+  - name: plan_year
+    type: integer
+    description: The plan year (or closing fiscal year) of the document load the held-back table belongs to.

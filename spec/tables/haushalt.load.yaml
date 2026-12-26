@@ -2,7 +2,9 @@ table: haushalt.load
 description: >-
   One reading of one budget document into the database. Rows are never
   overwritten: reading a document again is a new load, and the current
-  one is the latest per document (view `haushalt.current_load`).
+  one is the latest per `(document_id, plan_year)` (view
+  `haushalt.current_load`), so a two-year budget document carries two
+  plan years side by side without the second displacing the first.
 primary_key: [id]
 columns:
   - name: id

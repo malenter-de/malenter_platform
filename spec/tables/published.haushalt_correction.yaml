@@ -4,7 +4,7 @@ description: >-
   document, one row per amended cell, refiled table, or zero-replaced table,
   copied when the release is written so that read-API answers can name every
   correction without reading anything but `published`.
-primary_key: [release_id, sha256, position]
+primary_key: [release_id, plan_year, sha256, position]
 columns:
   - name: release_id
     type: integer
@@ -146,3 +146,6 @@ columns:
     type: jsonb
     nullable: true
     description: "For a `zero_table` correction, per-column printed headline totals of the table before replacing it with zero, so printed figures stay reachable as one entry per table; null for `amend` and `refile`."
+  - name: plan_year
+    type: integer
+    description: The plan year (or closing fiscal year) of the document load the correction belongs to.

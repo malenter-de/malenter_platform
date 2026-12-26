@@ -29,11 +29,17 @@ columns:
     description: Whether rows are broken down into items.
   - name: pages
     type: "integer[]"
-    description: "The pages it stands on, counted from 1."
+    description: "The PDF pages it stands on, counted from 1; empty for line-based files."
+  - name: source_lines
+    type: "integer[]"
+    description: "The 1-based file line numbers it stands on for line-based files (CSV, spreadsheets); empty for PDF documents."
+  - name: form_free
+    type: boolean
+    description: "Whether the table was read without a state model form (flat product × account × amount list); false for statutory model-form tables."
   - name: check_status
     type: text
-    description: What recomputing the printed totals found (packages/budget_pdf/README.md).
-    codes: [exact, rounding, failed, incomplete]
+    description: What recomputing the table's totals found (`spec/readings/budget_reading.md`).
+    codes: [exact, rounding, sums_only, unchecked, failed, incomplete]
   - name: check_notes
     type: text
     nullable: true

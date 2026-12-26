@@ -714,15 +714,25 @@ components:
         over into the next fiscal year.
     Check:
       type: string
-      enum: [exact, rounding]
+      enum: [exact, rounding, sums_only, unchecked]
       description: >-
         What recomputing a table's printed totals found: `exact` every
-        total equals the sum of its rows, `rounding` some differ by no more
-        than rounding of cents to euros explains. For annual accounts,
-        totals are checked to the exact cent before each cell is rounded
-        independently half away from zero to whole euros, so rounded euro
-        cells of an `exact` accounts table may differ from the sum of its
-        rounded rows by rounding.
+        total of the state model form equals the sum of its rows, `rounding`
+        some differ by no more than rounding of cents to euros explains,
+        `sums_only` a form-free table without a state model form passed every
+        printed column sum it carried, and `unchecked` a form-free table
+        carried no printed totals to prove (nothing without a checked model
+        form is ever labeled `exact`). For annual accounts, totals are checked
+        to the exact cent before each cell is rounded independently half away
+        from zero to whole euros, so rounded euro cells of an `exact` accounts
+        table may differ from the sum of its rounded rows by rounding.
+    ItemKind:
+      type: string
+      enum: [account, product, subrow]
+      description: >-
+        What a non-null `item` / `item_no` identifies: `account` (single
+        account), `product` (budget product), or `subrow` (alphabetic sub-row
+        of the model form such as `35a`).
     LensId:
       type: string
       enum: [task, department]
@@ -822,6 +832,10 @@ components:
           pattern: "^[0-9a-f]{64}$"
           description: SHA-256 of the file that was read; a file fetched later may differ.
         pages: {type: integer}
+        source_lines:
+          type: [integer, "null"]
+          minimum: 0
+          description: Number of lines in a line-based source file (CSV, spreadsheet); null or omitted for PDF documents.
         fetched_at: {type: string, format: date-time}
         tables: {type: integer, description: Number of tables released from it.}
         held_back:
@@ -976,6 +990,14 @@ components:
             amount that equals the printed row, the page of the overall plan
             that prints it; null for any other aggregate across multiple pages
             or summed upper unit.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents.
+        supplement_source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents.
         derived:
           type: boolean
           description: >-
@@ -1920,9 +1942,13 @@ components:
             Citation of the state chart-of-accounts entry that classified or
             expanded this account, or null when no chart entry matched.
         page:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
-          description: The PDF page the account stands on, counted from 1.
+          description: The 1-based PDF page the account stands on, or null for line-based source files.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: The 1-based line number in a line-based source file, or null for PDF documents.
         amounts:
           type: array
           description: >-
@@ -2390,9 +2416,13 @@ components:
         detailed: {type: boolean, description: Whether rows are broken down into items.}
         pages:
           type: array
-          minItems: 1
-          description: The pages of the document the table stands on, counted from 1.
+          minItems: 0
+          description: The 1-based PDF pages of the document the table stands on; empty for line-based files.
           items: {type: integer}
+        source_lines:
+          type: array
+          description: The 1-based line numbers of a line-based source file the table spans; empty or omitted for PDF documents.
+          items: {type: integer, minimum: 1}
         check: {$ref: "#/components/schemas/Check"}
         columns:
           type: array
@@ -2410,11 +2440,23 @@ components:
       required: [row, item, breakdown, total, groups, label, page, amounts]
       properties:
         row:
-          type: integer
-          description: The row's number in the model form; for an item, the row it stands below.
+          type: [integer, "null"]
+          description: The row's number in the model form; for an item, the row it stands below; null for form-free tables without a state model form.
         item:
           type: [string, "null"]
-          description: "For an item below a row, its number: an account (`4012000`) or a product; null for the row itself."
+          deprecated: true
+          description: "Deprecated: use `item_kind`, `account` and `product` instead. For an item below a row, its number: an account (`4012000`), a product (`11120`), or a sub-row (`35a`); null for a model-form row itself."
+        item_kind:
+          oneOf:
+            - {$ref: "#/components/schemas/ItemKind"}
+            - {type: "null"}
+          description: "Semantic kind of `item` (`account`, `product`, or `subrow`), or null for a model-form row itself."
+        account:
+          type: [string, "null"]
+          description: "Account number when `item_kind` is `account`; null otherwise."
+        product:
+          type: [string, "null"]
+          description: "Product number when `item_kind` is `product` or when a form-free row carries a product alongside an account; null otherwise."
         breakdown:
           type: [boolean, "null"]
           description: For an item, whether the row is the sum of its items; null for a row.
@@ -2489,7 +2531,14 @@ components:
           description: >-
             Citation of the state chart-of-accounts entry that classified or
             expanded this account, or null when no chart entry matched.
-        page: {type: integer}
+        page:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based PDF page this line stands on; null for line-based source files.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based source file; null for PDF documents.
         amounts:
           type: array
           description: Whole euros, one per entry of the table's `columns`; null for a blank cell.
@@ -2565,8 +2614,22 @@ components:
         unit_slug: {type: string}
         part: {type: integer}
         position: {type: integer}
-        row_no: {type: integer}
-        item_no: {type: [string, "null"]}
+        row_no: {type: [integer, "null"]}
+        item_no:
+          type: [string, "null"]
+          deprecated: true
+          description: "Deprecated: use `item_kind`, `account` and `product` instead."
+        item_kind:
+          oneOf:
+            - {$ref: "#/components/schemas/ItemKind"}
+            - {type: "null"}
+          description: "Semantic kind of `item_no` (`account`, `product`, or `subrow`); null for a model-form row itself."
+        account:
+          type: [string, "null"]
+          description: "Account number when `item_kind` is `account`; null otherwise."
+        product:
+          type: [string, "null"]
+          description: "Product number when `item_kind` is `product` or when a form-free row carries a product alongside an account; null otherwise."
         breakdown: {type: [boolean, "null"]}
         is_total: {type: boolean}
         account_groups:
@@ -2580,6 +2643,10 @@ components:
         check_status: {$ref: "#/components/schemas/Check"}
         document_sha256: {type: string}
         page: {type: [integer, "null"]}
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based source file; null for PDF documents or derived upper-unit sums.
         supplement:
           type: [integer, "null"]
           minimum: 1
@@ -2597,6 +2664,10 @@ components:
           type: [integer, "null"]
           minimum: 1
           description: Page in the plan document as first decided where the replaced amount stood; null when unchanged.
+        replaced_source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based plan document as first decided where the replaced amount stood; null for PDF documents or unchanged amounts.
         supplement_derived:
           description: How a supplemented figure in force was derived when not printed verbatim (`partial_delta`, `upper_sum`, or `overall_attribution`); null for verbatim figures.
           oneOf:

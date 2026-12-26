@@ -2,7 +2,7 @@ table: published.haushalt_amount
 description: >-
   The released amounts of the budget, one row per amount with everything
   needed to read it alone. Written by the release and nothing else; holds
-  only tables whose check is `exact` or `rounding`.
+  only tables whose check is `exact`, `rounding`, `sums_only` or `unchecked`.
 primary_key: [release_id, plan_year, statement, unit_slug, part, position, column_no]
 columns:
   - name: release_id
@@ -30,11 +30,12 @@ columns:
     description: "The line's place in its table."
   - name: row_no
     type: integer
-    description: "The row's number in the model form; for an item, the row it stands below."
+    nullable: true
+    description: "The row's number in the model form; for an item, the row it stands below; null for form-free tables without a state model form."
   - name: item_no
     type: text
     nullable: true
-    description: "The item's number; null for the row itself."
+    description: "Deprecated: use `item_kind`, `account` and `product` instead. The item's number; null for a model-form row itself."
   - name: breakdown
     type: boolean
     nullable: true
@@ -66,14 +67,14 @@ columns:
   - name: check_status
     type: text
     description: "What recomputing the table's totals found."
-    codes: [exact, rounding]
+    codes: [exact, rounding, sums_only, unchecked]
   - name: document_sha256
     type: char(64)
     description: "SHA-256 of the document, as in `published.haushalt_document`."
   - name: page
     type: integer
     nullable: true
-    description: "The page of the document the amount stands on; null for upper-unit sums computed from descendant leaves in force (supplement_derived = 'upper_sum') or overall financing rows attributed to the unique financing leaf (supplement_derived = 'overall_attribution')."
+    description: "The 1-based PDF page of the document the amount stands on; null for line-based files (where `source_line` is set) or for upper-unit sums computed from descendant leaves in force (`supplement_derived = 'upper_sum'`) or overall financing rows attributed to the unique financing leaf (`supplement_derived = 'overall_attribution'`)."
   - name: supplement
     type: smallint
     nullable: true
@@ -96,3 +97,24 @@ columns:
     nullable: true
     codes: [partial_delta, upper_sum, overall_attribution]
     description: "How a supplemented figure in force was derived when not printed verbatim on a supplement page: `partial_delta` when a reviewed partial supplement unit applied its change to a combined plan unit, `upper_sum` when an upper unit was summed from its leaves in force, `overall_attribution` when an overall financial-plan financing row was attributed to the sole financial leaf carrying financing activity; null for verbatim printed figures."
+  - name: item_kind
+    type: text
+    nullable: true
+    codes: [account, product, subrow]
+    description: "What `item_no` identifies: `account` (single account), `product` (budget product), or `subrow` (alphabetic sub-row of the model form such as `35a`); null for a model-form row itself."
+  - name: account
+    type: text
+    nullable: true
+    description: "Account number when `item_kind = 'account'`; null otherwise."
+  - name: product
+    type: text
+    nullable: true
+    description: "Product number when `item_kind = 'product'` or when a form-free row carries a product alongside an account; null otherwise."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "The 1-based line number in a line-based source file (CSV, spreadsheet); null for PDF documents (where `page` is set) or derived upper-unit sums."
+  - name: replaced_source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based plan document as first decided where the replaced amount stood; null for PDF documents or unchanged amounts."
