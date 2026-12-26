@@ -554,7 +554,10 @@ export interface components {
 			official_url: string;
 			/** @description SHA-256 of the file that was read. */
 			sha256: string;
+			/** @description Page count for PDF documents (0 for line-based files). */
 			pages: number;
+			/** @description Line count for line-based supplementary budget files; null or omitted for PDF documents. */
+			source_lines?: number | null;
 			/** @description Date the source lists for the supplementary budget (for example the official notice date); null when unknown. */
 			source_date: string | null;
 		};
