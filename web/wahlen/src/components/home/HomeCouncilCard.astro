@@ -73,10 +73,10 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 				</g>
 			))}
 
-			<text class="center-total tnum" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="-14">
+			<text class="center-total tnum" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="-16">
 				{vm.hemicycle.total}
 			</text>
-			<text class="center-caption" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="4">
+			<text class="center-caption" x={vm.hemicycle.cx} y={vm.hemicycle.cy} text-anchor="middle" dy="6">
 				{t.council.seatsWord}
 			</text>
 		</svg>
@@ -125,7 +125,7 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 .home-council-svg {
 	display: block;
 	width: 100%;
-	max-width: 17rem;
+	max-width: 21rem;
 	height: auto;
 }
 
@@ -139,7 +139,7 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 
 .majority-label {
 	fill: var(--ink);
-	font-size: 14px;
+	font-size: 17px;
 	font-weight: 620;
 	font-family: var(--body);
 }
@@ -165,14 +165,14 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 
 .center-total {
 	fill: var(--ink);
-	font-size: 28px;
+	font-size: 30px;
 	font-weight: 680;
 	font-family: var(--body);
 }
 
 .center-caption {
 	fill: var(--muted);
-	font-size: 13px;
+	font-size: 17px;
 	font-weight: 540;
 	font-family: var(--body);
 }

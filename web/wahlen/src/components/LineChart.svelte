@@ -75,16 +75,16 @@ const {
 }: Props = $props();
 
 const WIDE_OPTS = $derived({
-	width: paired ? 480 : 680,
+	width: compact ? 340 : paired ? 480 : 680,
 	height: compact ? 186 : paired ? 190 : 284,
-	padLeft: 34,
-	padRight: paired ? 204 : 224,
+	padLeft: compact ? 30 : 34,
+	padRight: compact ? 168 : paired ? 204 : 224,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 21 : 18,
-	minTickGap: 36,
-	maxLabelChars: 24,
-	maxLabelSecondLineChars: paired ? 20 : 22,
+	minTickGap: compact ? 42 : 36,
+	maxLabelChars: compact ? 18 : 24,
+	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : 22,
 	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
