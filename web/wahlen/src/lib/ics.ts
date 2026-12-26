@@ -106,8 +106,10 @@ export function buildComingIcs({ coming, locale, siteOrigin, datesPagePath }: Bu
 		`X-WR-CALNAME:${escapeIcsText(calName)}`,
 	];
 
+	let hasEvent = false;
 	for (const entry of coming.coming) {
 		if (entry.certainty !== "fixed" || entry.from === null) continue;
+		hasEvent = true;
 
 		const descriptionParts = [
 			fill(t.icsDescMunicipality, { municipality: coming.area.name }),
@@ -130,6 +132,23 @@ export function buildComingIcs({ coming, locale, siteOrigin, datesPagePath }: Bu
 			`URL:${datesPageUrl}`,
 			`DESCRIPTION:${escapeIcsText(descriptionParts.join("\n"))}`,
 			"END:VEVENT",
+		);
+	}
+
+	// RFC 5545 section 3.6 requires at least one component inside VCALENDAR.
+	// When no election day is fixed yet, include a minimal Etc/UTC VTIMEZONE so
+	// strict parsers accept the calendar while it still carries zero VEVENTs.
+	if (!hasEvent) {
+		lines.push(
+			"BEGIN:VTIMEZONE",
+			"TZID:Etc/UTC",
+			"BEGIN:STANDARD",
+			"DTSTART:19700101T000000",
+			"TZOFFSETFROM:+0000",
+			"TZOFFSETTO:+0000",
+			"TZNAME:UTC",
+			"END:STANDARD",
+			"END:VTIMEZONE",
 		);
 	}
 
