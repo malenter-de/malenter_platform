@@ -65,6 +65,7 @@ _TURNOUT_LABELS: dict[str, str] = {
     "briefwähler/-innen": "voters_postal",
     "darunter briefwähler": "voters_postal",
 }
+_TURNOUT_SHARE_LABELS = frozenset({"wahlbeteiligung", "beteiligung"})
 _TOTAL_LABELS = frozenset({"gesamt", "insgesamt", "summe", "stimmen gesamt", "gesamtstimmen"})
 _PUBLISHER_HINT_RE = re.compile(
     r"\b(?:kreis|landrat|wahlleiter|kreiswahlleiter|gemeinde\s+der|stadt|amt)\b",
@@ -178,18 +179,30 @@ def _verify_totals_and_shares(
                     tot_ref,
                     f"sum of option seats ({sum_option_seats}) != printed total seats ({tot_seats})",
                 )
-        if tot_share and valid:
-            _, tot_dp = parse_german_share(tot_share, place=tot_ref)
-            mismatch = check_share(
-                tot_share,
-                numerator=tot_votes,
-                denominator=valid,
-                decimal_places=tot_dp,
-                label="Gesamt",
-                source_ref=tot_ref,
-            )
-            if mismatch is not None:
-                notes.append(mismatch)
+        if tot_share:
+            if valid:
+                _, tot_dp = parse_german_share(tot_share, place=tot_ref)
+                mismatch = check_share(
+                    tot_share,
+                    numerator=tot_votes,
+                    denominator=valid,
+                    decimal_places=tot_dp,
+                    label="Gesamt",
+                    source_ref=tot_ref,
+                )
+                if mismatch is not None:
+                    notes.append(mismatch)
+            else:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(
+                            f"Unchecked printed share (Gesamt): {tot_share!r} "
+                            "(valid votes denominator unavailable)"
+                        ),
+                        source_ref=tot_ref,
+                    )
+                )
     elif valid is not None and sum_option_votes != valid:
         raise refusal(
             "column_sum_mismatch",
@@ -270,12 +283,14 @@ def read_html_table(
 
     for row in rows[hdr_idx + 1 :]:
         if seats_col is None:
+            found_sitze = False
             for c_idx, cell in enumerate(row.cells):
                 if cell.strip().lower() == "sitze":
                     seats_col = c_idx
                     in_options = True
+                    found_sitze = True
                     break
-            if in_options and not _label_in_row(row, votes_col):
+            if found_sitze and not _label_in_row(row, votes_col):
                 continue
 
         label = _label_in_row(row, votes_col)
@@ -293,6 +308,24 @@ def read_html_table(
 
         low_label = label.lower()
         ref = f"{filename}:line {row.line}"
+        if low_label in _TURNOUT_SHARE_LABELS and share_raw and not votes_raw:
+            if "voters" in turnout_vals and "entitled" in turnout_vals:
+                turnout_shares.append(
+                    (label, share_raw, turnout_vals["voters"], turnout_vals["entitled"], ref)
+                )
+            else:
+                notes.append(
+                    ReadingNote(
+                        code="source_remark",
+                        message=(
+                            f"Unchecked printed share ({label}): {share_raw!r} "
+                            "(missing voters/entitled denominator)"
+                        ),
+                        source_ref=ref,
+                    )
+                )
+            continue
+
         if low_label in _TURNOUT_LABELS and not in_options:
             field = _TURNOUT_LABELS[low_label]
             if "%" in votes_raw:
@@ -306,8 +339,21 @@ def read_html_table(
             if share_raw:
                 if field == "voters" and "entitled" in turnout_vals:
                     turnout_shares.append((label, share_raw, val, turnout_vals["entitled"], ref))
-                elif field in ("invalid", "valid") and "voters" in turnout_vals:
+                elif field in ("invalid", "valid", "voters_postal") and "voters" in turnout_vals:
                     turnout_shares.append((label, share_raw, val, turnout_vals["voters"], ref))
+                elif field == "entitled" and val > 0:
+                    turnout_shares.append((label, share_raw, val, val, ref))
+                else:
+                    notes.append(
+                        ReadingNote(
+                            code="source_remark",
+                            message=(
+                                f"Unchecked printed share ({label}): {share_raw!r} "
+                                "(denominator unavailable)"
+                            ),
+                            source_ref=ref,
+                        )
+                    )
             if field == "valid":
                 in_options = True
             continue
@@ -324,6 +370,14 @@ def read_html_table(
             total_row = (row.line, total_votes, share_raw, total_seats)
             continue
 
+        if not label and votes_raw:
+            raise refusal(
+                "unlabeled_vote_row",
+                ref,
+                "found vote count in HTML table row without a label",
+                snippet=votes_raw,
+            )
+
         if label and votes_raw:
             if "%" in votes_raw:
                 raise refusal(
@@ -335,6 +389,17 @@ def read_html_table(
             votes_val = parse_german_int(votes_raw, place=ref)
             seats_val = parse_german_int(seats_raw, place=ref) if seats_raw else None
             option_rows.append((row.line, label, votes_val, share_raw, seats_val))
+        elif share_raw:
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=(
+                        f"Unchecked printed share ({label or 'unlabeled row'}): "
+                        f"{share_raw!r} (count cell is empty)"
+                    ),
+                    source_ref=ref,
+                )
+            )
         elif label:
             trailing_remarks.append((row.line, label))
 

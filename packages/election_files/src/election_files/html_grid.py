@@ -33,14 +33,17 @@ _VOID_ELEMENTS = frozenset(
         "wbr",
     }
 )
-_CSS_HIDDEN_RULE_RE = re.compile(
-    r"\.([A-Za-z_][A-Za-z0-9_-]*)\s*\{([^}]*)\}",
-    re.DOTALL,
-)
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+_CSS_RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}", re.DOTALL)
 _HIDDEN_STYLE_RE = re.compile(
-    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|"
+    r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
     r"opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)|"
-    r"font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?:\s*;|\s*$))",
+    r"font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?:\s*;|\s*$)|"
+    r"(?<![a-z-])color\s*:\s*(?:white|#fff(?:fff)?(?![0-9a-f])|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)))",
+    re.IGNORECASE,
+)
+_NON_WHITE_BG_RE = re.compile(
+    r"background(?:-color)?\s*:\s*(?!\s*(?:none|transparent|white|#fff(?:fff)?(?![0-9a-f])|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)))",
     re.IGNORECASE,
 )
 
@@ -51,32 +54,99 @@ def norm_html_ws(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def _is_hidden_attrs(attrs_map: dict[str, str | None], hidden_classes: set[str]) -> bool:
-    """Return True when HTML attributes or static CSS class hide an element."""
-    if "hidden" in attrs_map:
+def _is_hidden_style_block(css_body: str) -> bool:
+    """Return True if a CSS declaration block hides text (display/visibility/opacity/font-size/white ink)."""
+    if not _HIDDEN_STYLE_RE.search(css_body):
+        return False
+    # White ink on an explicitly non-white background is visible (unless another hide rule applies).
+    if re.search(
+        r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
+        r"opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)|"
+        r"font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?:\s*;|\s*$))",
+        css_body,
+        re.IGNORECASE,
+    ):
         return True
-    aria = (attrs_map.get("aria-hidden") or "").strip().lower()
-    if aria == "true":
+    return not _NON_WHITE_BG_RE.search(css_body)
+
+
+def _match_simple_selector(sel: str, tag: str, elem_id: str, classes: frozenset[str]) -> bool:
+    """Match a simple CSS selector (``tag``, ``.cls``, ``#id``, ``tag.cls``, ``tag#id``)."""
+    part = sel.strip()
+    if not part:
+        return False
+    if part == "*":
         return True
-    style = attrs_map.get("style") or ""
-    if style and _HIDDEN_STYLE_RE.search(style):
+    if part.startswith("."):
+        return part[1:] in classes
+    if part.startswith("#"):
+        return bool(elem_id) and elem_id == part[1:]
+    if "." in part:
+        t_part, c_part = part.split(".", 1)
+        return (not t_part or t_part.lower() == tag) and c_part in classes
+    if "#" in part:
+        t_part, i_part = part.split("#", 1)
+        return (not t_part or t_part.lower() == tag) and elem_id == i_part
+    return part.lower() == tag
+
+
+def _extract_hidden_selectors(css_text: str) -> list[tuple[str, ...]]:
+    """Extract static selector chains declared hidden inside a ``<style>`` block."""
+    cleaned = _CSS_COMMENT_RE.sub("", css_text)
+    cleaned = cleaned.replace("<!--", "").replace("-->", "")
+    chains: list[tuple[str, ...]] = []
+    for match in _CSS_RULE_RE.finditer(cleaned):
+        raw_sels, body = match.group(1), match.group(2)
+        if not _is_hidden_style_block(body):
+            continue
+        for sel in raw_sels.split(","):
+            tokens = [t for t in re.split(r"[\s>]+", sel.strip()) if t]
+            if tokens:
+                chains.append(tuple(tokens))
+    return chains
+
+
+def _selector_chain_matches(
+    chain: tuple[str, ...],
+    tag: str,
+    elem_id: str,
+    classes: frozenset[str],
+    ancestors: list[tuple[str, str, frozenset[str], bool, bool]],
+) -> bool:
+    """Match a simple or descendant CSS selector chain against current element + ancestors."""
+    if not _match_simple_selector(chain[-1], tag, elem_id, classes):
+        return False
+    if len(chain) == 1:
         return True
-    cls_attr = attrs_map.get("class") or ""
-    if cls_attr and hidden_classes:
-        for cls_name in cls_attr.split():
-            if cls_name in hidden_classes:
+    need_idx = len(chain) - 2
+    for anc_tag, anc_id, anc_classes, _h, _ig in reversed(ancestors):
+        if _match_simple_selector(chain[need_idx], anc_tag, anc_id, anc_classes):
+            need_idx -= 1
+            if need_idx < 0:
                 return True
     return False
 
 
-def _extract_hidden_css_classes(css_text: str) -> set[str]:
-    """Extract class names statically declared hidden inside a ``<style>`` block."""
-    hidden: set[str] = set()
-    for match in _CSS_HIDDEN_RULE_RE.finditer(css_text):
-        cls_name, body = match.group(1), match.group(2)
-        if _HIDDEN_STYLE_RE.search(body):
-            hidden.add(cls_name)
-    return hidden
+def _is_hidden_element(
+    tag: str,
+    attrs_map: dict[str, str | None],
+    hidden_selectors: list[tuple[str, ...]],
+    ancestors: list[tuple[str, str, frozenset[str], bool, bool]],
+) -> tuple[bool, str, frozenset[str]]:
+    """Return ``(is_hidden, elem_id, classes)`` for an element and its ancestor stack."""
+    elem_id = (attrs_map.get("id") or "").strip()
+    classes = frozenset((attrs_map.get("class") or "").split())
+    if "hidden" in attrs_map:
+        return True, elem_id, classes
+    if (attrs_map.get("aria-hidden") or "").strip().lower() == "true":
+        return True, elem_id, classes
+    style = attrs_map.get("style") or ""
+    if style and _is_hidden_style_block(style):
+        return True, elem_id, classes
+    for chain in hidden_selectors:
+        if _selector_chain_matches(chain, tag, elem_id, classes, ancestors):
+            return True, elem_id, classes
+    return False, elem_id, classes
 
 
 @dataclass(frozen=True)
@@ -105,10 +175,10 @@ class _HtmlTableExtractor(HTMLParser):
         self.limits = limits
         self.tokens = 0
         self.depth = 0
-        self._stack: list[tuple[str, bool, bool]] = []
+        self._stack: list[tuple[str, str, frozenset[str], bool, bool]] = []
         self._in_style = False
         self._style_chunks: list[str] = []
-        self._hidden_classes: set[str] = set()
+        self._hidden_selectors: list[tuple[str, ...]] = []
         self._in_table_depth = 0
         self._table_rows: list[tuple[int, list[tuple[int, int, str]]]] = []
         self._current_row_line: int | None = None
@@ -132,7 +202,7 @@ class _HtmlTableExtractor(HTMLParser):
             )
 
     def _is_hidden_or_ignored(self) -> bool:
-        return any(hidden or ignored for _, hidden, ignored in self._stack)
+        return any(hidden or ignored for _, _, _, hidden, ignored in self._stack)
 
     def _parse_span(self, raw: str | None, *, kind: str, line: int) -> int:
         if raw is None or not raw.strip():
@@ -167,10 +237,12 @@ class _HtmlTableExtractor(HTMLParser):
                     f"{self.filename}:line {line}",
                     f"HTML nesting depth {self.depth} exceeds limit {self.limits.max_nesting}",
                 )
-        hidden = _is_hidden_attrs(attrs_map, self._hidden_classes)
+        hidden, elem_id, classes = _is_hidden_element(
+            low, attrs_map, self._hidden_selectors, self._stack
+        )
         ignored = low in _IGNORED_ELEMENTS or low == "style"
         if not is_void:
-            self._stack.append((low, hidden, ignored))
+            self._stack.append((low, elem_id, classes, hidden, ignored))
         if low == "style":
             self._in_style = True
             self._style_chunks = []
@@ -212,7 +284,7 @@ class _HtmlTableExtractor(HTMLParser):
             return
         was_hidden_or_ignored = self._is_hidden_or_ignored()
         if low == "style" and self._in_style:
-            self._hidden_classes.update(_extract_hidden_css_classes("".join(self._style_chunks)))
+            self._hidden_selectors.extend(_extract_hidden_selectors("".join(self._style_chunks)))
             self._in_style = False
             self._style_chunks = []
         if low == "title":
