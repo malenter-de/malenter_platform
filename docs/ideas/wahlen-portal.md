@@ -1,13 +1,14 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal
 > reader (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the places, checks, answers and freeze (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
-> the portal's frame with Start, All elections and One election
-> (`web/wahlen`). The remaining readers, the database and the other views are
-> still to come. What is decided already stands in
+> the portal's frame with Start, All elections, One election, Municipal
+> council, Coming elections and the `.ics` calendar (`web/wahlen`). The
+> remaining readers, the database and the other views are still to come. What
+> is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
