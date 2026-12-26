@@ -43,6 +43,7 @@ export interface ChartLayoutOptions {
 	readonly minLabelGap: number;
 	readonly minTickGap: number;
 	readonly maxLabelChars?: number;
+	readonly wrapLabels?: boolean;
 	readonly yMaxFloor?: number;
 	readonly forceYMax?: number;
 	readonly timelineDates?: readonly string[];
@@ -64,6 +65,7 @@ export interface LayoutPoint {
 
 export interface LayoutEndLabel {
 	readonly name: string;
+	readonly nameLines: readonly string[];
 	readonly valueText: string;
 	readonly yearSuffix: string | null;
 	readonly anchorX: number;
@@ -88,16 +90,21 @@ export interface LayoutSeries {
 	readonly endLabel: LayoutEndLabel | null;
 }
 
-export interface LayoutYTicks {
-	readonly value: number;
-	readonly y: number;
-	readonly label: string;
-}
-
-export interface LayoutXTick {
-	readonly date: string;
-	readonly year: string;
-	readonly x: number;
+export interface ChartLayout {
+	readonly width: number;
+	readonly height: number;
+	readonly plotLeft: number;
+	readonly plotRight: number;
+	readonly plotTop: number;
+	readonly plotBottom: number;
+	readonly yTickLabelX: number;
+	readonly xTickLabelY: number;
+	readonly yUnitY: number;
+	readonly yMax: number;
+	readonly yTicks: readonly { readonly value: number; readonly y: number; readonly label: string }[];
+	readonly xTicks: readonly { readonly date: string; readonly year: string; readonly x: number }[];
+	readonly series: readonly LayoutSeries[];
+	readonly breaks: readonly LayoutBreak[];
 }
 
 export interface LayoutBreak {
@@ -116,23 +123,6 @@ export interface LayoutBreak {
 	readonly isShared: boolean;
 }
 
-export interface ChartLayout {
-	readonly width: number;
-	readonly height: number;
-	readonly plotLeft: number;
-	readonly plotRight: number;
-	readonly plotTop: number;
-	readonly plotBottom: number;
-	readonly yTickLabelX: number;
-	readonly xTickLabelY: number;
-	readonly yUnitY: number;
-	readonly yMax: number;
-	readonly yTicks: readonly LayoutYTicks[];
-	readonly xTicks: readonly LayoutXTick[];
-	readonly series: readonly LayoutSeries[];
-	readonly breaks: readonly LayoutBreak[];
-}
-
 const DASH_PATTERNS: readonly (string | null)[] = [
 	null,
 	"8 4",
@@ -143,7 +133,6 @@ const DASH_PATTERNS: readonly (string | null)[] = [
 	"6 3.5",
 	"5 2 1.5 2",
 ];
-
 const MARKER_SHAPES: readonly MarkerShape[] = [
 	"circle",
 	"square",
@@ -161,10 +150,7 @@ function round1(n: number): number {
 
 /** Parse ISO YYYY-MM-DD to UTC epoch milliseconds for proportional date scaling. */
 export function parseIsoDateUtc(isoDate: string): number {
-	const parts = isoDate.split("-");
-	const y = Number.parseInt(parts[0] ?? "", 10);
-	const m = Number.parseInt(parts[1] ?? "", 10);
-	const d = Number.parseInt(parts[2] ?? "", 10);
+	const [y, m, d] = isoDate.split("-").map((p) => Number.parseInt(p, 10));
 	if (Number.isNaN(y) || Number.isNaN(m) || Number.isNaN(d)) {
 		throw new Error(`Invalid ISO date for chart position: "${isoDate}"`);
 	}
@@ -176,74 +162,77 @@ function clipLabel(text: string, maxChars?: number): string {
 	return `${text.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
 }
 
+function wrapLabelName(text: string, maxChars?: number, wrap?: boolean): readonly string[] {
+	if (!maxChars || text.length <= maxChars) return [text];
+	if (!wrap) return [clipLabel(text, maxChars)];
+	const breaks: { end1: number; start2: number }[] = [];
+	for (let i = 1; i < text.length - 1; i++) {
+		if (text[i] === " ") breaks.push({ end1: i, start2: i + 1 });
+		else if (text[i] === "-") breaks.push({ end1: i + 1, start2: i + 1 });
+	}
+	if (breaks.length === 0) return [clipLabel(text, maxChars)];
+	let chosen = breaks[0];
+	for (const b of breaks) {
+		if (b.end1 <= maxChars) chosen = b;
+	}
+	return [
+		clipLabel(text.slice(0, chosen.end1).trimEnd(), maxChars),
+		clipLabel(text.slice(chosen.start2).trimStart(), maxChars),
+	];
+}
+
 function chooseYMax(maxVal: number, floor: number, forceYMax?: number): number {
 	if (forceYMax !== undefined) return forceYMax;
 	if (maxVal <= 0) return floor;
-	if (maxVal <= 10 && floor <= 10) {
-		return Math.max(floor, Math.ceil(maxVal / 2) * 2);
-	}
-	const step = 10;
-	const raw = Math.ceil((maxVal + 2) / step) * step;
-	return Math.min(100, Math.max(floor, raw));
+	if (maxVal <= 10 && floor <= 10) return Math.max(floor, Math.ceil(maxVal / 2) * 2);
+	return Math.min(100, Math.max(floor, Math.ceil((maxVal + 2) / 10) * 10));
 }
 
-function buildYTicks(yMax: number, plotTop: number, plotBottom: number): LayoutYTicks[] {
+function buildYTicks(yMax: number, plotTop: number, plotBottom: number) {
 	const step = yMax <= 12 ? 2 : yMax <= 25 ? 5 : yMax <= 60 ? 10 : 20;
 	const plotHeight = plotBottom - plotTop;
-	const ticks: LayoutYTicks[] = [];
-	for (let v = 0; v <= yMax; v += step) {
-		const y = round1(plotBottom - (v / yMax) * plotHeight);
-		ticks.push({ value: v, y, label: `${v}` });
-	}
-	if (ticks[ticks.length - 1]?.value !== yMax) {
-		ticks.push({ value: yMax, y: round1(plotTop), label: `${yMax}` });
-	}
+	const ticks: { value: number; y: number; label: string }[] = [];
+	for (let v = 0; v <= yMax; v += step)
+		ticks.push({ value: v, y: round1(plotBottom - (v / yMax) * plotHeight), label: `${v}` });
+	if (ticks[ticks.length - 1]?.value !== yMax) ticks.push({ value: yMax, y: round1(plotTop), label: `${yMax}` });
 	return ticks;
 }
 
-function buildXTicks(
-	sortedDates: readonly string[],
-	xForTime: (t: number) => number,
-	minTickGap: number,
-): LayoutXTick[] {
+function buildXTicks(sortedDates: readonly string[], xForTime: (t: number) => number, minTickGap: number) {
 	if (sortedDates.length === 0) return [];
-	const candidates: LayoutXTick[] = sortedDates.map((date) => ({
+	const candidates = sortedDates.map((date) => ({
 		date,
 		year: date.slice(0, 4),
 		x: round1(xForTime(parseIsoDateUtc(date))),
 	}));
 	if (candidates.length <= 2) {
-		if (candidates.length === 2 && Math.abs(candidates[1].x - candidates[0].x) < minTickGap) {
-			return [candidates[1]];
-		}
-		return candidates;
+		return candidates.length === 2 && Math.abs(candidates[1].x - candidates[0].x) < minTickGap
+			? [candidates[1]]
+			: candidates;
 	}
-
-	// Keep first and last election dates; greedily include intermediate ticks that clear minTickGap.
 	const last = candidates[candidates.length - 1];
-	const kept: LayoutXTick[] = [candidates[0]];
+	const kept = [candidates[0]];
 	for (let i = 1; i < candidates.length - 1; i++) {
 		const cand = candidates[i];
 		const prev = kept[kept.length - 1];
-		if (cand.x - prev.x >= minTickGap && last.x - cand.x >= minTickGap) {
-			kept.push(cand);
-		}
+		if (cand.x - prev.x >= minTickGap && last.x - cand.x >= minTickGap) kept.push(cand);
 	}
-	if (last.x - kept[kept.length - 1].x >= minTickGap * 0.65) {
-		kept.push(last);
-	}
+	if (last.x - kept[kept.length - 1].x >= minTickGap * 0.65) kept.push(last);
 	return kept;
 }
 
 interface PendingLabel {
 	seriesIndex: number;
 	name: string;
+	nameLines: readonly string[];
 	valueText: string;
 	yearSuffix: string | null;
 	anchorX: number;
 	anchorY: number;
 	y: number;
 }
+
+const WRAP_EXTRA_Y = 13;
 
 function resolveEndLabels(
 	pending: PendingLabel[],
@@ -256,37 +245,30 @@ function resolveEndLabels(
 	if (pending.length === 0) return result;
 
 	const sorted = [...pending].sort((a, b) => a.anchorY - b.anchorY || a.seriesIndex - b.seriesIndex);
+	const gapAfter = (item: PendingLabel) => minGap + (item.nameLines.length > 1 ? WRAP_EXTRA_Y : 0);
+	const bottomCap = (item: PendingLabel) => plotBottom - (item.nameLines.length > 1 ? WRAP_EXTRA_Y : 0);
 	for (const item of sorted) {
-		item.y = Math.min(plotBottom, Math.max(plotTop, item.anchorY));
+		item.y = Math.min(bottomCap(item), Math.max(plotTop, item.anchorY));
 	}
 
-	// Forward pass: push overlapping labels downward.
 	for (let i = 1; i < sorted.length; i++) {
-		const minAllowed = sorted[i - 1].y + minGap;
-		if (sorted[i].y < minAllowed) {
-			sorted[i].y = minAllowed;
-		}
+		const minAllowed = sorted[i - 1].y + gapAfter(sorted[i - 1]);
+		if (sorted[i].y < minAllowed) sorted[i].y = minAllowed;
 	}
 
-	// Backward pass: clamp to plotBottom and push upward if needed.
 	const lastIdx = sorted.length - 1;
-	if (sorted[lastIdx].y > plotBottom) {
-		sorted[lastIdx].y = plotBottom;
+	if (sorted[lastIdx].y > bottomCap(sorted[lastIdx])) {
+		sorted[lastIdx].y = bottomCap(sorted[lastIdx]);
 		for (let i = lastIdx - 1; i >= 0; i--) {
-			const maxAllowed = sorted[i + 1].y - minGap;
-			if (sorted[i].y > maxAllowed) {
-				sorted[i].y = maxAllowed;
-			}
+			const maxAllowed = sorted[i + 1].y - gapAfter(sorted[i]);
+			if (sorted[i].y > maxAllowed) sorted[i].y = maxAllowed;
 		}
 	}
 
-	// Final top clamp: distribute evenly if still above plotTop.
 	if (sorted[0].y < plotTop) {
-		const span = plotBottom - plotTop;
+		const span = Math.max(0, bottomCap(sorted[lastIdx]) - plotTop);
 		const step = sorted.length > 1 ? Math.min(minGap, span / (sorted.length - 1)) : 0;
-		for (let i = 0; i < sorted.length; i++) {
-			sorted[i].y = plotTop + i * step;
-		}
+		for (let i = 0; i < sorted.length; i++) sorted[i].y = plotTop + i * step;
 	}
 
 	const swatchX = round1(plotRight + 10);
@@ -303,6 +285,7 @@ function resolveEndLabels(
 			: "";
 		result.set(item.seriesIndex, {
 			name: item.name,
+			nameLines: item.nameLines,
 			valueText: item.valueText,
 			yearSuffix: item.yearSuffix,
 			anchorX: item.anchorX,
@@ -467,9 +450,11 @@ export function computeLineChartLayout(
 				options.maxLabelChars !== undefined && yearSuffix
 					? Math.max(6, options.maxLabelChars - 3)
 					: options.maxLabelChars;
+			const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels);
 			pendingLabels.push({
 				seriesIndex: sIdx,
-				name: clipLabel(s.label, maxForLabel),
+				name: nameLines.join(" "),
+				nameLines,
 				valueText: lastPoint.valueText,
 				yearSuffix,
 				anchorX: lastPoint.x,

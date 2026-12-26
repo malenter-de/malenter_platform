@@ -73,15 +73,16 @@ const {
 }: Props = $props();
 
 const WIDE_OPTS = $derived({
-	width: paired ? 460 : 680,
+	width: paired ? 480 : 680,
 	height: compact ? 176 : paired ? 190 : 284,
 	padLeft: 34,
-	padRight: paired ? 172 : 186,
+	padRight: paired ? 204 : 186,
 	padTop: 24,
 	padBottom: 28,
 	minLabelGap: paired ? 17 : 18,
 	minTickGap: 36,
-	maxLabelChars: paired ? 14 : 16,
+	maxLabelChars: paired ? 24 : 16,
+	wrapLabels: paired,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
@@ -95,12 +96,13 @@ const NARROW_OPTS = $derived({
 	width: 266,
 	height: compact ? 168 : paired ? 164 : 230,
 	padLeft: 28,
-	padRight: 144,
+	padRight: paired ? 148 : 144,
 	padTop: 24,
 	padBottom: 26,
 	minLabelGap: 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 13 : 10,
+	maxLabelChars: paired ? 14 : 10,
+	wrapLabels: paired,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
@@ -300,7 +302,12 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 						{/if}
 						{@render renderMarker(s.markerShape, s.endLabel.swatchX, s.endLabel.labelY, endMarkerR, s.colourClass)}
 						<text class="end-label tnum" x={s.endLabel.labelX} y={s.endLabel.labelY} dy="0.34em" lang={dataLang}>
-							<tspan class="end-label-name">{s.endLabel.name}</tspan>
+							{#if s.endLabel.nameLines.length > 1}
+								<tspan class="end-label-name" x={s.endLabel.labelX} dy="0">{s.endLabel.nameLines[0]}</tspan>
+								<tspan class="end-label-name" x={s.endLabel.labelX} dy="1.15em">{s.endLabel.nameLines[1]}</tspan>
+							{:else}
+								<tspan class="end-label-name">{s.endLabel.name}</tspan>
+							{/if}
 							<tspan class="end-label-val"> {s.endLabel.valueText}</tspan>
 							{#if s.endLabel.yearSuffix}
 								<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
