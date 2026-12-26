@@ -257,7 +257,17 @@ export function buildCouncilViewModel(council: Council, catalogue: Catalogue, lo
 }
 
 /** Accessible notice label for a member's `since_url` link (unique per member). */
-export function memberSinceLinkLabel(memberName: string, sinceFormatted: string, host: string, locale: Locale): string {
+export function memberSinceLinkLabel(
+	memberName: string,
+	sinceFormatted: string,
+	sinceUrlOrHost: string,
+	locale: Locale,
+): string {
+	const host = sinceUrlOrHost.includes("://") ? urlHost(sinceUrlOrHost) : sinceUrlOrHost;
+	if (isArchiveHost(host)) {
+		const archived = fill(copy[locale].sources.archivedPageLink, { host });
+		return `${sinceFormatted} – ${archived} (${memberName})`;
+	}
 	return fill(copy[locale].council.memberSinceAria, {
 		date: sinceFormatted,
 		name: memberName,
