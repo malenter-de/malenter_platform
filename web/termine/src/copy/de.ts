@@ -65,6 +65,8 @@ export const de = {
 		newSinceBuildNote: "Neu seit dem letzten Seitenbau – direkt bei der Quelle nachlesen:",
 		noHitsHeading: "Keine Termine für diese Auswahl.",
 		noHitsBody: "Für Ihre Suche oder Filter gibt es derzeit keine passenden kommenden Termine.",
+		laterDatesOnlyNote:
+			"In den nächsten 60 Tagen stehen keine Termine an – weitere Termine folgen in den späteren Monaten unten.",
 		resetFilters: "Filter zurücksetzen",
 		showMore: "Weitere Termine anzeigen ({remaining} weitere)",
 		moreMonthsNavLabel: "Weitere Monate ohne Skript",

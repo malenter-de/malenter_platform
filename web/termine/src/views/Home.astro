@@ -1,8 +1,8 @@
 ---
 // Start page view rendered at / and /en/.
-// Embeds at most the first 60 days (capped at 200 items) so initial HTML stays
-// well under 1 MB even with 2,000 dates, while providing no-script links per
-// later month and live browser refresh from /api/v1/dates.json.
+// Embeds at most the first 60 days (capped at 60 items, cutting only at whole
+// days) so initial HTML stays well under 1 MB even with 2,000 dates, while
+// linking every remaining month without script and loading the full file in the browser.
 import CalendarApp from "../components/CalendarApp.svelte";
 import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
@@ -21,7 +21,7 @@ interface Props {
 const { locale, data, portal, builtEventIds } = Astro.props;
 const entry = PAGE_BY_KEY.home;
 const todayKey = getBerlinDateKey(data.buildNowIso);
-const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount } = selectInitialSsrWindow(
+const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fullFeedCounts } = selectInitialSsrWindow(
 	data.dates.dates,
 	todayKey,
 );
@@ -41,6 +41,7 @@ const description = fill(entry.descriptions[locale], { municipality: portal.muni
 		builtDatesUrl={data.builtDatesUrl}
 		{totalUpcomingCount}
 		{remainingUpcomingCount}
+		initialFeedCounts={fullFeedCounts}
 		feeds={data.feeds.feeds}
 		sources={data.sources.sources}
 		{builtEventIds}

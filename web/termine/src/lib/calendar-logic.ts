@@ -466,6 +466,8 @@ export interface InitialSsrWindow {
 	readonly moreMonths: string[];
 	readonly totalUpcomingCount: number;
 	readonly remainingUpcomingCount: number;
+	/** Whole-file upcoming counts per feed slug so SSR SubscribeBox never undercounts cut feeds (M3). */
+	readonly fullFeedCounts: Readonly<Record<string, number>>;
 }
 
 /**
@@ -483,7 +485,9 @@ export function selectInitialSsrWindow(
 	const cutoff = addDaysToDateKey(todayKey, maxDays);
 	const prepared = prepareDateIndex(dates, todayKey, {});
 	const allGroups = groupPreparedDatesLimited(prepared, todayKey, prepared.length);
-	const totalUpcomingCount = allGroups.reduce((acc, g) => acc + g.dates.length, 0);
+	const allUpcoming = allGroups.flatMap((g) => g.dates);
+	const totalUpcomingCount = allUpcoming.length;
+	const fullFeedCounts = Object.fromEntries(countUpcomingByFeed(allUpcoming));
 
 	const initialDates: CalendarDate[] = [];
 	let includedGroupCount = 0;
@@ -511,6 +515,7 @@ export function selectInitialSsrWindow(
 		moreMonths: [...remainingMonths].sort(),
 		totalUpcomingCount,
 		remainingUpcomingCount: totalUpcomingCount - initialDates.length,
+		fullFeedCounts,
 	};
 }
 
@@ -561,6 +566,7 @@ export function findSmallestCoveringFeed(
 }
 
 export {
+	fetchValidDateList,
 	googleCalendarUrl,
 	isValidLiveDateList,
 	outlookCalendarUrl,

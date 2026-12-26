@@ -66,6 +66,7 @@ export const en: Copy = {
 		newSinceBuildNote: "Added since the last page build — check the original source directly:",
 		noHitsHeading: "No dates match this selection.",
 		noHitsBody: "No upcoming dates match your current search or filters.",
+		laterDatesOnlyNote: "No dates are scheduled in the next 60 days — later dates follow in the months below.",
 		resetFilters: "Reset filters",
 		showMore: "Show more dates ({remaining} more)",
 		moreMonthsNavLabel: "Further months without script",

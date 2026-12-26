@@ -5,10 +5,10 @@ import { monthArchiveRoute } from "../i18n/pages.ts";
 import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
 import {
 	countUpcomingByFeed,
+	fetchValidDateList,
 	filterPreparedDates,
 	getBerlinDateKey,
 	groupPreparedDatesLimited,
-	isValidLiveDateList,
 	parseFilterStateFromUrl,
 	prepareDateIndex,
 	serializeFilterStateToUrl,
@@ -30,6 +30,7 @@ import MonthGrid from "./MonthGrid.svelte";
 import SubscribeBox from "./SubscribeBox.svelte";
 
 const PAGE_BATCH_SIZE = 60;
+const LIVE_FETCH_TIMEOUT_MS = 2500;
 
 interface Props {
 	locale: Locale;
@@ -41,6 +42,7 @@ interface Props {
 	builtDatesUrl: string;
 	totalUpcomingCount: number;
 	remainingUpcomingCount: number;
+	initialFeedCounts: Readonly<Record<string, number>>;
 	feeds: readonly Feed[];
 	sources: readonly Source[];
 	builtEventIds: readonly string[];
@@ -57,6 +59,7 @@ const {
 	builtDatesUrl,
 	totalUpcomingCount,
 	remainingUpcomingCount,
+	initialFeedCounts,
 	feeds,
 	sources,
 	builtEventIds,
@@ -100,7 +103,12 @@ const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabel
 
 const allUpcomingDates = $derived(preparedIndex.filter((e) => e.displayDay !== null).map((e) => e.date));
 
-const upcomingFeedCounts = $derived(countUpcomingByFeed(allUpcomingDates));
+// Use whole-file feed counts before full data loads so SSR SubscribeBox never claims exact match on a cut window (M3).
+const upcomingFeedCounts = $derived(
+	fullDatasetLoaded
+		? countUpcomingByFeed(allUpcomingDates)
+		: new Map<string, number>(Object.entries(initialFeedCounts)),
+);
 
 const villageOptions = $derived.by(() => {
 	const slugs = new Set<string>();
@@ -265,30 +273,26 @@ onMount(() => {
 	const onPopState = () => applyFromUrl();
 	window.addEventListener("popstate", onPopState);
 
-	// Progressive enhancement (Req 8, F2, F3): load newest /api/v1/dates.json first;
-	// if unavailable or invalid, fall back to the build's hashed static copy so search,
-	// filters, counts, month grid and covering feeds always operate on the whole file.
+	// Progressive enhancement (Req 8, F2, F3, L3): load newest /api/v1/dates.json with a bounded timeout;
+	// if unavailable, hanging, or invalid, fall back to the build's hashed static copy.
 	const controller = new AbortController();
 	loadingFullData = true;
-	const fetchValid = async (url: string): Promise<boolean> => {
-		try {
-			const res = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
-			if (!res.ok) return false;
-			const payload: unknown = await res.json();
-			if (!isValidLiveDateList(payload)) return false;
-			allDates = payload.dates;
-			writtenAt = payload.written_at;
-			fullDatasetLoaded = true;
-			return true;
-		} catch {
-			return false;
-		}
-	};
 	void (async () => {
 		try {
-			const okLive = await fetchValid("/api/v1/dates.json");
-			if (!okLive && !controller.signal.aborted && builtDatesUrl) {
-				await fetchValid(builtDatesUrl);
+			const live = await fetchValidDateList("/api/v1/dates.json", controller.signal, LIVE_FETCH_TIMEOUT_MS);
+			if (live) {
+				allDates = live.dates;
+				writtenAt = live.written_at;
+				fullDatasetLoaded = true;
+				return;
+			}
+			if (!controller.signal.aborted && builtDatesUrl) {
+				const built = await fetchValidDateList(builtDatesUrl, controller.signal);
+				if (built) {
+					allDates = built.dates;
+					writtenAt = built.written_at;
+					fullDatasetLoaded = true;
+				}
 			}
 		} finally {
 			if (!controller.signal.aborted) {
@@ -505,6 +509,8 @@ onMount(() => {
 	<section class="arbo-surface cal-empty" data-loading-dates>
 		<p>{t.home.loadingDates}</p>
 	</section>
+{:else if visibleDays.length === 0 && !hasActiveFilter && !fullDatasetLoaded && remainingUpcomingCount > 0}
+	<p class="cal-notice" data-later-dates-only>{t.home.laterDatesOnlyNote}</p>
 {:else if visibleDays.length === 0}
 	<section class="arbo-surface cal-empty" data-no-hits>
 		<h2 class="display-md">{t.home.noHitsHeading}</h2>
