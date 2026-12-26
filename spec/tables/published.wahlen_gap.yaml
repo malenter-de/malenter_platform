@@ -1,0 +1,39 @@
+table: published.wahlen_gap
+description: >-
+  One documented data gap read from the instance's checked `gaps.toml` at
+  release time, naming what is missing and why.
+primary_key: [release_id, ars, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: position
+    type: integer
+    description: 1-based deterministic order of the gap entry in the release.
+    unit: position
+  - name: kind
+    type: text
+    description: Kind of election concerned.
+    codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
+  - name: from_date
+    type: date
+    description: First election day covered by the gap.
+  - name: to_date
+    type: date
+    description: Last election day covered by the gap.
+  - name: missing
+    type: text
+    description: >-
+      What is missing (`places` when districts exist but cannot be assigned to
+      places).
+    codes: [everything, votes, districts, places]
+  - name: note_de
+    type: text
+    description: German explanation of what is known, what is missing and who was asked.
+  - name: note_en
+    type: text
+    description: English explanation of what is known, what is missing and who was asked.

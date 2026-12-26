@@ -458,7 +458,7 @@ machine-readable source; they are asked for by letter.
 
 | | Milestone | Done when |
 |---|---|---|
-| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
+| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [elections release contract](spec/release/wahlen/README.md) and equals a second official source where there is one |
 | **W2** | **Online as a prototype**, before the state election on 18 April 2027 *(online 2026-12-26; the download is open)* | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
 | **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
 | **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |

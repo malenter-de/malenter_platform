@@ -1,0 +1,88 @@
+table: published.wahlen_unit
+description: >-
+  One counted unit of a released election (polling district, postal district or
+  printed total) together with its place assignment and comparability notes.
+primary_key: [release_id, ars, election_slug, unit_key]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: unit_key
+    type: text
+    description: >-
+      Stable natural key of the unit within this release
+      (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts,
+      `<ars>:<slug>:total[:occ]` for printed totals).
+  - name: area_key
+    type: text
+    description: >-
+      Natural key in `core.area` (`<ars>:<slug>:<polling|postal>:<number>[:occ]`
+      for districts, `<ars>` for printed municipality totals).
+  - name: unit_position
+    type: integer
+    description: 1-based order of the unit in the primary reading.
+    unit: position
+  - name: is_printed_total
+    type: boolean
+    description: True when the source printed this row as a total rather than a district.
+  - name: kind
+    type: text
+    description: Kind of counted unit.
+    codes: [ballot_box, postal, total]
+  - name: postal_mode
+    type: text
+    nullable: true
+    description: >-
+      How postal votes relate to this unit; null for postal units and when the
+      source does not state postal coverage.
+    codes: [included, separate, excluded]
+  - name: number
+    type: text
+    nullable: true
+    description: Unit number as printed in the source; null for a printed total without a number.
+  - name: printed_name
+    type: text
+    nullable: true
+    description: Unit name or polling room as printed in the source; null when unstated.
+  - name: place_slug
+    type: text
+    nullable: true
+    description: >-
+      Place slug matching `published.wahlen_place.place_slug`; null for postal
+      units, printed totals or elections declared unresolved for places.
+  - name: place_comparable
+    type: boolean
+    nullable: true
+    description: >-
+      Whether the place assignment is comparable with the preceding election of
+      the same kind; null when `place_slug` is null.
+  - name: place_break_reason_de
+    type: text
+    nullable: true
+    description: >-
+      German explanation why the place is not comparable with the preceding
+      election; null when comparable or when `place_slug` is null.
+  - name: place_break_reason_en
+    type: text
+    nullable: true
+    description: >-
+      English explanation why the place is not comparable with the preceding
+      election; null when comparable or when `place_slug` is null.
+  - name: place_evidence_de
+    type: text
+    nullable: true
+    description: German statement of the evidence backing the unit-to-place assignment; null when `place_slug` is null.
+  - name: place_evidence_en
+    type: text
+    nullable: true
+    description: English statement of the evidence backing the unit-to-place assignment; null when `place_slug` is null.
+  - name: source_ref
+    type: text
+    description: Exact line, row or page reference inside the primary source file.

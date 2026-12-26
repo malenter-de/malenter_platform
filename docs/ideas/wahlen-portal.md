@@ -14,8 +14,8 @@
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
-> work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The remaining
-> table and release drafts: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
+> work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The release
+> contract: [spec/release/wahlen/README.md](../../spec/release/wahlen/README.md).
 
 ## What it is for
 
