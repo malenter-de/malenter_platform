@@ -1971,6 +1971,8 @@ export const de = {
 		refileMovedAfterUnit: " gehören; sie werden dort gezeigt.",
 		pageLinkText: "Seite {page} ({host})",
 		pageLinkAria: "Seite {page} ({host}) – {docLabel} öffnen",
+		lineLinkText: "Zeile {line} ({host})",
+		lineLinkAria: "Zeile {line} ({host}) – {docLabel} öffnen",
 		dataPageLink: "Vollständiger Hinweis auf der Datenseite",
 		dataPageLinkAria: "Vollständiger Hinweis auf der Datenseite ({docLabel})",
 		markAlt: "enthält korrigierte Zahlen",

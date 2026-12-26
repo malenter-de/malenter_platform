@@ -330,6 +330,29 @@ function formatZeroTablePrintedSummary(entry: Correction, year: number, locale: 
 	return fill(c.zeroTablePrintedSummary, { summary: parts.join(" / ") });
 }
 
+function formatCorrectionEvidenceLabels(
+	c: (typeof copy)[Locale]["corrections"],
+	correction: Pick<Correction, "page" | "source_line">,
+	docAriaLabel: string,
+	host: string,
+): { pageLabel: string; pageAriaLabel: string } {
+	if (correction.page == null && correction.source_line != null) {
+		return {
+			pageLabel: fill(c.lineLinkText, { line: correction.source_line, host }),
+			pageAriaLabel: fill(c.lineLinkAria, {
+				line: correction.source_line,
+				docLabel: docAriaLabel,
+				host,
+			}),
+		};
+	}
+	const page = correction.page ?? "";
+	return {
+		pageLabel: fill(c.pageLinkText, { page, host }),
+		pageAriaLabel: fill(c.pageLinkAria, { page, docLabel: docAriaLabel, host }),
+	};
+}
+
 /**
  * Format one `Correction` entry into structured, locale-aware parts for
  * `CorrectionNotice.astro`, using `note_en` on English pages when present and
@@ -349,13 +372,7 @@ export function formatCorrectionLine(
 	const docAriaLabel = options?.docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, correction.page);
-	const evidenceNo = correction.page ?? correction.source_line ?? "";
-	const pageLabel = fill(c.pageLinkText, { page: evidenceNo, host });
-	const pageAriaLabel = fill(c.pageLinkAria, {
-		page: evidenceNo,
-		docLabel: docAriaLabel,
-		host,
-	});
+	const { pageLabel, pageAriaLabel } = formatCorrectionEvidenceLabels(c, correction, docAriaLabel, host);
 
 	const unitContext = options?.includeUnitContext
 		? {
@@ -459,16 +476,12 @@ export function formatMovedRefileLine(
 	const docLabel = formatDocKindYearInline(doc.kind, doc.plan_year, locale);
 	const docAriaLabel = docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
-	const evidenceNo = correction.page ?? correction.source_line ?? "";
+	const { pageLabel, pageAriaLabel } = formatCorrectionEvidenceLabels(c, correction, docAriaLabel, host);
 	return {
 		beforePage: fill(c.refileMovedBeforePage, { docLabel }),
-		pageLabel: fill(c.pageLinkText, { page: evidenceNo, host }),
+		pageLabel,
 		pageHref: correctionPageHref(doc, correction.page),
-		pageAriaLabel: fill(c.pageLinkAria, {
-			page: evidenceNo,
-			docLabel: docAriaLabel,
-			host,
-		}),
+		pageAriaLabel,
 		betweenPageAndUnit: c.refileMovedBetweenPageAndUnit,
 		unitLabel: correction.unit.name,
 		unitLabelLang: dataLang,
@@ -778,9 +791,7 @@ function formatCorrectionTableRow(
 	const docAriaLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, entry.page);
-	const evidenceNo = entry.page ?? entry.source_line ?? "";
-	const pageLabel = fill(c.pageLinkText, { page: evidenceNo, host });
-	const pageAriaLabel = fill(c.pageLinkAria, { page: evidenceNo, docLabel: docAriaLabel, host });
+	const { pageLabel, pageAriaLabel } = formatCorrectionEvidenceLabels(c, entry, docAriaLabel, host);
 
 	if (entry.kind === "zero_table") {
 		const statementLabel = t.statements[entry.statement].trim();
