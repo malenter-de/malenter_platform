@@ -1,0 +1,402 @@
+// Unit tests for scripts/check-live-portal.mjs against local HTTP + HTTPS servers
+// with real ephemeral OpenSSL certificates and every fault injected one at a time.
+
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, "../../..");
+const checkScript = path.join(repoRoot, "scripts/check-live-portal.mjs");
+
+const INLINE_SCRIPT = "document.documentElement.dataset.theme='light';";
+const INLINE_HASH = `'sha256-${createHash("sha256").update(INLINE_SCRIPT).digest("base64")}'`;
+const VALID_CSP = `default-src 'self'; script-src 'self' ${INLINE_HASH}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`;
+
+async function generateCerts(dir) {
+	const caKey = path.join(dir, "ca.key");
+	const caCert = path.join(dir, "ca.crt");
+	const leafKey = path.join(dir, "leaf.key");
+	const leafCsr = path.join(dir, "leaf.csr");
+	const leafGood = path.join(dir, "leaf-good.crt");
+	const leafShort = path.join(dir, "leaf-short.crt");
+	const extFile = path.join(dir, "san.ext");
+
+	await writeFile(extFile, "subjectAltName=IP:127.0.0.1,DNS:localhost\n", "utf8");
+	execFileSync("openssl", [
+		"req",
+		"-x509",
+		"-newkey",
+		"rsa:2048",
+		"-nodes",
+		"-keyout",
+		caKey,
+		"-out",
+		caCert,
+		"-days",
+		"60",
+		"-subj",
+		"/CN=Test Local CA",
+	]);
+	execFileSync("openssl", [
+		"req",
+		"-newkey",
+		"rsa:2048",
+		"-nodes",
+		"-keyout",
+		leafKey,
+		"-out",
+		leafCsr,
+		"-subj",
+		"/CN=127.0.0.1",
+	]);
+	execFileSync("openssl", [
+		"x509",
+		"-req",
+		"-in",
+		leafCsr,
+		"-CA",
+		caCert,
+		"-CAkey",
+		caKey,
+		"-CAcreateserial",
+		"-out",
+		leafGood,
+		"-days",
+		"30",
+		"-extfile",
+		extFile,
+	]);
+	execFileSync("openssl", [
+		"x509",
+		"-req",
+		"-in",
+		leafCsr,
+		"-CA",
+		caCert,
+		"-CAkey",
+		caKey,
+		"-CAcreateserial",
+		"-out",
+		leafShort,
+		"-days",
+		"5",
+		"-extfile",
+		extFile,
+	]);
+	return {
+		caCert,
+		key: await readFile(leafKey),
+		goodCert: await readFile(leafGood),
+		shortCert: await readFile(leafShort),
+	};
+}
+
+let tmpDir;
+let certs;
+let httpsServer;
+let shortTlsServer;
+let httpRedirectServer;
+let httpsOrigin;
+let shortTlsOrigin;
+let httpOrigin;
+
+const faults = {};
+const stats = { inFlight: 0, maxInFlight: 0, userAgents: new Set(), methods: new Set(), seenCount: new Map() };
+
+function resetFaults() {
+	for (const k of Object.keys(faults)) delete faults[k];
+	stats.inFlight = 0;
+	stats.maxInFlight = 0;
+	stats.userAgents.clear();
+	stats.methods.clear();
+	stats.seenCount.clear();
+}
+
+function buildSecurityHeaders() {
+	const h = {
+		"strict-transport-security": faults.badHsts ? "max-age=31536000; includeSubDomains" : "max-age=31536000",
+		"x-content-type-options": faults.dropXcto ? "" : "nosniff",
+		"referrer-policy": faults.badReferrer ? "unsafe-url" : "strict-origin-when-cross-origin",
+		"permissions-policy": faults.dropPerm ? "" : "camera=(), geolocation=(), microphone=()",
+		"content-security-policy": faults.unsafeCsp
+			? "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'"
+			: faults.staleCspHash
+				? "default-src 'self'; script-src 'self' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; object-src 'none'; frame-ancestors 'none'"
+				: VALID_CSP,
+	};
+	for (const [k, v] of Object.entries(h)) {
+		if (!v) delete h[k];
+	}
+	return h;
+}
+
+function makePageHtml({ title, body, releaseLabel = null }) {
+	const meta = releaseLabel ? `<meta name="data-release" content="${releaseLabel}">` : "";
+	return `<!doctype html><html><head><meta charset="utf-8">${meta}<link rel="stylesheet" href="/_astro/app.abc.css"><script>${INLINE_SCRIPT}</script><title>${title}</title></head><body><main>${body}</main><footer>footer</footer></body></html>`;
+}
+
+function handlePortalRequest(req, res, activeOrigin) {
+	stats.inFlight += 1;
+	if (stats.inFlight > stats.maxInFlight) stats.maxInFlight = stats.inFlight;
+	stats.userAgents.add(req.headers["user-agent"] ?? "");
+	stats.methods.add(req.method ?? "");
+
+	const pathname = new URL(req.url ?? "/", activeOrigin).pathname;
+	const hit = (stats.seenCount.get(pathname) ?? 0) + 1;
+	stats.seenCount.set(pathname, hit);
+
+	const respond = (status, headers, body) => {
+		const delay = faults.slowMs ?? 0;
+		setTimeout(() => {
+			stats.inFlight -= 1;
+			res.writeHead(status, headers);
+			res.end(body);
+		}, delay);
+	};
+
+	if (faults.transient503Path === pathname && hit === 1) {
+		return respond(503, { "content-type": "text/plain" }, "warming up");
+	}
+	if (faults.fail500Path === pathname) {
+		return respond(500, { "content-type": "text/plain" }, "internal error");
+	}
+
+	const sec = buildSecurityHeaders();
+	const pageCache = faults.immutableHtml ? "public, max-age=31536000, immutable" : "no-cache";
+	const htmlCt = faults.missingHtmlUtf8 ? "text/html" : "text/html; charset=utf-8";
+
+	if (pathname === "/.deploy-manifest.json") {
+		if (faults.exposeManifest) return respond(200, { "content-type": "application/json" }, '{"version":1}');
+		return respond(403, sec, "Forbidden");
+	}
+	if (pathname === "/robots.txt") {
+		const body = faults.dropRobotsSitemap
+			? "User-agent: *\nAllow: /\n"
+			: `User-agent: *\nAllow: /\nSitemap: ${activeOrigin}/sitemap.xml\n`;
+		return respond(200, { ...sec, "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" }, body);
+	}
+	if (pathname === "/sitemap.xml") {
+		const urls = [
+			`${activeOrigin}/`,
+			`${activeOrigin}/en/`,
+			`${activeOrigin}/wahlen/`,
+			`${activeOrigin}/wahl/bundestagswahl-2025/`,
+			`${activeOrigin}/wahl/europawahl-2024/`,
+			`${activeOrigin}/orte/`,
+			`${activeOrigin}/ort/oberdorf/`,
+			`${activeOrigin}/termine/`,
+		];
+		const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
+		return respond(200, { ...sec, "content-type": "application/xml; charset=utf-8", "cache-control": "no-cache" }, xml);
+	}
+	if (pathname === "/_astro/app.abc.css") {
+		const cc = faults.badAssetCache ? "no-cache" : "public, max-age=31536000, immutable";
+		return respond(200, { ...sec, "content-type": "text/css; charset=utf-8", "cache-control": cc }, "body{}");
+	}
+	if (pathname === "/termine/wahlen.ics") {
+		const ct = faults.badIcsCt ? "text/plain; charset=utf-8" : "text/calendar; charset=utf-8";
+		return respond(
+			200,
+			{ ...sec, "content-type": ct, "cache-control": "no-cache" },
+			"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+		);
+	}
+
+	const validRoutes = new Set([
+		"/",
+		"/en/",
+		"/wahlen/",
+		"/wahl/bundestagswahl-2025/",
+		"/wahl/europawahl-2024/",
+		"/orte/",
+		"/ort/oberdorf/",
+		"/termine/",
+	]);
+	if (validRoutes.has(pathname)) {
+		if (faults.brokenInternalLink && pathname === "/orte/") {
+			return respond(404, { ...sec, "content-type": htmlCt }, "missing");
+		}
+		let label = null;
+		if (pathname === "/" || pathname === "/en/") {
+			if (faults.missingReleaseLabel) label = null;
+			else if (faults.wrongReleaseLabel) label = "2025-01-01.1";
+			else if (faults.transientStaleLabel && hit === 1 && pathname === "/") label = "2025-12-01.1";
+			else label = "2026-03-01.1";
+		}
+		const body =
+			pathname === "/"
+				? '<a href="/wahlen/">Wahlen</a><a href="/orte/">Orte</a><a href="/termine/wahlen.ics">ICS</a><a href="#top">Top</a><a href="https://external.example/">Ext</a>'
+				: `<h1>${pathname}</h1>`;
+		return respond(
+			200,
+			{ ...sec, "content-type": htmlCt, "cache-control": pageCache },
+			makePageHtml({ title: pathname, body, releaseLabel: label }),
+		);
+	}
+
+	if (faults.okOn404) {
+		return respond(200, { ...sec, "content-type": htmlCt }, makePageHtml({ title: "wrong 200", body: "oops" }));
+	}
+	if (faults.bare404) {
+		return respond(404, { ...sec, "content-type": htmlCt }, "Not Found");
+	}
+	return respond(404, { ...sec, "content-type": htmlCt }, makePageHtml({ title: "404", body: "<h1>404</h1>" }));
+}
+
+async function runCli(extraArgs, targetOrigin = httpsOrigin) {
+	try {
+		const { stdout, stderr } = await execFileAsync(
+			process.execPath,
+			[
+				checkScript,
+				targetOrigin,
+				"--http-url",
+				httpOrigin,
+				"--ca-file",
+				certs.caCert,
+				"--retry-pause-ms",
+				"10",
+				"--timeout-ms",
+				"2000",
+				"--max-duration-ms",
+				"15000",
+				...extraArgs,
+			],
+			{ encoding: "utf8" },
+		);
+		return { status: 0, stdout, stderr };
+	} catch (err) {
+		return { status: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+	}
+}
+
+before(async () => {
+	tmpDir = await mkdtemp(path.join(tmpdir(), "check-live-portal-"));
+	certs = await generateCerts(tmpDir);
+
+	httpsServer = https.createServer({ key: certs.key, cert: certs.goodCert }, (req, res) =>
+		handlePortalRequest(req, res, httpsOrigin),
+	);
+	await new Promise((resolve) => httpsServer.listen(0, "127.0.0.1", resolve));
+	httpsOrigin = `https://127.0.0.1:${httpsServer.address().port}`;
+
+	shortTlsServer = https.createServer({ key: certs.key, cert: certs.shortCert }, (req, res) =>
+		handlePortalRequest(req, res, shortTlsOrigin),
+	);
+	await new Promise((resolve) => shortTlsServer.listen(0, "127.0.0.1", resolve));
+	shortTlsOrigin = `https://127.0.0.1:${shortTlsServer.address().port}`;
+
+	httpRedirectServer = http.createServer((req, res) => {
+		const parsed = new URL(req.url ?? "/", httpOrigin);
+		if (faults.badRedirectStatus) {
+			res.writeHead(302, { location: `${httpsOrigin}${parsed.pathname}${parsed.search}` }).end();
+			return;
+		}
+		if (faults.stripRedirectQuery) {
+			res.writeHead(301, { location: `${httpsOrigin}${parsed.pathname}` }).end();
+			return;
+		}
+		res.writeHead(301, { location: `${httpsOrigin}${parsed.pathname}${parsed.search}` }).end();
+	});
+	await new Promise((resolve) => httpRedirectServer.listen(0, "127.0.0.1", resolve));
+	httpOrigin = `http://127.0.0.1:${httpRedirectServer.address().port}`;
+});
+
+after(async () => {
+	if (httpsServer) await new Promise((r) => httpsServer.close(r));
+	if (shortTlsServer) await new Promise((r) => shortTlsServer.close(r));
+	if (httpRedirectServer) await new Promise((r) => httpRedirectServer.close(r));
+	if (tmpDir) await rm(tmpDir, { recursive: true, force: true });
+});
+
+test("green baseline passes with neutral User-Agent, read-only GET, max 1 connection, and retry recovery", async () => {
+	resetFaults();
+	const ok = await runCli(["--label", "2026-03-01.1"]);
+	assert.equal(ok.status, 0, `Green baseline failed:\n${ok.stdout}\n${ok.stderr}`);
+	assert.equal(stats.maxInFlight, 1, "Must keep strictly one connection in flight at a time");
+	assert.deepEqual([...stats.methods], ["GET"], "Live check must be read-only GET");
+	assert.deepEqual([...stats.userAgents], ["PortalLiveCheck/1.0"], "Must send neutral User-Agent");
+
+	// Transient 503 and stale release label both recover on retry.
+	resetFaults();
+	faults.transient503Path = "/wahlen/";
+	faults.transientStaleLabel = true;
+	const retried = await runCli(["--label", "2026-03-01.1"]);
+	assert.equal(retried.status, 0, `Transient retry failed:\n${retried.stdout}\n${retried.stderr}`);
+});
+
+test("each injected fault causes check-live-portal.mjs to fail and name the fault", async () => {
+	const faultCases = [
+		["500 on sitemap page", () => (faults.fail500Path = "/wahlen/"), /expected 200, got 500/],
+		["missing UTF-8 on HTML", () => (faults.missingHtmlUtf8 = true), /expected text\/html; utf-8/],
+		["wrong .ics Content-Type", () => (faults.badIcsCt = true), /text\/calendar/],
+		["bad HSTS header", () => (faults.badHsts = true), /Strict-Transport-Security/],
+		["missing X-Content-Type-Options", () => (faults.dropXcto = true), /X-Content-Type-Options/],
+		["bad Referrer-Policy", () => (faults.badReferrer = true), /Referrer-Policy/],
+		["missing Permissions-Policy", () => (faults.dropPerm = true), /Permissions-Policy/],
+		["unsafe CSP script-src", () => (faults.unsafeCsp = true), /Content-Security-Policy/],
+		["stale CSP inline script hash", () => (faults.staleCspHash = true), /CSP script-src missing hash/],
+		["immutable HTML page cache", () => (faults.immutableHtml = true), /short Cache-Control/],
+		["non-immutable _astro asset cache", () => (faults.badAssetCache = true), /immutable/],
+		["exposed .deploy-manifest.json", () => (faults.exposeManifest = true), /\.deploy-manifest\.json/],
+		["HTTP redirect 302 instead of 301", () => (faults.badRedirectStatus = true), /HTTP redirect expected 301/],
+		["HTTP redirect strips query", () => (faults.stripRedirectQuery = true), /HTTP redirect expected 301/],
+		["200 on unknown 404 path", () => (faults.okOn404 = true), /404 check failed/],
+		["bare non-portal 404 body", () => (faults.bare404 = true), /404 check failed/],
+		["wrong release label", () => (faults.wrongReleaseLabel = true), /names release label 2025-01-01\.1/],
+		["missing release label", () => (faults.missingReleaseLabel = true), /No fetched page named release label/],
+		["broken internal link on /", () => (faults.brokenInternalLink = true), /expected 200/],
+		["missing Sitemap in robots.txt", () => (faults.dropRobotsSitemap = true), /robots\.txt/],
+	];
+
+	for (const [name, inject, pattern] of faultCases) {
+		resetFaults();
+		inject();
+		const res = await runCli(["--label", "2026-03-01.1"]);
+		assert.notEqual(res.status, 0, `Fault "${name}" must fail live check`);
+		assert.match(res.stderr, pattern, `Fault "${name}" stderr did not match ${pattern}:\n${res.stderr}`);
+	}
+
+	// Short-lived TLS certificate (< 14 days remaining) fails.
+	resetFaults();
+	const certRes = await runCli(["--label", "2026-03-01.1", "--http-url", ""], shortTlsOrigin);
+	assert.notEqual(certRes.status, 0, "Certificate expiring in 5 days must fail");
+	assert.match(certRes.stderr, /TLS cert expires in/i);
+
+	// Overall time budget stops slow runs cleanly.
+	resetFaults();
+	faults.slowMs = 120;
+	const budgetRes = await runCli(["--label", "2026-03-01.1", "--max-duration-ms", "150"]);
+	assert.notEqual(budgetRes.status, 0, "Exceeded time budget must fail");
+	assert.match(budgetRes.stderr, /Overall time budget/i);
+});
+
+test("readPortalSiteFromInstance resolves [portals.wahlen].site and [portal].site from instance.toml", () => {
+	const fixtureInst = path.join(here, "fixture/instance.toml");
+	const read = (file, portal) =>
+		execFileSync(
+			process.execPath,
+			[
+				"-e",
+				"import(process.argv[2]).then((m) => process.stdout.write(m.readPortalSiteFromInstance(process.argv[3], process.argv[4])))",
+				"_",
+				checkScript,
+				file,
+				portal,
+			],
+			{ encoding: "utf8" },
+		);
+	assert.equal(read(fixtureInst, "wahlen"), "https://wahlen.erlenhagen.example");
+	assert.equal(read(fixtureInst, ""), "https://haushalt.erlenhagen.example");
+	assert.equal(read(fixtureInst, "haushalt"), "https://haushalt.erlenhagen.example");
+});

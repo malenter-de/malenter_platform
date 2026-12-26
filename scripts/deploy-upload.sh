@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# Shared FTPS upload runner for static portals built under web/*/dist/.
+# Plans incremental or full transfers via web/haushalt/scripts/deploy-sync.mjs
+# (used as-is without copying it) and runs lftp with mandatory verified TLS,
+# target-folder guards, and the password passed strictly via LFTP_PASSWORD.
+#
+# Usage:
+#   scripts/deploy-upload.sh --check-secrets [--secret-prefix <PREFIX>]
+#   scripts/deploy-upload.sh --dist <dir> --work-dir <dir> \
+#       [--local-manifest <file>] [--stage-dir <dir>] [--planner <path>] \
+#       [--github-output <file>] [--secret-prefix <PREFIX>] \
+#       [--marker <regex>] [--full]
+#
+# Environment variables:
+#   FTP_HOST        bare FTP host name (no scheme, no path, no spaces)
+#   FTP_USER        FTP user limited to the portal's webspace folder
+#   FTP_PASSWORD    FTP password (exported as LFTP_PASSWORD; never in argv)
+#   FORCE_FULL      set to "true" to force a full upload (same as --full)
+set -euo pipefail
+
+CHECK_SECRETS_ONLY=0
+DIST_DIR=""
+LOCAL_MANIFEST=""
+STAGE_DIR=""
+WORK_DIR=""
+PLANNER="web/haushalt/scripts/deploy-sync.mjs"
+GITHUB_OUT=""
+SECRET_PREFIX="FTP"
+TARGET_MARKER='_astro/\?'
+FORCE_FULL_FLAG="${FORCE_FULL:-false}"
+
+usage() {
+	cat >&2 <<'EOF'
+Usage: scripts/deploy-upload.sh --check-secrets [--secret-prefix <PREFIX>]
+       scripts/deploy-upload.sh --dist <dir> --work-dir <dir> [--local-manifest <file>]
+                                [--stage-dir <dir>] [--planner <path>]
+                                [--github-output <file>] [--secret-prefix <PREFIX>]
+                                [--marker <regex>] [--full]
+EOF
+	exit 2
+}
+
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--check-secrets)
+			CHECK_SECRETS_ONLY=1
+			shift
+			;;
+		--dist)
+			[ "$#" -ge 2 ] || usage
+			DIST_DIR="$2"
+			shift 2
+			;;
+		--local-manifest)
+			[ "$#" -ge 2 ] || usage
+			LOCAL_MANIFEST="$2"
+			shift 2
+			;;
+		--stage-dir)
+			[ "$#" -ge 2 ] || usage
+			STAGE_DIR="$2"
+			shift 2
+			;;
+		--work-dir)
+			[ "$#" -ge 2 ] || usage
+			WORK_DIR="$2"
+			shift 2
+			;;
+		--planner)
+			[ "$#" -ge 2 ] || usage
+			PLANNER="$2"
+			shift 2
+			;;
+		--github-output)
+			[ "$#" -ge 2 ] || usage
+			GITHUB_OUT="$2"
+			shift 2
+			;;
+		--secret-prefix)
+			[ "$#" -ge 2 ] || usage
+			SECRET_PREFIX="$2"
+			shift 2
+			;;
+		--marker)
+			[ "$#" -ge 2 ] || usage
+			TARGET_MARKER="$2"
+			shift 2
+			;;
+		--full)
+			FORCE_FULL_FLAG="true"
+			shift
+			;;
+		-h|--help)
+			usage
+			;;
+		*)
+			echo "Unknown argument: $1" >&2
+			usage
+			;;
+	esac
+done
+
+host_secret="${SECRET_PREFIX}_HOST"
+user_secret="${SECRET_PREFIX}_USER"
+pass_secret="${SECRET_PREFIX}_PASSWORD"
+
+check_required_secrets() {
+	local missing=0
+	if [ -z "${FTP_HOST:-}" ]; then
+		echo "Repository secret ${host_secret} is not set." >&2
+		missing=1
+	fi
+	if [ -z "${FTP_USER:-}" ]; then
+		echo "Repository secret ${user_secret} is not set." >&2
+		missing=1
+	fi
+	if [ -z "${FTP_PASSWORD:-}" ]; then
+		echo "Repository secret ${pass_secret} is not set." >&2
+		missing=1
+	fi
+	if [ "$missing" -ne 0 ]; then
+		exit 1
+	fi
+	# Refuse anything other than a bare host name before it reaches lftp.
+	if ! grep -qxE '[A-Za-z0-9.-]+' <<<"${FTP_HOST}"; then
+		echo "${host_secret} is not a bare host name (no ftp://, no path, no spaces)." >&2
+		exit 1
+	fi
+}
+
+check_required_secrets
+if [ "$CHECK_SECRETS_ONLY" -eq 1 ]; then
+	exit 0
+fi
+
+[ -n "$DIST_DIR" ] || usage
+[ -n "$WORK_DIR" ] || usage
+if [ ! -d "$DIST_DIR" ]; then
+	echo "Built dist directory does not exist: $DIST_DIR" >&2
+	exit 1
+fi
+if [ ! -f "$PLANNER" ]; then
+	echo "Deploy planner script not found: $PLANNER" >&2
+	exit 1
+fi
+for required_cmd in lftp node getent grep tee; do
+	if ! command -v "$required_cmd" >/dev/null 2>&1; then
+		echo "Missing required tool on PATH: $required_cmd" >&2
+		exit 1
+	fi
+done
+
+host="$FTP_HOST"
+user="$FTP_USER"
+export LFTP_PASSWORD="$FTP_PASSWORD"
+
+if ! getent hosts "$host" >/dev/null; then
+	echo "${host_secret} does not resolve to an address." >&2
+	exit 1
+fi
+
+mkdir -p "$WORK_DIR"
+if [ -z "$LOCAL_MANIFEST" ]; then
+	LOCAL_MANIFEST="${WORK_DIR}/deploy-manifest.json"
+fi
+if [ -z "$STAGE_DIR" ]; then
+	STAGE_DIR="${WORK_DIR}/upload-stage"
+fi
+if [ ! -f "$LOCAL_MANIFEST" ]; then
+	node "$PLANNER" manifest "$DIST_DIR" "$LOCAL_MANIFEST"
+fi
+
+# TLS is required and the server certificate is verified: credentials are never
+# sent to a host that cannot prove its name. Any failed command aborts lftp.
+LFTP_SETTINGS='set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true; set dns:max-retries 2; set dns:fatal-timeout 30; set net:max-retries 2; set net:timeout 20; set net:reconnect-interval-base 5; set cmd:fail-exit true'
+
+ftp() {
+	lftp --env-password -u "$user" -e "$LFTP_SETTINGS; $1; bye" "$host"
+}
+
+# Read the whole directory listing before matching so pipefail cannot turn a
+# broken pipe from grep -q into a false negative.
+listing="$(ftp "cls -1")"
+# A fresh All-Inkl webspace contains only the host placeholder page index.htm.
+if [ "$listing" = "index.htm" ]; then
+	listing=""
+fi
+if [ -n "$listing" ] && ! grep -qx "$TARGET_MARKER" <<<"$listing"; then
+	echo "The target folder is not empty and holds no expected portal marker (${TARGET_MARKER}): refusing to mirror over it." >&2
+	printf '%s\n' "$listing" | head -20 >&2
+	exit 1
+fi
+
+remote_manifest="${WORK_DIR}/remote-deploy-manifest.json"
+plan_env="${WORK_DIR}/deploy-plan.env"
+lftp_script="${WORK_DIR}/deploy-upload.lftp"
+lftp_log="${WORK_DIR}/deploy-upload.log"
+rm -f "$remote_manifest" "$plan_env" "$lftp_script" "$lftp_log"
+
+plan_args=(
+	plan
+	--dist "$DIST_DIR"
+	--local-manifest "$LOCAL_MANIFEST"
+	--stage-dir "$STAGE_DIR"
+	--lftp-out "$lftp_script"
+	--plan-env "$plan_env"
+)
+if [ -n "$GITHUB_OUT" ]; then
+	plan_args+=(--github-output "$GITHUB_OUT")
+fi
+if [ "$FORCE_FULL_FLAG" = "true" ]; then
+	plan_args+=(--full)
+fi
+
+if ftp "get ./.deploy-manifest.json -o '$remote_manifest'" && [ -f "$remote_manifest" ]; then
+	plan_args+=(--remote-manifest "$remote_manifest" --remote-manifest-exists)
+else
+	rm -f "$remote_manifest"
+	all_listing="$(ftp "set ftp:list-options -a; cls -1a")"
+	if grep -qx '\.deploy-manifest\.json' <<<"$all_listing"; then
+		echo "Warning: ./.deploy-manifest.json is present on the webspace but could not be downloaded; falling back to full upload and strict removal." >&2
+		plan_args+=(--remote-manifest-exists)
+	else
+		echo "Note: ./.deploy-manifest.json could not be downloaded and was not listed by cls -1a; treating as no remote list and running full upload." >&2
+	fi
+fi
+
+node "$PLANNER" "${plan_args[@]}"
+
+PLAN_MODE=""
+PLAN_SENT="0"
+PLAN_NO_OP="false"
+# shellcheck source=/dev/null
+source "$plan_env"
+
+if [ "$PLAN_NO_OP" = "true" ]; then
+	echo "Remote webspace already matches ${DIST_DIR}; nothing to upload or delete."
+	exit 0
+fi
+
+if [ -n "$GITHUB_OUT" ]; then
+	echo "started=true" >> "$GITHUB_OUT"
+fi
+
+ftp "source '$lftp_script'" 2>&1 | tee "$lftp_log"
+
+if [ "$PLAN_MODE" = "full" ]; then
+	finish_args=(finish-full --sent "$PLAN_SENT" --lftp-log "$lftp_log")
+	if [ -n "$GITHUB_OUT" ]; then
+		finish_args+=(--github-output "$GITHUB_OUT")
+	fi
+	node "$PLANNER" "${finish_args[@]}"
+fi
