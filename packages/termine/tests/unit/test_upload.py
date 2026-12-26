@@ -188,3 +188,30 @@ def test_upload_refuses_out_of_scope_path_before_writing_anything(tmp_path: Path
             uploader,
         )
     assert not (tmp_path / "webroot").exists()
+
+
+def test_local_folder_uploader_refuses_symlinks_before_resolving(tmp_path: Path) -> None:
+    """L1: a planted symlink inside an owned path must raise UploadScopeError, never overwrite page files."""
+    webroot = tmp_path / "webroot"
+    (webroot / "abo").mkdir(parents=True)
+    index_html = webroot / "index.html"
+    index_html.write_bytes(b"<!doctype html><title>Page</title>\n")
+    link_file = webroot / "abo" / "alles.ics"
+    link_file.symlink_to(index_html)
+
+    uploader = LocalFolderUploader(webroot)
+    with pytest.raises(UploadScopeError, match="symlink"):
+        uploader.put_atomic("abo/alles.ics", b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+    with pytest.raises(UploadScopeError, match="symlink"):
+        uploader.read("abo/alles.ics")
+    with pytest.raises(UploadScopeError, match="symlink"):
+        uploader.delete("abo/alles.ics")
+    assert index_html.read_bytes() == b"<!doctype html><title>Page</title>\n"
+
+    # A symlinked owned directory (e.g. termin -> outside dir) must also be refused.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (webroot / "termin").symlink_to(outside)
+    with pytest.raises(UploadScopeError, match="symlink"):
+        uploader.put_atomic(f"termin/{UUID_A}.ics", b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+    assert not (outside / f"{UUID_A}.ics").exists()
