@@ -441,15 +441,19 @@ Fetch opens no database and holds no upload login. For each declared source in
   `original.public = true` is not fetched; the report names each left-out
   source and why.
 - **Cadence (`every`):** a source whose last attempt in the fetch state is
-  newer than `now - every` is not asked.
+  newer than `now - every` (allowing a timer-jitter grace window of up to
+  60 seconds, capped at 10% of `every`) is not asked.
 - **Transport:** requests run strictly over IPv4 with the configured neutral
-  `User-Agent`, one request per host at a time, with `If-None-Match` (`ETag`)
-  and `If-Modified-Since` (`Last-Modified`) sent whenever the cached payload
+  `User-Agent`, one request per host at a time, with ASCII `If-None-Match`
+  (`ETag`) and `If-Modified-Since` (`Last-Modified`) sent only when the
+  source's declared `address` matches the stored address and the cached payload
   file on disk still matches its recorded SHA-256, a total wall-clock time
   limit across connect, TLS handshake, response headers, redirects, and body
   reads, a streaming size limit, and redirects followed only when the target is
   well-formed and stays on `https://` and on the source's declared host and
-  port (a malformed `Location` marks only that source `unreachable`).
+  port (a malformed `Location` or unexpected per-source header/transport error
+  marks only that source `unreachable`). Non-ASCII validator headers are
+  dropped and `Retry-After` parses ASCII decimal digits or HTTP dates only.
 - **Refusal and host backoff:** HTTP status decides first: an HTTP refusal
   status (`401`, `403`, `429`, `451`, or `503` with `Retry-After`) ends every
   further request to that host in the round and doubles its pause before
@@ -514,15 +518,20 @@ sandbox aborts the `read` step.
 Runs the seven steps in order under both an exclusive non-blocking file lock
 (`round.lock`) and a session-level PostgreSQL advisory lock keyed by the
 municipality's `ars`: `fetch`, `read`, `load`, `match`, `release`, `publish`,
-`upload`. Passing `--out` without `--dry-run` is rejected with exit `1` before
+`upload`. `--state-dir` (`TERMINE_STATE_DIR`) and `--originals-dir`
+(`TERMINE_ORIGINALS_DIR`) are required and have no default under wipeable
+`_workspace/`. For live rounds (without `--dry-run`), `TERMINE_FTPS_*`
+settings are validated before any step runs (exit `1` naming the missing
+variable). Passing `--out` without `--dry-run` is rejected with exit `1` before
 opening the database or lock. Pre-built readings in `--readings` are loaded
-identically alongside fetched readings. Unloaded fetch records (dropping any
-record whose source was removed or became left out, reported in one line naming
-only the source id), pending release markers (saved before loading any reading
-and cleared only when a clean load changes nothing and it was not previously
-set), the last released configuration fingerprint, and per-folder `--dry-run`
-upload markers are persisted in `round-state.json` so a round interrupted after
-`fetch`, `load`, `match`, or `release` recovers cleanly on the next run.
+identically alongside fetched readings. Pending fetch records are persisted
+per source as each source finishes fetching (dropping any record whose source
+was removed or became left out, reported in one line naming only the source
+id), pending release markers are saved before loading any reading (cleared only
+when a clean load changes nothing and it was not previously set), and the last
+released configuration fingerprint and per-folder `--dry-run` upload markers
+are persisted in `round-state.json` so a round interrupted during `fetch` or
+after `fetch`, `load`, `match`, or `release` recovers cleanly on the next run.
 
 | Exit code | Meaning |
 |---|---|
