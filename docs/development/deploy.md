@@ -339,8 +339,10 @@ The workflow:
    [scripts/deploy-upload.sh](../../scripts/deploy-upload.sh), which invokes
    [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
    directly, requires verified TLS, passes the password only via `LFTP_PASSWORD`,
-   and refuses any non-empty target folder that does not carry both `_astro/`
-   and `.portal-id` matching `wahlen` (preventing a cross-portal overwrite).
+   refuses any non-empty target folder that does not carry both `_astro/` and
+   `.portal-id` matching `wahlen` (preventing a cross-portal overwrite), and on
+   an empty or `index.htm`-only folder uploads `.portal-id` first before the
+   planned transfer runs so an interrupted initial upload can resume cleanly.
 5. Runs [scripts/check-live-portal.mjs](../../scripts/check-live-portal.mjs)
    (read-only, sequential, neutral User-Agent) against `[portals.wahlen].site`
    to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
@@ -355,6 +357,6 @@ Read the **Deploy summary** at the bottom of the workflow run first:
 | Where the run stopped | Live site state | Next step |
 |---|---|---|
 | Input, secret, archive, checksum, OpenAPI, or package check step | **Unchanged** — upload never started. | Fix the tag, secret, archive, or build error and re-run. |
-| Upload guard (host format, DNS, TLS certificate, or non-empty foreign folder) | **Unchanged** — no file was transferred. | Check FTP secrets, host TLS, and webspace folder contents; re-run once clear. |
-| During FTPS transfer (`Upload: incomplete`) | **Partially updated** — remote `.deploy-manifest.json` was removed before pages went up. | Re-run `wahlen.yml` with the same tag; the missing remote list automatically triggers a full upload (pass `-f full=true` if in doubt). |
+| Upload guard (host format, DNS, TLS certificate, `.portal-id` download failure, or non-empty foreign folder) | **No files transferred in this run** — stopped before uploading. | Check FTP secrets, host TLS, network errors, and webspace folder contents; re-run once clear. |
+| During FTPS transfer (`Upload: incomplete`) | **Partially updated** — the target folder may hold a part of this upload (on an empty folder `.portal-id` is written before any other file; on later uploads `.deploy-manifest.json` is removed before pages go up). | Re-run `wahlen.yml` with the same tag; because `.portal-id` is already in place and `.deploy-manifest.json` is absent, the next run automatically triggers a full upload without manual cleanup (pass `-f full=true` if in doubt). |
 | Post-deploy live check (`Upload: complete`, `Live check: failure`) | **This release is live** — all files uploaded and the manifest was written. | Read the `[FAIL]` lines in the live-check log (e.g. `.htaccess` header, 404, `.ics` MIME type, redirect, certificate expiry, or broken link), fix the cause, and re-run. |

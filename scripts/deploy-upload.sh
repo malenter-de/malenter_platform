@@ -208,6 +208,10 @@ listing="$(ftp "cls -1")"
 if [ "$listing" = "index.htm" ]; then
 	listing=""
 fi
+remote_was_empty=0
+if [ -z "$listing" ]; then
+	remote_was_empty=1
+fi
 if [ -n "$listing" ] && ! grep -qx "$TARGET_MARKER" <<<"$listing"; then
 	echo "The target folder is not empty and holds no expected portal marker (${TARGET_MARKER}): refusing to mirror over it." >&2
 	printf '%s\n' "$listing" | head -20 >&2
@@ -215,13 +219,24 @@ if [ -n "$listing" ] && ! grep -qx "$TARGET_MARKER" <<<"$listing"; then
 fi
 if [ -n "$listing" ] && [ -n "$PORTAL_ID" ]; then
 	remote_portal_file="${WORK_DIR}/remote-portal-id"
-	rm -f "$remote_portal_file"
-	if ! ftp "get ./.portal-id -o '$remote_portal_file'" >/dev/null 2>&1 || [ ! -f "$remote_portal_file" ]; then
+	portal_err_file="${WORK_DIR}/remote-portal-id.err"
+	rm -f "$remote_portal_file" "$portal_err_file"
+	if ! ftp "get ./.portal-id -o '$remote_portal_file'" >/dev/null 2>"$portal_err_file" || [ ! -f "$remote_portal_file" ]; then
+		if ! all_listing="$(ftp "set ftp:list-options -a; cls -1a")"; then
+			echo "Failed to download ./.portal-id and failed to list target folder; aborting without modifying the webspace." >&2
+			cat "$portal_err_file" >&2
+			exit 1
+		fi
+		if grep -qx '\.portal-id' <<<"$all_listing"; then
+			echo "Failed to download ./.portal-id from target folder; aborting without modifying the webspace." >&2
+			cat "$portal_err_file" >&2
+			exit 1
+		fi
 		echo "The target folder is not empty and holds no ./.portal-id matching portal '${PORTAL_ID}': refusing to overwrite another portal's webspace." >&2
 		exit 1
 	fi
 	remote_portal_id="$(tr -d '\r\n' < "$remote_portal_file")"
-	rm -f "$remote_portal_file"
+	rm -f "$remote_portal_file" "$portal_err_file"
 	if [ "$remote_portal_id" != "$PORTAL_ID" ]; then
 		echo "The target folder belongs to portal '${remote_portal_id}', not '${PORTAL_ID}': refusing to mirror over it." >&2
 		exit 1
@@ -277,6 +292,12 @@ fi
 
 if [ -n "$GITHUB_OUT" ]; then
 	echo "started=true" >> "$GITHUB_OUT"
+fi
+
+# On an empty (or placeholder-only) folder, write .portal-id first so an
+# interrupted initial upload still identifies the folder on the next run.
+if [ "$remote_was_empty" -eq 1 ] && [ -n "$PORTAL_ID" ]; then
+	ftp "put '${DIST_DIR%/}/.portal-id' -o './.portal-id'"
 fi
 
 ftp "source '$lftp_script'" 2>&1 | tee "$lftp_log"
