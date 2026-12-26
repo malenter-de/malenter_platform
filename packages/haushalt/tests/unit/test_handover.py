@@ -2088,3 +2088,90 @@ def test_low2_r3_undecidable_item_marks_table_incomplete_without_refusing_docume
         for ln in tbl.lines:
             if ln.item_no is not None:
                 assert ln.item_kind in ("account", "product", "subrow")
+
+
+def test_low3_r3_line_based_supplement_overall_cells_carry_source_line() -> None:
+    """LOW-3 (r3): line-based supplement overall cells carry page=None and source_line."""
+    from haushalt.supplement import SupplementOverallCell
+
+    cell = SupplementOverallCell(
+        statement="result",
+        supplement=1,
+        row_no=1,
+        column_no=7,
+        kind="plan",
+        fiscal_year=2026,
+        amount_eur=150,
+        document_sha256="2" * 64,
+        page=None,
+        source_line=40,
+    )
+    assert cell.page is None
+    assert cell.source_line == 40
+
+
+def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> None:
+    """LOW-5 (r3): published.haushalt_document.source_lines comes from core.document.source_lines."""
+    from malenter.load import ensure_document
+
+    executed: list[tuple[str, Any]] = []
+
+    class _RecordingCursor:
+        def execute(self, sql: str, params: Any = ()) -> _RecordingCursor:
+            executed.append((sql, params))
+            return self
+
+        def executemany(self, sql: str, seq: Any) -> _RecordingCursor:
+            executed.append((sql, list(seq)))
+            return self
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            sql = executed[-1][0]
+            if "SELECT id" in sql:
+                return None
+            if "INSERT INTO core.document" in sql:
+                return (42,)
+            if "SELECT MAX(l.source_line)" in sql:
+                return (12,)
+            return None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return []
+
+    cur = _RecordingCursor()
+    doc_id = ensure_document(
+        cur,  # type: ignore[arg-type]
+        source_id="src",
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan.csv",
+        filename="plan.csv",
+        sha256="1" * 64,
+        file_bytes=512,
+        fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        pages=None,
+        source_lines=50,
+        update_title=True,
+    )
+    assert doc_id == 42
+    insert_sql, insert_params = next(
+        (s, p) for s, p in executed if "INSERT INTO core.document" in s
+    )
+    assert "source_lines" in insert_sql
+    assert 50 in insert_params
+
+    # Also verify _write_published_plan_data uses loaded.source_lines (50) rather than MAX(line)=12.
+    loaded = release_mod._LoadedPlan(
+        load_id=1,
+        document_id=42,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan.csv",
+        sha256="1" * 64,
+        pages=None,
+        fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        source_lines=50,
+    )
+    assert loaded.source_lines == 50

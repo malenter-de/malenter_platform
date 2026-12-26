@@ -2725,3 +2725,41 @@ def test_med1_r3_migration_0030_system_test_inserts_match_table_schemas() -> Non
 
     assert found_funcs == target_funcs
     assert not errors, "\n".join(errors)
+
+
+@pytest.mark.unit
+def test_low3_and_low5_r3_migration_0030_evidence_and_document_source_lines(
+    spec_tables_dir: Path,
+) -> None:
+    """LOW-3 & LOW-5 (r3): core.document stores source_lines; all published evidence tables support source_line."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    doc_cols = {c["name"]: c for c in specs["core.document"]["columns"]}
+    assert "source_lines" in doc_cols
+    assert doc_cols["source_lines"].get("nullable") is True
+
+    supp_ov_cols = {c["name"]: c for c in specs["published.haushalt_supplement_overall"]["columns"]}
+    assert supp_ov_cols["page"].get("nullable") is True
+    assert "source_line" in supp_ov_cols
+    assert supp_ov_cols["source_line"].get("nullable") is True
+
+    corr_cols = {c["name"]: c for c in specs["published.haushalt_correction"]["columns"]}
+    assert corr_cols["page"].get("nullable") is True
+    assert "source_line" in corr_cols
+    assert corr_cols["source_line"].get("nullable") is True
+
+    tax_cols = {c["name"]: c for c in specs["published.haushalt_tax_overview"]["columns"]}
+    assert "source_line" in tax_cols
+    assert tax_cols["source_line"].get("nullable") is True
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0029:0030", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "ALTER TABLE core.document ADD COLUMN source_lines integer" in step_sql
+    assert (
+        "ALTER TABLE published.haushalt_supplement_overall ALTER COLUMN page DROP NOT NULL"
+        in step_sql
+    )
+    assert "ALTER TABLE published.haushalt_correction ALTER COLUMN page DROP NOT NULL" in step_sql
+    assert "ALTER TABLE published.haushalt_tax_overview ADD COLUMN source_line integer" in step_sql
