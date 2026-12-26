@@ -404,13 +404,13 @@ export function computeLineChartLayout(
 		const segments: string[] = [];
 		let currentSeg: string[] = [];
 		let prevPlaced: LayoutPoint | null = null;
+		let pendingBreakReason: string | null = null;
 
 		for (const pt of s.points) {
 			if (pt.value === null) {
-				if (currentSeg.length >= 2) {
-					segments.push(currentSeg.join(" "));
-				}
+				if (currentSeg.length >= 2) segments.push(currentSeg.join(" "));
 				currentSeg = [];
+				if (prevPlaced !== null && pt.breakReason) pendingBreakReason ??= pt.breakReason;
 				continue;
 			}
 			const x = xForTime(parseIsoDateUtc(pt.date));
@@ -423,18 +423,17 @@ export function computeLineChartLayout(
 				y,
 				value: pt.value,
 				valueText: pt.valueText,
-				joined: pt.joined,
-				breakReason: pt.breakReason,
+				joined: pt.joined && pendingBreakReason === null,
+				breakReason: pt.breakReason ?? pendingBreakReason,
 			};
 			layoutPoints.push(placed);
 
-			if (prevPlaced !== null && !pt.joined) {
-				if (currentSeg.length >= 2) {
-					segments.push(currentSeg.join(" "));
-				}
+			if (prevPlaced !== null && (!pt.joined || pendingBreakReason !== null)) {
+				if (currentSeg.length >= 2) segments.push(currentSeg.join(" "));
 				currentSeg = [`M ${x} ${y}`];
-				if (pt.breakReason) {
-					const breakKey = `${prevPlaced.date}|${pt.date}|${pt.breakReason}`;
+				const reason = pt.breakReason ?? pendingBreakReason;
+				if (reason) {
+					const breakKey = `${prevPlaced.date}|${pt.date}|${reason}`;
 					const midX = round1((prevPlaced.x + x) / 2);
 					const existing = breakAccumulator.get(breakKey);
 					if (existing) {
@@ -444,7 +443,7 @@ export function computeLineChartLayout(
 							x: midX,
 							fromDate: prevPlaced.date,
 							toDate: pt.date,
-							reason: pt.breakReason,
+							reason,
 							labels: [s.label],
 						});
 					}
@@ -454,6 +453,7 @@ export function computeLineChartLayout(
 			} else {
 				currentSeg.push(`L ${x} ${y}`);
 			}
+			pendingBreakReason = null;
 			prevPlaced = placed;
 		}
 		if (currentSeg.length >= 2) {
