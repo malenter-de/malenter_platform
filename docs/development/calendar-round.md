@@ -22,8 +22,8 @@ uv run --locked python -m termine round --instance instances/<name>
 
 | Option | Effect |
 |---|---|
-| `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. |
-| `--first-upload` | Allowed only before the very first live upload: skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Subsequent live uploads refuse `--first-upload`. |
+| `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. Passing `--out` without `--dry-run` fails with exit `1` before opening the database or lock. |
+| `--first-upload` | Allowed until one live upload has completed (`last_uploaded_release_id` recorded in `round-state.json`): skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Dry runs and failed upload attempts do not consume `--first-upload`, so a broken first upload can be retried. Once one live upload has completed, `--first-upload` is refused and the next changed round runs the portal readiness check; if the portal page is not yet live by then, that round stops with exit `16` (leaving previously uploaded files untouched) until the portal answers `301` and `text/calendar`. |
 | `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (for example, readings produced by an external job for sources with `original.public = true`). |
 | `--state-dir <dir>` | Overrides where lock and state files live (default `_workspace/termine/state`). |
 | `--originals-dir <dir>` | Overrides where fetched payloads and metadata live (default `_workspace/termine/originals`). |
@@ -68,7 +68,8 @@ Per-instance fetch settings (`user_agent`, `timeout_seconds`, `max_bytes`,
 | `<state-dir>/round.lock` | Exclusive non-blocking `flock` preventing overlapping local rounds (paired with a PostgreSQL advisory lock per municipality `ars`) |
 | `<state-dir>/fetch-state.json` | Per-source `ETag`, `Last-Modified`, cached payload path, last attempt time (`every`), and per-host refusal backoff pauses (up to one day) |
 | `<state-dir>/upload-state.json` | Relative paths written to the live upload target by this program (used for stale-file deletion) |
-| `<state-dir>/round-state.json` | Last uploaded release id, per-folder dry-run release ids, portal verification state, unloaded fetch recovery markers, pending release marker, and last released configuration fingerprint |
+| `<state-dir>/dry-run-upload-state-<hash>.json` | Per-folder relative paths written by `--dry-run --out <dir>` (keyed by target directory) |
+| `<state-dir>/round-state.json` | Last completed live upload release id, per-folder dry-run release ids, portal verification state, unloaded fetch recovery markers, pending release marker, and last released configuration fingerprint |
 | `<originals-dir>/<YYYYMMDDTHHMMSSZ>/` | Per-round fetched payloads (`<id>.ics`, `<id>.rss`, `<id>.json`, `<id>.html`) and metadata (`<id>.fetch.json`) |
 
 ## Exit codes
@@ -80,7 +81,7 @@ place.
 | Code | Meaning |
 |---|---|
 | `0` | Round completed cleanly (including no-change rounds) |
-| `1` | Configuration or command-line argument error |
+| `1` | Configuration, command-line argument (including `--out` without `--dry-run`), or unreachable database error (database host/port omitted from message) |
 | `2` | Another round already holds `<state-dir>/round.lock` or the database advisory lock |
 | `10` | Step `fetch` failed |
 | `11` | Step `read` failed (for example, `bwrap` unavailable) |
@@ -92,7 +93,9 @@ place.
 
 ## End-of-round report
 
-On success, `stdout` prints one line per declared source (state, coming-date
-count, last good reading timestamp, and `left_out=<reason>` where applicable),
-one `release:` line, and one `upload:` line. Event titles, person names,
-addresses and credentials are never logged.
+On success, `stdout` prints one line per dropped pending record (naming only
+the source id if a previously pending source was removed or became left out),
+one line per declared source (state, coming-date count, last good reading
+timestamp, and `left_out=<reason>` where applicable), one `release:` line, and
+one `upload:` line. Event titles, person names, addresses and credentials are
+never logged.

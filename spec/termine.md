@@ -446,17 +446,21 @@ Fetch opens no database and holds no upload login. For each declared source in
   `User-Agent`, one request per host at a time, with `If-None-Match` (`ETag`)
   and `If-Modified-Since` (`Last-Modified`) sent whenever the cached payload
   file on disk still matches its recorded SHA-256, a total wall-clock time
-  limit across redirects and body reads, a streaming size limit, and redirects
-  followed only when the target is well-formed and stays on `https://` and on
-  the source's declared host and port (a malformed `Location` marks only that
-  source `unreachable`).
-- **Refusal and host backoff:** an HTTP refusal status (`401`, `403`, `429`,
-  `451`, or `503` with `Retry-After`) or a response body matching any string in
-  the source's `[quirks].refusal_texts` ends every further request to that host
-  in the round and doubles that host's pause until the next request, up to one
-  day (`86400` seconds). The pause is persisted in the fetch state and outlives
-  the round; a clean `200` (without refusal text) or `304` clears the host's
-  backoff.
+  limit across connect, TLS handshake, response headers, redirects, and body
+  reads, a streaming size limit, and redirects followed only when the target is
+  well-formed and stays on `https://` and on the source's declared host and
+  port (a malformed `Location` marks only that source `unreachable`).
+- **Refusal and host backoff:** HTTP status decides first: an HTTP refusal
+  status (`401`, `403`, `429`, `451`, or `503` with `Retry-After`) ends every
+  further request to that host in the round and doubles its pause before
+  reading the body, whatever happens to the body; a slow or broken body on any
+  other status preserves that HTTP status in the outcome. A response body
+  matching any string in the source's `[quirks].refusal_texts` via
+  `event_feeds.has_refusal_marker` (`decode_for_scan`, collapsing whitespace
+  and resolving HTML/JSON escapes) likewise ends every further request to that
+  host in the round and doubles its pause up to one day (`86400` seconds). The
+  pause is persisted in the fetch state and outlives the round; a clean `200`
+  (without refusal text) or `304` clears the host's backoff.
 - **Output:** each fetched source writes `<id>.fetch.json` (timestamp, address,
   SHA-256, state, HTTP status, `ETag`, `Last-Modified`, and saved file name
   when a payload was written) and its raw payload file (`<id>.ics`, `<id>.rss`,
@@ -498,25 +502,32 @@ sandbox aborts the `read` step.
   path on `https://`, and that a probe `.ics` on `https://` is served with HTTP
   `200` and media type `text/calendar` (using a fixed owned temporary path
   `abo/probe-check.ics` when the target webspace is still empty, and deleting
-  it afterwards). Passing `--first-upload` is allowed only before the very
-  first live upload to skip this check for initial bootstrap and records that
-  the check was skipped; subsequent live uploads refuse `--first-upload`.
+  it afterwards). Passing `--first-upload` is allowed until one live upload has
+  completed (`last_uploaded_release_id` recorded in `round-state.json`) — dry
+  runs and failed upload attempts do not block retrying it — and records that
+  the check was skipped. After one live upload has completed, subsequent live
+  uploads refuse `--first-upload` and run the portal readiness check (failing
+  with exit `16` if the portal is not yet live).
 
 ### One round (`python -m termine round` / `just termine-round`)
 
 Runs the seven steps in order under both an exclusive non-blocking file lock
 (`round.lock`) and a session-level PostgreSQL advisory lock keyed by the
 municipality's `ars`: `fetch`, `read`, `load`, `match`, `release`, `publish`,
-`upload`. Pre-built readings in `--readings` are loaded identically alongside
-fetched readings. Unloaded fetch records, pending release markers, the last
-released configuration fingerprint, and per-folder `--dry-run` upload markers
-are persisted in `round-state.json` so a round interrupted after `fetch`,
-`load`, `match`, or `release` recovers cleanly on the next run.
+`upload`. Passing `--out` without `--dry-run` is rejected with exit `1` before
+opening the database or lock. Pre-built readings in `--readings` are loaded
+identically alongside fetched readings. Unloaded fetch records (dropping any
+record whose source was removed or became left out, reported in one line naming
+only the source id), pending release markers (saved before loading any reading
+and cleared only when a clean load changes nothing and it was not previously
+set), the last released configuration fingerprint, and per-folder `--dry-run`
+upload markers are persisted in `round-state.json` so a round interrupted after
+`fetch`, `load`, `match`, or `release` recovers cleanly on the next run.
 
 | Exit code | Meaning |
 |---|---|
 | `0` | Round completed |
-| `1` | Configuration or argument error |
+| `1` | Configuration, argument (`--out` without `--dry-run`), or unreachable database error |
 | `2` | Another round already holds the file or database lock |
 | `10` | Step `fetch` failed |
 | `11` | Step `read` failed |
