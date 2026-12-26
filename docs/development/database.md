@@ -83,8 +83,8 @@ their rights are pinned table by table in the database test suite:
 |---|---|---|
 | `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
 | `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on either); `SELECT, INSERT, UPDATE` (no `DELETE`) on `core.organisation` (with `core.organisation_id_seq`); `SELECT, INSERT, UPDATE, DELETE` on `core.organisation_relation` (with `core.organisation_relation_id_seq`), `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact` and `published.beteiligungen_check`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.termine_*` and `published.wahlen_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
@@ -148,9 +148,10 @@ server (`create database malenter_rebuild`) and drop it afterwards.
 
 Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
 about seven minutes, all four CSV files byte-identical to the releases of the
-time. With `wahlen` wired in as load-only, `--plan` schedules 101 steps (the 71
-existing steps plus 30 `wahlen-load` steps, with a one-line note that `wahlen`
-declares no release step yet).
+time. With `wahlen` wired in with its release command, `--plan` schedules 102
+steps (the 71 existing steps plus 30 `wahlen-load` steps and 1
+`wahlen-data-release` step, and `--compare` checks `wahlen`'s content and
+check CSVs alongside the other datasets).
 
 The rebuild restores the documents' content, not the history of releases:
 `core.release` starts again at `<today>.1`, and the earlier releases with their
@@ -197,11 +198,11 @@ loader, no publishing:
    in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`). A dataset that omits
-   `[commands.release]` (such as `wahlen` until `wa-release` adds
-   `published.wahlen_*`) is loaded normally, noted in one line of `--plan`, and
-   omitted from release and `--compare` so live rebuilds and `--compare` finish
-   cleanly for the released datasets.
+   `finance-stats-freeze` for `finanzstatistik`; `wahlen-data-release` for
+   `wahlen`, which exports both the open files and the frozen `api/` folder). A
+   dataset that omits `[commands.release]` is loaded normally, noted in one line
+   of `--plan`, and omitted from release and `--compare` so live rebuilds and
+   `--compare` finish cleanly for the released datasets.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that

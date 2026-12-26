@@ -282,6 +282,7 @@ def load_election_input(
             muni_id=muni_id,
             kind=election_input.kind,
             gaps=cfg.gaps,
+            declared_slugs=[d.slug for d in cfg.elections],
         )
         prev_election = prev_by_id.get(election_id)
 

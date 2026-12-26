@@ -10,6 +10,7 @@ dataset = "wahlen"
 title = "Wahlergebnisse der Gemeinde Malente"
 publisher = "Gemeinde Malente"
 address = "https://www.malente.de"
+terms = "Official results of the municipality, reproduced unaltered with source attribution; no licence is stated."
 
 [manual_check]
 month = 10

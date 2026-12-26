@@ -11,6 +11,7 @@ dataset = "wahlen"
 title = "Wahlen in Schleswig-Holstein – Ergebnisse der Wahlbezirke und Gemeinden"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://www.statistik-nord.de"
+terms = "Reproduction and distribution permitted with source attribution, unaltered (Statistikamt Nord terms of use)."
 
 [manual_check]
 month = 10

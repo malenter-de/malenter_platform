@@ -384,7 +384,7 @@ def stage_release_dir(
     staging_dir = Path(tempfile.mkdtemp(prefix=f".{label}.tmp-", dir=dataset_dir))
     try:
         populate(staging_dir)
-    except Exception:
+    except BaseException:
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise
     return staging_dir, release_dir
@@ -568,6 +568,7 @@ class DatasetReleaseSpec[TPreState, TContext, TResult]:
         ]
         | None
     ) = None
+    after_stage: Callable[[Path, TPreState | None], None] | None = None
 
     def release(
         self,
@@ -1177,12 +1178,10 @@ def release_dataset[TPreState, TContext, TResult](
                     project_name=instance.project_name,
                     files=data_files,
                 )
-                staging_dir, target_dir = stage_release_dir(
-                    out_dir,
-                    spec.dataset_id,
-                    label,
-                    lambda staging_dir: _write_validated_release_dir(
-                        staging_dir,
+
+                def _populate_staging(sdir: Path) -> None:
+                    _write_validated_release_dir(
+                        sdir,
                         dataset_id=spec.dataset_id,
                         exports=exports,
                         table_specs=table_specs,
@@ -1195,9 +1194,17 @@ def release_dataset[TPreState, TContext, TResult](
                         note=note,
                         license_text=license_text,
                         manifest_extra=prepared.manifest_extra,
-                    ),
+                    )
+                    if spec.after_stage is not None:
+                        spec.after_stage(sdir, pre_state)
+
+                staging_dir, target_dir = stage_release_dir(
+                    out_dir,
+                    spec.dataset_id,
+                    label,
+                    _populate_staging,
                 )
-    except Exception:
+    except BaseException:
         if staging_dir is not None:
             shutil.rmtree(staging_dir, ignore_errors=True)
         raise

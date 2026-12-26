@@ -1,0 +1,63 @@
+table: published.wahlen_source
+description: >-
+  One official election file read into this release (primary or independent
+  second source), with publisher, address, SHA-256, retrieval date, licence
+  and channel.
+primary_key: [release_id, ars, election_slug, source_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: source_id
+    type: text
+    description: Stable per-file source identifier from the instance declaration.
+  - name: core_source_id
+    type: text
+    description: Publisher source identifier matching `published.source.source_id`.
+  - name: role
+    type: text
+    description: Whether this file supplied the released figures or served as a second-source check.
+    codes: [primary, second_source]
+  - name: publisher
+    type: text
+    description: Name of the official publisher or returning officer.
+  - name: title
+    type: text
+    description: Title of the official file read.
+  - name: official_url
+    type: text
+    description: Publisher's own address of the file read; original files are not redistributed.
+  - name: sha256
+    type: char(64)
+    description: SHA-256 hex digest of the archived file read.
+  - name: retrieved_on
+    type: date
+    description: UTC calendar date the file was fetched from the publisher.
+  - name: licence
+    type: text
+    nullable: true
+    description: SPDX licence identifier or declared terms of this file; null when unstated by the publisher.
+  - name: channel
+    type: text
+    description: >-
+      How the file was obtained (`official` publisher URL, web `archived` copy,
+      `mirror` copy, or twice-checked `transcribed` scan).
+    codes: [official, archived, mirror, transcribed]
+  - name: result_status
+    type: text
+    description: Result status reported by this reading.
+    codes: [preliminary, final, corrected, unstated]
+  - name: reader
+    type: text
+    description: Reader name and version that produced this reading.
+  - name: load_version
+    type: integer
+    description: Monotonic load version number from `wahlen.load`.
+    unit: version

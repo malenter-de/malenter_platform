@@ -1,0 +1,82 @@
+table: published.wahlen_turnout
+description: >-
+  Entitled voters, voters, invalid and valid counts per unit and contest in a
+  released election. Unstated figures are null, never zero.
+primary_key: [release_id, ars, election_slug, unit_key, contest_kind, contest_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: unit_key
+    type: text
+    description: Unit key matching `published.wahlen_unit.unit_key`.
+  - name: contest_kind
+    type: text
+    description: Contest kind matching `published.wahlen_option.contest_kind`.
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    description: 1-based position of the contest on the ballot.
+    unit: position
+  - name: entitled
+    type: integer
+    nullable: true
+    description: Entitled voters (A); null when unstated by the source (for example postal districts).
+    unit: person
+  - name: entitled_without_card
+    type: integer
+    nullable: true
+    description: Entitled voters without a polling card (A1); null when unstated.
+    unit: person
+  - name: entitled_with_card
+    type: integer
+    nullable: true
+    description: Entitled voters with a polling card (Wahlschein, A2); null when unstated.
+    unit: person
+  - name: entitled_added
+    type: integer
+    nullable: true
+    description: Entitled voters outside the register (A3); null when unstated.
+    unit: person
+  - name: voters
+    type: integer
+    nullable: true
+    description: Voters (B); null when unstated.
+    unit: person
+  - name: voters_without_card
+    type: integer
+    nullable: true
+    description: Ballot-box voters without a polling card (state B1); null when unstated.
+    unit: person
+  - name: voters_with_card
+    type: integer
+    nullable: true
+    description: Voters with a polling card (federal B1); null when unstated.
+    unit: person
+  - name: voters_ballot_box_with_card
+    type: integer
+    nullable: true
+    description: Ballot-box voters with a polling card (state B2a); null when unstated.
+    unit: person
+  - name: voters_postal
+    type: integer
+    nullable: true
+    description: Postal voters counted in this unit (state B2b); null when unstated.
+    unit: person
+  - name: invalid
+    type: integer
+    nullable: true
+    description: Invalid ballots or votes (C); null when unstated.
+    unit: ballot
+  - name: valid
+    type: integer
+    nullable: true
+    description: Valid ballots or votes (D); null when unstated.
+    unit: vote

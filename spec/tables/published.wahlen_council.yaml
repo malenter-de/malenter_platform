@@ -1,0 +1,63 @@
+table: published.wahlen_council
+description: >-
+  One seat of today's municipal council read from the instance's checked
+  `council.toml` at release time. Holds public office data only: names, groups,
+  offices and official links, never address, phone number or e-mail.
+primary_key: [release_id, ars, seat_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: seat_position
+    type: smallint
+    description: 1-based position of the seat in the current council list.
+    unit: position
+  - name: election_slug
+    type: text
+    description: Slug of the municipal election this council came from.
+  - name: as_of
+    type: date
+    description: Calendar day this council composition was checked.
+  - name: group_name
+    type: text
+    description: Political group the member sits with.
+  - name: party_key
+    type: text
+    nullable: true
+    description: Stable party or voter-group key of the group; null when unmapped.
+  - name: member_name
+    type: text
+    description: >-
+      Public name of the sitting council member as printed in official notices;
+      never an address, telephone number or e-mail address.
+  - name: role_de
+    type: text
+    nullable: true
+    description: German public office held in the council; null for ordinary seats.
+  - name: role_en
+    type: text
+    nullable: true
+    description: English public office held in the council; null for ordinary seats.
+  - name: since
+    type: date
+    nullable: true
+    description: >-
+      Date of the election or official notice naming the member; null when no
+      notice date is at hand.
+  - name: since_url
+    type: text
+    nullable: true
+    description: Official notice URL backing `since`; null when `since` is null.
+  - name: profile_url
+    type: text
+    nullable: true
+    description: >-
+      Member's public page in the council's information system; null when none
+      exists.
+  - name: source_url
+    type: text
+    description: Official member-list URL checked on `as_of`.

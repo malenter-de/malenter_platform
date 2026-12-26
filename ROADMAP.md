@@ -445,7 +445,7 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database; no page needs it yet), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-release` | `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | | `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
 
 What a visitor still misses: a page to download the data, the method and a
 glossary (`wa-web-data`). The municipal elections of 2003 and 2013 have no
@@ -455,7 +455,7 @@ machine-readable source; they are asked for by letter.
 
 | | Milestone | Done when |
 |---|---|---|
-| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
+| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [elections release contract](spec/release/wahlen/README.md) and equals a second official source where there is one |
 | **W2** | **Online as a prototype**, before the state election on 18 April 2027 *(online 2026-12-26; the download is open)* | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
 | **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
 | **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |

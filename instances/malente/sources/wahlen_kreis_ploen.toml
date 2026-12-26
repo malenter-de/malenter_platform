@@ -10,6 +10,7 @@ dataset = "wahlen"
 title = "Landtagswahlen nach Wahlbezirken (Kreis Plön)"
 publisher = "Kreis Plön, Kreiswahlleitung"
 address = "http://wahlen.kreis-ploen.de"
+terms = "No licence is stated; only the election figures are taken, the original file is not redistributed."
 
 [manual_check]
 month = 10
