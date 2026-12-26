@@ -1,22 +1,19 @@
-"""Direct votes record parsing, strict checks, future-date and gap cross-checks.
+"""Direct votes record parsing and loading for ``instances/<name>/elections/votes.toml``.
 
-Reads ``instances/<name>/elections/votes.toml``, validates direct votes
-(municipal and state referendums), inadmissible petitions and procedural rules,
-checks arithmetic consistency and future dates, and verifies that every vote
-with outcome ``unknown`` has a matching gap in ``gaps.toml``. Knows no
-municipality.
+Validates direct votes (municipal and state referendums), inadmissible
+petitions and procedural rules, delegates count, future-date and gap checks to
+:mod:`wahlen.votes_checks`, and knows no municipality.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from malenter.instance import read_toml
-from wahlen.model import BilingualText, GapDef
+from wahlen.model import BilingualText
 from wahlen.records import (
     normalize_name,
     parse_bilingual_text,
@@ -27,25 +24,39 @@ from wahlen.records import (
     require_str,
     validate_http_url,
 )
-
-DirectVoteKind = Literal["municipal_referendum", "state_referendum"]
-DirectVoteScope = Literal["municipality", "state"]
-DirectVoteOutcome = Literal["accepted", "rejected", "quorum_missed", "unknown"]
-DirectVoteAreaLevel = Literal["municipality", "county", "state"]
-DirectVoteRuleLevel = Literal["municipality", "state"]
-
-DIRECT_VOTE_KINDS = frozenset({"municipal_referendum", "state_referendum"})
-DIRECT_VOTE_SCOPES = frozenset({"municipality", "state"})
-DIRECT_VOTE_OUTCOMES = frozenset({"accepted", "rejected", "quorum_missed", "unknown"})
-DIRECT_VOTE_AREA_LEVELS = frozenset({"municipality", "county", "state"})
-DIRECT_VOTE_RULE_LEVELS = frozenset({"municipality", "state"})
+from wahlen.votes_checks import (
+    DIRECT_VOTE_AREA_LEVELS,
+    DIRECT_VOTE_KINDS,
+    DIRECT_VOTE_OUTCOMES,
+    DIRECT_VOTE_RULE_LEVELS,
+    DIRECT_VOTE_SCOPES,
+    DirectVote,
+    DirectVoteAreaLevel,
+    DirectVoteKind,
+    DirectVoteOption,
+    DirectVoteOutcome,
+    DirectVotePetition,
+    DirectVoteResult,
+    DirectVoteRule,
+    DirectVoteRuleLevel,
+    DirectVotesConfig,
+    DirectVoteScope,
+    check_result_counts,
+    validate_votes_against_gaps,
+    validate_votes_dates,
+)
 
 _MIN_YEAR = 1900
 _MAX_YEAR = 2200
 
+_KIND_SCOPE: Mapping[str, str] = {
+    "municipal_referendum": "municipality",
+    "state_referendum": "state",
+}
+
 _TOP_KEYS = frozenset({"vote", "petition", "rule"})
 _VOTE_KEYS = frozenset(
-    [
+    {
         "kind",
         "date",
         "title",
@@ -58,11 +69,11 @@ _VOTE_KEYS = frozenset(
         "source_title",
         "option",
         "result",
-    ]
+    }
 )
 _OPTION_KEYS = frozenset({"name", "text"})
 _RESULT_KEYS = frozenset(
-    [
+    {
         "area_name",
         "area_level",
         "entitled",
@@ -73,92 +84,14 @@ _RESULT_KEYS = frozenset(
         "source_url",
         "source_title",
         "source_ref",
-    ]
+    }
 )
 _PETITION_KEYS = frozenset(
-    ["date", "year", "title", "note", "source_url", "source_title", "checked_on"]
+    {"date", "year", "title", "note", "source_url", "source_title", "checked_on"}
 )
 _RULE_KEYS = frozenset(
-    ["level", "title", "steps", "source_url", "source_title", "as_of", "checked_on"]
+    {"level", "title", "steps", "source_url", "source_title", "as_of", "checked_on"}
 )
-
-
-@dataclass(frozen=True)
-class DirectVoteOption:
-    """One selectable choice on the ballot of a direct vote."""
-
-    name: BilingualText
-    text: BilingualText
-
-
-@dataclass(frozen=True)
-class DirectVoteResult:
-    """Official result of a direct vote for one named area and level."""
-
-    area_name: BilingualText
-    area_level: DirectVoteAreaLevel
-    entitled: int | None
-    voters: int | None
-    invalid: int | None
-    valid: int | None
-    votes: tuple[int, ...] | None
-    source_url: str
-    source_title: BilingualText
-    source_ref: str
-
-
-@dataclass(frozen=True)
-class DirectVote:
-    """One municipal or state referendum entry from ``votes.toml``."""
-
-    kind: DirectVoteKind
-    vote_date: date
-    title: BilingualText
-    question_note: BilingualText
-    scope: DirectVoteScope
-    outcome: DirectVoteOutcome
-    note: BilingualText | None
-    checked_on: date
-    source_url: str | None
-    source_title: BilingualText | None
-    options: tuple[DirectVoteOption, ...]
-    results: tuple[DirectVoteResult, ...]
-
-
-@dataclass(frozen=True)
-class DirectVotePetition:
-    """One petition held inadmissible with an official source."""
-
-    year: int
-    petition_date: date | None
-    title: BilingualText
-    note: BilingualText
-    source_url: str
-    source_title: BilingualText
-    checked_on: date | None = None
-
-
-@dataclass(frozen=True)
-class DirectVoteRule:
-    """How a municipal or state referendum comes about, from an official source."""
-
-    level: DirectVoteRuleLevel
-    title: BilingualText
-    steps: tuple[BilingualText, ...]
-    source_url: str
-    source_title: BilingualText
-    as_of: date
-    checked_on: date
-
-
-@dataclass(frozen=True)
-class DirectVotesConfig:
-    """Parsed ``votes.toml`` file."""
-
-    path: Path
-    votes: tuple[DirectVote, ...]
-    petitions: tuple[DirectVotePetition, ...]
-    rules: tuple[DirectVoteRule, ...]
 
 
 def _parse_enum(
@@ -182,15 +115,6 @@ def _require_date(mapping: Mapping[str, Any], key: str, path: Path, entry: str) 
     if key not in mapping:
         raise rec_error(path, entry, f"field {key!r} is missing.")
     return parse_date(mapping[key], path, entry, key)
-
-
-def _check_not_future(value: date, *, today: date, path: Path, label: str, field: str) -> None:
-    if value > today:
-        raise rec_error(
-            path,
-            label,
-            f"field {field!r} ({value.isoformat()}) is in the future (after {today.isoformat()}).",
-        )
 
 
 def _optional_non_negative_int(
@@ -223,6 +147,18 @@ def _parse_required_source(
     )
 
 
+def _parse_optional_source(
+    item: Mapping[str, Any], path: Path, label: str
+) -> tuple[str | None, BilingualText | None]:
+    has_url, has_title = "source_url" in item, "source_title" in item
+    if has_url != has_title:
+        present, missing = (
+            ("source_url", "source_title") if has_url else ("source_title", "source_url")
+        )
+        raise rec_error(path, label, f"sets {present!r} without {missing!r}.")
+    return _parse_required_source(item, path, label) if has_url else (None, None)
+
+
 def _parse_options(
     raw_options: Any, *, path: Path, vote_label: str
 ) -> tuple[DirectVoteOption, ...]:
@@ -238,7 +174,7 @@ def _parse_options(
 
 
 def _parse_result_votes(
-    raw_votes: Any, *, option_count: int, valid: int | None, path: Path, res_label: str
+    raw_votes: Any, *, option_count: int, path: Path, res_label: str
 ) -> tuple[int, ...]:
     if not isinstance(raw_votes, list):
         raise rec_error(path, res_label, "field 'votes' must be a list of integers.")
@@ -263,12 +199,6 @@ def _parse_result_votes(
             path,
             res_label,
             f"gives {len(counts)} vote count(s), which does not match {option_count} option(s).",
-        )
-    if valid is not None and sum(counts) != valid:
-        raise rec_error(
-            path,
-            res_label,
-            f"valid votes ({valid}) do not equal the sum of option votes ({sum(counts)}).",
         )
     return tuple(counts)
 
@@ -305,37 +235,14 @@ def _parse_results(
         voters = _optional_non_negative_int(item, "voters", path, res_label)
         invalid = _optional_non_negative_int(item, "invalid", path, res_label)
         valid = _optional_non_negative_int(item, "valid", path, res_label)
-        if voters is not None and entitled is not None and voters > entitled:
-            raise rec_error(
-                path, res_label, f"voters ({voters}) exceed entitled voters ({entitled})."
-            )
-        if (
-            voters is not None
-            and valid is not None
-            and invalid is not None
-            and voters != valid + invalid
-        ):
-            raise rec_error(
-                path,
-                res_label,
-                f"voters ({voters}) do not equal valid ({valid}) + invalid ({invalid}).",
-            )
-        if valid is not None and voters is not None and valid > voters:
-            raise rec_error(path, res_label, f"valid votes ({valid}) exceed voters ({voters}).")
-        if invalid is not None and voters is not None and invalid > voters:
-            raise rec_error(path, res_label, f"invalid votes ({invalid}) exceed voters ({voters}).")
-
         votes = (
             _parse_result_votes(
-                item["votes"],
-                option_count=option_count,
-                valid=valid,
-                path=path,
-                res_label=res_label,
+                item["votes"], option_count=option_count, path=path, res_label=res_label
             )
             if "votes" in item
             else None
         )
+        check_result_counts(entitled, voters, invalid, valid, votes, path=path, res_label=res_label)
         source_url, source_title = _parse_required_source(item, path, res_label)
         parsed.append(
             DirectVoteResult(
@@ -351,19 +258,14 @@ def _parse_results(
                 source_ref=require_str(item, "source_ref", path, res_label),
             )
         )
-    return tuple(parsed)
-
-
-def _parse_optional_source(
-    item: Mapping[str, Any], path: Path, label: str
-) -> tuple[str | None, BilingualText | None]:
-    has_url, has_title = "source_url" in item, "source_title" in item
-    if has_url != has_title:
-        present, missing = (
-            ("source_url", "source_title") if has_url else ("source_title", "source_url")
+    if parsed and option_count < 2:
+        raise rec_error(
+            path,
+            vote_label,
+            f"declares results with only {option_count} option(s); "
+            "a vote with results requires at least 2 options.",
         )
-        raise rec_error(path, label, f"sets {present!r} without {missing!r}.")
-    return _parse_required_source(item, path, label) if has_url else (None, None)
+    return tuple(parsed)
 
 
 def _parse_votes(raw_votes: Any, *, path: Path) -> tuple[DirectVote, ...]:
@@ -382,6 +284,13 @@ def _parse_votes(raw_votes: Any, *, path: Path) -> tuple[DirectVote, ...]:
         seen_kind_date.add(key)
 
         scope_raw = _parse_enum(item, "scope", DIRECT_VOTE_SCOPES, path, vote_label)
+        expected_scope = _KIND_SCOPE[kind_raw]
+        if scope_raw != expected_scope:
+            raise rec_error(
+                path,
+                vote_label,
+                f"kind {kind_raw!r} requires scope {expected_scope!r}, got {scope_raw!r}.",
+            )
         outcome_raw = _parse_enum(item, "outcome", DIRECT_VOTE_OUTCOMES, path, vote_label)
         note = (
             parse_bilingual_text(item["note"], path, vote_label, "note") if "note" in item else None
@@ -453,8 +362,6 @@ def _parse_petitions(raw_petitions: Any, *, path: Path) -> tuple[DirectVotePetit
             year = petition_date.year
 
         p_label = f"petition[{idx}] ({petition_date.isoformat() if petition_date else year})"
-        title = parse_bilingual_text(item.get("title"), path, p_label, "title")
-        note = parse_bilingual_text(item.get("note"), path, p_label, "note")
         source_url, source_title = _parse_required_source(item, path, p_label)
         checked_on = (
             parse_date(item["checked_on"], path, p_label, "checked_on")
@@ -465,8 +372,8 @@ def _parse_petitions(raw_petitions: Any, *, path: Path) -> tuple[DirectVotePetit
             DirectVotePetition(
                 year=year,
                 petition_date=petition_date,
-                title=title,
-                note=note,
+                title=parse_bilingual_text(item.get("title"), path, p_label, "title"),
+                note=parse_bilingual_text(item.get("note"), path, p_label, "note"),
                 source_url=source_url,
                 source_title=source_title,
                 checked_on=checked_on,
@@ -480,7 +387,6 @@ def _parse_rules(raw_rules: Any, *, path: Path) -> tuple[DirectVoteRule, ...]:
     for idx, entry, item in _iter_table_items(raw_rules, path, "rule", _RULE_KEYS):
         level_raw = _parse_enum(item, "level", DIRECT_VOTE_RULE_LEVELS, path, entry)
         r_label = f"rule[{idx}] ({level_raw})"
-        title = parse_bilingual_text(item.get("title"), path, r_label, "title")
         raw_steps = item.get("steps")
         if not isinstance(raw_steps, list) or not raw_steps:
             raise rec_error(path, r_label, "field 'steps' must be a non-empty list of texts.")
@@ -492,7 +398,7 @@ def _parse_rules(raw_rules: Any, *, path: Path) -> tuple[DirectVoteRule, ...]:
         parsed.append(
             DirectVoteRule(
                 level=cast("DirectVoteRuleLevel", level_raw),
-                title=title,
+                title=parse_bilingual_text(item.get("title"), path, r_label, "title"),
                 steps=steps,
                 source_url=source_url,
                 source_title=source_title,
@@ -501,66 +407,6 @@ def _parse_rules(raw_rules: Any, *, path: Path) -> tuple[DirectVoteRule, ...]:
             )
         )
     return tuple(parsed)
-
-
-def validate_votes_dates(config: DirectVotesConfig, *, today: date) -> None:
-    """Refuse any date in ``votes.toml`` that lies after ``today``."""
-    for idx, vote in enumerate(config.votes):
-        label = f"vote[{idx}] ({vote.kind}, {vote.vote_date.isoformat()})"
-        _check_not_future(vote.vote_date, today=today, path=config.path, label=label, field="date")
-        _check_not_future(
-            vote.checked_on, today=today, path=config.path, label=label, field="checked_on"
-        )
-
-    for idx, petition in enumerate(config.petitions):
-        label = (
-            f"petition[{idx}] ({petition.petition_date.isoformat()})"
-            if petition.petition_date is not None
-            else f"petition[{idx}] ({petition.year})"
-        )
-        if petition.petition_date is not None:
-            _check_not_future(
-                petition.petition_date, today=today, path=config.path, label=label, field="date"
-            )
-        elif petition.year > today.year:
-            raise rec_error(
-                config.path,
-                label,
-                f"field 'year' ({petition.year}) is in the future (after {today.year}).",
-            )
-        if petition.checked_on is not None:
-            _check_not_future(
-                petition.checked_on, today=today, path=config.path, label=label, field="checked_on"
-            )
-
-    for idx, rule in enumerate(config.rules):
-        label = f"rule[{idx}] ({rule.level})"
-        _check_not_future(rule.as_of, today=today, path=config.path, label=label, field="as_of")
-        _check_not_future(
-            rule.checked_on, today=today, path=config.path, label=label, field="checked_on"
-        )
-
-
-def validate_votes_against_gaps(
-    config: DirectVotesConfig,
-    gaps: Sequence[GapDef],
-) -> None:
-    """Require a matching ``gaps.toml`` entry for every direct vote with outcome ``unknown``."""
-    gaps_path = config.path.parent / "gaps.toml"
-    for idx, vote in enumerate(config.votes):
-        if vote.outcome != "unknown":
-            continue
-        has_gap = any(
-            gap.kind == vote.kind and gap.from_date <= vote.vote_date <= gap.to_date for gap in gaps
-        )
-        if not has_gap:
-            label = f"vote[{idx}] ({vote.kind}, {vote.vote_date.isoformat()})"
-            raise rec_error(
-                config.path,
-                label,
-                f"has outcome 'unknown', but {gaps_path} lacks a gap for kind "
-                f"{vote.kind!r} on {vote.vote_date.isoformat()}.",
-            )
 
 
 def parse_votes_config(
@@ -572,10 +418,12 @@ def parse_votes_config(
 ) -> DirectVotesConfig:
     """Validate and parse a ``votes.toml`` mapping into ``DirectVotesConfig``."""
     reject_unknown_keys(raw, _TOP_KEYS, path, "top-level")
-    votes = _parse_votes(raw.get("vote", []), path=path)
-    petitions = _parse_petitions(raw.get("petition", []), path=path)
-    rules = _parse_rules(raw.get("rule", []), path=path)
-    config = DirectVotesConfig(path=path, votes=votes, petitions=petitions, rules=rules)
+    config = DirectVotesConfig(
+        path=path,
+        votes=_parse_votes(raw.get("vote", []), path=path),
+        petitions=_parse_petitions(raw.get("petition", []), path=path),
+        rules=_parse_rules(raw.get("rule", []), path=path),
+    )
     if check_future:
         ref_day = today if today is not None else datetime.now(UTC).date()
         validate_votes_dates(config, today=ref_day)
@@ -592,3 +440,28 @@ def load_votes_config(
     if not path.is_file():
         return None
     return parse_votes_config(read_toml(path), path, today=today, check_future=check_future)
+
+
+__all__ = [
+    "DIRECT_VOTE_AREA_LEVELS",
+    "DIRECT_VOTE_KINDS",
+    "DIRECT_VOTE_OUTCOMES",
+    "DIRECT_VOTE_RULE_LEVELS",
+    "DIRECT_VOTE_SCOPES",
+    "DirectVote",
+    "DirectVoteAreaLevel",
+    "DirectVoteKind",
+    "DirectVoteOption",
+    "DirectVoteOutcome",
+    "DirectVotePetition",
+    "DirectVoteResult",
+    "DirectVoteRule",
+    "DirectVoteRuleLevel",
+    "DirectVoteScope",
+    "DirectVotesConfig",
+    "check_result_counts",
+    "load_votes_config",
+    "parse_votes_config",
+    "validate_votes_against_gaps",
+    "validate_votes_dates",
+]

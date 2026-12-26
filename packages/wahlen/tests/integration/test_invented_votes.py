@@ -118,18 +118,6 @@ source_url = "https://musterhausen.example.invalid/rat/beschluss-2024-02"
 source_title = { de = "Gemeinderat Musterhausen: Niederschrift", en = "Musterhausen Municipal Council: Minutes" }
 
 [[rule]]
-level = "municipality"
-title = { de = "So kommt ein Bürgerentscheid zustande", en = "How a municipal referendum comes about" }
-steps = [
-  { de = "Bürgerinnen und Bürger beantragen einen Bürgerentscheid mit einem Bürgerbegehren.", en = "Residents request a municipal referendum through a citizens' petition." },
-  { de = "Eine Mehrheit mit Ja ist erfolgreich, wenn das gesetzliche Quorum erreicht wird.", en = "A yes majority succeeds if the statutory quorum is reached." },
-]
-source_url = "https://land.example.invalid/kommunalrecht/buergerentscheid"
-source_title = { de = "Musterland: Bürgerentscheid", en = "Musterland: Municipal referendum" }
-as_of = 2025-06-01
-checked_on = 2026-12-26
-
-[[rule]]
 level = "state"
 title = { de = "So kommt ein Volksentscheid zustande", en = "How a state referendum comes about" }
 steps = [
@@ -137,6 +125,18 @@ steps = [
 ]
 source_url = "https://land.example.invalid/landesrecht/volksentscheid"
 source_title = { de = "Musterland: Volksentscheid", en = "Musterland: State referendum" }
+as_of = 2025-06-01
+checked_on = 2026-12-26
+
+[[rule]]
+level = "municipality"
+title = { de = "So kommt ein Bürgerentscheid zustande", en = "How a municipal referendum comes about" }
+steps = [
+  { de = "Bürgerinnen und Bürger beantragen einen Bürgerentscheid mit einem Bürgerbegehren.", en = "Citizens request a municipal referendum through a citizens' petition." },
+  { de = "Eine Mehrheit mit Ja ist erfolgreich, wenn das gesetzliche Quorum erreicht wird.", en = "A yes majority succeeds if the statutory quorum is reached." },
+]
+source_url = "https://land.example.invalid/kommunalrecht/buergerentscheid"
+source_title = { de = "Musterland: Bürgerentscheid", en = "Musterland: Municipal referendum" }
 as_of = 2025-06-01
 checked_on = 2026-12-26
 """
@@ -220,11 +220,11 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     assert any(g["kind"] == "municipal_referendum" for g in catalogue["gaps"])
     assert "gaps" not in dv
 
-    # Order: votes newest first, petitions newest first, rules in file order
+    # Order: votes newest first, petitions newest first, rules in file order (state before municipality)
     assert [v["date"] for v in dv["votes"]] == ["2022-10-09", "2016-06-12", "2005-09-18"]
     assert len(dv["petitions"]) == 1
     assert dv["petitions"][0]["date"] == "2024-02-15"
-    assert [r["level"] for r in dv["rules"]] == ["municipality", "state"]
+    assert [r["level"] for r in dv["rules"]] == ["state", "municipality"]
 
     # Partial vote (2022): null stays null, share_percent computed
     r_partial = dv["votes"][0]["results"][0]
@@ -254,6 +254,23 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     rec_out = capsys.readouterr().out
     assert "121 days old" in rec_out
     assert "https://land.example.invalid/kommunalrecht/buergerentscheid" in rec_out
+
+    # L3 (votes.py default today): a future date in votes.toml stops CLI freeze
+    (inst / "elections" / "votes.toml").write_text(
+        _VOTES_TOML.replace("checked_on = 2026-12-26", "checked_on = 2099-01-01", 1),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    assert (
+        wahlen_main(
+            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+        )
+        == 1
+    )
+    future_err = capsys.readouterr().err
+    assert "votes.toml" in future_err
+    assert "2099-01-01" in future_err
+    assert "is in the future" in future_err
 
     # Removing votes.toml prunes direct-votes.json cleanly
     (inst / "elections" / "votes.toml").unlink()

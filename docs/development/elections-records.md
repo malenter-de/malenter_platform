@@ -44,15 +44,16 @@ dates stop the freeze.
 
 - **`[[vote]]`:** `kind` (`municipal_referendum` or `state_referendum`), `date`
   (unique together with `kind`), bilingual `title` and `question_note` (one
-  sentence), `scope` (`municipality` or `state`), `outcome` (`accepted`,
-  `rejected`, `quorum_missed`, `unknown`), optional bilingual `note`,
-  `checked_on`, and paired `source_url` + bilingual `source_title`. A vote
-  without an official source omits `source_url`/`source_title` and `[[vote.result]]`,
-  must have `outcome = "unknown"` with a bilingual `note`, and must have a
-  matching entry of the same `kind` and `date` in `gaps.toml` (referendum gaps
-  stay in `gaps.toml` and are not repeated in `direct-votes.json`).
+  sentence), `scope` (`municipality` for `municipal_referendum`, `state` for
+  `state_referendum`), `outcome` (`accepted`, `rejected`, `quorum_missed`,
+  `unknown`), optional bilingual `note`, `checked_on`, and paired `source_url`
+  + bilingual `source_title`. A vote without an official source omits
+  `source_url`/`source_title` and `[[vote.result]]`, must have
+  `outcome = "unknown"` with a bilingual `note`, and must have a matching entry
+  of the same `kind` and `date` in `gaps.toml` (referendum gaps stay in
+  `gaps.toml` and are not repeated in `direct-votes.json`).
 - **`[[vote.option]]`:** bilingual `name` and `text`, declared once per vote in
-  ballot order (two or more options).
+  ballot order; a vote with `[[vote.result]]` must declare at least two options.
 - **`[[vote.result]]`:** one per counted area: bilingual `area_name`,
   `area_level` (`municipality`, `county`, `state`), optional printed integer
   counts (`entitled`, `voters`, `invalid`, `valid`, and `votes` in the order of
@@ -60,9 +61,9 @@ dates stop the freeze.
   `source_ref` (page or table). Never write shares by hand: `turnout_percent`,
   `share_percent` and `of_entitled_percent` are computed during freeze (null
   where a count is missing, never zero). County or state figures are never
-  treated as municipality figures. `voters > entitled`, `voters != valid + invalid`
-  when all three are present, `valid != sum(votes)`, and vote counts for
-  non-existent options stop the freeze.
+  treated as municipality figures. Every pair of counts that is present
+  (`votes`, `valid`, `invalid`, `voters`, `entitled`) is checked for
+  consistency, and vote counts for non-existent options stop the freeze.
 - **`[[petition]]`:** a petition held inadmissible with an official source:
   `date` or `year` (or matching pair), bilingual `title` and `note`,
   `source_url`, bilingual `source_title`, and optional `checked_on`. Omit
