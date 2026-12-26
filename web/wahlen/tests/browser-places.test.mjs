@@ -421,3 +421,44 @@ test("F1: opening folded-parties table (> 8 folded parties, 7 years) does not ov
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("F2: every line chart with a break badge holds or references via aria-describedby its break reason", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+	const charts = await browser.eval(`(() => {
+		const out = [];
+		for (const block of document.querySelectorAll("[data-line-chart]")) {
+			const badges = [...block.querySelectorAll(".chart-svg-wide .break-badge-text")].map((b) =>
+				b.textContent.trim(),
+			);
+			if (badges.length === 0) continue;
+			const svg = block.querySelector(".chart-svg-wide");
+			const descId = svg?.getAttribute("aria-describedby") ?? "";
+			const descEl = descId ? document.getElementById(descId) : null;
+			const localPanel = block.querySelector("[data-chart-breaks]");
+			const reasonText = (descEl?.textContent ?? localPanel?.textContent ?? "").trim();
+			out.push({
+				ariaLabel: svg?.getAttribute("aria-label") ?? "",
+				badges,
+				descId,
+				hasDescEl: Boolean(descEl),
+				reasonText,
+			});
+		}
+		return out;
+	})()`);
+
+	assert.ok(charts.length >= 7, `Expected main chart + 6 paired charts with break badges, got ${charts.length}`);
+	for (const c of charts) {
+		assert.ok(
+			c.hasDescEl,
+			`${c.ariaLabel}: SVG with break badge must reference a break-reason element via aria-describedby`,
+		);
+		assert.match(c.reasonText, /Seefeld/, `${c.ariaLabel}: referenced break reason must explain the break`);
+	}
+});
