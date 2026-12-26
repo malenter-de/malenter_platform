@@ -49,6 +49,16 @@ const trailItems = [
 		</p>
 	</header>
 
+	<p class="cal-notice" data-file-licence-note>
+		{t.sources.fileLicenceNoticeBefore}{fileLicence.url ? (
+			<a class="cal-source-link" href={fileLicence.url} rel="noopener noreferrer external">
+				{fileLicence.name[locale]} ({urlHost(fileLicence.url)})
+			</a>
+		) : (
+			fileLicence.name[locale]
+		)}{t.sources.fileLicenceNoticeAfter}
+	</p>
+
 	<div class="cal-grid-cards">
 		{data.sources.sources.map((source) => {
 			const safeHomepage = safeHttpUrl(source.homepage);
@@ -87,7 +97,7 @@ const trailItems = [
 										ownLicence.name[locale]
 									)
 								) : (
-									fill(t.sources.licenceDefault, { licence: fileLicence.name[locale] })
+									t.sources.licenceNone
 								)}
 							</dd>
 						</div>

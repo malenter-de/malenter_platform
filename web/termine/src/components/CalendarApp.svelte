@@ -76,6 +76,8 @@ let writtenAt = $state<string>(initialWrittenAt);
 let todayKey = $state<string>(initialTodayKey);
 let fullDatasetLoaded = $state(false);
 let loadingFullData = $state(false);
+let isWideScreen = $state(false);
+let userToggledFilters = $state<boolean | null>(null);
 
 let query = $state("");
 let zeit = $state<TimeFilter>("all");
@@ -163,6 +165,14 @@ const remainingCount = $derived(Math.max(0, filteredPrepared.length - visibleLim
 
 const hasActiveFilter = $derived(query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "");
 
+const activeSelectCount = $derived((ort ? 1 : 0) + (art ? 1 : 0) + (quelle ? 1 : 0));
+
+const filterDetailsOpen = $derived(isWideScreen || activeSelectCount > 0 || userToggledFilters === true);
+
+const filterSummaryText = $derived(
+	activeSelectCount > 0 ? fill(t.home.filtersSummaryActive, { count: activeSelectCount }) : t.home.filtersSummary,
+);
+
 const showLoadingState = $derived(
 	loadingFullData && !fullDatasetLoaded && (filteredDates.length === 0 || ansicht === "monat"),
 );
@@ -213,6 +223,7 @@ function resetFilters() {
 	ort = "";
 	art = "";
 	quelle = "";
+	userToggledFilters = null;
 	visibleLimit = PAGE_BATCH_SIZE;
 	syncUrl(false);
 }
@@ -243,6 +254,13 @@ onMount(() => {
 	monat = todayKey.slice(0, 7);
 
 	applyFromUrl();
+
+	const mq = window.matchMedia("(min-width: 640px)");
+	isWideScreen = mq.matches;
+	const onMqChange = (e: MediaQueryListEvent) => {
+		isWideScreen = e.matches;
+	};
+	mq.addEventListener("change", onMqChange);
 
 	const onPopState = () => applyFromUrl();
 	window.addEventListener("popstate", onPopState);
@@ -280,6 +298,7 @@ onMount(() => {
 	})();
 
 	return () => {
+		mq.removeEventListener("change", onMqChange);
 		window.removeEventListener("popstate", onPopState);
 		controller.abort();
 	};
@@ -377,64 +396,76 @@ onMount(() => {
 		</fieldset>
 	{/if}
 
-	<div class="cal-filter-row">
-		<div class="cal-select-group">
-			<label for="cal-filter-village">{t.home.villageLabel}</label>
-			<select
-				id="cal-filter-village"
-				class="cal-select"
-				value={ort}
-				onchange={(e) => {
-					ort = e.currentTarget.value;
-					visibleLimit = PAGE_BATCH_SIZE;
-					syncUrl(false);
-				}}
-			>
-				<option value="">{t.home.villageAll}</option>
-				{#each villageOptions as opt}
-					<option value={opt.slug}>{opt.label}</option>
-				{/each}
-			</select>
-		</div>
+	<details
+		class="cal-filter-details"
+		open={filterDetailsOpen}
+		ontoggle={(e) => {
+			if (!isWideScreen) {
+				userToggledFilters = e.currentTarget.open;
+			}
+		}}
+		data-mobile-filters
+	>
+		<summary class="cal-filter-summary">{filterSummaryText}</summary>
+		<div class="cal-filter-row">
+			<div class="cal-select-group">
+				<label for="cal-filter-village">{t.home.villageLabel}</label>
+				<select
+					id="cal-filter-village"
+					class="cal-select"
+					value={ort}
+					onchange={(e) => {
+						ort = e.currentTarget.value;
+						visibleLimit = PAGE_BATCH_SIZE;
+						syncUrl(false);
+					}}
+				>
+					<option value="">{t.home.villageAll}</option>
+					{#each villageOptions as opt}
+						<option value={opt.slug}>{opt.label}</option>
+					{/each}
+				</select>
+			</div>
 
-		<div class="cal-select-group">
-			<label for="cal-filter-category">{t.home.categoryLabel}</label>
-			<select
-				id="cal-filter-category"
-				class="cal-select"
-				value={art}
-				onchange={(e) => {
-					art = e.currentTarget.value;
-					visibleLimit = PAGE_BATCH_SIZE;
-					syncUrl(false);
-				}}
-			>
-				<option value="">{t.home.categoryAll}</option>
-				{#each categoryOptions as opt}
-					<option value={opt.slug}>{opt.label}</option>
-				{/each}
-			</select>
-		</div>
+			<div class="cal-select-group">
+				<label for="cal-filter-category">{t.home.categoryLabel}</label>
+				<select
+					id="cal-filter-category"
+					class="cal-select"
+					value={art}
+					onchange={(e) => {
+						art = e.currentTarget.value;
+						visibleLimit = PAGE_BATCH_SIZE;
+						syncUrl(false);
+					}}
+				>
+					<option value="">{t.home.categoryAll}</option>
+					{#each categoryOptions as opt}
+						<option value={opt.slug}>{opt.label}</option>
+					{/each}
+				</select>
+			</div>
 
-		<div class="cal-select-group">
-			<label for="cal-filter-source">{t.home.sourceLabel}</label>
-			<select
-				id="cal-filter-source"
-				class="cal-select"
-				value={quelle}
-				onchange={(e) => {
-					quelle = e.currentTarget.value;
-					visibleLimit = PAGE_BATCH_SIZE;
-					syncUrl(false);
-				}}
-			>
-				<option value="">{t.home.sourceAll}</option>
-				{#each sourceOptions as opt}
-					<option value={opt.id}>{opt.name}</option>
-				{/each}
-			</select>
+			<div class="cal-select-group">
+				<label for="cal-filter-source">{t.home.sourceLabel}</label>
+				<select
+					id="cal-filter-source"
+					class="cal-select"
+					value={quelle}
+					onchange={(e) => {
+						quelle = e.currentTarget.value;
+						visibleLimit = PAGE_BATCH_SIZE;
+						syncUrl(false);
+					}}
+				>
+					<option value="">{t.home.sourceAll}</option>
+					{#each sourceOptions as opt}
+						<option value={opt.id}>{opt.name}</option>
+					{/each}
+				</select>
+			</div>
 		</div>
-	</div>
+	</details>
 
 	<div class="cal-status-bar">
 		<p class="cal-hit-count" role="status" aria-live="polite" aria-atomic="true" data-hit-count>

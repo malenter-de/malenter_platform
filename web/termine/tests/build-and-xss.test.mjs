@@ -137,13 +137,13 @@ test("Requirements 5, 8, 9, 10, 11, 12, 14: built static HTML works without scri
 		assert.ok(gemeindeCard);
 		assert.match(gemeindeCard[0], /keine genannt/i, "source without licence shows keine genannt");
 		assert.doesNotMatch(gemeindeCard[0], /CC BY 4\.0/, "source card must not repeat file licence");
-		assert.match(gemeindeCard[0], /Amtlicher Sitzungskalender/, "source card renders terms");
+		assert.match(gemeindeCard[0], /Öffentlicher Sitzungskalender/, "source card renders terms");
 		assert.match(gemeindeCard[0], /15\. Mai 2026/, "source card renders last_good_reading");
 		assert.match(gemeindeCard[0], /Kommende Termine[\s\S]*?<dd[^>]*>\d+<\/dd>/, "source card renders ahead count");
 
 		const enSrcHtml = await readFile(path.join(outDir, "en/sources/index.html"), "utf8");
 		assert.equal((enSrcHtml.match(/data-file-licence-note/g) ?? []).length, 1);
-		assert.match(enSrcHtml, /data-file-licence-note[^>]*>[\s\S]*?CC BY 4\.0[\s\S]*?sources' own texts/);
+		assert.match(enSrcHtml, /data-file-licence-note[^>]*>[\s\S]*?CC BY 4\.0[\s\S]*?sources(?:&#39;|') own texts/);
 		assert.match(enSrcHtml, /none stated/i);
 	} finally {
 		await rm(tmp, { recursive: true, force: true });

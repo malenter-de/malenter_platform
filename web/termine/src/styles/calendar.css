@@ -455,29 +455,69 @@
 	background: var(--surface-2);
 }
 
-/* Below 640 px: compact mobile day cards (Requirement 18) */
+/* Below 640 px: compact mobile day cards & controls so first day + first date fit at 375x812 (Req 18, Item 2) */
 @media (max-width: 639.98px) {
+	.cal-page {
+		padding-block: 0.65rem 1.75rem;
+		gap: 0.7rem;
+	}
+
+	.cal-hero {
+		gap: 0.25rem;
+	}
+
+	.cal-hero .display-lg {
+		font-size: 1.48rem;
+		line-height: 1.15;
+	}
+
+	.cal-hero .lead {
+		font-size: 0.9rem;
+		line-height: 1.35;
+	}
+
+	.cal-day-section {
+		gap: 0.4rem;
+	}
+
+	.cal-day-heading {
+		padding-bottom: 0.3rem;
+		font-size: 1.04rem;
+	}
+
 	.cal-card {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.35rem;
-		padding: 0.75rem 0.8rem;
+		gap: 0.25rem;
+		padding: 0.65rem 0.75rem;
 	}
 
 	.cal-time-col {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.35rem 0.65rem;
+		gap: 0.3rem 0.6rem;
 	}
 
-	.cal-controls,
+	.cal-controls {
+		padding: 0.65rem 0.75rem;
+		gap: 0.5rem;
+	}
+
+	.cal-top-row {
+		gap: 0.45rem;
+	}
+
 	.cal-box {
 		padding: 0.85rem;
 	}
 
 	.cal-seg-btn {
-		padding: 0.2rem 0.55rem;
-		font-size: 0.84rem;
+		padding: 0.18rem 0.48rem;
+		font-size: 0.82rem;
+	}
+
+	.cal-status-bar {
+		padding-top: 0.2rem;
 	}
 }
 

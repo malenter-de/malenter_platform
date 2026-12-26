@@ -77,6 +77,59 @@
 	font-weight: 650;
 }
 
+.cal-filter-details {
+	min-width: 0;
+}
+
+.cal-filter-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: var(--arbo-target);
+	padding: 0.25rem 0.72rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-size: 0.88rem;
+	font-weight: 600;
+	cursor: pointer;
+	list-style: none;
+}
+
+.cal-filter-summary::-webkit-details-marker {
+	display: none;
+}
+
+.cal-filter-summary::after {
+	content: "";
+	width: 0.42rem;
+	height: 0.42rem;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(45deg) translateY(-1px);
+	transition: transform 0.15s ease;
+}
+
+.cal-filter-details[open] > .cal-filter-summary {
+	margin-bottom: 0.6rem;
+}
+
+.cal-filter-details[open] > .cal-filter-summary::after {
+	transform: rotate(225deg) translateY(-1px);
+}
+
+@media (min-width: 640px) {
+	.cal-filter-summary {
+		display: none;
+	}
+
+	.cal-filter-details::details-content {
+		content-visibility: visible;
+		display: block;
+	}
+}
+
 .cal-filter-row {
 	display: flex;
 	flex-wrap: wrap;
