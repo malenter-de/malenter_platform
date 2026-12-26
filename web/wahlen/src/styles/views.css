@@ -219,6 +219,7 @@
 
 .place-switcher {
 	position: relative;
+	margin-left: auto;
 }
 
 .switcher-btn {
@@ -255,6 +256,24 @@
 	max-width: min(22rem, 88vw);
 	padding: 0.35rem;
 	box-shadow: var(--arbo-shadow-soft);
+}
+
+/* On a phone the button stands below the name at the left, so its menu opens to
+   the right; beside or below the name on a wide screen it stands at the right edge. */
+@media (max-width: 43.99rem) {
+	.place-header {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.place-switcher {
+		margin-left: 0;
+	}
+
+	.switcher-menu {
+		right: auto;
+		left: 0;
+	}
 }
 
 .switcher-menu ul {
