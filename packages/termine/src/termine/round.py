@@ -10,10 +10,12 @@ person name, address or password.
 
 from __future__ import annotations
 
+import hashlib
 import ssl
 import tempfile
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,10 +36,13 @@ from termine._round_helpers import (
     acquire_db_round_lock,
     acquire_round_lock,
     build_source_reports,
+    compute_release_config_sha256,
     detect_changes_for_release,
     ensure_idle_connection,
     format_round_report,
+    load_mutated_db,
     load_round_state,
+    match_mutated_db,
     sanitize_error_detail,
     save_round_state,
     try_load_latest_release,
@@ -54,7 +59,7 @@ from termine.fetch import fetch_sources
 from termine.ftps import FtpsUploader
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import match_instance
-from termine.probe import check_portal_ready
+from termine.probe import PortalCheckError, check_portal_ready
 from termine.publish import PublishedBundle, build_published_files
 from termine.read import read_fetched_folder
 from termine.release import TermineReleaseResult
@@ -150,6 +155,7 @@ def run_round(
 
         # Step 1: fetch
         try:
+            round_state = load_round_state(round_state_path)
             fetch_res = fetch_sources(
                 sources,
                 settings=fetch_settings,
@@ -159,6 +165,13 @@ def run_round(
                 verify=fetch_verify,
                 sleep_fn=sleep_fn,
             )
+            pending_records = dict(round_state.pending_fetch_records)
+            for outcome in fetch_res.outcomes:
+                if outcome.record_path is not None:
+                    pending_records[outcome.source_id] = str(outcome.record_path.resolve())
+            if pending_records != round_state.pending_fetch_records:
+                round_state = replace(round_state, pending_fetch_records=pending_records)
+                save_round_state(round_state_path, round_state)
         except Exception as exc:
             raise RoundStepError("fetch", sanitize_error_detail(exc)) from None
 
@@ -166,6 +179,9 @@ def run_round(
         with tempfile.TemporaryDirectory(prefix="termine-read-") as tmp_read_dir:
             read_out_dir = Path(tmp_read_dir)
             try:
+                extra_records = tuple(
+                    Path(p) for p in round_state.pending_fetch_records.values() if p
+                )
                 read_res = read_fetched_folder(
                     fetch_out_dir,
                     read_out_dir,
@@ -174,6 +190,7 @@ def run_round(
                     zone=zone,
                     country=country,
                     limits=sandbox_limits,
+                    extra_record_paths=extra_records,
                 )
             except Exception as exc:
                 raise RoundStepError("read", sanitize_error_detail(exc)) from None
@@ -203,6 +220,15 @@ def run_round(
                             zone=zone,
                         )
                     )
+                if round_state.pending_fetch_records or load_mutated_db(load_reports):
+                    round_state = replace(
+                        round_state,
+                        pending_fetch_records={},
+                        release_pending=(
+                            round_state.release_pending or load_mutated_db(load_reports)
+                        ),
+                    )
+                    save_round_state(round_state_path, round_state)
             except Exception as exc:
                 raise RoundStepError("load", sanitize_error_detail(exc)) from None
 
@@ -220,6 +246,9 @@ def run_round(
             )
             statuses = get_sources_status(conn, sources, as_of=now, zone=zone)
             ensure_idle_connection(conn)
+            if match_mutated_db(match_rep) and not round_state.release_pending:
+                round_state = replace(round_state, release_pending=True)
+                save_round_state(round_state_path, round_state)
         except Exception as exc:
             ensure_idle_connection(conn)
             raise RoundStepError("match", sanitize_error_detail(exc)) from None
@@ -232,6 +261,7 @@ def run_round(
             round_state = load_round_state(round_state_path)
             latest_before = load_latest(conn, instance.area.ars)
             ensure_idle_connection(conn)
+            config_sha = compute_release_config_sha256(portal_site, feeds_catalog, sources)
             has_changes = detect_changes_for_release(
                 conn,
                 instance=instance,
@@ -240,6 +270,8 @@ def run_round(
                 match_report=match_rep,
                 statuses=statuses,
                 latest_release=latest_before,
+                release_pending=round_state.release_pending,
+                last_released_config_sha256=round_state.last_released_config_sha256,
             )
             ensure_idle_connection(conn)
             if has_changes:
@@ -252,6 +284,12 @@ def run_round(
                     as_of=now,
                     zone=zone,
                 )
+                round_state = replace(
+                    round_state,
+                    release_pending=False,
+                    last_released_config_sha256=config_sha,
+                )
+                save_round_state(round_state_path, round_state)
         except Exception as exc:
             ensure_idle_connection(conn)
             raise RoundStepError("release", sanitize_error_detail(exc)) from None
@@ -267,9 +305,17 @@ def run_round(
                 if release_created is not None
                 else (latest_after.release.release_id if latest_after is not None else None)
             )
+            resolved_dry_dir: str | None = None
             if dry_run:
-                pending_upload = has_changes or (
-                    latest_id is not None and round_state.last_dry_run_release_id != latest_id
+                assert dry_run_out is not None
+                resolved_dry_dir = str(dry_run_out.resolve())
+                pending_upload = (
+                    has_changes
+                    or not dry_run_out.is_dir()
+                    or (
+                        latest_id is not None
+                        and round_state.last_dry_run_by_dir.get(resolved_dry_dir) != latest_id
+                    )
                 )
             else:
                 pending_upload = has_changes or (
@@ -313,27 +359,40 @@ def run_round(
         # Step 7: upload (dry-run local folder OR portal check + explicit FTPS)
         first_upload_skipped = False
         if dry_run:
-            assert dry_run_out is not None
+            assert dry_run_out is not None and resolved_dry_dir is not None
             try:
-                dry_state_path = state_dir / "dry-run-upload-state.json"
+                dir_hash = hashlib.sha256(resolved_dry_dir.encode("utf-8")).hexdigest()[:12]
+                dry_state_path = state_dir / f"dry-run-upload-state-{dir_hash}.json"
+                if not dry_run_out.is_dir():
+                    dry_state_path.unlink(missing_ok=True)
                 upload_rep = sync_published_files(
                     bundle.files,
                     LocalFolderUploader(dry_run_out),
                     state_path=dry_state_path,
                 )
+                updated_dry = dict(round_state.last_dry_run_by_dir)
+                if latest_id is not None:
+                    updated_dry[resolved_dry_dir] = latest_id
                 save_round_state(
                     round_state_path,
-                    RoundState(
-                        last_uploaded_release_id=round_state.last_uploaded_release_id,
-                        last_dry_run_release_id=latest_id,
-                        portal_verified=round_state.portal_verified,
-                    ),
+                    replace(round_state, last_dry_run_by_dir=updated_dry),
                 )
             except Exception as exc:
                 raise RoundStepError("upload", sanitize_error_detail(exc)) from None
         else:
             ftps_settings: FtpsSettings | None = None
             try:
+                has_prior_upload = (
+                    round_state.last_uploaded_release_id is not None
+                    or upload_state_path.is_file()
+                    or bool(effective_prior)
+                )
+                if first_upload and has_prior_upload:
+                    msg = (
+                        "--first-upload is only allowed before the first live upload; "
+                        "run without --first-upload so the portal readiness check runs"
+                    )
+                    raise PortalCheckError(msg)
                 if ftps_settings_loader is None:
                     msg = "FTPS settings loader is required for live upload"
                     raise ValueError(msg)
@@ -367,9 +426,9 @@ def run_round(
                         close_fn()
                 save_round_state(
                     round_state_path,
-                    RoundState(
+                    replace(
+                        round_state,
                         last_uploaded_release_id=latest_id,
-                        last_dry_run_release_id=round_state.last_dry_run_release_id,
                         portal_verified=portal_verified,
                     ),
                 )

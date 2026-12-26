@@ -9,7 +9,7 @@ the database, and never designs a second intake.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -122,7 +122,7 @@ def _read_one_record(
     country: str,
     limits: SandboxLimits,
 ) -> ReadSourceOutcome:
-    if record.state == "not_modified":
+    if record.state == "not_modified" and not record.file:
         return ReadSourceOutcome(
             source_id=source.id,
             state="not_modified",
@@ -249,15 +249,27 @@ def read_fetched_folder(
     zone: str = "Europe/Berlin",
     country: str = "DE",
     limits: SandboxLimits = DEFAULT_LIMITS,
+    extra_record_paths: Sequence[Path] = (),
 ) -> ReadRoundResult:
-    """Read every ``*.fetch.json`` in ``fetched_dir`` through the sandbox into ``out_dir``."""
+    """Read every ``*.fetch.json`` in ``fetched_dir`` (and any pending records) through the sandbox."""
     if not fetched_dir.is_dir():
         msg = f"Fetched folder not found: {fetched_dir}"
         raise ReadStepError(msg)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    outcomes: list[ReadSourceOutcome] = []
+    meta_by_source: dict[str, Path] = {}
     for meta_path in sorted(fetched_dir.glob("*.fetch.json")):
+        rec = read_fetch_record(meta_path)
+        meta_by_source[rec.source_id] = meta_path
+    for extra_path in extra_record_paths:
+        if not extra_path.is_file():
+            continue
+        rec = read_fetch_record(extra_path)
+        meta_by_source.setdefault(rec.source_id, extra_path)
+
+    outcomes: list[ReadSourceOutcome] = []
+    for source_id in sorted(meta_by_source):
+        meta_path = meta_by_source[source_id]
         record = read_fetch_record(meta_path)
         source = sources.get(record.source_id)
         if source is None:
@@ -266,7 +278,7 @@ def read_fetched_folder(
         outcome = _read_one_record(
             record,
             source=source,
-            fetched_dir=fetched_dir,
+            fetched_dir=meta_path.parent,
             out_dir=out_dir,
             instance=instance,
             zone=zone,

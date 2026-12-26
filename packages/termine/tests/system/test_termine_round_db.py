@@ -200,18 +200,38 @@ def test_termine_round_end_to_end_on_postgres(database_url: str, tmp_path: Path)
             assert r2.upload_skipped is True
             assert ftps_srv.connection_count == 1
 
-            # Round 3 (time changed after 7h): creates release 2 and updates remote .ics.
+            # Round 3 (time changed after 7h, WITHOUT --first-upload): portal check passes,
+            # creates release 2 and updates remote .ics.
             state["body"] = ics_v2
-            r3 = run_round(
-                conn,
-                instance_dir=inst,
-                state_dir=state_dir,
-                originals_dir=originals_dir,
-                first_upload=True,
-                as_of=t0 + timedelta(hours=7),
-                ftps_settings_loader=lambda: ftps_cfg,
-                fetch_verify=src_srv.client_ssl_context(),
-            )
+
+            def portal_https_route(_req: object) -> MockResponse:
+                return MockResponse(
+                    status=200,
+                    body=b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+                    headers={"Content-Type": "text/calendar; charset=utf-8"},
+                )
+
+            with (
+                LocalHttpServer(portal_https_route, certs=certs) as portal_https,
+                LocalHttpServer(
+                    lambda req: MockResponse(
+                        status=301, headers={"Location": f"{portal_https.base_url}{req.path}"}
+                    )
+                ) as portal_http,
+            ):
+                r3 = run_round(
+                    conn,
+                    instance_dir=inst,
+                    state_dir=state_dir,
+                    originals_dir=originals_dir,
+                    as_of=t0 + timedelta(hours=7),
+                    ftps_settings_loader=lambda: ftps_cfg,
+                    fetch_verify=src_srv.client_ssl_context(),
+                    probe_verify=portal_https.client_ssl_context(),
+                    probe_http_base_override=portal_http.base_url,
+                    probe_portal_site_override=portal_https.base_url,
+                )
             assert r3.release_created is not None
             assert r3.release_created.release_id != r1.release_created.release_id
+            assert r3.first_upload_skipped_check is False
             assert b"20270601T190000" in (remote_root / "abo/alles.ics").read_bytes()

@@ -8,8 +8,9 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from collections.abc import Generator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,14 +19,27 @@ import psycopg
 from psycopg.pq import TransactionStatus
 
 from malenter.freeze import FreezeError, ProblemError
-from malenter.instance import InstanceConfig
+from malenter.instance import InstanceConfig, InstanceConfigError
+from malenter.load import LoadError
+from malenter.release import ReleaseError
+from malenter.sandbox import SandboxUnavailableError
+from termine._release_compute import source_kind_for_format
 from termine.answers import PublishedTermineRelease, load_release
-from termine.feeds import load_feeds
-from termine.fetch import FetchRoundResult
+from termine.feeds import (
+    FeedsCatalog,
+    load_feeds,
+    load_termine_portal_site,
+    match_occurrence_feeds,
+)
+from termine.fetch import FetchError, FetchRoundResult
 from termine.fetch_state import write_bytes_atomic
+from termine.ftps import FtpsUploadError
+from termine.ics_verify import IcsVerificationError
+from termine.licences import format_bilingual_terms
 from termine.load import LoadReport
 from termine.match import MatchReport
-from termine.read import ReadRoundResult
+from termine.probe import PortalCheckError
+from termine.read import ReadRoundResult, ReadStepError
 from termine.release import TermineReleaseResult
 from termine.sources import CalendarSource
 from termine.status import SourceStatus
@@ -59,11 +73,14 @@ class RoundStepError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class RoundState:
-    """Persisted round-level upload and portal-verification markers."""
+    """Persisted round-level upload, recovery and portal-verification markers."""
 
     last_uploaded_release_id: int | None = None
-    last_dry_run_release_id: int | None = None
+    last_dry_run_by_dir: dict[str, int] = field(default_factory=dict)
     portal_verified: bool = False
+    pending_fetch_records: dict[str, str] = field(default_factory=dict)
+    release_pending: bool = False
+    last_released_config_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,25 +137,116 @@ def load_round_state(path: Path) -> RoundState:
     if not isinstance(raw, dict):
         return RoundState()
     last_up = raw.get("last_uploaded_release_id")
-    last_dry = raw.get("last_dry_run_release_id")
     verified = bool(raw.get("portal_verified", False))
+    raw_dry_map = raw.get("last_dry_run_by_dir")
+    dry_by_dir: dict[str, int] = {}
+    if isinstance(raw_dry_map, dict):
+        for k, v in raw_dry_map.items():
+            if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool):
+                dry_by_dir[k] = v
+    raw_pending = raw.get("pending_fetch_records")
+    pending: dict[str, str] = {}
+    if isinstance(raw_pending, dict):
+        for k, v in raw_pending.items():
+            if isinstance(k, str) and isinstance(v, str):
+                pending[k] = v
+    rel_pending = bool(raw.get("release_pending", False))
+    cfg_sha = raw.get("last_released_config_sha256")
     return RoundState(
-        last_uploaded_release_id=int(last_up) if isinstance(last_up, int) else None,
-        last_dry_run_release_id=int(last_dry) if isinstance(last_dry, int) else None,
+        last_uploaded_release_id=(
+            int(last_up) if isinstance(last_up, int) and not isinstance(last_up, bool) else None
+        ),
+        last_dry_run_by_dir=dry_by_dir,
         portal_verified=verified,
+        pending_fetch_records=pending,
+        release_pending=rel_pending,
+        last_released_config_sha256=cfg_sha if isinstance(cfg_sha, str) else None,
     )
 
 
 def save_round_state(path: Path, state: RoundState) -> None:
     """Atomically write round-state JSON to ``path``."""
     payload = {
-        "version": 1,
+        "version": 2,
         "last_uploaded_release_id": state.last_uploaded_release_id,
-        "last_dry_run_release_id": state.last_dry_run_release_id,
+        "last_dry_run_by_dir": dict(sorted(state.last_dry_run_by_dir.items())),
         "portal_verified": state.portal_verified,
+        "pending_fetch_records": dict(sorted(state.pending_fetch_records.items())),
+        "release_pending": state.release_pending,
+        "last_released_config_sha256": state.last_released_config_sha256,
     }
     raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
     write_bytes_atomic(path, raw)
+
+
+def load_mutated_db(load_reports: list[LoadReport]) -> bool:
+    """Return True when any unheld ``LoadReport`` created, updated or withdrew rows."""
+    return any(
+        (
+            not rep.held
+            and (
+                rep.events_created > 0
+                or rep.events_updated > 0
+                or rep.occurrences_created > 0
+                or rep.occurrences_updated > 0
+                or rep.occurrences_withdrawn > 0
+            )
+        )
+        for rep in load_reports
+    )
+
+
+def match_mutated_db(match_report: MatchReport) -> bool:
+    """Return True when ``match_instance`` updated places, events or joins."""
+    return (
+        match_report.places_changed > 0
+        or match_report.events_updated > 0
+        or match_report.joins_created > 0
+        or match_report.joins_undone > 0
+    )
+
+
+def compute_release_config_sha256(
+    portal_site: str,
+    feeds_catalog: FeedsCatalog,
+    sources: Mapping[str, CalendarSource],
+) -> str:
+    """Compute a deterministic fingerprint over all release-relevant instance config."""
+    released = {sid: src for sid, src in sorted(sources.items()) if src.release is not None}
+    payload = {
+        "portal_site": portal_site.rstrip("/"),
+        "feeds": [
+            {
+                "position": f.position,
+                "slug": f.slug,
+                "group": f.group,
+                "title_de": f.title_de,
+                "title_en": f.title_en,
+                "description_de": f.description_de,
+                "description_en": f.description_en,
+                "categories": list(f.categories),
+                "areas": list(f.areas),
+                "sources": list(f.sources),
+                "exclude_feeds": list(f.exclude_feeds),
+            }
+            for f in feeds_catalog.feeds
+        ],
+        "sources": [
+            {
+                "id": src.id,
+                "name": src.name,
+                "homepage": src.homepage,
+                "format": src.format,
+                "licence": src.licence,
+                "terms": list(format_bilingual_terms(src)),
+                "feeds": list(src.feeds),
+                "default_category": src.default_category,
+            }
+            for src in released.values()
+        ],
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def ensure_idle_connection(conn: psycopg.Connection[Any]) -> None:
@@ -214,47 +322,91 @@ def detect_changes_for_release(
     match_report: MatchReport,
     statuses: tuple[SourceStatus, ...],
     latest_release: PublishedTermineRelease | None,
+    release_pending: bool = False,
+    last_released_config_sha256: str | None = None,
 ) -> bool:
     """Return True when a new ``published.termine_*`` release is needed."""
-    if latest_release is None:
+    if latest_release is None or release_pending:
         return True
 
-    if any(
-        (
-            not rep.held
-            and (
-                rep.events_created > 0
-                or rep.events_updated > 0
-                or rep.occurrences_created > 0
-                or rep.occurrences_updated > 0
-                or rep.occurrences_withdrawn > 0
-            )
-        )
-        for rep in load_reports
-    ):
-        return True
-
-    if (
-        match_report.places_changed > 0
-        or match_report.events_updated > 0
-        or match_report.joins_created > 0
-        or match_report.joins_undone > 0
-    ):
-        return True
-
-    released_ids = {sid for sid, src in sources.items() if src.release is not None}
-    published_ids = {src.source_id for src in latest_release.sources}
-    if released_ids != published_ids:
+    if load_mutated_db(load_reports) or match_mutated_db(match_report):
         return True
 
     feeds_catalog = load_feeds(instance.root)
-    if [f.slug for f in feeds_catalog.feeds] != [f.slug for f in latest_release.feeds]:
+    portal_site, _ = load_termine_portal_site(instance.root)
+    base_site = portal_site.rstrip("/")
+
+    if (
+        last_released_config_sha256 is not None
+        and compute_release_config_sha256(portal_site, feeds_catalog, sources)
+        != last_released_config_sha256
+    ):
+        return True
+
+    desired_feeds = [
+        (
+            f.position,
+            f.slug,
+            f.title_de,
+            f.title_en,
+            f.description_de,
+            f.description_en,
+            f.group,
+            f"{base_site}/abo/{f.slug}.ics",
+            f"{base_site}/abo/{f.slug}.xml",
+        )
+        for f in feeds_catalog.feeds
+    ]
+    published_feeds = [
+        (
+            f.position,
+            f.slug,
+            f.title_de,
+            f.title_en,
+            f.description_de,
+            f.description_en,
+            f.feed_group,
+            f.ics_url,
+            f.rss_url,
+        )
+        for f in latest_release.feeds
+    ]
+    if desired_feeds != published_feeds:
+        return True
+
+    released_sources = {sid: src for sid, src in sources.items() if src.release is not None}
+    published_sources_by_id = {src.source_id: src for src in latest_release.sources}
+    if set(released_sources) != set(published_sources_by_id):
         return True
 
     status_by_id = {st.source_id: st for st in statuses}
-    for pub_src in latest_release.sources:
-        cur_st = status_by_id.get(pub_src.source_id)
-        if cur_st is not None and cur_st.stale != pub_src.stale:
+    for sid, src in released_sources.items():
+        pub_src = published_sources_by_id[sid]
+        terms_de, terms_en = format_bilingual_terms(src)
+        cur_st = status_by_id.get(sid)
+        if (
+            pub_src.name != src.name
+            or pub_src.homepage != src.homepage
+            or pub_src.kind != source_kind_for_format(src.format)
+            or pub_src.licence != src.licence
+            or pub_src.terms_de != terms_de
+            or pub_src.terms_en != terms_en
+            or (cur_st is not None and cur_st.stale != pub_src.stale)
+        ):
+            return True
+
+    for pub_date in latest_release.dates:
+        src = released_sources.get(pub_date.source_id)
+        if src is None:
+            return True
+        expected_feeds = match_occurrence_feeds(
+            feeds_catalog,
+            category=pub_date.category,
+            village=pub_date.place_village,
+            source_id=pub_date.source_id,
+            source_feeds=src.feeds,
+        )
+        if expected_feeds != pub_date.feeds:
             return True
 
     max_ev_ts = _max_event_updated_at(conn)
@@ -267,13 +419,51 @@ def detect_changes_for_release(
     return False
 
 
+_SAFE_OPERATIONAL_ERRORS = (
+    FtpsUploadError,
+    PortalCheckError,
+    FetchError,
+    ReadStepError,
+    SandboxUnavailableError,
+    InstanceConfigError,
+    ReleaseError,
+    ProblemError,
+    FreezeError,
+    LoadError,
+    RoundLockError,
+)
+_PG_STRIP_RE = re.compile(
+    r"(?is)(?:\bDETAIL\s*:|\bCONTEXT\s*:|\bHINT\s*:|\bQUERY\s*:|\bLINE\s+\d+\s*:|"
+    r"Failing row contains\b|Key\s*\([^)]*\)\s*=).*$"
+)
+_ICS_ACTUAL_RE = re.compile(r"(?is):\s*actual=.*$")
+
+
 def sanitize_error_detail(exc: BaseException, *, secrets_to_scrub: tuple[str, ...] = ()) -> str:
-    """Format a compact single-line error description with secrets redacted."""
-    text = f"{type(exc).__name__}: {exc}"
+    """Format a compact privacy-safe error description without row data, titles or secrets."""
+    name = type(exc).__name__
+    if isinstance(exc, IcsVerificationError):
+        raw = _ICS_ACTUAL_RE.sub("", str(exc))
+        text = f"{name}: {raw}"
+    elif isinstance(exc, _SAFE_OPERATIONAL_ERRORS):
+        raw = _PG_STRIP_RE.sub("", _ICS_ACTUAL_RE.sub("", str(exc)))
+        text = f"{name}: {raw}"
+    elif isinstance(exc, psycopg.Error):
+        diag = getattr(exc, "diag", None)
+        primary = getattr(diag, "message_primary", None) if diag is not None else None
+        raw = str(primary) if primary else str(exc)
+        raw = _PG_STRIP_RE.sub("", raw).strip()
+        text = f"{name}: {raw}" if raw else name
+    elif isinstance(exc, OSError):
+        text = f"{name}: {exc.strerror}" if exc.strerror else name
+    else:
+        # Never forward arbitrary foreign exception text that may embed event titles or addresses.
+        text = name
+
     for secret in secrets_to_scrub:
         if secret:
             text = text.replace(secret, "[redacted]")
-    return " ".join(text.splitlines())[:300]
+    return " ".join(text.splitlines()).strip()[:300]
 
 
 def build_source_reports(

@@ -127,6 +127,21 @@ def _body_matches_refusal(data: bytes, refusal_texts: tuple[str, ...]) -> bool:
     return any(marker.casefold() in folded for marker in refusal_texts if marker)
 
 
+def _cached_payload_bytes(prev_source: SourceFetchState | None) -> bytes | None:
+    if prev_source is None or not prev_source.payload_path:
+        return None
+    cached = Path(prev_source.payload_path)
+    if not cached.is_file():
+        return None
+    try:
+        data = cached.read_bytes()
+    except OSError:
+        return None
+    if prev_source.sha256 and hashlib.sha256(data).hexdigest() != prev_source.sha256:
+        return None
+    return data
+
+
 def _build_ipv4_client(
     settings: FetchSettings,
     *,
@@ -347,13 +362,20 @@ def fetch_sources(
                 sleep_fn(settings.delay_seconds)
             requested_hosts_in_round.add(host)
 
+            cached_bytes = _cached_payload_bytes(prev_source)
+            use_validators = prev_source is not None and cached_bytes is not None
+
             kind, http_status, body, resp_headers, detail = _fetch_one_url(
                 client,
                 src.address,
                 declared_host=host,
                 declared_port=declared_port,
-                etag=prev_source.etag if prev_source is not None else None,
-                last_modified=prev_source.last_modified if prev_source is not None else None,
+                etag=prev_source.etag if use_validators and prev_source is not None else None,
+                last_modified=(
+                    prev_source.last_modified
+                    if use_validators and prev_source is not None
+                    else None
+                ),
                 max_bytes=settings.max_bytes,
                 max_redirects=settings.max_redirects,
             )
@@ -389,6 +411,7 @@ def fetch_sources(
                     last_modified=prev_source.last_modified if prev_source else None,
                     sha256=prev_source.sha256 if prev_source else None,
                     state="refused",
+                    payload_path=prev_source.payload_path if prev_source else None,
                 )
                 record = FetchRecord(
                     source_id=source_id,
@@ -417,13 +440,25 @@ def fetch_sources(
 
             if kind == "not_modified":
                 clear_host_backoff(store, host)
+                payload_name_304: str | None = None
+                payload_path_304: Path | None = None
+                if cached_bytes is not None:
+                    ext = SOURCE_FORMAT_EXTENSIONS[src.format]
+                    payload_name_304 = f"{source_id}{ext}"
+                    payload_path_304 = out_dir / payload_name_304
+                    write_bytes_atomic(payload_path_304, cached_bytes)
                 store.sources[source_id] = SourceFetchState(
                     last_attempt_at=now,
-                    last_ok_at=prev_source.last_ok_at if prev_source else None,
+                    last_ok_at=now,
                     etag=resp_etag,
                     last_modified=resp_lm,
                     sha256=prev_source.sha256 if prev_source else None,
                     state="not_modified",
+                    payload_path=(
+                        str(payload_path_304.resolve())
+                        if payload_path_304 is not None
+                        else (prev_source.payload_path if prev_source else None)
+                    ),
                 )
                 record = FetchRecord(
                     source_id=source_id,
@@ -434,7 +469,7 @@ def fetch_sources(
                     http_status=304,
                     etag=resp_etag,
                     last_modified=resp_lm,
-                    file=None,
+                    file=payload_name_304,
                 )
                 rec_path = write_fetch_record(out_dir, record)
                 save_fetch_state(state_path, store)
@@ -445,6 +480,7 @@ def fetch_sources(
                         state="not_modified",
                         http_status=304,
                         record_path=rec_path,
+                        payload_path=payload_path_304,
                     )
                 )
                 continue
@@ -463,6 +499,7 @@ def fetch_sources(
                     last_modified=resp_headers.get("last-modified"),
                     sha256=sha,
                     state="ok",
+                    payload_path=str(payload_path.resolve()),
                 )
                 record = FetchRecord(
                     source_id=source_id,
@@ -497,6 +534,7 @@ def fetch_sources(
                 last_modified=prev_source.last_modified if prev_source else None,
                 sha256=prev_source.sha256 if prev_source else None,
                 state=fail_state,
+                payload_path=prev_source.payload_path if prev_source else None,
             )
             record = FetchRecord(
                 source_id=source_id,

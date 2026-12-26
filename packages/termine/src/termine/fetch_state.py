@@ -32,6 +32,7 @@ class SourceFetchState:
     last_modified: str | None = None
     sha256: str | None = None
     state: str | None = None
+    payload_path: str | None = None
 
 
 @dataclass(slots=True)
@@ -208,6 +209,7 @@ def load_fetch_state(path: Path) -> FetchStateStore:
             last_modified=_parse_opt_str(entry.get("last_modified"), path, "last_modified"),
             sha256=_parse_opt_str(entry.get("sha256"), path, "sha256"),
             state=_parse_opt_str(entry.get("state"), path, "state"),
+            payload_path=_parse_opt_str(entry.get("payload_path"), path, "payload_path"),
         )
 
     hosts: dict[str, HostBackoffState] = {}
@@ -251,6 +253,7 @@ def save_fetch_state(path: Path, store: FetchStateStore) -> None:
                 "last_modified": st.last_modified,
                 "sha256": st.sha256,
                 "state": st.state,
+                "payload_path": st.payload_path,
             }
             for sid, st in sorted(store.sources.items())
         },
