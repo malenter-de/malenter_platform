@@ -142,3 +142,56 @@ def test_l1_header_only_workbook_municipal_table_and_csv_are_refused(tmp_path: P
     csv_path.write_text(_CSV_HEADER, encoding="utf-8")
     with pytest.raises(ElectionFileError, match=r"empty\.csv"):
         read_election_file(csv_path, companion=comp, state_prefix="990")
+
+
+def test_l2_file_assigned_postal_row_exceeding_cards_keeps_place_and_honest_note(
+    tmp_path: Path,
+) -> None:
+    """L2: a postal row assigned to one municipality by the file keeps its place without claiming joint."""
+    # 1. Headed workbook: postal row carries municipality key 77042 (77042950), 100 postal > 40 cards.
+    wb_rows: list[list[object]] = [
+        _WB_TITLE,
+        _WB_HEADING,
+        _WB_CODES,
+        ["77042001", "Neuburg", 260, 40, 300, 0, 150, 2, 148, 90, 58],
+        ["77042950", "Neuburg", 0, 0, 0, 100, 100, 1, 99, 55, 44],
+    ]
+    wb = write_minimal_xlsx(tmp_path / "own_postal_exceeds.xlsx", [("Daten", wb_rows, None, None)])
+    r_wb = read_election_file(wb, state_prefix="990")
+    bb_wb = [u for u in r_wb.units if u.kind == "ballot_box"]
+    po_wb = [u for u in r_wb.units if u.kind == "postal"]
+    assert (
+        len(bb_wb) == 1 and bb_wb[0].area_key == "99077042" and bb_wb[0].postal_mode == "separate"
+    )
+    assert len(po_wb) == 1 and po_wb[0].area_key == "99077042" and po_wb[0].number == "950"
+    assert not any(n.code == "joint_postal_district" for n in r_wb.notes)
+    wb_notes = [n for n in r_wb.notes if n.code == "postal_district_exceeds_cards"]
+    assert len(wb_notes) == 1
+    assert "100" in wb_notes[0].message and "40" in wb_notes[0].message
+    assert "joint postal district" not in wb_notes[0].message.lower()
+    assert "assigned by the file" in wb_notes[0].message.lower()
+
+    # 2. Portal CSV: postal row carries the municipality's own name, 100 postal > 40 cards.
+    comp = _write_csv_companion(tmp_path)
+    csv_path = tmp_path / "own_postal_exceeds.csv"
+    csv_path.write_text(
+        _CSV_HEADER
+        + "77042001;STIMMBEZIRK;;Neuburg;;;Kreis Test;1;300;260;40;0;150;150;0;0;2;148;1;149;90;58;91;58\n"
+        + "77942001;BRIEFWAHLBEZIRK;;Neuburg;;;Kreis Test;1;0;0;0;0;100;0;0;100;1;99;1;99;55;44;56;43\n",
+        encoding="utf-8",
+    )
+    r_csv = read_election_file(csv_path, companion=comp, state_prefix="990")
+    bb_csv = [u for u in r_csv.units if u.kind == "ballot_box"]
+    po_csv = [u for u in r_csv.units if u.kind == "postal"]
+    assert (
+        len(bb_csv) == 1
+        and bb_csv[0].area_key == "99077042"
+        and bb_csv[0].postal_mode == "separate"
+    )
+    assert len(po_csv) == 1 and po_csv[0].area_key == "99077042"
+    assert not any(n.code == "joint_postal_district" for n in r_csv.notes)
+    csv_notes = [n for n in r_csv.notes if n.code == "postal_district_exceeds_cards"]
+    assert len(csv_notes) == 1
+    assert "100" in csv_notes[0].message and "40" in csv_notes[0].message
+    assert "joint postal district" not in csv_notes[0].message.lower()
+    assert "assigned by the file" in csv_notes[0].message.lower()
