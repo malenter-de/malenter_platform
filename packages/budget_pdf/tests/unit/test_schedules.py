@@ -722,7 +722,8 @@ def test_read_tables_does_not_buffer_all_non_schedule_pages() -> None:
             refs.append(weakref.ref(pg))
             yield pg
             del pg
-            gc.collect()
+            if n == 60:
+                gc.collect()
             live = sum(1 for r in refs if r() is not None)
             max_live_ordinary = max(max_live_ordinary, live)
 
