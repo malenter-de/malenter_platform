@@ -9,6 +9,7 @@ import type { ComingList } from "../lib/api/client.ts";
 import { buildComingViewModel } from "../lib/coming-models.ts";
 import { datesPath, homePath } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
+import { formatSourceLinkLabel } from "../lib/source-links.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -78,18 +79,27 @@ const trailItems = [
 
 						<div class="coming-meta">
 							<span class="coming-checked tnum">{fill(d.checkedOn, { date: entry.checkedOnFormatted })}</span>
-							<a
-								class="text-link coming-source"
-								href={entry.sourceUrl}
-								rel="noopener noreferrer external"
-								aria-label={fill(d.sourceLinkAria, {
-									label: fill(d.sourceLink, { host: entry.sourceHost }),
-									title: entry.title,
-									year: entry.year,
-								})}
-							>
-								{fill(d.sourceLink, { host: entry.sourceHost })}
-							</a>
+							{(() => {
+								const sourceLabel = formatSourceLinkLabel(
+									entry.sourceUrl,
+									locale,
+									fill(d.sourceLink, { host: entry.sourceHost }),
+								);
+								return (
+									<a
+										class="text-link coming-source"
+										href={entry.sourceUrl}
+										rel="noopener noreferrer external"
+										aria-label={fill(d.sourceLinkAria, {
+											label: sourceLabel,
+											title: entry.title,
+											year: entry.year,
+										})}
+									>
+										{sourceLabel}
+									</a>
+								);
+							})()}
 						</div>
 					</li>
 				))}

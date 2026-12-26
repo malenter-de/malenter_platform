@@ -259,6 +259,7 @@ export const de = {
 		licencePrefix: "Lizenz:",
 		licenceUnknown: "keine Lizenz angegeben",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
+		archivedPageLink: "Archivierte amtliche Seite ({host})",
 		leavingNotice: "Verlässt dieses Portal – es werden keine Kopien von Originaldateien ausgeliefert.",
 	},
 	footer: {

@@ -11,6 +11,7 @@ import { getOptionalComingElections, getOptionalCouncil } from "../src/lib/api/c
 import { buildComingViewModel } from "../src/lib/coming-models.ts";
 import { buildCouncilViewModel } from "../src/lib/council-models.ts";
 import { computeHemicycleLayout, groupShapeAt } from "../src/lib/hemicycle-geometry.ts";
+import { formatSourceLinkLabel, isArchiveHost } from "../src/lib/source-links.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -298,4 +299,26 @@ test("getOptionalCouncil and getOptionalComingElections return null when absent 
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test("formatSourceLinkLabel labels web.archive.org as archived official page in DE and EN", () => {
+	const archivedUrl = "https://web.archive.org/web/20191122003241/https://erlenhagen.example/docs/gw2013.pdf";
+	const officialUrl = "https://erlenhagen.example/wahlen/gw-2018.pdf";
+
+	assert.equal(isArchiveHost(archivedUrl), true);
+	assert.equal(isArchiveHost("web.archive.org"), true);
+	assert.equal(isArchiveHost(officialUrl), false);
+
+	assert.equal(
+		formatSourceLinkLabel(archivedUrl, "de", "Amtliche Quelle 2013 auf web.archive.org öffnen"),
+		"Archivierte amtliche Seite (web.archive.org)",
+	);
+	assert.equal(
+		formatSourceLinkLabel(archivedUrl, "en", "Open official source 2013 on web.archive.org"),
+		"Archived official page (web.archive.org)",
+	);
+	assert.equal(
+		formatSourceLinkLabel(officialUrl, "de", "Amtliche Quelle 2018 auf erlenhagen.example öffnen"),
+		"Amtliche Quelle 2018 auf erlenhagen.example öffnen",
+	);
 });

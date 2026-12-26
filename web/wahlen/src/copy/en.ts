@@ -253,6 +253,7 @@ export const en: Copy = {
 		licencePrefix: "Licence:",
 		licenceUnknown: "no licence stated",
 		openOfficial: "Open official file on {host}",
+		archivedPageLink: "Archived official page ({host})",
 		leavingNotice: "Leaves this portal – copies of original documents are never served here.",
 	},
 	footer: {

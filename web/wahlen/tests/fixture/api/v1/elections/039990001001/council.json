@@ -287,7 +287,7 @@
 		{
 			"election": "gemeindewahl-2013",
 			"date": "2013-05-26",
-			"source_url": "https://erlenhagen.example/wahlen/gw-2013.pdf",
+			"source_url": "https://web.archive.org/web/20190101000000/https://erlenhagen.example/wahlen/gw-2013.pdf",
 			"seats": {
 				"total": 17,
 				"majority": 9,

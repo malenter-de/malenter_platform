@@ -175,19 +175,15 @@ const trailItems = [
 							</span>
 						</div>
 						<div class="change-body">
-							{change.sourceUrl && change.sourceHost && (
+							{change.sourceUrl && change.noticeLabel && (
 								<p class="change-notice">
 									<a
 										class="text-link"
 										href={change.sourceUrl}
 										rel="noopener noreferrer external"
-										aria-label={fill(c.changeNoticeAria, {
-											label: fill(c.changeNoticeLink, { host: change.sourceHost }),
-											date: change.dateFormatted ?? c.changeUndated,
-											group: change.group,
-										})}
+										aria-label={change.noticeAria ?? undefined}
 									>
-										{fill(c.changeNoticeLink, { host: change.sourceHost })}
+										{change.noticeLabel}
 									</a>
 								</p>
 							)}
@@ -237,8 +233,13 @@ const trailItems = [
 						</ul>
 
 						<p class="earlier-source">
-							<a class="text-link" href={entry.sourceUrl} rel="noopener noreferrer external">
-								{fill(c.earlierSourceLink, { year: entry.year, host: entry.sourceHost })}
+							<a
+								class="text-link"
+								href={entry.sourceUrl}
+								rel="noopener noreferrer external"
+								aria-label={entry.sourceAria}
+							>
+								{entry.sourceLabel}
 							</a>
 						</p>
 					</li>
@@ -292,7 +293,7 @@ const trailItems = [
 			</p>
 			<p class="source-link-row">
 				<a class="text-link" href={vm.sourceUrl} rel="noopener noreferrer external">
-					{fill(c.sourceOpenLink, { host: vm.sourceHost })}
+					{vm.sourceOpenLabel}
 				</a>
 			</p>
 			<p class="leaving-note">{t.sources.leavingNotice}</p>

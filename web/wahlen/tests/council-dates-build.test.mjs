@@ -72,11 +72,18 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		assert.match(changesBlock, /Bekanntmachung dazu liegt nicht vor|its notice is not at hand/);
 		assert.doesNotMatch(changesBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
 
-		// Earlier councils: 2018 and 2013 with sources, no SVG/trend line.
+		// Earlier councils: 2018 (official) and 2013 (archived on web.archive.org), no SVG/trend line.
 		const earlierBlock = html.match(/data-council-earlier[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(earlierBlock.includes("2018") && earlierBlock.includes("2013"));
 		assert.ok(earlierBlock.includes("erlenhagen.example/wahlen/gw-2018.pdf"));
 		assert.doesNotMatch(earlierBlock, /<svg\b/i, `${label}: earlier councils must not render a trend chart`);
+		if (label === "de") {
+			assert.ok(earlierBlock.includes("Archivierte amtliche Seite (web.archive.org)"));
+			assert.doesNotMatch(earlierBlock, /Amtliche Quelle 2013 auf web\.archive\.org/);
+		} else {
+			assert.ok(earlierBlock.includes("Archived official page (web.archive.org)"));
+			assert.doesNotMatch(earlierBlock, /Open official source 2013 on web\.archive\.org/);
+		}
 
 		// Four elsewhere cards that state they leave this portal.
 		const elsewhereLevels = [...html.matchAll(/data-elsewhere-level="([^"]+)"/g)].map((m) => m[1]);

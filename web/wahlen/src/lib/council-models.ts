@@ -12,6 +12,7 @@ import { computeHemicycleLayout, type GroupShape, groupShapeAt, type HemicycleLa
 import { electionPath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { urlHost } from "./portal-config.ts";
+import { formatSourceLinkLabel, isArchiveHost } from "./source-links.ts";
 
 export interface CouncilGroupStyle {
 	readonly colourClass: string;
@@ -48,6 +49,8 @@ export interface CouncilChangeRow {
 	readonly shape: GroupShape | null;
 	readonly sourceUrl: string | null;
 	readonly sourceHost: string | null;
+	readonly noticeLabel: string | null;
+	readonly noticeAria: string | null;
 	readonly note: string | null;
 }
 
@@ -60,6 +63,8 @@ export interface EarlierCouncilRow {
 	readonly majority: number;
 	readonly sourceUrl: string;
 	readonly sourceHost: string;
+	readonly sourceLabel: string;
+	readonly sourceAria: string | undefined;
 	readonly groups: readonly {
 		readonly name: string;
 		readonly seats: number;
@@ -81,6 +86,7 @@ export interface CouncilViewModel {
 	readonly asOfIso: string;
 	readonly sourceUrl: string;
 	readonly sourceHost: string;
+	readonly sourceOpenLabel: string;
 	readonly electionTitle: string | null;
 	readonly electionHref: string | null;
 	readonly hemicycle: HemicycleLayout;
@@ -161,29 +167,53 @@ export function buildCouncilViewModel(council: Council, catalogue: Catalogue, lo
 
 	const changes: CouncilChangeRow[] = council.changes.map((change) => {
 		const style = groupStyles.get(change.group);
+		const dateFormatted = change.date ? formatIsoDate(change.date, locale) : null;
+		const sourceHost = change.source_url ? urlHost(change.source_url) : null;
+		const noticeLabel =
+			change.source_url && sourceHost
+				? formatSourceLinkLabel(change.source_url, locale, fill(t.changeNoticeLink, { host: sourceHost }))
+				: null;
+		const noticeAria = noticeLabel
+			? fill(t.changeNoticeAria, {
+					label: noticeLabel,
+					date: dateFormatted ?? t.changeUndated,
+					group: change.group,
+				})
+			: null;
 		return {
-			dateFormatted: change.date ? formatIsoDate(change.date, locale) : null,
+			dateFormatted,
 			dateIso: change.date,
 			group: change.group,
 			colourClass: style?.colourClass ?? "party-neutral",
 			shape: style?.shape ?? null,
 			sourceUrl: change.source_url,
-			sourceHost: change.source_url ? urlHost(change.source_url) : null,
+			sourceHost,
+			noticeLabel,
+			noticeAria,
 			note: change.note ? change.note[locale] : null,
 		};
 	});
 
 	const earlier: EarlierCouncilRow[] = council.earlier.map((entry) => {
 		const ref = electionsBySlug.get(entry.election);
+		const year = isoYear(entry.date);
+		const sourceHost = urlHost(entry.source_url);
+		const sourceLabel = formatSourceLinkLabel(
+			entry.source_url,
+			locale,
+			fill(t.earlierSourceLink, { year, host: sourceHost }),
+		);
 		return {
 			electionSlug: entry.election,
 			electionHref: ref ? electionPath(locale, ref.slug) : null,
-			year: isoYear(entry.date),
+			year,
 			dateFormatted: formatIsoDate(entry.date, locale),
 			total: entry.seats.total,
 			majority: entry.seats.majority,
 			sourceUrl: entry.source_url,
-			sourceHost: urlHost(entry.source_url),
+			sourceHost,
+			sourceLabel,
+			sourceAria: isArchiveHost(sourceHost) ? `${sourceLabel}: ${year}` : undefined,
 			groups: entry.seats.groups.map((g) => ({
 				name: g.name,
 				seats: g.seats,
@@ -200,12 +230,15 @@ export function buildCouncilViewModel(council: Council, catalogue: Catalogue, lo
 		host: urlHost(item.url),
 	}));
 
+	const sourceHost = urlHost(council.source_url);
+
 	return {
 		municipality: council.area.name,
 		asOfFormatted: formatIsoDate(council.as_of, locale),
 		asOfIso: council.as_of,
 		sourceUrl: council.source_url,
-		sourceHost: urlHost(council.source_url),
+		sourceHost,
+		sourceOpenLabel: formatSourceLinkLabel(council.source_url, locale, fill(t.sourceOpenLink, { host: sourceHost })),
 		electionTitle: baseElection ? baseElection.title[locale] : null,
 		electionHref: baseElection ? electionPath(locale, baseElection.slug) : null,
 		hemicycle,
