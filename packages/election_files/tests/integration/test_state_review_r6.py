@@ -122,3 +122,111 @@ def test_party_heading_moved_in_xls(tmp_path: Path) -> None:
     p = write_biff8_xls(tmp_path / "moved.xls", "S", _party_wb_rows(["", "ALP", "CVP"]))
     with pytest.raises(ElectionFileError):
         read_election_file(p, state_prefix="990")
+
+
+_CSV_HEADER_PREFIX = (
+    "Gemeinde;Wahlkreisnummer;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+    "Wahlberechtigte gesamt (A);Wahlberechtigte mit Wahlschein (A2);"
+    "Waehlende gesamt (B);Briefwaehlende mit Wahlschein in Urnenwahllokal;"
+    "Stimmen ungueltige (C);Stimmen gueltige (D);"
+)
+_COMP_HEADER = [
+    "Gemeinde",
+    "Regionalschlüssel",
+    "Feld",
+    "Wahlvorschlag Kurzbezeichnung",
+    "Wahlvorschlag Langbezeichnung",
+    "Name Einzelbewerberin bzw. -bewerber",
+]
+
+
+def _write_csv_companion(tmp_path: Path, extra: list[list[object]] | None = None) -> Path:
+    rows: list[list[object]] = [
+        _COMP_HEADER,
+        ["Neuburg", "990770042042", "D1", "ALP", "Allgemeine Liste", ""],
+        ["", "", "D2", "BVP", "Bürgerverband", ""],
+        *(extra or []),
+    ]
+    return write_minimal_xlsx(tmp_path / "gemeindewahl_comp.xlsx", [("K", rows, None, None)])
+
+
+def test_csv_joint_postal_district_exceeding_cards_has_note(tmp_path: Path) -> None:
+    """M2: CSV shared postal district exceeding linked polling cards emits note naming both."""
+    csv_path = tmp_path / "gw.csv"
+    csv_path.write_text(
+        _CSV_HEADER_PREFIX
+        + "D1;D2\n"
+        + "990770042042;;77042001;STIMMBEZIRK;400;40;200;0;5;195;100;95\n"
+        + "990770042000;;77942001;BRIEFWAHLBEZIRK;0;0;75;0;0;75;40;35\n",
+        encoding="utf-8",
+    )
+    comp = _write_csv_companion(
+        tmp_path,
+        [
+            ["Amt", "990770042000", "D1", "ALP", "Allgemeine Liste", ""],
+            ["", "", "D2", "BVP", "Bürgerverband", ""],
+        ],
+    )
+    reading = read_election_file(csv_path, companion=comp)
+    exceed = [n for n in reading.notes if n.code == "postal_district_exceeds_cards"]
+    assert len(exceed) == 1
+    assert "75" in exceed[0].message and "40" in exceed[0].message
+    assert not any(n.code == "unlinked_postal_district" for n in reading.notes)
+
+
+def test_csv_unlinked_postal_district_does_not_claim_zero_cards(tmp_path: Path) -> None:
+    """M2: CSV postal district with no linked municipality emits unlinked_postal_district."""
+    csv_path = tmp_path / "gw_unlinked.csv"
+    csv_path.write_text(
+        _CSV_HEADER_PREFIX
+        + "D1;D2\n"
+        + "990770042042;;77042001;STIMMBEZIRK;400;40;200;35;5;195;100;95\n"
+        + "990770099000;;77999001;BRIEFWAHLBEZIRK;0;0;75;0;0;75;40;35\n",
+        encoding="utf-8",
+    )
+    comp = _write_csv_companion(
+        tmp_path,
+        [
+            ["Amt Unlinked", "990770099000", "D1", "ALP", "Allgemeine Liste", ""],
+            ["", "", "D2", "BVP", "Bürgerverband", ""],
+        ],
+    )
+    reading = read_election_file(csv_path, companion=comp)
+    unlinked = [n for n in reading.notes if n.code == "unlinked_postal_district"]
+    assert len(unlinked) == 1
+    assert "no municipality" in unlinked[0].message.lower()
+    assert "75" in unlinked[0].message
+    assert not any(n.code == "postal_district_exceeds_cards" for n in reading.notes)
+
+
+def test_workbook_unlinked_postal_district_does_not_claim_zero_cards(tmp_path: Path) -> None:
+    """M2: workbook postal row with no linked municipality emits unlinked_postal_district."""
+    rows: list[list[object]] = [
+        ["Endgültige Ergebnisse der Landtagswahl in Testland 2017"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Ämterschlüssel",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte insgesamt",
+            "Stimmabgabevermerk",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+            "BVP",
+        ],
+        ["", "", "", "", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"],
+        ["77042001", "K", "Neuburg", "42", 260, 40, 300, 140, 35, 175, 2, 173, 100, 73],
+        ["77999001", "K", "", "99", 0, 0, 0, 0, 75, 75, 0, 75, 40, 35],
+    ]
+    wb = write_minimal_xlsx(tmp_path / "unlinked_wb.xlsx", [("2017", rows, None, None)])
+    reading = read_election_file(wb, state_prefix="990")
+    unlinked = [n for n in reading.notes if n.code == "unlinked_postal_district"]
+    assert len(unlinked) == 1
+    assert "no municipality" in unlinked[0].message.lower()
+    assert "75" in unlinked[0].message
+    assert not any(n.code == "postal_district_exceeds_cards" for n in reading.notes)

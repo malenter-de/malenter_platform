@@ -402,3 +402,95 @@ def test_archive_headerless_statewide_totals_match_official_reports(
             for v in uc.votes:
                 got_totals[pos_name[v.option_position]] += v.votes or 0
         assert got_totals == want_totals, f"{label}: headerless party totals mismatch"
+
+
+_CSV_POSTAL_CARD_SPECS: tuple[
+    tuple[
+        str,
+        str,
+        str,
+        dict[str, tuple[str, str]],
+        dict[str, str],
+    ],
+    ...,
+] = (
+    (
+        "state-2022",
+        "landtag-2022/ergebnis-download.csv",
+        "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
+        {
+            "010550016000": ("1927", "1406"),
+            "010545492000": ("4494", "4394"),
+        },
+        {},
+    ),
+    (
+        "federal-2021",
+        "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
+        "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
+        {
+            "01054992": ("5561", "5290"),
+            "01053943": ("740", "683"),
+        },
+        {"01055924": "2615"},
+    ),
+    (
+        "federal-2025",
+        "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
+        "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
+        {
+            "01054917": ("3395", "2739"),
+            "01054992": ("5044", "4859"),
+        },
+        {"01055924": "2413"},
+    ),
+    (
+        "europe-2024",
+        "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
+        "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
+        {
+            "010545417000": ("2637", "2151"),
+            "010545492000": ("3860", "3688"),
+        },
+        {"010585896000": "2966"},
+    ),
+)
+
+
+@pytest.mark.timeout(120)
+def test_archive_csv_shared_and_unlinked_postal_districts(
+    wahlen_sh_archive: Path,
+) -> None:
+    """M2: all 11 CSV shared/unlinked postal districts carry the contract note."""
+    for label, csv_rel, comp_rel, want_exceed, want_unlinked in _CSV_POSTAL_CARD_SPECS:
+        reading = read_election_file(
+            wahlen_sh_archive / csv_rel,
+            key=None,
+            companion=wahlen_sh_archive / comp_rel,
+        )
+        key_by_ref = {u.source_ref: u.area_key for u in reading.units if u.kind == "postal"}
+        exceed_by_key: dict[str, list[str]] = {}
+        for n in reading.notes:
+            if n.code == "postal_district_exceeds_cards":
+                assert n.source_ref in key_by_ref
+                exceed_by_key.setdefault(key_by_ref[n.source_ref], []).append(n.message)
+        assert set(exceed_by_key) == set(want_exceed), (
+            f"{label}: postal_district_exceeds_cards keys {set(exceed_by_key)} != {set(want_exceed)}"
+        )
+        for pkey, (pv_str, cards_str) in want_exceed.items():
+            assert all(pv_str in msg and cards_str in msg for msg in exceed_by_key[pkey]), (
+                f"{label} {pkey}: {exceed_by_key[pkey]}"
+            )
+
+        unlinked_by_key: dict[str, list[str]] = {}
+        for n in reading.notes:
+            if n.code == "unlinked_postal_district":
+                assert n.source_ref in key_by_ref
+                unlinked_by_key.setdefault(key_by_ref[n.source_ref], []).append(n.message)
+        assert set(unlinked_by_key) == set(want_unlinked), (
+            f"{label}: unlinked_postal_district keys {set(unlinked_by_key)} != {set(want_unlinked)}"
+        )
+        for pkey, pv_str in want_unlinked.items():
+            assert all(
+                pv_str in msg and "no municipality" in msg.lower() for msg in unlinked_by_key[pkey]
+            ), f"{label} {pkey}: {unlinked_by_key[pkey]}"
