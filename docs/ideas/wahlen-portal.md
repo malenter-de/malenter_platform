@@ -1,15 +1,15 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: in work (updated 2026-12-25).** The federal reader
-> (`packages/election_files`, against
-> [`spec/readings/election_files.md`](../../spec/readings/election_files.md))
-> and the places, checks, answers and freeze package (`packages/wahlen`,
-> against [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml))
-> are built; the remaining readers, the database schema and the static portal
-> are still planned. What is decided already stands in
-> [ARCHITECTURE.md](../../ARCHITECTURE.md); what this plan proposes beyond
-> that is listed in "What Kyell decides" and holds only once he has. The
-> sources and how far they reach:
+> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> reader (`packages/election_files`, against
+> [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
+> the places, checks, answers and freeze (`packages/wahlen`, against
+> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
+> the portal's frame with Start, All elections and One election
+> (`web/wahlen`). The remaining readers, the database and the other views are
+> still to come. What is decided already stands in
+> [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
+> answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
 > work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The remaining
 > table and release drafts: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
@@ -234,7 +234,7 @@ flowchart LR
 |---|---|---|
 | `packages/election_files` | One module per format: the federal CSV, `wahlen-sh.de`, the statistical office's sheets, the counties' result pages, a municipality's table, a checked transcription. Each returns the same reading | the database, a municipality's name, a guess |
 | `packages/wahlen` | Loader, places, checks, release, answers | reading a file format; another application |
-| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `dates.toml`, `council.toml`, `links.toml`, `gaps.toml` | figures of a result |
+| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `coming.toml`, `council.toml`, `gaps.toml` | figures of a result |
 | `web/_shared` | Tokens, theme, header, footer, languages, terms, source notice, download, client for frozen answers, test tools | anything about budgets or elections |
 | `web/wahlen` | Pages and pictures | arithmetic: no share, no change, no comparison is computed there |
 

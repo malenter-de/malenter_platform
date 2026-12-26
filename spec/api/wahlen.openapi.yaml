@@ -311,7 +311,7 @@ components:
       required: [total, majority, groups]
       properties:
         total: {type: integer}
-        majority: {type: integer}
+        majority: {type: integer, description: "Computed here as floor(total / 2) + 1, never in the page."}
         groups:
           type: array
           items:
@@ -504,6 +504,10 @@ components:
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     ComingList:
       type: object
+      description: >-
+        Upcoming elections due after the release date, sorted by the earliest
+        possible day with `announced` entries placed after entries that have a
+        day in the same year.
       additionalProperties: false
       required: [release, area, coming]
       properties:
@@ -514,24 +518,33 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [kind, title, certainty, from, to, source_url, checked_on]
+            required: [kind, title, certainty, year, when, from, to, note, source_url, checked_on]
             properties:
               kind: {$ref: "#/components/schemas/ElectionKind"}
               title: {$ref: "#/components/schemas/Text"}
-              certainty: {type: string, enum: [fixed, window, calculated]}
-              from: {type: string, format: date}
-              to: {type: string, format: date}
+              certainty:
+                type: string
+                description: "`announced` means a season or year is known with no day yet (`from` and `to` are null)."
+                enum: [fixed, window, calculated, announced]
+              year: {type: integer, description: "Calendar year of the coming election (latest year for a window spanning New Year unless set explicitly)."}
+              when: {$ref: "#/components/schemas/Text"}
+              from: {type: [string, "null"], format: date, description: "Earliest possible election day; null when `certainty` is `announced`."}
+              to: {type: [string, "null"], format: date, description: "Latest possible election day (equal to `from` when `fixed`); null when `certainty` is `announced`."}
+              note:
+                description: Optional explanatory note; null when absent.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
               source_url: {type: string, format: uri}
               checked_on: {type: string, format: date}
     Council:
       type: object
       additionalProperties: false
-      required: [release, area, election, as_of, seats, members, changes, earlier, elsewhere]
+      required: [release, area, election, as_of, source_url, seats, members, changes, earlier, elsewhere]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
         election: {type: string}
         as_of: {type: string, format: date, description: When a person last checked it against the notices.}
+        source_url: {type: string, format: uri, description: Official page of the member list.}
         seats: {$ref: "#/components/schemas/Seats"}
         members:
           type: array
@@ -539,23 +552,45 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [name, group, role, since, profile_url]
-            properties: {name: {type: string}, group: {type: string}, role: {type: [string, "null"]}, since: {type: string, format: date}, profile_url: {type: [string, "null"], format: uri}}
+            required: [name, group, role, since, since_url, profile_url]
+            properties:
+              name: {type: string}
+              group: {type: string}
+              role:
+                description: Public office held in the council in both languages, or null.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+              since: {type: [string, "null"], format: date, description: "Day of election or successor notice; null where no document is at hand."}
+              since_url: {type: [string, "null"], format: uri, description: "Official notice backing `since`; null where no document is at hand."}
+              profile_url: {type: [string, "null"], format: uri, description: "Member page on the same host as the council's `source_url`, or null."}
         changes:
           type: array
-          description: Seats that changed hands since the election, newest first.
+          description: >-
+            Seats that changed hands since the election, newest first (undated
+            entries after dated ones). Never carries a departure reason or a
+            former member's name.
           items:
             type: object
             additionalProperties: false
-            required: [date, group, source_url]
-            properties: {date: {type: string, format: date}, group: {type: string}, source_url: {type: string, format: uri}}
+            required: [date, group, source_url, note]
+            properties:
+              date: {type: [string, "null"], format: date}
+              group: {type: string}
+              source_url: {type: [string, "null"], format: uri}
+              note:
+                description: Explanatory note in both languages (required when `date` and `source_url` are null), or null.
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         earlier:
           type: array
+          description: Earlier councils, newest first, each with its election date and official source.
           items:
             type: object
             additionalProperties: false
-            required: [election, seats]
-            properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
+            required: [election, date, source_url, seats]
+            properties:
+              election: {type: string}
+              date: {type: string, format: date}
+              source_url: {type: string, format: uri}
+              seats: {$ref: "#/components/schemas/Seats"}
         elsewhere:
           type: array
           description: The official pages of the other levels.

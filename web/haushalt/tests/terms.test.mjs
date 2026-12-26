@@ -450,8 +450,8 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 			"/en/2026/task/area-1/",
 			"/2026/einheit/produktbudget-11101/",
 			"/en/2026/unit/produktbudget-11101/",
-			"/verlauf/aufgabe/",
-			"/en/trend/task/",
+			"/verlauf/",
+			"/en/trend/",
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
 			const triggerCount = [...html.matchAll(/data-term-trigger="/g)].length;

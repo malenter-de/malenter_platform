@@ -1,0 +1,13 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"areas": [
+		{
+			"ars": "039990001001",
+			"name": "Erlenhagen"
+		}
+	]
+}

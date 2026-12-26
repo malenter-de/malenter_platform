@@ -1,0 +1,110 @@
+/* Single party-colour registry for both light and dark themes, keyed by Party.key.
+   Conventional party hues are adjusted in OKLCH so every mark reaches >= 3:1
+   WCAG non-text contrast against --arbo-bg, --arbo-surface and --arbo-surface-2
+   in both themes (verified by tests/colours.test.mjs).
+   Any unknown party key and every local voter group (Party.kind === "voter_group")
+   uses --wa-party-neutral. */
+
+:root,
+[data-theme$="light"] {
+	--wa-party-cdu: oklch(30.0% 0.012 255);
+	--wa-party-csu: oklch(42.0% 0.145 255);
+	--wa-party-spd: oklch(49.0% 0.195 25);
+	--wa-party-gruene: oklch(46.0% 0.145 148);
+	--wa-party-fdp: oklch(53.0% 0.14 85);
+	--wa-party-afd: oklch(49.0% 0.135 230);
+	--wa-party-die-linke: oklch(47.0% 0.19 345);
+	--wa-party-bsw: oklch(43.0% 0.155 315);
+	--wa-party-ssw: oklch(44.0% 0.135 252);
+	--wa-party-freie-waehler: oklch(52.0% 0.155 55);
+	--wa-party-volt: oklch(45.0% 0.185 295);
+	--wa-party-tierschutzpartei: oklch(46.0% 0.105 190);
+	--wa-party-piraten: oklch(51.0% 0.15 48);
+	--wa-party-die-partei: oklch(42.0% 0.15 15);
+	--wa-party-neutral: oklch(49.0% 0.015 255);
+	--wa-party-color: var(--wa-party-neutral);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) {
+		--wa-party-cdu: oklch(82.0% 0.012 255);
+		--wa-party-csu: oklch(72.0% 0.135 250);
+		--wa-party-spd: oklch(68.0% 0.185 25);
+		--wa-party-gruene: oklch(72.0% 0.15 148);
+		--wa-party-fdp: oklch(85.0% 0.16 92);
+		--wa-party-afd: oklch(74.0% 0.135 228);
+		--wa-party-die-linke: oklch(70.0% 0.185 345);
+		--wa-party-bsw: oklch(70.0% 0.155 315);
+		--wa-party-ssw: oklch(72.0% 0.13 250);
+		--wa-party-freie-waehler: oklch(76.0% 0.155 58);
+		--wa-party-volt: oklch(72.0% 0.175 295);
+		--wa-party-tierschutzpartei: oklch(74.0% 0.105 190);
+		--wa-party-piraten: oklch(74.0% 0.15 50);
+		--wa-party-die-partei: oklch(66.0% 0.15 15);
+		--wa-party-neutral: oklch(72.0% 0.015 255);
+	}
+}
+
+[data-theme$="dark"] {
+	--wa-party-cdu: oklch(82.0% 0.012 255);
+	--wa-party-csu: oklch(72.0% 0.135 250);
+	--wa-party-spd: oklch(68.0% 0.185 25);
+	--wa-party-gruene: oklch(72.0% 0.15 148);
+	--wa-party-fdp: oklch(85.0% 0.16 92);
+	--wa-party-afd: oklch(74.0% 0.135 228);
+	--wa-party-die-linke: oklch(70.0% 0.185 345);
+	--wa-party-bsw: oklch(70.0% 0.155 315);
+	--wa-party-ssw: oklch(72.0% 0.13 250);
+	--wa-party-freie-waehler: oklch(76.0% 0.155 58);
+	--wa-party-volt: oklch(72.0% 0.175 295);
+	--wa-party-tierschutzpartei: oklch(74.0% 0.105 190);
+	--wa-party-piraten: oklch(74.0% 0.15 50);
+	--wa-party-die-partei: oklch(66.0% 0.15 15);
+	--wa-party-neutral: oklch(72.0% 0.015 255);
+}
+
+.party-cdu {
+	--wa-party-color: var(--wa-party-cdu);
+}
+.party-csu {
+	--wa-party-color: var(--wa-party-csu);
+}
+.party-spd {
+	--wa-party-color: var(--wa-party-spd);
+}
+.party-gruene {
+	--wa-party-color: var(--wa-party-gruene);
+}
+.party-fdp {
+	--wa-party-color: var(--wa-party-fdp);
+}
+.party-afd {
+	--wa-party-color: var(--wa-party-afd);
+}
+.party-die-linke {
+	--wa-party-color: var(--wa-party-die-linke);
+}
+.party-bsw {
+	--wa-party-color: var(--wa-party-bsw);
+}
+.party-ssw {
+	--wa-party-color: var(--wa-party-ssw);
+}
+.party-freie-waehler {
+	--wa-party-color: var(--wa-party-freie-waehler);
+}
+.party-volt {
+	--wa-party-color: var(--wa-party-volt);
+}
+.party-tierschutzpartei {
+	--wa-party-color: var(--wa-party-tierschutzpartei);
+}
+.party-piraten {
+	--wa-party-color: var(--wa-party-piraten);
+}
+.party-die-partei {
+	--wa-party-color: var(--wa-party-die-partei);
+}
+.party-neutral {
+	--wa-party-color: var(--wa-party-neutral);
+}

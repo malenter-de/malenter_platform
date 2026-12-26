@@ -113,6 +113,12 @@ export interface DebtHighlight {
 	sourceTitle: string;
 	firstYear: number;
 	lastYear: number;
+	/** Earlier year from the API-declared unbroken tail (never crossing a break), when a span exists. */
+	earlierYear: number | null;
+	earlierFormatted: string | null;
+	earlierExact: string | null;
+	/** Direction from `earlierYear` to `fiscalYear` strictly within the unbroken tail. */
+	direction: "up" | "down" | "same" | null;
 }
 
 /** Row of the folded debt table under the per-resident debt bar chart. */
@@ -243,6 +249,7 @@ export interface TaxRatesSourceTransition {
 	statLastYear: number;
 	bylawFirstYear: number;
 	overlapYears: readonly number[];
+	verifiedExact: boolean;
 }
 
 /** One row in the per-year tax-rates table naming the source for every year. */
@@ -711,11 +718,12 @@ export function buildCombinedTaxRates(
 		const trBylawSrc = sourcesByKey.get(tr.to_source_key);
 		const resolvedStatName = trStatSrc?.publisher ?? statSourceName;
 		const resolvedBylawName = trBylawSrc?.title ?? bylawSourceName;
+		const verifiedExact = Boolean(tr.verified_exact) && tr.overlap_years.length > 0;
 		sourceTransition = {
 			year: tr.to_first_year,
 			label: fsCopy.breakSourceMark,
 			markerLegend: fill(fsCopy.taxRatesBylawLegend, { year: tr.to_first_year }),
-			note: fill(fsCopy.taxRatesSourceNote, {
+			note: fill(verifiedExact ? fsCopy.taxRatesSourceNote : fsCopy.taxRatesSourceNoteNoOverlap, {
 				statLastYear: tr.from_last_year,
 				statSource: resolvedStatName,
 				bylawFirstYear: tr.to_first_year,
@@ -726,6 +734,7 @@ export function buildCombinedTaxRates(
 			statLastYear: tr.from_last_year,
 			bylawFirstYear: tr.to_first_year,
 			overlapYears: tr.overlap_years,
+			verifiedExact,
 		};
 	}
 
@@ -940,6 +949,70 @@ function buildSeriesBarSlots(
 	});
 }
 
+function resolveDebtDirectionSpan(
+	sentenceSeries: FinanceIndicatorSeries | null,
+	highlightYear: number,
+	hasTotalAtHighlightYear: boolean,
+	population: Population | null | undefined,
+	locale: Locale,
+): {
+	earlierYear: number | null;
+	earlierFormatted: string | null;
+	earlierExact: string | null;
+	direction: "up" | "down" | "same" | null;
+} {
+	const tail = sentenceSeries?.summary?.unbroken_tail ?? null;
+	if (!sentenceSeries || !tail?.has_span || tail.to.fiscal_year !== highlightYear) {
+		return { earlierYear: null, earlierFormatted: null, earlierExact: null, direction: null };
+	}
+	const unit = sentenceSeries.unit === "EUR" ? "EUR" : "EUR_per_resident";
+	if (unit === "EUR" && !hasTotalAtHighlightYear) {
+		return { earlierYear: null, earlierFormatted: null, earlierExact: null, direction: null };
+	}
+	let fromPt: { fiscal_year: number; value_exact: string; value_cents?: number | null } = tail.from;
+	const toPt = tail.to;
+
+	if (unit === "EUR_per_resident" && population) {
+		const docBreaks = extractSeriesBreaks(sentenceSeries, locale);
+		const perResBreaks =
+			docBreaks.length > 0
+				? docBreaks.map((b) => b.year)
+				: populationCensusBreakMarks(
+						sentenceSeries.values.map((v) => v.fiscal_year),
+						sentenceSeries.unit,
+						population,
+						locale,
+					).map((b) => b.year);
+		const crossing = perResBreaks.filter((y) => y > tail.from.fiscal_year && y <= tail.to.fiscal_year);
+		if (crossing.length > 0) {
+			const latestBreak = Math.max(...crossing);
+			const afterBreak = [...sentenceSeries.values]
+				.sort((a, b) => a.fiscal_year - b.fiscal_year)
+				.find((pt) => pt.fiscal_year >= latestBreak);
+			if (!afterBreak || afterBreak.fiscal_year >= tail.to.fiscal_year) {
+				return { earlierYear: null, earlierFormatted: null, earlierExact: null, direction: null };
+			}
+			fromPt = {
+				fiscal_year: afterBreak.fiscal_year,
+				value_exact: afterBreak.value_exact ?? String(readPointExactNumber(afterBreak)),
+				value_cents: afterBreak.value_cents,
+			};
+		}
+	}
+
+	const fromNum = parseExactDecimal(fromPt.value_exact, fromPt.value_cents);
+	const toNum = parseExactDecimal(toPt.value_exact, toPt.value_cents);
+	const fmt = formatStatValue(fromNum, unit, locale, { shortEur: unit === "EUR" });
+	const diff = toNum - fromNum;
+	const direction: "up" | "down" | "same" = diff > 0 ? "up" : diff < 0 ? "down" : "same";
+	return {
+		earlierYear: fromPt.fiscal_year,
+		earlierFormatted: fmt.display,
+		earlierExact: fmt.exact,
+		direction,
+	};
+}
+
 function buildDebtHighlightFromSeries(
 	series: FinanceIndicatorSeries,
 	fiscalYear: number,
@@ -949,6 +1022,12 @@ function buildDebtHighlightFromSeries(
 	lastYear: number,
 	locale: Locale,
 	totalSeries?: FinanceIndicatorSeries | null,
+	directionSpan?: {
+		earlierYear: number | null;
+		earlierFormatted: string | null;
+		earlierExact: string | null;
+		direction: "up" | "down" | "same" | null;
+	},
 ): DebtHighlight {
 	const formatted = formatStatValue(value, series.unit, locale);
 	const pc = copy[locale].perCapita;
@@ -975,14 +1054,23 @@ function buildDebtHighlightFromSeries(
 		sourceTitle: src?.title ?? "",
 		firstYear,
 		lastYear,
+		earlierYear: directionSpan?.earlierYear ?? null,
+		earlierFormatted: directionSpan?.earlierFormatted ?? null,
+		earlierExact: directionSpan?.earlierExact ?? null,
+		direction: directionSpan?.direction ?? null,
 	};
 }
 
 /**
  * Return the newest available per-resident core-budget debt highlight directly
- * from `stats.history.debt.highlight`.
+ * from `stats.history.debt.highlight`, plus the unbroken-tail direction and
+ * earlier year from `stats.history.debt.sentence_series_code`.
  */
-export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: Locale): DebtHighlight | null {
+export function selectNewestDebtPerResident(
+	stats: FinanceStats | null,
+	locale: Locale,
+	population?: Population | null,
+): DebtHighlight | null {
 	if (!stats || stats.indicators.length === 0) return null;
 	const history = requireHistory(stats);
 	const hl = history.debt.highlight;
@@ -990,6 +1078,17 @@ export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: 
 	const primary = stats.indicators.find((i) => i.code === hl.code) ?? null;
 	if (!primary) return null;
 	const totalSeries = hl.total_code ? (stats.indicators.find((i) => i.code === hl.total_code) ?? null) : null;
+	const sentenceSeries = history.debt.sentence_series_code
+		? (stats.indicators.find((i) => i.code === history.debt.sentence_series_code) ?? null)
+		: (totalSeries ?? primary);
+	const hasTotalAtHighlightYear = Boolean(totalSeries?.values.some((v) => v.fiscal_year === hl.fiscal_year));
+	const directionSpan = resolveDebtDirectionSpan(
+		sentenceSeries,
+		hl.fiscal_year,
+		hasTotalAtHighlightYear,
+		population,
+		locale,
+	);
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	return buildDebtHighlightFromSeries(
 		primary,
@@ -1000,6 +1099,7 @@ export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: 
 		history.year_span.last_year,
 		locale,
 		totalSeries,
+		directionSpan,
 	);
 }
 
@@ -1627,4 +1727,25 @@ export function buildFinanceStatsMethodBody(
 	}
 
 	return parts.join(" ");
+}
+
+/** Whether `financeStats` supplies any tax or tax-rate series that renders `#steuern` on `/verlauf/`. */
+export function hasFinanceStatsTaxesSection(stats: FinanceStats): boolean {
+	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
+	const history = requireHistory(stats);
+	const hasTaxSeries =
+		history.taxes.series.some((s) => (byCode.get(s.code)?.values.length ?? 0) > 0) ||
+		Boolean(history.taxes.shared_taxes_code && (byCode.get(history.taxes.shared_taxes_code)?.values.length ?? 0) > 0);
+	const hasTaxRates = Boolean(history.tax_rates?.series.some((s) => s.points.length > 0));
+	return hasTaxSeries || hasTaxRates;
+}
+
+/** Whether `financeStats` supplies any district/state series that renders `#kreis-und-land` on `/verlauf/`. */
+export function hasFinanceStatsDistrictSection(stats: FinanceStats): boolean {
+	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
+	const ds = requireHistory(stats).district_state;
+	return Boolean(
+		(ds.key_grants_per_resident_code && (byCode.get(ds.key_grants_per_resident_code)?.values.length ?? 0) > 0) ||
+			(ds.levy_per_resident_code && (byCode.get(ds.levy_per_resident_code)?.values.length ?? 0) > 0),
+	);
 }

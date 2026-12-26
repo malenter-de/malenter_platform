@@ -2450,8 +2450,8 @@ culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 					);
 				}
 
-				// Zero duplicate y-axis tick labels within any axis panel across every SVG on /statistik/ and /entwicklung/.
-				for (const route of ["/statistik/", "/en/statistics/", "/entwicklung/", "/en/development/"]) {
+				// Zero duplicate y-axis tick labels within any axis panel across every SVG on /statistik/ and /verlauf/.
+				for (const route of ["/statistik/", "/en/statistics/", "/verlauf/", "/en/trend/"]) {
 					const html = await readFile(routeToDistFile(distDir, route), "utf8");
 					const svgs = [...html.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/gi)];
 					assert.ok(svgs.length > 0, `${route}: expected SVGs`);

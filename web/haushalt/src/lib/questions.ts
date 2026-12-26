@@ -10,7 +10,6 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	directoryRoute,
 	externalLinks,
 	incomeRoute,
@@ -22,6 +21,7 @@ import {
 	statisticsRoute,
 	supplementRoute,
 	topicRoute,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	yearRoute,
@@ -629,7 +629,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		const q2Links: QuestionLink[] =
 			financeStats && newestDebt
 				? [
-						{ href: `${developmentRoute(locale)}#schulden`, label: q.q2.linkDevelopment },
+						{ href: `${trendRoute(locale)}#schulden`, label: q.q2.linkDevelopment },
 						...(borrowing !== null || repayment !== null ? [loansLink] : []),
 					]
 				: [loansLink];
@@ -1130,7 +1130,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				body,
 				links: [
 					{
-						href: `${developmentRoute(locale)}#steuersaetze`,
+						href: `${trendRoute(locale)}#steuersaetze`,
 						label: q.q8.linkLabel,
 					},
 				],
@@ -1230,7 +1230,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				body: q.q9.bodyDevelopment,
 				links: [
 					{
-						href: `${developmentRoute(locale)}#kreis-und-land`,
+						href: `${trendRoute(locale)}#kreis-und-land`,
 						label: q.q9.linkDevelopment,
 					},
 				],

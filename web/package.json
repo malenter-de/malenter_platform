@@ -8,7 +8,7 @@
 		"check": "pnpm -r check",
 		"fix": "pnpm -r fix",
 		"test:unit": "pnpm -r test:unit",
-		"test:built": "pnpm -r test:built",
-		"build": "pnpm -r build"
+		"test:built": "pnpm --workspace-concurrency=1 -r test:built",
+		"build": "pnpm --workspace-concurrency=1 -r build"
 	}
 }

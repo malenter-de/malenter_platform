@@ -24,7 +24,9 @@ over every `instances/*/sources/*.toml` and keeps one open issue per source,
 labelled `source-update`, that names the source, every new, changed,
 unseeded or withdrawn document or file (or a due manual check), and which
 entry of which file records it (`[ingest]`). `just sources` runs the same
-comparison locally and writes nothing.
+comparison locally and writes nothing. It also asks for the election dates and
+council an instance keeps by hand and opens "Records due" when they need a look
+([elections-records.md](elections-records.md)).
 
 ## Handling an issue
 

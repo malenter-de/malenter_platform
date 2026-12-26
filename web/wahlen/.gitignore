@@ -1,0 +1,4 @@
+# Build output and caches of the Astro package.
+dist/
+.astro/
+node_modules/

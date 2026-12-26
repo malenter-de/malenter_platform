@@ -562,8 +562,8 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			},
 			{
 				kind: "years page",
-				de: "/verlauf/aufgabe/",
-				en: "/en/trend/task/",
+				de: "/verlauf/",
+				en: "/en/trend/",
 				exactCount: 2, // one quiet line below lead for the 2 headline years; NO card strip (F3)
 				expectNoStrip: true,
 				expectedDe: [
@@ -938,7 +938,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 						"/2026/einnahmen/steuern/",
 						"/2025/ausgaben/personal/",
 						"/2026/investitionen/",
-						"/verlauf/aufgabe/",
+						"/verlauf/",
 					];
 					for (const route of visualRoutes) {
 						for (const width of [320, 375, 1280]) {
@@ -1246,8 +1246,8 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 				`L4 ${noPopRoute}: year without population must show 0 notes`,
 			);
 		}
-		// On /verlauf/aufgabe/, only 2026 has population -> exact count = 1, and CSV cell for 2024/2025 is empty "".
-		const trendB = await readFile(routeToDistFile(distB, "/verlauf/aufgabe/"), "utf8");
+		// On /verlauf/, only 2026 has population -> exact count = 1, and CSV cell for 2024/2025 is empty "".
+		const trendB = await readFile(routeToDistFile(distB, "/verlauf/"), "utf8");
 		assert.equal(
 			(trendB.match(/\bdata-per-capita(?!-)/g) ?? []).length,
 			1,

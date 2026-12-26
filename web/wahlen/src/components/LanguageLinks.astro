@@ -1,0 +1,37 @@
+---
+// Plain language links (DE | EN) without budget routes dependency.
+// Written small for web/wahlen because web/haushalt's LanguageLinks.astro
+// imports haushalt's routes.ts (which eagerly loads budget portal config).
+import { type Locale, localeInfo, locales } from "../shared/locales.ts";
+
+interface Props {
+	locale: Locale;
+	alternates: Readonly<Record<Locale, string>>;
+	label: string;
+}
+
+const { locale, alternates, label } = Astro.props;
+const items = locales.map((code) => ({
+	code,
+	info: localeInfo[code],
+	href: alternates[code],
+	isCurrent: code === locale,
+}));
+---
+
+{items.length > 1 && (
+	<nav class="lang" aria-label={label}>
+		{items.map(({ code, info, href, isCurrent }) =>
+			isCurrent ? (
+				<span class="lang-current" lang={info.htmlLang} aria-current="true" title={info.name}>
+					<span aria-hidden="true">{info.label}</span>
+					<span class="sr-only">{`${info.label} (${info.name})`}</span>
+				</span>
+			) : (
+				<a href={href} hreflang={code} lang={info.htmlLang} aria-label={`${info.label} (${info.name})`}>
+					{info.label}
+				</a>
+			),
+		)}
+	</nav>
+)}

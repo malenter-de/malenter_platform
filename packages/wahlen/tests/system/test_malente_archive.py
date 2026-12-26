@@ -74,13 +74,23 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     written1 = freeze_instance(MALENTE_INSTANCE, federal_archive, out1)
     written2 = freeze_instance(MALENTE_INSTANCE, federal_archive, out2)
 
-    assert len(written1) == 26
+    assert len(written1) == 28
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
 
     expected = _expected_since_2000()
     base = out1 / "v1" / "elections" / MALENTE_ARS
+
+    coming = json.loads((base / "coming.json").read_text(encoding="utf-8"))
+    wahlen_validator.validate("getComingElections", f"/v1/elections/{MALENTE_ARS}/coming", coming)
+    assert len(coming["coming"]) == 6
+
+    council = json.loads((base / "council.json").read_text(encoding="utf-8"))
+    wahlen_validator.validate("getCouncil", f"/v1/elections/{MALENTE_ARS}/council", council)
+    assert council["seats"]["total"] == 25
+    assert council["seats"]["majority"] == 13
+    assert len(council["members"]) == 25
 
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))

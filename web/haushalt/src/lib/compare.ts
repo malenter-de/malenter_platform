@@ -205,6 +205,12 @@ export interface TrendYearRow {
 	bestResult: number | null;
 	bestResultShort: string | null;
 	bestResultExact: string | null;
+	actualResult?: number | null;
+	actualResultShort?: string | null;
+	actualResultExact?: string | null;
+	plannedResult?: number | null;
+	plannedResultShort?: string | null;
+	plannedResultExact?: string | null;
 	diffShort: string | null;
 	diffExact: string | null;
 	diffPct: string | null;
@@ -1431,6 +1437,8 @@ export function prepareTrendPage(
 					: lensRoute(locale, lt.fiscal_year, "task", meta.id === "root" ? undefined : meta.id, lt.view)
 				: yearRoute(locale, yr.fiscal_year, "default");
 
+			const actualResult = yr.actual?.result_eur ?? null;
+			const plannedResult = yr.planned?.result_eur ?? null;
 			rows.push({
 				year: yr.fiscal_year,
 				isPlanning: false,
@@ -1458,6 +1466,12 @@ export function prepareTrendPage(
 				bestResult,
 				bestResultShort: bestResult !== null ? formatSignedChange(bestResult, locale) : null,
 				bestResultExact: bestResult !== null ? formatSignedChangeExact(bestResult, locale) : null,
+				actualResult,
+				actualResultShort: actualResult !== null ? formatSignedChange(actualResult, locale) : null,
+				actualResultExact: actualResult !== null ? formatSignedChangeExact(actualResult, locale) : null,
+				plannedResult,
+				plannedResultShort: plannedResult !== null ? formatSignedChange(plannedResult, locale) : null,
+				plannedResultExact: plannedResult !== null ? formatSignedChangeExact(plannedResult, locale) : null,
 				diffShort: diffVal === null ? null : diffIsZero ? t.compare.diffSame : formatSignedChange(diffVal, locale),
 				diffExact: diffVal === null || diffIsZero ? null : formatSignedChangeExact(diffVal, locale),
 				diffPct,
@@ -1856,10 +1870,15 @@ export function prepareTrendPage(
 						year: part.newest_actual.fiscal_year,
 					})
 				: null,
+			actualYear: part.newest_actual ? part.newest_actual.fiscal_year : null,
+			actualAmountEur: part.newest_actual ? part.newest_actual.amount_eur : null,
+			actualIsProvisional: newestActualProvisional,
 			actualShort: part.newest_actual ? formatEuroShort(part.newest_actual.amount_eur, locale) : null,
 			actualExact: part.newest_actual ? formatEuroExact(part.newest_actual.amount_eur, locale) : null,
 			actualHeldBack: part.newest_actual?.held_back ?? false,
 			plannedLabel: part.newest_plan ? fill(tr.partPlannedLabel, { year: part.newest_plan.fiscal_year }) : null,
+			plannedYear: part.newest_plan ? part.newest_plan.fiscal_year : null,
+			plannedAmountEur: part.newest_plan ? part.newest_plan.amount_eur : null,
 			plannedShort: part.newest_plan ? formatEuroShort(part.newest_plan.amount_eur, locale) : null,
 			plannedExact: part.newest_plan ? formatEuroExact(part.newest_plan.amount_eur, locale) : null,
 			plannedHeldBack: part.newest_plan?.held_back ?? false,

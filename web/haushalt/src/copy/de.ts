@@ -162,7 +162,6 @@ export const de = {
 		trend: "Über die Jahre",
 		questions: "Häufige Fragen",
 		glossary: "Glossar",
-		development: "Langfristige Entwicklung",
 		statistics: "Amtliche Statistik",
 		data: "Quellen und Daten",
 		askAi: "KI fragen",
@@ -250,8 +249,6 @@ export const de = {
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
 		statisticsDescription:
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
-		developmentDescription:
-			"{municipality} seit {firstYear}: Schulden, Steuern, Steuersätze sowie Kreis und Land als lange Zeitreihen mit markierten Brüchen.",
 		askAiDescription:
 			"Den Haushalt von {municipality} mit ChatGPT, Gemini oder Claude fragen: Text kopieren, in die eigene KI-App einfügen und Fragen in eigenen Worten stellen.",
 		questionsDescription:
@@ -275,7 +272,6 @@ export const de = {
 		links: {
 			directory: "Aufgaben A–Z",
 			questions: "Häufige Fragen",
-			development: "Langfristige Entwicklung",
 			statistics: "Amtliche Statistik",
 			askAi: "KI fragen",
 			glossary: "Glossar",
@@ -1040,18 +1036,87 @@ export const de = {
 		metaDescriptionNodeMixed:
 			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
-		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
+		headingRoot: "Über die Jahre: Wie entwickelt sich der Haushalt von {municipality}?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
-		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		unifiedLeadTemplate: "{items} über die Jahre auf einer Seite.",
+		unifiedLeadJoinLast: " sowie ",
+		unifiedLeadJoinPair: " und ",
+		unifiedLeadResult: "Ergebnis",
+		unifiedLeadDebt: "Schulden",
+		unifiedLeadTaxesBoth: "Steuern und Steuersätze",
+		unifiedLeadTaxesOnly: "Steuern",
+		unifiedLeadTaxRatesOnly: "Steuersätze",
+		unifiedLeadDistrictState: "Kreis und Land",
+		unifiedLeadTasks: "die einzelnen Aufgaben",
+		unifiedLeadBudgetOnly:
+			"Einnahmen, Ausgaben, Ergebnis und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
+		jumpResult: "Haushaltsergebnis",
+		jumpTaxesCombined: "Steuern & Steuersätze",
+		jumpTasks: "Aufgaben",
+		taxesJumpLinkLabel: "Steuern über die Jahre",
+		districtJumpLinkLabel: "Kreis und Land über die Jahre",
+		resultHeading: "Wurde mehr ausgegeben als eingenommen?",
+		resultActualSurplus: "Nein: {year} nahm die Gemeinde {amount} mehr ein, als sie ausgab.",
+		resultActualSurplusProvisional:
+			"Nein: {year} nahm die Gemeinde laut vorläufigem Ergebnis {amount} mehr ein, als sie ausgab.",
+		resultActualDeficit: "Ja: {year} gab die Gemeinde {amount} mehr aus, als sie einnahm.",
+		resultActualDeficitProvisional:
+			"Ja: {year} gab die Gemeinde laut vorläufigem Ergebnis {amount} mehr aus, als sie einnahm.",
+		resultActualZero: "Nein: {year} hielten sich Einnahmen und Ausgaben die Waage ({amount}).",
+		resultActualZeroProvisional:
+			"Nein: {year} hielten sich Einnahmen und Ausgaben laut vorläufigem Ergebnis die Waage ({amount}).",
+		resultPlanFollowSurplus: "Für {year} plant sie mit {amount} mehr Einnahmen als Ausgaben.",
+		resultPlanFollowDeficit: "Für {year} plant sie mit {amount} mehr Ausgaben als Einnahmen.",
+		resultPlanFollowZero: "Für {year} plant sie einen ausgeglichenen Haushalt ({amount}).",
+		resultPlanOnlySurplus: "Nein: Für {year} plant die Gemeinde mit {amount} mehr Einnahmen als Ausgaben.",
+		resultPlanOnlyDeficit: "Ja: Für {year} plant die Gemeinde mit {amount} mehr Ausgaben als Einnahmen.",
+		resultPlanOnlyZero: "Nein: Für {year} plant die Gemeinde einen ausgeglichenen Haushalt ({amount}).",
+		resultTableSummary: "Als Tabelle anzeigen: Einnahmen, Ausgaben und Ergebnis nach Jahren",
+		taxesCombinedHeading: "Wie viel bringen die Steuern ein – und wie hoch sind die Steuersätze?",
+		tasksHeading: "Wie haben sich die einzelnen Aufgaben entwickelt?",
+		tasksSentenceBoth:
+			"Der größte Posten im Plan {planYear} ist {topName}: {planAmount}. {actualYear} waren es {actualAmount} ({actualStatus}).",
+		tasksSentencePlanOnly: "Der größte Posten im Plan {planYear} ist {topName}: {planAmount}.",
+		tasksSentenceActualOnly: "Für {topName} gab die Gemeinde {actualYear} {actualAmount} aus ({actualStatus}).",
+		tasksSentenceFallback: "Jeder Aufgabenbereich öffnet seinen eigenen Verlauf über die Jahre.",
+		tasksTableSummary: "Als Tabelle anzeigen: Aufgabenbereiche über die Jahre",
+		tasksTableCaption:
+			"Ausgaben der Aufgabenbereiche im neuesten Ergebnis und im neuesten Plan mit Jahr und Link zum eigenen Verlauf (nicht preisbereinigt).",
+		tasksTableRegionLabel: "Tabelle der Aufgabenbereiche über die Jahre",
+		tasksColArea: "Aufgabenbereich",
+		tasksCsvLabel: "Aufgabenbereiche als CSV herunterladen",
+		tasksCsvColActualYear: "Ergebnisjahr",
+		tasksCsvColActualEur: "Ausgaben im Ergebnisjahr (EUR)",
+		tasksCsvColActualStatus: "Stand des Ergebnisses",
+		tasksCsvColActualHeldBack: "Ergebnis zurückgehalten",
+		tasksCsvColPlannedYear: "Planjahr",
+		tasksCsvColPlannedEur: "Geplante Ausgaben (EUR)",
+		tasksCsvColPlannedHeldBack: "Geplant zurückgehalten",
+		tasksCsvYes: "ja",
+		tasksCsvNo: "nein",
+		investmentsHeadingQuestion: "Wie viel wurde investiert – und welche Kredite aufgenommen?",
+		investmentsSentenceBoth:
+			"Für {year} ({status}) sind {outAmount} für Investitionen und {borrowAmount} neue Kredite ausgewiesen.",
+		investmentsSentenceOutOnly: "Für {year} ({status}) sind {outAmount} für Investitionen ausgewiesen.",
+		sectionSourcePrefix: "Quelle:",
+		sectionSourceStatsAppendix: "Alle Reihen, Dateien und Lizenzen:",
+		sourcePlansRun: "Haushaltspläne {firstYear} bis {lastYear}",
+		sourcePlanSingle: "Haushaltsplan {year}",
+		sourceAccountsRun: "Jahresabschlüsse {firstYear} bis {lastYear}",
+		sourceAccountsSingle: "Jahresabschluss {year}",
+		sourceSupplementSingle: "mit {supplement}",
+		sourceSupplementYear: "{year} mit {supplement}",
+		leadBoth:
+			"Ausgegeben hat die Gemeinde {actualYear} tatsächlich {actualAmount}; für {planYear} sind {planAmount} Ausgaben geplant.",
 		leadBothProvisional:
-			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+			"Ausgegeben hat die Gemeinde {actualYear} {actualAmount} (vorläufiges Ergebnis); für {planYear} sind {planAmount} Ausgaben geplant.",
 		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
-			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+			"Ausgegeben hat die Gemeinde {actualYear} tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadActualOnlyProvisional:
-			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+			"Ausgegeben hat die Gemeinde {actualYear} {actualAmount} (vorläufiges Ergebnis). Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
-			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
+			"Für {planYear} sind {planAmount} Ausgaben geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		leadPerCapitaBoth: "Das sind {actualPerCapita} für {actualYear} und {planPerCapita} für {planYear}.",
 		leadPerCapitaOne: "Das sind {perCapita} für {year}.",
 		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",
@@ -1688,26 +1753,26 @@ export const de = {
 		taxRatesBylawLegend: "Haushaltssatzung (ab {year})",
 		taxRatesSourceNote:
 			"Bis {statLastYear} laut {statSource}, ab {bylawFirstYear} laut {bylawSource}; in gemeinsamen Jahren stimmen beide Quellen überein.",
-		developmentLinkIntro: "Die vier langen Zeitreihen auf einer gemeinsamen Zeitachse mit markierten Brüchen:",
-		developmentLinkLabel: "Langfristige Entwicklung",
+		taxRatesSourceNoteNoOverlap: "Bis {statLastYear} laut {statSource}, ab {bylawFirstYear} laut {bylawSource}.",
+		developmentLinkIntro: "Ergebnis, Schulden, Steuern, Steuersätze sowie Kreis und Land auf einer Seite:",
+		developmentLinkLabel: "Über die Jahre",
 		slotPointAlt: "{year}: {display} (genau {exact})",
 		slotMissingAlt: "{year}: kein Wert veröffentlicht",
 		missingCellAlt: "kein Wert veröffentlicht",
+		allTableMissingLegend: "– heißt: kein Wert veröffentlicht.",
 		homeCardHeading: "Schulden laut amtlicher Statistik",
 		homeCardTotalInline: "{amount} gesamt",
+		homeCardDirectionUp: "gestiegen ({year}: {amount})",
+		homeCardDirectionDown: "gesunken ({year}: {amount})",
+		homeCardDirectionSame: "unverändert ({year}: {amount})",
 		homeCardSubline: "{label} · Stand {year}",
 		homeCardSourcePrefix: "Stand {year} · Quelle:",
-		homeCardLink: "Amtliche Statistik",
+		homeCardLink: "Schulden über die Jahre",
 		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
 		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
-		yearRootLineLink: "Amtliche Statistik",
+		yearRootLineLink: "Schulden über die Jahre",
 	},
 	development: {
-		canonicalName: "Langfristige Entwicklung",
-		breadcrumb: "Langfristige Entwicklung",
-		eyebrow: "Langfristige Entwicklung · {firstYear}–{lastYear}",
-		pageHeading: "{municipality} seit {firstYear}",
-		lead: "Vier lange Zeitreihen auf einer gemeinsamen Jahresachse: Schulden, Steuern, Steuersätze sowie Geld zwischen Gemeinde, Kreis und Land.",
 		inflationNotice: "Alle Euro-Beträge sind nicht preisbereinigt (nominale Werte des jeweiligen Jahres).",
 		breaksIntro:
 			"An jedem Bruch in der Zeitreihe wird die Linie unterbrochen; die Erklärung aus den Daten steht jeweils unter dem Diagramm. Werte vor und nach einem Bruch werden nicht miteinander verglichen.",
@@ -1716,16 +1781,13 @@ export const de = {
 		jumpTaxes: "Steuern",
 		jumpTaxRates: "Steuersätze",
 		jumpDistrictState: "Kreis und Land",
-		jumpWhyNotFurther: "Warum nicht weiter zurück?",
 		missingGapWord: "fehlt",
 		notCollectedWord: "–",
 		notCollectedAlt: "nicht erhoben",
 		noBreakAlt: "kein Bruch",
 		missingYearAlt: "{year}: fehlt (kein Wert veröffentlicht)",
 		breakShortLabel: "neue Zählweise",
-		sourceSwitchShortLabel: "neue Quelle",
 		breakLegend: "Bruch: ab hier anders gezählt",
-		sourceSwitchLegend: "Quellenwechsel",
 		planLegend: "Plan (offen)",
 		accountsLegend: "Jahresabschluss",
 		accountsPlanLegend: "Abschluss / Plan",
@@ -1743,7 +1805,6 @@ export const de = {
 		kindResult: "Ergebnis",
 		kindPlan: "Ansatz (Plan)",
 		kindStat: "Statistik",
-		kindBylaw: "Haushaltssatzung",
 		kindAccounts: "Jahresabschluss",
 		q1Heading: "Wie haben sich die Schulden entwickelt?",
 		q1ChartTitle: "Schulden ({firstYear}–{lastYear})",
@@ -1788,8 +1849,6 @@ export const de = {
 		q3TableCaption:
 			"Kommunale Hebesätze in Prozent je Jahr mit Quellenangabe je Jahr (Statistisches Amt bis {statLastYear}, danach Haushaltssatzung).",
 		q3SentenceFallback: "Die Hebesätze lagen {lastYear} bei {summary}.",
-		q3SourceTransitionNote:
-			"Quellenwechsel ab {transitionYear}: Bis {statLastYear} stammen die Hebesätze aus der amtlichen Statistik ({statSource}), ab {transitionYear} aus den Haushaltssatzungen ({bylawSource}); in den gemeinsamen Jahren {overlapYears} stimmen beide Quellen überein.",
 		q4Heading: "Was geht an Kreis und Land – und was kommt zurück?",
 		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
 		q4PanelEur: "Gesamt",
@@ -1809,6 +1868,12 @@ export const de = {
 			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
 		q4SentenceLatestOnly:
 			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis.",
+		q4SentencePerResidentBoth:
+			"{year} bekam {municipality} {grantsPerRes} Schlüsselzuweisungen je Einwohnerin und Einwohner vom Land und zahlte {levyPerRes} Kreis-/Amtsumlage je Einwohnerin und Einwohner.",
+		q4SentencePerResidentGrantsOnly:
+			"{year} bekam {municipality} {grantsPerRes} Schlüsselzuweisungen je Einwohnerin und Einwohner vom Land.",
+		q4SentencePerResidentLevyOnly:
+			"{year} zahlte {municipality} {levyPerRes} Kreis-/Amtsumlage je Einwohnerin und Einwohner.",
 		q4SharedYearDiff:
 			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der auf 1.000 € gerundeten Übersicht ab: {details}.",
 		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",
@@ -1816,15 +1881,15 @@ export const de = {
 		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",
 		whyNotBody:
 			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt, und ältere Haushaltspläne wurden nie online veröffentlicht.",
+		whyNotBodyWithSource:
+			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt ({source}), und ältere Haushaltspläne wurden nie online veröffentlicht.",
 		whyNotBodyFallback:
 			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
 		whyNotTrendLink: "Über die Jahre (Aufgaben ab {year})",
 		whyNotStatsLink: "Amtliche Statistik (alle Kennzahlen)",
-		crossLinkFromTrend:
-			"Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear} mit markierten Brüchen:",
-		crossLinkFromHome: "Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear}:",
 		crossLinkFromIncome: "Langer Verlauf der Steuern, Steuersätze und Umlagen seit {firstYear}:",
 		crossLinkFromTopic: "Langer Verlauf der Steuern und Steuersätze seit {firstYear}:",
+		crossLinkFromLevyTopic: "Langer Verlauf der Umlagen und Zuweisungen seit {firstYear}:",
 		fallbackLabels: {
 			propertyTaxB: "Grundsteuer B",
 			tradeTax: "Gewerbesteuer",
@@ -2369,7 +2434,7 @@ export const de = {
 				breaksIntro:
 					"Die folgenden Brüche stehen direkt in den veröffentlichten Datensätzen. Werte vor und ab einem Bruchjahr dürfen nicht als durchgängige Reihe verglichen werden:",
 				breaksSeriesLabel: "{series} ({year}): {text}",
-				developmentPageLink: "Langfristige Entwicklung (Zeitreihen ab {firstYear})",
+				developmentPageLink: "Über die Jahre (Zeitreihen ab {firstYear})",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der amtlichen Finanzstatistik stehen zum Herunterladen bereit (Gesamtlizenz: {licence}; jede Zeile nennt zusätzlich die Lizenz ihrer eigenen Quelle).",
 				fileLinkAriaLabel: "{fileName} (Amtliche Finanzstatistik)",
@@ -2979,8 +3044,8 @@ export const de = {
 		methodEnLabel: "Methode (Englisch)",
 		dataDeLabel: "Quellen und Daten (Deutsch)",
 		dataEnLabel: "Quellen und Daten (Englisch)",
-		trendDeLabel: "Verlauf über die Jahre nach Aufgaben (Deutsch)",
-		trendEnLabel: "Verlauf über die Jahre nach Aufgaben (Englisch)",
+		trendDeLabel: "Über die Jahre (Deutsch)",
+		trendEnLabel: "Über die Jahre (Englisch)",
 		directoryDeLabel: "Verzeichnis A–Z für {year} (Deutsch)",
 		directoryEnLabel: "Verzeichnis A–Z für {year} (Englisch)",
 		supplementDeLabel: "{ordinal} Nachtragshaushalt {year} – Übersicht aller Änderungen (Deutsch)",
@@ -3059,8 +3124,6 @@ export const de = {
 		financeStatsYearRange: "{first} bis {last} ({count} Kennzahlen)",
 		financeStatsPageDeLabel: "Portalseite (Deutsch)",
 		financeStatsPageEnLabel: "Portalseite (Englisch)",
-		developmentPageDeLabel: "Langfristige Entwicklung (Deutsch)",
-		developmentPageEnLabel: "Langfristige Entwicklung (Englisch)",
 		financeStatsBreaksHeading: "Dokumentierte Brüche in den Zeitreihen",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
 		taxOverviewBreaksHeading: "Brüche in der Steuer- und Umlagenübersicht (Vorbericht)",
@@ -3565,7 +3628,7 @@ export const de = {
 			bodyLoansEqual:
 				"Neue Kredite und Tilgung gleichen sich aus. Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
 			bodyLoansFallback: "Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
-			linkDevelopment: "Schulden unter Langfristige Entwicklung",
+			linkDevelopment: "Schulden über die Jahre",
 			linkInvestments: "Investitionen und Kredite {year}",
 		},
 		q3: {
@@ -3630,7 +3693,7 @@ export const de = {
 			bodyBreakSince: "Seit {sinceYear} liegt der Hebesatz bei {rate}. Werte davor sind damit nicht vergleichbar.",
 			bodyUnchanged: "Der Hebesatz blieb seit {sinceYear} unverändert. Gründe für die Höhe nennt das Portal nicht.",
 			bodyFallback: "Gründe für Änderungen der Hebesätze nennt das Portal nicht.",
-			linkLabel: "Steuersätze unter Langfristige Entwicklung",
+			linkLabel: "Steuersätze über die Jahre",
 		},
 		q9: {
 			question: "Wie viel Geld fließt an Kreis, Land und Banken?",
@@ -3641,7 +3704,7 @@ export const de = {
 			levyLabelAll: "Umlagen an Kreis und Land",
 			bodyIncome: "Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite.",
 			bodyDevelopment: "Die Gemeinde zahlt Umlagen an Kreis und Land.",
-			linkDevelopment: "Kreis und Land unter Langfristige Entwicklung",
+			linkDevelopment: "Kreis und Land über die Jahre",
 			linkIncome: "Abgaben und Zinsen {year}",
 		},
 		q10: {

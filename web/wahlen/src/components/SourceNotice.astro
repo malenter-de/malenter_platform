@@ -1,0 +1,163 @@
+---
+// Official election source citation block.
+// Written small for web/wahlen because web/haushalt's SourceNotice.astro carries
+// budget-specific glossary/supplement props and hardcoded links to /daten/ and /methode/.
+import { copy } from "../copy/index.ts";
+import type { Source } from "../lib/api/client.ts";
+import { formatIsoDate } from "../lib/format.ts";
+import { urlHost } from "../lib/portal-config.ts";
+import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+interface Props {
+	sources: readonly Source[];
+	locale: Locale;
+}
+
+const { sources, locale } = Astro.props;
+const t = copy[locale].sources;
+const dataLang = locale === "de" ? undefined : "de";
+
+function licenceSummary(spdxOrRaw: string | null): { label: string; url: string | null } {
+	if (!spdxOrRaw) return { label: t.licenceUnknown, url: null };
+	try {
+		const info = resolveLicence(spdxOrRaw);
+		return { label: info.name[locale], url: info.url };
+	} catch {
+		return { label: spdxOrRaw, url: null };
+	}
+}
+---
+
+<aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={t.heading}>
+	<h2 class="source-heading">{t.heading}</h2>
+	<ul class="source-list">
+		{sources.map((src) => {
+			const host = urlHost(src.official_url);
+			const lic = licenceSummary(src.licence);
+			const roleLabel = src.role === "second_source" ? t.secondSource : t.primary;
+			const channelLabel = t.channels[src.channel] ?? src.channel;
+			return (
+				<li class="source-item">
+					<p class="source-title">
+						<strong lang={dataLang}>{src.title}</strong>
+						{" · "}
+						<span class="source-role">{roleLabel}</span>
+					</p>
+					<p class="source-meta">
+						<span lang={dataLang}>{src.publisher}</span>
+						{" · "}
+						<span>{channelLabel}</span>
+						{" · "}
+						<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
+						{" · "}
+						<span>
+							{t.licencePrefix}{" "}
+							{lic.url ? (
+								<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
+									{lic.label}
+								</a>
+							) : (
+								lic.label
+							)}
+						</span>
+					</p>
+					<p class="source-hash mono">SHA-256: {src.sha256}</p>
+					<p class="source-link-row">
+						<a
+							class="text-link source-ext"
+							href={src.official_url}
+							rel="noopener noreferrer external"
+							aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
+						>
+							{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
+						</a>
+					</p>
+				</li>
+			);
+		})}
+	</ul>
+	<p class="source-leaving" data-source-leaving>{t.leavingNotice}</p>
+</aside>
+
+<style>
+.source-box {
+	padding: 1.15rem 1.3rem;
+	display: grid;
+	gap: 0.75rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.source-heading {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.source-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.95rem;
+}
+
+.source-item {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.source-item + .source-item {
+	padding-top: 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.source-item p {
+	margin: 0;
+}
+
+.source-title strong {
+	color: var(--ink);
+}
+
+.source-role {
+	font-size: 0.82rem;
+	font-weight: 580;
+	color: var(--area-text);
+}
+
+.source-meta {
+	font-size: 0.86rem;
+}
+
+.source-hash {
+	font-size: 0.78rem;
+	overflow-wrap: anywhere;
+}
+
+.source-link-row {
+	display: grid;
+	gap: 0.12rem;
+}
+
+.source-ext {
+	width: fit-content;
+}
+
+.source-inline-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-inline-link:hover {
+	color: var(--blue-hover);
+}
+
+.source-leaving {
+	font-size: 0.82rem;
+}
+</style>

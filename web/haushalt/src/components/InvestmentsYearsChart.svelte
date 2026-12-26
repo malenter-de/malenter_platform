@@ -412,9 +412,9 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 				</pattern>
 			</defs>
 
-			<text class="panel-heading" x={narrowLayout.padX} y={16}>
+			<text class="panel-heading" x={narrowLayout.padX} y={20}>
 				{#each narrowLayout.invHeadingLines as line, idx (idx)}
-					<tspan x={narrowLayout.padX} dy={idx === 0 ? "0" : "16"}>{line}</tspan>
+					<tspan x={narrowLayout.padX} dy={idx === 0 ? "0" : "18"}>{line}</tspan>
 				{/each}
 			</text>
 			<line

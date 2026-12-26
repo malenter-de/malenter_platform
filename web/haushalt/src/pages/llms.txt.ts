@@ -8,7 +8,6 @@ import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
 	datasetPrefixRoute,
-	developmentRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
 	financeStatsDatasetPrefixRoute,
@@ -396,8 +395,6 @@ export const GET: APIRoute = async ({ site }) => {
 				: []),
 			`- ${t.financeStatsPageDeLabel}: ${abs(statisticsRoute("de"))}`,
 			`- ${t.financeStatsPageEnLabel}: ${abs(statisticsRoute("en"))}`,
-			`- ${t.developmentPageDeLabel}: ${abs(developmentRoute("de"))}`,
-			`- ${t.developmentPageEnLabel}: ${abs(developmentRoute("en"))}`,
 			`- ${t.financeStatsApiPrefixLabel}: \`${fsApiPrefix}\``,
 			`- ${t.financeStatsApiLatestPrefixLabel}: \`${fsLatestApiPrefix}\``,
 			`- ${t.financeStatsOpenApiLabel}: ${fsOpenApiUrl}`,

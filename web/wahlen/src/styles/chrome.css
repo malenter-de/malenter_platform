@@ -1,0 +1,365 @@
+/* Elections portal header and footer chrome — written anew using shared Arbo
+   tokens so no layout CSS block is copied from web/haushalt. */
+
+.wa-header {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 40;
+	background: var(--hh-sticky-bg);
+	border-block-end: 1px solid var(--arbo-hairline);
+}
+
+.wa-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	min-height: 3.75rem;
+	padding-block: 0.3rem;
+}
+
+.wa-brand-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.wa-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.42rem;
+	min-height: var(--arbo-target);
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.wa-brand .mark {
+	width: 1.75rem;
+	height: 1.75rem;
+}
+
+.wa-brand-title {
+	font: 650 0.98rem / 1.2 var(--body);
+	letter-spacing: -0.025em;
+	white-space: nowrap;
+}
+
+.wa-brand-place {
+	padding: 0.08rem 0.48rem;
+	border-radius: 999px;
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-size: 0.84rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.wa-nav {
+	display: flex;
+	align-items: center;
+	gap: 0.15rem;
+	margin-inline-start: auto;
+	margin-inline-end: 0.4rem;
+}
+
+.wa-nav a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding-inline: 0.65rem;
+	border-radius: var(--radius);
+	color: var(--muted);
+	font-size: 0.9rem;
+	font-weight: 540;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wa-nav a:hover {
+	background: var(--surface-2);
+	color: var(--ink);
+}
+
+.wa-nav a[aria-current] {
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-weight: 620;
+}
+
+.wa-tools {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	flex: none;
+}
+
+.wa-tools .lang {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.15rem;
+}
+
+.wa-tools .lang :is(a, .lang-current) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding-inline: 0.5rem;
+	border-radius: var(--radius);
+	color: var(--muted);
+	font-size: 0.85rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.wa-tools .lang a:hover {
+	background: var(--surface-2);
+	color: var(--ink);
+}
+
+.wa-tools .lang .lang-current[aria-current="true"] {
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-weight: 650;
+}
+
+.wa-tools .theme-toggle,
+.wa-drawer-tools .theme-toggle {
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding: 0;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--muted);
+}
+
+.wa-tools .theme-toggle:hover,
+.wa-drawer-tools .theme-toggle:hover {
+	background: var(--surface-2);
+	color: var(--ink);
+}
+
+.wa-mobile-controls {
+	display: none;
+	align-items: center;
+	gap: 0.25rem;
+	flex: none;
+}
+
+.wa-menu-btn,
+.wa-mobile-lang {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	padding-inline: 0.55rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.84rem;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wa-menu-btn {
+	gap: 0.3rem;
+	cursor: pointer;
+	list-style: none;
+}
+
+.wa-menu-btn::-webkit-details-marker {
+	display: none;
+}
+
+.wa-menu-btn::after {
+	content: "▾";
+	font-size: 0.8em;
+}
+
+.wa-mobile-menu[open] > .wa-menu-btn::after {
+	content: "▴";
+}
+
+.wa-drawer {
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline-end: 0;
+	z-index: 60;
+	width: min(18rem, calc(100vw - 1rem));
+	padding: 0.5rem 0.65rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 0 0 var(--radius-box) var(--radius-box);
+	background: var(--surface);
+	box-shadow: var(--arbo-shadow-soft);
+}
+
+.wa-drawer ul {
+	display: grid;
+	gap: 0.1rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wa-drawer a {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: var(--arbo-target);
+	padding-inline: 0.65rem;
+	border-radius: var(--radius);
+	color: var(--ink);
+	font-size: 0.92rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.wa-drawer a[aria-current] {
+	background: var(--area-soft);
+	color: var(--area-text);
+	font-weight: 650;
+}
+
+.wa-drawer-foot,
+.wa-drawer-tools {
+	margin-block-start: 0.35rem;
+	padding-block-start: 0.35rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+}
+
+.wa-drawer-foot a {
+	color: var(--muted);
+	font-size: 0.86rem;
+}
+
+.wa-drawer-tools {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.site-foot {
+	padding-block: 2.25rem 2.75rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+	color: var(--muted);
+	font-size: 0.88rem;
+}
+
+.wa-foot-stack {
+	display: grid;
+	gap: 0.85rem;
+}
+
+.wa-foot-stack p {
+	margin: 0;
+}
+
+.wa-independence {
+	max-width: 64ch;
+	color: var(--ink);
+	font-weight: 520;
+}
+
+.foot-nav {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+	gap: 1.5rem 2rem;
+	padding-block-start: 1.15rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+}
+
+.foot-group {
+	display: grid;
+	align-content: start;
+	gap: 0.35rem;
+}
+
+.wa-foot-heading {
+	font-size: 0.84rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.foot-group ul {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.foot-group a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--arbo-target);
+	padding-block: 0.3rem;
+	color: var(--blue);
+	line-height: 1.35;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.foot-group a[aria-current="page"] {
+	color: var(--ink);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.foot-group a:hover {
+	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.wa-brand-row {
+		position: relative;
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.wa-brand {
+		flex: 1 1 auto;
+		min-width: 0;
+		gap: 0.32rem;
+	}
+
+	.wa-brand .mark {
+		width: 1.45rem;
+		height: 1.45rem;
+	}
+
+	.wa-brand-title {
+		font-size: 0.92rem;
+	}
+
+	.wa-brand-place {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding: 0.05rem 0.38rem;
+		font-size: 0.74rem;
+	}
+
+	.wa-mobile-controls {
+		display: inline-flex;
+	}
+
+	.wa-nav,
+	.wa-tools {
+		display: none;
+	}
+
+	.site-foot {
+		padding-block: 1.25rem 1.5rem;
+	}
+}
+
+@media print {
+	.wa-header,
+	.wa-nav,
+	.wa-tools,
+	.wa-mobile-controls {
+		display: none;
+	}
+}
