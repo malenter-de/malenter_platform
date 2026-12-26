@@ -36,7 +36,7 @@ def _pcwahl_js(
         f"panz = {panz};\n"
         'beznamen = new Array("Rathaus (1.1)");\n'
         f"pnamen = {pnamen};\n"
-        "erg = new Array(60, 40, 100, 200, 100, 0);\n"
+        "erg = new Array(60, 40, 100, 200, 0);\n"
         f"{extra}\n"
     )
 
