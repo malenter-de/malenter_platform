@@ -21,16 +21,10 @@ test("Requirement 3: all imports from web/haushalt pass exclusively through src/
 	try {
 		await mkdir(path.join(tmp, "shared"), { recursive: true });
 		await mkdir(path.join(tmp, "views"), { recursive: true });
-		await writeFile(
-			path.join(tmp, "shared/ok.ts"),
-			'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
-			"utf8",
-		);
-		await writeFile(
-			path.join(tmp, "views/bad.astro"),
-			'---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
-			"utf8",
-		);
+		const okSpec = ["..", "..", "..", "haushalt", "src", "i18n", "locales.ts"].join("/");
+		const badSpec = ["..", "..", "..", "haushalt", "src", "components", "BrandMark.astro"].join("/");
+		await writeFile(path.join(tmp, "shared/ok.ts"), `export { locales } from "${okSpec}";\n`, "utf8");
+		await writeFile(path.join(tmp, "views/bad.astro"), `---\nimport BrandMark from "${badSpec}";\n---\n`, "utf8");
 		const violations = findSharedBoundaryViolations(tmp);
 		assert.equal(violations.length, 1);
 		assert.match(violations[0], /views\/bad\.astro/);
