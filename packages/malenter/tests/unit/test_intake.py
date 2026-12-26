@@ -210,7 +210,18 @@ def _build_minimal_ole2(
 
 
 def test_registry_has_one_entry_per_kind_and_docstring_disclaims_virus_scanner() -> None:
-    assert set(FILE_KINDS) == {"pdf", "xlsx", "xls", "csv", "zip", "html", "js"}
+    assert set(FILE_KINDS) == {
+        "pdf",
+        "xlsx",
+        "xls",
+        "csv",
+        "zip",
+        "html",
+        "js",
+        "ical",
+        "rss",
+        "json",
+    }
     assert "not a virus scanner" in (intake.__doc__ or "").lower()
     assert "not a virus scanner" in (check_file.__doc__ or "").lower()
 

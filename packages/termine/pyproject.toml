@@ -16,6 +16,7 @@ requires-python = ">=3.15"
 license = "MIT"
 dependencies = [
     "event_feeds",
+    "httpx>=0.28",
     "icalendar>=7.0",
     "malenter_platform",
     "psycopg[binary]>=3.2",

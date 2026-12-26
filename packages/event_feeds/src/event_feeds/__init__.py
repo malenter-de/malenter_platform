@@ -38,6 +38,7 @@ from event_feeds.models import (
     reading_to_dict,
     reading_to_json,
 )
+from event_feeds.normalize import decode_for_scan, has_refusal_marker
 from event_feeds.reader import read_bytes, read_file
 
 __all__ = [
@@ -69,6 +70,8 @@ __all__ = [
     "Status",
     "UnsafeXmlError",
     "UnsupportedFormatError",
+    "decode_for_scan",
+    "has_refusal_marker",
     "read_bytes",
     "read_file",
     "reading_from_dict",
