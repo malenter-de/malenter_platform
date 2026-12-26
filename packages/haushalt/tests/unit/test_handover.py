@@ -1373,3 +1373,294 @@ def test_low3_explicit_product_kind_on_seven_digit_number_survives_load_release_
     assert df["item_kind"].to_list() == ["product"]
     assert df["account"].to_list() == [None]
     assert df["product"].to_list() == ["1234567"]
+
+
+def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence() -> None:
+    """LOW-4: line-based plan + supplement propagate source_line, replaced_source_line,
+    and supplement_source_line without crashing on page=None or turning it into 0.
+    """
+    from haushalt.structure import PlanTree, PlanUnit
+    from haushalt.supplement import (
+        LoadedSupplement,
+        PlanCell,
+        PlanLineState,
+        PlanTableState,
+        SupplementCell,
+        SupplementLine,
+        SupplementTable,
+        apply_supplements,
+    )
+
+    # 1. _fetch_supplement_lines handles page=None, source_line=20 without TypeError.
+    class _LineSuppCursor:
+        def execute(self, _sql: str, _params: Any = ()) -> _LineSuppCursor:
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return [
+                (
+                    99,
+                    1,
+                    0,
+                    1,
+                    None,
+                    None,
+                    False,
+                    ["40"],
+                    "Steuern",
+                    None,
+                    4,
+                    "plan",
+                    2026,
+                    100,
+                    "previous",
+                    None,
+                    None,
+                    None,
+                    20,
+                ),
+                (
+                    99,
+                    1,
+                    0,
+                    1,
+                    None,
+                    None,
+                    False,
+                    ["40"],
+                    "Steuern",
+                    None,
+                    7,
+                    "plan",
+                    2026,
+                    150,
+                    "new",
+                    None,
+                    None,
+                    None,
+                    20,
+                ),
+            ]
+
+    fetched = release_mod._fetch_supplement_table_lines(_LineSuppCursor(), [99])  # type: ignore[arg-type]
+    assert fetched[99][0].page is None
+    assert fetched[99][0].source_line == 20
+
+    # 2. apply_supplements preserves source_line / replaced_source_line / supplement_source_line.
+    now = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+    plan_sha = "1" * 64
+    supp_sha = "2" * 64
+    u_root = PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None)
+    u_leaf = PlanUnit("produkt-11100", "Produkt", "11100", "1.1.1.00", "Steuerung", "gesamtbudget")
+    tree = PlanTree(
+        units={"gesamtbudget": u_root, "produkt-11100": u_leaf},
+        children={"gesamtbudget": ("produkt-11100",), "produkt-11100": ()},
+        roots=("gesamtbudget",),
+    )
+
+    def _plan_lines(base_sl: int, *, include_item: bool) -> tuple[PlanLineState, ...]:
+        rows: list[PlanLineState] = [
+            PlanLineState(
+                position=0,
+                row_no=1,
+                item_no=None,
+                breakdown=None,
+                is_total=False,
+                account_groups=("40",),
+                label="Steuern",
+                page=None,
+                source_line=base_sl,
+                cells=(PlanCell(6, "plan", 2026, 100, plan_sha, page=None, source_line=base_sl),),
+            )
+        ]
+        if include_item:
+            rows.append(
+                PlanLineState(
+                    position=1,
+                    row_no=1,
+                    item_no="4012000",
+                    breakdown=True,
+                    is_total=False,
+                    account_groups=(),
+                    label="Grundsteuer B",
+                    page=None,
+                    source_line=base_sl + 1,
+                    item_kind="account",
+                    account="4012000",
+                    product=None,
+                    cells=(
+                        PlanCell(
+                            6,
+                            "plan",
+                            2026,
+                            100,
+                            plan_sha,
+                            page=None,
+                            source_line=base_sl + 1,
+                        ),
+                    ),
+                )
+            )
+        for idx, (rn, is_tot, lbl, val) in enumerate(
+            [
+                (10, True, "Ordentliche Erträge", 100),
+                (11, False, "Personalaufwendungen", 40),
+                (18, True, "Ordentliche Aufwendungen", 40),
+                (19, True, "Ergebnis lfd.", 60),
+                (26, True, "Teilergebnis", 60),
+            ],
+            start=2,
+        ):
+            rows.append(
+                PlanLineState(
+                    position=idx,
+                    row_no=rn,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=is_tot,
+                    account_groups=(),
+                    label=lbl,
+                    page=None,
+                    source_line=base_sl + idx,
+                    cells=(
+                        PlanCell(
+                            6,
+                            "plan",
+                            2026,
+                            val,
+                            plan_sha,
+                            page=None,
+                            source_line=base_sl + idx,
+                        ),
+                    ),
+                )
+            )
+        return tuple(rows)
+
+    plan_tables = (
+        PlanTableState(
+            1, "gesamtbudget", "result", 1, "exact", _plan_lines(10, include_item=False)
+        ),
+        PlanTableState(
+            2, "produkt-11100", "result", 1, "exact", _plan_lines(30, include_item=True)
+        ),
+    )
+
+    supp_lines = (
+        SupplementLine(
+            position=0,
+            row_no=1,
+            item_no=None,
+            breakdown=None,
+            is_total=False,
+            account_groups=("40",),
+            label="Steuern",
+            page=None,
+            source_line=50,
+            cells=(
+                SupplementCell(4, "plan", 2026, 100, "previous"),
+                SupplementCell(7, "plan", 2026, 150, "new"),
+            ),
+        ),
+        SupplementLine(
+            position=1,
+            row_no=10,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Ordentliche Erträge",
+            page=None,
+            source_line=51,
+            cells=(
+                SupplementCell(4, "plan", 2026, 100, "previous"),
+                SupplementCell(7, "plan", 2026, 150, "new"),
+            ),
+        ),
+        SupplementLine(
+            position=2,
+            row_no=19,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Ergebnis lfd.",
+            page=None,
+            source_line=52,
+            cells=(
+                SupplementCell(4, "plan", 2026, 60, "previous"),
+                SupplementCell(7, "plan", 2026, 110, "new"),
+            ),
+        ),
+        SupplementLine(
+            position=3,
+            row_no=26,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Teilergebnis",
+            page=None,
+            source_line=53,
+            cells=(
+                SupplementCell(4, "plan", 2026, 60, "previous"),
+                SupplementCell(7, "plan", 2026, 110, "new"),
+            ),
+        ),
+    )
+    supp = LoadedSupplement(
+        load_id=2,
+        document_id=2,
+        plan_year=2026,
+        supplement=1,
+        title="1. Nachtrag 2026",
+        official_url="https://example.invalid/s1.csv",
+        sha256=supp_sha,
+        pages=0,
+        fetched_at=now,
+        source_date=None,
+        tables=(
+            SupplementTable(
+                table_id=20,
+                unit_slug="produkt-11100",
+                unit_level="Produkt",
+                unit_key="11100",
+                unit_code="1.1.1.00",
+                unit_name="Steuerung",
+                statement="result",
+                part=1,
+                check_status="exact",
+                check_notes=None,
+                pages=(),
+                lines=supp_lines,
+            ),
+        ),
+    )
+
+    out = apply_supplements(
+        plan_year=2026,
+        plan_sha256=plan_sha,
+        tree=tree,
+        plan_tables=plan_tables,
+        supplements=(supp,),
+        root_levels=("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert len(out.applied) == 1
+    leaf_tbl = next(t for t in out.tables_in_force if t.unit_slug == "produkt-11100")
+    row1 = next(ln for ln in leaf_tbl.lines if ln.row_no == 1 and ln.item_no is None)
+    assert row1.page is None
+    assert row1.source_line == 30
+    cell1 = row1.cells[0]
+    assert cell1.amount_eur == 150
+    assert cell1.page is None
+    assert cell1.source_line == 50
+    assert cell1.replaced_page is None
+    assert cell1.replaced_source_line == 30
+
+    assert len(out.dropped_item_cells) == 1
+    dropped = out.dropped_item_cells[0]
+    assert dropped.page is None
+    assert dropped.source_line == 31
+    assert dropped.supplement_page is None
+    assert dropped.supplement_source_line == 50
