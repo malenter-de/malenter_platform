@@ -9,12 +9,14 @@ from datetime import date
 from typing import Any, cast
 
 from election_files.reading import (
+    AREA_KEY_SOURCES,
     CONTEST_KINDS,
     ELECTION_KINDS,
     OPTION_KINDS,
     POSTAL_MODES,
     RESULT_STATUSES,
     UNIT_KINDS,
+    AreaKeySource,
     AreaRef,
     Contest,
     ContestKind,
@@ -86,6 +88,7 @@ def _seats_to_dict(seats: SeatAllocation | None) -> dict[str, Any] | None:
 def _unit_to_dict(unit: Unit) -> dict[str, Any]:
     return {
         "area_key": unit.area_key,
+        "area_key_source": unit.area_key_source,
         "number": unit.number,
         "printed_name": unit.printed_name,
         "kind": unit.kind,
@@ -215,6 +218,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
         frozenset(
             {
                 "area_key",
+                "area_key_source",
                 "number",
                 "printed_name",
                 "kind",
@@ -352,6 +356,10 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
         areas=areas,
         contests=tuple(unit_contests),
         election_kind=el_kind,
+        area_key_source=cast(
+            AreaKeySource,
+            require_literal(obj["area_key_source"], AREA_KEY_SOURCES, f"{field}.area_key_source"),
+        ),
     )
 
 

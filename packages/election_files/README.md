@@ -15,7 +15,7 @@ file passes `malenter.intake` and `malenter.sandbox`. Invoke it through
 uv run --locked python -m wahlen read <file> --key <official-key> [--companion <field-names.xlsx>]
 ```
 
-Supported input formats:
+Supported input formats via `python -m wahlen read`:
 
 - `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe).
 - `.xls` / `.xlsx`: statistical-office district workbooks (headed with letter
@@ -23,6 +23,26 @@ Supported input formats:
   and municipality-per-row municipal election tables with seat allocations.
 - `.csv`: `wahlen-sh.de` coded-column CSV downloads, paired with their
   `--companion` field-name `.xlsx` workbook.
+
+Additional local formats supported by `election_files.read_election_file`
+(not yet reachable through `wahlen read` — `.js`, `.html`, and `.htm` require
+`malenter.intake` support for those endings, `.pdf` is already admitted by
+`malenter.intake` but lacks a dispatch branch in `wahlen/reader.py`, and
+multi-municipality pages require an `--area-name` option in `wahlen read`;
+those changes live outside `election_files` and are tracked separately):
+
+- Local result pages and tables (dispatched strictly by content, never by
+  filename, year or municipality; caller supplies `key`, recorded as
+  `area_key_source = "supplied"`, plus `area_name` on multi-municipality pages):
+  - PC-Wahl JavaScript data files (`var beznamen = new Array(...)`, etc.) and
+    PC-Wahl embedded-HTML pages, parsed by a non-executing literal/array
+    tokenizer.
+  - Spreadsheet-exported HTML election result tables (stdlib `html.parser`
+    only; hidden or non-allowlisted HTML/CSS content refused by rule name
+    except the empty Excel spacer row; shares recomputed; column sums checked).
+  - Position-based PDF election result tables (`pdfminer.six`; gridded and
+    ungridded layouts; cells between or straddling columns refused; side
+    summary boxes ignored as rows and noted; remarks preserved as notes).
 
 Without `--key`, every municipality in the file is returned as JSON on stdout.
 Pass `--max-member-bytes` to cap decompressed ZIP/XLSX member size in memory
@@ -63,5 +83,8 @@ just test packages/election_files
 ELECTION_FILES_FEDERAL_ARCHIVE=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   ELECTION_FILES_STATISTIK_NORD_ARCHIVE=~/datasets/STATISTIK_NORD/WAHLEN_SH \
   ELECTION_FILES_WAHLEN_SH_ARCHIVE=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
+  ELECTION_FILES_KREIS_PLOEN_ARCHIVE=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
+  ELECTION_FILES_KREIS_OH_ARCHIVE=~/datasets/KREIS_OH/WAHLEN \
+  ELECTION_FILES_MALENTE_ARCHIVE=~/datasets/MALENTE_DE/WAHLEN \
   just test-system packages/election_files
 ```
