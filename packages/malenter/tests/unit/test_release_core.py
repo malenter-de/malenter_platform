@@ -780,3 +780,21 @@ def test_published_source_release_write_and_freeze_read_helpers() -> None:
     read_sql, read_params = cur.executed[-1]
     assert "FROM published.source" in read_sql
     assert read_params == (7,)
+
+
+def test_insert_release_sources_for_documents_uses_dataset_document_source() -> None:
+    """LOW-3: document source lookup prefers core.dataset_document_source for the releasing dataset."""
+    executed: list[tuple[str, Any]] = []
+
+    class _Cur:
+        def execute(self, query: str, params: Any = None) -> _Cur:
+            executed.append((" ".join(query.split()), params))
+            return self
+
+    release_mod.insert_release_sources_for_documents(_Cur(), 9, [42])  # type: ignore[arg-type]
+    sql, params = executed[-1]
+    assert sql.startswith("INSERT INTO published.source")
+    assert "core.dataset_document_source" in sql
+    assert "core.release" in sql
+    assert "COALESCE(" in sql
+    assert params == (9, [42])

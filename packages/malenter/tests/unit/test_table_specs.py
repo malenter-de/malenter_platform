@@ -3121,3 +3121,51 @@ def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
             "malenter_release": frozenset(),
             "malenter_api": frozenset(),
         }
+
+
+@pytest.mark.unit
+def test_migration_0037_adds_unstated_footnotes_notes_and_dataset_document_source(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0037 widens basis with unstated, adds footnote/note and core.dataset_document_source."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "core.dataset_document_source" in specs
+    hf_cols = [c["name"] for c in specs["beteiligungen.holding_fact"]["columns"]]
+    assert hf_cols[-1] == "footnote"
+    pf_cols = [c["name"] for c in specs["published.beteiligungen_fact"]["columns"]]
+    assert pf_cols[-2:] == ["footnote", "note"]
+
+    buf_37 = io.StringIO()
+    with contextlib.redirect_stdout(buf_37):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0036:0037", sql=True)
+    sql_37 = buf_37.getvalue()
+    assert "CREATE TABLE core.dataset_document_source" in sql_37
+    assert "'unstated'" in sql_37
+    assert "ALTER TABLE beteiligungen.holding_fact ADD COLUMN IF NOT EXISTS footnote text" in sql_37
+    assert (
+        "ALTER TABLE published.beteiligungen_fact ADD COLUMN IF NOT EXISTS footnote text" in sql_37
+    )
+    assert "ALTER TABLE published.beteiligungen_fact ADD COLUMN IF NOT EXISTS note text" in sql_37
+
+    down_37 = io.StringIO()
+    with contextlib.redirect_stdout(down_37):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0037:0036", sql=True)
+    down_sql = down_37.getvalue()
+    assert "DROP TABLE IF EXISTS core.dataset_document_source" in down_sql
+    assert "DROP COLUMN IF EXISTS footnote" in down_sql
+    assert "DROP COLUMN IF EXISTS note" in down_sql
+
+    full_up = io.StringIO()
+    with contextlib.redirect_stdout(full_up):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    relations, _, _, _, _, owners = _evaluate_migration_privileges(
+        full_up.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert owners.get("core.dataset_document_source") == "malenter_owner"
+    assert relations["core.dataset_document_source"] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
