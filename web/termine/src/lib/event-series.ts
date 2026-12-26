@@ -24,6 +24,8 @@ export interface SeriesSummary {
 	readonly commonCorrected: readonly string[];
 	readonly readByModelUniform: boolean;
 	readonly commonReadByModel: boolean;
+	readonly licenceUniform: boolean;
+	readonly commonLicence: string | null;
 	readonly visibleOccurrences: readonly CalendarDate[];
 	readonly foldedOccurrences: readonly CalendarDate[];
 }
@@ -75,6 +77,9 @@ export function analyzeEventSeries(occurrences: readonly CalendarDate[]): Series
 
 	const readByModelUniform = occurrences.every((d) => d.read_by_model === first.read_by_model);
 
+	const firstLicence = first.licence ?? null;
+	const licenceUniform = occurrences.every((d) => (d.licence ?? null) === firstLicence);
+
 	return {
 		allCancelled: occurrences.every((d) => d.status === "cancelled"),
 		allWithdrawn: occurrences.every((d) => d.status === "withdrawn"),
@@ -93,6 +98,8 @@ export function analyzeEventSeries(occurrences: readonly CalendarDate[]): Series
 		commonCorrected: correctedUniform ? first.corrected : [],
 		readByModelUniform,
 		commonReadByModel: readByModelUniform ? first.read_by_model : false,
+		licenceUniform,
+		commonLicence: licenceUniform ? firstLicence : null,
 		visibleOccurrences: occurrences.slice(0, MAX_VISIBLE_SERIES_DATES),
 		foldedOccurrences: occurrences.slice(MAX_VISIBLE_SERIES_DATES),
 	};

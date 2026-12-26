@@ -167,6 +167,7 @@ export const en: Copy = {
 		correctedNotice: "Corrected by the platform against the source: {fields}.",
 		aiNotice: "This date was read automatically from a web page or poster and then released.",
 		licenceLabel: "Licence",
+		licenceVariesNote: "Licences vary — see the individual dates below.",
 		icsButton: "Download event (.ics)",
 		icsHint: "To add this event once to your calendar app.",
 		reportHeading: "Report a mistake",

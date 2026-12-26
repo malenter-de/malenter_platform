@@ -51,7 +51,9 @@ const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.f
 const commonVillageLabel = formatVillageLabel(seriesInfo.commonPlace?.village, villageLabels);
 const safeCommonSourceUrl = safeHttpUrl(seriesInfo.commonSource.url);
 const feedbackUrl = portal.feedback[locale];
-const effectiveLicence = resolveCalendarLicence(primary.licence ?? data.dates.licence);
+const effectiveLicence = seriesInfo.licenceUniform
+	? resolveCalendarLicence(seriesInfo.commonLicence ?? data.dates.licence)
+	: null;
 
 const description = primary.summary
 	? primary.summary
@@ -193,16 +195,20 @@ const moreSummary =
 				</>
 			)}
 
-			<p class="cal-meta-line">
-				{t.event.licenceLabel}:{" "}
-				{effectiveLicence.url ? (
-					<a class="cal-source-link" href={effectiveLicence.url} rel="noopener noreferrer external">
-						{effectiveLicence.name[locale]} ({urlHost(effectiveLicence.url)})
-					</a>
-				) : (
-					effectiveLicence.name[locale]
-				)}
-			</p>
+			{effectiveLicence ? (
+				<p class="cal-meta-line">
+					{t.event.licenceLabel}:{" "}
+					{effectiveLicence.url ? (
+						<a class="cal-source-link" href={effectiveLicence.url} rel="noopener noreferrer external">
+							{effectiveLicence.name[locale]} ({urlHost(effectiveLicence.url)})
+						</a>
+					) : (
+						effectiveLicence.name[locale]
+					)}
+				</p>
+			) : (
+				<p class="cal-meta-line">{t.event.licenceVariesNote}</p>
+			)}
 
 			{seriesInfo.furtherSourcesUniform && seriesInfo.commonFurtherSources.length > 0 && (
 				<div data-further-sources>
@@ -234,7 +240,15 @@ const moreSummary =
 		</h2>
 		<ul class="cal-date-list" data-event-occurrences>
 			{seriesInfo.visibleOccurrences.map((occ) => (
-				<OccurrenceCard {occ} {locale} {referenceYear} {seriesInfo} {villageLabels} {sourceMap} />
+				<OccurrenceCard
+					{occ}
+					{locale}
+					{referenceYear}
+					{seriesInfo}
+					{villageLabels}
+					{sourceMap}
+					fileLicenceId={data.dates.licence}
+				/>
 			))}
 		</ul>
 
@@ -243,7 +257,15 @@ const moreSummary =
 				<summary>{moreSummary}</summary>
 				<ul class="cal-date-list">
 					{seriesInfo.foldedOccurrences.map((occ) => (
-						<OccurrenceCard {occ} {locale} {referenceYear} {seriesInfo} {villageLabels} {sourceMap} />
+						<OccurrenceCard
+							{occ}
+							{locale}
+							{referenceYear}
+							{seriesInfo}
+							{villageLabels}
+							{sourceMap}
+							fileLicenceId={data.dates.licence}
+						/>
 					))}
 				</ul>
 			</details>

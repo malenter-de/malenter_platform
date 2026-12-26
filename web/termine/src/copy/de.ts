@@ -167,6 +167,7 @@ export const de = {
 		correctedNotice: "Von der Plattform gegenüber der Quelle korrigiert: {fields}.",
 		aiNotice: "Dieser Termin wurde automatisch aus einer Webseite oder Vorlage gelesen und anschließend freigegeben.",
 		licenceLabel: "Lizenz",
+		licenceVariesNote: "Unterschiedliche Lizenzen – die jeweilige Lizenz steht bei den einzelnen Terminen.",
 		icsButton: "Termin herunterladen (.ics)",
 		icsHint: "Zum einmaligen Übernehmen in Ihre Kalender-App.",
 		reportHeading: "Fehler melden",

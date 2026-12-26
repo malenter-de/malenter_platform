@@ -15,6 +15,7 @@ import {
 	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
+import { resolveCalendarLicence } from "../lib/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 
@@ -25,9 +26,10 @@ interface Props {
 	seriesInfo: SeriesSummary;
 	villageLabels: Readonly<Record<string, string>>;
 	sourceMap: Readonly<Record<string, Source>>;
+	fileLicenceId: string;
 }
 
-const { occ, locale, referenceYear, seriesInfo, villageLabels, sourceMap } = Astro.props;
+const { occ, locale, referenceYear, seriesInfo, villageLabels, sourceMap, fileLicenceId } = Astro.props;
 const t = copy[locale];
 const isStruck = occ.status === "cancelled" || occ.status === "withdrawn";
 const multiDay = formatMultiDayUntil(occ, locale, referenceYear);
@@ -35,6 +37,7 @@ const changeItems = occ.change ? describeChange(occ, occ.change, locale) : [];
 const occVillage = formatVillageLabel(occ.place?.village, villageLabels);
 const occSourceUrl = safeHttpUrl(occ.source.url);
 const occSourceInfo = sourceMap[occ.source.id];
+const occLicence = !seriesInfo.licenceUniform ? resolveCalendarLicence(occ.licence ?? fileLicenceId) : null;
 ---
 
 <li class="cal-card" class:list={{ "is-cancelled": isStruck, "is-changed": Boolean(occ.change) }}>
@@ -113,6 +116,19 @@ const occSourceInfo = sourceMap[occ.source.id];
 							? fill(t.home.staleDateNote, { time: formatDateTimeBerlin(occSourceInfo.last_good_reading, locale) })
 							: t.home.staleDateUnknown}
 					</span>
+				)}
+			</p>
+		)}
+
+		{occLicence && (
+			<p class="cal-meta-row" data-occurrence-licence>
+				<span>{t.event.licenceLabel}:</span>
+				{occLicence.url ? (
+					<a class="cal-source-link" href={occLicence.url} rel="noopener noreferrer external">
+						{occLicence.name[locale]} ({urlHost(occLicence.url)})
+					</a>
+				) : (
+					<span>{occLicence.name[locale]}</span>
 				)}
 			</p>
 		)}
