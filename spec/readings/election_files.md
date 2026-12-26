@@ -192,9 +192,13 @@ at construction and JSON validation):
   (`entitled_with_card + entitled_added`) of the municipalities linked to it is
   never filed as a single municipality's own postal district: it stays a joint
   postal district and carries a `postal_district_exceeds_cards` note naming both
-  figures, without guessing which other municipalities share it. Where a postal
-  row (or group of postal rows sharing a key) has no municipality linked to it
-  in the file, it has nothing to exceed: instead of
+  figures, without guessing which other municipalities share it. Where the file
+  itself already assigns such a postal row to one municipality (by its own key
+  or name), it keeps its place under that municipality and carries a
+  `postal_district_exceeds_cards` note naming both figures and stating that the
+  file assigns it there rather than calling it a joint postal district. Where a
+  postal row (or group of postal rows sharing a key) has no municipality linked
+  to it in the file, it has nothing to exceed: instead of
   `postal_district_exceeds_cards` against `0`, it stays a joint postal district
   and carries an `unlinked_postal_district` note stating that no municipality is
   linked to it. Both rules apply across workbook and portal CSV readers. Where a
