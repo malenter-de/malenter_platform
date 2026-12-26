@@ -74,7 +74,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     written1 = freeze_instance(MALENTE_INSTANCE, federal_archive, out1)
     written2 = freeze_instance(MALENTE_INSTANCE, federal_archive, out2)
 
-    assert len(written1) == 28
+    assert len(written1) == 29
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
@@ -91,6 +91,14 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert council["seats"]["total"] == 25
     assert council["seats"]["majority"] == 13
     assert len(council["members"]) == 25
+
+    direct_votes = json.loads((base / "direct-votes.json").read_text(encoding="utf-8"))
+    wahlen_validator.validate(
+        "getDirectVotes", f"/v1/elections/{MALENTE_ARS}/direct-votes", direct_votes
+    )
+    assert len(direct_votes["votes"]) == 3
+    assert direct_votes["petitions"] == []
+    assert len(direct_votes["rules"]) == 2
 
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
