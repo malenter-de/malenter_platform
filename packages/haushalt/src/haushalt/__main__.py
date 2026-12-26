@@ -34,7 +34,7 @@ from haushalt.load import (
     LoadResult,
     load_reading,
     parse_fetched_at,
-    read_pdf,
+    read_document,
 )
 from haushaltsrecht import UnknownStateError, get_state_profile
 from malenter import config, db
@@ -84,6 +84,11 @@ def format_summary(result: LoadResult) -> str:
             diagnostics.append(f"{len(result.skipped_pages)} skipped statement pages ({grouped})")
     if result.outlined_pages:
         diagnostics.append(f"{len(result.outlined_pages)} outlined page(s)")
+    if result.other_plan_years:
+        other_desc = ", ".join(str(y) for y in result.other_plan_years)
+        diagnostics.append(
+            f"other plan year(s) in document not loaded: {other_desc} (run again with --plan-year)"
+        )
     diag_suffix = f"; {'; '.join(diagnostics)}" if diagnostics else ""
     return (
         f"load {result.load_id}{supp_part}: {result.units} units, {result.tables} tables "
@@ -100,7 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     load_parser = subparsers.add_parser(
         "load",
-        help="Read a budget PDF with budget_pdf and load it into the database.",
+        help="Read a budget document with the source's configured reader and load it into the database.",
     )
     load_parser.add_argument(
         "--instance",
@@ -163,19 +168,20 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
         raise LoadError(msg)
     fetched_at = parse_fetched_at(args.fetched_at)
     if not args.pdf.is_file():
-        msg = f"PDF file not found: {args.pdf}"
+        msg = f"Document file not found: {args.pdf}"
         raise LoadError(msg)
 
     instance = load_instance(args.instance)
     source = load_source(args.instance, args.source)
-    # Verify the file is known in the source state before spending time parsing the PDF.
+    # Verify the file is known in the source state before spending time parsing.
     source.find_document(args.pdf.name, file_bytes=args.pdf.stat().st_size)
 
     url = config.database_url()
     conninfo = db.psycopg_url(url)
 
-    reading, digest, file_bytes = read_pdf(
+    reading, digest, file_bytes, parser_name, parser_version = read_document(
         args.pdf,
+        reader=source.reader,
         profile=instance.profile,
         intake_exceptions=instance.intake_exceptions,
     )
@@ -190,6 +196,8 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
             sha256=digest,
             file_bytes=file_bytes,
             fetched_at=fetched_at,
+            parser=parser_name,
+            parser_version=parser_version,
         )
 
 

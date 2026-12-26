@@ -4,7 +4,7 @@ description: >-
   plan or annual accounts): correction group counts, whole-budget total and
   short-form impact counts, unused-row correction counts, held-back table
   counts, and confirmed-complete columns.
-primary_key: [release_id, ars, sha256]
+primary_key: [release_id, ars, plan_year, sha256]
 columns:
   - name: release_id
     type: integer

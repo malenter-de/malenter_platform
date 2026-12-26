@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from budget_pdf.checks import check
-from budget_pdf.plans import Column, Row, Table, Unit
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
+from malenter.reading import Column, Row, Table, Unit
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.unit
 

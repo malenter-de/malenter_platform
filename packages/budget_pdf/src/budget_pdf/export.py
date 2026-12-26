@@ -17,8 +17,8 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from budget_pdf.checks import Verdict
-from budget_pdf.plans import SUBROW, Item, Row, SubRow, Table
+from malenter.reading import SUBROW, Item, Row, SubRow, Table
+from malenter.statement_checks import Verdict
 
 TABLE_FIELDS = [
     "table",
@@ -98,14 +98,14 @@ def amount_lines(index: int, table: Table) -> list[dict[str, object]]:
     """Return the amounts of one table, rows first, each followed by its items and sub-rows."""
     lines: list[dict[str, object]] = []
 
-    def add(entry: Row | Item | SubRow, row: int | str, item: str, breakdown: str) -> None:
+    def add(entry: Row | Item | SubRow, row: int | str | None, item: str, breakdown: str) -> None:
         for column in table.columns:
             if column.number not in entry.amounts:
                 continue
             lines.append(
                 {
                     "table": index,
-                    "row": row,
+                    "row": "" if row is None else row,
                     "item": item,
                     "breakdown": breakdown,
                     "groups": " ".join(entry.groups),

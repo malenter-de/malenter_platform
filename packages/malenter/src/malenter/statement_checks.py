@@ -1,27 +1,119 @@
-"""The printed totals of a partial plan, recomputed from its rows.
+"""Arithmetic and completeness checks on the core neutral reading format.
 
-Every total row of the model forms is a sum or a difference of other rows,
-the same in every column; a row broken into items (accounts or products)
-is also the sum of its items, a blank cell of an item counting as zero. A table passes when each printed total equals
-the recomputed one. Amounts are kept in cents and printed in whole euros, so a
-sum of rounded amounts may differ from the rounded sum by up to half a euro
-per term; such a difference is reported as rounding, not as an error.
+Operates solely on :mod:`malenter.reading` dataclasses and structural
+form-profile protocols, with no knowledge of PDFs, spreadsheets, databases, or
+municipalities.
+
+- For model-form tables (``table.form_free = False``), recomputes every total
+  row, financial sub-row triplet, item breakdown, annual-accounts comparison
+  column, and supplementary-budget delta using the handed form profile. Status
+  is ``exact``, ``rounding``, ``failed``, or ``incomplete``.
+- For form-free tables (``table.form_free = True``, such as a flat product ×
+  account × amount list without a state model form), verifies every column total
+  present in ``table.printed_totals`` against the sum of ``table.items``. Status
+  is ``sums_only`` (every supplied printed total passed), ``unchecked`` (no
+  printed totals supplied), ``failed`` (a printed total disagreed beyond
+  rounding), or ``incomplete`` (problems or empty items). Nothing without a
+  checked model form is ever labeled ``exact`` or ``rounding``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Protocol
 
-from budget_pdf.plans import Column, Item, Row, SubRow, Table
-from haushaltsrecht import StateProfile
+from malenter.reading import Column, Item, Row, SubRow, Table, TaxOverviewTable
+
+
+class FormRuleProtocol(Protocol):
+    """Structural contract for one model-form total rule."""
+
+    @property
+    def total(self) -> int: ...
+
+    @property
+    def plus(self) -> tuple[int, ...]: ...
+
+    @property
+    def minus(self) -> tuple[int, ...]: ...
+
+    @property
+    def optional(self) -> bool: ...
+
+    @property
+    def terms(self) -> tuple[int, ...]: ...
+
+    @property
+    def tolerance(self) -> int: ...
+
+
+class OverallFinancialProtocol(Protocol):
+    """Structural contract for overall financial form row indices."""
+
+    @property
+    def balance(self) -> int: ...
+
+    @property
+    def whole_only_balance_subrows(self) -> tuple[str, ...]: ...
+
+    @property
+    def investing(self) -> int: ...
+
+    @property
+    def cash_opening(self) -> int | None: ...
+
+
+class StatementFormProfile(Protocol):
+    """Structural contract satisfied by a state budget profile for table checks."""
+
+    @property
+    def overall_financial(self) -> OverallFinancialProtocol: ...
+
+    def rules(
+        self,
+        statement: str,
+        *,
+        overall: bool = False,
+        accounts: bool = False,
+        rows: Mapping[int, object] | None = None,
+    ) -> tuple[FormRuleProtocol, ...]: ...
+
+    def financial_subrow_triplets(
+        self,
+        *,
+        accounts: bool = False,
+    ) -> tuple[tuple[str, str, str, bool], ...]: ...
+
+
+class TaxOverviewFormProtocol(Protocol):
+    """Structural contract for preliminary-report tax overview total line codes."""
+
+    @property
+    def revenue_total_code(self) -> str: ...
+
+    @property
+    def levy_total_code(self) -> str: ...
+
+    @property
+    def balance_code(self) -> str: ...
+
+
+class TaxOverviewProfile(Protocol):
+    """Structural contract satisfied by a state budget profile for tax-overview checks."""
+
+    @property
+    def tax_overview_form(self) -> TaxOverviewFormProtocol: ...
 
 
 @dataclass(frozen=True)
 class Finding:
     """One printed total that differs from the recomputed one.
 
-    `source` says what the total was recomputed from: `rows` for a total row
-    of the model form, `items` for a row and the items below it.
+    ``source`` says what the total was recomputed from: ``rows`` for a total row
+    of the model form, ``items`` for a row (or form-free table) and its items,
+    ``subrows`` for third-party cash-flow sub-rows, ``comparison`` for an annual
+    accounts comparison column, or ``supplement`` for supplementary deltas.
     """
 
     row: int
@@ -41,14 +133,39 @@ class Finding:
 class Verdict:
     """What the check found in one table.
 
-    `status` is `exact` when every total holds to the euro, `rounding` when
-    the only differences are within what rounding explains, `failed` when a
-    total is wrong, and `incomplete` when a row or amount the totals need was
-    not read, or the table has problems of its own.
+    - Model-form tables: ``exact``, ``rounding``, ``failed``, or ``incomplete``.
+    - Form-free tables: ``sums_only``, ``unchecked``, ``failed``, or ``incomplete``.
     """
 
     status: str
     findings: list[Finding] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class TaxOverviewFinding:
+    """One printed tax-overview total that differs from its recomputed sum."""
+
+    line_code: str
+    column_pos: int
+    fiscal_year: int
+    printed_teur: int
+    computed_teur: int
+    tolerance_teur: int
+
+    @property
+    def rounding(self) -> bool:
+        """Whether per-line rounding of 1,000 EUR explains the difference."""
+        return abs(self.printed_teur - self.computed_teur) <= self.tolerance_teur
+
+
+@dataclass
+class TaxOverviewVerdict:
+    """Arithmetic and completeness verdict for one :class:`TaxOverviewTable`."""
+
+    status: str
+    findings: list[TaxOverviewFinding] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
 
 
@@ -116,7 +233,7 @@ def _cell_value(
     blank_commitment: bool = False,
     blank_empty_row: bool = False,
 ) -> int | None:
-    """Return an entry's amount in `column`, treating explicit dashes or allowed blanks as zero."""
+    """Return an entry's amount in ``column``, treating explicit dashes or allowed blanks as zero."""
     if column.number in entry.amounts:
         return entry.amounts[column.number]
     if column.kind == "carryover" and column.number in entry.dashes:
@@ -130,11 +247,11 @@ def _cell_value(
 
 def _check_financial_subrows(
     table: Table,
-    vertical_columns: list[Column],
+    vertical_columns: Sequence[Column],
     findings: list[Finding],
     missing: list[str],
     *,
-    profile: StateProfile,
+    profile: StatementFormProfile,
 ) -> None:
     """Check third-party funds sub-row arithmetic (e.g. ``35a +/- 35b = 35c``) where printed."""
     triplets = profile.financial_subrow_triplets(accounts=table.accounts)
@@ -174,14 +291,9 @@ def _check_comparison(
     findings: list[Finding],
     missing: list[str],
     *,
-    profile: StateProfile,
+    profile: StatementFormProfile,
 ) -> None:
-    """Check the printed comparison column of an annual accounts table in cents.
-
-    Ergebnisrechnung prints `plan - actual` (Ansatz minus Ist); Finanzrechnung
-    prints `actual - plan` (Ist minus Ansatz). Cash rows from opening cash on
-    leave the comparison column blank.
-    """
+    """Check the printed comparison column of an annual accounts table in cents."""
     comp_col = table.comparison_column
     plan_col = next((c for c in table.columns if c.kind == "plan" and c.year == table.year), None)
     actual_col = next(
@@ -239,8 +351,94 @@ def _check_comparison(
             )
 
 
-def check(table: Table, *, profile: StateProfile) -> Verdict:
-    """Recompute every total of a table using ``profile`` and compare it with the printed one."""
+ALLOWED_FORM_FREE_COLUMN_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
+
+
+def _check_form_free(table: Table) -> Verdict:
+    """Check a form-free reading (product × account × amount) on the sums it can prove.
+
+    Never returns ``exact`` or ``rounding`` because no state model form was checked:
+    - ``incomplete`` when ``table.problems`` is non-empty, ``table.items`` or
+      ``table.columns`` is empty, any column has an unknown kind, any item or
+      ``printed_totals`` references an undeclared column, or model-form
+      ``rows``/``subrows`` are attached;
+    - ``failed`` when any supplied printed column total disagrees with the sum of
+      items beyond rounding tolerance;
+    - ``sums_only`` when at least one printed column total was verified and none failed;
+    - ``unchecked`` when no printed totals were supplied.
+    """
+    findings: list[Finding] = []
+    missing: list[str] = []
+    if not table.columns:
+        missing.append("no columns in form-free table")
+    if not table.items:
+        missing.append("no items in form-free table")
+    if table.rows:
+        missing.append(f"form-free table carries {len(table.rows)} model-form row(s)")
+    if table.subrows:
+        missing.append(f"form-free table carries {len(table.subrows)} model-form sub-row(s)")
+
+    known_col_nos = {col.number for col in table.columns}
+    for col in table.columns:
+        if col.kind not in ALLOWED_FORM_FREE_COLUMN_KINDS:
+            missing.append(f"column {col.number}: unknown kind {col.kind!r}")
+    for col_no in sorted(table.printed_totals):
+        if col_no not in known_col_nos:
+            missing.append(f"printed total for unknown column {col_no}")
+    undeclared_item_cols = sorted(
+        {col_no for item in table.items for col_no in item.amounts if col_no not in known_col_nos}
+    )
+    if undeclared_item_cols:
+        cols_desc = ", ".join(str(c) for c in undeclared_item_cols)
+        noun = "column" if len(undeclared_item_cols) == 1 else "columns"
+        missing.append(f"item amounts for undeclared {noun}: {cols_desc}")
+
+    if missing or table.problems:
+        return Verdict("incomplete", findings, list(dict.fromkeys(missing)))
+
+    if not table.printed_totals:
+        return Verdict("unchecked", findings, missing)
+
+    notes: list[str] = []
+    tolerance = 0 if table.cents else (len(table.items) + 1) // 2
+    for col_no, printed in sorted(table.printed_totals.items()):
+        computed = sum(item.amounts.get(col_no, 0) for item in table.items)
+        if computed != printed:
+            findings.append(Finding(0, col_no, printed, computed, tolerance, "items"))
+
+    unproven_cols = sorted(known_col_nos - set(table.printed_totals))
+    if unproven_cols:
+        col_list = ", ".join(str(c) for c in unproven_cols)
+        noun = "column" if len(unproven_cols) == 1 else "columns"
+        notes.append(f"unproven {noun} without printed total: {col_list}")
+
+    if any(not f.rounding for f in findings):
+        return Verdict("failed", findings, missing, notes)
+    if findings:
+        col_list = ", ".join(str(f.column) for f in findings)
+        noun = "column" if len(findings) == 1 else "columns"
+        notes.append(
+            f"printed total matched within rounding tolerance (+/-{tolerance}) "
+            f"for {noun}: {col_list}"
+        )
+    return Verdict("sums_only", findings, missing, notes)
+
+
+def check(table: Table, *, profile: StatementFormProfile | None = None) -> Verdict:
+    """Recompute every provable total of ``table`` and compare with the printed figures.
+
+    Form-free tables (``table.form_free = True``) verify any supplied
+    ``printed_totals`` without requiring a state model form and return
+    ``sums_only``, ``unchecked``, ``failed``, or ``incomplete`` — never ``exact``.
+    Model-form tables require ``profile`` and return ``exact``, ``rounding``,
+    ``failed``, or ``incomplete``.
+    """
+    if table.form_free:
+        return _check_form_free(table)
+    if profile is None:
+        msg = "Model-form table check requires a state profile"
+        raise ValueError(msg)
+
     findings: list[Finding] = []
     missing: list[str] = []
     vertical_columns: list[Column] = (
@@ -358,3 +556,108 @@ def check(table: Table, *, profile: StateProfile) -> Verdict:
     else:
         status = "rounding" if findings else "exact"
     return Verdict(status, findings, missing)
+
+
+def check_tax_overview(
+    table: TaxOverviewTable,
+    *,
+    profile: TaxOverviewProfile,
+) -> TaxOverviewVerdict:
+    """Check every printed subtotal and balance of a :class:`TaxOverviewTable`."""
+    findings: list[TaxOverviewFinding] = []
+    missing: list[str] = []
+
+    by_code = {line.code: line for line in table.lines}
+    rev_lines = [line for line in table.lines if line.section == "revenue" and not line.is_total]
+    levy_lines = [line for line in table.lines if line.section == "levy" and not line.is_total]
+
+    rev_total_code = profile.tax_overview_form.revenue_total_code
+    levy_total_code = profile.tax_overview_form.levy_total_code
+    balance_code = profile.tax_overview_form.balance_code
+
+    for required in (rev_total_code, levy_total_code, balance_code):
+        if required not in by_code:
+            missing.append(f"missing total line {required!r}")
+
+    if not table.columns:
+        missing.append("no fiscal-year columns")
+
+    for col in table.columns:
+        pos = col.position
+        rev_total_line = by_code.get(rev_total_code)
+        levy_total_line = by_code.get(levy_total_code)
+        diff_line = by_code.get(balance_code)
+
+        rev_printed = rev_total_line.amounts_teur.get(pos) if rev_total_line else None
+        levy_printed = levy_total_line.amounts_teur.get(pos) if levy_total_line else None
+        diff_printed = diff_line.amounts_teur.get(pos) if diff_line else None
+
+        if rev_total_line is not None:
+            if rev_printed is None:
+                missing.append(f"missing amount for {rev_total_code} ({col.fiscal_year})")
+            else:
+                rev_present = [
+                    line.amounts_teur[pos] for line in rev_lines if pos in line.amounts_teur
+                ]
+                rev_computed = sum(rev_present)
+                if rev_computed != rev_printed:
+                    tolerance = max(1, len(rev_present))
+                    findings.append(
+                        TaxOverviewFinding(
+                            line_code=rev_total_code,
+                            column_pos=pos,
+                            fiscal_year=col.fiscal_year,
+                            printed_teur=rev_printed,
+                            computed_teur=rev_computed,
+                            tolerance_teur=tolerance,
+                        )
+                    )
+
+        if levy_total_line is not None:
+            if levy_printed is None:
+                missing.append(f"missing amount for {levy_total_code} ({col.fiscal_year})")
+            else:
+                levy_present = [
+                    line.amounts_teur[pos] for line in levy_lines if pos in line.amounts_teur
+                ]
+                levy_computed = sum(levy_present)
+                if levy_computed != levy_printed:
+                    tolerance = max(1, len(levy_present))
+                    findings.append(
+                        TaxOverviewFinding(
+                            line_code=levy_total_code,
+                            column_pos=pos,
+                            fiscal_year=col.fiscal_year,
+                            printed_teur=levy_printed,
+                            computed_teur=levy_computed,
+                            tolerance_teur=tolerance,
+                        )
+                    )
+
+        if diff_line is not None:
+            if diff_printed is None:
+                missing.append(f"missing amount for {balance_code} ({col.fiscal_year})")
+            elif rev_printed is not None and levy_printed is not None:
+                diff_computed = rev_printed - levy_printed
+                if diff_computed != diff_printed:
+                    findings.append(
+                        TaxOverviewFinding(
+                            line_code=balance_code,
+                            column_pos=pos,
+                            fiscal_year=col.fiscal_year,
+                            printed_teur=diff_printed,
+                            computed_teur=diff_computed,
+                            tolerance_teur=1,
+                        )
+                    )
+
+    if table.problems or missing:
+        status = "incomplete"
+    elif any(not f.rounding for f in findings):
+        status = "failed"
+    elif findings:
+        status = "rounding"
+    else:
+        status = "exact"
+
+    return TaxOverviewVerdict(status=status, findings=findings, missing=missing)

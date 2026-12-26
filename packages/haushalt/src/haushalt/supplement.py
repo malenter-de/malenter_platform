@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from types import MappingProxyType
 from typing import Any
 
 from haushalt.instance import CorrectionsError, SupplementUnit
@@ -59,6 +60,8 @@ class PlanCell:
     replaced_document_sha256: str | None = None
     replaced_page: int | None = None
     supplement_derived: str | None = None
+    source_line: int | None = None
+    replaced_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -66,14 +69,18 @@ class PlanLineState:
     """One line of a plan table together with its cells."""
 
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str | None
     breakdown: bool | None
     is_total: bool
     account_groups: tuple[str, ...]
     label: str
-    page: int
+    page: int | None
     cells: tuple[PlanCell, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -104,14 +111,18 @@ class SupplementLine:
     """One loaded line of a supplementary budget table."""
 
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str | None
     breakdown: bool | None
     is_total: bool
     account_groups: tuple[str, ...]
     label: str
-    page: int
+    page: int | None
     cells: tuple[SupplementCell, ...]
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +163,7 @@ class LoadedSupplement:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
 
 @dataclass(frozen=True)
@@ -249,6 +261,7 @@ class AppliedSupplement:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied supplement summary for ``manifest.json``."""
@@ -270,7 +283,7 @@ class DroppedItemCell:
     statement: str
     part: int
     position: int
-    row_no: int
+    row_no: int | None
     item_no: str
     breakdown: bool | None
     is_total: bool
@@ -282,10 +295,15 @@ class DroppedItemCell:
     amount_eur: int
     check_status: str
     document_sha256: str
-    page: int
+    page: int | None
     supplement: int
     supplement_document_sha256: str
     supplement_page: int | None
+    item_kind: str | None = None
+    account: str | None = None
+    product: str | None = None
+    source_line: int | None = None
+    supplement_source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -300,7 +318,8 @@ class SupplementOverallCell:
     fiscal_year: int | None
     amount_eur: int
     document_sha256: str
-    page: int
+    page: int | None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -332,7 +351,7 @@ def _is_27_row_result(
     profile: StateProfile,
 ) -> bool:
     return profile.is_extended_partial_result(
-        {line.row_no for line in lines if line.item_no is None}
+        {line.row_no for line in lines if line.item_no is None and line.row_no is not None}
     )
 
 
@@ -341,17 +360,17 @@ def _closing_role_value(
     col_key: tuple[str, int | None],
     supp_closing_by_role: Mapping[str, tuple[SupplementLine, Mapping[tuple[str, int | None], int]]],
     plan_line_by_role: Mapping[str, PlanLineState],
-) -> tuple[int, int | None, bool]:
-    """Return ``(amount_eur, supp_page, from_supplement)`` for an overall result closing role."""
+) -> tuple[int, int | None, int | None, bool]:
+    """Return ``(amount_eur, supp_page, supp_source_line, from_supplement)``."""
     supp_entry = supp_closing_by_role.get(role_name)
     if supp_entry is not None and col_key in supp_entry[1]:
-        return supp_entry[1][col_key], supp_entry[0].page, True
+        return supp_entry[1][col_key], supp_entry[0].page, supp_entry[0].source_line, True
     pln = plan_line_by_role.get(role_name)
     if pln is not None:
         for cell in pln.cells:
             if _col_match_key(cell.kind, cell.fiscal_year) == col_key:
-                return cell.amount_eur, None, False
-    return 0, None, False
+                return cell.amount_eur, None, None, False
+    return 0, None, None, False
 
 
 def _supp_row_to_plan_row(
@@ -396,22 +415,28 @@ def _derived_financing_by_unit(
     tables: Sequence[PlanTableState],
     *,
     profile: StateProfile,
-) -> dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]]]:
+) -> dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]]]:
     """Derive financing rows 37..43 from extra items below row 36 for units that omit them.
 
-    Returns ``unit_slug -> {(row_no, col_match_key): (amount_eur, document_sha256, page)}``.
+    Returns ``unit_slug -> {(row_no, col_match_key): (amount_eur, document_sha256, page, source_line)}``.
     """
     by_unit: dict[str, list[PlanTableState]] = defaultdict(list)
     for tbl in tables:
         if tbl.statement == "financial":
             by_unit[tbl.unit_slug].append(tbl)
 
-    result: dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]]] = {}
+    result: dict[
+        str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]]
+    ] = {}
     for slug, unit_tables in by_unit.items():
         ordered = sorted(unit_tables, key=lambda t: t.part)
         explicit_cells: dict[tuple[int, tuple[str, int | None]], int] = {}
         for line in ordered[0].lines:
-            if line.item_no is None and line.row_no in profile.partial_financial.financing_rows:
+            if (
+                line.item_no is None
+                and line.row_no is not None
+                and line.row_no in profile.partial_financial.financing_rows
+            ):
                 for cell in line.cells:
                     explicit_cells[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = (
                         cell.amount_eur
@@ -419,7 +444,7 @@ def _derived_financing_by_unit(
 
         for tbl in ordered:
             sums: dict[tuple[int, tuple[str, int | None]], int] = defaultdict(int)
-            meta: dict[tuple[str, int | None], tuple[str, int]] = {}
+            meta: dict[tuple[str, int | None], tuple[str, int | None, int | None]] = {}
             found_any = False
             for line in tbl.lines:
                 if (
@@ -435,17 +460,19 @@ def _derived_financing_by_unit(
                 for cell in line.cells:
                     ckey = _col_match_key(cell.kind, cell.fiscal_year)
                     sums[(mapped_row, ckey)] += cell.amount_eur
-                    meta.setdefault(ckey, (cell.document_sha256, line.page))
+                    meta.setdefault(ckey, (cell.document_sha256, line.page, line.source_line))
             if found_any:
-                unit_out: dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]] = {}
+                unit_out: dict[
+                    tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]
+                ] = {}
                 fin_balance_row = profile.partial_financial.financing_balance
-                for ckey, (doc_sha, pg) in meta.items():
+                for ckey, (doc_sha, pg, sl) in meta.items():
                     derived_any_for_col = False
                     for rn in profile.partial_financial.financing_base_rows:
                         if (rn, ckey) in explicit_cells:
                             continue
                         if (rn, ckey) in sums:
-                            unit_out[(rn, ckey)] = (sums[(rn, ckey)], doc_sha, pg)
+                            unit_out[(rn, ckey)] = (sums[(rn, ckey)], doc_sha, pg, sl)
                             derived_any_for_col = True
                     if derived_any_for_col and (fin_balance_row, ckey) not in explicit_cells:
                         eff = {
@@ -460,6 +487,7 @@ def _derived_financing_by_unit(
                             profile.compute_financing_balance(eff),
                             doc_sha,
                             pg,
+                            sl,
                         )
                 if unit_out:
                     result[slug] = unit_out
@@ -469,7 +497,9 @@ def _derived_financing_by_unit(
 
 def _unit_current_row_map(
     tables: Sequence[PlanTableState],
-    derived_fin: Mapping[str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]],
+    derived_fin: Mapping[
+        str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]]
+    ],
     unit_slug: str,
     statement: str,
     *,
@@ -486,12 +516,12 @@ def _unit_current_row_map(
     plan_is_27 = statement == "result" and _is_27_row_result(part1.lines, profile=profile)
     amounts: dict[tuple[int, tuple[str, int | None]], int] = {}
     for line in part1.lines:
-        if line.item_no is not None:
+        if line.item_no is not None or line.row_no is None:
             continue
         for cell in line.cells:
             amounts[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = cell.amount_eur
     if statement == "financial":
-        for (rn, ckey), (val, _sha, _pg) in derived_fin.get(unit_slug, {}).items():
+        for (rn, ckey), (val, _sha, _pg, _sl) in derived_fin.get(unit_slug, {}).items():
             amounts.setdefault((rn, ckey), val)
     return amounts, True, plan_is_27
 
@@ -527,7 +557,9 @@ def _compare_previous_rows(
     supp_table: SupplementTable,
     plan_unit_slug: str,
     current_tables: Sequence[PlanTableState],
-    derived_fin: Mapping[str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]],
+    derived_fin: Mapping[
+        str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]]
+    ],
     *,
     unamended_rows: Sequence[tuple[int, int]] = (),
     profile: StateProfile,
@@ -565,7 +597,7 @@ def _compare_previous_rows(
         key=lambda t: t.part,
     ):
         for pline in tbl.lines:
-            if pline.item_no is None:
+            if pline.item_no is None or pline.row_no is None:
                 continue
             for pcell in pline.cells:
                 plan_items.setdefault(
@@ -574,6 +606,8 @@ def _compare_previous_rows(
                 )
 
     for line in supp_table.lines:
+        if line.row_no is None:
+            continue
         plan_rn = _supp_row_to_plan_row(
             statement=supp_table.statement,
             supp_is_27=supp_is_27,
@@ -726,10 +760,11 @@ def _apply_overall_financing_to_unique_leaf(
     supp: LoadedSupplement,
     plan_sha256: str,
     original_derived_fin: Mapping[
-        str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int]]
+        str, Mapping[tuple[int, tuple[str, int | None]], tuple[int, str, int | None, int | None]]
     ],
     original_row_by_key: Mapping[
-        tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
+        tuple[str, str, int, int, tuple[str, int | None]],
+        tuple[int, str, int | None, int | None],
     ],
     profile: StateProfile,
 ) -> tuple[list[PlanTableState], int, list[DroppedItemCell]]:
@@ -904,6 +939,11 @@ def _apply_overall_financing_to_unique_leaf(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=upd[1][fin_rn][0].page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=line.source_line,
+                                    supplement_source_line=upd[1][fin_rn][0].source_line,
                                 )
                             )
                         else:
@@ -922,6 +962,10 @@ def _apply_overall_financing_to_unique_leaf(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                     continue
@@ -947,7 +991,7 @@ def _apply_overall_financing_to_unique_leaf(
                         (tbl.unit_slug, tbl.statement, tbl.part, line.position, ckey)
                     )
                     if orig_info is not None:
-                        orig_val, orig_sha, orig_page = orig_info
+                        orig_val, orig_sha, orig_page, orig_sl = orig_info
                     elif (
                         cell.replaced_amount_eur is not None
                         and cell.replaced_document_sha256 is not None
@@ -955,17 +999,19 @@ def _apply_overall_financing_to_unique_leaf(
                         orig_val = cell.replaced_amount_eur
                         orig_sha = cell.replaced_document_sha256
                         orig_page = cell.replaced_page
+                        orig_sl = cell.replaced_source_line
                     else:
                         derived_orig = original_derived_fin.get(tbl.unit_slug, {}).get(
                             (line.row_no, ckey)
                         )
                         if derived_orig is not None:
-                            orig_val, orig_sha, orig_page = derived_orig
+                            orig_val, orig_sha, orig_page, orig_sl = derived_orig
                         else:
-                            orig_val, orig_sha, orig_page = (
+                            orig_val, orig_sha, orig_page, orig_sl = (
                                 0,
                                 plan_sha256,
                                 tbl.lines[0].page if tbl.lines else line.page,
+                                tbl.lines[0].source_line if tbl.lines else line.source_line,
                             )
                     if ov_new != orig_val:
                         updated_cells.append(
@@ -981,6 +1027,8 @@ def _apply_overall_financing_to_unique_leaf(
                                 replaced_document_sha256=orig_sha,
                                 replaced_page=orig_page,
                                 supplement_derived="overall_attribution",
+                                source_line=None,
+                                replaced_source_line=orig_sl,
                             )
                         )
                     else:
@@ -992,6 +1040,7 @@ def _apply_overall_financing_to_unique_leaf(
                                 amount_eur=orig_val,
                                 document_sha256=orig_sha,
                                 page=orig_page,
+                                source_line=orig_sl,
                             )
                         )
                 new_lines.append(
@@ -1039,13 +1088,14 @@ def _apply_overall_financing_to_unique_leaf(
                     ref_sline = sline
                     derived_orig = unit_orig_derived.get((rn, ckey))
                     if derived_orig is not None:
-                        orig_val, orig_sha, orig_page = derived_orig
+                        orig_val, orig_sha, orig_page, orig_sl = derived_orig
                         uses_derived_label = True
                     else:
-                        orig_val, orig_sha, orig_page = (
+                        orig_val, orig_sha, orig_page, orig_sl = (
                             0,
                             plan_sha256,
                             tbl.lines[0].page if tbl.lines else sline.page,
+                            tbl.lines[0].source_line if tbl.lines else sline.source_line,
                         )
                     if ref_plan_page is None:
                         ref_plan_page = orig_page
@@ -1063,6 +1113,8 @@ def _apply_overall_financing_to_unique_leaf(
                                 replaced_document_sha256=orig_sha,
                                 replaced_page=orig_page,
                                 supplement_derived="overall_attribution",
+                                source_line=None,
+                                replaced_source_line=orig_sl,
                             )
                         )
                     else:
@@ -1074,6 +1126,7 @@ def _apply_overall_financing_to_unique_leaf(
                                 amount_eur=ov_new,
                                 document_sha256=orig_sha,
                                 page=orig_page,
+                                source_line=orig_sl,
                             )
                         )
                 if added_cells and ref_sline is not None:
@@ -1123,8 +1176,10 @@ def _recompute_upper_tables(
     supp: LoadedSupplement,
     overall_tables: Sequence[SupplementTable],
     overall_supp_pages: Mapping[tuple[str, int], int],
+    overall_supp_source_lines: Mapping[tuple[str, int], int] = MappingProxyType({}),
     original_row_by_key: Mapping[
-        tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
+        tuple[str, str, int, int, tuple[str, int | None]],
+        tuple[int, str, int | None, int | None],
     ],
     profile: StateProfile,
 ) -> tuple[list[PlanTableState], int, list[DroppedItemCell], list[str]]:
@@ -1178,10 +1233,14 @@ def _recompute_upper_tables(
         ov_res_pairs = _extract_supplement_column_pairs(ov_res_tbl)
         ov_res_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_res_pairs.items()}
         ov_res_has_ext = profile.has_extended_overall_result_closing(
-            {ln.row_no for ln in ov_res_tbl.lines if ln.item_no is None}
+            {ln.row_no for ln in ov_res_tbl.lines if ln.item_no is None and ln.row_no is not None}
         )
         for sline in ov_res_tbl.lines:
-            if sline.item_no is not None or not profile.is_overall_result_closing_row(sline.row_no):
+            if (
+                sline.item_no is not None
+                or sline.row_no is None
+                or not profile.is_overall_result_closing_row(sline.row_no)
+            ):
                 continue
             new_vals = {
                 ov_res_new_cols[c.column_no]: c.amount_eur
@@ -1208,7 +1267,11 @@ def _recompute_upper_tables(
         ov_fin_prev_cols = {prev_c: ckey for ckey, (prev_c, _n) in ov_fin_pairs.items()}
         ov_fin_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_fin_pairs.items()}
         for sline in ov_fin_tbl.lines:
-            if sline.item_no is not None or not profile.is_overall_financial_cash_row(sline.row_no):
+            if (
+                sline.item_no is not None
+                or sline.row_no is None
+                or not profile.is_overall_financial_cash_row(sline.row_no)
+            ):
                 continue
             prev_vals = {
                 ov_fin_prev_cols[c.column_no]: c.amount_eur
@@ -1264,8 +1327,10 @@ def _recompute_upper_tables(
                 ckey = _col_match_key(cell.kind, cell.fiscal_year)
                 plan_col_by_ckey.setdefault(ckey, (cell.column_no, cell.kind, cell.fiscal_year))
 
-        # Compute target values keyed by (line.position, ckey) -> (amount_eur, supp_page).
-        target_by_pos: dict[tuple[int, tuple[str, int | None]], tuple[int, int | None]] = {}
+        # Compute target values keyed by (line.position, ckey) -> (amount, page, source_line).
+        target_by_pos: dict[
+            tuple[int, tuple[str, int | None]], tuple[int, int | None, int | None]
+        ] = {}
         changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
         parent_is_27 = (
             stmt == "result"
@@ -1274,7 +1339,7 @@ def _recompute_upper_tables(
         )
 
         for line in tbl.lines:
-            if line.item_no is not None:
+            if line.item_no is not None or line.row_no is None:
                 continue
             if is_overall_result and profile.is_overall_result_closing_row(line.row_no):
                 # Overall result closing rows are matched by Muster 1 role below.
@@ -1308,12 +1373,20 @@ def _recompute_upper_tables(
                 supp_page: int | None = (
                     overall_supp_pages.get(
                         (stmt, line.row_no),
-                        overall_supp_pages.get((stmt, 0), 1),
+                        overall_supp_pages.get((stmt, 0)),
                     )
                     if (is_overall_result or is_overall_financial)
                     else None
                 )
-                target_by_pos[(line.position, ckey)] = (total, supp_page)
+                supp_sl: int | None = (
+                    overall_supp_source_lines.get(
+                        (stmt, line.row_no),
+                        overall_supp_source_lines.get((stmt, 0)),
+                    )
+                    if (is_overall_result or is_overall_financial)
+                    else None
+                )
+                target_by_pos[(line.position, ckey)] = (total, supp_page, supp_sl)
                 if total != cell.amount_eur:
                     changed_row_ckeys.add((line.row_no, ckey))
 
@@ -1323,12 +1396,14 @@ def _recompute_upper_tables(
         # Overall result closing rows: match by statutory Muster 1 role.
         if is_overall_result:
             plan_has_ext = profile.has_extended_overall_result_closing(
-                {ln.row_no for ln in tbl.lines if ln.item_no is None}
+                {ln.row_no for ln in tbl.lines if ln.item_no is None and ln.row_no is not None}
             )
             plan_line_by_role: dict[str, PlanLineState] = {}
             for line in tbl.lines:
-                if line.item_no is not None or not profile.is_overall_result_closing_row(
-                    line.row_no
+                if (
+                    line.item_no is not None
+                    or line.row_no is None
+                    or not profile.is_overall_result_closing_row(line.row_no)
                 ):
                     continue
                 role = profile.overall_result_closing_role(
@@ -1354,13 +1429,13 @@ def _recompute_upper_tables(
                     for leaf_slug in desc_leaves
                 )
 
-                glob_val, glob_pg, glob_from_supp = _closing_role_value(
+                glob_val, glob_pg, glob_sl, glob_from_supp = _closing_role_value(
                     "global_expense_reduction",
                     ckey,
                     supp_res_closing_by_role,
                     plan_line_by_role,
                 )
-                res_val, res_pg, res_from_supp = _closing_role_value(
+                res_val, res_pg, res_sl, res_from_supp = _closing_role_value(
                     "reserve_drawdown",
                     ckey,
                     supp_res_closing_by_role,
@@ -1373,26 +1448,34 @@ def _recompute_upper_tables(
                     ] = (
                         glob_val,
                         glob_pg,
+                        glob_sl,
                     )
                 if "reserve_drawdown" in plan_line_by_role and res_from_supp:
                     target_by_pos[(plan_line_by_role["reserve_drawdown"].position, ckey)] = (
                         res_val,
                         res_pg,
+                        res_sl,
                     )
                 if "result_after_reserve" in plan_line_by_role:
                     supp_after = supp_res_closing_by_role.get("result_after_reserve")
                     if supp_after is not None and ckey in supp_after[1]:
                         after_val = supp_after[1][ckey]
                         after_pg: int | None = supp_after[0].page
+                        after_sl: int | None = supp_after[0].source_line
                     else:
                         after_val = r_annual_in_force - glob_val + res_val
                         after_pg = overall_supp_pages.get(
                             ("result", profile.overall_result.result),
-                            overall_supp_pages.get(("result", 0), 1),
+                            overall_supp_pages.get(("result", 0)),
+                        )
+                        after_sl = overall_supp_source_lines.get(
+                            ("result", profile.overall_result.result),
+                            overall_supp_source_lines.get(("result", 0)),
                         )
                     target_by_pos[(plan_line_by_role["result_after_reserve"].position, ckey)] = (
                         after_val,
                         after_pg,
+                        after_sl,
                     )
 
             # Carry zero-EUR supplement-only closing rows; hold back if non-zero and unplaceable.
@@ -1426,6 +1509,7 @@ def _recompute_upper_tables(
                                 document_sha256=supp.sha256,
                                 page=sline.page,
                                 supplement=supp.supplement,
+                                source_line=sline.source_line,
                             )
                         )
                     if carried_cells:
@@ -1442,6 +1526,7 @@ def _recompute_upper_tables(
                                 label=sline.label,
                                 page=sline.page,
                                 cells=tuple(carried_cells),
+                                source_line=sline.source_line,
                             )
                         )
 
@@ -1458,7 +1543,9 @@ def _recompute_upper_tables(
             plan_cash_line_by_row: dict[int, PlanLineState] = {
                 line.row_no: line
                 for line in tbl.lines
-                if line.item_no is None and profile.is_overall_financial_cash_row(line.row_no)
+                if line.item_no is None
+                and line.row_no is not None
+                and profile.is_overall_financial_cash_row(line.row_no)
             }
             for ckey in supp_cols:
                 # Years not printed in the supplement's overall financial cash rows
@@ -1511,6 +1598,7 @@ def _recompute_upper_tables(
                             target_by_pos[(plan_cash_line_by_row[rn].position, ckey)] = (
                                 val,
                                 supp_entry[0].page,
+                                supp_entry[0].source_line,
                             )
                     elif plan_val is not None:
                         cash_in_force[rn] = plan_val
@@ -1519,17 +1607,23 @@ def _recompute_upper_tables(
                 if supp_change is not None and ckey in supp_change[2]:
                     change_val = supp_change[2][ckey]
                     change_pg: int | None = supp_change[0].page
+                    change_sl: int | None = supp_change[0].source_line
                 else:
                     change_val = bal_in_force + fin_bal_in_force
                     change_pg = overall_supp_pages.get(
                         ("financial", profile.overall_financial.balance),
-                        overall_supp_pages.get(("financial", 0), 1),
+                        overall_supp_pages.get(("financial", 0)),
+                    )
+                    change_sl = overall_supp_source_lines.get(
+                        ("financial", profile.overall_financial.balance),
+                        overall_supp_source_lines.get(("financial", 0)),
                     )
                 cash_in_force[cash_change_row] = change_val
                 if cash_change_row in plan_cash_line_by_row:
                     target_by_pos[(plan_cash_line_by_row[cash_change_row].position, ckey)] = (
                         change_val,
                         change_pg,
+                        change_sl,
                     )
 
                 if cash_closing_row in plan_cash_line_by_row:
@@ -1541,6 +1635,7 @@ def _recompute_upper_tables(
                     ):
                         closing_val = supp_closing[2][ckey]
                         closing_pg: int | None = supp_closing[0].page
+                        closing_sl: int | None = supp_closing[0].source_line
                     else:
                         closing_val = profile.compute_overall_cash_closing(cash_in_force)
                         closing_pg = (
@@ -1548,12 +1643,21 @@ def _recompute_upper_tables(
                             if supp_closing is not None
                             else overall_supp_pages.get(
                                 ("financial", cash_change_row),
-                                overall_supp_pages.get(("financial", 0), 1),
+                                overall_supp_pages.get(("financial", 0)),
+                            )
+                        )
+                        closing_sl = (
+                            supp_closing[0].source_line
+                            if supp_closing is not None
+                            else overall_supp_source_lines.get(
+                                ("financial", cash_change_row),
+                                overall_supp_source_lines.get(("financial", 0)),
                             )
                         )
                     target_by_pos[(plan_cash_line_by_row[cash_closing_row].position, ckey)] = (
                         closing_val,
                         closing_pg,
+                        closing_sl,
                     )
 
             for rn, (sline, _prev_vals, new_vals) in sorted(supp_fin_cash_by_row.items()):
@@ -1582,6 +1686,7 @@ def _recompute_upper_tables(
                                 document_sha256=supp.sha256,
                                 page=sline.page,
                                 supplement=supp.supplement,
+                                source_line=sline.source_line,
                             )
                         )
                     if carried_cells:
@@ -1598,6 +1703,7 @@ def _recompute_upper_tables(
                                 label=sline.label,
                                 page=sline.page,
                                 cells=tuple(carried_cells),
+                                source_line=sline.source_line,
                             )
                         )
 
@@ -1619,7 +1725,15 @@ def _recompute_upper_tables(
                     parent_supp_page: int | None = (
                         overall_supp_pages.get(
                             (stmt, line.row_no),
-                            overall_supp_pages.get((stmt, 0), 1),
+                            overall_supp_pages.get((stmt, 0)),
+                        )
+                        if (is_overall_result or is_overall_financial)
+                        else None
+                    )
+                    parent_supp_sl: int | None = (
+                        overall_supp_source_lines.get(
+                            (stmt, line.row_no),
+                            overall_supp_source_lines.get((stmt, 0)),
                         )
                         if (is_overall_result or is_overall_financial)
                         else None
@@ -1638,6 +1752,15 @@ def _recompute_upper_tables(
                                 cell.replaced_page
                                 if cell.replaced_page is not None
                                 else (cell.page if cell.page is not None else line.page)
+                            )
+                            orig_sl = (
+                                cell.replaced_source_line
+                                if cell.replaced_source_line is not None
+                                else (
+                                    cell.source_line
+                                    if cell.source_line is not None
+                                    else line.source_line
+                                )
                             )
                             dropped_cells.append(
                                 DroppedItemCell(
@@ -1661,6 +1784,11 @@ def _recompute_upper_tables(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=parent_supp_page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=orig_sl,
+                                    supplement_source_line=parent_supp_sl,
                                 )
                             )
                         else:
@@ -1679,6 +1807,10 @@ def _recompute_upper_tables(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                     continue
@@ -1691,7 +1823,7 @@ def _recompute_upper_tables(
                 if (line.position, ckey) not in target_by_pos:
                     new_cells.append(cell)
                     continue
-                new_val, target_page = target_by_pos[(line.position, ckey)]
+                new_val, target_page, target_sl = target_by_pos[(line.position, ckey)]
                 # Review 2 L2: if this supplement did not change the figure already in force,
                 # preserve the existing cell attribution (original plan or an earlier supplement).
                 if new_val == cell.amount_eur:
@@ -1701,18 +1833,25 @@ def _recompute_upper_tables(
                     (tbl.unit_slug, stmt, tbl.part, line.position, ckey)
                 )
                 if orig_info is not None:
-                    orig_val, orig_sha, orig_page = orig_info
+                    orig_val, orig_sha, orig_page, orig_sl = orig_info
                 else:
-                    orig_val, orig_sha, orig_page = cell.amount_eur, cell.document_sha256, cell.page
+                    orig_val, orig_sha, orig_page, orig_sl = (
+                        cell.amount_eur,
+                        cell.document_sha256,
+                        cell.page,
+                        cell.source_line if cell.source_line is not None else line.source_line,
+                    )
 
                 if new_val != orig_val:
                     if is_overall_result or is_overall_financial:
                         supp_page = target_page
+                        supp_cell_sl = target_sl
                         derived_kind: str | None = None
                     else:
                         # Intermediate upper units (Sachbereich, Budgetgruppe) are not printed in
                         # the supplement; their figures in force are computed from leaves in force.
                         supp_page = None
+                        supp_cell_sl = None
                         derived_kind = "upper_sum"
                     new_cells.append(
                         PlanCell(
@@ -1727,6 +1866,8 @@ def _recompute_upper_tables(
                             replaced_document_sha256=orig_sha,
                             replaced_page=orig_page,
                             supplement_derived=derived_kind,
+                            source_line=supp_cell_sl,
+                            replaced_source_line=orig_sl,
                         )
                     )
                 else:
@@ -1738,6 +1879,7 @@ def _recompute_upper_tables(
                             amount_eur=orig_val,
                             document_sha256=orig_sha,
                             page=orig_page,
+                            source_line=orig_sl,
                         )
                     )
             new_lines.append(
@@ -1751,6 +1893,10 @@ def _recompute_upper_tables(
                     label=line.label,
                     page=line.page,
                     cells=tuple(new_cells),
+                    item_kind=line.item_kind,
+                    account=line.account,
+                    product=line.product,
+                    source_line=line.source_line,
                 )
             )
         new_lines.extend(carried_lines)
@@ -1817,10 +1963,14 @@ def _check_overall_new_against_leaves(
     in_force_res_closing: dict[tuple[str, tuple[str, int | None]], int] = {}
     if overall_plan_res_tbl is not None:
         plan_res_has_ext = profile.has_extended_overall_result_closing(
-            {ln.row_no for ln in overall_plan_res_tbl.lines if ln.item_no is None}
+            {
+                ln.row_no
+                for ln in overall_plan_res_tbl.lines
+                if ln.item_no is None and ln.row_no is not None
+            }
         )
         for line in overall_plan_res_tbl.lines:
-            if line.item_no is not None:
+            if line.item_no is not None or line.row_no is None:
                 continue
             if not profile.is_overall_result_closing_row(line.row_no):
                 for cell in line.cells:
@@ -1843,7 +1993,7 @@ def _check_overall_new_against_leaves(
     in_force_fin_rows: dict[tuple[int, tuple[str, int | None]], int] = {}
     if overall_plan_fin_tbl is not None:
         for line in overall_plan_fin_tbl.lines:
-            if line.item_no is not None:
+            if line.item_no is not None or line.row_no is None:
                 continue
             for cell in line.cells:
                 in_force_fin_rows[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = (
@@ -1858,13 +2008,13 @@ def _check_overall_new_against_leaves(
 
         if ov_tbl.statement == "result":
             ov_has_ext = profile.has_extended_overall_result_closing(
-                {ln.row_no for ln in ov_tbl.lines if ln.item_no is None}
+                {ln.row_no for ln in ov_tbl.lines if ln.item_no is None and ln.row_no is not None}
             )
             supp_closing_vals: dict[tuple[str, tuple[str, int | None]], int] = {}
             supp_closing_row_no: dict[tuple[str, tuple[str, int | None]], int] = {}
             checked_ckeys: set[tuple[str, int | None]] = set()
             for line in ov_tbl.lines:
-                if line.item_no is not None:
+                if line.item_no is not None or line.row_no is None:
                     continue
                 for cell in line.cells:
                     ckey = new_col_to_key.get(cell.column_no)
@@ -1990,8 +2140,10 @@ def _check_overall_new_against_leaves(
             supp_cash_vals: dict[tuple[int, tuple[str, int | None]], int] = {}
             checked_ckeys: set[tuple[str, int | None]] = set()
             for line in ov_tbl.lines:
-                if line.item_no is not None or not profile.is_overall_financial_cash_row(
-                    line.row_no
+                if (
+                    line.item_no is not None
+                    or line.row_no is None
+                    or not profile.is_overall_financial_cash_row(line.row_no)
                 ):
                     continue
                 for cell in line.cells:
@@ -2014,7 +2166,7 @@ def _check_overall_new_against_leaves(
                         preserved_opening_ckeys.add(ckey)
 
             for line in ov_tbl.lines:
-                if line.item_no is not None:
+                if line.item_no is not None or line.row_no is None:
                     continue
                 for cell in line.cells:
                     ckey = new_col_to_key.get(cell.column_no)
@@ -2150,27 +2302,32 @@ def apply_supplements(
 
     # Snapshot the plan as first decided for replaced_* provenance.
     original_row_by_key: dict[
-        tuple[str, str, int, int, tuple[str, int | None]], tuple[int, str, int]
+        tuple[str, str, int, int, tuple[str, int | None]],
+        tuple[int, str, int | None, int | None],
     ] = {}
     original_item_by_key: dict[
-        tuple[str, str, int, int, str, tuple[str, int | None]], tuple[int, str, int]
+        tuple[str, str, int, int | None, str, tuple[str, int | None]],
+        tuple[int, str, int | None, int | None],
     ] = {}
     for tbl in current_tables:
         for line in tbl.lines:
             for cell in line.cells:
                 ckey = _col_match_key(cell.kind, cell.fiscal_year)
+                orig_pg = cell.page if cell.page is not None else line.page
+                orig_sl = cell.source_line if cell.source_line is not None else line.source_line
                 if line.item_no is None:
                     original_row_by_key[
                         (tbl.unit_slug, tbl.statement, tbl.part, line.position, ckey)
                     ] = (
                         cell.amount_eur,
                         cell.document_sha256,
-                        line.page,
+                        orig_pg,
+                        orig_sl,
                     )
                 else:
                     original_item_by_key[
                         (tbl.unit_slug, tbl.statement, tbl.part, line.row_no, line.item_no, ckey)
-                    ] = (cell.amount_eur, cell.document_sha256, line.page)
+                    ] = (cell.amount_eur, cell.document_sha256, orig_pg, orig_sl)
     original_derived_fin = _derived_financing_by_unit(current_tables, profile=profile)
 
     # Index published plan units by normalized framework code (including [[assign]])
@@ -2493,6 +2650,8 @@ def apply_supplements(
             supp_rows_by_plan_rn: dict[int, SupplementLine] = {}
             supp_items_by_plan_key: dict[tuple[int, str], SupplementLine] = {}
             for sline in st.lines:
+                if sline.row_no is None:
+                    continue
                 prn = _supp_row_to_plan_row(
                     statement=tbl.statement,
                     supp_is_27=supp_is_27,
@@ -2526,7 +2685,7 @@ def apply_supplements(
             # rows reprinted unchanged stay in force (Passing-review F1).
             changed_row_ckeys: set[tuple[int, tuple[str, int | None]]] = set()
             for rline in tbl.lines:
-                if rline.item_no is not None:
+                if rline.item_no is not None or rline.row_no is None:
                     continue
                 sline = supp_rows_by_plan_rn.get(rline.row_no)
                 if sline is None:
@@ -2595,12 +2754,13 @@ def apply_supplements(
                             (tbl.unit_slug, tbl.statement, tbl.part, line.position, ckey)
                         )
                         if orig_info is not None:
-                            orig_val, orig_sha, orig_page = orig_info
+                            orig_val, orig_sha, orig_page, orig_sl = orig_info
                         else:
-                            orig_val, orig_sha, orig_page = (
+                            orig_val, orig_sha, orig_page, orig_sl = (
                                 cell.amount_eur,
                                 cell.document_sha256,
                                 line.page,
+                                line.source_line,
                             )
                         if new_val != orig_val:
                             updated_cells.append(
@@ -2616,6 +2776,8 @@ def apply_supplements(
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
                                     supplement_derived="partial_delta" if is_partial else None,
+                                    source_line=sline.source_line,
+                                    replaced_source_line=orig_sl,
                                 )
                             )
                         else:
@@ -2627,6 +2789,7 @@ def apply_supplements(
                                     amount_eur=orig_val,
                                     document_sha256=orig_sha,
                                     page=orig_page,
+                                    source_line=orig_sl,
                                 )
                             )
                     # Add any supplemented column that existed in the table but was blank on this row.
@@ -2653,6 +2816,8 @@ def apply_supplements(
                                     replaced_document_sha256=plan_sha256,
                                     replaced_page=line.page,
                                     supplement_derived="partial_delta" if is_partial else None,
+                                    source_line=sline.source_line,
+                                    replaced_source_line=line.source_line,
                                 )
                             )
                     updated_cells.sort(key=lambda c: c.column_no)
@@ -2667,6 +2832,7 @@ def apply_supplements(
                             label=line.label,
                             page=line.page,
                             cells=tuple(updated_cells),
+                            source_line=line.source_line,
                         )
                     )
                     continue
@@ -2710,12 +2876,13 @@ def apply_supplements(
                             )
                         )
                         if orig_info is not None:
-                            orig_val, orig_sha, orig_page = orig_info
+                            orig_val, orig_sha, orig_page, orig_sl = orig_info
                         else:
-                            orig_val, orig_sha, orig_page = (
+                            orig_val, orig_sha, orig_page, orig_sl = (
                                 cell.amount_eur,
                                 cell.document_sha256,
                                 line.page,
+                                line.source_line,
                             )
                         if new_val != orig_val:
                             item_cells.append(
@@ -2731,6 +2898,8 @@ def apply_supplements(
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
                                     supplement_derived="partial_delta" if is_partial else None,
+                                    source_line=supp_item.source_line,
+                                    replaced_source_line=orig_sl,
                                 )
                             )
                         else:
@@ -2742,6 +2911,7 @@ def apply_supplements(
                                     amount_eur=orig_val,
                                     document_sha256=orig_sha,
                                     page=orig_page,
+                                    source_line=orig_sl,
                                 )
                             )
                     new_lines.append(
@@ -2755,18 +2925,25 @@ def apply_supplements(
                             label=line.label,
                             page=line.page,
                             cells=tuple(item_cells),
+                            item_kind=line.item_kind,
+                            account=line.account,
+                            product=line.product,
+                            source_line=line.source_line,
                         )
                     )
                 elif row_reprinted_without_item:
                     kept_cells = []
                     dropped_any = False
                     drop_supp_page: int | None = None
+                    drop_supp_sl: int | None = None
                     if line.row_no in supp_rows_by_plan_rn:
                         drop_supp_page = supp_rows_by_plan_rn[line.row_no].page
+                        drop_supp_sl = supp_rows_by_plan_rn[line.row_no].source_line
                     elif is_replaced_fin_item:
                         fin_rn = profile.financing_row_for_account(line.item_no)
                         if fin_rn is not None and fin_rn in supp_rows_by_plan_rn:
                             drop_supp_page = supp_rows_by_plan_rn[fin_rn].page
+                            drop_supp_sl = supp_rows_by_plan_rn[fin_rn].source_line
                         elif st.pages:
                             drop_supp_page = st.pages[0]
                     for cell in line.cells:
@@ -2785,6 +2962,15 @@ def apply_supplements(
                                 cell.replaced_page
                                 if cell.replaced_page is not None
                                 else (cell.page if cell.page is not None else line.page)
+                            )
+                            orig_sl = (
+                                cell.replaced_source_line
+                                if cell.replaced_source_line is not None
+                                else (
+                                    cell.source_line
+                                    if cell.source_line is not None
+                                    else line.source_line
+                                )
                             )
                             supp_dropped_cells.append(
                                 DroppedItemCell(
@@ -2808,6 +2994,11 @@ def apply_supplements(
                                     supplement=supp.supplement,
                                     supplement_document_sha256=supp.sha256,
                                     supplement_page=drop_supp_page,
+                                    item_kind=line.item_kind,
+                                    account=line.account,
+                                    product=line.product,
+                                    source_line=orig_sl,
+                                    supplement_source_line=drop_supp_sl,
                                 )
                             )
                         else:
@@ -2826,6 +3017,10 @@ def apply_supplements(
                                 label=line.label,
                                 page=line.page,
                                 cells=tuple(kept_cells),
+                                item_kind=line.item_kind,
+                                account=line.account,
+                                product=line.product,
+                                source_line=line.source_line,
                             )
                         )
                 else:
@@ -2850,12 +3045,13 @@ def apply_supplements(
                         s_prev = s_by_col.get(prev_col, 0)
                         derived_orig = original_derived_fin.get(tbl.unit_slug, {}).get((prn, ckey))
                         if derived_orig is not None:
-                            orig_val, orig_sha, orig_page = derived_orig
+                            orig_val, orig_sha, orig_page, orig_sl = derived_orig
                         else:
-                            orig_val, orig_sha, orig_page = (
+                            orig_val, orig_sha, orig_page, orig_sl = (
                                 0,
                                 plan_sha256,
                                 tbl.lines[0].page if tbl.lines else sline.page,
+                                tbl.lines[0].source_line if tbl.lines else sline.source_line,
                             )
                         new_val = orig_val + (s_new - s_prev) if is_partial else s_new
                         if new_val != orig_val:
@@ -2872,6 +3068,8 @@ def apply_supplements(
                                     replaced_document_sha256=orig_sha,
                                     replaced_page=orig_page,
                                     supplement_derived="partial_delta" if is_partial else None,
+                                    source_line=sline.source_line,
+                                    replaced_source_line=orig_sl,
                                 )
                             )
                         else:
@@ -2887,6 +3085,9 @@ def apply_supplements(
                                     page=orig_page if derived_orig is not None else sline.page,
                                     supplement=(
                                         None if derived_orig is not None else supp.supplement
+                                    ),
+                                    source_line=(
+                                        orig_sl if derived_orig is not None else sline.source_line
                                     ),
                                 )
                             )
@@ -3003,17 +3204,26 @@ def apply_supplements(
         dropped_items += ov_fin_dropped
         supp_dropped_cells.extend(ov_fin_dropped_cells)
 
-        # Index overall supplement row pages and supplemented columns for parent unit provenance.
+        # Index overall supplement row pages/source lines and supplemented columns.
         overall_supp_pages: dict[tuple[str, int], int] = {}
+        overall_supp_source_lines: dict[tuple[str, int], int] = {}
         for ov_tbl in overall_tables:
             for ckey in _extract_supplement_column_pairs(ov_tbl):
                 supplemented_cols_by_stmt[ov_tbl.statement].add(ckey)
             if ov_tbl.pages:
                 overall_supp_pages.setdefault((ov_tbl.statement, 0), ov_tbl.pages[0])
             for sline in ov_tbl.lines:
-                if sline.item_no is None:
-                    overall_supp_pages[(ov_tbl.statement, sline.row_no)] = sline.page
-                    overall_supp_pages.setdefault((ov_tbl.statement, 0), sline.page)
+                if sline.item_no is None and sline.row_no is not None:
+                    if sline.page is not None:
+                        overall_supp_pages[(ov_tbl.statement, sline.row_no)] = sline.page
+                        overall_supp_pages.setdefault((ov_tbl.statement, 0), sline.page)
+                    if sline.source_line is not None:
+                        overall_supp_source_lines[(ov_tbl.statement, sline.row_no)] = (
+                            sline.source_line
+                        )
+                        overall_supp_source_lines.setdefault(
+                            (ov_tbl.statement, 0), sline.source_line
+                        )
         for st in partial_tables:
             if st.pages:
                 overall_supp_pages.setdefault((st.statement, 0), st.pages[0])
@@ -3029,6 +3239,7 @@ def apply_supplements(
                 supp=supp,
                 overall_tables=overall_tables,
                 overall_supp_pages=overall_supp_pages,
+                overall_supp_source_lines=overall_supp_source_lines,
                 original_row_by_key=original_row_by_key,
                 profile=profile,
             )
@@ -3127,7 +3338,7 @@ def apply_supplements(
             ov_col_pairs = _extract_supplement_column_pairs(ov_tbl)
             ov_new_cols = {new_col for _prev_col, new_col in ov_col_pairs.values()}
             for sline in ov_tbl.lines:
-                if sline.item_no is not None:
+                if sline.item_no is not None or sline.row_no is None:
                     continue
                 for scell in sline.cells:
                     if scell.column_no not in ov_new_cols:
@@ -3143,6 +3354,7 @@ def apply_supplements(
                         amount_eur=scell.amount_eur,
                         document_sha256=supp.sha256,
                         page=sline.page,
+                        source_line=sline.source_line,
                     )
 
         current_tables = next_tables
@@ -3164,6 +3376,7 @@ def apply_supplements(
                 skipped_pages=supp.skipped_pages,
                 outlined_pages=supp.outlined_pages,
                 tax_overview_unreadable=supp.tax_overview_unreadable,
+                source_lines=supp.source_lines,
             )
         )
 

@@ -16,15 +16,16 @@ columns:
     description: "Its place in the table, counted from 1 in reading order."
   - name: row_no
     type: integer
-    description: "The row's number in the model form; for an item, the row it stands below."
+    nullable: true
+    description: "The row's number in the model form; for an item, the row it stands below; null for form-free tables without a state model form."
   - name: item_no
     type: text
     nullable: true
-    description: "The item's number (an account such as `4012000`, a product such as `11184`); null for the row itself."
+    description: "Deprecated: use `item_kind`, `account` and `product` instead. The item's number (an account such as `4012000`, a product such as `11184`, or a sub-row such as `35a`); null for a model-form row itself."
   - name: breakdown
     type: boolean
     nullable: true
-    description: "For an item: true when the row is the sum of its items, false when the item merely follows a total row. Null for a row."
+    description: "For an item: true when the row is the sum of its items, false when the item merely follows a total row. Null for a row or form-free item."
   - name: is_total
     type: boolean
     description: Whether the row is a total of the model form.
@@ -36,4 +37,22 @@ columns:
     description: The label as printed.
   - name: page
     type: integer
-    description: The page it stands on.
+    nullable: true
+    description: "The 1-based PDF page it stands on; null for line-based files. Exactly one of `page` or `source_line` is set."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "The 1-based line number in a line-based source file (CSV, spreadsheet); null for PDF documents. Exactly one of `page` or `source_line` is set."
+  - name: item_kind
+    type: text
+    nullable: true
+    codes: [account, product, subrow]
+    description: "What `item_no` identifies: `account` (single account), `product` (budget product), or `subrow` (alphabetic sub-row of the model form such as `35a`); null for a model-form row itself."
+  - name: account
+    type: text
+    nullable: true
+    description: "Account number when `item_kind = 'account'`; null otherwise."
+  - name: product
+    type: text
+    nullable: true
+    description: "Product number when `item_kind = 'product'` or when a form-free row carries a product alongside an account; null otherwise."

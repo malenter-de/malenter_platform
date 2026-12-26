@@ -23,9 +23,10 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.plans import INTENTIONAL_SKIP_REASONS, Reading, read_tables
+from budget_pdf.plans import INTENTIONAL_SKIP_REASONS, read_tables
 from budget_pdf.text import Line, Page, Word, read_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.reading import Reading
 
 pytestmark = pytest.mark.integration
 

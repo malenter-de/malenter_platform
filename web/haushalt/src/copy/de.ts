@@ -2229,6 +2229,10 @@ export const de = {
 			exact: "Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet und stimmen exakt.",
 			rounding:
 				"Geprüft: Alle gedruckten Summen dieser Tabelle wurden nachgerechnet; geringfügige Abweichungen liegen im Rahmen der Rundung von Cent auf ganze Euro.",
+			sums_only:
+				"Teilweise geprüft: Die in der Quelle angegebenen Summen wurden nachgerechnet und stimmen; eine landesrechtliche Musterform liegt nicht vor.",
+			unchecked:
+				"Ungeprüft: Die Quelle liefert eine flache Liste ohne landesrechtliche Musterform und ohne gedruckte Summen.",
 		} satisfies Record<Check, string>,
 		modes: {
 			planned: {

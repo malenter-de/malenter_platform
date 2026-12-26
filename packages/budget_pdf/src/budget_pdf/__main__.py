@@ -22,7 +22,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from budget_pdf.checks import check
 from budget_pdf.export import (
     AMOUNT_FIELDS,
     OUTLINED_FIELDS,
@@ -33,6 +32,7 @@ from budget_pdf.export import (
 from budget_pdf.plans import INTENTIONAL_SKIP_REASONS, read_tables
 from budget_pdf.text import read_pages
 from haushaltsrecht import UnknownStateError, get_state_profile
+from malenter.statement_checks import check
 
 NEEDS_A_PERSON = {"failed", "incomplete"}
 

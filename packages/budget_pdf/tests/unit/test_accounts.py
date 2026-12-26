@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 
 from budget_pdf.__main__ import main
-from budget_pdf.checks import check
 from budget_pdf.export import amount_lines, write
-from budget_pdf.plans import OVERALL_UNIT, read_tables
+from budget_pdf.plans import read_tables
 from budget_pdf.text import Line, Page, Word
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.reading import OVERALL_UNIT
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.unit
 

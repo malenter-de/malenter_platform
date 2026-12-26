@@ -2481,7 +2481,7 @@ def _collect_release_inputs(
         int, dict[tuple[str, int, str, tuple[int | None, str], int], int]
     ] = {}
     for ov_row in data.supplement_overall:
-        if ov_row.ars != ars:
+        if ov_row.ars != ars or ov_row.page is None:
             continue
         ov_role = column_role(ov_row.kind, ov_row.fiscal_year, ov_row.plan_year)
         ov_fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year

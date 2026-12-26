@@ -1,7 +1,7 @@
 """Map, verify, and reconcile preliminary-report tax overview tables (§ 6 (1) no. 1 GemHVO).
 
 Pure domain logic shared between :mod:`haushalt.load` and :mod:`haushalt.release`:
-- :func:`map_tax_overviews` converts :class:`budget_pdf.tax_overview.TaxOverviewTable`
+- :func:`map_tax_overviews` converts :class:`malenter.reading.TaxOverviewTable`
   objects into validated database rows for ``haushalt.tax_overview_table`` and
   ``haushalt.tax_overview_amount``.
 - :func:`reconcile_tax_overviews` applies reviewed ``[[tax_overview_column]]``
@@ -24,13 +24,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from budget_pdf.plans import Reading
-from budget_pdf.tax_overview import (
-    TaxOverviewTable,
-    check_tax_overview,
-)
 from haushalt.instance import CorrectionsError, TaxOverviewCell, TaxOverviewColumn
 from haushaltsrecht import StateProfile
+from malenter.reading import Reading, TaxOverviewTable
+from malenter.statement_checks import check_tax_overview
 
 ALLOWED_SECTIONS = frozenset({"revenue", "levy", "balance"})
 ALLOWED_KINDS = frozenset({"result", "plan"})
@@ -659,11 +656,34 @@ def reconcile_tax_overviews(
         ],
     ] = {}
     seen_pk: set[tuple[str, int, str, int, str]] = set()
-
-    for tbl in sorted(
+    # A two-year budget document loaded under both plan years stores its preliminary-report
+    # tax overview table on each load. Deduplicate by (document_sha256, page) so shared tables
+    # are reconciled once while still honoring any correction anchored to either plan year.
+    ordered_tables = sorted(
         tables,
         key=lambda t: (t.source_plan_year, t.source_supplement or 0, t.page, t.document_sha256),
-    ):
+    )
+    canonical_tkey_by_doc_page: dict[tuple[str, int], tuple[int, int | None, int]] = {}
+    deduped_tables: list[LoadedTaxOverviewTable] = []
+    for tbl in ordered_tables:
+        doc_page_key = (tbl.document_sha256, tbl.page)
+        tkey = (tbl.source_plan_year, tbl.source_supplement, tbl.page)
+        canon = canonical_tkey_by_doc_page.get(doc_page_key)
+        if canon is None:
+            canonical_tkey_by_doc_page[doc_page_key] = tkey
+            deduped_tables.append(tbl)
+            continue
+        # Merge any corrections anchored to the sibling plan year onto the canonical key.
+        for fy, raw_head in fixed_heads_by_table.get(tkey, {}).items():
+            fixed_heads_by_table[canon].setdefault(fy, raw_head)
+        for (py, supp_no, pg, fy), col_corr in list(corr_by_table_col.items()):
+            if (py, supp_no, pg) == tkey:
+                corr_by_table_col.setdefault((*canon, fy), col_corr)
+        for (py, supp_no, pg, fy, lc), cell_corr in list(cell_corr_by_key.items()):
+            if (py, supp_no, pg) == tkey:
+                cell_corr_by_key.setdefault((*canon, fy, lc), cell_corr)
+
+    for tbl in deduped_tables:
         tkey = (tbl.source_plan_year, tbl.source_supplement, tbl.page)
         if not _table_passes_after_head_fixes(
             tbl, fixed_heads_by_table.get(tkey, {}), profile=profile

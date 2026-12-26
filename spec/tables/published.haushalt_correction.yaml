@@ -4,7 +4,7 @@ description: >-
   document, one row per amended cell, refiled table, or zero-replaced table,
   copied when the release is written so that read-API answers can name every
   correction without reading anything but `published`.
-primary_key: [release_id, sha256, position]
+primary_key: [release_id, plan_year, sha256, position]
 columns:
   - name: release_id
     type: integer
@@ -46,7 +46,8 @@ columns:
     description: "The table's part in the release, 1 unless the unit prints its statement in parts."
   - name: page
     type: integer
-    description: PDF page the corrected figure or misprinted heading stands on, counted from 1.
+    nullable: true
+    description: "PDF page the corrected figure or misprinted heading stands on, counted from 1; null for line-based files."
   - name: printed_level
     type: text
     nullable: true
@@ -146,3 +147,10 @@ columns:
     type: jsonb
     nullable: true
     description: "For a `zero_table` correction, per-column printed headline totals of the table before replacing it with zero, so printed figures stay reachable as one entry per table; null for `amend` and `refile`."
+  - name: plan_year
+    type: integer
+    description: The plan year (or closing fiscal year) of the document load the correction belongs to.
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based file where the corrected figure stands; null for PDFs."

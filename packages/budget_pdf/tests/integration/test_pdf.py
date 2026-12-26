@@ -7,10 +7,10 @@ import csv
 import pytest
 
 from budget_pdf.__main__ import main
-from budget_pdf.checks import check
 from budget_pdf.plans import read_tables
 from budget_pdf.text import read_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.integration
 

@@ -110,3 +110,4 @@ catalogue = "MALENTE_DE/HAUSHALT"
 archive = "budget"
 order = 10
 from_state = true
+reader = "budget_pdf"

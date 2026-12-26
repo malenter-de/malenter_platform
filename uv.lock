@@ -212,12 +212,14 @@ version = "0.2.0"
 source = { editable = "packages/budget_pdf" }
 dependencies = [
     { name = "haushaltsrecht" },
+    { name = "malenter-platform" },
     { name = "pdfminer-six" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "haushaltsrecht", editable = "packages/haushaltsrecht" },
+    { name = "malenter-platform", editable = "packages/malenter" },
     { name = "pdfminer-six", specifier = ">=20251230" },
 ]
 
@@ -625,7 +627,6 @@ name = "haushalt"
 version = "0.1.0"
 source = { editable = "packages/haushalt" }
 dependencies = [
-    { name = "budget-pdf" },
     { name = "haushaltsrecht" },
     { name = "malenter-platform" },
     { name = "psycopg", extra = ["binary"] },
@@ -633,7 +634,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "budget-pdf", editable = "packages/budget_pdf" },
     { name = "haushaltsrecht", editable = "packages/haushaltsrecht" },
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },

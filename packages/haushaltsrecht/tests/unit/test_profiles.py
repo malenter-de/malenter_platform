@@ -273,3 +273,29 @@ def test_state_profile_derives_summary_field_names_from_forms() -> None:
         SCHLESWIG_HOLSTEIN.result_summary_field_names
         + SCHLESWIG_HOLSTEIN.financial_summary_field_names
     )
+
+
+def test_state_profile_classify_item_no_uses_profile_patterns() -> None:
+    """LOW-3: item_no classification belongs to StateProfile and respects per-state patterns."""
+    import re
+    from dataclasses import replace
+
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("4012000") == ("account", "4012000", None)
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("6927000") == ("account", "6927000", None)
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("11120") == ("product", None, "11120")
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("61100") == ("product", None, "61100")
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("35a") == ("subrow", None, None)
+    assert SCHLESWIG_HOLSTEIN.classify_item_no("35e") == ("subrow", None, None)
+
+    for bad in ("", "1234", "123456", "12345678", "abc", "35z"):
+        with pytest.raises(ValueError, match="Cannot decide item_kind"):
+            SCHLESWIG_HOLSTEIN.classify_item_no(bad)
+
+    # A different state profile with 7-digit products and 6-digit accounts classifies by its rules.
+    other = replace(
+        SCHLESWIG_HOLSTEIN,
+        account_item_pattern=re.compile(r"^\d{6}$"),
+        product_item_pattern=re.compile(r"^\d{7}$"),
+    )
+    assert other.classify_item_no("1234567") == ("product", None, "1234567")
+    assert other.classify_item_no("401200") == ("account", "401200", None)

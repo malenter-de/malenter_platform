@@ -2923,14 +2923,19 @@ def _resolve_stored_check(
     plan_year: int,
     sha: str,
     computed_chk: dict[str, Any],
-    stored_checks: Mapping[str, Any] | None,
+    stored_checks: Mapping[Any, Any] | None,
     require_stored_checks: bool,
 ) -> dict[str, Any]:
     """Verify and return the stored caveat check row, or raise on missing/stale checks (L1)."""
     from haushalt.answers import ProblemError
 
-    if stored_checks is not None and sha in stored_checks:
-        chk_dict = _check_row_to_dict(stored_checks[sha])
+    stored_entry = None
+    if stored_checks is not None:
+        stored_entry = stored_checks.get((plan_year, sha))
+        if stored_entry is None:
+            stored_entry = stored_checks.get(sha)
+    if stored_entry is not None:
+        chk_dict = _check_row_to_dict(stored_entry)
         if require_stored_checks and _normalize_check_for_compare(
             chk_dict
         ) != _normalize_check_for_compare(computed_chk):
@@ -2970,20 +2975,28 @@ def build_caveats_answer_from_loaders(
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     series_payload: Mapping[str, Any],
     extra_documents: Sequence[Mapping[str, Any]] | None = None,
-    stored_checks: Mapping[str, Any] | None = None,
+    stored_checks: Mapping[Any, Any] | None = None,
     require_stored_checks: bool = False,
     unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
     financial_leaves_by_plan_year: Mapping[int, Collection[str]] | None = None,
     own_financial_slugs_by_plan_year: Mapping[int, Collection[str]] | None = None,
-    cash_checks_by_sha: Mapping[str, Mapping[str, Any]] | None = None,
+    cash_checks_by_sha: Mapping[Any, Mapping[str, Any]] | None = None,
     profile: StateProfile,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
     caveat_plans: list[dict[str, Any]] = []
     caveat_plans_by_year: dict[int, dict[str, Any]] = {}
     caveat_docs: list[dict[str, Any]] = []
-    caveat_docs_by_sha: dict[str, dict[str, Any]] = {}
+    caveat_docs_by_key: dict[tuple[int, str], dict[str, Any]] = {}
     checks_out: list[dict[str, Any]] = []
+
+    def _lookup_cash_check(py: int, sha: str) -> Mapping[str, Any] | None:
+        if cash_checks_by_sha is None:
+            return None
+        found = cash_checks_by_sha.get((py, sha))
+        if found is None:
+            found = cash_checks_by_sha.get(sha)
+        return found
 
     for py in sorted(plans_by_year, reverse=True):
         c_plan, c_doc, computed_chk = _build_plan_caveats(
@@ -3019,12 +3032,13 @@ def build_caveats_answer_from_loaders(
             require_stored_checks=require_stored_checks,
         )
         c_doc["check"] = chk_dict
-        if cash_checks_by_sha is not None and sha in cash_checks_by_sha:
-            c_doc["cash_check"] = dict(cash_checks_by_sha[sha])
+        cash_chk = _lookup_cash_check(py, sha)
+        if cash_chk is not None:
+            c_doc["cash_check"] = dict(cash_chk)
         caveat_plans.append(c_plan)
         caveat_plans_by_year[py] = c_plan
         caveat_docs.append(c_doc)
-        caveat_docs_by_sha[sha] = c_doc
+        caveat_docs_by_key[(py, sha)] = c_doc
         checks_out.append(chk_dict)
 
     caveat_accounts: list[dict[str, Any]] = []
@@ -3062,12 +3076,13 @@ def build_caveats_answer_from_loaders(
             require_stored_checks=require_stored_checks,
         )
         c_doc["check"] = chk_dict
-        if cash_checks_by_sha is not None and sha in cash_checks_by_sha:
-            c_doc["cash_check"] = dict(cash_checks_by_sha[sha])
+        cash_chk = _lookup_cash_check(fy, sha)
+        if cash_chk is not None:
+            c_doc["cash_check"] = dict(cash_chk)
         caveat_accounts.append(c_acc)
         caveat_accounts_by_year[fy] = c_acc
         caveat_docs.append(c_doc)
-        caveat_docs_by_sha[sha] = c_doc
+        caveat_docs_by_key[(fy, sha)] = c_doc
         checks_out.append(chk_dict)
 
     # Also cover supplementary budgets and any other released documents not already in plans/accounts.
@@ -3075,10 +3090,10 @@ def build_caveats_answer_from_loaders(
         if not isinstance(raw_doc, Mapping):
             continue
         sha = str(raw_doc.get("sha256") or "")
-        if not sha or sha in caveat_docs_by_sha:
+        py = int(raw_doc.get("plan_year") or 0)
+        if not sha or (py, sha) in caveat_docs_by_key:
             continue
         doc_kind = str(raw_doc.get("kind") or "supplementary_budget")
-        py = int(raw_doc.get("plan_year") or 0)
         supp_num = raw_doc.get("supplement")
         raw_corrs = [c for c in (raw_doc.get("corrections") or ()) if isinstance(c, Mapping)]
         enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=sha, profile=profile)
@@ -3123,7 +3138,7 @@ def build_caveats_answer_from_loaders(
             "check": chk_dict,
         }
         caveat_docs.append(c_doc)
-        caveat_docs_by_sha[sha] = c_doc
+        caveat_docs_by_key[(py, sha)] = c_doc
         checks_out.append(chk_dict)
 
     series_nodes = _build_series_caveats(
@@ -3381,12 +3396,14 @@ def build_caveats_answer(
         own_fin_by_py[py] = frozenset(p_ctx.own_financial)
 
     stored_map = (
-        {row.sha256: row for row in data.caveat_checks if row.ars == ars}
+        {(row.plan_year, row.sha256): row for row in data.caveat_checks if row.ars == ars}
         if data.caveat_checks
         else None
     )
     cash_map = (
-        {row.sha256: row.to_api_dict() for row in data.cash_checks} if data.cash_checks else None
+        {(row.plan_year, row.sha256): row.to_api_dict() for row in data.cash_checks}
+        if data.cash_checks
+        else None
     )
     extra_docs = list_documents(data, ars).get("documents") or ()
     return build_caveats_answer_from_loaders(

@@ -118,7 +118,7 @@ own commits, not before.)*
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
 `hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
-on 2026-12-26: `hh-ui-years`.
+on 2026-12-26: `hh-ui-years` and `hh-core-handover`.
 The portal's lane:
 
 | Step | Package | What a resident gets |
@@ -129,9 +129,8 @@ The platform's lane:
 
 | Step | Package | What changes |
 |---|---|---|
-| 1 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
+| 1 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 2 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right), both done:
@@ -143,8 +142,7 @@ be shown, and the corrections must be right), both done:
 
 The first cut of the second is done (the overall financial plans of 2021 and
 2023 to 2026, the four tables of 2025 that print the whole budget, and what
-could not be read, by name). The rest follows in this order, behind
-`hh-core-handover`:
+could not be read, by name). The rest follows in this order:
 
 | Package | Holds |
 |---|---|

@@ -426,10 +426,15 @@ export interface components {
 		 */
 		Role: "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
 		/**
-		 * @description What recomputing a table's printed totals found: `exact` every total equals the sum of its rows, `rounding` some differ by no more than rounding of cents to euros explains. For annual accounts, totals are checked to the exact cent before each cell is rounded independently half away from zero to whole euros, so rounded euro cells of an `exact` accounts table may differ from the sum of its rounded rows by rounding.
+		 * @description What recomputing a table's printed totals found: `exact` every total of the state model form equals the sum of its rows, `rounding` some differ by no more than rounding of cents to euros explains, `sums_only` a form-free table without a state model form passed every printed column sum it carried, and `unchecked` a form-free table carried no printed totals to prove (nothing without a checked model form is ever labeled `exact`). For annual accounts, totals are checked to the exact cent before each cell is rounded independently half away from zero to whole euros, so rounded euro cells of an `exact` accounts table may differ from the sum of its rounded rows by rounding.
 		 * @enum {string}
 		 */
-		Check: "exact" | "rounding";
+		Check: "exact" | "rounding" | "sums_only" | "unchecked";
+		/**
+		 * @description What a non-null `item` / `item_no` identifies: `account` (single account), `product` (budget product), or `subrow` (alphabetic sub-row of the model form such as `35a`).
+		 * @enum {string}
+		 */
+		ItemKind: "account" | "product" | "subrow";
 		/**
 		 * @description `task`: by the state's product framework. `department`: by the municipality's own budgets.
 		 * @enum {string}
@@ -502,6 +507,8 @@ export interface components {
 			/** @description SHA-256 of the file that was read; a file fetched later may differ. */
 			sha256: string;
 			pages: number;
+			/** @description Number of lines in a line-based source file (CSV, spreadsheet); null or omitted for PDF documents. */
+			source_lines?: number | null;
 			/** Format: date-time */
 			fetched_at: string;
 			/** @description Number of tables released from it. */
@@ -565,6 +572,10 @@ export interface components {
 			supplement_document_sha256: string;
 			/** @description Page in the supplementary budget document. For a whole-budget amount that equals the printed row, the page of the overall plan that prints it; null for any other aggregate across multiple pages or summed upper unit. */
 			supplement_page: number | null;
+			/** @description 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents. */
+			source_line?: number | null;
+			/** @description 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents. */
+			supplement_source_line?: number | null;
 			/** @description True when the figure in force was derived rather than printed verbatim on a supplement page (for example, a reviewed partial supplement unit applying `new - previous` to a combined plan unit, or an intermediate upper unit summed from its leaves in force); omitted for verbatim printed figures. */
 			derived?: boolean;
 		};
@@ -938,8 +949,10 @@ export interface components {
 			cash_effect_code?: string | null;
 			/** @description Citation of the state chart-of-accounts entry that classified or expanded this account, or null when no chart entry matched. */
 			chart_source?: string | null;
-			/** @description The PDF page the account stands on, counted from 1. */
-			page: number;
+			/** @description The 1-based PDF page the account stands on, or null for line-based source files. */
+			page: number | null;
+			/** @description The 1-based line number in a line-based source file, or null for PDF documents. */
+			source_line?: number | null;
 			/** @description Whole euros, aligned to `AnnualAccounts.columns` under the same rules as its row (null where a column is absent or prints a dash, same sign rule as the row). */
 			amounts: (number | null)[];
 		};
@@ -1141,8 +1154,10 @@ export interface components {
 			part: number;
 			/** @description Whether rows are broken down into items. */
 			detailed: boolean;
-			/** @description The pages of the document the table stands on, counted from 1. */
+			/** @description The 1-based PDF pages of the document the table stands on; empty for line-based files. */
 			pages: number[];
+			/** @description The 1-based line numbers of a line-based source file the table spans; empty or omitted for PDF documents. */
+			source_lines?: number[];
 			check: components["schemas"]["Check"];
 			columns: components["schemas"]["Column"][];
 			lines: components["schemas"]["Line"][];
@@ -1150,10 +1165,19 @@ export interface components {
 			cash_check?: components["schemas"]["CashCheck"];
 		};
 		Line: {
-			/** @description The row's number in the model form; for an item, the row it stands below. */
-			row: number;
-			/** @description For an item below a row, its number: an account (`4012000`) or a product; null for the row itself. */
+			/** @description The row's number in the model form; for an item, the row it stands below; null for form-free tables without a state model form. */
+			row: number | null;
+			/**
+			 * @deprecated
+			 * @description Deprecated: use `item_kind`, `account` and `product` instead. For an item below a row, its number: an account (`4012000`), a product (`11120`), or a sub-row (`35a`); null for a model-form row itself.
+			 */
 			item: string | null;
+			/** @description Semantic kind of `item` (`account`, `product`, or `subrow`), or null for a model-form row itself. */
+			item_kind?: components["schemas"]["ItemKind"] | null;
+			/** @description Account number when `item_kind` is `account`; null otherwise. */
+			account?: string | null;
+			/** @description Product number when `item_kind` is `product` or when a form-free row carries a product alongside an account; null otherwise. */
+			product?: string | null;
 			/** @description For an item, whether the row is the sum of its items; null for a row. */
 			breakdown: boolean | null;
 			/** @description Whether the row is a total of the model form. */
@@ -1182,7 +1206,10 @@ export interface components {
 			cash_effect_code?: string | null;
 			/** @description Citation of the state chart-of-accounts entry that classified or expanded this account, or null when no chart entry matched. */
 			chart_source?: string | null;
-			page: number;
+			/** @description 1-based PDF page this line stands on; null for line-based source files. */
+			page: number | null;
+			/** @description 1-based line number in a line-based source file; null for PDF documents. */
+			source_line?: number | null;
 			/** @description Whole euros, one per entry of the table's `columns`; null for a blank cell. */
 			amounts: (number | null)[];
 			/** @description Present when an applied supplementary budget changed or dropped at least one cell of this line: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. Where a supplement reprints a parent row without an item breakdown, the dropped item cell carries `null` in `amounts` and its original amount and provenance here so the plan as first decided remains readable at item level. */
@@ -1211,8 +1238,18 @@ export interface components {
 			unit_slug: string;
 			part: number;
 			position: number;
-			row_no: number;
+			row_no: number | null;
+			/**
+			 * @deprecated
+			 * @description Deprecated: use `item_kind`, `account` and `product` instead.
+			 */
 			item_no: string | null;
+			/** @description Semantic kind of `item_no` (`account`, `product`, or `subrow`); null for a model-form row itself. */
+			item_kind?: components["schemas"]["ItemKind"] | null;
+			/** @description Account number when `item_kind` is `account`; null otherwise. */
+			account?: string | null;
+			/** @description Product number when `item_kind` is `product` or when a form-free row carries a product alongside an account; null otherwise. */
+			product?: string | null;
 			breakdown: boolean | null;
 			is_total: boolean;
 			account_groups: string[];
@@ -1224,6 +1261,8 @@ export interface components {
 			check_status: components["schemas"]["Check"];
 			document_sha256: string;
 			page: number | null;
+			/** @description 1-based line number in a line-based source file; null for PDF documents or derived upper-unit sums. */
+			source_line?: number | null;
 			/** @description Supplement number that set this amount in force; null when from the plan as first decided or annual accounts. */
 			supplement?: number | null;
 			/** @description Amount in whole euros from the plan as first decided that the supplement replaced; null when unchanged. */
@@ -1232,6 +1271,8 @@ export interface components {
 			replaced_document_sha256?: string | null;
 			/** @description Page in the plan document as first decided where the replaced amount stood; null when unchanged. */
 			replaced_page?: number | null;
+			/** @description 1-based line number in a line-based plan document as first decided where the replaced amount stood; null for PDF documents or unchanged amounts. */
+			replaced_source_line?: number | null;
 			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta`, `upper_sum`, or `overall_attribution`); null for verbatim figures. */
 			supplement_derived?: ("partial_delta" | "upper_sum" | "overall_attribution") | null;
 		};

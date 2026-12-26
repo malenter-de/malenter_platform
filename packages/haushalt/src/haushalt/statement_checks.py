@@ -163,13 +163,13 @@ def compute_accounts_column_checks(
     if not accounts_docs:
         return ()
 
-    amounts_by_doc: dict[str, list[Any]] = defaultdict(list)
+    amounts_by_doc: dict[tuple[int, str], list[Any]] = defaultdict(list)
     for amt in amounts:
-        amounts_by_doc[amt.document_sha256].append(amt)
+        amounts_by_doc[(amt.plan_year, amt.document_sha256)].append(amt)
 
     results: list[AccountsColumnCheckRow] = []
     for doc in sorted(accounts_docs, key=lambda d: (d.plan_year, d.sha256)):
-        doc_amounts = amounts_by_doc.get(doc.sha256, [])
+        doc_amounts = amounts_by_doc.get((doc.plan_year, doc.sha256), [])
         # Group by semantic column (fiscal_year, role) — matching get_accounts's
         # _collect_statement_columns(..., by_key_max=True) — because annual accounts
         # tables in one document can assign different printed column_no values to the

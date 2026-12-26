@@ -538,6 +538,113 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
         END
         $$
         """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM haushalt.line
+            WHERE item_no IS NOT NULL AND item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot decide item_kind for % row(s) in haushalt.line (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM published.haushalt_amount
+            WHERE item_no IS NOT NULL AND item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_amount (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_val text;
+        BEGIN
+            SELECT count(*), min(item_no) INTO bad_count, sample_val
+            FROM published.haushalt_dropped_item
+            WHERE item_kind IS NULL;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot decide item_kind for % row(s) in published.haushalt_dropped_item (sample item_no=%): expected a 7-digit account, 5-digit product, or model-form sub-row code',
+                    bad_count, sample_val;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            missing_count integer;
+        BEGIN
+            SELECT count(*) INTO missing_count
+            FROM published.haushalt_held_back
+            WHERE plan_year IS NULL;
+            IF missing_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_held_back without a matching published.haushalt_document row',
+                    missing_count;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad_count integer;
+            sample_file text;
+            sample_sha text;
+            sample_years text;
+        BEGIN
+            WITH multi_year AS (
+                SELECT
+                    l.document_id,
+                    d.filename,
+                    d.sha256,
+                    string_agg(DISTINCT l.plan_year::text, ', ' ORDER BY l.plan_year::text) AS years
+                FROM haushalt.load l
+                JOIN core.document d ON d.id = l.document_id
+                GROUP BY l.document_id, d.filename, d.sha256
+                HAVING count(DISTINCT l.plan_year) > 1
+            )
+            SELECT count(*), min(filename), min(sha256), min(years)
+            INTO bad_count, sample_file, sample_sha, sample_years
+            FROM multi_year;
+            IF bad_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot switch haushalt.current_load to (document_id, plan_year): % existing document(s) carry loads under multiple plan years (sample filename=%, sha256=%, plan_years=%). Prior to 0031 each load held the whole document, so older plan-year loads were superseded and must be cleaned up before upgrading',
+                    bad_count, sample_file, sample_sha, sample_years;
+            END IF;
+        END $$
+        """,
+        """
+        DO $$
+        DECLARE
+            missing_count integer;
+        BEGIN
+            SELECT count(*) INTO missing_count
+            FROM published.haushalt_correction
+            WHERE plan_year IS NULL;
+            IF missing_count > 0 THEN
+                RAISE EXCEPTION
+                    'Migration 0031 cannot backfill plan_year for % row(s) in published.haushalt_correction without a matching published.haushalt_document row',
+                    missing_count;
+            END IF;
+        END $$
+        """,
     )
 )
 
@@ -2331,3 +2438,379 @@ def test_migration_0030_adds_termine_event_joined_into_and_updates_comments(
     )
     assert "ALTER TABLE termine.event DROP COLUMN IF EXISTS joined_into" in downgrade_sql
     assert "ALTER TABLE termine.place DROP COLUMN IF EXISTS declared" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0031_adds_evidence_item_kinds_form_free_and_two_year_keys(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0031 adds line evidence, item_kind/account/product, form-free statuses, and two-year keys."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    line_cols = {col["name"]: col for col in specs_by_table["haushalt.line"]["columns"]}
+    assert line_cols["row_no"].get("nullable") is True
+    assert line_cols["page"].get("nullable") is True
+    assert line_cols["source_line"]["type"] == "integer"
+    assert line_cols["item_kind"]["codes"] == ["account", "product", "subrow"]
+    assert line_cols["account"]["type"] == "text"
+    assert line_cols["product"]["type"] == "text"
+
+    pt_cols = {col["name"]: col for col in specs_by_table["haushalt.plan_table"]["columns"]}
+    assert pt_cols["source_lines"]["type"] == "integer[]"
+    assert pt_cols["form_free"]["type"] == "boolean"
+    assert set(pt_cols["check_status"]["codes"]) == {
+        "exact",
+        "rounding",
+        "sums_only",
+        "unchecked",
+        "failed",
+        "incomplete",
+    }
+
+    amt_cols = {col["name"]: col for col in specs_by_table["published.haushalt_amount"]["columns"]}
+    assert amt_cols["row_no"].get("nullable") is True
+    assert amt_cols["item_kind"]["codes"] == ["account", "product", "subrow"]
+    assert amt_cols["source_line"]["type"] == "integer"
+    assert amt_cols["replaced_source_line"]["type"] == "integer"
+    assert set(amt_cols["check_status"]["codes"]) == {"exact", "rounding", "sums_only", "unchecked"}
+
+    assert specs_by_table["published.haushalt_document"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_cash_check"]["primary_key"] == [
+        "release_id",
+        "ars",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_caveat_check"]["primary_key"] == [
+        "release_id",
+        "ars",
+        "plan_year",
+        "sha256",
+    ]
+    assert specs_by_table["published.haushalt_held_back"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+        "unit_slug",
+        "statement",
+        "part",
+    ]
+    assert specs_by_table["published.haushalt_correction"]["primary_key"] == [
+        "release_id",
+        "plan_year",
+        "sha256",
+        "position",
+    ]
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "SELECT DISTINCT ON (document_id, plan_year)" in step_sql
+    assert "ADD COLUMN item_kind text" in step_sql
+    assert "Migration 0031 cannot decide item_kind" in step_sql
+    assert "ck_line_evidence_xor" in step_sql
+    assert "sums_only" in step_sql
+    assert "unchecked" in step_sql
+    assert "ADD PRIMARY KEY (release_id, plan_year, sha256)" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0031:0030", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "SELECT DISTINCT ON (document_id)" in downgrade_sql
+    assert "DROP COLUMN IF EXISTS item_kind" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_med1_migration_0031_guards_against_preexisting_multi_year_document_loads() -> None:
+    """MED-1: migration 0031 must refuse to silently revive superseded wrong-year loads."""
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
+    step_sql = step_buf.getvalue()
+
+    assert "count(DISTINCT l.plan_year) > 1" in step_sql
+    assert "Migration 0031 cannot switch haushalt.current_load" in step_sql
+    assert step_sql.index("Migration 0031 cannot switch haushalt.current_load") < (
+        step_sql.index("SELECT DISTINCT ON (document_id, plan_year)")
+    )
+
+
+def _schema_columns_from_sql(sql_text: str) -> dict[str, dict[str, bool]]:
+    """Replay CREATE/ALTER TABLE DDL into ``{table: {col: required_on_insert}}``.
+
+    ``required_on_insert`` is True when the column is NOT NULL, not SERIAL,
+    and has no DEFAULT.
+    """
+    tables: dict[str, dict[str, bool]] = {}
+    create_re = re.compile(
+        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_]+\.[a-z_]+)\s*\((.*)\)\s*$",
+        re.IGNORECASE | re.DOTALL,
+    )
+    alter_re = re.compile(
+        r"ALTER\s+TABLE\s+([a-z_]+\.[a-z_]+)\s+(.*)\s*$",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    def _split_top_level_commas(body: str) -> list[str]:
+        parts: list[str] = []
+        depth = 0
+        in_quote = False
+        start = 0
+        idx = 0
+        while idx < len(body):
+            ch = body[idx]
+            if ch == "'":
+                if in_quote and idx + 1 < len(body) and body[idx + 1] == "'":
+                    idx += 2
+                    continue
+                in_quote = not in_quote
+            elif not in_quote:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth = max(0, depth - 1)
+                elif ch == "," and depth == 0:
+                    parts.append(body[start:idx].strip())
+                    start = idx + 1
+            idx += 1
+        tail = body[start:].strip()
+        if tail:
+            parts.append(tail)
+        return parts
+
+    def _col_required(col_def: str) -> bool:
+        upper = col_def.upper()
+        if "SERIAL" in upper or "GENERATED " in upper or " DEFAULT " in upper:
+            return False
+        return " NOT NULL" in upper or " PRIMARY KEY" in upper
+
+    for raw_stmt in _split_sql_statements(sql_text):
+        stmt = re.sub(r"--[^\n]*", "", raw_stmt).strip()
+        m_create = create_re.match(stmt)
+        if m_create:
+            tname = m_create.group(1).lower()
+            cols: dict[str, bool] = {}
+            pk_cols: set[str] = set()
+            for item in _split_top_level_commas(m_create.group(2)):
+                u = item.upper()
+                if u.startswith(
+                    ("CONSTRAINT ", "UNIQUE ", "UNIQUE(", "CHECK ", "CHECK(", "FOREIGN KEY")
+                ):
+                    continue
+                if u.startswith("PRIMARY KEY"):
+                    pk_m = re.search(r"\(([^)]+)\)", item)
+                    if pk_m:
+                        pk_cols.update(c.strip().lower() for c in pk_m.group(1).split(","))
+                    continue
+                tokens = item.split()
+                if not tokens:
+                    continue
+                cname = tokens[0].strip('"').lower()
+                cols[cname] = _col_required(item)
+            for pk in pk_cols:
+                if pk in cols and "SERIAL" not in m_create.group(2).upper().split(pk.upper())[0]:
+                    # Keep serial columns optional; mark non-serial PK columns required if no default.
+                    pass
+            tables[tname] = cols
+            continue
+
+        m_alter = alter_re.match(stmt)
+        if m_alter:
+            tname = m_alter.group(1).lower()
+            if tname not in tables:
+                continue
+            for clause in _split_top_level_commas(m_alter.group(2)):
+                u = clause.upper()
+                add_m = re.match(
+                    r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+(.*)$",
+                    clause,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if add_m:
+                    cname = add_m.group(1).lower()
+                    tables[tname][cname] = _col_required(add_m.group(2))
+                    continue
+                drop_m = re.match(
+                    r"DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if drop_m:
+                    tables[tname].pop(drop_m.group(1).lower(), None)
+                    continue
+                set_nn = re.match(
+                    r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+SET\s+NOT\s+NULL",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if set_nn:
+                    cname = set_nn.group(1).lower()
+                    if cname in tables[tname]:
+                        tables[tname][cname] = True
+                    continue
+                drop_nn = re.match(
+                    r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+DROP\s+NOT\s+NULL",
+                    clause,
+                    re.IGNORECASE,
+                )
+                if drop_nn:
+                    cname = drop_nn.group(1).lower()
+                    if cname in tables[tname]:
+                        tables[tname][cname] = False
+                    continue
+                if "DROP DEFAULT" in u:
+                    dd_m = re.match(
+                        r"ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+DROP\s+DEFAULT",
+                        clause,
+                        re.IGNORECASE,
+                    )
+                    if dd_m and dd_m.group(1).lower() in tables[tname]:
+                        tables[tname][dd_m.group(1).lower()] = True
+    return tables
+
+
+@pytest.mark.unit
+def test_med1_r3_migration_0031_system_test_inserts_match_table_schemas() -> None:
+    """MED-1: every seeding INSERT in the 0031 system tests must match real 0030/0031 table columns."""
+    import ast
+
+    buf_29 = io.StringIO()
+    with contextlib.redirect_stdout(buf_29):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0030", sql=True)
+    schema_29 = _schema_columns_from_sql(buf_29.getvalue())
+
+    buf_30 = io.StringIO()
+    with contextlib.redirect_stdout(buf_30):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "base:0031", sql=True)
+    schema_30 = _schema_columns_from_sql(buf_30.getvalue())
+
+    sys_test_path = (
+        Path(__file__).resolve().parents[4] / "packages/malenter/tests/system/test_database.py"
+    )
+    source = sys_test_path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    insert_re = re.compile(
+        r"INSERT\s+INTO\s+([a-z_]+\.[a-z_]+)\s*\(([^)]+)\)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    errors: list[str] = []
+    target_funcs = {
+        "test_migration_0031_two_year_current_load_and_item_kind_backfill",
+        "test_migration_0031_aborts_on_preexisting_multi_year_document_loads",
+        "test_migration_0031_fails_with_sentence_on_undecidable_item_no",
+    }
+    found_funcs: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef) or node.name not in target_funcs:
+            continue
+        found_funcs.add(node.name)
+        ordered_consts: list[tuple[int, str]] = []
+        upgrade_30_line: int | None = None
+        for sub in ast.walk(node):
+            if (
+                isinstance(sub, ast.Call)
+                and isinstance(sub.func, ast.Attribute)
+                and sub.func.attr == "upgrade"
+                and len(sub.args) >= 2
+                and isinstance(sub.args[1], ast.Constant)
+                and sub.args[1].value == "0031"
+                and (upgrade_30_line is None or sub.lineno < upgrade_30_line)
+            ):
+                upgrade_30_line = sub.lineno
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                ordered_consts.append((sub.lineno, sub.value))
+        for lineno, text in sorted(ordered_consts):
+            m = insert_re.search(text)
+            if not m:
+                continue
+            tname = m.group(1).lower()
+            given_cols = [c.strip().lower() for c in m.group(2).split(",")]
+            active_schema = (
+                schema_30
+                if (upgrade_30_line is not None and lineno > upgrade_30_line)
+                else schema_29
+            )
+            rev_label = (
+                "0031" if (upgrade_30_line is not None and lineno > upgrade_30_line) else "0030"
+            )
+            if tname not in active_schema:
+                errors.append(f"{node.name}:{lineno}: unknown table {tname} at {rev_label}")
+                continue
+            table_cols = active_schema[tname]
+            for col in given_cols:
+                if col not in table_cols:
+                    errors.append(
+                        f"{node.name}:{lineno}: unknown column {tname}.{col} at {rev_label}"
+                    )
+            missing_req = sorted(
+                col for col, req in table_cols.items() if req and col not in given_cols
+            )
+            if missing_req:
+                errors.append(
+                    f"{node.name}:{lineno}: {tname} missing NOT NULL column(s) at {rev_label}: "
+                    f"{', '.join(missing_req)}"
+                )
+
+        if node.name == "test_migration_0031_two_year_current_load_and_item_kind_backfill":
+            # Downgrading to 0030 and re-upgrading to 0031 while a two-year document has both
+            # 2026 and 2027 loads would trip the MED-1 pre-0031 multi-year guard.
+            fn_src = ast.get_source_segment(source, node) or ""
+            idx_2yr = fn_src.find("2027")
+            idx_down = fn_src.find('downgrade(database_url, "0030")')
+            if idx_2yr != -1 and idx_down > idx_2yr and "DELETE FROM haushalt.load" not in fn_src:
+                errors.append(
+                    f"{node.name}: downgrades to 0030 and re-upgrades to 0031 while two-year "
+                    "document loads still exist (would trip MED-1 multi-year guard)"
+                )
+
+    assert found_funcs == target_funcs
+    assert not errors, "\n".join(errors)
+
+
+@pytest.mark.unit
+def test_low3_and_low5_r3_migration_0031_evidence_and_document_source_lines(
+    spec_tables_dir: Path,
+) -> None:
+    """LOW-3 & LOW-5 (r3): core.document stores source_lines; all published evidence tables support source_line."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+
+    doc_cols = {c["name"]: c for c in specs["core.document"]["columns"]}
+    assert "source_lines" in doc_cols
+    assert doc_cols["source_lines"].get("nullable") is True
+
+    supp_ov_cols = {c["name"]: c for c in specs["published.haushalt_supplement_overall"]["columns"]}
+    assert supp_ov_cols["page"].get("nullable") is True
+    assert "source_line" in supp_ov_cols
+    assert supp_ov_cols["source_line"].get("nullable") is True
+
+    corr_cols = {c["name"]: c for c in specs["published.haushalt_correction"]["columns"]}
+    assert corr_cols["page"].get("nullable") is True
+    assert "source_line" in corr_cols
+    assert corr_cols["source_line"].get("nullable") is True
+
+    tax_cols = {c["name"]: c for c in specs["published.haushalt_tax_overview"]["columns"]}
+    assert "source_line" in tax_cols
+    assert tax_cols["source_line"].get("nullable") is True
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0030:0031", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "ALTER TABLE core.document ADD COLUMN source_lines integer" in step_sql
+    assert (
+        "ALTER TABLE published.haushalt_supplement_overall ALTER COLUMN page DROP NOT NULL"
+        in step_sql
+    )
+    assert "ALTER TABLE published.haushalt_correction ALTER COLUMN page DROP NOT NULL" in step_sql
+    assert "ALTER TABLE published.haushalt_tax_overview ADD COLUMN source_line integer" in step_sql

@@ -16,7 +16,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
 from haushalt.instance import (
     AreaConfig,
     Assign,
@@ -29,6 +28,7 @@ from haushalt.load import MappedReading, map_reading
 from haushalt.release import format_release_summary, release
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
+from malenter.reading import Column, Item, Reading, Row, Table, Unit
 
 pytestmark = pytest.mark.unit
 
@@ -458,6 +458,11 @@ class _FakeReleaseDB:
                         for r in db._lines.get(tid, ()):
                             if r[10] is None:
                                 continue
+                            ik, acct, prod = (
+                                SCHLESWIG_HOLSTEIN.classify_item_no(str(r[4]))
+                                if r[4] is not None
+                                else (None, None, None)
+                            )
                             db._published_amounts.append(
                                 (
                                     release_id,
@@ -483,6 +488,11 @@ class _FakeReleaseDB:
                                     None,
                                     None,
                                     None,
+                                    None,
+                                    None,
+                                    ik,
+                                    acct,
+                                    prod,
                                     None,
                                     None,
                                 )

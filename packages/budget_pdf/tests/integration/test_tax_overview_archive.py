@@ -25,10 +25,11 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.tax_overview import check_tax_overview, read_tax_overviews
+from budget_pdf.tax_overview import read_tax_overviews
 from budget_pdf.text import read_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import CATALOGUE_BY_CODE
+from malenter.statement_checks import check_tax_overview
 
 pytestmark = pytest.mark.integration
 

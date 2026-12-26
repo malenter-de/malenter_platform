@@ -883,7 +883,7 @@ export function prepareAccountsIncomeKindView(params: {
 			actual: acc.amount_eur,
 			updatedPlan: acc.updated_plan_eur ?? null,
 			diff: acc.diff_eur ?? null,
-			page: acc.page,
+			page: acc.page ?? null,
 		};
 	});
 
@@ -908,13 +908,15 @@ export function prepareAccountsIncomeKindView(params: {
 			actual: entry.amount_eur,
 			updatedPlan: matched?.updatedPlan ?? null,
 			diff: matched?.diff ?? null,
-			page: matched?.page ?? 0,
+			page: matched?.page ?? null,
 			mergedItems: [...entry.merged_items],
 		};
 	});
 
 	const dominance = formatApiCashEffectDominance(kind.cash_effect_dominance, "income", locale);
-	const allPages = [...new Set(tableItems.map((it) => it.page).filter((p) => p > 0))].sort((a, b) => a - b);
+	const allPages = [...new Set(tableItems.map((it) => it.page).filter((p): p is number => p !== null && p > 0))].sort(
+		(a, b) => a - b,
+	);
 
 	const breakdownForTable: ExtractedAccountsKindBreakdown = {
 		side: "income",
@@ -994,8 +996,8 @@ export function prepareAccountsIncomeKindView(params: {
 		}
 		const itemCodeDisplay = it.mergedItems.length > 1 ? it.mergedItems.join(" + ") : it.item;
 		const acctPrefix = fill(inc.accountSubLabel, { item: itemCodeDisplay });
-		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
-		const subLabel = `${acctPrefix} · ${pageSuffix}`;
+		const pageSuffix = it.page !== null ? fill(t.accountsItems.pagePrefix, { page: it.page }) : null;
+		const subLabel = pageSuffix ? `${acctPrefix} · ${pageSuffix}` : acctPrefix;
 		const noteParts = [it.cashEffectNote].filter((part): part is string => Boolean(part));
 
 		return {

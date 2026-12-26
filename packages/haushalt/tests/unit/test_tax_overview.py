@@ -9,16 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.plans import Reading
-from budget_pdf.tax_overview import (
-    TaxOverviewColumn as ParsedTaxOverviewColumn,
-)
-from budget_pdf.tax_overview import (
-    TaxOverviewLine as ParsedTaxOverviewLine,
-)
-from budget_pdf.tax_overview import (
-    TaxOverviewTable,
-)
 from haushalt.answers import (
     PublishedRelease,
     TaxOverviewCorrectionRow,
@@ -40,6 +30,16 @@ from haushalt.tax_overview import (
     reconcile_tax_overviews,
 )
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.reading import (
+    Reading,
+    TaxOverviewTable,
+)
+from malenter.reading import (
+    TaxOverviewColumn as ParsedTaxOverviewColumn,
+)
+from malenter.reading import (
+    TaxOverviewLine as ParsedTaxOverviewLine,
+)
 
 pytestmark = pytest.mark.unit
 

@@ -16,6 +16,7 @@ requires-python = ">=3.15"
 license = "MIT"
 dependencies = [
     "haushaltsrecht",
+    "malenter_platform",
     "pdfminer.six>=20251230",
 ]
 
@@ -30,3 +31,8 @@ packages = ["src/budget_pdf"]
 
 [tool.uv.sources]
 haushaltsrecht = { workspace = true }
+malenter_platform = { workspace = true }
+
+[tool.deptry.package_module_name_map]
+# The core workspace member's distribution name is malenter_platform while its import package is malenter.
+malenter_platform = "malenter"

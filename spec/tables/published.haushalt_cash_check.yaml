@@ -5,7 +5,7 @@ description: >-
   the overall financial statement's cash rows roll forward (closing of one
   year equals opening of the next), whether opening cash is unpopulated, and
   which post-supplement planning years remain on the original plan's basis.
-primary_key: [release_id, ars, sha256]
+primary_key: [release_id, ars, plan_year, sha256]
 columns:
   - name: release_id
     type: integer

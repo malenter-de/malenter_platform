@@ -8,13 +8,14 @@ import pytest
 
 from budget_pdf.plans import read_tables
 from budget_pdf.tax_overview import (
-    check_tax_overview,
+    _page_has_tax_overview_heading,
     parse_tax_overview_page,
     read_tax_overviews,
 )
 from budget_pdf.text import Line, Page, Word
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import CATALOGUE_BY_CODE, match_line_label
+from malenter.statement_checks import check_tax_overview
 
 pytestmark = pytest.mark.unit
 
@@ -475,3 +476,61 @@ def test_tax_overview_heading_uses_handed_state_profile() -> None:
         [sh_heading_page, other_heading_page], profile=SCHLESWIG_HOLSTEIN
     )
     assert [p for p, _ in sh_reading.unreadable_pages] == [15]
+
+
+def test_tax_overview_heading_pins_all_three_title_wrappings() -> None:
+    """L3: pin single-line and both two-line title wrappings on the Schleswig-Holstein profile."""
+    # 1. Single-line title carrying both required words.
+    p_single = Page(
+        number=10,
+        lines=[
+            _line(
+                [
+                    _word(
+                        50.0,
+                        "Übersicht über die Steuereinnahmen, Finanzzuweisungen und Umlagen",
+                        720.0,
+                    )
+                ]
+            )
+        ],
+    )
+    assert _page_has_tax_overview_heading(p_single, profile=SCHLESWIG_HOLSTEIN) == (True, 0)
+
+    # 2. Wrapped title with `Finanzzuweisungen` on line 1 and `Umlagen` on line 2.
+    p_wrap_umlagen = Page(
+        number=11,
+        lines=[
+            _line(
+                [
+                    _word(
+                        50.0,
+                        "Übersicht über die Steuereinnahmen und wichtigsten Finanzzuweisungen",
+                        720.0,
+                    )
+                ]
+            ),
+            _line([_word(50.0, "sowie die Umlagen", 706.0)]),
+        ],
+    )
+    assert _page_has_tax_overview_heading(p_wrap_umlagen, profile=SCHLESWIG_HOLSTEIN) == (True, 1)
+
+    # 3. Wrapped title with `Umlagen` on line 1 and `Finanzzuweisungen` on line 2.
+    p_wrap_finanz = Page(
+        number=12,
+        lines=[
+            _line([_word(50.0, "Übersicht über die Steuereinnahmen und Umlagen", 720.0)]),
+            _line([_word(50.0, "sowie die wichtigsten Finanzzuweisungen", 706.0)]),
+        ],
+    )
+    assert _page_has_tax_overview_heading(p_wrap_finanz, profile=SCHLESWIG_HOLSTEIN) == (True, 1)
+
+    # Non-matching title lacking a required word on both lines stays False.
+    p_non_match = Page(
+        number=13,
+        lines=[
+            _line([_word(50.0, "Übersicht über die Steuereinnahmen", 720.0)]),
+            _line([_word(50.0, "im Haushaltsjahr 2026", 706.0)]),
+        ],
+    )
+    assert _page_has_tax_overview_heading(p_non_match, profile=SCHLESWIG_HOLSTEIN) == (False, None)

@@ -222,6 +222,10 @@ class _InMemoryReleaseDB:
                                 None,
                                 None,
                                 None,
+                                ln.item_kind,
+                                ln.account,
+                                ln.product,
+                                ln.source_line,
                             )
                         )
                     for a in ln.amounts:
@@ -242,6 +246,10 @@ class _InMemoryReleaseDB:
                                 a.fiscal_year,
                                 a.amount_eur,
                                 a.supplement_part,
+                                ln.item_kind,
+                                ln.account,
+                                ln.product,
+                                ln.source_line,
                             )
                         )
                         if ln.item_no is None and ln.row_no in (10, 17, 18, 22, 26):
@@ -312,7 +320,7 @@ class _InMemoryReleaseDB:
                     out: list[tuple[Any, ...]] = []
                     for tid in tids:
                         for row in db._lines.get(tid, ()):
-                            out.append(row if has_supp_part else row[:14])
+                            out.append(row if has_supp_part else (*row[:14], *row[15:]))
                     db._rows = out
                 elif "l.row_no = ANY(%s)" in sql:
                     tids = [int(tid) for tid in params[0]]
@@ -381,6 +389,11 @@ class _InMemoryReleaseDB:
                                 None,
                                 None,
                                 None,
+                                r[15],
+                                r[16],
+                                r[17],
+                                r[18],
+                                None,
                             )
                         )
                 elif "INSERT INTO published.haushalt_amount" in sql and "SELECT" in sql:
@@ -426,6 +439,11 @@ class _InMemoryReleaseDB:
                                     None,
                                     None,
                                     None,
+                                    None,
+                                    r[15],
+                                    r[16],
+                                    r[17],
+                                    r[18],
                                     None,
                                 )
                             )
@@ -531,22 +549,25 @@ class _InMemoryReleaseDB:
                 supplement=r[10],
                 source_date=r[11],
                 held_back_tables=tuple(
-                    HeldBackRow(*h[2:]) for h in self.published_held_back if str(h[1]) == str(r[5])
+                    HeldBackRow(*h[3:])
+                    for h in self.published_held_back
+                    if int(h[1]) == int(r[1]) and str(h[2]) == str(r[5])
                 ),
                 corrections=tuple(
                     CorrectionRow(
-                        *c[3:32],
-                        printed_pages=_parse_ints(c[32]) if len(c) > 32 else (),
-                        evidence_pages=_parse_ints(c[33]) if len(c) > 33 else (),
-                        printed_source=c[34] if len(c) > 34 else None,
-                        printed_totals=_parse_json_dicts(c[35]) if len(c) > 35 else (),
+                        *c[4:33],
+                        printed_pages=_parse_ints(c[33]) if len(c) > 33 else (),
+                        evidence_pages=_parse_ints(c[34]) if len(c) > 34 else (),
+                        printed_source=c[35] if len(c) > 35 else None,
+                        printed_totals=_parse_json_dicts(c[36]) if len(c) > 36 else (),
                     )
-                    for c in sorted(self.published_corrections, key=lambda row: int(row[2]))
-                    if str(c[1]) == str(r[5])
+                    for c in sorted(self.published_corrections, key=lambda row: int(row[3]))
+                    if int(c[1]) == int(r[1]) and str(c[2]) == str(r[5])
                 ),
                 tax_overview_unreadable=_parse_json_dicts(r[12]) if len(r) > 12 else (),
                 skipped_pages=_parse_json_dicts(r[13]) if len(r) > 13 else (),
                 outlined_pages=_parse_ints(r[14]) if len(r) > 14 else (),
+                source_lines=r[15] if len(r) > 15 else None,
             )
             for r in self.published_documents
         )
@@ -574,7 +595,7 @@ class _InMemoryReleaseDB:
                 unit_slug=str(r[4]),
                 part=int(r[5]),
                 position=int(r[6]),
-                row_no=int(r[7]),
+                row_no=None if r[7] is None else int(r[7]),
                 item_no=r[8],
                 breakdown=r[9],
                 is_total=bool(r[10]),
@@ -592,6 +613,11 @@ class _InMemoryReleaseDB:
                 replaced_document_sha256=r[22],
                 replaced_page=r[23],
                 supplement_derived=r[24],
+                item_kind=r[25] if len(r) > 25 else None,
+                account=r[26] if len(r) > 26 else None,
+                product=r[27] if len(r) > 27 else None,
+                source_line=r[28] if len(r) > 28 else None,
+                replaced_source_line=r[29] if len(r) > 29 else None,
             )
             for r in self.published_amounts
         )
@@ -615,10 +641,14 @@ class _InMemoryReleaseDB:
                 amount_eur=int(r[16]),
                 check_status=str(r[17]),
                 document_sha256=str(r[18]),
-                page=int(r[19]),
+                page=None if r[19] is None else int(r[19]),
                 supplement=int(r[20]),
                 supplement_document_sha256=str(r[21]),
                 supplement_page=r[22],
+                item_kind=r[23] if len(r) > 23 else None,
+                account=r[24] if len(r) > 24 else None,
+                product=r[25] if len(r) > 25 else None,
+                source_line=r[26] if len(r) > 26 else None,
             )
             for r in self.published_dropped_items
         )

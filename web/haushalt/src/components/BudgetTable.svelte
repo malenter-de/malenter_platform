@@ -15,7 +15,7 @@ export interface TableColumnHeader {
 }
 
 export interface TableRowData {
-	row: number;
+	row: number | null;
 	item: string | null;
 	breakdown?: boolean | null;
 	page?: number;
@@ -47,7 +47,7 @@ interface Props {
 	rows: TableRowData[];
 	totalSrPrefix: string;
 	checkVerdict: string;
-	checkKind: "exact" | "rounding";
+	checkKind: "exact" | "rounding" | "sums_only" | "unchecked";
 	csvHref: string;
 	csvFileName: string;
 	csvLabel: string;
@@ -94,13 +94,13 @@ const emptyRowFlags = $derived.by(() => {
 	// Never fold a parent row when any of its item breakdown rows holds a non-zero value.
 	const nonZeroItemRowNumbers = new Set<number>();
 	for (const r of rows) {
-		if (r.item !== null && !isAllZeroAmounts(r.amounts)) {
+		if (r.row !== null && r.item !== null && !isAllZeroAmounts(r.amounts)) {
 			nonZeroItemRowNumbers.add(r.row);
 		}
 	}
 	return rows.map((r) => {
 		if (r.isTotal) return false;
-		if (r.item === null && nonZeroItemRowNumbers.has(r.row)) return false;
+		if (r.item === null && r.row !== null && nonZeroItemRowNumbers.has(r.row)) return false;
 		return isAllZeroAmounts(r.amounts);
 	});
 });
@@ -181,7 +181,7 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 						class:is-empty-row={emptyRowFlags[rowIdx]}
 						data-empty-row={emptyRowFlags[rowIdx] ? "true" : undefined}
 					>
-						<td class="cell-row mono">{row.row}</td>
+						<td class="cell-row mono">{row.row ?? ""}</td>
 						{#if hasItems}
 							<td class="cell-item mono">{row.item ?? ""}</td>
 						{/if}

@@ -55,12 +55,22 @@ from itertools import pairwise
 from pathlib import Path
 
 from budget_pdf.tax_overview import (
-    TaxOverviewTable,
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
 )
 from budget_pdf.text import UNKNOWN, Line, Page, Word, read_pages
 from haushaltsrecht import StateProfile, get_state_profile
+from malenter.reading import (
+    OVERALL_UNIT,
+    SUBROW,
+    Column,
+    Item,
+    Reading,
+    Row,
+    SubRow,
+    Table,
+    Unit,
+)
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -123,7 +133,6 @@ GROUP = re.compile(r"^\d{2,4},?$")
 GROUP_CLASS = re.compile(r"^\d{1,4},?$")
 WRAPPED_GROUP_PREFIX = re.compile(r"^\d{2,4}\.+$")
 ITEM = re.compile(r"^\d{5,8}$")
-SUBROW = re.compile(r"^(\d{1,2})([a-f])$")
 OPERATORS = {"+", "-", "=", "/", "+/-", "-/+"}
 _FOOTNOTE_START = re.compile(r"^\d+\s+[A-ZÄÖÜ]")
 _DIVIDER_FOOTER = re.compile(
@@ -138,152 +147,6 @@ def _parse_cent_amount(text: str) -> int:
     digits = text.strip("-").replace(".", "").replace(",", "")
     value = int(digits)
     return -value if negative else value
-
-
-@dataclass(frozen=True)
-class Column:
-    """One amount column: its printed number, what it holds, and for which year."""
-
-    number: int
-    kind: str | None
-    year: int | None
-    centre: float
-    part: str | None = None
-
-
-@dataclass
-class Item:
-    """An account or product listed below a row; `row` is the row it follows.
-
-    A blank cell of an item is no amount and stays out of `amounts`; the
-    check counts it as zero, and the row's printed amount confirms that.
-    """
-
-    number: str
-    row: int
-    page: int
-    groups: list[str] = field(default_factory=list)
-    words: list[str] = field(default_factory=list)
-    amounts: dict[int, int] = field(default_factory=dict)
-    comparison: int | None = None
-    dashes: set[int] = field(default_factory=set)
-
-    @property
-    def label(self) -> str:
-        """The item's label, its wrapped lines joined."""
-        return " ".join(self.words)
-
-
-@dataclass
-class Row:
-    """One numbered row of a partial plan or annual accounts statement, with its items."""
-
-    number: int
-    page: int
-    groups: list[str] = field(default_factory=list)
-    words: list[str] = field(default_factory=list)
-    amounts: dict[int, int] = field(default_factory=dict)
-    items: list[Item] = field(default_factory=list)
-    operator: str | None = None
-    comparison: int | None = None
-    dashes: set[int] = field(default_factory=set)
-
-    @property
-    def label(self) -> str:
-        """The row's label, its wrapped lines joined."""
-        return " ".join(self.words)
-
-
-@dataclass
-class SubRow:
-    """An alphabetic sub-row of an annual accounts financial statement (e.g. `35a`)."""
-
-    code: str
-    page: int
-    groups: list[str] = field(default_factory=list)
-    words: list[str] = field(default_factory=list)
-    amounts: dict[int, int] = field(default_factory=dict)
-    operator: str | None = None
-    comparison: int | None = None
-    dashes: set[int] = field(default_factory=set)
-
-    @property
-    def label(self) -> str:
-        """The sub-row's label, its wrapped lines joined."""
-        return " ".join(self.words)
-
-
-@dataclass(frozen=True)
-class Unit:
-    """A budget unit as a page names it: level, key, product code, name."""
-
-    level: str
-    key: str | None
-    code: str | None
-    name: str
-
-
-OVERALL_UNIT = Unit("", None, None, "")
-
-
-@dataclass
-class Table:
-    """One partial, overall or annual-accounts table over all its pages.
-
-    `unit` is the most specific unit the page names (`Unit("", None, None, "")`
-    for an overall plan or annual accounts statement); `parents` are the ones
-    named above it, from the general down. `extra` holds the items listed below
-    a total row, which are no breakdown of it. `notes` says what the reader
-    placed from the page's own evidence where the page misprints it (a row
-    number), without making the table incomplete.
-    """
-
-    statement: str
-    year: int
-    unit: Unit
-    parents: list[Unit]
-    columns: list[Column]
-    rows: dict[int, Row] = field(default_factory=dict)
-    pages: list[int] = field(default_factory=list)
-    extra: list[Item] = field(default_factory=list)
-    problems: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
-    last: Row | Item | SubRow | None = None
-    row: Row | None = None
-    supplement: int | None = None
-    overall: bool = False
-    accounts: bool = False
-    cents: bool = False
-    bare_plan: bool = False
-    comparison_column: int | None = None
-    subrows: dict[str, SubRow] = field(default_factory=dict)
-
-    @property
-    def identity(self) -> tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool]:
-        """What makes a page part of this table."""
-        return (
-            self.statement,
-            self.year,
-            self.unit,
-            tuple(self.parents),
-            self.supplement,
-            self.overall,
-            self.accounts,
-        )
-
-    @property
-    def document_kind(self) -> str:
-        """The document kind this table belongs to."""
-        if self.accounts:
-            return "annual_accounts"
-        if self.supplement is not None:
-            return "supplementary_budget"
-        return "budget_plan"
-
-    @property
-    def detailed(self) -> bool:
-        """Whether the table breaks rows into items."""
-        return any(row.items for row in self.rows.values())
 
 
 @dataclass(frozen=True)
@@ -1062,6 +925,14 @@ def _fills_gap(number: int, previous: int, table: Table, below: list[Parsed]) ->
     return number == previous and number + 1 not in table.rows and following == number + 2
 
 
+@dataclass
+class _ReadState:
+    """Internal per-table cursor carried across pages during PDF parsing."""
+
+    last: Row | Item | SubRow | None = None
+    row: Row | None = None
+
+
 def read_rows(
     table: Table,
     page: Page,
@@ -1069,6 +940,7 @@ def read_rows(
     layout: Grid,
     *,
     profile: StateProfile,
+    state: _ReadState | None = None,
 ) -> None:
     """Read the rows below the column-number line into the table.
 
@@ -1084,7 +956,8 @@ def read_rows(
     unnumbered total row (`= ...`) is placed by its label and position
     between numbered rows, and noted in `Table.notes`.
     """
-    current = table.last
+    read_state = state if state is not None else _ReadState()
+    current = read_state.last
     last_y: float | None = None
     previous = max(table.rows) if table.bare_plan and table.rows else 0
     pending_groups: list[str] = []
@@ -1124,7 +997,7 @@ def read_rows(
         ):
             # Repeated row header at the top of a continued detailed page.
             previous = parsed.row
-            current = table.row = table.rows[parsed.row]
+            current = read_state.row = table.rows[parsed.row]
             last_y = line.y0
             continue
         if (
@@ -1172,7 +1045,7 @@ def read_rows(
                 table.problems.append(
                     f"page {page.number}: row number {parsed.row} again after {previous}"
                 )
-                table.row = None
+                read_state.row = None
             parsed.words.insert(0, str(parsed.row))
             parsed.row = None
         line_h = max(line.y1 - line.y0, 1.0)
@@ -1219,9 +1092,9 @@ def read_rows(
             if parsed.row in table.rows:
                 first = table.rows[parsed.row].page
                 table.problems.append(f"row {parsed.row} twice, pages {first} and {page.number}")
-                current = table.row = None
+                current = read_state.row = None
                 continue
-            current = table.row = Row(
+            current = read_state.row = Row(
                 parsed.row,
                 page.number,
                 parsed.groups,
@@ -1231,7 +1104,7 @@ def read_rows(
                 comparison=parsed.comparison,
                 dashes=parsed.dashes,
             )
-            table.rows[parsed.row] = table.row
+            table.rows[parsed.row] = read_state.row
         elif parsed.subrow is not None:
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
@@ -1270,7 +1143,7 @@ def read_rows(
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
             pending_y = None
-            if table.row is None:
+            if read_state.row is None:
                 table.problems.append(f"page {page.number}: item {parsed.item} below no row")
                 current = None
                 continue
@@ -1292,20 +1165,28 @@ def read_rows(
                         f"page {page.number}: item {parsed.item}: unknown shape in label "
                         f"({' '.join(bad_label)})"
                     )
+            try:
+                item_kind, item_account, item_product = profile.classify_item_no(parsed.item)
+            except ValueError as exc:
+                table.problems.append(f"page {page.number}: {exc}")
+                item_kind, item_account, item_product = None, None, None
             current = Item(
                 parsed.item,
-                table.row.number,
+                read_state.row.number,
                 page.number,
                 parsed.groups,
                 parsed.words,
                 parsed.amounts,
                 comparison=parsed.comparison,
                 dashes=parsed.dashes,
+                item_kind=item_kind,
+                account=item_account,
+                product=item_product,
             )
-            if table.row.number in form_totals:
+            if read_state.row.number in form_totals:
                 table.extra.append(current)
             else:
-                table.row.items.append(current)
+                read_state.row.items.append(current)
         elif layout.three_line and parsed.marks:
             pending_groups, pending_words = [], []
             pending_amounts, pending_twice, pending_unknown = {}, [], []
@@ -1415,36 +1296,7 @@ def read_rows(
             pending_amounts, pending_twice, pending_unknown = {}, [], []
             pending_y = None
             current = None
-    table.last = current
-
-
-@dataclass
-class Reading:
-    """What was read from a document: its tables, and the pages that failed."""
-
-    tables: list[Table] = field(default_factory=list)
-    skipped: list[tuple[int, str]] = field(default_factory=list)
-    outlined: list[int] = field(default_factory=list)
-    tax_overviews: list[TaxOverviewTable] = field(default_factory=list)
-    tax_overview_unreadable: list[tuple[int, str]] = field(default_factory=list)
-    pages: int = 0
-    repaired: int = 0
-    unknown: int = 0
-    alphabet_size: int = 0
-    dropped_shapes: list[tuple[str, ...]] = field(default_factory=list)
-
-    @property
-    def document_kind(self) -> str | None:
-        """The document kind inferred from the tables read, or None when no tables were read."""
-        if not self.tables:
-            return None
-        return self.tables[0].document_kind
-
-    @property
-    def year(self) -> int | None:
-        """The fiscal year of the document's tables, or None when none or mixed."""
-        years = {table.year for table in self.tables}
-        return next(iter(years)) if len(years) == 1 else None
+    read_state.last = current
 
 
 def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
@@ -1645,6 +1497,7 @@ def read_tables(
     """
     reading = Reading()
     tables = reading.tables
+    read_states: dict[int, _ReadState] = {}
     in_project_list = False
     for page in pages:
         reading.pages += 1
@@ -1778,7 +1631,14 @@ def read_tables(
                 )
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
-        read_rows(table, page, body, columns, profile=profile)
+        read_rows(
+            table,
+            page,
+            body,
+            columns,
+            profile=profile,
+            state=read_states.setdefault(id(table), _ReadState()),
+        )
     seen_bare: dict[
         tuple[tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool], bool], int
     ] = {}

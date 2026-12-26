@@ -18,11 +18,12 @@ import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol
-
-import psycopg
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from malenter import config, db
+
+if TYPE_CHECKING:
+    import psycopg
 
 DATASET_CADENCES = frozenset({"yearly", "daily", "hourly", "realtime"})
 SPDX_LICENCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
@@ -235,6 +236,8 @@ def register_datasets(
         )
         raise RegisterError(msg)
 
+    import psycopg
+
     outcomes: list[RegisterOutcome] = []
     try:
         with connection.transaction(), connection.cursor() as cur:
@@ -342,6 +345,8 @@ def run_register_cli(
     Returns:
         ``0`` on success, ``1`` on any configuration, privilege or database error.
     """
+    import psycopg
+
     args = _build_parser(prog=prog).parse_args(argv)
     try:
         target: DatasetInstance | Path

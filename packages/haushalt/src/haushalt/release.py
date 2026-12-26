@@ -142,7 +142,7 @@ from haushalt.tax_overview import (
     serialize_calculated_sources,
 )
 from haushalt.topics import TopicsValidationError, validate_topics_against_release
-from haushaltsrecht import StateProfile
+from haushaltsrecht import InvalidFrameworkCodeError, StateProfile
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
 from malenter.release import (
@@ -170,7 +170,7 @@ from malenter.release import (
 )
 
 DATASET_ID = "haushalt"
-ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
+ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding", "sums_only", "unchecked"})
 MIN_OVERALL_PLAN_PARSER_VERSION: tuple[int, ...] = (0, 2, 0)
 
 
@@ -221,6 +221,11 @@ AMOUNTS_COLUMNS: tuple[str, ...] = (
     "replaced_document_sha256",
     "replaced_page",
     "supplement_derived",
+    "item_kind",
+    "account",
+    "product",
+    "source_line",
+    "replaced_source_line",
 )
 
 UNITS_COLUMNS: tuple[str, ...] = (
@@ -252,6 +257,7 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "tax_overview_unreadable",
     "skipped_pages",
     "outlined_pages",
+    "source_lines",
 )
 
 TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
@@ -381,6 +387,7 @@ class RefiledTable:
     group_title_en: str | None = None
     group_reason: str | None = None
     group_reason_en: str | None = None
+    source_line: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
@@ -414,7 +421,7 @@ class AmendedCell:
 
     plan_year: int
     document_sha256: str
-    page: int
+    page: int | None
     unit_slug: str
     unit_level: str
     unit_key: str | None
@@ -436,6 +443,7 @@ class AmendedCell:
     group_title_en: str | None = None
     group_reason: str | None = None
     group_reason_en: str | None = None
+    source_line: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied amend entry for ``manifest.json``."""
@@ -741,6 +749,7 @@ class _LoadedPlan:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
 
 @dataclass(frozen=True)
@@ -763,6 +772,8 @@ class _LoadedTable:
     check_status: str
     check_notes: str | None
     pages: tuple[int, ...] = ()
+    source_lines: tuple[int, ...] = ()
+    form_free: bool = False
 
 
 @dataclass(frozen=True)
@@ -1265,6 +1276,7 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         outlined_pages=_parse_int_list(row[15]) if len(row) > 15 else (),
         tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
         diagnostics_recorded=diagnostics_recorded if len(row) > 16 else True,
+        source_lines=None if len(row) <= 17 or row[17] is None else int(row[17]),
     )
 
 
@@ -1288,7 +1300,8 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             d.source_date,
             cl.skipped_pages,
             cl.outlined_pages,
-            cl.tax_overview_unreadable
+            cl.tax_overview_unreadable,
+            d.source_lines
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1325,7 +1338,8 @@ def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_Load
             d.source_date,
             cl.skipped_pages,
             cl.outlined_pages,
-            cl.tax_overview_unreadable
+            cl.tax_overview_unreadable,
+            d.source_lines
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1371,7 +1385,8 @@ def _fetch_load_units(cur: psycopg.Cursor[Any], load_id: int) -> list[_LoadedUni
 def _fetch_load_tables(cur: psycopg.Cursor[Any], load_id: int) -> list[_LoadedTable]:
     rows = cur.execute(
         """
-        SELECT id, unit_id, statement, part, check_status, check_notes, pages
+        SELECT id, unit_id, statement, part, check_status, check_notes, pages,
+               source_lines, form_free
         FROM haushalt.plan_table
         WHERE load_id = %s
         ORDER BY unit_id ASC, statement ASC, part ASC, id ASC
@@ -1387,6 +1402,8 @@ def _fetch_load_tables(cur: psycopg.Cursor[Any], load_id: int) -> list[_LoadedTa
             check_status=str(row[4]),
             check_notes=None if row[5] is None else str(row[5]),
             pages=tuple(int(p) for p in row[6]) if len(row) > 6 and row[6] else (),
+            source_lines=tuple(int(p) for p in row[7]) if len(row) > 7 and row[7] else (),
+            form_free=bool(row[8]) if len(row) > 8 else False,
         )
         for row in rows
     ]
@@ -1538,7 +1555,11 @@ def _fetch_table_lines(
             a.column_no,
             a.kind,
             a.fiscal_year,
-            a.amount_eur
+            a.amount_eur,
+            l.item_kind,
+            l.account,
+            l.product,
+            l.source_line
         FROM haushalt.line l
         LEFT JOIN haushalt.amount a ON a.line_id = l.id
         WHERE l.table_id = ANY(%s)
@@ -1553,14 +1574,18 @@ def _fetch_table_lines(
             tuple[
                 int,
                 int,
-                int,
+                int | None,
                 str | None,
                 bool | None,
                 bool,
                 tuple[str, ...],
                 str,
-                int,
+                int | None,
                 list[TableAmount],
+                str | None,
+                str | None,
+                str | None,
+                int | None,
             ]
         ],
     ] = {tid: [] for tid in table_ids}
@@ -1576,14 +1601,18 @@ def _fetch_table_lines(
                 (
                     line_id,
                     int(row[2]),
-                    int(row[3]),
+                    None if row[3] is None else int(row[3]),
                     None if row[4] is None else str(row[4]),
                     None if row[5] is None else bool(row[5]),
                     bool(row[6]),
                     tuple(str(g) for g in (row[7] or ())),
                     str(row[8]),
-                    int(row[9]),
+                    None if row[9] is None else int(row[9]),
                     amounts_list,
+                    None if len(row) <= 14 or row[14] is None else str(row[14]),
+                    None if len(row) <= 15 or row[15] is None else str(row[15]),
+                    None if len(row) <= 16 or row[16] is None else str(row[16]),
+                    None if len(row) <= 17 or row[17] is None else int(row[17]),
                 )
             )
         if row[10] is not None:
@@ -1609,6 +1638,10 @@ def _fetch_table_lines(
                 label=label,
                 page=page,
                 amounts=tuple(amounts_list),
+                item_kind=item_kind,
+                account=account,
+                product=product,
+                source_line=source_line,
             )
             for (
                 line_id,
@@ -1621,6 +1654,10 @@ def _fetch_table_lines(
                 label,
                 page,
                 amounts_list,
+                item_kind,
+                account,
+                product,
+                source_line,
             ) in entries
         )
         for tid, entries in by_table.items()
@@ -1639,7 +1676,7 @@ def _result_figures_from_lines(
     )
     by_col: dict[ColumnKey, dict[int, int]] = {}
     for line in lines:
-        if line.item_no is not None or line.row_no not in summary_rows:
+        if line.item_no is not None or line.row_no is None or line.row_no not in summary_rows:
             continue
         for amt in line.amounts:
             col = ColumnKey(kind=amt.kind, fiscal_year=amt.fiscal_year)
@@ -1674,7 +1711,11 @@ def _fetch_supplement_table_lines(
             a.kind,
             a.fiscal_year,
             a.amount_eur,
-            a.supplement_part
+            a.supplement_part,
+            l.item_kind,
+            l.account,
+            l.product,
+            l.source_line
         FROM haushalt.line l
         LEFT JOIN haushalt.amount a ON a.line_id = l.id
         WHERE l.table_id = ANY(%s)
@@ -1688,14 +1729,18 @@ def _fetch_supplement_table_lines(
         list[
             tuple[
                 int,
-                int,
+                int | None,
                 str | None,
                 bool | None,
                 bool,
                 tuple[str, ...],
                 str,
-                int,
+                int | None,
                 list[SupplementCell],
+                str | None,
+                str | None,
+                str | None,
+                int | None,
             ]
         ],
     ] = {tid: [] for tid in table_ids}
@@ -1710,14 +1755,18 @@ def _fetch_supplement_table_lines(
             by_table.setdefault(tid, []).append(
                 (
                     int(row[2]),
-                    int(row[3]),
+                    None if row[3] is None else int(row[3]),
                     None if row[4] is None else str(row[4]),
                     None if row[5] is None else bool(row[5]),
                     bool(row[6]),
                     tuple(str(g) for g in (row[7] or ())),
                     str(row[8]),
-                    int(row[9]),
+                    None if row[9] is None else int(row[9]),
                     cells_list,
+                    None if len(row) <= 15 or row[15] is None else str(row[15]),
+                    None if len(row) <= 16 or row[16] is None else str(row[16]),
+                    None if len(row) <= 17 or row[17] is None else str(row[17]),
+                    None if len(row) <= 18 or row[18] is None else int(row[18]),
                 )
             )
         if row[10] is not None:
@@ -1743,6 +1792,10 @@ def _fetch_supplement_table_lines(
                 label=label,
                 page=page,
                 cells=tuple(cells_list),
+                item_kind=item_kind,
+                account=account,
+                product=product,
+                source_line=source_line,
             )
             for (
                 position,
@@ -1754,6 +1807,10 @@ def _fetch_supplement_table_lines(
                 label,
                 page,
                 cells_list,
+                item_kind,
+                account,
+                product,
+                source_line,
             ) in entries
         )
         for tid, entries in by_table.items()
@@ -1799,7 +1856,7 @@ def _build_loaded_supplement(
         title=supp.title,
         official_url=supp.official_url,
         sha256=supp.sha256,
-        pages=supp.pages,
+        pages=supp.pages or 0,
         fetched_at=supp.fetched_at,
         source_date=supp.source_date,
         tables=supp_tables,
@@ -1808,6 +1865,7 @@ def _build_loaded_supplement(
         outlined_pages=supp.outlined_pages,
         tax_overview_unreadable=supp.tax_overview_unreadable,
         diagnostics_recorded=supp.diagnostics_recorded,
+        source_lines=supp.source_lines,
     )
 
 
@@ -1943,6 +2001,20 @@ def _evaluate_plans(
             )
             moved.append((table, eff_table))
             refiled_table_ids.add(table.table_id)
+            from_code = assigned_code_by_load_slug.get((plan.load_id, from_unit.slug))
+            if from_code is None:
+                try:
+                    from_code = derive_framework_code(
+                        level=from_unit.level,
+                        key=from_unit.key,
+                        printed_code=from_unit.code,
+                        key_levels=instance.framework.key_levels,
+                        unit=from_unit.slug,
+                        profile=instance.profile,
+                    )
+                except InvalidFrameworkCodeError:
+                    # A refiled-away heading may carry an unfit key and needs no code at all.
+                    from_code = None
             refiled_drafts.append(
                 (
                     table.table_id,
@@ -1962,15 +2034,7 @@ def _evaluate_plans(
                         note=refile_entry.note,
                         part=table.part,
                         note_en=refile_entry.note_en,
-                        from_code=assigned_code_by_load_slug.get((plan.load_id, from_unit.slug))
-                        or derive_framework_code(
-                            level=from_unit.level,
-                            key=from_unit.key,
-                            printed_code=from_unit.code,
-                            key_levels=instance.framework.key_levels,
-                            unit=from_unit.slug,
-                            profile=instance.profile,
-                        ),
+                        from_code=from_code,
                         group_id=refile_entry.group,
                         group_title=refile_entry.group_title,
                         group_title_en=refile_entry.group_title_en,
@@ -2533,29 +2597,42 @@ def _evaluate_plans(
             assign_entry = matched_assigns.get(ref_idx)
             if assign_entry is None:
                 continue
-            if unit.slug not in published_slugs:
-                msg = (
-                    "Invalid assign entry in corrections.toml "
-                    f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
-                    f"{assign_entry.describe()}"
+            repairs_unfit_code = False
+            try:
+                derive_framework_code(
+                    level=unit.level,
+                    key=unit.key,
+                    printed_code=unit.code,
+                    key_levels=instance.framework.key_levels,
+                    unit=unit.slug,
+                    profile=instance.profile,
                 )
-                raise CorrectionsError(msg)
-            if unit.slug not in leaf_slugs:
-                if tree.leaves_by_unit[unit.slug]:
+            except InvalidFrameworkCodeError:
+                repairs_unfit_code = True
+            if not repairs_unfit_code:
+                if unit.slug not in published_slugs:
                     msg = (
                         "Invalid assign entry in corrections.toml "
-                        f"(unit {unit.slug!r} is not a leaf in plan {plan.plan_year}; "
-                        "assign its leaf unit(s) instead): "
+                        f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
                         f"{assign_entry.describe()}"
                     )
-                else:
-                    msg = (
-                        "Invalid assign entry in corrections.toml "
-                        f"(unit {unit.slug!r} has no released result table in plan "
-                        f"{plan.plan_year} and is not a task-lens leaf): "
-                        f"{assign_entry.describe()}"
-                    )
-                raise CorrectionsError(msg)
+                    raise CorrectionsError(msg)
+                if unit.slug not in leaf_slugs:
+                    if tree.leaves_by_unit[unit.slug]:
+                        msg = (
+                            "Invalid assign entry in corrections.toml "
+                            f"(unit {unit.slug!r} is not a leaf in plan {plan.plan_year}; "
+                            "assign its leaf unit(s) instead): "
+                            f"{assign_entry.describe()}"
+                        )
+                    else:
+                        msg = (
+                            "Invalid assign entry in corrections.toml "
+                            f"(unit {unit.slug!r} has no released result table in plan "
+                            f"{plan.plan_year} and is not a task-lens leaf): "
+                            f"{assign_entry.describe()}"
+                        )
+                    raise CorrectionsError(msg)
             assigned_by_slug[unit.slug] = assign_entry.code
             assigned_records.append(
                 AssignedCode(
@@ -2634,9 +2711,12 @@ def _evaluate_plans(
             and table.statement == "result"
             for table in tables
         )
+        has_form_free_table = any(table.form_free for table in tables)
         stale_parser_load = (
             plan.kind != "annual_accounts"
             and not has_loaded_overall_result
+            and not has_form_free_table
+            and plan.pages is not None
             and _is_stale_parser_version(plan.parser_version)
         )
 
@@ -2726,9 +2806,14 @@ def _evaluate_plans(
                                         amount_eur=a.amount_eur,
                                         document_sha256=plan.sha256,
                                         page=ln.page,
+                                        source_line=ln.source_line,
                                     )
                                     for a in ln.amounts
                                 ),
+                                item_kind=ln.item_kind,
+                                account=ln.account,
+                                product=ln.product,
+                                source_line=ln.source_line,
                             )
                             for ln in eff_lines
                         ),
@@ -2738,6 +2823,7 @@ def _evaluate_plans(
             plan_unit_codes = {
                 slug: resolve_unit_code(unit, instance, assigned_by_slug)
                 for slug, unit in tree.units.items()
+                if slug in published_slugs
             }
             supp_eval = apply_supplements(
                 plan_year=plan.plan_year,
@@ -2911,6 +2997,22 @@ def resolve_unit_code(
     )
 
 
+def _resolve_item_fields(
+    item_no: str | None,
+    item_kind: str | None,
+    account: str | None,
+    product: str | None,
+    *,
+    profile: StateProfile,
+) -> tuple[str | None, str | None, str | None]:
+    if item_kind is not None:
+        return item_kind, account, product
+    if item_no is not None:
+        kind, acct, prod = profile.classify_item_no(item_no)
+        return kind, acct, product if product is not None else prod
+    return None, None, product
+
+
 def _insert_published_plan(
     cur: psycopg.Cursor[Any],
     *,
@@ -2920,18 +3022,39 @@ def _insert_published_plan(
     evaluated: _EvaluatedPlan,
 ) -> None:
     loaded = evaluated.loaded
-    if loaded.pages is None:
-        msg = f"Document {loaded.sha256} for plan {loaded.plan_year} has null page count"
-        raise ReleaseError(msg)
+    doc_pages: int
+    doc_source_lines: int | None
+    if loaded.pages is not None:
+        doc_pages = loaded.pages
+        doc_source_lines = None
+    elif loaded.source_lines is not None:
+        doc_pages = 0
+        doc_source_lines = loaded.source_lines
+    else:
+        max_sl_row = cur.execute(
+            """
+            SELECT MAX(l.source_line)
+            FROM haushalt.plan_table pt
+            JOIN haushalt.line l ON l.table_id = pt.id
+            WHERE pt.load_id = %s
+            """,
+            (loaded.load_id,),
+        ).fetchone()
+        max_sl = None if max_sl_row is None or max_sl_row[0] is None else int(max_sl_row[0])
+        if max_sl is None:
+            msg = f"Document {loaded.sha256} for plan {loaded.plan_year} has null page count"
+            raise ReleaseError(msg)
+        doc_pages = 0
+        doc_source_lines = max_sl
 
     cur.execute(
         """
         INSERT INTO published.haushalt_document (
             release_id, plan_year, kind, title, official_url,
             sha256, pages, fetched_at, tables, held_back, supplement, source_date,
-            tax_overview_unreadable, skipped_pages, outlined_pages
+            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
         """,
         (
             release_id,
@@ -2940,7 +3063,7 @@ def _insert_published_plan(
             loaded.title,
             loaded.official_url,
             loaded.sha256,
-            loaded.pages,
+            doc_pages,
             loaded.fetched_at,
             len(evaluated.candidate_table_ids),
             len(evaluated.summary.held_back_tables),
@@ -2949,6 +3072,7 @@ def _insert_published_plan(
             json.dumps(list(loaded.tax_overview_unreadable), ensure_ascii=False),
             json.dumps(list(loaded.skipped_pages), ensure_ascii=False),
             list(loaded.outlined_pages),
+            doc_source_lines,
         ),
     )
     for app_supp in evaluated.summary.applied_supplements:
@@ -2957,9 +3081,9 @@ def _insert_published_plan(
             INSERT INTO published.haushalt_document (
                 release_id, plan_year, kind, title, official_url,
                 sha256, pages, fetched_at, tables, held_back, supplement, source_date,
-                tax_overview_unreadable, skipped_pages, outlined_pages
+                tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
             """,
             (
                 release_id,
@@ -2977,6 +3101,7 @@ def _insert_published_plan(
                 json.dumps(list(app_supp.tax_overview_unreadable), ensure_ascii=False),
                 json.dumps(list(app_supp.skipped_pages), ensure_ascii=False),
                 list(app_supp.outlined_pages),
+                app_supp.source_lines,
             ),
         )
     held_rows = sorted(
@@ -2990,14 +3115,15 @@ def _insert_published_plan(
         cur.executemany(
             """
             INSERT INTO published.haushalt_held_back (
-                release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason,
-                note_en
+                release_id, plan_year, sha256, unit_slug, level, key, unit_name, statement, part,
+                reason, note_en
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
                     release_id,
+                    loaded.plan_year,
                     loaded.sha256,
                     held.unit_slug,
                     held.level,
@@ -3038,6 +3164,7 @@ def _insert_published_plan(
         correction_rows.append(
             (
                 release_id,
+                loaded.plan_year,
                 loaded.sha256,
                 corr_position,
                 "refile",
@@ -3073,6 +3200,7 @@ def _insert_published_plan(
                 None,
                 None,
                 None,
+                None,
             )
         )
     for am in ordered_amends:
@@ -3080,6 +3208,7 @@ def _insert_published_plan(
         correction_rows.append(
             (
                 release_id,
+                loaded.plan_year,
                 loaded.sha256,
                 corr_position,
                 "amend",
@@ -3115,6 +3244,7 @@ def _insert_published_plan(
                 None,
                 None,
                 None,
+                am.source_line,
             )
         )
     ordered_zeroed = sorted(
@@ -3126,6 +3256,7 @@ def _insert_published_plan(
         correction_rows.append(
             (
                 release_id,
+                loaded.plan_year,
                 loaded.sha256,
                 corr_position,
                 "zero_table",
@@ -3161,13 +3292,14 @@ def _insert_published_plan(
                 list(zt.evidence_pages),
                 zt.printed_source,
                 json.dumps(list(zt.printed_totals), ensure_ascii=False),
+                None,
             )
         )
     if correction_rows:
         cur.executemany(
             """
             INSERT INTO published.haushalt_correction (
-                release_id, sha256, position, kind,
+                release_id, plan_year, sha256, position, kind,
                 unit_slug, unit_level, unit_key, unit_name,
                 statement, part, page,
                 printed_level, printed_key, printed_name,
@@ -3175,10 +3307,11 @@ def _insert_published_plan(
                 printed_eur, corrected_eur, note, note_en,
                 unit_is_whole_budget, printed_code, printed_unit_slug,
                 group_id, group_title, group_title_en, group_reason, group_reason_en,
-                printed_pages, evidence_pages, printed_source, printed_totals
+                printed_pages, evidence_pages, printed_source, printed_totals,
+                source_line
             )
             VALUES (
-                %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
                 %s, %s, %s, %s,
                 %s, %s, %s,
                 %s, %s, %s,
@@ -3186,7 +3319,8 @@ def _insert_published_plan(
                 %s, %s, %s, %s,
                 %s, %s, %s,
                 %s, %s, %s, %s, %s,
-                %s, %s, %s, %s::jsonb
+                %s, %s, %s, %s::jsonb,
+                %s
             )
             """,
             correction_rows,
@@ -3252,6 +3386,15 @@ def _insert_published_plan(
                 cell.replaced_document_sha256,
                 cell.replaced_page,
                 cell.supplement_derived,
+                *_resolve_item_fields(
+                    line.item_no,
+                    line.item_kind,
+                    line.account,
+                    line.product,
+                    profile=instance.profile,
+                ),
+                cell.source_line,
+                cell.replaced_source_line,
             )
             for tbl in sorted(
                 evaluated.supplemented_tables,
@@ -3288,12 +3431,17 @@ def _insert_published_plan(
                     replaced_amount_eur,
                     replaced_document_sha256,
                     replaced_page,
-                    supplement_derived
+                    supplement_derived,
+                    item_kind,
+                    account,
+                    product,
+                    source_line,
+                    replaced_source_line
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                 )
                 """,
                 supp_amount_rows,
@@ -3324,6 +3472,15 @@ def _insert_published_plan(
                     d.supplement,
                     d.supplement_document_sha256,
                     d.supplement_page,
+                    *_resolve_item_fields(
+                        d.item_no,
+                        d.item_kind,
+                        d.account,
+                        d.product,
+                        profile=instance.profile,
+                    ),
+                    d.source_line,
+                    d.supplement_source_line,
                 )
                 for d in sorted(
                     evaluated.dropped_item_cells,
@@ -3355,12 +3512,17 @@ def _insert_published_plan(
                     page,
                     supplement,
                     supplement_document_sha256,
-                    supplement_page
+                    supplement_page,
+                    item_kind,
+                    account,
+                    product,
+                    source_line,
+                    supplement_source_line
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s
+                    %s, %s, %s, %s, %s, %s, %s, %s
                 )
                 """,
                 dropped_rows,
@@ -3380,6 +3542,7 @@ def _insert_published_plan(
                     o.amount_eur,
                     o.document_sha256,
                     o.page,
+                    o.source_line,
                 )
                 for o in sorted(
                     evaluated.supplement_overall_cells,
@@ -3400,11 +3563,12 @@ def _insert_published_plan(
                     fiscal_year,
                     amount_eur,
                     document_sha256,
-                    page
+                    page,
+                    source_line
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s
+                    %s, %s, %s
                 )
                 """,
                 overall_rows,
@@ -3436,7 +3600,11 @@ def _insert_published_plan(
                     amount_eur,
                     check_status,
                     document_sha256,
-                    page
+                    page,
+                    item_kind,
+                    account,
+                    product,
+                    source_line
                 )
                 SELECT
                     %s,
@@ -3458,7 +3626,11 @@ def _insert_published_plan(
                     a.amount_eur,
                     pt.check_status,
                     %s,
-                    l.page
+                    l.page,
+                    l.item_kind,
+                    l.account,
+                    l.product,
+                    l.source_line
                 FROM haushalt.plan_table pt
                 JOIN haushalt.unit u ON u.id = pt.unit_id
                 JOIN haushalt.line l ON l.table_id = pt.id
@@ -3506,6 +3678,15 @@ def _insert_published_plan(
                         None,
                         None,
                         None,
+                        *_resolve_item_fields(
+                            line.item_no,
+                            line.item_kind,
+                            line.account,
+                            line.product,
+                            profile=instance.profile,
+                        ),
+                        line.source_line,
+                        None,
                     )
                     for line in sorted(override.amended_lines, key=lambda ln: ln.position)
                     for amt in sorted(line.amounts, key=lambda a: a.column_no)
@@ -3538,12 +3719,17 @@ def _insert_published_plan(
                             replaced_amount_eur,
                             replaced_document_sha256,
                             replaced_page,
-                            supplement_derived
+                            supplement_derived,
+                            item_kind,
+                            account,
+                            product,
+                            source_line,
+                            replaced_source_line
                         )
                         VALUES (
                             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s, %s
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                         )
                         """,
                         amended_amount_rows,
@@ -3571,7 +3757,11 @@ def _insert_published_plan(
                     amount_eur,
                     check_status,
                     document_sha256,
-                    page
+                    page,
+                    item_kind,
+                    account,
+                    product,
+                    source_line
                 )
                 SELECT
                     %s,
@@ -3593,7 +3783,11 @@ def _insert_published_plan(
                     a.amount_eur,
                     %s,
                     %s,
-                    l.page
+                    l.page,
+                    l.item_kind,
+                    l.account,
+                    l.product,
+                    l.source_line
                 FROM haushalt.plan_table pt
                 JOIN haushalt.line l ON l.table_id = pt.id
                 JOIN haushalt.amount a ON a.line_id = l.id
@@ -3677,15 +3871,15 @@ def _build_snapshot_for_income_checks(
     tax_rows: Sequence[Any],
     tax_corrections: Sequence[Any],
     profile: StateProfile,
-    held_back_by_sha: Mapping[str, Sequence[HeldBackRow]] | None = None,
-    corrections_by_sha: Mapping[str, Sequence[CorrectionRow]] | None = None,
+    held_back_by_doc: Mapping[tuple[int, str], Sequence[HeldBackRow]] | None = None,
+    corrections_by_doc: Mapping[tuple[int, str], Sequence[CorrectionRow]] | None = None,
 ) -> PublishedRelease | None:
     if not documents_rows or not amounts_rows:
         return None
     from malenter.freeze import ReleaseRow
 
-    held_map: Mapping[str, Sequence[HeldBackRow]] = held_back_by_sha or {}
-    corr_map: Mapping[str, Sequence[CorrectionRow]] = corrections_by_sha or {}
+    held_map: Mapping[tuple[int, str], Sequence[HeldBackRow]] = held_back_by_doc or {}
+    corr_map: Mapping[tuple[int, str], Sequence[CorrectionRow]] = corrections_by_doc or {}
 
     has_supplements = any(len(r) > 9 and r[9] is not None for r in documents_rows)
     dropped_rows_raw = (
@@ -3694,7 +3888,8 @@ def _build_snapshot_for_income_checks(
             SELECT ars, plan_year, statement, unit_slug, part, position, row_no,
                    item_no, breakdown, is_total, account_groups, label, column_no,
                    kind, fiscal_year, amount_eur, check_status, document_sha256, page,
-                   supplement, supplement_document_sha256, supplement_page
+                   supplement, supplement_document_sha256, supplement_page,
+                   item_kind, account, product, source_line, supplement_source_line
             FROM published.haushalt_dropped_item
             WHERE release_id = %s
             ORDER BY plan_year, statement, unit_slug, part, position, column_no
@@ -3740,13 +3935,14 @@ def _build_snapshot_for_income_checks(
             fetched_at=r[6],
             tables=int(r[7]),
             held_back=int(r[8]),
-            held_back_tables=tuple(held_map.get(str(r[4]).strip(), ())),
-            corrections=tuple(corr_map.get(str(r[4]).strip(), ())),
+            held_back_tables=tuple(held_map.get((int(r[0]), str(r[4]).strip()), ())),
+            corrections=tuple(corr_map.get((int(r[0]), str(r[4]).strip()), ())),
             supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
             source_date=None if len(r) <= 10 else r[10],
             tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
             skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
             outlined_pages=_parse_int_list(r[13]) if len(r) > 13 else (),
+            source_lines=None if len(r) <= 14 or r[14] is None else int(r[14]),
         )
         for r in documents_rows
     )
@@ -3774,7 +3970,7 @@ def _build_snapshot_for_income_checks(
             unit_slug=str(r[3]),
             part=int(r[4]),
             position=int(r[5]),
-            row_no=int(r[6]),
+            row_no=None if r[6] is None else int(r[6]),
             item_no=None if r[7] is None else str(r[7]),
             breakdown=None if r[8] is None else bool(r[8]),
             is_total=bool(r[9]),
@@ -3794,6 +3990,11 @@ def _build_snapshot_for_income_checks(
             ),
             replaced_page=None if len(r) <= 22 or r[22] is None else int(r[22]),
             supplement_derived=None if len(r) <= 23 or r[23] is None else str(r[23]),
+            item_kind=None if len(r) <= 24 or r[24] is None else str(r[24]),
+            account=None if len(r) <= 25 or r[25] is None else str(r[25]),
+            product=None if len(r) <= 26 or r[26] is None else str(r[26]),
+            source_line=None if len(r) <= 27 or r[27] is None else int(r[27]),
+            replaced_source_line=None if len(r) <= 28 or r[28] is None else int(r[28]),
         )
         for r in amounts_rows
     )
@@ -3817,10 +4018,15 @@ def _build_snapshot_for_income_checks(
             amount_eur=int(r[15]),
             check_status=str(r[16]),
             document_sha256=str(r[17]).strip(),
-            page=int(r[18]),
+            page=None if r[18] is None else int(r[18]),
             supplement=int(r[19]),
             supplement_document_sha256=str(r[20]).strip(),
             supplement_page=None if r[21] is None else int(r[21]),
+            item_kind=None if len(r) <= 22 or r[22] is None else str(r[22]),
+            account=None if len(r) <= 23 or r[23] is None else str(r[23]),
+            product=None if len(r) <= 24 or r[24] is None else str(r[24]),
+            source_line=None if len(r) <= 25 or r[25] is None else int(r[25]),
+            supplement_source_line=None if len(r) <= 26 or r[26] is None else int(r[26]),
         )
         for r in dropped_rows_raw
         if len(r) >= 22
@@ -4432,9 +4638,9 @@ def _insert_published_tax_overview(
                 release_id, ars, position, line_code, section, is_total, label,
                 fiscal_year, kind, amount_eur, precision_eur, source_kind,
                 source_plan_year, source_supplement, document_sha256, page,
-                selected, footnote, calculated_sources
+                selected, footnote, calculated_sources, source_line
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -4457,6 +4663,7 @@ def _insert_published_tax_overview(
                     r.selected,
                     r.footnote,
                     serialize_calculated_sources(r.calculated_sources),
+                    None,
                 )
                 for pos, r in enumerate(rows, 1)
             ],
@@ -4506,7 +4713,8 @@ def _fetch_published_export_rows(
             item_no, breakdown, is_total, account_groups, label, column_no,
             kind, fiscal_year, amount_eur, check_status, document_sha256, page,
             supplement, replaced_amount_eur, replaced_document_sha256, replaced_page,
-            supplement_derived
+            supplement_derived,
+            item_kind, account, product, source_line, replaced_source_line
         FROM published.haushalt_amount
         WHERE release_id = %s
         ORDER BY plan_year, statement, unit_slug, part, position, column_no
@@ -4530,7 +4738,7 @@ def _fetch_published_export_rows(
         SELECT
             plan_year, kind, title, official_url, sha256, pages, fetched_at,
             tables, held_back, supplement, source_date,
-            tax_overview_unreadable, skipped_pages, outlined_pages
+            tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
         FROM published.haushalt_document
         WHERE release_id = %s
         ORDER BY plan_year, sha256
@@ -4755,12 +4963,12 @@ def release(
             whole_budget_levels = frozenset(
                 (OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level, *instance.root_levels)
             )
-            snapshot_held_by_sha: dict[str, list[HeldBackRow]] = {}
-            snapshot_corr_by_sha: dict[str, list[CorrectionRow]] = {}
+            snapshot_held_by_doc: dict[tuple[int, str], list[HeldBackRow]] = {}
+            snapshot_corr_by_doc: dict[tuple[int, str], list[CorrectionRow]] = {}
             for item in passing:
-                sha = item.loaded.sha256.strip()
+                doc_key = (item.loaded.plan_year, item.loaded.sha256.strip())
                 if item.summary.held_back_tables:
-                    snapshot_held_by_sha[sha] = [
+                    snapshot_held_by_doc[doc_key] = [
                         HeldBackRow(
                             unit_slug=h.unit_slug,
                             level=h.level,
@@ -4901,7 +5109,7 @@ def release(
                         )
                     )
                 if corr_list:
-                    snapshot_corr_by_sha[sha] = corr_list
+                    snapshot_corr_by_doc[doc_key] = corr_list
             snapshot = _build_snapshot_for_income_checks(
                 cur,
                 release_id=release_id,
@@ -4917,8 +5125,8 @@ def release(
                 tax_rows=tax_reconciled.rows,
                 tax_corrections=tax_reconciled.corrections,
                 profile=instance.profile,
-                held_back_by_sha=snapshot_held_by_sha,
-                corrections_by_sha=snapshot_corr_by_sha,
+                held_back_by_doc=snapshot_held_by_doc,
+                corrections_by_doc=snapshot_corr_by_doc,
             )
             accounts_column_checks = (
                 compute_accounts_column_checks(
