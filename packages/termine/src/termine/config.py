@@ -1,0 +1,259 @@
+"""Runtime environment and calendar fetch settings for ``termine``.
+
+This module (together with ``termine.cli``) is the only place in ``termine``
+that reads ``os.environ``. Credentials never appear in ``repr``, ``str``, logs
+or error messages.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from malenter.config import ConfigError
+from malenter.instance import (
+    field_error,
+    read_toml,
+    reject_unknown_keys,
+    require_non_empty_str,
+)
+
+FTPS_HOST_ENV = "TERMINE_FTPS_HOST"
+FTPS_USER_ENV = "TERMINE_FTPS_USER"
+FTPS_PASSWORD_ENV = "TERMINE_FTPS_PASSWORD"
+FTPS_PORT_ENV = "TERMINE_FTPS_PORT"
+FTPS_DIR_ENV = "TERMINE_FTPS_DIR"
+FTPS_CA_FILE_ENV = "TERMINE_FTPS_CA_FILE"
+
+INSTANCE_ENV = "TERMINE_INSTANCE"
+STATE_DIR_ENV = "TERMINE_STATE_DIR"
+ORIGINALS_DIR_ENV = "TERMINE_ORIGINALS_DIR"
+READINGS_DIR_ENV = "TERMINE_READINGS_DIR"
+RELEASED_BY_ENV = "TERMINE_RELEASED_BY"
+
+DEFAULT_FETCH_TIMEOUT_SECONDS = 30.0
+DEFAULT_FETCH_MAX_BYTES = 10 * 1024 * 1024
+DEFAULT_FETCH_DELAY_SECONDS = 1.0
+DEFAULT_FETCH_MAX_REDIRECTS = 5
+DEFAULT_INITIAL_BACKOFF_SECONDS = 3600
+DEFAULT_MAX_BACKOFF_SECONDS = 86400
+DEFAULT_STATE_DIR = Path("_workspace/termine/state")
+DEFAULT_ORIGINALS_DIR = Path("_workspace/termine/originals")
+DEFAULT_RELEASED_BY = "termine-round"
+
+_FETCH_TOML_KEYS: frozenset[str] = frozenset(
+    {
+        "user_agent",
+        "timeout_seconds",
+        "max_bytes",
+        "delay_seconds",
+        "max_redirects",
+        "initial_backoff_seconds",
+        "max_backoff_seconds",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class FtpsSettings:
+    """Validated FTPS upload target settings; redacts ``password`` everywhere."""
+
+    host: str
+    user: str
+    password: str
+    port: int = 21
+    remote_dir: str = "."
+    ca_file: Path | None = None
+
+    def __repr__(self) -> str:
+        return (
+            f"FtpsSettings(host={self.host!r}, user={self.user!r}, "
+            f"password='***', port={self.port}, remote_dir={self.remote_dir!r}, "
+            f"ca_file={self.ca_file!r})"
+        )
+
+    def __str__(self) -> str:
+        return self.__repr__()
+
+
+@dataclass(frozen=True, slots=True)
+class FetchSettings:
+    """Validated neutral fetch settings from ``<instance>/calendar/fetch.toml``."""
+
+    user_agent: str
+    timeout_seconds: float = DEFAULT_FETCH_TIMEOUT_SECONDS
+    max_bytes: int = DEFAULT_FETCH_MAX_BYTES
+    delay_seconds: float = DEFAULT_FETCH_DELAY_SECONDS
+    max_redirects: int = DEFAULT_FETCH_MAX_REDIRECTS
+    initial_backoff_seconds: int = DEFAULT_INITIAL_BACKOFF_SECONDS
+    max_backoff_seconds: int = DEFAULT_MAX_BACKOFF_SECONDS
+
+
+@dataclass(frozen=True, slots=True)
+class RoundEnvSettings:
+    """Optional path and actor defaults read from the process environment."""
+
+    instance: Path | None
+    state_dir: Path
+    originals_dir: Path
+    readings_dir: Path | None
+    released_by: str
+
+
+def _env_optional(source: Mapping[str, str], name: str) -> str | None:
+    value = source.get(name, "").strip()
+    return value or None
+
+
+def load_ftps_settings(environ: Mapping[str, str] | None = None) -> FtpsSettings:
+    """Read and validate FTPS target settings from the environment by variable name."""
+    source = os.environ if environ is None else environ
+    host = _env_optional(source, FTPS_HOST_ENV)
+    if host is None:
+        msg = f"{FTPS_HOST_ENV} is not set"
+        raise ConfigError(msg)
+    user = _env_optional(source, FTPS_USER_ENV)
+    if user is None:
+        msg = f"{FTPS_USER_ENV} is not set"
+        raise ConfigError(msg)
+    raw_password = source.get(FTPS_PASSWORD_ENV)
+    if raw_password is None or not raw_password:
+        msg = f"{FTPS_PASSWORD_ENV} is not set"
+        raise ConfigError(msg)
+
+    raw_port = _env_optional(source, FTPS_PORT_ENV)
+    port = 21
+    if raw_port is not None:
+        try:
+            port = int(raw_port)
+        except ValueError as exc:
+            msg = f"{FTPS_PORT_ENV} must be an integer port number"
+            raise ConfigError(msg) from exc
+        if not 1 <= port <= 65535:
+            msg = f"{FTPS_PORT_ENV} must be between 1 and 65535"
+            raise ConfigError(msg)
+
+    remote_dir = _env_optional(source, FTPS_DIR_ENV) or "."
+    raw_ca = _env_optional(source, FTPS_CA_FILE_ENV)
+    ca_file = Path(raw_ca) if raw_ca is not None else None
+    if ca_file is not None and not ca_file.is_file():
+        msg = f"{FTPS_CA_FILE_ENV} does not point to an existing file"
+        raise ConfigError(msg)
+
+    return FtpsSettings(
+        host=host,
+        user=user,
+        password=raw_password,
+        port=port,
+        remote_dir=remote_dir,
+        ca_file=ca_file,
+    )
+
+
+def load_round_env_settings(environ: Mapping[str, str] | None = None) -> RoundEnvSettings:
+    """Read optional round directory and actor defaults from the environment."""
+    source = os.environ if environ is None else environ
+    raw_inst = _env_optional(source, INSTANCE_ENV)
+    raw_state = _env_optional(source, STATE_DIR_ENV)
+    raw_orig = _env_optional(source, ORIGINALS_DIR_ENV)
+    raw_read = _env_optional(source, READINGS_DIR_ENV)
+    released_by = _env_optional(source, RELEASED_BY_ENV) or DEFAULT_RELEASED_BY
+    return RoundEnvSettings(
+        instance=Path(raw_inst) if raw_inst is not None else None,
+        state_dir=Path(raw_state) if raw_state is not None else DEFAULT_STATE_DIR,
+        originals_dir=Path(raw_orig) if raw_orig is not None else DEFAULT_ORIGINALS_DIR,
+        readings_dir=Path(raw_read) if raw_read is not None else None,
+        released_by=released_by,
+    )
+
+
+def _positive_float(raw: Mapping[str, object], key: str, path: Path, default: float) -> float:
+    if key not in raw:
+        return default
+    val = raw[key]
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or float(val) <= 0:
+        raise field_error(path, key, "must be a positive number")
+    return float(val)
+
+
+def _non_negative_float(raw: Mapping[str, object], key: str, path: Path, default: float) -> float:
+    if key not in raw:
+        return default
+    val = raw[key]
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or float(val) < 0:
+        raise field_error(path, key, "must be a non-negative number")
+    return float(val)
+
+
+def _positive_int(raw: Mapping[str, object], key: str, path: Path, default: int) -> int:
+    if key not in raw:
+        return default
+    val = raw[key]
+    if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+        raise field_error(path, key, "must be a positive integer")
+    return val
+
+
+def _non_negative_int(raw: Mapping[str, object], key: str, path: Path, default: int) -> int:
+    if key not in raw:
+        return default
+    val = raw[key]
+    if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+        raise field_error(path, key, "must be a non-negative integer")
+    return val
+
+
+def calendar_fetch_settings_path(instance_dir: Path) -> Path:
+    """Return ``<instance_dir>/calendar/fetch.toml``."""
+    return instance_dir / "calendar" / "fetch.toml"
+
+
+def load_fetch_settings(instance_dir: Path) -> FetchSettings:
+    """Read and strictly validate ``<instance_dir>/calendar/fetch.toml``."""
+    path = calendar_fetch_settings_path(instance_dir)
+    raw = read_toml(path)
+    reject_unknown_keys(raw, _FETCH_TOML_KEYS, path)
+
+    user_agent = require_non_empty_str(raw, "user_agent", path, "user_agent")
+    low_ua = user_agent.lower()
+    if any(ch in user_agent for ch in ("\r", "\n", "\x00")) or any(
+        tok in low_ua for tok in ("http://", "https://", "@")
+    ):
+        raise field_error(
+            path,
+            "user_agent",
+            "must be a neutral single-line user agent without URLs or addresses",
+        )
+
+    timeout_seconds = _positive_float(raw, "timeout_seconds", path, DEFAULT_FETCH_TIMEOUT_SECONDS)
+    max_bytes = _positive_int(raw, "max_bytes", path, DEFAULT_FETCH_MAX_BYTES)
+    delay_seconds = _non_negative_float(raw, "delay_seconds", path, DEFAULT_FETCH_DELAY_SECONDS)
+    max_redirects = _non_negative_int(raw, "max_redirects", path, DEFAULT_FETCH_MAX_REDIRECTS)
+    initial_backoff = _positive_int(
+        raw, "initial_backoff_seconds", path, DEFAULT_INITIAL_BACKOFF_SECONDS
+    )
+    max_backoff = _positive_int(raw, "max_backoff_seconds", path, DEFAULT_MAX_BACKOFF_SECONDS)
+    if max_backoff > DEFAULT_MAX_BACKOFF_SECONDS:
+        raise field_error(
+            path,
+            "max_backoff_seconds",
+            f"must not exceed one day ({DEFAULT_MAX_BACKOFF_SECONDS} seconds)",
+        )
+    if initial_backoff > max_backoff:
+        raise field_error(
+            path,
+            "initial_backoff_seconds",
+            "must not exceed max_backoff_seconds",
+        )
+
+    return FetchSettings(
+        user_agent=user_agent,
+        timeout_seconds=timeout_seconds,
+        max_bytes=max_bytes,
+        delay_seconds=delay_seconds,
+        max_redirects=max_redirects,
+        initial_backoff_seconds=initial_backoff,
+        max_backoff_seconds=max_backoff,
+    )
