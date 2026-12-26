@@ -270,17 +270,63 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [5040000, 4600000, 4900000, 18500],
-			"items": [],
+			"items": [
+				{
+					"item": "5211000",
+					"label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"page": 12,
+					"amounts": [3040000, 2800000, 3000000, 12500],
+					"display_label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
+				},
+				{
+					"item": "5241000",
+					"label": "Bewirtschaftung der Grundstücke",
+					"page": 12,
+					"amounts": [2000000, 1800000, 1900000, 6000],
+					"display_label": "Bewirtschaftung der Grundstücke",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
+				}
+			],
 			"block": "ordinary_expenses",
 			"total": false,
 			"plain_de": "Sach- und Dienstleistungen",
 			"plain_en": "Goods and services",
 			"slug_de": "sach-und-dienstleistungen",
 			"slug_en": "goods-and-services",
-			"netted_items": [],
+			"netted_items": [
+				{
+					"item": "5211000",
+					"label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"display_label": "Unterhaltung der Grundstücke und baulichen Anlagen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 3000000,
+					"merged_items": ["5211000"]
+				},
+				{
+					"item": "5241000",
+					"label": "Bewirtschaftung der Grundstücke",
+					"display_label": "Bewirtschaftung der Grundstücke",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 1900000,
+					"merged_items": ["5241000"]
+				}
+			],
 			"cash_effect_dominance": null,
-			"items_actual_sum_eur": null,
-			"items_updated_plan_sum_eur": null
+			"items_actual_sum_eur": 4900000,
+			"items_updated_plan_sum_eur": 4600000
 		},
 		{
 			"row": 14,
@@ -393,6 +439,24 @@
 			"items_updated_plan_sum_eur": null
 		},
 		{
+			"row": 2,
+			"label": "Zuwendungen und allgemeine Umlagen",
+			"sign": 1,
+			"feeds": 9,
+			"amounts": [7450000, 6500000, 6850000, null],
+			"items": [],
+			"block": "operating_in",
+			"total": false,
+			"plain_de": "Zuweisungen und Zuschüsse",
+			"plain_en": "Grants and allocations",
+			"slug_de": "zuwendungen",
+			"slug_en": "transfers",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
+		},
+		{
 			"row": 10,
 			"label": "Personalauszahlungen",
 			"sign": -1,
@@ -409,16 +473,148 @@
 			"cash_effect_dominance": null,
 			"items_actual_sum_eur": null,
 			"items_updated_plan_sum_eur": null
+		},
+		{
+			"row": 12,
+			"label": "Auszahlungen für Sach- und Dienstleistungen",
+			"sign": -1,
+			"feeds": 16,
+			"amounts": [8100000, 7500000, 7800000, 18500],
+			"items": [],
+			"block": "operating_out",
+			"total": false,
+			"plain_de": "Sach- und Dienstleistungen",
+			"plain_en": "Goods and services",
+			"slug_de": "sach-und-dienstleistungen",
+			"slug_en": "goods-and-services",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
+		},
+		{
+			"row": 18,
+			"label": "Einzahlungen aus Zuwendungen für Investitionsmaßnahmen",
+			"sign": 1,
+			"feeds": 26,
+			"amounts": [400000, 280000, 300000, null],
+			"items": [],
+			"block": "investing_in",
+			"total": false,
+			"plain_de": "Investitionszuschüsse (erhalten)",
+			"plain_en": "Investment grants received",
+			"slug_de": "investitionszuschuesse-erhalten",
+			"slug_en": "investment-grants-received",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
+		},
+		{
+			"row": 28,
+			"label": "Auszahlungen für Baumaßnahmen",
+			"sign": -1,
+			"feeds": 34,
+			"amounts": [1200000, 950000, 950000, 62000],
+			"items": [
+				{
+					"item": "7851000",
+					"label": "Hochbaumaßnahmen",
+					"page": 16,
+					"amounts": [1200000, 950000, 950000, 62000],
+					"display_label": "Hochbaumaßnahmen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
+				}
+			],
+			"block": "investing_out",
+			"total": false,
+			"plain_de": "Kauf von Grundstücken und Gebäuden",
+			"plain_en": "Purchase of land and buildings",
+			"slug_de": "kauf-grundstuecke-gebaeude",
+			"slug_en": "purchase-of-land-and-buildings",
+			"netted_items": [
+				{
+					"item": "7851000",
+					"label": "Hochbaumaßnahmen",
+					"display_label": "Hochbaumaßnahmen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 950000,
+					"merged_items": ["7851000"]
+				}
+			],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": 950000,
+			"items_updated_plan_sum_eur": 950000
+		},
+		{
+			"row": 29,
+			"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+			"sign": -1,
+			"feeds": 34,
+			"amounts": [300000, 250000, 250000, 0],
+			"items": [],
+			"block": "investing_out",
+			"total": false,
+			"plain_de": "Kauf von beweglichem Vermögen",
+			"plain_en": "Purchase of movable assets",
+			"slug_de": "kauf-bewegliches-vermoegen",
+			"slug_en": "purchase-of-movable-assets",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
+		},
+		{
+			"row": 37,
+			"label": "Einzahlungen aus der Aufnahme von Krediten für Investitionen",
+			"sign": 1,
+			"feeds": 43,
+			"amounts": [0, 500000, 500000, null],
+			"items": [],
+			"block": "financing",
+			"total": false,
+			"plain_de": "Kreditaufnahmen für Investitionen",
+			"plain_en": "Borrowing for investments",
+			"slug_de": "kreditaufnahmen",
+			"slug_en": "borrowing",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
+		},
+		{
+			"row": 40,
+			"label": "Auszahlungen für die Tilgung von Krediten für Investitionen",
+			"sign": -1,
+			"feeds": 43,
+			"amounts": [250000, 250000, 250000, null],
+			"items": [],
+			"block": "financing",
+			"total": false,
+			"plain_de": "Tilgung von Investitionskrediten",
+			"plain_en": "Repayment of investment loans",
+			"slug_de": "tilgung",
+			"slug_en": "repayment",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		}
 	],
 	"checks": {
 		"previous_year": {
 			"prior_year": 2024,
 			"prior_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
-			"matches": true,
+			"matches": false,
 			"income_diff_cents": 0,
-			"expenses_diff_cents": 0,
-			"result_diff_cents": 0
+			"expenses_diff_cents": 100,
+			"result_diff_cents": -100
 		},
 		"plan_comparisons": [],
 		"column_checks": [
@@ -426,8 +622,8 @@
 				"column": 1,
 				"fiscal_year": 2024,
 				"role": "actual",
-				"cell_count": 16,
-				"nonzero_count": 16,
+				"cell_count": 23,
+				"nonzero_count": 22,
 				"filled": true,
 				"reason": null
 			},
@@ -435,8 +631,8 @@
 				"column": 2,
 				"fiscal_year": 2025,
 				"role": "updated_plan",
-				"cell_count": 16,
-				"nonzero_count": 16,
+				"cell_count": 23,
+				"nonzero_count": 23,
 				"filled": true,
 				"reason": null
 			},
@@ -444,8 +640,8 @@
 				"column": 3,
 				"fiscal_year": 2025,
 				"role": "actual",
-				"cell_count": 16,
-				"nonzero_count": 16,
+				"cell_count": 23,
+				"nonzero_count": 23,
 				"filled": true,
 				"reason": null
 			},
@@ -453,11 +649,39 @@
 				"column": 4,
 				"fiscal_year": 2026,
 				"role": "carryover",
-				"cell_count": 1,
-				"nonzero_count": 1,
+				"cell_count": 4,
+				"nonzero_count": 3,
 				"filled": true,
 				"reason": null
 			}
 		]
+	},
+	"cash_check": {
+		"status": "ok",
+		"rolls_forward": true,
+		"opening_unpopulated": false,
+		"columns": [
+			{
+				"column": 1,
+				"fiscal_year": 2024,
+				"role": "actual",
+				"opening_eur": 1800000,
+				"closing_eur": 2200000,
+				"comparable": true,
+				"basis": "in_force",
+				"rolls_forward_from_prev": null
+			},
+			{
+				"column": 3,
+				"fiscal_year": 2025,
+				"role": "actual",
+				"opening_eur": 2200000,
+				"closing_eur": 2200000,
+				"comparable": true,
+				"basis": "in_force",
+				"rolls_forward_from_prev": true
+			}
+		],
+		"breaks": []
 	}
 }

@@ -24,6 +24,7 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentRoute,
 	dataDocumentsRoute,
 	directoryRoute,
 	type GlossaryTermId,
@@ -42,6 +43,13 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
+	extractUnitCarryoverLine,
+	findPreviousYearRestatement,
+	prepareAccountsInvestmentsLine,
+	prepareAccountsStatementTables,
+} from "../lib/accounts-cash-flows.ts";
+import {
+	getAccounts,
 	getAssignedCodeForUnit,
 	getBudget,
 	getCaveats,
@@ -97,7 +105,7 @@ import {
 	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
-import { prepareExplainProps } from "../lib/explain-props.ts";
+import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../lib/held-back.ts";
 import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
@@ -166,18 +174,33 @@ const [budget, supplementsPayload, caveatsPayload, population, areasEn, levelCon
 	]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
-// A unit's figures always come from a budget plan, never from annual accounts (Req 1).
-const unitIsActual = ctx.isPartsActual;
-const unitIsProvisional =
-	ctx.entry.parts_figure_kind !== undefined ? isPreliminaryFigureKind(ctx.entry.parts_figure_kind) : unitIsActual;
-const mode: FigureMode = unitIsActual ? "actual" : "planned";
-const unitCopy = t.unitView.modes[mode];
 
 const [plan, detail, assignedCode] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getUnit(selected.area.ars, sourcePlanYear, slug),
 	getAssignedCodeForUnit(sourcePlanYear, slug),
 ]);
+const isWholeBudget = Boolean(detail.unit.is_whole_budget);
+// Whole-budget unit shows annual accounts when released (in default view), like `/{year}/`;
+// single units always show budget-plan figures (Req 5).
+const useAccountsAtUnit = isWholeBudget && ctx.view !== "plan" && ctx.hasAccounts && ctx.entry.accounts != null;
+const [accounts, prevYearRestatement] = await Promise.all([
+	useAccountsAtUnit ? getAccounts(selected.area.ars, fiscalYear) : Promise.resolve(null),
+	useAccountsAtUnit
+		? findPreviousYearRestatement(selected.area.ars, budget, fiscalYear, locale)
+		: Promise.resolve(null),
+]);
+const accountsSummary = useAccountsAtUnit ? (ctx.entry.accounts ?? null) : null;
+const accountsWholeTables = accounts ? prepareAccountsStatementTables(accounts, locale, accountsSummary) : [];
+
+const unitIsActual = useAccountsAtUnit || ctx.isPartsActual;
+const partsIsActual = ctx.isPartsActual;
+const partsIsProvisional =
+	ctx.entry.parts_figure_kind !== undefined ? isPreliminaryFigureKind(ctx.entry.parts_figure_kind) : partsIsActual;
+const unitIsProvisional = useAccountsAtUnit ? false : partsIsProvisional;
+const mode: FigureMode = unitIsActual ? "actual" : "planned";
+const unitCopy = t.unitView.modes[mode];
+
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,
 	budget,
@@ -185,6 +208,7 @@ const { planHeader, basisControl } = await buildUnitContext(
 	slug,
 	detail.trails.task,
 	locale,
+	isWholeBudget,
 );
 
 const [taskTree, deptTree] = await Promise.all([
@@ -218,7 +242,7 @@ const deptTrailSteps =
 				fiscalYear,
 				"department",
 				slug,
-				ctx.view,
+				ctx.subpageView,
 				areasEn,
 				deptRedirect,
 			)
@@ -316,12 +340,13 @@ const deptPartsExplorer =
 					"department",
 					ctx.column,
 					ctx.subpageView,
-					unitIsActual,
+					partsIsActual,
 					deptPartsCompare?.hasComparable ? deptPartsCompare.rows : null,
 					ctx.view,
-					null,
+					useAccountsAtUnit && ctx.isAccountsOnlyActual ? (accountsSummary?.totals.expenses ?? null) : null,
 					areasEn,
 					taskIndex,
+					partsIsProvisional,
 				);
 				const childMetaById = new Map<string, string>();
 				for (const childNode of deptIndex.childrenByParent.get(deptUnitNode.id) ?? []) {
@@ -356,7 +381,7 @@ const sameYearTaskLabel = fill(
 );
 const canonicalInvView = canonicalInvestmentsView(ctx.entry, ctx.view);
 const investmentsHref = investmentsRoute(locale, fiscalYear, canonicalInvView);
-const explainProps = prepareExplainProps(
+const planExplainProps = prepareExplainProps(
 	unitNode,
 	primaryIndex,
 	locale,
@@ -365,23 +390,32 @@ const explainProps = prepareExplainProps(
 	"explain-heading",
 	ctx.column,
 	ctx.subpageView,
-	unitIsActual,
+	partsIsActual,
 	investmentsHref,
 	areasEn,
 	taskIndex,
-	unitIsProvisional,
+	partsIsProvisional,
 );
-const lowerInvestmentsLine = unitNode
-	? prepareLowerLevelInvestmentsLine({
-			node: unitNode,
-			col: ctx.column,
-			fiscalYear,
-			isActual: unitIsActual,
-			isProvisional: unitIsProvisional,
-			locale,
-			investmentsHref,
-		})
-	: null;
+const explainProps =
+	useAccountsAtUnit && accounts && accountsSummary
+		? prepareAccountsExplainProps(accounts, accountsSummary, locale, "explain-heading", investmentsHref)
+		: planExplainProps;
+const unitKindComposition = planExplainProps?.composition ?? null;
+const lowerInvestmentsLine =
+	useAccountsAtUnit && accountsSummary
+		? prepareAccountsInvestmentsLine(accountsSummary, fiscalYear, investmentsHref, locale)
+		: !useAccountsAtUnit && unitNode
+			? prepareLowerLevelInvestmentsLine({
+					node: unitNode,
+					col: ctx.column,
+					fiscalYear,
+					isActual: unitIsActual,
+					isProvisional: unitIsProvisional,
+					locale,
+					investmentsHref,
+				})
+			: null;
+const unitCarryoverLine = extractUnitCarryoverLine(detail, fiscalYear, locale, accounts);
 const unitDisplayName = normalizePrintedLabel(detail.unit.name);
 const unitKindExplorer = prepareUnitKindExplorer(
 	unitNode,
@@ -394,19 +428,47 @@ const unitKindExplorer = prepareUnitKindExplorer(
 	ctx.subpageView,
 	ctx.view,
 	areasEn,
-	unitIsActual,
+	partsIsActual,
 	taskIndex,
 	hasUnitPartsSection ? "#bild-arten-rest" : "#rest",
 );
-const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
+const hasUnitPictureSection = unitKindComposition !== null;
 const hasPrimaryPictureSection = hasUnitPartsSection || hasUnitPictureSection;
 const nodeFigures = unitNode?.figures ?? [];
 const activeFig = getColumnFigure(nodeFigures, ctx.column);
-const activeIncome = activeFig?.income ?? null;
-const activeExpenses = activeFig?.expenses ?? null;
-const activeResult = activeFig?.result ?? null;
+const activeIncome = useAccountsAtUnit && accountsSummary ? accountsSummary.totals.income : (activeFig?.income ?? null);
+const activeExpenses =
+	useAccountsAtUnit && accountsSummary ? accountsSummary.totals.expenses : (activeFig?.expenses ?? null);
+const activeResult = useAccountsAtUnit && accountsSummary ? accountsSummary.totals.result : (activeFig?.result ?? null);
+const deptPartsPlanExpenses = deptUnitNode ? getColumnExpenses(deptUnitNode, ctx.column) : 0;
+const unitAccountsPlanDiffAbs =
+	useAccountsAtUnit && !ctx.isAccountsOnlyActual && activeExpenses !== null && deptPartsPlanExpenses !== activeExpenses
+		? Math.abs(activeExpenses - deptPartsPlanExpenses)
+		: 0;
+const unitAccountsPlanDiffNote =
+	unitAccountsPlanDiffAbs > 0 && activeExpenses !== null
+		? fill(t.lensView.accountsPlanDiffNote.department, {
+				year: fiscalYear,
+				sourcePlanYear,
+				planExact: formatEuroExact(deptPartsPlanExpenses, locale),
+				accountsExact: formatEuroExact(activeExpenses, locale),
+				diffExact: formatEuroExact(unitAccountsPlanDiffAbs, locale),
+			})
+		: null;
+const unitAccountsPlanOnlyNote =
+	useAccountsAtUnit && ctx.isAccountsOnlyActual
+		? fill(t.lensView.accountsPlanOnlyNote, { year: fiscalYear, sourcePlanYear })
+		: null;
+const partsBasisTracker = createSectionTermTracker(locale, `unit-parts-basis-${fiscalYear}-${slug}`);
+const unitAccountsPlanDiffSegments = unitAccountsPlanDiffNote
+	? annotateTextWithTerms(unitAccountsPlanDiffNote, partsBasisTracker)
+	: undefined;
+const unitAccountsPlanOnlySegments = unitAccountsPlanOnlyNote
+	? annotateTextWithTerms(unitAccountsPlanOnlyNote, partsBasisTracker)
+	: undefined;
 const hasColFigures =
-	activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null);
+	(useAccountsAtUnit && accountsSummary !== null) ||
+	(activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null));
 const heroTermTracker = createSectionTermTracker(locale, `unit-hero-${fiscalYear}-${slug}`);
 const chartTermTracker = createSectionTermTracker(locale, `unit-chart-${fiscalYear}-${slug}`);
 const invTermTracker = createSectionTermTracker(locale, `unit-inv-${fiscalYear}-${slug}`);
@@ -422,15 +484,14 @@ const deptNodeSupp =
 	deptRedirectsHere && deptUnitNode
 		? findNodeSupplementChanges(unitSuppPlan, "department", deptUnitNode.id, ctx.column)
 		: null;
-const unitHeroSupplementNotice = !unitIsActual
-	? formatTotalsSupplementNotice({
-			planSummary: unitSuppPlan,
-			group: unitNodeSupp?.result_totals,
-			locale,
-		})
-	: null;
+const unitTotalsSupplementNotice = formatTotalsSupplementNotice({
+	planSummary: unitSuppPlan,
+	group: unitNodeSupp?.result_totals,
+	locale,
+});
+const unitHeroSupplementNotice = !unitIsActual ? unitTotalsSupplementNotice : null;
 const deptChildrenSupplementNotice =
-	!unitIsActual && deptRedirectsHere && deptIndex
+	!partsIsActual && deptRedirectsHere && deptIndex
 		? formatChildrenSupplementNotice({
 				planSummary: unitSuppPlan,
 				group: deptNodeSupp?.children_expenses,
@@ -439,7 +500,7 @@ const deptChildrenSupplementNotice =
 			})
 		: null;
 const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
-const unitPictureSupplementNotice = !unitIsActual
+const unitPictureSupplementNotice = !partsIsActual
 	? formatChangeGroupSupplementNotice({
 			planSummary: unitSuppPlan,
 			group: unitNodeSupp?.ordinary_expenses_kinds,
@@ -473,12 +534,12 @@ const totalsStrip = buildTotalsStripItems({
 	result: activeResult,
 	fiscalYear,
 	isActual: unitIsActual,
-	isProvisional: unitIsActual,
+	isProvisional: unitIsProvisional,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
 	resultPerCapita,
-	resultBridge: unitResultBridge,
+	resultBridge: useAccountsAtUnit ? null : unitResultBridge,
 	termTracker: heroTermTracker,
 	supplementNumber: !unitIsActual ? (activeFig?.replaced?.supplement ?? latestUnitSupplement?.number ?? null) : null,
 	replaced: !unitIsActual ? (activeFig?.replaced ?? null) : null,
@@ -505,9 +566,17 @@ const lowerInvSummarySegments = lowerInvestmentsLine
 	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
 	: undefined;
 const childrenIntroSegments =
-	!hasUnitPartsSection && detail.children.length > 0
+	!hasUnitPartsSection && !useAccountsAtUnit && detail.children.length > 0
 		? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker)
 		: undefined;
+const duplicateChildNames = (() => {
+	const counts = new Map<string, number>();
+	for (const c of detail.children) {
+		const n = normalizePrintedLabel(c.name);
+		counts.set(n, (counts.get(n) ?? 0) + 1);
+	}
+	return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([name]) => name));
+})();
 const unitEyebrow = buildUnitEyebrow(
 	detail.unit.level,
 	detail.trails.task,
@@ -533,7 +602,7 @@ const shareParentDisp =
 		? displayNodeLabel(parentNode, locale, primaryIndex, areasEn)
 		: null;
 const shareSentenceKind =
-	hasColFigures && rootExpenses > 0 && activeExpenses !== null
+	!isWholeBudget && hasColFigures && rootExpenses > 0 && activeExpenses !== null
 		? resolveUnitShareSentenceKind({
 				unitName: unitDisplayName,
 				parentLabel: shareParentDisp?.label ?? null,
@@ -660,8 +729,9 @@ const preparedTables = detail.tables.map((table) => {
 	const tableSuppChanges = findTableSupplementChanges(unitSuppDetail, table.statement, table.part);
 	const tableHasDerived = Boolean(tableSuppChanges?.any_derived);
 	const pagesText = formatPagesOrDerived(table.pages, locale, formatPages, tableHasDerived);
-	const statementName = t.statements[table.statement];
-	const captionTitle = `${statementName} (${partText})`;
+	const statementName = isWholeBudget ? t.overallStatements[table.statement] : t.statements[table.statement];
+	const captionTitle =
+		isWholeBudget && !table.detailed && table.part === 1 ? statementName : `${statementName} (${partText})`;
 	// The caption names the unit once, so the cells hold figures only.
 	const captionMeta = pagesText ? `${pagesText} · ${t.unitView.tableAmountsUnit}` : t.unitView.tableAmountsUnit;
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
@@ -669,6 +739,7 @@ const preparedTables = detail.tables.map((table) => {
 	const validPages = table.pages.filter((p): p is number => typeof p === "number" && p > 0);
 	let hasTruncatedLabel = false;
 	const rows = table.lines.map((line) => {
+		const block = requireRowBlock(line, `unit ${slug} row ${line.row}`);
 		if (line.item !== null) {
 			const formatted = formatApiAccountLabel(line, locale);
 			if (formatted.isTruncatedInPlan) hasTruncatedLabel = true;
@@ -678,6 +749,7 @@ const preparedTables = detail.tables.map((table) => {
 				breakdown: line.breakdown,
 				page: line.page ?? undefined,
 				isTotal: line.total,
+				block,
 				groups: line.groups,
 				label: formatted.label,
 				labelLang: formatted.labelLang,
@@ -692,6 +764,7 @@ const preparedTables = detail.tables.map((table) => {
 			breakdown: line.breakdown,
 			page: line.page ?? undefined,
 			isTotal: line.total,
+			block,
 			groups: line.groups,
 			label: itemlessFormatted?.isTruncatedInPlan ? itemlessFormatted.label : line.label,
 			labelLang: dataLang,
@@ -771,6 +844,9 @@ if (unitSupplements.length > 0) {
 if (perCapitaNote) {
 	unitHeroTermIds.push("einwohner-amtlich");
 }
+if (unitCarryoverLine) {
+	unitHeroTermIds.push("uebertragene-ermaechtigungen");
+}
 const unitShownCorrections = detail.tables.flatMap(
 	(tbl) => findCaveatUnitTable(unitCaveat, tbl.statement, tbl.part)?.corrections ?? [],
 );
@@ -826,28 +902,85 @@ const description = fill(t.meta.unitDescription, {
 	year: fiscalYear,
 	municipality: detail.area.name,
 });
-const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
-	sourcePlanYear,
-	year: fiscalYear,
-});
+const planSourceColumnText = fill(t.source.sourceColumn[ctx.column.role], { sourcePlanYear, year: fiscalYear });
+const sourceColumnText = useAccountsAtUnit
+	? fill(t.source.accountsSourceLine, { year: fiscalYear })
+	: planSourceColumnText;
 const sourceColumnSegments = annotateTextWithTerms(sourceColumnText, tablesTermTracker);
-const sourceActualCaveat = unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined;
+const sourceActualCaveat =
+	!useAccountsAtUnit && unitIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined;
 const sourceActualCaveatSegments = sourceActualCaveat
 	? annotateTextWithTerms(sourceActualCaveat, tablesTermTracker)
 	: undefined;
-const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
+const sourceExtraNote = useAccountsAtUnit
+	? undefined
+	: !unitIsActual && hasTableActualColumn
+		? t.source.tableActualColumnCaveat
+		: undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
+const planApiPath = `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`;
+const primaryApiPath =
+	useAccountsAtUnit && accounts ? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}` : planApiPath;
+/** The plan as a source: the page's only one, or the one of the plan's tables below the accounts'. */
+const planSource = {
+	documentTitle: detail.document.title,
+	documentTitleLang: dataLang,
+	pagesText: unitPagesText,
+	columnText: planSourceColumnText,
+	unitMeta: unitSourceMeta,
+	supplements: unitSourceSupplementItems,
+	actualCaveat: sourceActualCaveat,
+	actualCaveatSegments: sourceActualCaveatSegments,
+	officialUrl: unitOfficialUrl,
+	// Two sources on one page: each link says which document it opens.
+	linkLabel: fill(useAccountsAtUnit ? t.source.docLinkLabel : t.source.linkLabel, {
+		title: detail.document.title,
+		host: urlHost(detail.document.official_url),
+	}),
+	leavingNotice: t.source.leavingNotice,
+	methodHref: routes.method[locale],
+	methodLabel: t.source.methodLinkLabel,
+	extraNote: sourceExtraNote,
+	extraNoteSegments: sourceExtraNoteSegments,
+	heldBackNote: formatSourceHeldBackNote(
+		detail.document,
+		unitHeldBackCount,
+		locale,
+		findDocumentHeldBack(caveatsPayload, detail.document.sha256),
+	),
+	heldBackHref: unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined,
+	heldBackLinkLabel: unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined,
+	apiLabel: t.source.apiLabel,
+	apiHref: latestFrozenApiUrl(Astro.site, planApiPath),
+	apiUrl: latestFrozenApiUrl(Astro.site, planApiPath),
+};
 const fg = t.supplements.foldGroupHeadings;
+const unitPlanTableSections = [
+	...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
+	{ heading: fg.unitChart, notice: unitChartSupplementNotice },
+];
 const unitPageSupplementNotice = collectPageSupplements({
 	sections: [
 		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
 		{ heading: fg.totals, notice: unitHeroSupplementNotice },
 		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
-		...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
-		{ heading: fg.unitChart, notice: unitChartSupplementNotice },
+		...(useAccountsAtUnit ? [] : unitPlanTableSections),
 	],
 	locale,
 });
+// On an accounts year the headline and the first tables are the annual accounts'; the plan's own tables stand
+// below under their own heading, and what a supplement changed in them is told there.
+const planTablesSupplementNotice = useAccountsAtUnit
+	? collectPageSupplements({
+			sections: [{ heading: fg.totals, notice: unitTotalsSupplementNotice }, ...unitPlanTableSections],
+			locale,
+		})
+	: null;
+const heroHeadingTemplate = isWholeBudget
+	? unitIsActual
+		? t.wholeBudget.headingActual
+		: t.wholeBudget.headingPlanned
+	: unitCopy.heading;
 const unitChartSuppTag = unitChartSupplementNotice
 	? formatSupplementShortTag(unitChartSupplementNotice.supplementNumber, locale)
 	: null;
@@ -862,10 +995,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 	municipality={detail.area.name}
 	release={detail.release}
 	bleed={true}
-	alternateJsonHref={latestFrozenApiUrl(
-		Astro.site,
-		`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
-	)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero">
@@ -902,7 +1032,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 
 			<div class="hero-title-row">
 				<h1 class="display-lg">
-					{tokenize(unitCopy.heading).map((part) =>
+					{tokenize(heroHeadingTemplate).map((part) =>
 						part.kind === "text" ? (
 							part.value
 						) : part.key === "municipality" ? (
@@ -932,6 +1062,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{prevYearRestatement && (
+						<p class="prev-year-restatement" data-previous-year-restatement>
+							{prevYearRestatement.sentence}{" "}
+							<a class="restatement-link" href={prevYearRestatement.laterDocHref}>
+								{prevYearRestatement.laterDocLabel}
+							</a>
+						</p>
+					)}
+					{unitCarryoverLine && (
+						<p class="unit-carryover-line" data-unit-carryover-line>
+							{unitCarryoverLine.text}{" "}
+							<a class="restatement-link" href={unitCarryoverLine.linkHref}>
+								{unitCarryoverLine.linkLabel}
+							</a>
+						</p>
+					)}
 					{perCapitaNote?.fallbackDateLine && (
 						<p class="per-capita-fallback-date" data-per-capita-fallback-date>
 							{perCapitaNote.fallbackDateLine}
@@ -1055,18 +1201,29 @@ const unitChartSuppTag = unitChartSupplementNotice
 		<section class="section rule-top picture-section" aria-labelledby="unit-parts-heading" data-unit-parts-section>
 			<div class="wrap section-stack">
 				<h2 id="unit-parts-heading" class="display-md">
-					{tokenize(t.lensView.childrenHeadingNode).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "nodeName" ? (
-							dataLang ? (
-								<span lang={dataLang}>{unitDisplayName}</span>
-							) : (
-								unitDisplayName
-							)
-						) : null,
-					)}
+					{isWholeBudget
+						? t.wholeBudget.partsHeading
+						: tokenize(t.lensView.childrenHeadingNode).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "nodeName" ? (
+									dataLang ? (
+										<span lang={dataLang}>{unitDisplayName}</span>
+									) : (
+										unitDisplayName
+									)
+								) : null,
+							)}
 				</h2>
+				{unitAccountsPlanDiffNote && (
+					<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
+						{unitAccountsPlanDiffSegments ? (
+							<TermText segments={unitAccountsPlanDiffSegments} />
+						) : (
+							unitAccountsPlanDiffNote
+						)}
+					</p>
+				)}
 				<LevelExplorer
 					blockId={PICTURE_ANCHOR}
 					showPictureSwitch={true}
@@ -1079,6 +1236,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 					centreAmountExact={deptPartsExplorer.centreAmountExact}
 					centreLabel={deptPartsExplorer.centreLabel}
 					centreLabelLang={deptPartsExplorer.centreLabelLang}
+					centreSecondary={deptPartsExplorer.centreSecondary}
 					parentHref={deptPartsExplorer.parentHref}
 					parentLabel={deptPartsExplorer.parentLabel}
 					parentLabelLang={deptPartsExplorer.parentLabelLang}
@@ -1093,6 +1251,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
 					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				/>
+				{unitAccountsPlanOnlyNote && (
+					<p class="accounts-breakdown-note" data-accounts-plan-only-note>
+						{unitAccountsPlanOnlySegments ? (
+							<TermText segments={unitAccountsPlanOnlySegments} />
+						) : (
+							unitAccountsPlanOnlyNote
+						)}
+					</p>
+				)}
 				{unitPageSupplementNotice && (
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
 				)}
@@ -1203,7 +1370,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 		</section>
 	)}
 
-	{explainProps?.composition && (
+	{unitKindComposition && (
 		<section
 			id={!hasUnitPartsSection && !unitKindExplorer ? PICTURE_ANCHOR : undefined}
 			class="section rule-top picture-section"
@@ -1212,11 +1379,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 		>
 			<div class="wrap section-stack">
 				<h2 id="unit-picture-heading" class="display-md">
-					{explainProps.composition.heading}
+					{unitKindComposition.heading}
 				</h2>
-				{explainProps.composition.introSegments && (
+				{unitKindComposition.introSegments && (
 					<p class="unit-picture-intro" data-unit-picture-intro>
-						{explainProps.composition.introSegments.map((seg) =>
+						{unitKindComposition.introSegments.map((seg) =>
 							seg.kind === "text" ? (
 								seg.value
 							) : seg.kind === "term" ? (
@@ -1257,9 +1424,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 						ringNote={unitKindExplorer.ringNote}
 					/>
 				) : (
-					explainProps.composition.emptyNote && (
+					unitKindComposition.emptyNote && (
 						<p class="unit-picture-empty" data-unit-picture-empty>
-							{explainProps.composition.emptyNote}
+							{unitKindComposition.emptyNote}
 						</p>
 					)
 				)}
@@ -1269,12 +1436,12 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{!hasUnitPartsSection && pageCorrections.below && (
 					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
 				)}
-				{explainProps.composition.zeroOmittedNote && (
+				{unitKindComposition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
 						<summary class="unit-zero-summary">
-							{explainProps.composition.zeroOmittedSummary ?? explainProps.composition.zeroOmittedNote}
+							{unitKindComposition.zeroOmittedSummary ?? unitKindComposition.zeroOmittedNote}
 						</summary>
-						<p class="unit-zero-note">{explainProps.composition.zeroOmittedNote}</p>
+						<p class="unit-zero-note">{unitKindComposition.zeroOmittedNote}</p>
 					</details>
 				)}
 				{!hasUnitPartsSection && topicBacklinks.length > 0 && (
@@ -1398,7 +1565,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				)}
 			</div>
 		</section>
-	) : (
+	) : !explainProps ? (
 		<div class="section rule-top">
 			<div class="wrap">
 				<p class="years-unlinked-note" data-years-unlinked-note>
@@ -1408,12 +1575,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 				</p>
 			</div>
 		</div>
-	)}
+	) : null}
 
 	{explainProps && (
-		<div class="section rule-top">
-			<div class="wrap">
+		<div
+			id={!hasPrimaryPictureSection && chartColumns.length === 0 ? PICTURE_ANCHOR : undefined}
+			class="section rule-top"
+		>
+			<div class="wrap section-stack">
 				<Explain {...explainProps} composition={null} />
+				{chartColumns.length === 0 && (
+					<p class="years-unlinked-note" data-years-unlinked-note>
+						<a class="years-unlinked-link" href={sameYearTaskHref}>
+							{sameYearTaskLabel}
+						</a>
+					</p>
+				)}
 			</div>
 		</div>
 	)}
@@ -1432,7 +1609,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 		</div>
 	)}
 
-	{!hasUnitPartsSection && detail.children.length > 0 && (
+	{!hasUnitPartsSection && !useAccountsAtUnit && detail.children.length > 0 && (
 		<section class="section rule-top" aria-labelledby="unit-children-heading">
 			<div class="wrap section-stack">
 				<div class="section-head">
@@ -1450,13 +1627,17 @@ const unitChartSuppTag = unitChartSupplementNotice
 							taskIndex?.unitNodeBySlug.get(child.slug) ??
 							deptIndex?.unitNodeBySlug.get(child.slug);
 						const childExp = childNode ? (getColumnFigure(childNode.figures, ctx.column)?.expenses ?? null) : null;
+						const childLabel = normalizePrintedLabel(child.name);
+						const childAriaLabel =
+							duplicateChildNames.has(childLabel) && child.key ? `${childLabel} (${child.key})` : undefined;
 						return (
 							<li class="child-unit-item arbo-surface">
 								<a
 									href={`${unitRoute(locale, fiscalYear, child.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`}
 									lang={dataLang}
+									aria-label={childAriaLabel}
 								>
-									{normalizePrintedLabel(child.name)}
+									{childLabel}
 								</a>
 								<span class="child-meta mono">
 									<span lang={dataLang}>{child.level}</span>
@@ -1486,13 +1667,29 @@ const unitChartSuppTag = unitChartSupplementNotice
 	>
 		<div class="wrap unit-layout">
 			<div class="tables-intro">
-				<h2 id="unit-tables-heading" class="display-md">{t.unitView.tablesHeading}</h2>
+				<h2 id="unit-tables-heading" class="display-md">
+					{useAccountsAtUnit
+						? fill(t.wholeBudget.accountsTablesHeading, { year: fiscalYear })
+						: t.unitView.tablesHeading}
+				</h2>
+				{useAccountsAtUnit && (
+					<p class="accounts-basis-note" data-whole-budget-accounts-note>
+						{fill(t.wholeBudget.accountsBasisNote, { year: fiscalYear, planYear: sourcePlanYear })}
+					</p>
+				)}
 			</div>
 
 			<div class="tables-col">
-				{preparedTables.length > 0 && (
+				{(accountsWholeTables.length > 0 || preparedTables.length > 0) && (
 					<nav class="table-jump-nav" aria-label={t.unitView.tableJumpNav} data-table-jump-nav>
 						<ul class="table-jump-list">
+							{accountsWholeTables.map((tbl) => (
+								<li>
+									<a class="table-jump-link" href={`#${tbl.id}`}>
+										{tbl.captionTitle}
+									</a>
+								</li>
+							))}
 							{preparedTables.map((tbl) => (
 								<li>
 									<a class="table-jump-link" href={`#${tbl.id}`}>
@@ -1502,6 +1699,50 @@ const unitChartSuppTag = unitChartSupplementNotice
 							))}
 						</ul>
 					</nav>
+				)}
+				{accountsWholeTables.map((tbl) => (
+					<div class="unit-table-group" data-accounts-whole-table={tbl.statement}>
+						<BudgetTable
+							id={tbl.id}
+							captionTitle={tbl.captionTitle}
+							captionExplainer={tbl.captionExplainer}
+							captionMeta={tbl.captionMeta}
+							glossaryHref={tbl.glossaryHref}
+							glossaryLinkLabel={tbl.glossaryLinkLabel}
+							rowHeader={t.unitView.tableRowHeader}
+							itemHeader={t.unitView.tableItemHeader}
+							groupsHeader={t.unitView.tableGroupsHeader}
+							labelHeader={t.unitView.tableLabelHeader}
+							pageHeader={t.unitView.tablePageHeader}
+							showPageColumn={false}
+							notSummedLabel={t.unitView.tableNotSummedTag}
+							showEmptyRowsTemplate={t.unitView.showEmptyRows}
+							columns={tbl.columns}
+							rows={tbl.rows}
+							totalSrPrefix={t.unitView.tableTotalSrPrefix}
+							checkVerdict={tbl.checkVerdict}
+							checkKind={tbl.checkKind}
+							csvHref={tbl.csvHref}
+							csvFileName={tbl.csvFileName}
+							csvLabel={tbl.csvLabel}
+							csvMeta={t.unitView.csvMeta}
+						/>
+					</div>
+				))}
+				{useAccountsAtUnit && preparedTables.length > 0 && (
+					<>
+						<h3 class="plan-tables-subheading">
+							{fill(t.wholeBudget.planTablesHeading, { planYear: sourcePlanYear })}
+						</h3>
+						<SourceNotice
+							id="quelle-plan"
+							heading={fill(t.wholeBudget.planSourceHeading, { planYear: sourcePlanYear })}
+							{...planSource}
+						/>
+						{planTablesSupplementNotice && (
+							<SupplementNotice notice={planTablesSupplementNotice} scope="unit-plan-tables" fold={true} />
+						)}
+					</>
 				)}
 				{preparedTables.map((tbl) => {
 					const tableBelowDisclosure = pageCorrections.belowByTag.get(tbl.id);
@@ -1550,39 +1791,28 @@ const unitChartSuppTag = unitChartSupplementNotice
 			</div>
 
 			<div class="source-col">
-				<SourceNotice
-					heading={t.source.heading}
-					documentTitle={detail.document.title}
-					documentTitleLang={dataLang}
-					pagesText={unitPagesText}
-					columnText={sourceColumnText}
-					columnSegments={sourceColumnSegments}
-					unitMeta={unitSourceMeta}
-					supplements={unitSourceSupplementItems}
-					actualCaveat={sourceActualCaveat}
-					actualCaveatSegments={sourceActualCaveatSegments}
-					officialUrl={unitOfficialUrl}
-					linkLabel={fill(t.source.linkLabel, { host: urlHost(detail.document.official_url) })}
-					leavingNotice={t.source.leavingNotice}
-					methodHref={routes.method[locale]}
-					methodLabel={t.source.methodLinkLabel}
-					extraNote={sourceExtraNote}
-					extraNoteSegments={sourceExtraNoteSegments}
-					heldBackNote={formatSourceHeldBackNote(
-						detail.document,
-						unitHeldBackCount,
-						locale,
-						findDocumentHeldBack(caveatsPayload, detail.document.sha256),
-					)}
-					heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
-					heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
-					apiLabel={t.source.apiLabel}
-					apiHref={latestFrozenApiUrl(
-						Astro.site,
-						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
-					)}
-					apiUrl={latestFrozenApiUrl(Astro.site, `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`)}
-				/>
+				{useAccountsAtUnit && accounts && accountsSummary ? (
+					<SourceNotice
+						heading={t.source.heading}
+						documentTitle={accounts.document.title}
+						documentTitleLang={dataLang}
+						documentEntryHref={dataDocumentRoute(locale, accountsSummary.sha256)}
+						documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
+						pagesText={fill(t.source.pagesTotal, { pages: accounts.document.pages })}
+						columnText={sourceColumnText}
+						columnSegments={sourceColumnSegments}
+						officialUrl={accounts.document.official_url}
+						linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
+						leavingNotice={t.source.leavingNotice}
+						methodHref={routes.method[locale]}
+						methodLabel={t.source.methodLinkLabel}
+						apiLabel={t.source.apiLabel}
+						apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+						apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					/>
+				) : (
+					<SourceNotice heading={t.source.heading} columnSegments={sourceColumnSegments} {...planSource} />
+				)}
 				<TermNotes heading={t.ui.termsHeading} items={allUnitTermNotes} />
 			</div>
 		</div>
@@ -1596,6 +1826,34 @@ const unitChartSuppTag = unitChartSupplementNotice
 
 .picture-section {
 	padding-top: 0.25rem;
+}
+
+.prev-year-restatement,
+.unit-carryover-line,
+.accounts-basis-note {
+	margin: 0.25rem 0 0;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.restatement-link {
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.restatement-link:hover {
+	color: var(--blue-hover);
+}
+
+.plan-tables-subheading {
+	margin: 0.85rem 0 0;
+	font-size: 1.15rem;
+	font-weight: 650;
+	color: var(--ink);
 }
 
 .hero-stack {
@@ -1801,6 +2059,13 @@ const unitChartSuppTag = unitChartSupplementNotice
 .section-head {
 	display: grid;
 	gap: 0.35rem;
+}
+
+.accounts-breakdown-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .child-units {

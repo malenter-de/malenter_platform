@@ -54,6 +54,7 @@ import {
 	PICTURE_ANCHOR,
 	selectOverviewHighlights,
 } from "./budget.ts";
+import type { CashHistoryModel } from "./cash.ts";
 import { buildDataGaps, type DataGapItem, findDataGap } from "./data-gaps.ts";
 import { formatStatValue, parseExactDecimal, selectNewestDebtPerResident } from "./finance-stats.ts";
 import {
@@ -158,6 +159,8 @@ export interface PrepareQuestionsInput {
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
 	areasEn?: AreaEnglishNames | null;
+	cashModel?: CashHistoryModel | null;
+	hasAnyCarryover?: boolean;
 	/** Optional newest supplemented plan summary + its plan & lens if different from `featuredYear`. */
 	supplementedYear?: {
 		fiscalYear: FiscalYear;
@@ -427,6 +430,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		topics,
 		questionsConfig = {},
 		areasEn,
+		cashModel = null,
+		hasAnyCarryover = false,
 		supplementedYear,
 	} = input;
 
@@ -641,6 +646,32 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			figureTitle,
 			body,
 			links: q2Links,
+		});
+	}
+
+	// --- Q2b: Cash balance at year-end (same source as /verlauf/#kasse) ---
+	const primaryCashPoint = cashModel?.latestAccountsPoint ?? cashModel?.latestPlanPoint ?? null;
+	if (cashModel && primaryCashPoint) {
+		items.push({
+			id: "kassenbestand",
+			question: q.qCash.question,
+			figure: fill(q.qCash.figure, {
+				year: primaryCashPoint.year,
+				status: primaryCashPoint.statusLabel,
+				amount: primaryCashPoint.displayShort,
+			}),
+			figureTitle: fill(q.qCash.figure, {
+				year: primaryCashPoint.year,
+				status: primaryCashPoint.statusLabel,
+				amount: primaryCashPoint.displayExact,
+			}),
+			body: cashModel.hasNegativePlannedBalance ? q.qCash.bodyNegativePlan : q.qCash.body,
+			links: [
+				{
+					href: `${trendRoute(locale)}#kasse`,
+					label: q.qCash.linkLabel,
+				},
+			],
 		});
 	}
 
@@ -1025,7 +1056,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 							status: featuredHeroStatus,
 							amount: investingOutRow.amountExact ?? investingOutRow.amountShort,
 						}),
-			body: q.q7.bodySimple,
+			body: hasAnyCarryover ? q.q7.bodyWithCarryover : q.q7.bodySimple,
 			links: [
 				{
 					href: investmentsRoute(locale, featured.fiscal_year, "default"),
@@ -1547,6 +1578,7 @@ export function buildDirectoryQuestionShortcuts(
 
 	const mappings: readonly { id: QuestionId; terms: readonly string[] }[] = [
 		{ id: "schulden", terms: sc.debt },
+		{ id: "kassenbestand", terms: sc.cash },
 		{ id: "ruecklagen-gemeindewerke", terms: sc.reserves },
 		{ id: "grundsteuer-hebesaetze", terms: sc.taxRates },
 		{ id: "verwaltung-personal", terms: sc.staffPlan },

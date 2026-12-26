@@ -1,0 +1,3092 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"plan_year": 2026,
+	"lens": "task",
+	"nodes": [
+		{
+			"id": "root",
+			"parent": null,
+			"kind": "root",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 19000000,
+					"expenses": 18400000,
+					"result": 600000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 19600000,
+					"expenses": 19300000,
+					"result": 300000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20300000,
+					"expenses": 20400000,
+					"result": -100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20900000,
+					"expenses": 20800000,
+					"result": 100000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 1,
+					"label": "Steuern und ähnliche Abgaben",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
+				},
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [5590000, 5770000, 6000000, 6200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [1080000, 1090000, 1100000, 1200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [300000, 310000, 370000, 370000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 7,
+					"label": "Sonstige ordentliche Erträge",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [9120000, 9600000, 9925000, 10260000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [5040000, 5280000, 5800000, 5630000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1120000, 1190000, 1230000, 1270000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2700000, 2790000, 3005000, 3130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [330000, 340000, 320000, 380000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 20,
+					"label": "Finanzerträge",
+					"sign": 1,
+					"feeds": 22,
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
+				},
+				{
+					"row": 21,
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"sign": -1,
+					"feeds": 22,
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [140000, 140000, 140000, 140000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [60000, 60000, 60000, 60000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 19000000,
+					"operating_out": 18400000,
+					"operating": 600000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": 450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 19600000,
+					"operating_out": 19300000,
+					"operating": 300000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": 200000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 20300000,
+					"operating_out": 20400000,
+					"operating": -100000,
+					"investing_in": 100000,
+					"investing_out": 450000,
+					"investing": -350000,
+					"balance": -450000,
+					"borrowing": 350000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 20900000,
+					"operating_out": 20800000,
+					"operating": 100000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": 0,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "area-1",
+			"parent": "root",
+			"kind": "area",
+			"label": "Innere Verwaltung",
+			"code": "1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 1200000,
+					"expenses": 6400000,
+					"result": -5200000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 1200000,
+					"expenses": 6800000,
+					"result": -5600000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 1300000,
+					"expenses": 6800000,
+					"result": -5500000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 1400000,
+					"expenses": 7300000,
+					"result": -5900000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [900000, 900000, 900000, 1000000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [4300000, 4600000, 4650000, 4950000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1800000, 1880000, 1810000, 1990000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": -2450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 500000,
+					"operating_out": 2900000,
+					"operating": -2400000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": -2500000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 450000,
+					"investing": -350000,
+					"balance": -2650000,
+					"borrowing": 350000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 600000,
+					"operating_out": 3100000,
+					"operating": -2500000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": -2600000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "group-1-1",
+			"parent": "area-1",
+			"kind": "group",
+			"label": "Steuerung und Service",
+			"code": "1.1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 900000,
+					"expenses": 4200000,
+					"result": -3300000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 900000,
+					"expenses": 4400000,
+					"result": -3500000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 900000,
+					"expenses": 4300000,
+					"result": -3400000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 1000000,
+					"expenses": 4700000,
+					"result": -3700000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [900000, 900000, 900000, 1000000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [3000000, 3200000, 3200000, 3450000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1200000, 1200000, 1100000, 1250000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": -2450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 500000,
+					"operating_out": 2900000,
+					"operating": -2400000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": -2500000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 450000,
+					"investing": -350000,
+					"balance": -2650000,
+					"borrowing": 350000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 600000,
+					"operating_out": 3100000,
+					"operating": -2500000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": -2600000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11101",
+			"parent": "group-1-1",
+			"kind": "unit",
+			"label": "Gremien und Verwaltung",
+			"code": "1.1.1",
+			"unit": {
+				"slug": "produktbudget-11101",
+				"level": "Produktbudget",
+				"key": "11101",
+				"code": "1.1.1",
+				"name": "Gremien und Verwaltung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 500000,
+					"expenses": 2800000,
+					"result": -2300000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 500000,
+					"expenses": 2900000,
+					"result": -2400000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 500000,
+					"expenses": 2800000,
+					"result": -2300000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 600000,
+					"expenses": 3100000,
+					"result": -2500000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [500000, 500000, 500000, 600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2000000, 2100000, 2100000, 2300000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [800000, 800000, 700000, 800000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			],
+			"financial": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 250000,
+					"investing": -150000,
+					"balance": -2450000,
+					"borrowing": 150000,
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"operating_in": 500000,
+					"operating_out": 2900000,
+					"operating": -2400000,
+					"investing_in": 100000,
+					"investing_out": 200000,
+					"investing": -100000,
+					"balance": -2500000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"operating_in": 500000,
+					"operating_out": 2800000,
+					"operating": -2300000,
+					"investing_in": 100000,
+					"investing_out": 450000,
+					"investing": -350000,
+					"balance": -2650000,
+					"borrowing": 350000,
+					"repayment": 50000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"operating_in": 600000,
+					"operating_out": 3100000,
+					"operating": -2500000,
+					"investing_in": 150000,
+					"investing_out": 250000,
+					"investing": -100000,
+					"balance": -2600000,
+					"borrowing": 100000,
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11201",
+			"parent": "group-1-1",
+			"kind": "unit",
+			"label": "Bürgerbüro und Wahlen",
+			"code": "1.1.2",
+			"unit": {
+				"slug": "produktbudget-11201",
+				"level": "Produktbudget",
+				"key": "11201",
+				"code": "1.1.2",
+				"name": "Bürgerbüro und Wahlen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 400000,
+					"expenses": 1400000,
+					"result": -1000000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 400000,
+					"expenses": 1500000,
+					"result": -1100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 1500000,
+					"result": -1100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 400000,
+					"expenses": 1600000,
+					"result": -1200000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [400000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1000000, 1100000, 1100000, 1150000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [400000, 400000, 400000, 450000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11202",
+			"parent": "unit-produktbudget-11201",
+			"kind": "unit",
+			"label": "Meldewesen",
+			"code": "1.1.2.1",
+			"unit": {
+				"slug": "produktbudget-11202",
+				"level": "Produktbudget",
+				"key": "11202",
+				"code": "1.1.2.1",
+				"name": "Meldewesen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 900000,
+					"result": -600000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 1000000,
+					"result": -700000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 1500000,
+					"result": -1100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1050000,
+					"result": -750000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [300000, 300000, 400000, 300000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [650000, 750000, 1100000, 750000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [250000, 250000, 400000, 300000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11203",
+			"parent": "unit-produktbudget-11201",
+			"kind": "unit",
+			"label": "Wahlen und Statistik",
+			"code": "1.1.2.2",
+			"unit": {
+				"slug": "produktbudget-11203",
+				"level": "Produktbudget",
+				"key": "11203",
+				"code": "1.1.2.2",
+				"name": "Wahlen und Statistik"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 0,
+					"expenses": 0,
+					"result": 0,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 550000,
+					"result": -450000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 0, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [350000, 350000, 0, 400000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 150000, 0, 150000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			]
+		},
+		{
+			"id": "group-1-2",
+			"parent": "area-1",
+			"kind": "group",
+			"label": "Sicherheit und Ordnung",
+			"code": "1.2",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 2200000,
+					"result": -1900000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 2400000,
+					"result": -2100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 2500000,
+					"result": -2100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 400000,
+					"expenses": 2600000,
+					"result": -2200000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1300000, 1400000, 1450000, 1500000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [600000, 680000, 710000, 740000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-12101",
+			"parent": "group-1-2",
+			"kind": "unit",
+			"label": "Brandschutz und Rettung",
+			"code": "1.2.1",
+			"unit": {
+				"slug": "produktbudget-12101",
+				"level": "Produktbudget",
+				"key": "12101",
+				"code": "1.2.1",
+				"name": "Brandschutz und Rettung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 2200000,
+					"result": -1900000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 2400000,
+					"result": -2100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 400000,
+					"expenses": 2500000,
+					"result": -2100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 400000,
+					"expenses": 2600000,
+					"result": -2200000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1300000, 1400000, 1450000, 1500000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [600000, 680000, 710000, 740000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				}
+			]
+		},
+		{
+			"id": "area-2",
+			"parent": "root",
+			"kind": "area",
+			"label": "Schule und Kultur",
+			"code": "2",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 1800000,
+					"expenses": 9200000,
+					"result": -7400000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 1900000,
+					"expenses": 9600000,
+					"result": -7700000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 1900000,
+					"expenses": 10600000,
+					"result": -8700000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 2000000,
+					"expenses": 10400000,
+					"result": -8400000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [990000, 1070000, 1050000, 1150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [200000, 210000, 220000, 220000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [4820000, 5000000, 5275000, 5310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [3090000, 3240000, 3820000, 3460000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [870000, 920000, 940000, 960000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 160000, 295000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [180000, 180000, 150000, 210000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			]
+		},
+		{
+			"id": "group-2-1",
+			"parent": "area-2",
+			"kind": "group",
+			"label": "Schulträgeraufgaben",
+			"code": "2.1",
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 1800000,
+					"expenses": 9200000,
+					"result": -7400000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 1900000,
+					"expenses": 9600000,
+					"result": -7700000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 1900000,
+					"expenses": 10600000,
+					"result": -8700000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 2000000,
+					"expenses": 10400000,
+					"result": -8400000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [990000, 1070000, 1050000, 1150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [200000, 210000, 220000, 220000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [4820000, 5000000, 5275000, 5310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [3090000, 3240000, 3820000, 3460000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [870000, 920000, 940000, 960000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 160000, 295000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [180000, 180000, 150000, 210000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21101",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Grundschulen",
+			"code": "2.1.1",
+			"unit": {
+				"slug": "produktbudget-21101",
+				"level": "Produktbudget",
+				"key": "21101",
+				"code": "2.1.1",
+				"name": "Grundschulen"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 520000,
+					"expenses": 2920000,
+					"result": -2440000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 565000,
+					"expenses": 3030000,
+					"result": -2505000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 500000,
+					"expenses": 3600000,
+					"result": -3140000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 600000,
+					"expenses": 3100000,
+					"result": -2540000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [420000, 455000, 380000, 480000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1800000, 1850000, 1970000, 1880000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 12,
+					"label": "Versorgungsaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [680000, 710000, 1140000, 710000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [250000, 270000, 270000, 280000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21102",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Gemeinschaftsschule",
+			"code": "2.1.2",
+			"unit": {
+				"slug": "produktbudget-21102",
+				"level": "Produktbudget",
+				"key": "21102",
+				"code": "2.1.2",
+				"name": "Gemeinschaftsschule"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 450000,
+					"expenses": 2300000,
+					"result": -1850000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 480000,
+					"expenses": 2400000,
+					"result": -1920000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 500000,
+					"expenses": 2500000,
+					"result": -2000000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 500000,
+					"expenses": 2600000,
+					"result": -2100000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [350000, 380000, 400000, 400000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 6,
+					"label": "Kostenerstattungen und Kostenumlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [1400000, 1450000, 1520000, 1580000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [600000, 630000, 650000, 680000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [220000, 240000, 250000, 260000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [80000, 80000, 80000, 80000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21103",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Schulgebäude",
+			"code": "2.1.3",
+			"unit": {
+				"slug": "produktbudget-21103",
+				"level": "Produktbudget",
+				"key": "21103",
+				"code": "2.1.3",
+				"name": "Schulgebäude"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 300000,
+					"expenses": 1400000,
+					"result": -1060000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 300000,
+					"expenses": 1450000,
+					"result": -1110000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 300000,
+					"expenses": 1500000,
+					"result": -1160000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 300000,
+					"expenses": 1550000,
+					"result": -1210000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [300000, 300000, 300000, 300000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [300000, 310000, 320000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [750000, 780000, 860000, 850000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [350000, 360000, 370000, 370000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [0, 0, -50000, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21104",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Offene Ganztagsschule",
+			"code": "2.1.4",
+			"unit": {
+				"slug": "produktbudget-21104",
+				"level": "Produktbudget",
+				"key": "21104",
+				"code": "2.1.4",
+				"name": "Offene Ganztagsschule"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 180000,
+					"expenses": 900000,
+					"result": -720000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 190000,
+					"expenses": 950000,
+					"result": -760000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 200000,
+					"expenses": 1000000,
+					"result": -800000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 200000,
+					"expenses": 1050000,
+					"result": -850000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 4,
+					"label": "Öffentlich-rechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [600000, 630000, 670000, 700000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [300000, 320000, 330000, 350000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21105",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Schülerbeförderung",
+			"code": "2.1.5",
+			"unit": {
+				"slug": "produktbudget-21105",
+				"level": "Produktbudget",
+				"key": "21105",
+				"code": "2.1.5",
+				"name": "Schülerbeförderung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 130000,
+					"expenses": 650000,
+					"result": -520000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 140000,
+					"expenses": 680000,
+					"result": -540000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 150000,
+					"expenses": 700000,
+					"result": -550000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 150000,
+					"expenses": 720000,
+					"result": -570000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [130000, 140000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [500000, 520000, 535000, 550000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 160000, 165000, 170000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21106",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Schulsozialarbeit",
+			"code": "2.1.6",
+			"unit": {
+				"slug": "produktbudget-21106",
+				"level": "Produktbudget",
+				"key": "21106",
+				"code": "2.1.6",
+				"name": "Schulsozialarbeit"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 90000,
+					"expenses": 450000,
+					"result": -360000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 95000,
+					"expenses": 480000,
+					"result": -385000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 100000,
+					"expenses": 500000,
+					"result": -400000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 100000,
+					"expenses": 520000,
+					"result": -420000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [90000, 95000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [380000, 405000, 420000, 435000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [70000, 75000, 80000, 85000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21107",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Bücherei",
+			"code": "2.1.7",
+			"unit": {
+				"slug": "produktbudget-21107",
+				"level": "Produktbudget",
+				"key": "21107",
+				"code": "2.1.7",
+				"name": "Bücherei"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 80000,
+					"expenses": 360000,
+					"result": -280000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 80000,
+					"expenses": 380000,
+					"result": -300000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 80000,
+					"expenses": 400000,
+					"result": -320000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 80000,
+					"expenses": 410000,
+					"result": -330000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [80000, 80000, 80000, 80000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [220000, 230000, 240000, 245000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [110000, 120000, 130000, 135000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [30000, 30000, 30000, 30000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21108",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Bücherei",
+			"code": "2.1.8",
+			"unit": {
+				"slug": "produktbudget-21108",
+				"level": "Produktbudget",
+				"key": "21108",
+				"code": "2.1.8",
+				"name": "Bücherei"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 50000,
+					"expenses": 220000,
+					"result": -170000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 50000,
+					"expenses": 230000,
+					"result": -180000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 50000,
+					"expenses": 250000,
+					"result": -200000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 50000,
+					"expenses": 260000,
+					"result": -210000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 5,
+					"label": "Privatrechtliche Leistungsentgelte",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
+				},
+				{
+					"row": 11,
+					"label": "Personalaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [120000, 125000, 135000, 140000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [80000, 85000, 95000, 100000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 14,
+					"label": "Bilanzielle Abschreibungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-21109",
+			"parent": "group-2-1",
+			"kind": "unit",
+			"label": "Kulturförderung",
+			"code": "2.1.9",
+			"unit": {
+				"slug": "produktbudget-21109",
+				"level": "Produktbudget",
+				"key": "21109",
+				"code": "2.1.9",
+				"name": "Kulturförderung"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": null,
+					"expenses": null,
+					"result": null,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": null,
+					"expenses": null,
+					"result": null,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 20000,
+					"expenses": 150000,
+					"result": -130000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 20000,
+					"expenses": 190000,
+					"result": -170000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [null, null, 20000, 20000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [null, null, 130000, 160000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [null, null, 20000, 30000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				}
+			]
+		},
+		{
+			"id": "unassigned",
+			"parent": "root",
+			"kind": "unassigned",
+			"label": "Ohne Zuordnung",
+			"code": null,
+			"unit": null,
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 16000000,
+					"expenses": 2800000,
+					"result": 13200000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 16500000,
+					"expenses": 2900000,
+					"result": 13600000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 17100000,
+					"expenses": 3000000,
+					"result": 14100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 17500000,
+					"expenses": 3100000,
+					"result": 14400000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 1,
+					"label": "Steuern und ähnliche Abgaben",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
+				},
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [4400000, 4500000, 4700000, 4800000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 7,
+					"label": "Sonstige ordentliche Erträge",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 160000, 170000, 180000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 20,
+					"label": "Finanzerträge",
+					"sign": 1,
+					"feeds": 22,
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
+				},
+				{
+					"row": 21,
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"sign": -1,
+					"feeds": 22,
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-90001",
+			"parent": "unassigned",
+			"kind": "unit",
+			"label": "Allgemeine Finanzwirtschaft",
+			"code": null,
+			"unit": {
+				"slug": "produktbudget-90001",
+				"level": "Produktbudget",
+				"key": "90001",
+				"code": null,
+				"name": "Allgemeine Finanzwirtschaft"
+			},
+			"figures": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"income": 16000000,
+					"expenses": 2800000,
+					"result": 13200000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"income": 16500000,
+					"expenses": 2900000,
+					"result": 13600000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"income": 17100000,
+					"expenses": 3000000,
+					"result": 14100000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"income": 17500000,
+					"expenses": 3100000,
+					"result": 14400000,
+					"figure_kind": "financial_planning"
+				}
+			],
+			"kinds": [
+				{
+					"row": 1,
+					"label": "Steuern und ähnliche Abgaben",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
+				},
+				{
+					"row": 2,
+					"label": "Zuwendungen und allgemeine Umlagen",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [4400000, 4500000, 4700000, 4800000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
+				},
+				{
+					"row": 7,
+					"label": "Sonstige ordentliche Erträge",
+					"sign": 1,
+					"feeds": 10,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
+				},
+				{
+					"row": 13,
+					"label": "Aufwendungen für Sach- und Dienstleistungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [150000, 160000, 170000, 180000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
+				},
+				{
+					"row": 15,
+					"label": "Transferaufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
+				},
+				{
+					"row": 16,
+					"label": "Sonstige ordentliche Aufwendungen",
+					"sign": -1,
+					"feeds": 18,
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
+				},
+				{
+					"row": 20,
+					"label": "Finanzerträge",
+					"sign": 1,
+					"feeds": 22,
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
+				},
+				{
+					"row": 21,
+					"label": "Zinsen und sonstige Finanzaufwendungen",
+					"sign": -1,
+					"feeds": 22,
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
+				},
+				{
+					"row": 24,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"sign": 1,
+					"feeds": 26,
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
+				},
+				{
+					"row": 25,
+					"label": "Aufwendungen aus internen Leistungsbeziehungen",
+					"sign": -1,
+					"feeds": 26,
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
+				}
+			]
+		}
+	],
+	"unit_agreement_check": {
+		"plan_year": 2026,
+		"status": "ok",
+		"shared_unit_count": 15,
+		"financial_unit_count": 1
+	}
+}

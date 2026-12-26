@@ -54,8 +54,58 @@
 			]
 		},
 		{
-			"id": "unit-produktbudget-11101",
+			"id": "unit-gesamthaushalt",
 			"parent": "root",
+			"kind": "unit",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"unit": {
+				"slug": "gesamthaushalt",
+				"level": "Gesamthaushalt",
+				"key": null,
+				"code": null,
+				"name": "Gesamthaushalt",
+				"is_whole_budget": true
+			},
+			"is_whole_budget": true,
+			"figures": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"income": 15160000,
+					"expenses": 14700000,
+					"result": 460000,
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"income": 15700000,
+					"expenses": 15300000,
+					"result": 400000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"income": 16200000,
+					"expenses": 16000000,
+					"result": 200000,
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"income": 16700000,
+					"expenses": 16550000,
+					"result": 150000,
+					"figure_kind": "financial_planning"
+				}
+			]
+		},
+		{
+			"id": "unit-produktbudget-11101",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Gremien und Verwaltung",
 			"code": "1.1.1",
@@ -103,7 +153,7 @@
 		},
 		{
 			"id": "unit-produktbudget-11201",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Bürgerbüro und Wahlen",
 			"code": "1.1.2",
@@ -199,7 +249,7 @@
 		},
 		{
 			"id": "unit-produktbudget-12101",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Brandschutz und Rettung",
 			"code": "1.2.1",
@@ -247,7 +297,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21101",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Grundschulen",
 			"code": "2.1.1",
@@ -295,7 +345,7 @@
 		},
 		{
 			"id": "unit-produktbudget-21199",
-			"parent": "root",
+			"parent": "unit-gesamthaushalt",
 			"kind": "unit",
 			"label": "Altbestand Kultur",
 			"code": "2.1.9",

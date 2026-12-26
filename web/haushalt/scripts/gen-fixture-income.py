@@ -784,14 +784,49 @@ def enrich_api_dir(
             require_stored_checks=False,
             profile=profile,
         )
-        # Ensure every base document in caveats.json carries a cash_check object
-        # matching published.haushalt_cash_check (defaults to status="absent" in fixtures).
+        # Propagate plan/accounts cash_check into caveats.json (and budget.json plans)
+        # so fixtures carrying real cash_check payloads keep them intact; fall back to
+        # status="absent" only for documents without a cash_check.
+        cash_check_by_sha: dict[str, dict[str, Any]] = {}
+        for py_plan in plans_by_year.values():
+            p_doc = py_plan.get("document")
+            p_cc = py_plan.get("cash_check")
+            if (
+                isinstance(p_doc, dict)
+                and isinstance(p_doc.get("sha256"), str)
+                and isinstance(p_cc, dict)
+            ):
+                cash_check_by_sha[p_doc["sha256"]] = p_cc
+        for acc_p in acc_by_year.values():
+            a_doc = acc_p.get("document")
+            a_cc = acc_p.get("cash_check")
+            if (
+                isinstance(a_doc, dict)
+                and isinstance(a_doc.get("sha256"), str)
+                and isinstance(a_cc, dict)
+            ):
+                cash_check_by_sha[a_doc["sha256"]] = a_cc
+        budget_cc_changed = False
+        for bp in budget.get("plans") or ():
+            bp_doc = bp.get("document")
+            if isinstance(bp_doc, dict) and isinstance(bp_doc.get("sha256"), str):
+                cc_obj = cash_check_by_sha.get(bp_doc["sha256"])
+                if cc_obj is not None and bp.get("cash_check") != cc_obj:
+                    bp["cash_check"] = cc_obj
+                    budget_cc_changed = True
+        if budget_cc_changed:
+            _write_json(budget_file, budget)
+            if validator is not None:
+                validator.validate("getBudget", f"/v1/budget/{ars}", budget)
         for doc_cav in caveats_answer.get("documents") or ():
             if not isinstance(doc_cav, dict):
                 continue
             chk_meta = doc_cav.get("check")
             dk = chk_meta.get("doc_kind") if isinstance(chk_meta, dict) else None
-            if dk in ("budget_plan", "annual_accounts") and not doc_cav.get("cash_check"):
+            sha = doc_cav.get("sha256")
+            if isinstance(sha, str) and sha in cash_check_by_sha:
+                doc_cav["cash_check"] = cash_check_by_sha[sha]
+            elif dk in ("budget_plan", "annual_accounts") and not doc_cav.get("cash_check"):
                 doc_cav["cash_check"] = {
                     "status": "absent",
                     "rolls_forward": False,

@@ -701,7 +701,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 			for (const numDeEn of [
 				locale === "de" ? "615.432 €" : "€615,432",
 				locale === "de" ? "3.421.987 €" : "€3,421,987",
-				locale === "de" ? "−2.806.555 €" : "−€2,806,555",
+				locale === "de" ? "−2.806.555 €" : "−\u2060€2,806,555",
 				locale === "de" ? "1.750.000 €" : "€1,750,000",
 				locale === "de" ? "312.500 €" : "€312,500",
 			]) {
@@ -815,7 +815,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 			const plainTrendInv = stripTags(invTrendSec);
 			// Exact 2026 investing balance (-2,806,555) and borrowing (1,750,000), plus 2029 planning borrowing (800,000).
 			assert.ok(
-				plainTrendInv.includes(locale === "de" ? "−2.806.555 €" : "−€2,806,555"),
+				plainTrendInv.includes(locale === "de" ? "−2.806.555 €" : "−\u2060€2,806,555"),
 				`${trendRoot}: investments trend table must include exact 2026 investing balance`,
 			);
 			assert.ok(

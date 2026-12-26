@@ -18,17 +18,58 @@
 		"is_actual": false,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,
-		"figures": null,
+		"figures": {
+			"fiscal_year": 2026,
+			"role": "plan",
+			"operating_in": 20500000,
+			"operating_out": 20000000,
+			"operating": 500000,
+			"investing_in": 150000,
+			"investing_out": 300000,
+			"investing": -150000,
+			"balance": 350000,
+			"borrowing": 150000,
+			"repayment": 50000,
+			"replaced": {
+				"operating_in": 20300000,
+				"operating_out": 20400000,
+				"operating": -100000,
+				"investing_in": 100000,
+				"investing_out": 450000,
+				"investing": -350000,
+				"balance": -450000,
+				"borrowing": 350000,
+				"repayment": 50000,
+				"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"page": 9,
+				"supplement": 1,
+				"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+				"supplement_page": 6
+			},
+			"figure_kind": "planned"
+		},
 		"has_units_breakdown": true,
-		"units": [],
-		"display_sum_eur": 0,
+		"units": [
+			{
+				"id": "unit-produktbudget-11101",
+				"slug": "produktbudget-11101",
+				"label": "Gremien und Verwaltung",
+				"area_id": "area-1",
+				"area_code": "1",
+				"area_label": "Innere Verwaltung",
+				"amount_eur": 300000,
+				"is_undistributed": false,
+				"share": 1.0
+			}
+		],
+		"display_sum_eur": 300000,
 		"check": {
-			"status": "unverified",
-			"units_sum_eur": 0,
-			"root_total_eur": null,
+			"status": "exact",
+			"units_sum_eur": 300000,
+			"root_total_eur": 300000,
 			"undistributed_eur": null,
-			"gap_eur": null,
-			"unit_count": 0
+			"gap_eur": 0,
+			"unit_count": 1
 		},
 		"whole_budget_financial_diffs": []
 	},

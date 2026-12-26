@@ -62,7 +62,7 @@ function formatExpectedPerCapita(amountEur, residents, locale, signed = false) {
 		maximumFractionDigits: 0,
 	}).format(Math.abs(rounded));
 	const sign = rounded < 0 ? "\u2212" : signed && rounded > 0 ? "+" : "";
-	const amt = locale === "de" ? `${sign}${absFmt}${NBSP}€` : `${sign}€${absFmt}`;
+	const amt = locale === "de" ? `${sign}${absFmt}${NBSP}€` : `${sign ? `${sign}\u2060` : ""}€${absFmt}`;
 	return locale === "de" ? `${amt} je Einwohnerin und Einwohner` : `${amt} per resident`;
 }
 
@@ -259,7 +259,7 @@ test("Req 1, 2, 3, L3 (unit): MIN_PER_CAPITA_EUR constant, < 1 EUR screen omissi
 	assert.equal(oneDe.roundedLabel, `1${NBSP}€ je Einwohnerin und Einwohner`);
 	const negOneEn = popMod.computePerCapitaAmount(-10_300, denom, "en", true);
 	assert.ok(negOneEn, "exact -1.00 EUR/resident must be shown");
-	assert.equal(negOneEn.roundedLabel, "\u2212€1 per resident");
+	assert.equal(negOneEn.roundedLabel, "\u2212\u2060€1 per resident");
 
 	// L3: CSV export preserves 0 for 0 EUR, rounded quotient for any other amount, and null without population.
 	assert.equal(typeof popMod.computePerCapitaCsvEur, "function", "computePerCapitaCsvEur must be exported (L3)");

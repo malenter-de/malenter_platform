@@ -1,0 +1,201 @@
+---
+// Year-end cash balance section ("Wie viel Geld ist am Jahresende in der Kasse?")
+// rendered on `/verlauf/` (`/en/trend/`) directly behind `#schulden`.
+// Mirrors its neighbour sections: question, one answering sentence naming year
+// and kind (annual accounts or plan), one picture, one source line, and a
+// foldable table (rows 44–48) with CSV download and non-comparable explanations.
+import type { Locale } from "../../i18n/locales.ts";
+import { routes } from "../../i18n/routes.ts";
+import type { CashHistoryModel } from "../../lib/cash.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../../lib/terms.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
+import CashHistoryChart from "../CashHistoryChart.svelte";
+import TermText from "../TermText.astro";
+
+interface Props {
+	locale: Locale;
+	t: YearsCopy;
+	cash: CashHistoryModel;
+	chartWidth?: number;
+	chartPadLeft?: number;
+	chartPadRight?: number;
+}
+
+const { locale, t, cash, chartWidth, chartPadLeft, chartPadRight } = Astro.props;
+const c = t.cash;
+const tr = t.trend;
+const dev = t.development;
+
+const cashTermTracker = createSectionTermTracker(locale, "years-cash");
+const negativeNoteSegments = cash.negativePlanNote
+	? annotateTextWithTerms(cash.negativePlanNote, cashTermTracker)
+	: undefined;
+---
+
+<section id="kasse" class="section rule-top" aria-labelledby="years-cash-heading" data-years-cash-section>
+	<div class="wrap section-stack">
+		<h2 id="years-cash-heading" class="display-md">
+			{cash.heading}
+		</h2>
+
+		{cash.answerSentence && (
+			<p class="question-sentence" data-question-sentence="cash">
+				{cash.answerSentence}
+			</p>
+		)}
+
+		{negativeNoteSegments && (
+			<p class="series-diff-note" data-cash-negative-note>
+				<TermText segments={negativeNoteSegments} />
+			</p>
+		)}
+
+		{cash.chart.years.length > 0 && (
+			<div class="dev-chart-frame">
+				<CashHistoryChart
+					idPrefix={`years-cash-${locale}`}
+					model={cash.chart}
+					fixedWidth={chartWidth}
+					fixedPadLeft={chartPadLeft}
+					fixedPadRight={chartPadRight}
+				/>
+			</div>
+		)}
+
+		{cash.breaks.length > 0 && (
+			<div class="cash-breaks-notes" data-cash-breaks-list>
+				<p class="series-diff-note">
+					<strong>{c.breaksHeading}</strong>
+				</p>
+				<ol class="cash-breaks-ol">
+					{cash.breaks.map((brk) => (
+						<li value={brk.number}>{brk.text}</li>
+					))}
+				</ol>
+			</div>
+		)}
+
+		<p class="section-source-line" data-section-source="cash">
+			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			{cash.sources.map((src, idx) => [
+				idx > 0 ? ", " : null,
+				<a class="source-doc-link" href={src.href}>
+					{src.label}
+				</a>,
+			])}
+			{" · "}
+			<a class="source-link" href={routes.data[locale]}>
+				{t.source.dataLinkLabel}
+			</a>
+		</p>
+
+		<details class="dev-table-details arbo-surface" data-print-expand data-years-cash-table>
+			<summary class="dev-table-summary">{cash.tableSummary}</summary>
+			<div class="dev-table-body">
+				<p class="table-caption" aria-hidden="true">
+					{cash.tableCaption}
+				</p>
+
+				{cash.hasAccountsMissingDetailRows && (
+					<p class="series-diff-note" data-cash-accounts-detail-note>
+						{c.noteAccountsDetailMissing}
+					</p>
+				)}
+
+				{cash.rows.length > 0 && (
+					<>
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="dev-table-wrap" tabindex="0" aria-label={cash.tableRegionLabel}>
+							<table class="dev-table tnum">
+								<caption class="sr-only">{cash.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{c.colYear}</th>
+										<th scope="col">{c.colStatus}</th>
+										<th scope="col" class="num">
+											{c.colRow44}
+										</th>
+										<th scope="col" class="num">
+											{c.colRow45}
+										</th>
+										<th scope="col" class="num">
+											{c.colRow46}
+										</th>
+										<th scope="col" class="num">
+											{c.colRow47}
+										</th>
+										<th scope="col" class="num">
+											{c.colRow48}
+										</th>
+										<th scope="col">{c.colNote}</th>
+									</tr>
+								</thead>
+								<tbody>
+									{cash.rows.map((row) => (
+										<tr data-cash-row-year={row.year} data-cash-row-source={row.seriesKind}>
+											<th scope="row">{row.year}</th>
+											<td class="source-col">{row.seriesKind === "accounts" ? row.docLabel : row.statusLabel}</td>
+											<td class={`num${row.row44Text === null ? " muted-cell" : ""}`}>
+												{row.row44Text ?? dev.notCollectedWord}
+											</td>
+											<td class={`num${row.row45Text === null ? " muted-cell" : ""}`}>
+												{row.row45Text ?? dev.notCollectedWord}
+											</td>
+											<td class={`num${row.row46Text === null ? " muted-cell" : ""}`}>
+												{row.row46Text ?? dev.notCollectedWord}
+											</td>
+											<td class={`num${row.row47Text === null ? " muted-cell" : ""}`}>
+												{row.row47Text ?? dev.notCollectedWord}
+											</td>
+											<td class={`num${row.row48Text === null ? " muted-cell" : ""}`}>
+												<strong>{row.row48Text ?? dev.notCollectedWord}</strong>
+											</td>
+											<td class={`break-col${row.note ? "" : " muted-cell"}`}>{row.note ?? dev.notCollectedWord}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="csv-row">
+							<a class="csv-link" href={cash.csvHref} download={cash.csvFileName} data-cash-csv>
+								{c.csvLabel}
+							</a>
+							<span class="csv-meta">{c.csvMeta}</span>
+						</p>
+					</>
+				)}
+
+				{cash.nonComparableNotes.length > 0 && (
+					<div class="cash-non-comparable" data-cash-not-comparable-note>
+						<p class="series-diff-note">
+							<strong>{c.noteNonComparableHeading}</strong>
+						</p>
+						<ul class="sources-list">
+							{cash.nonComparableNotes.map((nc) => (
+								<li>
+									{nc.text}{" "}
+									<a class="source-doc-link" href={nc.docHref}>
+										{nc.docLabel}
+									</a>
+								</li>
+							))}
+						</ul>
+					</div>
+				)}
+			</div>
+		</details>
+	</div>
+</section>
+
+<style>
+.cash-breaks-ol {
+	margin: 0.25rem 0 0;
+	padding-inline-start: 1.4rem;
+	list-style: decimal;
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+}
+</style>

@@ -336,6 +336,14 @@ export const de = {
 		result: "Teilergebnisplan",
 		financial: "Teilfinanzplan",
 	} satisfies Record<Statement, string>,
+	overallStatements: {
+		result: "Gesamtergebnisplan",
+		financial: "Gesamtfinanzplan",
+	} satisfies Record<Statement, string>,
+	overallAccountsStatements: {
+		result: "Gesamtergebnisrechnung",
+		financial: "Gesamtfinanzrechnung",
+	} satisfies Record<Statement, string>,
 	statementExplainers: {
 		result: "Ergebnisplan: Was der laufende Betrieb in einem Jahr kostet und einbringt, einschließlich Abschreibungen.",
 		financial:
@@ -1043,6 +1051,7 @@ export const de = {
 		unifiedLeadJoinPair: " und ",
 		unifiedLeadResult: "Ergebnis",
 		unifiedLeadDebt: "Schulden",
+		unifiedLeadCash: "Kassenbestand",
 		unifiedLeadTaxesBoth: "Steuern und Steuersätze",
 		unifiedLeadTaxesOnly: "Steuern",
 		unifiedLeadTaxRatesOnly: "Steuersätze",
@@ -1050,7 +1059,10 @@ export const de = {
 		unifiedLeadTasks: "die einzelnen Aufgaben",
 		unifiedLeadBudgetOnly:
 			"Einnahmen, Ausgaben, Ergebnis und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
+		unifiedLeadBudgetOnlyWithCash:
+			"Einnahmen, Ausgaben, Ergebnis, Kassenbestand und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
 		jumpResult: "Haushaltsergebnis",
+		jumpCash: "Kasse",
 		jumpTaxesCombined: "Steuern & Steuersätze",
 		jumpTasks: "Aufgaben",
 		taxesJumpLinkLabel: "Steuern über die Jahre",
@@ -1986,8 +1998,8 @@ export const de = {
 		foldAmendOne: "Eine Angabe im {docShort} ist berichtigt",
 		foldRefileOne: "Eine Zuordnung im {docShort} ist berichtigt",
 		foldRefileMany: "Zuordnungen im {docShort} sind berichtigt",
-		foldZeroTableOne: "Eine Tabelle im {docShort} ist berichtigt (0 €)",
-		foldZeroTableMany: "{count} Tabellen im {docShort} sind berichtigt (0 €)",
+		foldZeroTableOne: "Eine Tabelle im {docShort} ist berichtigt: als 0 € gezeigt",
+		foldZeroTableMany: "{count} Tabellen im {docShort} sind berichtigt: als 0 € gezeigt",
 		zeroTableBeforePage: "Im {docLabel} (",
 		zeroTableAfterPage: ") steht der gesamte Haushalt statt 0 €.",
 		zeroTableTableRow: "{statement} (ganze Tabelle)",
@@ -2792,6 +2804,32 @@ export const de = {
 						"Geliehenes Geld, das eine Gemeinde vor allem für größere Investitionen aufnimmt und über Jahre hinweg zurückzahlt (Tilgung). Neue Kreditaufnahmen und Tilgungen stehen im Finanzplan, die laufenden Zinsen im Ergebnisplan und der gesamte Schuldenstand in der amtlichen Statistik.",
 				},
 				{
+					id: "kassenbestand",
+					term: "Kassenbestand",
+					germanTerm: null,
+					short: "Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt.",
+					definition:
+						"Das Geld, das am Jahresende tatsächlich auf den Konten und in der Kasse der Gemeinde liegt (Zeilen 44 bis 48 im Gesamtfinanzplan und in der Gesamtfinanzrechnung).",
+				},
+				{
+					id: "kassenkredit",
+					term: "Kassenkredit",
+					germanTerm: null,
+					short:
+						"Ein kurzfristiger Überbrückungskredit, wenn das Geld auf den laufenden Konten vorübergehend nicht ausreicht.",
+					definition:
+						"Ein kurzfristiger Überbrückungskredit (Liquiditätskredit, kein langfristiger Investitionskredit), mit dem die Gemeinde laufende Zahlungen ausgleicht, wenn der Kassenbestand vorübergehend unter null fällt.",
+				},
+				{
+					id: "uebertragene-ermaechtigungen",
+					term: "Übertragene Ermächtigungen",
+					germanTerm: null,
+					short:
+						"Geld aus einem Jahr, das nicht ausgegeben wurde und im nächsten Jahr noch für denselben Zweck ausgegeben werden darf.",
+					definition:
+						"Geld aus einem Haushaltsjahr, das nicht ausgegeben wurde und im folgenden Jahr noch für denselben Zweck ausgegeben werden darf (Haushaltsreste im Jahresabschluss).",
+				},
+				{
 					id: "investition",
 					term: "Investition",
 					germanTerm: null,
@@ -3050,6 +3088,12 @@ export const de = {
 		dataEnLabel: "Quellen und Daten (Englisch)",
 		trendDeLabel: "Über die Jahre (Deutsch)",
 		trendEnLabel: "Über die Jahre (Englisch)",
+		cashDeLabel: "Kassenbestand am Jahresende über die Jahre (Deutsch)",
+		cashEnLabel: "Kassenbestand am Jahresende über die Jahre (Englisch)",
+		carryoverDeLabel: "Investitionen und übertragene Ermächtigungen {year} (Deutsch)",
+		carryoverEnLabel: "Investitionen und übertragene Ermächtigungen {year} (Englisch)",
+		wholeBudgetDeLabel: "Alle Zeilen des Gesamthaushalts {year} (Deutsch)",
+		wholeBudgetEnLabel: "Alle Zeilen des Gesamthaushalts {year} (Englisch)",
 		directoryDeLabel: "Verzeichnis A–Z für {year} (Deutsch)",
 		directoryEnLabel: "Verzeichnis A–Z für {year} (Englisch)",
 		supplementDeLabel: "{ordinal} Nachtragshaushalt {year} – Übersicht aller Änderungen (Deutsch)",
@@ -3328,6 +3372,7 @@ export const de = {
 		sectionSplitIndexIntro: "Diese Übersicht ist auf {count} Dateien aufgeteilt (je unter {limit} Zeichen):",
 		overviewSections: {
 			years: "Jahre",
+			cash: "Kassenbestand",
 			loans: "Kredite/Zinsen",
 			debt: "Schulden",
 			gaps: "Lücken",
@@ -3374,6 +3419,16 @@ export const de = {
 		sec4ResultDeficit: "{amount} (Fehlbetrag)",
 		sec4ResultBalanced: "{amount} (ausgeglichen)",
 		sec4TrendLink: "Gesamtverlauf und Tabelle: {path}",
+		secCashHeading: "Kassenbestand am Jahresende",
+		secCashColYear: "Jahr",
+		secCashColStatus: "Stand",
+		secCashColClosing: "Endbestand Kasse",
+		secCashColNote: "Hinweis",
+		secCashPath: "Verlauf und Tabelle (Zeilen 44 bis 48): {path}",
+		secCarryoverHeading: "Übertragene Ermächtigungen aus Jahresabschlüssen",
+		secCarryoverIntro:
+			"Geld aus einem Abschlussjahr, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf (nur Positionen mit Betrag).",
+		secCarryoverYearLine: "{year} ({path}): {items}",
 		sec5Heading: "Steuern, Umlagen und Zuweisungen nach Jahren",
 		sec5KindsHeading: "Laufende Einnahmen nach Arten",
 		sec5KindsPathNote: "Seitenpfad je Jahr: {pattern} ({years}).",
@@ -3545,7 +3600,7 @@ export const de = {
 			reserves: {
 				title: "Rücklagen und Bilanz",
 				sentence:
-					"Rücklagen, Eigenkapital und Kontostand fehlen im Portal; sie stehen in der Bilanz im Jahresabschluss.",
+					"Rücklagen und Eigenkapital stehen in der Bilanz im Jahresabschluss; den Kassenbestand zeigt das Portal getrennt.",
 			},
 			staffPlan: {
 				title: "Stellenplan",
@@ -3566,6 +3621,166 @@ export const de = {
 				title: "Gründe für Änderungen",
 				sentence: "Gründe für Änderungen nennt das Portal nicht; sie stehen im Vorbericht der Originaldokumente.",
 			},
+		},
+	},
+	cash: {
+		heading: "Wie viel Geld ist am Jahresende in der Kasse?",
+		answerAccounts: "Ende {year} lagen laut Jahresabschluss {amount} in der Kasse.",
+		answerAccountsAndPlan:
+			"Ende {accountsYear} lagen laut Jahresabschluss {accountsAmount} in der Kasse; der {planLabel} plant für Ende {planYear} {planAmount}.",
+		answerProvisional: "Ende {year} lagen laut vorläufigem Ergebnis ({planLabel}) {amount} in der Kasse.",
+		answerProvisionalAndPlan:
+			"Ende {provYear} lagen laut vorläufigem Ergebnis ({provPlanLabel}) {provAmount} in der Kasse; der {planLabel} plant für Ende {planYear} {planAmount}.",
+		answerPlanOnly: "Der {planLabel} plant für Ende {planYear} {planAmount} in der Kasse.",
+		answerFollowUpOriginalPlan: "Nach dem ursprünglichen Plan {planYear} wären es Ende {lastYear} {lastAmount}.",
+		answerFollowUpPlan: "Nach dem {planLabel} wären es Ende {lastYear} {lastAmount}.",
+		negativePlanNote:
+			"Ein negativer geplanter Kassenbestand ist keine langfristige Schuld: Die Gemeinde bräuchte dann rechnerisch einen Kassenkredit; ein Plan ist allerdings keine Kontoprognose.",
+		chartTitle: "Kassenbestand am Jahresende ({firstYear}–{lastYear})",
+		chartAltPrefix: "Verlauf des Kassenbestands am Jahresende ({firstYear} bis {lastYear}, nicht preisbereinigt):",
+		legendAccounts: "Jahresabschluss",
+		legendProvisional: "vorläufiges Ergebnis (Plan)",
+		legendPlanInForce: "Plan (gültig)",
+		legendOriginalPlan: "beruht auf dem ursprünglichen Plan",
+		legendZeroLine: "0 € (darunter Kassenkreditbedarf)",
+		pointAlt: "{year} ({status}): {amount}",
+		statusAccounts: "Jahresabschluss",
+		statusProvisional: "vorläufiges Ergebnis (Plan {planYear})",
+		statusPlan: "Plan {planYear}",
+		statusPlanSupp: "Plan {planYear} (inkl. {ordinal} Nachtrag)",
+		statusOriginalPlan: "beruht auf dem ursprünglichen Plan {planYear}",
+		tableSummary: "Als Tabelle anzeigen: Kassenbestand am Jahresende (Zeilen 44 bis 48)",
+		tableCaption:
+			"Kassenbestand am Jahresende und seine Bestandteile (Zeilen 44 bis 48 des Gesamtfinanzplans bzw. der Gesamtfinanzrechnung, ganze Euro, nicht preisbereinigt).",
+		tableRegionLabel: "Tabelle zum Kassenbestand am Jahresende nach Jahren",
+		colYear: "Jahr",
+		colStatus: "Stand / Quelle",
+		colRow44: "Zeile 44 (Änderung Finanzmittel)",
+		colRow45: "Zeile 45 (Anfangsbestand)",
+		colRow46: "Zeile 46 (Sonstige haushaltsunwirksame Auszahlungen)",
+		colRow47: "Zeile 47 (Sonstige haushaltsunwirksame Einzahlungen)",
+		colRow48: "Zeile 48 (Endbestand Kasse)",
+		colNote: "Hinweis",
+		noteOriginalPlan: "beruht auf dem ursprünglichen Plan",
+		breaksHeading: "Hinweise zu Brüchen im Verlauf:",
+		breakPreSupplement:
+			"Im {docLabel} wurde der Anfangsbestand {toYear} mit dem Nachtrag angepasst ({fromYear} endet mit {prevClosing}; {toYear} beginnt mit {nextOpening}).",
+		breakPostSupplementOriginal:
+			"Der Plan mit Nachtrag endet {fromYear} mit {prevClosing}; der ursprüngliche Plan beginnt {toYear} mit {nextOpening}. Die Jahre ab {toYear} hat der Nachtrag nicht neu gerechnet.",
+		breakUnpopulatedOpening:
+			"Im {docLabel} war der Anfangsbestand {toYear} nicht ausgefüllt ({fromYear} endet mit {prevClosing}; {toYear} beginnt mit {nextOpening}).",
+		breakGeneric: "Im {docLabel} endet {fromYear} mit {prevClosing}; {toYear} beginnt mit {nextOpening}.",
+		noteNonComparableHeading: "Dokumente ohne vergleichbaren Kassenbestand (nicht im Diagramm):",
+		noteNonComparableUnpopulated:
+			"{docLabel}: kein Punkt im Diagramm – der Anfangsbestand (Zeile 45) ist in diesem Plan nicht ausgefüllt.",
+		noteNonComparableGeneric:
+			"{docLabel}: kein Punkt im Diagramm – der Kassenbestand dieses Dokuments lässt sich nicht mit den anderen Jahren vergleichen.",
+		noteAccountsDetailMissing:
+			"Für Jahresabschlüsse zeigt dieses Portal bisher nur den Anfangsbestand (Zeile 45) und den Endbestand (Zeile 48). Die Zeilen 44, 46 und 47 stehen im Dokument, fehlen hier aber noch.",
+		csvLabel: "Kassenbestand nach Jahren als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+		csvColYear: "Jahr",
+		csvColStatus: "Stand",
+		csvColRow44: "Zeile 44 (EUR)",
+		csvColRow45: "Zeile 45 (EUR)",
+		csvColRow46: "Zeile 46 (EUR)",
+		csvColRow47: "Zeile 47 (EUR)",
+		csvColRow48: "Zeile 48 Endbestand (EUR)",
+		csvColNote: "Hinweis",
+	},
+	carryover: {
+		sectionId: "uebertraege",
+		heading: "Was aus {year} noch ausgegeben werden darf",
+		leadWithPrintedTotal:
+			"Aus {year} wurden {total} als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
+		leadNoPrintedTotal:
+			"Aus {year} wurden Mittel als übertragene Ermächtigungen in das nächste Jahr mitgenommen – Geld, das nicht ausgegeben wurde und im Folgejahr noch ausgegeben werden darf.",
+		unitLineOne: "1 Betrag aus {year} darf noch später ausgegeben werden:",
+		unitLineMany: "{count} Beträge aus {year} dürfen noch später ausgegeben werden:",
+		unitLineWithTotalOne: "Aus {year} wurden {total} übertragen (1 Posten):",
+		unitLineWithTotalMany: "Aus {year} wurden {total} übertragen ({count} Posten):",
+		unitLineLinkLabel: "Liste ansehen",
+		detailsSummary: "Übertragene Ermächtigungen im Einzelnen anzeigen ({count})",
+		groupInvesting: "Investitionen",
+		groupFinancing: "Kredite",
+		groupOperatingResult: "Laufender Betrieb",
+		groupOperatingFinancialNote: "Dieselben Mittel, wie die Finanzrechnung sie als Auszahlung nennt",
+		csvGroupOperatingMirror: "Laufender Betrieb (Finanzrechnung – Auszahlung)",
+		tableCaption: "Übertragene Ermächtigungen aus dem Jahresabschluss {year} (nur Positionen mit Betrag, ganze Euro).",
+		tableRegionLabel: "Tabelle der übertragenen Ermächtigungen aus {year}",
+		colGroup: "Gruppe",
+		colStatement: "Plan / Bereich",
+		colRow: "Zeile",
+		colAccount: "Konto",
+		colLabel: "Bezeichnung",
+		colAmount: "Übertragen ({year})",
+		stmtResult: "Ergebnisrechnung",
+		stmtFinancial: "Finanzrechnung",
+		csvLabel: "Übertragene Ermächtigungen {year} als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+	},
+	accountsRestatement: {
+		line: "Hinweis zu den Summen {priorYear}: Der spätere Jahresabschluss {laterYear} weicht in seiner Vorjahresspalte davon ab ({diffs}).",
+		diffIncome: "Erträge {diff}",
+		diffExpenses: "Aufwendungen {diff}",
+		diffResult: "Ergebnis {diff}",
+		laterDocLink: "Jahresabschluss {laterYear}",
+	},
+	operatingPayments: {
+		heading: "Laufende Zahlungen im Vergleich zum Ergebnis",
+		sentenceAccounts:
+			"Das Jahresergebnis {year} ({result}) weicht vom Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnis auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentenceAccountsEqual:
+			"Das Jahresergebnis {year} und der Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnis stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
+		sentenceProvisional:
+			"Das vorläufige Ergebnis {year} ({result}) weicht vom vorläufigen Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnis auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentenceProvisionalEqual:
+			"Das vorläufige Ergebnis {year} und der vorläufige Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnis stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
+		sentencePlan:
+			"Das geplante Ergebnis {year} ({result}) weicht vom geplanten Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnisplan auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentencePlanEqual:
+			"Das geplante Ergebnis {year} und der geplante Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnisplan stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
+		sentenceNoResult:
+			"Der Saldo der laufenden Ein- und Auszahlungen liegt {year} bei {operatingBalance}; im Ergebnisplan stehen zusätzlich Buchungen ohne Geldfluss wie Abschreibungen.",
+		detailsSummary: "Laufende Ein- und Auszahlungen als Tabelle anzeigen",
+		tableCaption: "Laufende Ein- und Auszahlungen und Finanzmittelüberschuss/-fehlbetrag für {year} (ganze Euro).",
+		tableRegionLabel: "Tabelle der laufenden Ein- und Auszahlungen {year}",
+		colRow: "Zeile",
+		colLabel: "Bezeichnung",
+		colAmount: "Betrag {year}",
+		colUpdatedPlan: "Fortgeschr. Plan {year}",
+		totalOperatingInLabel: "Einzahlungen aus laufender Verwaltungstätigkeit",
+		totalOperatingOutLabel: "Auszahlungen aus laufender Verwaltungstätigkeit",
+		totalOperatingBalanceLabel: "Saldo aus laufender Verwaltungstätigkeit",
+		totalNetBalanceLabel: "Finanzmittelüberschuss / -fehlbetrag",
+		csvLabel: "Laufende Zahlungen {year} als CSV herunterladen",
+		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+	},
+	wholeBudget: {
+		headingActual: "Wie viel hat {municipality} {year} insgesamt ausgegeben?",
+		headingPlanned: "Wie viel plant {municipality} {year} insgesamt auszugeben?",
+		partsHeading: "Woraus besteht der Gesamthaushalt?",
+		yearLinkLabel: "Alle Zeilen des Gesamthaushalts",
+		dataCellLink: "Alle Zeilen",
+		dataYearLink: "Alle Zeilen des Gesamthaushalts {year}",
+		accountsTablesHeading: "Tabellen aus dem Jahresabschluss {year}",
+		planTablesHeading: "Tabellen aus dem Haushaltsplan {planYear}",
+		accountsBasisNote:
+			"Die Hauptzahlen und die Jahresabschluss-Tabellen oben stammen aus dem Jahresabschluss {year}; darunter bleiben die Tabellen des Haushaltsplans {planYear} mit ihren eigenen Spalten erhalten.",
+		planSourceHeading: "Quelle der Planzahlen {planYear}",
+		accountsTotalLabels: {
+			income: "Erträge",
+			expenses: "Aufwendungen",
+			result: "Jahresergebnis",
+			operating_in: "Einzahlungen aus laufender Verwaltungstätigkeit",
+			operating_out: "Auszahlungen aus laufender Verwaltungstätigkeit",
+			operating: "Saldo aus laufender Verwaltungstätigkeit",
+			investing_in: "Einzahlungen aus Investitionstätigkeit",
+			investing_out: "Auszahlungen aus Investitionstätigkeit",
+			investing: "Saldo aus Investitionstätigkeit",
+			balance: "Finanzmittelüberschuss / -fehlbetrag",
+			opening_cash: "Anfangsbestand an Finanzmitteln",
+			closing_cash: "Endbestand an Finanzmitteln",
 		},
 	},
 	questions: {
@@ -3635,6 +3850,14 @@ export const de = {
 			linkDevelopment: "Schulden über die Jahre",
 			linkInvestments: "Investitionen und Kredite {year}",
 		},
+		qCash: {
+			question: "Wie viel Geld ist am Jahresende in der Kasse?",
+			figure: "{year} ({status}): {amount} Kassenbestand",
+			body: "Der Kassenbestand zeigt das Geld am Jahresende laut Gesamtfinanzrechnung oder Gesamtfinanzplan.",
+			bodyNegativePlan:
+				"Der Kassenbestand zeigt das Geld am Jahresende. Ein Minus im Plan bedeutet rechnerisch einen Kassenkredit, keine Kontoprognose.",
+			linkLabel: "Kassenbestand über die Jahre",
+		},
 		q3: {
 			question: "Was passiert mit meinem Steuer-Euro?",
 			figureFlow: "{year} ({status}): {amount} Steuern ({share} des Haushalts)",
@@ -3682,6 +3905,8 @@ export const de = {
 			figureWithCount: "{year} ({status}): {amount} für {count} Vorhaben",
 			figureNoCount: "{year} ({status}): {amount}",
 			bodySimple: "Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb.",
+			bodyWithCarryover:
+				"Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb. Übertragene Ermächtigungen aus Abschlussjahren stehen auf der Investitionsseite.",
 			linkLabel: "Investitionen und Kredite {year}",
 		},
 		q8: {
@@ -3767,6 +3992,7 @@ export const de = {
 		},
 		searchShortcuts: {
 			debt: ["Schulden", "Verschuldung", "Kredite", "Kredit", "Tilgung", "Schuldenstand"],
+			cash: ["Kasse", "Kassenbestand", "Kassenkredit", "Liquidität", "Kontostand"],
 			reserves: [
 				"Rücklage",
 				"Rücklagen",

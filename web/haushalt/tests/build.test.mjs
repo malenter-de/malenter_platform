@@ -364,7 +364,7 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.match(enIndex, /<h1\b[^>]*>[\s\S]*?<span\b[^>]*lang="de"[^>]*>Musterstadt<\/span>[\s\S]*?\?\s*<\/h1>/);
 	assert.ok(enIndex.includes(`€20.0${NBSP}million`), "English start page must show total in en-GB short form");
 	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
-	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
+	assert.ok(enIndex.includes(`+\u2060€500${NBSP}thousand`), "English start page must show planned result in en-GB");
 	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
 	const englishAreaRows = [
 		["Schools and culture", "Schule und Kultur"],
@@ -699,7 +699,7 @@ test("unit page with one null plan-year figure shows other figures and not-repor
 				en.lensView.notReported,
 				en.unitView.noResultPlanNote,
 				"€2,500,000",
-				"\u2212€2,100,000",
+				"\u2212\u2060€2,100,000",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(route, tmpOut), "utf8");

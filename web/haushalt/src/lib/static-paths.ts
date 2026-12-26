@@ -151,18 +151,21 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 	return paths;
 }
 
-/** Collect every unique unit slug and printed name in a plan across its lenses. */
+/** Collect every unique unit slug, printed name and whole-budget flag in a plan across its lenses. */
 async function collectUnitsBySlug(
 	ars: string,
 	planYear: number,
 	lenses: readonly LensId[],
-): Promise<Map<string, string>> {
-	const units = new Map<string, string>();
+): Promise<Map<string, { name: string; isWholeBudget: boolean }>> {
+	const units = new Map<string, { name: string; isWholeBudget: boolean }>();
 	for (const lens of lenses) {
 		const tree = await getLens(ars, planYear, lens);
 		for (const node of tree.nodes) {
 			if (node.kind === "unit" && node.unit && !units.has(node.unit.slug)) {
-				units.set(node.unit.slug, node.unit.name);
+				units.set(node.unit.slug, {
+					name: node.unit.name,
+					isWholeBudget: Boolean(node.unit.is_whole_budget),
+				});
 			}
 		}
 	}
@@ -180,12 +183,14 @@ export async function getUnitPaths(view: YearViewMode = "default") {
 
 	for (const entry of collectViewEntries(budget, view)) {
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
-		const isDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
+		const subpageDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
+		const rootDistinct = view === "plan" ? hasDistinctPlanRoot(entry.fy) : true;
 		const units = await collectUnitsBySlug(budget.area.ars, entry.sourcePlanYear, plan.lenses);
-		for (const [slug, unitName] of units) {
+		for (const [slug, info] of units) {
+			const isDistinct = info.isWholeBudget ? rootDistinct : subpageDistinct;
 			paths.push({
 				params: { year: String(entry.fiscalYear), slug },
-				props: { fiscalYear: entry.fiscalYear, slug, unitName, view: entry.view, isDistinct },
+				props: { fiscalYear: entry.fiscalYear, slug, unitName: info.name, view: entry.view, isDistinct },
 			});
 		}
 	}

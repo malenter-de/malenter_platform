@@ -710,7 +710,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						);
 						assert.ok(matches.length >= 1, `${locale} ${label}: expected per-capita lines`);
 						return matches.map((line) => {
-							const suffix = line.replace(/^[+\-−]?(?:€\s*)?[\d.,\u00a0\s]+(?:€\s*)?/, "").trim();
+							const suffix = line.replace(/^[+\-−]?\u2060?(?:€\s*)?[\d.,\u00a0\s]+(?:€\s*)?/, "").trim();
 							assert.equal(
 								suffix,
 								expectedPerCapitaUnit,

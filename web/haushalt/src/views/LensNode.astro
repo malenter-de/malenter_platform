@@ -43,6 +43,8 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { collectAccountsDrilldownRows } from "../lib/accounts-items.ts";
+import { findPreviousYearRestatement, prepareOperatingPaymentsModel } from "../lib/accounts-cash-flows.ts";
+import { findWholeBudgetNode } from "../lib/cash.ts";
 import {
 	getAccounts,
 	getBudget,
@@ -58,6 +60,7 @@ import {
 	getSeries,
 	getSupplements,
 	getTopics,
+	getUnit,
 	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -190,6 +193,20 @@ const useAccountsAtHero =
 	isRoot && ctx.hasAccounts && ctx.entry.accounts != null && (lens === "task" || ctx.isPartsActual);
 const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
+const wholeBudgetUnitNode =
+	isRoot && lens === "task"
+		? findWholeBudgetNode([...(otherIndex?.unitNodeBySlug.values() ?? []), ...index.unitNodeBySlug.values()])
+		: null;
+const wholeBudgetSlug = wholeBudgetUnitNode?.unit?.slug ?? null;
+const wholeBudgetUnitHref = wholeBudgetSlug ? unitRoute(locale, fiscalYear, wholeBudgetSlug, ctx.view) : null;
+const [prevYearRestatement, wholeBudgetUnitDetail] = await Promise.all([
+	useAccountsAtHero
+		? findPreviousYearRestatement(selected.area.ars, budget, fiscalYear, locale)
+		: Promise.resolve(null),
+	isRoot && lens === "task" && !useAccountsAtHero && wholeBudgetSlug
+		? getUnit(selected.area.ars, sourcePlanYear, wholeBudgetSlug)
+		: Promise.resolve(null),
+]);
 
 // Hero basis: actual at task root with annual accounts, else actual only when
 // the plan prints an actual column (never call a plan figure actual, Req 1).
@@ -587,6 +604,23 @@ const lowerInvestmentsLine = !rootInvestmentsModel
 		})
 	: null;
 const yearDebtStats = isRoot && lens === "task" ? selectDebtPerResidentForYear(financeStats, fiscalYear, locale) : null;
+const operatingPayments =
+	isRoot && lens === "task"
+		? prepareOperatingPaymentsModel({
+				accounts,
+				accountsFinancialSummary: accountsSummary?.financial ?? null,
+				wholeBudgetUnit: wholeBudgetUnitDetail,
+				col: ctx.column,
+				fiscalYear,
+				resultEur: nodeResult,
+				isAccounts: useAccountsAtHero,
+				locale,
+			})
+		: null;
+const operatingPaymentsTracker = createSectionTermTracker(locale, `lens-op-${fiscalYear}`);
+const operatingPaymentsSegments = operatingPayments
+	? annotateTextWithTerms(operatingPayments.sentence, operatingPaymentsTracker)
+	: undefined;
 const flowModel =
 	rawFlowModel?.available && !explainProps
 		? { ...rawFlowModel, footnote: { ...rawFlowModel.footnote, bridgeHref: null } }
@@ -1058,6 +1092,11 @@ const primaryApiPath =
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{prevYearRestatement && (
+						<p class="prev-year-restatement" data-previous-year-restatement>
+							{prevYearRestatement.sentence}
+						</p>
+					)}
 					{perCapitaNote?.fallbackDateLine && (
 						<p class="per-capita-fallback-date" data-per-capita-fallback-date>
 							{perCapitaNote.fallbackDateLine}
@@ -1362,6 +1401,94 @@ const primaryApiPath =
 		</section>
 	)}
 
+	{operatingPayments && (
+		<section
+			id="laufende-zahlungen"
+			class="section rule-top"
+			aria-labelledby="operating-payments-heading"
+			data-operating-payments-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="operating-payments-heading" class="display-md">
+					{operatingPayments.heading}
+				</h2>
+				<p class="operating-payments-lead" data-operating-payments-sentence>
+					{operatingPaymentsSegments ? <TermText segments={operatingPaymentsSegments} /> : operatingPayments.sentence}
+				</p>
+				<details class="op-details arbo-surface" data-print-expand data-operating-payments-table>
+					<summary class="op-summary">{operatingPayments.detailsSummary}</summary>
+					<div class="op-body">
+						<p class="op-caption" data-table-caption aria-hidden="true">
+							{operatingPayments.tableCaption}
+						</p>
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="op-table-wrap" tabindex="0" aria-label={operatingPayments.tableRegionLabel}>
+							<table class="op-table tnum">
+								<caption class="sr-only">{operatingPayments.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{t.operatingPayments.colRow}</th>
+										<th scope="col">{t.operatingPayments.colLabel}</th>
+										<th scope="col" class="num">
+											{fill(t.operatingPayments.colAmount, { year: fiscalYear })}
+										</th>
+										{operatingPayments.hasUpdatedPlanCol && (
+											<th scope="col" class="num">
+												{fill(t.operatingPayments.colUpdatedPlan, { year: fiscalYear })}
+											</th>
+										)}
+									</tr>
+								</thead>
+								<tbody>
+									{operatingPayments.rows.map((row) => (
+										<tr class={row.isTotal ? "is-total-row" : undefined}>
+											<td class="mono op-row-num">{row.rowText ?? row.row ?? ""}</td>
+											<td>{row.labelLang ? <span lang={row.labelLang}>{row.label}</span> : row.label}</td>
+											<td class="num">{row.amountText ?? "–"}</td>
+											{operatingPayments.hasUpdatedPlanCol && <td class="num">{row.updatedPlanText ?? "–"}</td>}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="op-csv-row">
+							<a
+								class="unit-detail-link"
+								href={operatingPayments.csvHref}
+								download={operatingPayments.csvFileName}
+								data-operating-payments-csv
+							>
+								{fill(t.operatingPayments.csvLabel, { year: fiscalYear })}
+							</a>
+							<span class="op-csv-meta">{t.operatingPayments.csvMeta}</span>
+						</p>
+					</div>
+				</details>
+				{wholeBudgetUnitHref && (
+					<p class="unit-link-row">
+						<a class="unit-detail-link" href={wholeBudgetUnitHref} data-whole-budget-tables-link>
+							{t.wholeBudget.yearLinkLabel}
+							<span aria-hidden="true">→</span>
+						</a>
+					</p>
+				)}
+			</div>
+		</section>
+	)}
+
+	{!operatingPayments && wholeBudgetUnitHref && (
+		<div class="section rule-top investments-line-band" data-whole-budget-link-band>
+			<div class="wrap">
+				<p class="unit-link-row">
+					<a class="unit-detail-link" href={wholeBudgetUnitHref} data-whole-budget-tables-link>
+						{t.wholeBudget.yearLinkLabel}
+						<span aria-hidden="true">→</span>
+					</a>
+				</p>
+			</div>
+		</div>
+	)}
+
 	{rootInvestmentsModel && (
 		<section
 			id={rootInvestmentsModel.sectionId}
@@ -1580,13 +1707,27 @@ const primaryApiPath =
 }
 
 .unit-detail-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
+	display: inline-block;
+	padding-block: 0.7rem;
+	line-height: 1.35;
 	color: var(--blue);
 	font-weight: 600;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+}
+
+/* The arrow takes no width in the line, so it never wraps without the last word;
+   the link keeps the room for it (same pattern as web/wahlen/src/styles/global.css). */
+.unit-detail-link:has(> span[aria-hidden="true"]) {
+	padding-inline-end: 0.9em;
+}
+
+.unit-detail-link > span[aria-hidden="true"] {
+	display: inline-block;
+	width: 0.9em;
+	margin-inline-end: -0.9em;
+	padding-inline-start: 0.25em;
+	text-decoration: none;
 }
 
 .unit-detail-link:hover {
@@ -1596,6 +1737,113 @@ const primaryApiPath =
 .section-stack {
 	display: grid;
 	gap: 1.25rem;
+}
+
+.prev-year-restatement {
+	margin: 0.25rem 0 0;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.operating-payments-lead {
+	margin: 0;
+	font-size: 1rem;
+	line-height: 1.55;
+	color: var(--ink);
+	max-width: 72ch;
+}
+
+.op-details {
+	max-width: 58rem;
+	overflow: hidden;
+}
+
+.op-summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.45rem 1rem;
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.op-summary:hover {
+	background: var(--surface-2);
+}
+
+.op-body {
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.op-caption {
+	margin: 0;
+	padding: 0.75rem 1rem 0.55rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.op-table-wrap {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.op-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.88rem;
+}
+
+.op-table th,
+.op-table td {
+	padding: 0.48rem 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+.op-table thead th {
+	border-top: 0;
+	font-size: 0.82rem;
+	font-weight: 620;
+	color: var(--muted);
+	background: var(--surface-2);
+	white-space: nowrap;
+}
+
+.op-table tr.is-total-row td {
+	font-weight: 660;
+	border-top: 1px solid var(--arbo-border-strong);
+}
+
+.op-table .op-row-num {
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.op-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.op-csv-row {
+	margin: 0;
+	padding: 0.45rem 1rem 0.7rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	font-size: 0.86rem;
+}
+
+.op-csv-meta {
+	color: var(--muted);
+	font-size: 0.82rem;
 }
 
 .picture-section .section-stack {

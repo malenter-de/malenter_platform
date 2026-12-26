@@ -17,6 +17,7 @@ import {
 	financeStatsLatestFrozenApiPrefixRoute,
 	frozenApiPrefixRoute,
 	frozenApiUrl,
+	investmentsRoute,
 	latestDatasetPrefixRoute,
 	latestFrozenApiPrefixRoute,
 	machineJsonRoutes,
@@ -31,7 +32,9 @@ import {
 	statisticsRoute,
 	supplementRoute,
 	topicRoute,
+	trendCashRoute,
 	trendRoute,
+	unitRoute,
 } from "../i18n/routes.ts";
 import {
 	getBudget,
@@ -51,6 +54,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, hasAccountsResult } from "../lib/budget.ts";
+import { findWholeBudgetSlugForPlan, loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
@@ -110,6 +114,10 @@ export const GET: APIRoute = async ({ site }) => {
 	const primaryLens: LensId = sampleLenses.includes("task") ? "task" : sampleLenses[0];
 	const sampleLensTree = samplePlanYear !== null ? await getLens(ars, samplePlanYear, primaryLens) : null;
 	const sampleUnitNode = sampleLensTree ? pickSampleUnit(sampleLensTree.nodes) : null;
+	const wholeBudgetSlug =
+		samplePlanYear !== null ? await findWholeBudgetSlugForPlan(ars, samplePlanYear, sampleLenses) : null;
+	const cashInputs = await loadCashHistoryInputs(ars, budget);
+	const hasCashSection = prepareCashHistoryModel(cashInputs, "en") !== null;
 
 	const totalHeldBack = docList.documents.reduce((sum, doc) => sum + doc.held_back, 0);
 	const accountsYears = docList.documents
@@ -435,6 +443,15 @@ export const GET: APIRoute = async ({ site }) => {
 		)
 		.join(", ");
 
+	const carryoverDeUrl =
+		sampleAccountsYear !== null
+			? `${abs(investmentsRoute("de", sampleAccountsYear, "default"))}#${copy.de.carryover.sectionId}`
+			: null;
+	const carryoverEnUrl =
+		sampleAccountsYear !== null
+			? `${abs(investmentsRoute("en", sampleAccountsYear, "default"))}#${copy.en.carryover.sectionId}`
+			: null;
+
 	const lines = [
 		`# ${fill(t.title, { municipality: selected.area.name })}`,
 		"",
@@ -480,6 +497,21 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.dataEnLabel}: ${dataEnUrl}`,
 		`- ${t.trendDeLabel}: ${trendDeUrl}`,
 		`- ${t.trendEnLabel}: ${trendEnUrl}`,
+		...(hasCashSection
+			? [`- ${t.cashDeLabel}: ${abs(trendCashRoute("de"))}`, `- ${t.cashEnLabel}: ${abs(trendCashRoute("en"))}`]
+			: []),
+		...(sampleAccountsYear !== null && carryoverDeUrl && carryoverEnUrl
+			? [
+					`- ${fill(t.carryoverDeLabel, { year: sampleAccountsYear })}: ${carryoverDeUrl}`,
+					`- ${fill(t.carryoverEnLabel, { year: sampleAccountsYear })}: ${carryoverEnUrl}`,
+				]
+			: []),
+		...(newestNavYear !== null && wholeBudgetSlug
+			? [
+					`- ${fill(t.wholeBudgetDeLabel, { year: newestNavYear })}: ${abs(unitRoute("de", newestNavYear, wholeBudgetSlug, "default"))}`,
+					`- ${fill(t.wholeBudgetEnLabel, { year: newestNavYear })}: ${abs(unitRoute("en", newestNavYear, wholeBudgetSlug, "default"))}`,
+				]
+			: []),
 		...(newestNavYear !== null && directoryDeUrl && directoryEnUrl
 			? [
 					`- ${fill(t.directoryDeLabel, { year: newestNavYear })}: ${directoryDeUrl}`,

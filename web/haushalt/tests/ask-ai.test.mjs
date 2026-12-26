@@ -1889,7 +1889,7 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 		const enSupp = enTexts.get("/en/budget-supplements.txt");
 		assert.match(deSupp, /Grundschulen\|[^|\n]*Ausgaben: 3\.600\.000 € → 3\.000\.000 € \(−600\.000 €\)/);
 		assert.match(deSupp, /Ausgaben\|20\.400\.000 €\|20\.000\.000 €\|−400\.000 €/);
-		assert.match(enSupp, /Grundschulen\|[^|\n]*Expenses: €3,600,000 → €3,000,000 \(−€600,000\)/);
+		assert.match(enSupp, /Grundschulen\|[^|\n]*Expenses: €3,600,000 → €3,000,000 \(−\u2060€600,000\)/);
 
 		// Every tasks and units path resolves to an existing HTML page in distFull!
 		for (const [locale, tasksText, unitsText] of [

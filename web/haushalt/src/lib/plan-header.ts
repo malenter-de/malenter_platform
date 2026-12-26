@@ -726,12 +726,13 @@ export async function buildUnitContext(
 	slug: string,
 	unitTaskTrail: readonly Pick<NodeRef, "id" | "label">[],
 	locale: Locale,
+	isWholeBudget = false,
 ): Promise<YearPageContext> {
 	const navigable = getNavigableYears(budget);
-	const accountsOnlySubpage = isAccountsOnlyActual(ctx.entry);
+	const accountsOnlySubpage = !isWholeBudget && isAccountsOnlyActual(ctx.entry);
 	const stayInPlanView = ctx.view === "plan" && ctx.hasBothViews;
-	const currentBasis = resolvePageBasis(ctx.entry, ctx.view, false, true);
-	const defaultBasis = resolvePageBasis(ctx.entry, "default", false, true);
+	const currentBasis = resolvePageBasis(ctx.entry, ctx.view, isWholeBudget, true);
+	const defaultBasis = resolvePageBasis(ctx.entry, "default", isWholeBudget, true);
 	const currentHref = unitRoute(locale, ctx.fiscalYear, slug, ctx.view);
 	const cache = getPlanCache(ars);
 
@@ -746,23 +747,28 @@ export async function buildUnitContext(
 			const primaryLoaded = await cache.get(primarySource.plan_year);
 
 			let resolved: ResolvedPlaceTarget;
+			let resolvedWholeBudgetView: YearViewMode | null = null;
+			const targetUnitView = isWholeBudget ? targetRootView : targetSubpageView;
 			if (primaryLoaded.unitSlugs.has(slug)) {
 				resolved = {
-					href: unitRoute(locale, entry.fiscal_year, slug, targetSubpageView),
+					href: unitRoute(locale, entry.fiscal_year, slug, targetUnitView),
 					isFallback: false,
 					fallbackTargetLabel: null,
 				};
+				if (isWholeBudget) resolvedWholeBudgetView = targetUnitView;
 			} else {
 				// Requirement 4: try the unit in the target year's alternate view before falling back to an ancestor.
 				let altResolved: ResolvedPlaceTarget | null = null;
 				if (wantedView === "default" && entry.planned && entry.planned.plan_year !== entry.best.plan_year) {
 					const planLoaded = await cache.get(entry.planned.plan_year);
 					if (planLoaded.unitSlugs.has(slug)) {
+						const altView = canonicalYearView(entry, "plan", isWholeBudget ? "root" : "subpage");
 						altResolved = {
-							href: unitRoute(locale, entry.fiscal_year, slug, canonicalYearView(entry, "plan", "subpage")),
+							href: unitRoute(locale, entry.fiscal_year, slug, altView),
 							isFallback: false,
 							fallbackTargetLabel: null,
 						};
+						if (isWholeBudget) resolvedWholeBudgetView = altView;
 					}
 				} else if (wantedView === "plan" && entry.best.plan_year !== primarySource.plan_year) {
 					const bestLoaded = await cache.get(entry.best.plan_year);
@@ -772,6 +778,7 @@ export async function buildUnitContext(
 							isFallback: false,
 							fallbackTargetLabel: null,
 						};
+						if (isWholeBudget) resolvedWholeBudgetView = "default";
 					}
 				}
 				resolved =
@@ -788,7 +795,10 @@ export async function buildUnitContext(
 					);
 			}
 
-			const targetBasis = resolvePageBasisForHref(entry, resolved.href, locale);
+			const targetBasis =
+				resolvedWholeBudgetView !== null
+					? resolvePageBasis(entry, resolvedWholeBudgetView, true, true)
+					: resolvePageBasisForHref(entry, resolved.href, locale);
 			return buildMenuItem(
 				entry.fiscal_year,
 				targetBasis,
@@ -816,21 +826,36 @@ export async function buildUnitContext(
 		const otherSubpageView = canonicalYearView(ctx.entry, otherView, "subpage");
 		const otherPlanYear = otherView === "default" ? ctx.entry.best.plan_year : ctx.entry.planned.plan_year;
 		const otherLoaded = await cache.get(otherPlanYear);
-		otherTarget = resolveUnitTarget(
-			slug,
-			unitTaskTrail,
-			otherLoaded.unitSlugs.has(slug),
-			otherLoaded.task,
-			locale,
-			ctx.fiscalYear,
-			otherRootView,
-			otherSubpageView,
-		);
+		if (isWholeBudget && otherLoaded.unitSlugs.has(slug)) {
+			otherTarget = {
+				href: unitRoute(locale, ctx.fiscalYear, slug, otherRootView),
+				isFallback: false,
+				fallbackTargetLabel: null,
+			};
+		} else {
+			otherTarget = resolveUnitTarget(
+				slug,
+				unitTaskTrail,
+				otherLoaded.unitSlugs.has(slug),
+				otherLoaded.task,
+				locale,
+				ctx.fiscalYear,
+				otherRootView,
+				otherSubpageView,
+			);
+		}
 	}
 
 	return {
 		planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
-		basisControl: buildBasisControl(ctx, "unit", currentHref, otherTarget, defaultBasis, locale),
+		basisControl: buildBasisControl(
+			ctx,
+			isWholeBudget ? "level" : "unit",
+			currentHref,
+			otherTarget,
+			defaultBasis,
+			locale,
+		),
 	};
 }
 

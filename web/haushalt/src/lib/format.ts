@@ -6,9 +6,16 @@ import { type Locale, localeInfo } from "../i18n/locales.ts";
 
 const NBSP = "\u00A0";
 const MINUS = "\u2212";
+const WJ = "\u2060";
 
+/**
+ * Use a true minus sign (U+2212) and bind any leading sign (+ or −) to an
+ * immediately following currency symbol (€) with a Word Joiner (U+2060), so
+ * English negative/signed currency amounts ("−€4.6 million") never break
+ * between the sign and the amount at narrow widths (UAX #14 allows PR ÷ PR).
+ */
 function typographicMinus(text: string): string {
-	return text.replaceAll("-", MINUS);
+	return text.replaceAll("-", MINUS).replace(/([+\u2212])(?=€)/g, `$1${WJ}`);
 }
 
 export interface ShortUnits {

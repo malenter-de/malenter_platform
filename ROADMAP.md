@@ -118,7 +118,7 @@ own commits, not before.)*
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
 `hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
-on 2026-12-26: `hh-ui-years` and `hh-core-handover`.
+on 2026-12-26: `hh-ui-years`, `hh-core-handover` and `hh-ui-cash`.
 The portal's lane:
 
 | Step | Package | What a resident gets |
@@ -146,7 +146,6 @@ could not be read, by name). The rest follows in this order:
 
 | Package | Holds |
 |---|---|
-| `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
 | `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |

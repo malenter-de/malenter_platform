@@ -1318,7 +1318,11 @@ export function prepareLevelExplorer(
 		? ""
 		: sumSentence([levelTotal], levelTotal, locale, { parentNodeTotal: nodeExpenses });
 
-	const hasBasisSplit = isRoot && !isActual && splitActualTotal !== null && splitActualTotal !== undefined;
+	const hasBasisSplit =
+		(isRoot || Boolean(node.unit?.is_whole_budget)) &&
+		!isActual &&
+		splitActualTotal !== null &&
+		splitActualTotal !== undefined;
 	const centreSecondary: RingCentreSecondary | null = hasBasisSplit
 		? {
 				label: t.explorer.ringSplitSecondaryLabel,

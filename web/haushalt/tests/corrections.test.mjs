@@ -175,7 +175,7 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	const enYear = formatCorrectionLine(amendYear, sampleDoc2020, "en");
 	assert.equal(
 		renderLinePlain(enYear),
-		"Corrected: On page 235 (example.invalid), budget plan 2020 prints \u2212€300 in row 24 “Erträge aus internen Leistungsbeziehungen” for 2020. We show €0. Das gedruckte Ergebnis bestätigt 0 EUR.",
+		"Corrected: On page 235 (example.invalid), budget plan 2020 prints \u2212\u2060€300 in row 24 “Erträge aus internen Leistungsbeziehungen” for 2020. We show €0. Das gedruckte Ergebnis bestätigt 0 EUR.",
 	);
 	assert.equal(enYear.quotedLang, "de");
 	assert.equal(enYear.noteLang, "de");
@@ -222,7 +222,7 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	assert.ok(renderLinePlain(deEmpty).includes("für 2020 keinen Betrag. Wir zeigen \u22121.759.218"));
 	const enEmpty = formatCorrectionLine(amendEmpty, sampleDoc2020, "en");
 	assert.ok(renderLinePlain(enEmpty).includes("prints no amount in row 45"));
-	assert.ok(renderLinePlain(enEmpty).includes("We show \u2212€1,759,218."));
+	assert.ok(renderLinePlain(enEmpty).includes("We show \u2212\u2060€1,759,218."));
 
 	// 4. Amend on an item below a row (must name its label).
 	const amendItem = {
@@ -2447,6 +2447,13 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			root.financial = structuredClone(unitsFin2025);
 		}
 		const rootDept2025 = dept2025.nodes.find((n) => n.id === "root");
+		const existingGh2025 = dept2025.nodes.find((n) => n.is_whole_budget === true || n.unit?.is_whole_budget === true);
+		if (existingGh2025) {
+			for (const node of dept2025.nodes) {
+				if (node.parent === existingGh2025.id) node.parent = "root";
+			}
+			dept2025.nodes = dept2025.nodes.filter((n) => n.id !== existingGh2025.id);
+		}
 		for (const node of dept2025.nodes) {
 			if (node.parent === "root") node.parent = "gesamthaushalt";
 		}
@@ -2493,6 +2500,13 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			if (fig.fiscal_year === 2026 && fig.role === "plan" && fig.income !== null) {
 				fig.income += 15_000;
 			}
+		}
+		const existingGh2026 = dept2026.nodes.find((n) => n.is_whole_budget === true || n.unit?.is_whole_budget === true);
+		if (existingGh2026) {
+			for (const node of dept2026.nodes) {
+				if (node.parent === existingGh2026.id) node.parent = "root";
+			}
+			dept2026.nodes = dept2026.nodes.filter((n) => n.id !== existingGh2026.id);
 		}
 		for (const node of dept2026.nodes) {
 			if (node.parent === "root") node.parent = "gesamthaushalt";
