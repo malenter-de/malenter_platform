@@ -292,6 +292,66 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "published.wahlen_check": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_council": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_date": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_election": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_gap": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_option": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_place": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_seat": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_source": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_turnout": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_unit": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.wahlen_vote": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
         "termine.event": {
             "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,

@@ -2965,3 +2965,58 @@ def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
             "malenter_release": frozenset(),
             "malenter_api": frozenset(),
         }
+
+
+@pytest.mark.unit
+def test_migration_0034_creates_published_wahlen_tables_and_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0034 creates all 12 published.wahlen_* tables under malenter_owner."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    pub_tables = sorted(t for t in specs if t.startswith("published.wahlen_"))
+    assert pub_tables == [
+        "published.wahlen_check",
+        "published.wahlen_council",
+        "published.wahlen_date",
+        "published.wahlen_election",
+        "published.wahlen_gap",
+        "published.wahlen_option",
+        "published.wahlen_place",
+        "published.wahlen_seat",
+        "published.wahlen_source",
+        "published.wahlen_turnout",
+        "published.wahlen_unit",
+        "published.wahlen_vote",
+    ]
+
+    step_up = io.StringIO()
+    with contextlib.redirect_stdout(step_up):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0034", sql=True)
+    up_sql = step_up.getvalue()
+
+    step_down = io.StringIO()
+    with contextlib.redirect_stdout(step_down):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0033", sql=True)
+    down_sql = step_down.getvalue()
+
+    assert "SET LOCAL ROLE malenter_owner;" in up_sql
+    assert "RESET ROLE;" in up_sql
+    for table in pub_tables:
+        assert f"CREATE TABLE {table} (" in up_sql
+        assert f"DROP TABLE IF EXISTS {table};" in down_sql
+
+    full_up = io.StringIO()
+    with contextlib.redirect_stdout(full_up):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    relations, _, _, _, _, owners = _evaluate_migration_privileges(
+        full_up.getvalue(),
+        role_privilege_contract.roles,
+    )
+    for table in pub_tables:
+        assert owners.get(table) == "malenter_owner"
+        assert relations[table] == {
+            "malenter_loader": frozenset(),
+            "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_api": frozenset({"SELECT"}),
+        }
