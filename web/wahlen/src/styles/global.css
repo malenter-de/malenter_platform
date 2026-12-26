@@ -71,8 +71,16 @@
 	text-underline-offset: 0.2em;
 }
 
+/* The arrow takes no width in the line, so it never wraps without the last word;
+   the link keeps the room for it. */
+.text-link:has(> span[aria-hidden="true"]) {
+	padding-inline-end: 0.7em;
+}
+
 .text-link > span[aria-hidden="true"] {
 	display: inline-block;
+	width: 0.7em;
+	margin-inline-end: -0.7em;
 	padding-inline-start: 0.22em;
 	text-decoration: none;
 }

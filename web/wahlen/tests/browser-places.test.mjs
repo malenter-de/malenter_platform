@@ -288,6 +288,29 @@ test("Decision 5: wrapped text links keep their trailing arrow with the last wor
 				`@ ${width}px "${item.text}": arrow must sit beside last word, got gap ${item.gapPx}px`,
 			);
 		}
+		// Fonts set the same words a little wider or narrower from device to device, so
+		// some width always holds the text and not the arrow: try them all.
+		const lostArrows = await browser.eval(`(() => {
+			const out = [];
+			for (const link of document.querySelectorAll("a.text-link")) {
+				const arrow = link.querySelector("span[aria-hidden='true']");
+				const textNode = [...link.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim().length > 0);
+				if (!arrow || !textNode) continue;
+				const range = document.createRange();
+				range.selectNodeContents(textNode);
+				for (let w = 140; w <= 420; w += 0.5) {
+					link.style.width = w + "px";
+					const last = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).at(-1);
+					if (Math.abs(arrow.getBoundingClientRect().top - last.top) >= 8) {
+						out.push(link.textContent.trim() + " @ " + w + "px");
+						break;
+					}
+				}
+				link.style.width = "";
+			}
+			return out;
+		})()`);
+		assert.deepEqual(lostArrows, [], `@ ${width}px: an arrow stands alone on a line`);
 		const turnoutLink = checks.find((c) => c.text.includes("Wahlbeteiligung und Briefwahl im Verlauf"));
 		assert.ok(turnoutLink, "Expected Wahlbeteiligung und Briefwahl im Verlauf link on /");
 		if (width === 320) {
