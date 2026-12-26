@@ -1,0 +1,120 @@
+table: published.beteiligungen_fact
+description: >-
+  Released yearly facts of municipal holdings for one release of the dataset
+  `beteiligungen`. Every loaded document's reading stays present and auditable;
+  `selected` marks the single reading shown per `(organisation_key, holder_key,
+  fiscal_year, metric, basis)` (the later actual or later plan wins) and
+  `conflict_status` flags whether multiple documents agree or differ.
+unique: [[release_id, ars, organisation_key, holder_key, fiscal_year, metric, basis, overview, document_sha256]]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: 12-digit regional key of the reporting municipality.
+  - name: area_name
+    type: text
+    description: Official name of the reporting municipality.
+  - name: organisation_key
+    type: text
+    description: Stable key of the organisation in `published.organisation`.
+  - name: holder_key
+    type: text
+    nullable: true
+    description: Stable key of the holding organisation when the metric is holder-specific; null otherwise.
+  - name: fiscal_year
+    type: integer
+    description: Fiscal year the fact is about.
+  - name: metric
+    type: text
+    description: Yearly holding metric code.
+    codes:
+      - capital
+      - holder_capital
+      - share_pct
+      - result
+      - holder_payment
+      - equity
+      - loans
+      - loans_opening
+      - loans_borrowing
+      - loans_repayment
+      - investments
+      - total_debt_core
+      - total_debt_cash
+      - total_debt_i
+      - total_debt_ii
+  - name: basis
+    type: text
+    description: Actual (`actual`) or planned (`plan`) basis; never mixed.
+    codes: [actual, plan]
+  - name: value
+    type: numeric(18,4)
+    description: Numeric value in `unit`.
+  - name: unit
+    type: text
+    description: Unit of `value` (`EUR` or `percent`).
+    codes: [EUR, percent]
+  - name: precision_eur
+    type: integer
+    nullable: true
+    description: Printed rounding step in euros (`1`, `10`, `100`, `1000`, `10000`); null for `percent`.
+  - name: overview
+    type: text
+    description: Statutory overview table from which this reading was extracted.
+    codes:
+      - nr13_overview
+      - nr14_financial_position
+      - nr15_loans
+      - nr16_investments
+      - nr17_total_debt
+      - annex44_overview
+  - name: printed_name
+    type: text
+    description: Exact organisation name printed in the source table.
+  - name: document_year
+    type: integer
+    description: Plan year or closing fiscal year of the source document.
+  - name: document_kind
+    type: text
+    description: Kind of the source document.
+    codes: [budget_plan, supplementary_budget, annual_accounts]
+  - name: document_title
+    type: text
+    description: Title of the source document, for citing.
+  - name: official_url
+    type: text
+    description: Publisher's own URL of the source document.
+  - name: document_sha256
+    type: char(64)
+    description: SHA-256 of the archived source document.
+  - name: page
+    type: integer
+    nullable: true
+    description: 1-based PDF page where the fact stands; null for line-based files.
+  - name: source_line
+    type: integer
+    nullable: true
+    description: 1-based file line where the fact stands; null for PDFs.
+  - name: selected
+    type: boolean
+    description: >-
+      True for the single reading selected to be shown for `(organisation_key,
+      holder_key, fiscal_year, metric, basis)` (a printed basis label beats an
+      inferred one, then the later document wins); false for earlier or
+      superseded readings kept for transparency.
+  - name: conflict_status
+    type: text
+    description: >-
+      Cross-document agreement for `(organisation_key, holder_key, fiscal_year,
+      metric, basis)`: `single` (one reading), `agrees` (multiple readings with
+      identical value), or `differs` (multiple readings with differing values).
+    codes: [single, agrees, differs]
+  - name: basis_inferred
+    type: boolean
+    description: >-
+      True when `basis` was inferred from document context or the year lag of
+      an unlabelled column rather than printed explicitly on the table or fixed
+      by annual accounts.

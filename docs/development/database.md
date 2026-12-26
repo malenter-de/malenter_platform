@@ -65,7 +65,7 @@ is migrated from `main` only.
   `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
   to that role; revision `0004` adds `bevoelkerung`, revision `0009` adds
   `finanzstatistik`, revision `0028` adds `termine`, and revision `0033` adds
-  `wahlen` the same way. Any later
+  `wahlen` and revision `0035` adds `beteiligungen` the same way. Any later
   revision that creates a table, view or sequence in
   those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
   `RESET ROLE;` inside its `upgrade()`: new objects are owned by
@@ -81,10 +81,10 @@ their rights are pinned table by table in the database test suite:
 
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
-| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the eight platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence), `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on either); `SELECT, INSERT, UPDATE` (no `DELETE`) on `core.organisation` (with `core.organisation_id_seq`); `SELECT, INSERT, UPDATE, DELETE` on `core.organisation_relation` (with `core.organisation_relation_id_seq`), `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.termine_*` and `published.wahlen_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
@@ -319,8 +319,11 @@ for each `--plan-year` (the load summary notes the remaining plan year(s) in the
 document); both loads then stand side by side in `haushalt.current_load` and in
 every released `published.haushalt_*` table. Every table is stored regardless of
 its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
-`incomplete`); form-free readings receive `sums_only` or `unchecked` (never
-`exact`), and the release decides what is published.
+`incomplete`); if an item omits `item_kind` and cannot be classified by the
+state profile's rule, that item's line and amounts are left out (not stored in
+`haushalt.line` or `haushalt.amount`), named in `haushalt.plan_table.check_notes`,
+and the table is marked `incomplete`. Form-free readings receive `sums_only` or
+`unchecked` (never `exact`), and the release decides what is published.
 
 If upgrading from revision `0031` to `0032` aborts because an existing
 `core.document` carries pre-`0032` `haushalt.load` rows under more than one

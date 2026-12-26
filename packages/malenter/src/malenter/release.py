@@ -421,10 +421,11 @@ def validate_source_row(
     publisher: str,
     address: str,
     licence: str | None,
+    require_licence: bool = True,
 ) -> SourceRow:
     """Validate a ``core.source`` row for publication and return a clean :class:`SourceRow`."""
-    clean_licence = "" if licence is None else licence.strip()
-    if not clean_licence:
+    clean_licence: str | None = None if licence is None else (licence.strip() or None)
+    if require_licence and not clean_licence:
         msg = (
             f"Source {source_id!r} has no licence in core.source; "
             "declare 'licence' on the source before releasing."

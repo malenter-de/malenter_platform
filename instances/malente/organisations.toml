@@ -1,0 +1,206 @@
+# Organisations and holding relations for the municipality of Malente.
+# Every organisation appearing in Malente's statutory holdings overviews
+# (§ 6 Abs. 1 Nr. 13-17 GemHVO SH and Annex 4.4 of the annual accounts)
+# is declared here with its stable key, neutral kind, bilingual purpose,
+# validity period and printed aliases (including exact spellings/typos
+# printed in archived plans).
+#
+# Official commercial register keys (HRA/HRB/GnR) are left unset where the
+# archived municipal documents do not print them.
+#
+# Sources: Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13-17 GemHVO) and
+# Jahresabschlüsse 2022-2025 (Anhang 4.4) of Gemeinde Malente.
+# Provenance, verified vs. unverified details, and archive gaps are documented
+# in docs/research/organisations-2026-12.md.
+
+[[organisations]]
+key = "gemeinde-malente"
+kind = "municipality"
+name = "Gemeinde Malente"
+# German purpose text for the public catalogue and API.
+purpose_de = "Gemeinde Malente als kommunale Gebietskörperschaft und Trägerin ihrer Beteiligungen."
+purpose_en = "Municipality of Malente as local authority and holder of its municipal holdings."
+seat_ars = "010550028028"
+area_ars = "010550028028"
+aliases = ["Malente"]
+
+[[organisations]]
+key = "kurverwaltung-malente"
+kind = "municipal_enterprise"
+name = "Kurverwaltung Malente"
+purpose_de = "Eigenbetrieb (Abschnitt I. Sondervermögen) zur Erfüllung der mit einem Kurbetrieb verbundenen Aufgaben; zum 31.12.2023 aufgelöst und in die Gemeinde Malente eingegliedert."
+purpose_en = "Municipal enterprise (Section I. Special funds) carrying out the tasks associated with spa operations; dissolved on 31 December 2023 and transferred into the Municipality of Malente."
+seat_ars = "010550028028"
+valid_to = "2023-12-31"
+aliases = ["Kurverwaltung"]
+
+[[organisations]]
+key = "gemeindewerke-malente-aoer"
+kind = "public_institution"
+name = "Gemeindewerke Malente AöR"
+purpose_de = "Kommunalunternehmen nach § 106a GO SH (Abschnitt IV) mit den Hauptaufgaben Wasserversorgung, Energieversorgung, Stromnetzbetrieb, Energieausweise sowie Beratung und Entwicklung von Ladestationen für E-Mobilität."
+purpose_en = "Public-law municipal institution (§ 106a GO SH, Section IV) responsible for water supply, energy supply, electricity grid operation, energy certificates and e-mobility charging stations."
+seat_ars = "010550028028"
+aliases = [
+  "Gemeindewerke Malente AÖR",
+  "Gemeindewerke AöR",
+  "Gemeindewerke AÖR",
+]
+
+[[organisations]]
+key = "gemeindewerke-malente-gmbh"
+kind = "company"
+name = "Gemeindewerke Malente GmbH"
+purpose_de = "Gesellschaft (Abschnitt III) zur Versorgung von Abnehmern mit Elektrizität, Gas, Wärme und sonstigen Energiedienstleistungen sowie zum Betrieb der entsprechenden Versorgungsnetze."
+purpose_en = "Company (Section III) supplying customers with electricity, gas, heat and related energy services and operating the corresponding supply networks."
+seat_ars = "010550028028"
+aliases = ["Gemeindewerke GmbH"]
+
+[[organisations]]
+key = "mats-gmbh"
+kind = "company"
+name = "Malente Tourismus & Service GmbH"
+purpose_de = "Gesellschaft (Abschnitt III), die die Tourist Information Malente betreibt, touristische Dienstleistungen (u. a. Zimmervermittlung, Ticket- und Veranstaltungsverkauf) anbietet und die Kurabgabe abwickelt."
+purpose_en = "Company (Section III) operating the Malente Tourist Information office, providing tourism services (including accommodation booking, ticket and event sales) and administering the spa levy."
+seat_ars = "010550028028"
+aliases = ["MaTS GmbH"]
+
+[[organisations]]
+key = "zweckverband-ostholstein"
+kind = "special_purpose_association"
+name = "Zweckverband Ostholstein"
+purpose_de = "Zweckverband (Abschnitt II. Zweckverbände), an den die Gemeinde Malente die Abwasserbeseitigung übertragen hat."
+purpose_en = "Special-purpose association (Section II. Special-purpose associations) to which the Municipality of Malente transferred wastewater disposal."
+
+[[organisations]]
+key = "bau-und-siedlungsgenossenschaft-eutin"
+kind = "cooperative"
+name = "Bau- und Siedlungsgenossenschaft Eutin eG"
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
+aliases = ["Bau- und Siedlungsgenossenschaft Eutin"]
+
+[[organisations]]
+key = "wohnungsbaugesellschaft-ostholstein"
+kind = "company"
+name = "Wohnungsbaugesellschaft Ostholstein mbH"
+purpose_de = "Kapitalgesellschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Company with a holding of the Municipality of Malente (Section III. Companies)."
+# Exact spellings including typos printed in Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13).
+aliases = [
+  "Wohnungsbaugesellschaft Ostholstein mgH",
+  "Wohungsbaugesellschaft Ostholstein mgH",
+]
+
+[[organisations]]
+key = "wankendorfer-baugenossenschaft"
+kind = "cooperative"
+name = "Wankendorfer Baugenossenschaft für Schleswig-Holstein eG"
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
+# Exact spellings including typos printed in Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13).
+aliases = [
+  "Wankendorfer Baugenossenschaft e.G.",
+  "Siedlungsbaugenossenschaft Wankendorf",
+  "Siedlungsbauggenossenschaft Wankendorf",
+]
+
+[[organisations]]
+key = "volksbank-eutin"
+kind = "cooperative"
+name = "Volksbank Eutin Raiffeisenbank eG"
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
+aliases = ["Volksbank Eutin", "Volksbank Eutin Raiffeisenbank e.G."]
+
+# --- Holding, membership and succession relations ---
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "kurverwaltung-malente"
+kind = "share"
+share_pct = "100"
+capital_eur = 350000
+valid_to = "2023-12-31"
+source_document = "Jahresabschluss_2023_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2024 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2023 Anhang 4.4."
+
+[[relations]]
+holder = "kurverwaltung-malente"
+held = "gemeinde-malente"
+kind = "successor"
+valid_from = "2024-01-01"
+source_document = "Jahresabschluss_2024_ohne_Teilrechnungen.pdf"
+source_note = "Jahresabschluss 2024 Anhang 4.4 Fn. 2: Eigenbetrieb zum 31.12.2023 aufgelöst und in den gemeindlichen Haushalt überführt."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "gemeindewerke-malente-aoer"
+kind = "share"
+share_pct = "100"
+capital_eur = 1300000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "gemeindewerke-malente-gmbh"
+kind = "share"
+share_pct = "100"
+capital_eur = 25000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "mats-gmbh"
+kind = "share"
+share_pct = "100"
+capital_eur = 25000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "zweckverband-ostholstein"
+kind = "membership"
+share_pct = "3.4"
+capital_eur = 680000
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2024-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "bau-und-siedlungsgenossenschaft-eutin"
+kind = "share"
+share_pct = "0.39"
+capital_eur = 9880
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltsplan 2026 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "wohnungsbaugesellschaft-ostholstein"
+kind = "share"
+share_pct = "1.63"
+capital_eur = 15400
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "wankendorfer-baugenossenschaft"
+kind = "share"
+share_pct = "0.01"
+capital_eur = 1280
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13); Jahresabschlüsse 2022-2025 Anhang 4.4."
+
+[[relations]]
+holder = "gemeinde-malente"
+held = "volksbank-eutin"
+kind = "share"
+share_pct = "0.0012"
+capital_eur = 100
+source_document = "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+source_note = "Haushaltsplan 2026 (§ 6 Abs. 1 Nr. 13); Jahresabschluss 2025 Anhang 4.4."

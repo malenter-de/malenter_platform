@@ -2090,29 +2090,456 @@ def test_low2_r3_undecidable_item_marks_table_incomplete_without_refusing_docume
                 assert ln.item_kind in ("account", "product", "subrow")
 
 
-def test_low3_r3_line_based_supplement_overall_cells_carry_source_line() -> None:
-    """LOW-3 (r3): line-based supplement overall cells carry page=None and source_line."""
-    from haushalt.supplement import SupplementOverallCell
+def test_low3_r3_line_based_supplement_overall_and_amend_through_snapshot_and_answers() -> None:
+    """L1/L2: line-based supplement overall rows and amends survive snapshot, DB loader and answers."""
+    from haushalt.answers import get_supplements, load_release
+    from haushalt.load import OVERALL_PLAN_UNIT
 
-    cell = SupplementOverallCell(
+    plan_sha = "1" * 64
+    supp_sha = "2" * 64
+    ars = "010550028028"
+    ts = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+
+    docs_rows = [
+        (
+            2026,
+            "budget_plan",
+            "Haushaltsplan 2026",
+            "https://example.invalid/plan.csv",
+            plan_sha,
+            0,
+            ts,
+            2,
+            0,
+            None,
+            None,
+            "[]",
+            "[]",
+            [],
+            50,
+        ),
+        (
+            2026,
+            "supplementary_budget",
+            "1. Nachtrag 2026",
+            "https://example.invalid/supp.csv",
+            supp_sha,
+            0,
+            ts,
+            2,
+            0,
+            1,
+            None,
+            "[]",
+            "[]",
+            [],
+            45,
+        ),
+    ]
+    units_rows = [
+        (
+            2026,
+            "gesamthaushalt",
+            OVERALL_PLAN_UNIT.level,
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            True,
+            None,
+            None,
+            None,
+        ),
+        (
+            2026,
+            "produkt-11100",
+            "Produkt",
+            "11100",
+            "1.1.1.00",
+            "Verwaltung",
+            "gesamthaushalt",
+            False,
+            None,
+            None,
+            None,
+        ),
+    ]
+    # Overall plan rows (rows 10=income, 17=expenses, 22=result) + partial leaf rows (rows 10, 18, 26)
+    # Note: row 10 and result are replaced by supplement 1 with page=None, source_line=40/42 (orig 10/12).
+    amounts_rows = [
+        (
+            ars,
+            2026,
+            "result",
+            "gesamthaushalt",
+            1,
+            1,
+            10,
+            None,
+            None,
+            True,
+            [],
+            "Summe der Erträge",
+            4,
+            "plan",
+            2026,
+            150,
+            "exact",
+            supp_sha,
+            None,
+            1,
+            100,
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            40,
+            10,
+        ),
+        (
+            ars,
+            2026,
+            "result",
+            "gesamthaushalt",
+            1,
+            2,
+            17,
+            None,
+            None,
+            True,
+            [],
+            "Summe der Aufwendungen",
+            4,
+            "plan",
+            2026,
+            80,
+            "exact",
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            11,
+            None,
+        ),
+        (
+            ars,
+            2026,
+            "result",
+            "gesamthaushalt",
+            1,
+            3,
+            22,
+            None,
+            None,
+            True,
+            [],
+            "Jahresergebnis",
+            4,
+            "plan",
+            2026,
+            70,
+            "exact",
+            supp_sha,
+            None,
+            1,
+            20,
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            42,
+            12,
+        ),
+        (
+            ars,
+            2026,
+            "result",
+            "produkt-11100",
+            1,
+            1,
+            10,
+            None,
+            None,
+            True,
+            [],
+            "Summe der Erträge",
+            4,
+            "plan",
+            2026,
+            150,
+            "exact",
+            supp_sha,
+            None,
+            1,
+            100,
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            30,
+            15,
+        ),
+        (
+            ars,
+            2026,
+            "result",
+            "produkt-11100",
+            1,
+            2,
+            18,
+            None,
+            None,
+            True,
+            [],
+            "Summe der Aufwendungen",
+            4,
+            "plan",
+            2026,
+            80,
+            "exact",
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            16,
+            None,
+        ),
+        (
+            ars,
+            2026,
+            "result",
+            "produkt-11100",
+            1,
+            3,
+            26,
+            None,
+            None,
+            True,
+            [],
+            "Teilergebnis",
+            4,
+            "plan",
+            2026,
+            70,
+            "exact",
+            supp_sha,
+            None,
+            1,
+            20,
+            plan_sha,
+            None,
+            None,
+            None,
+            None,
+            None,
+            32,
+            17,
+        ),
+    ]
+    supp_overall_rows = [
+        (ars, 2026, "result", 1, 10, 7, "plan", 2026, 150, supp_sha, None, 40),
+        (ars, 2026, "result", 1, 17, 7, "plan", 2026, 80, supp_sha, None, 41),
+        (ars, 2026, "result", 1, 22, 7, "plan", 2026, 70, supp_sha, None, 42),
+    ]
+    corr_rows = [
+        (
+            2026,
+            plan_sha,
+            "amend",
+            "produkt-11100",
+            "Produkt",
+            "11100",
+            "Verwaltung",
+            "result",
+            1,
+            None,
+            None,
+            None,
+            None,
+            18,
+            None,
+            "Summe der Aufwendungen",
+            4,
+            2026,
+            "plan",
+            90,
+            80,
+            "Druckfehler in Zeile 16 korrigiert.",
+            "Typo in line 16 corrected.",
+            False,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            16,
+        ),
+    ]
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self._last_sql = ""
+
+        def execute(self, sql: str, params: Any = ()) -> _FakeCursor:
+            self._last_sql = sql
+            return self
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            if "FROM published.release" in self._last_sql:
+                return (1, "haushalt", "2026-12-26.1", ts, "CC-BY-4.0", ars, "Musterstadt", None)
+            if "FROM published.haushalt_topic_release" in self._last_sql:
+                return None
+            return None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            if "FROM published.haushalt_supplement_overall" in self._last_sql:
+                return supp_overall_rows
+            if "FROM published.haushalt_correction" in self._last_sql:
+                return corr_rows
+            if "FROM published.haushalt_document" in self._last_sql:
+                return docs_rows
+            if "FROM published.haushalt_unit" in self._last_sql:
+                return units_rows
+            if "FROM published.haushalt_amount" in self._last_sql:
+                return amounts_rows
+            return []
+
+        def __enter__(self) -> _FakeCursor:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor()
+
+    # 1. Drive through _build_snapshot_for_income_checks (would crash with int(None) before L1).
+    line_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="produkt-11100",
+        unit_level="Produkt",
+        unit_key="11100",
+        unit_name="Verwaltung",
         statement="result",
-        supplement=1,
-        row_no=1,
-        column_no=7,
-        kind="plan",
-        fiscal_year=2026,
-        amount_eur=150,
-        document_sha256="2" * 64,
+        part=1,
         page=None,
-        source_line=40,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=18,
+        item_no=None,
+        label="Summe der Aufwendungen",
+        column_no=4,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=90,
+        corrected_eur=80,
+        note="Druckfehler in Zeile 16 korrigiert.",
+        note_en="Typo in line 16 corrected.",
+        source_line=16,
     )
-    assert cell.page is None
-    assert cell.source_line == 40
+    snap = release_mod._build_snapshot_for_income_checks(
+        _FakeCursor(),  # type: ignore[arg-type]
+        release_id=1,
+        label="2026-12-26.1",
+        released_at=ts,
+        licence="CC-BY-4.0",
+        ars=ars,
+        area_name="Musterstadt",
+        note=None,
+        units_rows=units_rows,
+        amounts_rows=amounts_rows,
+        documents_rows=docs_rows,
+        tax_rows=(),
+        tax_corrections=(),
+        profile=SCHLESWIG_HOLSTEIN,
+        corrections_by_doc={(2026, plan_sha): [line_amend]},
+    )
+    assert snap is not None
+    assert len(snap.supplement_overall) == 3
+    assert all(row.page is None for row in snap.supplement_overall)
+    assert [row.source_line for row in snap.supplement_overall] == [40, 41, 42]
+
+    # 2. Drive through load_release (reads both published.haushalt_correction and
+    #    published.haushalt_supplement_overall from DB cursor).
+    loaded_rel = load_release(
+        _FakeConn(),  # type: ignore[arg-type]
+        "2026-12-26.1",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert [row.source_line for row in loaded_rel.supplement_overall] == [40, 41, 42]
+    plan_doc_row = next(d for d in loaded_rel.documents if d.kind == "budget_plan")
+    assert len(plan_doc_row.corrections) == 1
+    assert plan_doc_row.corrections[0].page is None
+    assert plan_doc_row.corrections[0].source_line == 16
+
+    # 3. Drive through get_plan and get_supplements and validate against the OpenAPI contract.
+    plan_payload = get_plan(loaded_rel, ars, 2026)
+    validator = load_contract_validator()
+    validator.validate("getPlan", f"/v1/budget/{ars}/plans/2026", plan_payload)
+    # Correction carries page=None and source_line=16.
+    doc_corrs = plan_payload["document"]["corrections"]
+    assert len(doc_corrs) == 1
+    assert doc_corrs[0]["page"] is None
+    assert doc_corrs[0]["source_line"] == 16
+    # Overall total provenance carries line evidence and is NOT marked derived or dropped!
+    plan_total = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
+    rep = plan_total["replaced"]
+    assert rep is not None
+    assert rep["page"] is None
+    assert rep["source_line"] == 10
+    assert rep["supplement_page"] is None
+    assert rep["supplement_source_line"] == 40
+    assert "derived" not in rep
+
+    supp_payload = get_supplements(loaded_rel, ars, require_stored_checks=False)
+    validator.validate("getSupplements", f"/v1/budget/{ars}/supplements", supp_payload)
+    res_section = supp_payload["plans"][0]["result_totals"]
+    assert res_section["supplement_page"] is None
+    assert res_section["supplement_source_line"] == 40
+    assert res_section["original_source_line"] == 10
+    income_row = next(r for r in res_section["rows"] if r["key"] == "income")
+    assert income_row["supplement_page"] is None
+    assert income_row["supplement_source_line"] == 40
+    assert income_row["original_source_line"] == 10
+    expenses_row = next(r for r in res_section["rows"] if r["key"] == "expenses")
+    assert expenses_row["supplement_page"] is None
+    assert expenses_row["supplement_source_line"] == 41
+    assert expenses_row["original_source_line"] == 11
+    result_row = next(r for r in res_section["rows"] if r["key"] == "result")
+    assert result_row["supplement_page"] is None
+    assert result_row["supplement_source_line"] == 42
+    assert result_row["original_source_line"] == 12
 
 
-def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> None:
-    """LOW-5 (r3): published.haushalt_document.source_lines comes from core.document.source_lines."""
-    from malenter.load import ensure_document
+def test_rv1_low7_low8_amend_and_refile_source_line_written_to_db_and_snapshot() -> None:
+    """LOW-7 & LOW-8: amend and refile with source_line (page=None) keep source_line in DB insert and snapshot."""
+    from haushalt.structure import PlanTree
 
     executed: list[tuple[str, Any]] = []
 
@@ -2126,21 +2553,169 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
             return self
 
         def fetchone(self) -> tuple[Any, ...] | None:
-            sql = executed[-1][0]
-            if "SELECT id" in sql:
-                return None
-            if "INSERT INTO core.document" in sql:
-                return (42,)
-            if "SELECT MAX(l.source_line)" in sql:
-                return (12,)
             return None
 
         def fetchall(self) -> list[tuple[Any, ...]]:
             return []
 
-    cur = _RecordingCursor()
+    instance = InstanceConfig(
+        root=Path(),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+        area=AreaConfig(ars="010550028028", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+    )
+    empty_tree = PlanTree(
+        units={},
+        parent={},
+        children={},
+        top_level=(),
+        root_slug=None,
+        has_figures=frozenset(),
+        leaves_by_unit={},
+        leaves=(),
+    )
+    line_refile = release_mod.RefiledTable(
+        plan_year=2026,
+        page=None,
+        statement="result",
+        from_unit_slug="produkt-11100",
+        from_level="Produkt",
+        from_key="11100",
+        from_unit_name="Verwaltung",
+        to_unit_slug="produkt-11200",
+        to_level="Produkt",
+        to_key="11200",
+        to_unit_name="Personal",
+        reason="wrong_unit",
+        note="Tabelle in Zeile 22 falsch zugeordnet.",
+        note_en="Table on line 22 misfiled.",
+        source_line=22,
+    )
+    line_amend = release_mod.AmendedCell(
+        plan_year=2026,
+        document_sha256="1" * 64,
+        page=None,
+        unit_slug="produkt-11100",
+        unit_level="Produkt",
+        unit_key="11100",
+        unit_name="Verwaltung",
+        statement="result",
+        part=1,
+        row=18,
+        item=None,
+        label="Summe der Aufwendungen",
+        column=4,
+        column_kind="plan",
+        fiscal_year=2026,
+        printed=90,
+        corrected=80,
+        note="Druckfehler in Zeile 16 korrigiert.",
+        note_en="Typo in line 16 corrected.",
+        source_line=16,
+    )
+    summary = release_mod.PlanReleaseSummary(
+        plan_year=2026,
+        load_id=1,
+        document_sha256="1" * 64,
+        released=True,
+        units=0,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+        kind="budget_plan",
+        refiled_tables=(line_refile,),
+        amended_cells=(line_amend,),
+    )
+    loaded = release_mod._LoadedPlan(
+        load_id=1,
+        document_id=42,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan.csv",
+        sha256="1" * 64,
+        pages=None,
+        fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        source_lines=50,
+    )
+    evaluated = release_mod._EvaluatedPlan(
+        loaded=loaded,
+        tree=empty_tree,
+        published_unit_slugs=frozenset(),
+        candidate_table_ids=(),
+        summary=summary,
+    )
+
+    # 1. DB write path (_insert_published_plan) writes source_line for BOTH refile and amend.
+    release_mod._insert_published_plan(
+        _RecordingCursor(),  # type: ignore[arg-type]
+        release_id=1,
+        ars="010550028028",
+        instance=instance,
+        evaluated=evaluated,
+    )
+    corr_rows_inserted = next(
+        rows for sql, rows in executed if "INSERT INTO published.haushalt_correction" in sql
+    )
+    by_kind = {row[4]: row for row in corr_rows_inserted}
+    assert by_kind["amend"][11] is None
+    assert by_kind["amend"][37] == 16
+    assert by_kind["refile"][11] is None
+    assert by_kind["refile"][37] == 22
+
+    # 2. Snapshot construction carries source_line for BOTH refile and amend.
+    snap_corrs = release_mod._correction_rows_from_summary(
+        summary,
+        whole_budget_levels=frozenset(("Gesamtbudget",)),
+    )
+    snap_by_kind = {c.kind: c for c in snap_corrs}
+    assert snap_by_kind["amend"].page is None
+    assert snap_by_kind["amend"].source_line == 16
+    assert snap_by_kind["refile"].page is None
+    assert snap_by_kind["refile"].source_line == 22
+
+
+def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> None:
+    """L2: _insert_published_plan writes loaded.source_lines (50) and falls back to MAX(source_line)."""
+    from haushalt.structure import PlanTree
+    from malenter.load import ensure_document
+
+    def _make_cursor(max_line: int) -> tuple[Any, list[tuple[str, Any]]]:
+        executed: list[tuple[str, Any]] = []
+
+        class _RecordingCursor:
+            def execute(self, sql: str, params: Any = ()) -> _RecordingCursor:
+                executed.append((sql, params))
+                return self
+
+            def executemany(self, sql: str, seq: Any) -> _RecordingCursor:
+                executed.append((sql, list(seq)))
+                return self
+
+            def fetchone(self) -> tuple[Any, ...] | None:
+                sql = executed[-1][0]
+                if "SELECT id" in sql:
+                    return None
+                if "INSERT INTO core.document" in sql:
+                    return (42,)
+                if "SELECT MAX(l.source_line)" in sql:
+                    return (max_line,)
+                return None
+
+            def fetchall(self) -> list[tuple[Any, ...]]:
+                return []
+
+        return _RecordingCursor(), executed
+
+    # 1. ensure_document persists source_lines=50 into core.document.
+    cur_doc, executed_doc = _make_cursor(max_line=12)
     doc_id = ensure_document(
-        cur,  # type: ignore[arg-type]
+        cur_doc,
         source_id="src",
         kind="budget_plan",
         title="Plan 2026",
@@ -2155,13 +2730,44 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
     )
     assert doc_id == 42
     insert_sql, insert_params = next(
-        (s, p) for s, p in executed if "INSERT INTO core.document" in s
+        (s, p) for s, p in executed_doc if "INSERT INTO core.document" in s
     )
     assert "source_lines" in insert_sql
     assert 50 in insert_params
 
-    # Also verify _write_published_plan_data uses loaded.source_lines (50) rather than MAX(line)=12.
-    loaded = release_mod._LoadedPlan(
+    # 2. _insert_published_plan uses loaded.source_lines (50) directly without querying MAX(source_line).
+    instance = InstanceConfig(
+        root=Path(),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+        area=AreaConfig(ars="010550028028", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+    )
+    empty_tree = PlanTree(
+        units={},
+        parent={},
+        children={},
+        top_level=(),
+        root_slug=None,
+        has_figures=frozenset(),
+        leaves_by_unit={},
+        leaves=(),
+    )
+    summary = release_mod.PlanReleaseSummary(
+        plan_year=2026,
+        load_id=1,
+        document_sha256="1" * 64,
+        released=True,
+        units=0,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+        kind="budget_plan",
+    )
+    loaded_with_count = release_mod._LoadedPlan(
         load_id=1,
         document_id=42,
         area_id=1,
@@ -2174,7 +2780,62 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
         fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
         source_lines=50,
     )
-    assert loaded.source_lines == 50
+    cur_rel, executed_rel = _make_cursor(max_line=12)
+    release_mod._insert_published_plan(
+        cur_rel,
+        release_id=7,
+        ars="010550028028",
+        instance=instance,
+        evaluated=release_mod._EvaluatedPlan(
+            loaded=loaded_with_count,
+            tree=empty_tree,
+            published_unit_slugs=frozenset(),
+            candidate_table_ids=(),
+            summary=summary,
+        ),
+    )
+    pub_doc_sql, pub_doc_params = next(
+        (s, p) for s, p in executed_rel if "INSERT INTO published.haushalt_document" in s
+    )
+    assert "source_lines" in pub_doc_sql
+    assert pub_doc_params[6] == 0  # pages = 0 for line-based document
+    assert pub_doc_params[-1] == 50  # loaded.source_lines, not MAX(source_line)=12
+    assert not any("SELECT MAX(l.source_line)" in s for s, _ in executed_rel)
+
+    # 3. When loaded.source_lines is None (legacy row), _insert_published_plan falls back to MAX(source_line).
+    loaded_legacy = release_mod._LoadedPlan(
+        load_id=1,
+        document_id=42,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan.csv",
+        sha256="1" * 64,
+        pages=None,
+        fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        source_lines=None,
+    )
+    cur_fb, executed_fb = _make_cursor(max_line=12)
+    release_mod._insert_published_plan(
+        cur_fb,
+        release_id=7,
+        ars="010550028028",
+        instance=instance,
+        evaluated=release_mod._EvaluatedPlan(
+            loaded=loaded_legacy,
+            tree=empty_tree,
+            published_unit_slugs=frozenset(),
+            candidate_table_ids=(),
+            summary=summary,
+        ),
+    )
+    assert any("SELECT MAX(l.source_line)" in s for s, _ in executed_fb)
+    _, fb_params = next(
+        (s, p) for s, p in executed_fb if "INSERT INTO published.haushalt_document" in s
+    )
+    assert fb_params[6] == 0
+    assert fb_params[-1] == 12
 
 
 def test_low6_r3_two_year_document_title_is_stable_across_both_loads() -> None:

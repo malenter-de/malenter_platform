@@ -59,7 +59,14 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
     validator = jsonschema.Draft202012Validator(schema)
 
     registry = datasets.discover_datasets()
-    assert registry.ids() == ("haushalt", "bevoelkerung", "finanzstatistik", "termine", "wahlen")
+    assert registry.ids() == (
+        "haushalt",
+        "bevoelkerung",
+        "finanzstatistik",
+        "termine",
+        "wahlen",
+        "beteiligungen",
+    )
 
     for entry in registry.entries:
         raw = tomllib.loads(entry.manifest_path.read_text(encoding="utf-8"))
@@ -98,6 +105,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         Path("packages/finanzstatistik"),
         Path("packages/termine"),
         Path("packages/wahlen"),
+        Path("packages/beteiligungen"),
     )
 
 
@@ -110,6 +118,7 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "fixtures = _archive_plugin.archive_fixtures()\n"
         "env_keys = pipeline.test_archive_env_keys(reg)\n"
         "forbidden = {'haushalt', 'bevoelkerung', 'finanzstatistik', 'termine', 'wahlen', "
+        "'beteiligungen', "
         "'budget_pdf', 'haushaltsrecht', 'election_files', 'event_feeds'}\n"
         "imported = sorted(m for m in sys.modules if m.split('.', 1)[0] in forbidden)\n"
         "print(json.dumps({'ids': list(reg.ids()), 'imported': imported, "
@@ -122,7 +131,14 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         check=True,
     )
     payload = json.loads(proc.stdout)
-    assert payload["ids"] == ["haushalt", "bevoelkerung", "finanzstatistik", "termine", "wahlen"]
+    assert payload["ids"] == [
+        "haushalt",
+        "bevoelkerung",
+        "finanzstatistik",
+        "termine",
+        "wahlen",
+        "beteiligungen",
+    ]
     assert payload["imported"] == []
     assert payload["env_count"] == 10
 

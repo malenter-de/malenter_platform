@@ -179,7 +179,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     inst, _ = _materialize_synthetic_malente(tmp_path)
     reg = datasets.discover_datasets()
 
-    # Create a baseline release root holding all four released datasets (including wahlen's 10 compared CSVs).
+    # Create a baseline release root holding the released datasets (including wahlen's 10 compared CSVs).
     baseline_root = tmp_path / "baseline"
     wahlen_csvs = dict.fromkeys(
         (
@@ -201,6 +201,12 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
         "bevoelkerung": {"population.csv": b"year,pop\n2025,10000\n"},
         "finanzstatistik": {"indicators.csv": b"year,val\n2025,42\n"},
         "wahlen": wahlen_csvs,
+        "beteiligungen": {
+            "organisations.csv": b"key,kind\nworks,company\n",
+            "organisation_relations.csv": b"holder,held\ntown,works\n",
+            "facts.csv": b"year,val\n2025,7\n",
+            "checks.csv": b"check,status\nsum,passed\n",
+        },
     }
     for ds_id, files in baseline_payloads.items():
         folder = baseline_root / ds_id / "2026-12-20.1"
@@ -220,7 +226,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     )
     assert any(s.kind == "release" and s.dataset == "wahlen" for s in plan_res.steps)
 
-    # Live run with fake runner must complete exit 0 and compare all four released datasets.
+    # Live run with fake runner must complete exit 0 and compare every released dataset.
     out_live = tmp_path / "out_live"
     executed_names: list[str] = []
 
@@ -248,19 +254,8 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     )
     assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 30
     assert "release:wahlen" in executed_names
-    assert sorted(live_res.release_labels) == [
-        "bevoelkerung",
-        "finanzstatistik",
-        "haushalt",
-        "wahlen",
-    ]
-    assert len(live_res.comparisons) == 13
-    assert {c.dataset for c in live_res.comparisons} == {
-        "bevoelkerung",
-        "finanzstatistik",
-        "haushalt",
-        "wahlen",
-    }
+    assert sorted(live_res.release_labels) == sorted(baseline_payloads)
+    assert len(live_res.comparisons) == sum(map(len, baseline_payloads.values()))
     assert all(c.identical for c in live_res.comparisons)
 
 

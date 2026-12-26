@@ -392,3 +392,11 @@ title = "Wahlen in Malente"
 description = "Amtliche Wahlergebnisse für die Gemeinde Malente und ihre Wahlbezirke aus den Veröffentlichungen der Bundeswahlleiterin und des Statistischen Amtes für Hamburg und Schleswig-Holstein (inkl. wahlen-sh.de), rechnerisch und gegen Zweitquellen geprüft."
 licence = "CC-BY-4.0"
 cadence = "yearly"
+
+[datasets.beteiligungen]
+# The dataset's entry in core.dataset, written by `python -m malenter.register`.
+# German, because the portal shows it to its readers.
+title = "Beteiligungen der Gemeinde Malente"
+description = "Eigenbetriebe, Kommunalunternehmen, Gesellschaften, Genossenschaften und Zweckverbände der Gemeinde Malente mit Beteiligungsverhältnissen und jährlichen Kennzahlen aus den gesetzlichen Übersichten der Haushaltspläne, Nachtragshaushalte und Jahresabschlüsse (§ 6 Abs. 1 Nr. 13–17 GemHVO SH und Anhang 4.4)."
+licence = "CC-BY-4.0"
+cadence = "yearly"

@@ -2,7 +2,7 @@
 
 Application package turning neutral `election_files` readings into internal
 PostgreSQL tables (`wahlen.*`, migration `0033`), transactional releases into
-`published.wahlen_*` (migration `0035`) with open CSV/Parquet files,
+`published.wahlen_*` (migration `0037`) with open CSV/Parquet files,
 `datapackage.json`, `LICENSE.txt`, `manifest.json` and frozen read-API answers
 matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)
 and [`spec/release/wahlen/README.md`](../../spec/release/wahlen/README.md).

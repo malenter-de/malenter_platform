@@ -32,6 +32,7 @@ PLATFORM_SCHEMAS = (
     "haushalt",
     "bevoelkerung",
     "finanzstatistik",
+    "beteiligungen",
     "intake",
     "published",
     "termine",
@@ -483,6 +484,34 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
             """
         ).fetchone()
         assert termine_event_id is not None
+
+        org_muni_id = conn.execute(
+            """
+            INSERT INTO core.organisation
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id, area_ars)
+            VALUES (
+                %s, 'probe-muni', 'municipality', 'Probe Municipality',
+                'Selbstverwaltung.', 'Self-government.', %s, %s, '999990000001'
+            )
+            RETURNING id
+            """,
+            (area_id[0], area_id[0], area_id[0]),
+        ).fetchone()
+        assert org_muni_id is not None
+
+        org_co_id = conn.execute(
+            """
+            INSERT INTO core.organisation
+                (owner_area_id, key, kind, name, purpose_de, purpose_en, seat_area_id, area_id)
+            VALUES (
+                %s, 'probe-co', 'company', 'Probe GmbH',
+                'Versorgung.', 'Utilities.', %s, NULL
+            )
+            RETURNING id
+            """,
+            (area_id[0], area_id[0]),
+        ).fetchone()
+        assert org_co_id is not None
 
         wahlen_election_id = conn.execute(
             """
@@ -2081,6 +2110,352 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("core.organisation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO core.organisation (
+                        owner_area_id, key, kind, name, purpose_de, purpose_en,
+                        seat_area_id, area_id, area_ars
+                    ) VALUES (
+                        %s, 'probe-kind', %s, 'Probe Org', 'Zweck.', 'Purpose.', %s, %s, %s
+                    )
+                    """,
+                    (
+                        area_id[0],
+                        val,
+                        area_id[0],
+                        area_id[0] if val == "municipality" else None,
+                        "999990000001" if val == "municipality" else None,
+                    ),
+                ),
+                None,
+            )[1],
+            ("core.organisation_relation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO core.organisation_relation (
+                        owner_area_id, holder_id, held_id, kind, share_pct
+                    ) VALUES (%s, %s, %s, %s, 50.0000)
+                    """,
+                    (area_id[0], org_muni_id[0], org_co_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.organisation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.organisation (
+                        release_id, key, kind, kind_label_de, kind_label_en,
+                        name, purpose_de, purpose_en
+                    ) VALUES (
+                        %s, 'probe-pub-org', %s, 'Label DE', 'Label EN',
+                        'Probe Org', 'Zweck.', 'Purpose.'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.organisation_relation", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.organisation_relation (
+                        release_id, holder_key, held_key, kind
+                    ) VALUES (%s, 'probe-muni', 'probe-co', %s)
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "metric"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, %s, 'actual', 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', %s, 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, %s,
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, 'EUR',
+                        %s, 'Probe GmbH', 'src', %s, 2026, 'budget_plan', 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.holding_fact", "document_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.holding_fact (
+                        area_id, organisation_id, fiscal_year, metric, basis,
+                        value, unit, overview, printed_name, source_id,
+                        document_id, document_year, document_kind, page
+                    ) VALUES (
+                        %s, %s, 2025, 'capital', 'actual', 1000, 'EUR',
+                        'nr13_overview', 'Probe GmbH', 'src', %s, 2026, %s, 58
+                    )
+                    """,
+                    (area_id[0], org_co_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, %s, 'total_debt_i', '2026', 100, 100, 0, 'exact', 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, 'nr17_total_debt', %s, '2026', 100, 100, 0, 'exact', 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("beteiligungen.sum_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO beteiligungen.sum_check (
+                        area_id, document_id, overview, check_kind, subject,
+                        printed_value, computed_value, tolerance, status, page
+                    ) VALUES (
+                        %s, %s, 'nr17_total_debt', 'total_debt_i', '2026',
+                        100, 100, 0, %s, 74
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "metric"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        %s, 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', %s, 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "unit"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, %s, 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', %s, 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "document_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, %s, 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, 'single'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_fact", "conflict_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_fact (
+                        release_id, ars, area_name, organisation_key, fiscal_year,
+                        metric, basis, value, unit, overview, printed_name,
+                        document_year, document_kind, document_title, official_url,
+                        document_sha256, page, selected, conflict_status
+                    ) VALUES (
+                        %s, '999990000001', 'Seed Area', 'probe-co', 2025,
+                        'capital', 'actual', 1000, 'EUR', 'nr13_overview', 'Probe GmbH',
+                        2026, 'budget_plan', 'Plan 2026', 'https://example.invalid/p.pdf',
+                        repeat('a', 64), 58, true, %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "check_group"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', %s, 'nr17_total_debt', 'total_debt_i', '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "overview"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', %s, 'total_debt_i', '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "check_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', 'nr17_total_debt', %s, '2026', 'exact'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.beteiligungen_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.beteiligungen_check (
+                        release_id, ars, check_group, overview, check_kind, subject, status
+                    ) VALUES (
+                        %s, '999990000001', 'sum', 'nr17_total_debt', 'total_debt_i', '2026', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (
@@ -2163,6 +2538,18 @@ def test_malenter_api_role_privileges(
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("SELECT count(*) FROM core.area_relation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.organisation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.organisation_relation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM beteiligungen.holding_fact")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM beteiligungen.sum_check")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
@@ -2464,7 +2851,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
     def expected_future_table_privs(role: str, schema: str) -> set[str]:
         write = {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if role == "malenter_loader":
-            if schema in {"haushalt", "bevoelkerung", "finanzstatistik", "intake"}:
+            if schema in {"haushalt", "bevoelkerung", "finanzstatistik", "beteiligungen", "intake"}:
                 return write
             return {"SELECT"} if schema == "core" else set()
         if role == "malenter_release":
@@ -2472,7 +2859,8 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 return write
             return (
                 {"SELECT"}
-                if schema in {"core", "haushalt", "bevoelkerung", "finanzstatistik"}
+                if schema
+                in {"core", "haushalt", "bevoelkerung", "finanzstatistik", "beteiligungen"}
                 else set()
             )
         if role == "malenter_api":
@@ -2618,6 +3006,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
             conn.execute("CREATE TABLE haushalt._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE bevoelkerung._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE finanzstatistik._future_probe (id serial PRIMARY KEY)")
+            conn.execute("CREATE TABLE beteiligungen._future_probe (id serial PRIMARY KEY)")
             conn.execute("CREATE TABLE intake._future_probe (id serial PRIMARY KEY, note text)")
             conn.execute("CREATE TABLE published._future_probe (id serial PRIMARY KEY)")
             conn.execute("RESET ROLE")
@@ -2627,6 +3016,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 ("haushalt", "_future_probe"),
                 ("bevoelkerung", "_future_probe"),
                 ("finanzstatistik", "_future_probe"),
+                ("beteiligungen", "_future_probe"),
                 ("intake", "_future_probe"),
                 ("published", "_future_probe"),
             )
@@ -2648,6 +3038,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 ("malenter_loader", "haushalt._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "bevoelkerung._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "finanzstatistik._future_probe_id_seq"): {"USAGE", "SELECT"},
+                ("malenter_loader", "beteiligungen._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_loader", "intake._future_probe_id_seq"): {"USAGE", "SELECT"},
                 ("malenter_release", "published._future_probe_id_seq"): {"USAGE", "SELECT"},
             }
@@ -2655,6 +3046,7 @@ def test_role_privileges_match_contract_for_every_relation_and_future_tables(
                 "haushalt._future_probe_id_seq",
                 "bevoelkerung._future_probe_id_seq",
                 "finanzstatistik._future_probe_id_seq",
+                "beteiligungen._future_probe_id_seq",
                 "intake._future_probe_id_seq",
                 "published._future_probe_id_seq",
             ):
