@@ -22,12 +22,12 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 	const orteHtml = await readFile(path.join(distDir, "orte/index.html"), "utf8");
 	const cardSlugs = [...orteHtml.matchAll(/data-place-card="([^"]+)"/g)].map((m) => m[1]);
 	assert.deepEqual(cardSlugs, ["oberdorf", "seefeld", "erlenhagen-mitte"]);
-	assert.match(orteHtml, /1\.000 Wahlberechtigte/);
-	assert.match(orteHtml, /Wahlbezirk\u00A01/);
-	assert.match(orteHtml, /Wahlbezirke\u00A03, 4/);
+	assert.match(visibleText(orteHtml), /1\.000 Wahlberechtigte/);
+	assert.match(visibleText(orteHtml), /Wahlbezirk 1/);
+	assert.match(visibleText(orteHtml), /Wahlbezirke 3, 4/);
 
 	const placesEnHtml = await readFile(path.join(distDir, "en/places/index.html"), "utf8");
-	assert.match(placesEnHtml, /1,000 entitled voters/);
+	assert.match(visibleText(placesEnHtml), /1,000 entitled voters/);
 
 	// 2. /ort/oberdorf/ renders header meta, zero-JS place switcher, kind switch,
 	//    lines, paired municipality comparisons, break reason, election rows, and membership evidence.
@@ -36,7 +36,7 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 	assert.match(oberdorfHtml, /href="\/ort\/seefeld\/"/);
 	assert.match(oberdorfHtml, /href="\/ort\/erlenhagen-mitte\/"/);
 	assert.match(oberdorfHtml, /data-place-kind-switch[\s\S]*href="\/ort\/oberdorf\/gemeinde\/"/);
-	assert.match(oberdorfHtml, /1\.000 Wahlberechtigte \(2025\) · Wahlbezirk\u00A01/);
+	assert.match(visibleText(oberdorfHtml), /1\.000 Wahlberechtigte \(2025\) · Wahlbezirk 1/);
 	assert.match(oberdorfHtml, /data-chart-breaks[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
 	assert.match(oberdorfHtml, /data-place-compare[\s\S]*Oberdorf neben Erlenhagen/);
 	assert.match(oberdorfHtml, /beides an der Urne gezählt/);

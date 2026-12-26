@@ -93,7 +93,7 @@ const trailItems = [
 	<div class="wrap section-stack">
 		<div class="section-head">
 			<h2 id="changes-heading" class="display-md">{c.changesHeading}</h2>
-			<p class="section-note">{c.changesLead}</p>
+			<p class="section-note"><TermText segments={annotateTextWithTerms(c.changesLead, termTracker)} /></p>
 		</div>
 
 		{vm.changes.length === 0 ? (
@@ -128,7 +128,11 @@ const trailItems = [
 									</a>
 								</p>
 							)}
-							{change.note && <p class="change-note">{change.note}</p>}
+							{change.note && (
+								<p class="change-note">
+									<TermText segments={annotateTextWithTerms(change.note, termTracker)} />
+								</p>
+							)}
 						</div>
 					</li>
 				))}
@@ -145,7 +149,9 @@ const trailItems = [
 				<h2 id="earlier-heading" class="display-md">
 					{c.earlierHeading}
 				</h2>
-				<p class="section-note">{c.earlierLead}</p>
+				<p class="section-note">
+					<TermText segments={annotateTextWithTerms(c.earlierLead, termTracker)} />
+				</p>
 			</div>
 
 			<ol class="earlier-list">
@@ -199,7 +205,9 @@ const trailItems = [
 				<h2 id="elsewhere-heading" class="display-md">
 					{c.elsewhereHeading}
 				</h2>
-				<p class="section-note">{c.elsewhereLead}</p>
+				<p class="section-note">
+					<TermText segments={annotateTextWithTerms(c.elsewhereLead, termTracker)} />
+				</p>
 			</div>
 
 			<ul class="elsewhere-grid">

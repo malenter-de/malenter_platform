@@ -26,6 +26,7 @@ export type TermTextSegment = { kind: "text"; value: string } | { kind: "term"; 
 interface TermPattern {
 	readonly termId: GlossaryTermId;
 	readonly phrase: string;
+	readonly caseSensitive?: boolean;
 }
 
 // Pre-ordered longest phrase first per locale so regex alternation prefers
@@ -122,6 +123,7 @@ export const TERM_PHRASES: Readonly<Record<Locale, readonly TermPattern[]>> = {
 		{ termId: "wahlbeteiligung", phrase: "turnout" },
 		{ termId: "stichwahl", phrase: "run-off" },
 		{ termId: "quorum", phrase: "quorum" },
+		{ termId: "uebrige", phrase: "Other", caseSensitive: true },
 	],
 };
 
@@ -131,14 +133,14 @@ function escapeRegExp(value: string): string {
 
 interface CompiledMatcher {
 	readonly regex: RegExp;
-	readonly byLowerPhrase: ReadonlyMap<string, GlossaryTermId>;
+	readonly byLowerPhrase: ReadonlyMap<string, TermPattern>;
 }
 
 function compileMatcher(locale: Locale): CompiledMatcher {
-	const byLowerPhrase = new Map<string, GlossaryTermId>();
+	const byLowerPhrase = new Map<string, TermPattern>();
 	const parts: string[] = [];
 	for (const entry of TERM_PHRASES[locale]) {
-		byLowerPhrase.set(entry.phrase.toLowerCase(), entry.termId);
+		byLowerPhrase.set(entry.phrase.toLowerCase(), entry);
 		parts.push(escapeRegExp(entry.phrase));
 	}
 	const alternation = parts.join("|");
@@ -216,9 +218,10 @@ export function annotateTextWithTerms(
 		if (!part) continue;
 
 		if (matched) {
-			const termId = byLowerPhrase.get(part.toLowerCase());
-			if (termId && (!allowedTermIds || allowedTermIds.has(termId)) && !tracker.seen.has(termId)) {
-				const popover = claimTermPopover(termId, part, tracker);
+			const entry = byLowerPhrase.get(part.toLowerCase());
+			const caseOk = entry ? !entry.caseSensitive || part === entry.phrase : false;
+			if (entry && caseOk && (!allowedTermIds || allowedTermIds.has(entry.termId)) && !tracker.seen.has(entry.termId)) {
+				const popover = claimTermPopover(entry.termId, part, tracker);
 				if (popover) {
 					segments.push({ kind: "term", term: popover });
 					continue;

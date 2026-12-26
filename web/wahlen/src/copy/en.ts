@@ -365,9 +365,9 @@ export const en: Copy = {
 		colDirectSeats: "Direct seats",
 		methodHeading: "How are votes counted?",
 		methodBallotBoxNote:
-			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
+			"Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
 		methodBallotBoxNoYardstickNote:
-			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
+			"Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
 		methodAllNote:
 			"Postal votes were counted inside the polling districts. Each place therefore stands alongside the municipality total.",
 		methodUnknownPlacesNote:

@@ -291,7 +291,9 @@ const methodBody = !activeContest
 		{activeContest && (
 			<div class="results-card arbo-surface">
 				<h2 class="display-md contest-heading" data-contest-heading>
-					{contestDisplayLabel(detail.result, activeIndex, locale)}
+					<TermText
+						segments={annotateTextWithTerms(contestDisplayLabel(detail.result, activeIndex, locale), termTracker)}
+					/>
 				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 				<p class="basis-note">
@@ -305,7 +307,7 @@ const methodBody = !activeContest
 				</p>
 				{comparisonBanner && (
 					<p class="comparison-banner" data-comparison-banner>
-						{comparisonBanner.text}
+						<TermText segments={annotateTextWithTerms(comparisonBanner.text, termTracker)} />
 					</p>
 				)}
 
@@ -326,37 +328,55 @@ const methodBody = !activeContest
 				<dl class="turnout-grid tnum">
 					{turnout.turnout_percent !== null ? (
 						<div class="turnout-item">
-							<dt>{t.election.turnoutPercentLabel}</dt>
+							<dt>
+								<TermText segments={annotateTextWithTerms(t.election.turnoutPercentLabel, termTracker)} />
+							</dt>
 							<dd class="turnout-val">{formatPercent(turnout.turnout_percent, locale)}</dd>
 							{turnout.voters !== null && turnout.entitled !== null && (
 								<dd class="turnout-sub">
-									{fill(t.election.turnoutVotersOf, {
-										voters: formatCount(turnout.voters, locale),
-										entitled: formatCount(turnout.entitled, locale),
-									})}
+									<TermText
+										segments={annotateTextWithTerms(
+											fill(t.election.turnoutVotersOf, {
+												voters: formatCount(turnout.voters, locale),
+												entitled: formatCount(turnout.entitled, locale),
+											}),
+											termTracker,
+										)}
+									/>
 								</dd>
 							)}
 						</div>
 					) : turnout.ballot_box_percent !== null ? (
 						<div class="turnout-item">
-							<dt>{t.election.turnoutBallotBoxLabel}</dt>
+							<dt>
+								<TermText segments={annotateTextWithTerms(t.election.turnoutBallotBoxLabel, termTracker)} />
+							</dt>
 							<dd class="turnout-val">{formatPercent(turnout.ballot_box_percent, locale)}</dd>
 							{turnout.voters !== null && turnout.entitled !== null && (
 								<dd class="turnout-sub">
-									{fill(t.election.turnoutVotersOf, {
-										voters: formatCount(turnout.voters, locale),
-										entitled: formatCount(turnout.entitled, locale),
-									})}
+									<TermText
+										segments={annotateTextWithTerms(
+											fill(t.election.turnoutVotersOf, {
+												voters: formatCount(turnout.voters, locale),
+												entitled: formatCount(turnout.entitled, locale),
+											}),
+											termTracker,
+										)}
+									/>
 								</dd>
 							)}
 						</div>
 					) : turnout.voters !== null ? (
 						<div class="turnout-item">
-							<dt>{t.election.turnoutPercentLabel}</dt>
+							<dt>
+								<TermText segments={annotateTextWithTerms(t.election.turnoutPercentLabel, termTracker)} />
+							</dt>
 							<dd class="turnout-val">
 								{fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })}
 							</dd>
-							<dd class="turnout-sub">{t.basisShort[turnout.basis]}</dd>
+							<dd class="turnout-sub">
+								<TermText segments={annotateTextWithTerms(t.basisShort[turnout.basis], termTracker)} />
+							</dd>
 						</div>
 					) : null}
 
@@ -372,7 +392,12 @@ const methodBody = !activeContest
 							</dd>
 							{turnout.with_card !== null && turnout.with_card_percent !== null && (
 								<dd class="turnout-sub">
-									{fill(t.election.turnoutWithCardDetail, { count: formatCount(turnout.with_card, locale) })}
+									<TermText
+										segments={annotateTextWithTerms(
+											fill(t.election.turnoutWithCardDetail, { count: formatCount(turnout.with_card, locale) }),
+											termTracker,
+										)}
+									/>
 								</dd>
 							)}
 						</div>
@@ -401,7 +426,11 @@ const methodBody = !activeContest
 						</div>
 					)}
 				</dl>
-				{turnout.basis === "without_postal" && <p class="turnout-note">{t.election.turnoutWithoutPostalNote}</p>}
+				{turnout.basis === "without_postal" && (
+					<p class="turnout-note">
+						<TermText segments={annotateTextWithTerms(t.election.turnoutWithoutPostalNote, termTracker)} />
+					</p>
+				)}
 			</section>
 		)}
 	</div>
@@ -411,24 +440,36 @@ const methodBody = !activeContest
 	<section class="section rule-top" data-places-section>
 		<div class="wrap section-stack">
 			{placesModel ? (
-				<PlacesTable
-					model={placesModel}
-					heading={t.election.placesHeading}
-					colPlace={t.election.colPlace}
-					yardstickBadge={t.election.yardstickBadge}
-					districtsToggleTemplate={t.election.districtsToggle}
-					districtsToggleAriaTemplate={t.election.districtsToggleAria}
-					phonePartyLegend={isCandidateContest ? t.election.phoneCandidateLegend : t.election.phonePartyLegend}
-					csvLabel={t.election.csvDownloadPlaces}
-					csvMeta={t.election.csvMeta}
-					csvIncludesFoldedNote={t.election.csvIncludesFoldedNote}
-					dataLang={dataLang}
-				/>
+				<>
+					<PlacesTable
+						model={placesModel}
+						heading={t.election.placesHeading}
+						colPlace={t.election.colPlace}
+						yardstickBadge={t.election.yardstickBadge}
+						districtsToggleTemplate={t.election.districtsToggle}
+						districtsToggleAriaTemplate={t.election.districtsToggleAria}
+						phonePartyLegend={isCandidateContest ? t.election.phoneCandidateLegend : t.election.phonePartyLegend}
+						csvLabel={t.election.csvDownloadPlaces}
+						csvMeta={t.election.csvMeta}
+						csvIncludesFoldedNote={null}
+						dataLang={dataLang}
+					/>
+					{placesModel.csvIncludesFolded && (
+						<p class="places-folded-note" data-csv-folded-note>
+							<TermText segments={annotateTextWithTerms(t.election.csvIncludesFoldedNote, termTracker)} />
+						</p>
+					)}
+				</>
 			) : (
 				<div class="places-empty-block">
 					<h2 class="display-md">{t.election.placesHeading}</h2>
 					<p class="lead" data-places-empty>
-						{hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty}
+						<TermText
+							segments={annotateTextWithTerms(
+								hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty,
+								termTracker,
+							)}
+						/>
 					</p>
 					{fallbackCsv && (
 						<p class="csv-bar">
@@ -488,8 +529,24 @@ const methodBody = !activeContest
 						const r = checkReason(chk);
 						return (
 							<li>
-								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkFailedLabel})
-								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+								<strong>
+									<TermText
+										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+									/>
+								</strong>{" "}
+								({t.election.checkFailedLabel})
+								{r ? (
+									<>
+										:{" "}
+										{r.foreignLang ? (
+											<span lang="en">{r.text}</span>
+										) : (
+											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+										)}
+									</>
+								) : (
+									""
+								)}
 							</li>
 						);
 					})}
@@ -501,8 +558,24 @@ const methodBody = !activeContest
 						const r = checkReason(chk);
 						return (
 							<li>
-								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkPartialLabel})
-								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+								<strong>
+									<TermText
+										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+									/>
+								</strong>{" "}
+								({t.election.checkPartialLabel})
+								{r ? (
+									<>
+										:{" "}
+										{r.foreignLang ? (
+											<span lang="en">{r.text}</span>
+										) : (
+											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+										)}
+									</>
+								) : (
+									""
+								)}
 							</li>
 						);
 					})}
@@ -514,8 +587,24 @@ const methodBody = !activeContest
 						const r = checkReason(chk);
 						return (
 							<li>
-								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkNotComparedLabel})
-								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+								<strong>
+									<TermText
+										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+									/>
+								</strong>{" "}
+								({t.election.checkNotComparedLabel})
+								{r ? (
+									<>
+										:{" "}
+										{r.foreignLang ? (
+											<span lang="en">{r.text}</span>
+										) : (
+											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+										)}
+									</>
+								) : (
+									""
+								)}
 							</li>
 						);
 					})}
@@ -722,6 +811,13 @@ const methodBody = !activeContest
 .places-empty-block {
 	display: grid;
 	gap: 0.65rem;
+}
+
+.places-folded-note {
+	margin: -0.35rem 0 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 72ch;
 }
 
 .csv-bar {

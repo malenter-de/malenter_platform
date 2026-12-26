@@ -52,13 +52,20 @@ const trailItems = [
 							{place.hasBreak && <span class="badge">{t.places.breakBadge}</span>}
 						</div>
 						<p class="place-card-entitled tnum">
-							{fill(t.places.entitledIn, {
-								entitled: place.entitledText,
-								election: place.entitledInTitle,
-							})}
+							<TermText
+								segments={annotateTextWithTerms(
+									fill(t.places.entitledIn, {
+										entitled: place.entitledText,
+										election: place.entitledInTitle,
+									}),
+									termTracker,
+								)}
+							/>
 						</p>
 						<p class="place-card-meta">
-							<span>{place.districtsText}</span>
+							<span>
+								<TermText segments={annotateTextWithTerms(place.districtsText, termTracker)} />
+							</span>
 							{" · "}
 							<span class="tnum">{place.electionsCountText}</span>
 						</p>
@@ -78,7 +85,9 @@ const trailItems = [
 				<h2 id="unresolved-heading" class="display-lg">
 					{t.places.unresolvedHeading}
 				</h2>
-				<p class="lead">{t.places.unresolvedLead}</p>
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.places.unresolvedLead, termTracker)} />
+				</p>
 			</div>
 
 			<ul class="unresolved-list">
@@ -94,7 +103,9 @@ const trailItems = [
 							)}
 							{item.dateLabel && <span class="unresolved-date">{item.dateLabel}</span>}
 						</div>
-						<p class="unresolved-reason">{item.reason}</p>
+						<p class="unresolved-reason">
+							<TermText segments={annotateTextWithTerms(item.reason, termTracker)} />
+						</p>
 					</li>
 				))}
 			</ul>

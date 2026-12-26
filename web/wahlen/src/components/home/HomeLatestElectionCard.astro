@@ -13,7 +13,7 @@ import {
 } from "../../lib/view-models.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../../lib/terms.ts";
+import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import ResultBars from "../ResultBars.svelte";
 import SeatsSummary from "../SeatsSummary.svelte";
 import TermText from "../TermText.astro";
@@ -23,9 +23,10 @@ interface Props {
 	catalogue: Catalogue;
 	latestRef: ElectionRef;
 	latestDetail: ElectionDetail;
+	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, latestRef, latestDetail } = Astro.props;
+const { locale, catalogue, latestRef, latestDetail, termTracker: sharedTracker } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -34,7 +35,7 @@ const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
 const latestBars = latestContest ? buildBarItems(latestContest, catalogue.parties, locale, titleIndex, false) : [];
 const foldedCount = latestBars.filter((item) => item.folded).length;
 const latestTurnoutLine = latestContest ? formatHomeTurnoutLine(latestContest, locale) : null;
-const termTracker = createPageTermTracker(locale, "home");
+const termTracker = sharedTracker ?? createPageTermTracker(locale, "home");
 ---
 
 <article class="latest-card arbo-surface" data-latest-election={latestRef.slug}>

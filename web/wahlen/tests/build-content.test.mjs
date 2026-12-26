@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { formatCount, formatPercent, formatPoints, formatSignedCount } from "../src/lib/format.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { visibleText } from "./helpers/council-dates-html.mjs";
 
 const FIXTURE_ARS = "039990001001";
 
@@ -159,8 +160,9 @@ test("M4 Req 7: All elections page renders strongest three per row and every gap
 		// Every gap from catalogue.gaps must appear with its note text.
 		const gapsBlock = html.match(/data-gaps-section[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(gapsBlock.length > 0, `${rel}: missing gaps section`);
+		const gapsVisible = visibleText(gapsBlock);
 		for (const gap of catalogue.gaps) {
-			assert.ok(gapsBlock.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
+			assert.ok(gapsVisible.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
 		}
 	}
 });

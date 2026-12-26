@@ -371,9 +371,9 @@ export const de = {
 		colDirectSeats: "davon Direktmandate",
 		methodHeading: "Wie wird gezählt?",
 		methodBallotBoxNote:
-			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
+			"Die Briefwahl wurde in eigenen Briefwahlbezirken statt in den einzelnen Wahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
 		methodBallotBoxNoYardstickNote:
-			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
+			"Die Briefwahl wurde in eigenen Briefwahlbezirken statt in den einzelnen Wahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
 		methodAllNote:
 			"Die Briefwahlstimmen wurden in den Wahlbezirken mitgezählt. Die Ortsteile stehen daher neben dem Gesamtergebnis der Gemeinde.",
 		methodUnknownPlacesNote:

@@ -4,12 +4,14 @@
 // of date statement in plain words (fixed, statutory span, calculated from term
 // end, or announced for a year), links source + check date on each entry, and
 // offers the .ics calendar file for download and subscription.
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { ComingList } from "../lib/api/client.ts";
 import { buildComingViewModel } from "../lib/coming-models.ts";
 import { datesPath, homePath } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import { formatSourceLinkLabel } from "../lib/source-links.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -25,6 +27,7 @@ const d = t.dates;
 const dataLang = locale === "de" ? undefined : "de";
 const portal = loadWahlenPortalConfigSync();
 const vm = buildComingViewModel(coming, locale, portal.site);
+const termTracker = createPageTermTracker(locale, "dates");
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -39,7 +42,7 @@ const trailItems = [
 		<header class="dates-header">
 			<p class="eyebrow" lang={dataLang}>{vm.municipality}</p>
 			<h1 class="display-xl">{fill(d.heading, { municipality: vm.municipality })}</h1>
-			<p class="lead">{d.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(d.lead, termTracker)} /></p>
 		</header>
 
 		{vm.entries.length === 0 ? (
@@ -66,9 +69,13 @@ const trailItems = [
 						</p>
 
 						{entry.note ? (
-							<p class="coming-note">{entry.note}</p>
+							<p class="coming-note">
+								<TermText segments={annotateTextWithTerms(entry.note, termTracker)} />
+							</p>
 						) : (
-							<p class="coming-certainty-explain">{entry.certaintyExplanation}</p>
+							<p class="coming-certainty-explain">
+								<TermText segments={annotateTextWithTerms(entry.certaintyExplanation, termTracker)} />
+							</p>
 						)}
 
 						<div class="coming-meta">

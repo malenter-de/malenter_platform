@@ -139,7 +139,9 @@ const trailItems = filterKind
 										<p class="election-item-meta">
 											<span>{formatIsoDate(ref.date, locale)}</span>
 											{" · "}
-											<span>{t.kinds[ref.kind]}</span>
+											<span>
+												<TermText segments={annotateTextWithTerms(t.kinds[ref.kind], termTracker)} />
+											</span>
 										</p>
 										{strongest.length > 0 && (
 											<div class="election-top-list tnum">
@@ -189,11 +191,15 @@ const trailItems = filterKind
 				{filteredGaps.map((gap) => (
 					<li class="gap-card arbo-surface" data-gap-row>
 						<div class="gap-head">
-							<span class="gap-kind">{t.kinds[gap.kind]}</span>
+							<span class="gap-kind">
+								<TermText segments={annotateTextWithTerms(t.kinds[gap.kind], termTracker)} />
+							</span>
 							<span class="badge badge-warn">{gapMissingLabel(gap.kind, gap.missing, locale)}</span>
 						</div>
 						<p class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</p>
-						<p class="gap-note">{gap.note[locale]}</p>
+						<p class="gap-note">
+							<TermText segments={annotateTextWithTerms(gap.note[locale], termTracker)} />
+						</p>
 						{isReferendumKind(gap.kind) && hasDirectVotes && (
 							<p class="gap-link-row">
 								<a class="text-link" href={directVotesPath(locale)}>

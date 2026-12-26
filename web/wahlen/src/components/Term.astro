@@ -30,12 +30,12 @@ const { data } = Astro.props;
 		lang={data.lang}
 		>{data.label}</a
 	><span
-		id={data.id}
-		popover="auto"
 		class="wa-term-pop arbo-surface"
+		popover="auto"
+		id={data.id}
 		data-term-popover={data.termId}
 		style={`position-anchor: --${data.id}`}
-		><strong class="wa-term-pop-title">{data.term}</strong><span class="wa-term-pop-body">{data.definition}</span
+		><strong class="wa-term-pop-title">{data.term}</strong><em class="wa-term-pop-def">{data.definition}</em
 		><a class="wa-term-pop-more" href={data.href} aria-label={data.linkAriaLabel} data-term-glossary-link
 			>{data.linkLabel}</a
 		></span
@@ -139,6 +139,10 @@ const { data } = Astro.props;
 	font-size: 0.92rem;
 	font-weight: 650;
 	color: var(--ink);
+}
+
+.wa-term-pop-def {
+	font-style: normal;
 }
 
 .wa-term-pop-more {

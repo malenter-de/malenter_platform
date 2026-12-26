@@ -72,20 +72,34 @@ const trailItems = [
 						</div>
 
 						<h3 class="dv-title">{vote.title}</h3>
-						<p class="dv-question">{vote.questionNote}</p>
+						<p class="dv-question">
+							<TermText segments={annotateTextWithTerms(vote.questionNote, termTracker)} />
+						</p>
 
 						{vote.outcome === "unknown" ? (
 							<div class="dv-unknown-box" data-dv-unknown-note>
-								{vote.gapNote && <p class="dv-gap-note">{vote.gapNote}</p>}
-								{vote.note && <p class="dv-note">{vote.note}</p>}
+								{vote.gapNote && (
+									<p class="dv-gap-note">
+										<TermText segments={annotateTextWithTerms(vote.gapNote, termTracker)} />
+									</p>
+								)}
+								{vote.note && (
+									<p class="dv-note">
+										<TermText segments={annotateTextWithTerms(vote.note, termTracker)} />
+									</p>
+								)}
 								{!vote.gapNote && !vote.note && <p class="dv-meta-line">{dv.unknownFallback}</p>}
 							</div>
 						) : (
 							<>
-								{vote.note && <p class="dv-note">{vote.note}</p>}
+								{vote.note && (
+									<p class="dv-note">
+										<TermText segments={annotateTextWithTerms(vote.note, termTracker)} />
+									</p>
+								)}
 								{!vote.hasMunicipalResult && vote.gapNote && (
 									<p class="dv-gap-callout" data-dv-municipal-gap>
-										{vote.gapNote}
+										<TermText segments={annotateTextWithTerms(vote.gapNote, termTracker)} />
 									</p>
 								)}
 							</>
@@ -125,8 +139,16 @@ const trailItems = [
 
 										{(res.turnoutLine || res.ballotsLine) && (
 											<div class="dv-result-stats tnum">
-												{res.turnoutLine && <p>{res.turnoutLine}</p>}
-												{res.ballotsLine && <p>{res.ballotsLine}</p>}
+												{res.turnoutLine && (
+													<p>
+														<TermText segments={annotateTextWithTerms(res.turnoutLine, termTracker)} />
+													</p>
+												)}
+												{res.ballotsLine && (
+													<p>
+														<TermText segments={annotateTextWithTerms(res.ballotsLine, termTracker)} />
+													</p>
+												)}
 											</div>
 										)}
 
@@ -192,7 +214,9 @@ const trailItems = [
 							</span>
 						</div>
 						<h3 class="dv-title">{pet.title}</h3>
-						<p class="dv-note">{pet.note}</p>
+						<p class="dv-note">
+							<TermText segments={annotateTextWithTerms(pet.note, termTracker)} />
+						</p>
 						<div class="dv-card-foot">
 							{pet.checkedOnFormatted && (
 								<span class="dv-checked tnum">{fill(dv.checkedOn, { date: pet.checkedOnFormatted })}</span>
@@ -236,7 +260,9 @@ const trailItems = [
 						<h3 class="dv-title">{rule.title}</h3>
 						<ol class="dv-steps">
 							{rule.steps.map((step) => (
-								<li>{step}</li>
+								<li>
+									<TermText segments={annotateTextWithTerms(step, termTracker)} />
+								</li>
 							))}
 						</ol>
 						<div class="dv-card-foot">

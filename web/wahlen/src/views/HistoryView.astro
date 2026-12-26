@@ -55,7 +55,7 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead">{t.history.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.history.lead, termTracker)} /></p>
 		</div>
 
 		{availableKinds.length > 1 && (
@@ -141,7 +141,9 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 				<h2 id="history-table-heading" class="display-lg">
 					{t.history.tableHeading}
 				</h2>
-				<p class="lead">{t.history.tableLead}</p>
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.history.tableLead, termTracker)} />
+				</p>
 			</div>
 
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->

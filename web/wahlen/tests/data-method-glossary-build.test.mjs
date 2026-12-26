@@ -353,10 +353,13 @@ function escapeRe(value) {
 function stripNonRunningMarkup(mainHtml) {
 	return decodeHtml(
 		mainHtml
-			// Remove closed term popovers (with or without nested body span) and term wrappers first.
-			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/a>\s*<\/span>/g, " ")
+			// Remove closed term popovers and term wrappers first.
+			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
 			.replace(/<span[^>]*data-term="[^"]*"[^>]*>[\s\S]*?<\/span>/g, " ")
-			// Remove non-prose / interactive / decorative regions.
+			// Remove navigation, official source boxes (verbatim document titles), interactive controls, and group name chips.
+			.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
+			.replace(/<aside\b[^>]*\bid="quelle"[^>]*>[\s\S]*?<\/aside>/gi, " ")
+			.replace(/<li\b[^>]*class="[^"]*\bearlier-group-chip\b[^"]*"[^>]*>[\s\S]*?<\/li>/gi, " ")
 			.replace(
 				/<(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)\b[^>]*>[\s\S]*?<\/(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th)>/gi,
 				" ",
@@ -402,7 +405,7 @@ test("M2: every glossary phrase in running text inside <main> is linked on its f
 	assert.match(wahlenHtml, /data-term="stichwahl"/, "/wahlen/ must link Stichwahl in gap notes");
 
 	const btwHtml = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
-	for (const id of ["zweitstimme", "wahlberechtigte"]) {
+	for (const id of ["zweitstimme", "wahlberechtigte", "wahlbezirk", "uebrige"]) {
 		assert.match(btwHtml, new RegExp(`data-term="${id}"`), `/wahl/bundestagswahl-2025/ must link ${id}`);
 	}
 

@@ -114,7 +114,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 				<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
 				{entitledMetaLine && (
 					<p class="place-meta tnum" data-place-entitled-meta>
-						{entitledMetaLine}
+						<TermText segments={annotateTextWithTerms(entitledMetaLine, termTracker)} />
 					</p>
 				)}
 			</div>
@@ -210,7 +210,15 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 
 				{postalContext && (
 					<p class="postal-context tnum" data-postal-context>
-						<strong>{fill(t.place.postalContextLabel, { municipality: placeDetail.area.name })}</strong> {postalContext}
+						<strong>
+							<TermText
+								segments={annotateTextWithTerms(
+									fill(t.place.postalContextLabel, { municipality: placeDetail.area.name }),
+									termTracker,
+								)}
+							/>
+						</strong>{" "}
+						{postalContext}
 						{" · "}
 						<a class="inline-link" href={turnoutPath(locale)}>
 							{t.place.postalContextLink}
@@ -253,7 +261,9 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 
 			{sharedCompareBreaks.breaks.length > 0 && (
 				<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
-					<p class="breaks-heading">{t.chart.breaksHeading}</p>
+					<p class="breaks-heading">
+						<TermText segments={annotateTextWithTerms(t.chart.breaksHeading, termTracker)} />
+					</p>
 					<ol class="breaks-list">
 						{sharedCompareBreaks.breaks.map((brk) => (
 							<li class="break-item">
@@ -275,7 +285,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 											</strong>{" "}
 										</>
 									)}
-									{brk.reason}
+									<TermText segments={annotateTextWithTerms(brk.reason, termTracker)} />
 								</span>
 							</li>
 						))}
@@ -402,8 +412,15 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 									{row.title}
 								</a>
 								<span class="pe-meta">
-									{row.dateLabel} · {row.kindLabel}
-									{row.contestLabel && ` · ${row.contestLabel}`} · {row.basisLabel}
+									{row.dateLabel} · <TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+									{row.contestLabel && (
+										<>
+											{" · "}
+											<TermText segments={annotateTextWithTerms(row.contestLabel, termTracker)} />
+										</>
+									)}
+									{" · "}
+									<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
 								</span>
 							</div>
 						</div>
@@ -521,7 +538,9 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 									</div>
 								)}
 							</td>
-							<td class="evidence-cell">{row.evidence}</td>
+							<td class="evidence-cell">
+								<TermText segments={annotateTextWithTerms(row.evidence, termTracker)} />
+							</td>
 						</tr>
 					))}
 				</tbody>

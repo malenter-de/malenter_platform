@@ -59,7 +59,7 @@ const trailItems = [
 			)}
 			{model.omittedTurnoutNotes.map((note) => (
 				<p class="turnout-omitted-note" data-turnout-omitted>
-					{note}
+					<TermText segments={annotateTextWithTerms(note, termTracker)} />
 				</p>
 			))}
 		</article>
@@ -135,10 +135,14 @@ const trailItems = [
 								<td class="nowrap-cell">
 									<span class="kind-cell">
 										<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
-										<span>{row.kindLabel}</span>
+										<span>
+											<TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+										</span>
 									</span>
 								</td>
-								<td class="nowrap-cell">{row.basisLabel}</td>
+								<td class="nowrap-cell">
+									<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
+								</td>
 								<td class="cell-num">{row.entitledText}</td>
 								<td class="cell-num">{row.votersText}</td>
 								<td class="cell-num">

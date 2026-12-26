@@ -40,7 +40,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 
 		<header class="page-head">
 			<h1 class="display-xl">{d.heading}</h1>
-			<p class="lead">{d.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(d.lead, tracker)} /></p>
 		</header>
 
 		<nav class="wa-jump-nav" aria-label={d.jumpNavLabel} data-data-jump-nav>
@@ -139,7 +139,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	<div class="wrap section-stack">
 		<div class="section-head-block">
 			<h2 id="api-heading" class="display-lg">{d.apiHeading}</h2>
-			<p class="data-prose">{d.apiIntro}</p>
+			<p class="data-prose"><TermText segments={annotateTextWithTerms(d.apiIntro, tracker)} /></p>
 			<p class="api-prefix-line">
 				<span>{d.apiPrefixLabel}</span>{" "}
 				<code class="mono code-chip" data-api-prefix>{model.apiPrefixRoute}</code>
@@ -183,13 +183,18 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 					</p>
 				</>
 			)}
-			<p class="data-prose">{d.workedFieldsNote}</p>
+			<p class="data-prose"><TermText segments={annotateTextWithTerms(d.workedFieldsNote, tracker)} /></p>
 		</article>
 
 		<div class="section-head-block">
 			<h3 class="display-md">{d.apiEndpointsHeading}</h3>
 			<p class="data-prose">
-				{fill(model.allFiles.length > 0 ? d.apiRunningOnlyNote : d.apiRunningOnlyEmptyNote, { ars: model.ars })}
+				<TermText
+					segments={annotateTextWithTerms(
+						fill(model.allFiles.length > 0 ? d.apiRunningOnlyNote : d.apiRunningOnlyEmptyNote, { ars: model.ars }),
+						tracker,
+					)}
+				/>
 			</p>
 		</div>
 
@@ -201,7 +206,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 							{ep.url}
 						</a>
 					</dt>
-					<dd>{ep.description}</dd>
+					<dd>
+						<TermText segments={annotateTextWithTerms(ep.description, tracker)} />
+					</dd>
 				</div>
 			))}
 		</dl>
