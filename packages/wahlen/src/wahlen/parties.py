@@ -115,10 +115,14 @@ class PartyRegistry:
     def lookup(self, option: OptionRow) -> str | None:
         """Resolve ``option`` to a ``party_key``, or ``None`` if explicitly party-less.
 
+        Individual ``candidate`` options whose printed name does not match a
+        party identity (such as mayoral or independent direct candidates)
+        return ``None`` so personal names stay as printed without inventing a
+        party identity.
+
         Raises:
-            PartyMappingError: If ``option`` is a ``list`` or ``candidate`` whose
-                printed name is neither in the registry nor explicitly listed as
-                party-less.
+            PartyMappingError: If ``option`` is a ``list`` whose printed name is
+                neither in the registry nor explicitly listed as party-less.
         """
         if option.kind in ("group", "answer") or is_printed_sum_group_label(option.printed_name):
             return None
@@ -134,6 +138,9 @@ class PartyRegistry:
                 return self.alias_to_key[cand]
             if cand in self.unaligned_labels:
                 return None
+
+        if option.kind == "candidate":
+            return None
 
         raise PartyMappingError((option.printed_name,))
 
