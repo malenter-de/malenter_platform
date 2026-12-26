@@ -8,23 +8,9 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
+import { waitFor } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
-
-async function waitFor(browser, expr, timeoutMs = 5000) {
-	return browser.eval(`new Promise((resolve, reject) => {
-		const start = Date.now();
-		const tick = () => {
-			const val = (${expr});
-			if (val) return resolve(val);
-			if (Date.now() - start > ${timeoutMs}) {
-				return reject(new Error("Timed out waiting for: " + ${JSON.stringify(expr)}));
-			}
-			setTimeout(tick, 20);
-		};
-		tick();
-	})`);
-}
 
 test("M1 + M2: past dates in month view are never marked new-since-build, and twin same-slot dates hydrate and filter cleanly", async (t) => {
 	const chromeBin = findHeadlessChrome();
