@@ -1,13 +1,16 @@
 // Fast unit tests for hh-ui-leftovers (Brief items 3, 4, 6 and open findings).
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { de } from "../src/copy/de.ts";
+import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../src/lib/questions.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
@@ -594,4 +597,38 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 		/\[questions\]\.council/,
 		"F6b: code present only in an older plan must fail validation for the featured plan year",
 	);
+});
+
+test("hh-arch-portal L4 (unit): importing routes.ts without a valid [portal] instance config throws naming [portal]", async () => {
+	const tmpDir = await mkdtemp(path.join(os.tmpdir(), "hh-routes-portal-"));
+	try {
+		// 1. Direct loadPortalConfigSync without module-dir fallback from an empty dir throws naming [portal].
+		assert.throws(
+			() => loadPortalConfigSync({ cwd: tmpDir, searchModuleDir: false }),
+			/\[portal\]|instance\.toml/i,
+			"loadPortalConfigSync from an empty dir without module-dir fallback must fail loudly",
+		);
+
+		// 2. Importing src/i18n/routes.ts in a fresh subprocess from cwd=/tmp with HAUSHALT_API_DIR unset
+		//    and an instance.toml lacking [portal] must fail loudly naming [portal].
+		const bareInst = path.join(tmpDir, "instance.toml");
+		await writeFile(bareInst, '[area]\nars = "999990000000"\nname = "Musterstadt"\n', "utf8");
+		const routesUrl = pathToFileURL(path.join(pkgRoot, "src/i18n/routes.ts")).href;
+		const env = { ...process.env, HAUSHALT_INSTANCE_FILE: bareInst };
+		delete env.HAUSHALT_API_DIR;
+		delete env.HAUSHALT_ARS;
+		const res = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(routesUrl)});`], {
+			cwd: os.tmpdir(),
+			env,
+			encoding: "utf8",
+		});
+		assert.notEqual(res.status, 0, "importing routes.ts without [portal] must exit non-zero");
+		assert.match(
+			`${res.stdout}\n${res.stderr}`,
+			/\[portal\]/,
+			`import failure must name [portal], got:\n${res.stderr}`,
+		);
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
 });

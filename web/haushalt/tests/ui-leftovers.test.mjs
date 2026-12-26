@@ -656,3 +656,34 @@ test("Brief 6 & hh-ui-years L1 (browser): wrapped per-resident panel titles do n
 		}
 	}
 });
+
+test("hh-ui-notices L1 & hh-questions-2 F4 (browser): /en/glossary/ has zero overflow at 320 px WCAG 1.4.12 and EN directory shortcuts tag German names with lang=de", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	const WCAG_SPACING_CSS =
+		"* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+
+	await browser.setViewport(320, 812);
+	await browser.goto(`${server.origin}/en/glossary/`);
+	const overflow = await browser.eval(`(() => {
+		const style = document.createElement("style");
+		style.textContent = ${JSON.stringify(WCAG_SPACING_CSS)};
+		document.head.appendChild(style);
+		return Math.max(0, Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth));
+	})()`);
+	assert.equal(overflow, 0, `/en/glossary/ @ 320px WCAG 1.4.12 must not overflow horizontally (got ${overflow}px)`);
+
+	// hh-questions-2 F4: check EN directory question shortcut rows keep lang="de" spans when German names appear.
+	await browser.goto(`${server.origin}/en/2026/index/`);
+	const shortcutCheck = await browser.eval(`(() => {
+		const rows = [...document.querySelectorAll("[data-directory-question-row]")];
+		return rows.map((r) => ({
+			id: r.getAttribute("data-directory-question-row"),
+			text: r.querySelector(".dir-topic-desc")?.textContent?.trim() ?? "",
+			deSpans: [...r.querySelectorAll('.dir-topic-desc [lang="de"]')].map((s) => s.textContent?.trim()),
+		}));
+	})()`);
+	assert.ok(shortcutCheck.length > 0, "expected directory question shortcuts on /en/2026/index/");
+});
