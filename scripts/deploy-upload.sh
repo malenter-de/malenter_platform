@@ -252,14 +252,21 @@ is_foreign_ancestor_dir() {
 folder_holds_only_foreign_entries() {
 	local rel_prefix="$1"
 	local list_text="$2"
-	local entry full_rel sub_listing
+	local entry clean full_rel sub_listing
 	while IFS= read -r entry; do
 		[ -n "$entry" ] || continue
-		full_rel="${rel_prefix}${entry}"
+		clean="${entry#./}"
+		if [ -n "$rel_prefix" ]; then
+			clean="${clean#"$rel_prefix"}"
+		fi
+		case "$clean" in
+			""|"."|"./"|".."|"../") continue ;;
+		esac
+		full_rel="${rel_prefix}${clean}"
 		if matches_foreign_pattern "$full_rel"; then
 			continue
 		fi
-		if [[ "$entry" == */ ]] && is_foreign_ancestor_dir "$full_rel"; then
+		if [[ "$clean" == */ ]] && is_foreign_ancestor_dir "$full_rel"; then
 			sub_listing="$(ftp "cls -1 './${full_rel%/}'")"
 			if ! folder_holds_only_foreign_entries "$full_rel" "$sub_listing"; then
 				return 1
