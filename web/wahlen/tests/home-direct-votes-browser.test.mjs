@@ -135,6 +135,57 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 	}
 });
 
+test("H1, L3 & Req 3: Start SVG text stays >= 11 px without clipping across 320..1280 px and 375 px height stays < 5000 px", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const route of ["/", "/en/"]) {
+		const tooSmall = [];
+		const clipped = [];
+		for (const width of [320, 375, 896, 1024, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${server.origin}${route}`);
+			const audit = await browser.eval(`(() => {
+				const small = [];
+				const clip = [];
+				for (const textEl of document.querySelectorAll("main svg text")) {
+					const svg = textEl.ownerSVGElement;
+					if (!svg || getComputedStyle(svg).display === "none") continue;
+					const svgRect = svg.getBoundingClientRect();
+					const r = textEl.getBoundingClientRect();
+					if (svgRect.width <= 0 || r.width <= 0) continue;
+					const ctm = svg.getScreenCTM();
+					const scale = ctm ? ctm.a : svgRect.width / svg.viewBox.baseVal.width;
+					const px = +(Number.parseFloat(getComputedStyle(textEl).fontSize) * scale).toFixed(1);
+					if (px < 11) {
+						small.push({ width: window.innerWidth, text: textEl.textContent.trim(), px });
+					}
+					if (r.right > svgRect.right + 2 || r.left < svgRect.left - 2) {
+						clip.push({ width: window.innerWidth, text: textEl.textContent.trim() });
+					}
+				}
+				return {
+					scrollHeight: document.documentElement.scrollHeight,
+					small,
+					clip,
+				};
+			})()`);
+			if (width === 375) {
+				assert.ok(
+					audit.scrollHeight < 5000,
+					`${route} @375px: expected scrollHeight < 5000 px, got ${audit.scrollHeight} px`,
+				);
+			}
+			tooSmall.push(...audit.small);
+			clipped.push(...audit.clip);
+		}
+		assert.deepEqual(tooSmall, [], `${route}: SVG text below 11 px:\n${JSON.stringify(tooSmall.slice(0, 10))}`);
+		assert.deepEqual(clipped, [], `${route}: clipped SVG text:\n${JSON.stringify(clipped.slice(0, 10))}`);
+	}
+});
+
 test("Req 4: direct-vote bars use neutral non-green, non-red pattern fills in light & dark", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
