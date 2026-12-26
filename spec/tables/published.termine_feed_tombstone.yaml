@@ -1,0 +1,69 @@
+table: published.termine_feed_tombstone
+description: >-
+  Cancelled feed entries emitted for previously published occurrences that
+  disappeared from a feed because their event was joined into a leader not
+  present in that feed at the same start, retained while inside the feed window.
+primary_key: [release_id, feed_slug, event_public_id, slot_key]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: feed_slug
+    type: text
+    description: Slug of the feed where the cancellation is emitted.
+  - name: event_public_id
+    type: text
+    description: Lasting UUID of the joined event whose entry disappeared from the feed.
+  - name: slot_key
+    type: text
+    description: Stable slot identifier within the joined event.
+  - name: original_starts_on
+    type: date
+    description: Original local date for RECURRENCE-ID when part of a series.
+  - name: original_start_time
+    type: text
+    nullable: true
+    description: Original local wall-clock time (`HH:MM:SS`) for RECURRENCE-ID; null for date-only occurrences.
+  - name: starts_on
+    type: date
+    description: Local start day of the cancelled occurrence.
+  - name: starts_at
+    type: timestamptz
+    nullable: true
+    description: Start instant; null for a date without a time.
+  - name: ends_at
+    type: timestamptz
+    nullable: true
+    description: End instant when known; null otherwise.
+  - name: ends_on
+    type: date
+    nullable: true
+    description: Last local day, inclusive, for multi-day dates without times.
+  - name: series
+    type: boolean
+    description: True when the joined event had more than one occurrence.
+  - name: title
+    type: text
+    description: Event title carried on the cancelled VEVENT.
+  - name: shown_public_id
+    type: text
+    description: Lasting UUID of the shown event the joined event was merged into.
+  - name: source_id
+    type: text
+    description: Released source identifier of the joined event.
+  - name: source_name
+    type: text
+    description: Display name of the joined event's source.
+  - name: source_url
+    type: text
+    description: Source URL of the joined event.
+  - name: sequence
+    type: integer
+    description: Monotonic RFC 5545 SEQUENCE counter higher than the prior active publication.
+  - name: updated_at
+    type: timestamptz
+    description: Timestamp when the join cancellation took effect.

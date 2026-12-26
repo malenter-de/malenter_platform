@@ -594,3 +594,55 @@ def test_r2_l2_manifest_extra_cannot_overwrite_core_manifest_keys(tmp_path: Path
                 manifest_extra=bad_extra,
                 spec_tables_dir=spec_dir,
             )
+
+
+def test_frozen_json_suffix_path_and_uuid_format_check(tmp_path: Path) -> None:
+    """OpenAPI paths ending in .json write that exact path (no .json.json) and validate uuid."""
+    spec_path = tmp_path / "static_json.openapi.yaml"
+    spec_path.write_text(
+        yaml.safe_dump(
+            {
+                "openapi": "3.1.0",
+                "paths": {
+                    "/api/v1/items.json": {
+                        "get": {
+                            "operationId": "listStaticItems",
+                            "x-frozen": True,
+                            "responses": {
+                                "200": {
+                                    "content": {
+                                        "application/json": {
+                                            "schema": {
+                                                "type": "object",
+                                                "additionalProperties": False,
+                                                "required": ["id"],
+                                                "properties": {
+                                                    "id": {"type": "string", "format": "uuid"}
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        }
+                    }
+                },
+                "components": {"schemas": {}},
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    validator = load_contract_validator(spec_path)
+    out_dir = tmp_path / "out"
+    written = write_frozen_answers(
+        [("listStaticItems", "/api/v1/items.json", {"id": "10000000-0000-4000-8000-000000000001"})],
+        out_dir,
+        validator=validator,
+        prune_subdir=Path("api/v1"),
+    )
+    assert written == [out_dir / "api" / "v1" / "items.json"]
+    assert not (out_dir / "api" / "v1" / "items.json.json").exists()
+
+    with pytest.raises(ValueError, match="uuid"):
+        validator.validate("listStaticItems", "/api/v1/items.json", {"id": "not-a-uuid"})

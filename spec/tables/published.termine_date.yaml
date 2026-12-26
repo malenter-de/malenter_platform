@@ -1,0 +1,130 @@
+table: published.termine_date
+description: >-
+  One published single date of a shown calendar event within the feed window
+  (60 days back to 18 months ahead), written by release and read by the API
+  and feed publisher without touching the internal termine schema.
+primary_key: [release_id, event_public_id, slot_key]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: event_public_id
+    type: text
+    description: Lasting UUID of the shown event (RFC 4122 lowercase hex).
+  - name: slot_key
+    type: text
+    description: Stable slot identifier within the event (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`).
+  - name: original_starts_on
+    type: date
+    description: Local date the source originally listed this occurrence under (basis for RECURRENCE-ID).
+  - name: original_start_time
+    type: text
+    nullable: true
+    description: Local wall-clock time (`HH:MM:SS`) the source originally listed this occurrence under; null for date-only occurrences.
+  - name: title
+    type: text
+    description: Event title shown to readers.
+  - name: summary
+    type: text
+    nullable: true
+    description: Short editorial text of our own; never copied from the source.
+  - name: starts_on
+    type: date
+    description: Local start day.
+  - name: starts_at
+    type: timestamptz
+    nullable: true
+    description: Start instant; null for a date without a time.
+  - name: ends_at
+    type: timestamptz
+    nullable: true
+    description: End instant when known and not a source default; null otherwise.
+  - name: ends_on
+    type: date
+    nullable: true
+    description: Last local day, inclusive, for multi-day dates without times.
+  - name: series
+    type: boolean
+    description: True when the event has more than one occurrence.
+  - name: status
+    type: text
+    description: Publication status of the occurrence.
+    codes: [confirmed, tentative, cancelled, withdrawn]
+  - name: place_name
+    type: text
+    nullable: true
+    description: Resolved declared place name, or printed venue text when not found; null when no place is given.
+  - name: place_address
+    type: text
+    nullable: true
+    description: Street and town of a declared place; null when unknown or not found.
+  - name: place_village
+    type: text
+    nullable: true
+    description: Village slug from core.area; null when unknown, outside, or not found.
+  - name: place_outside
+    type: boolean
+    nullable: true
+    description: True when a declared place lies outside the municipality; false for local/open/not_found places; null when place_name is null.
+  - name: place_lat
+    type: numeric(9,6)
+    nullable: true
+    description: WGS84 latitude of a declared place; null when unknown or not found.
+  - name: place_lon
+    type: numeric(9,6)
+    nullable: true
+    description: WGS84 longitude of a declared place; null when unknown or not found.
+  - name: category
+    type: text
+    description: Category slug from the instance's categories.toml.
+  - name: organiser
+    type: text
+    nullable: true
+    description: Public organiser name when known.
+  - name: feeds
+    type: "text[]"
+    description: Slugs of the feeds this occurrence belongs to, in feeds.toml order.
+  - name: source_id
+    type: text
+    description: Identifier of the leading released source.
+  - name: source_name
+    type: text
+    description: Display name of the leading released source.
+  - name: source_url
+    type: text
+    description: The source's own page for this event, or its homepage.
+  - name: further_sources
+    type: jsonb
+    description: JSON array of `{id, name, url}` objects for released sources joined into this event.
+  - name: change
+    type: jsonb
+    nullable: true
+    description: JSON `{at, starts_on, starts_at, place}` for changes within 14 days; null otherwise.
+  - name: corrected
+    type: "text[]"
+    description: Field names corrected by a person against the leading source.
+  - name: read_by_model
+    type: boolean
+    description: True when a model read this event from a page or picture.
+  - name: licence
+    type: text
+    nullable: true
+    description: SPDX licence identifier carried by this row; null when covered by the dataset licence.
+  - name: council_meeting_source
+    type: text
+    nullable: true
+    description: Source identifier numbering a council meeting; null for non-council events.
+  - name: council_meeting_number
+    type: text
+    nullable: true
+    description: Council system meeting number within council_meeting_source; null for non-council events.
+  - name: sequence
+    type: integer
+    description: Monotonic RFC 5545 SEQUENCE counter incremented on change, withdrawal, cancellation or revive.
+  - name: updated_at
+    type: timestamptz
+    description: Last reader-visible change timestamp (`LAST-MODIFIED` in feeds).

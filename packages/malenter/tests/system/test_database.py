@@ -1437,6 +1437,58 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.termine_date", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_date (
+                        release_id, ars, event_public_id, slot_key, original_starts_on,
+                        title, starts_on, series, status, category, feeds,
+                        source_id, source_name, source_url, further_sources,
+                        corrected, read_by_model, sequence, updated_at
+                    ) VALUES (
+                        %s, '999990000001', '00000000-0000-5000-8000-000000000010',
+                        '2027-01-10', '2027-01-10', 'Probe', '2027-01-10', false, %s,
+                        'vereine', ARRAY['alles']::text[], 'src', 'Source',
+                        'https://example.invalid/', '[]'::jsonb, ARRAY[]::text[],
+                        false, 0, now()
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.termine_feed", "feed_group"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_feed (
+                        release_id, ars, position, slug, title_de, title_en,
+                        description_de, description_en, feed_group, ics_url, rss_url, ahead
+                    ) VALUES (
+                        %s, '999990000001', 0, 'alles', 'Alles', 'All',
+                        'Alle Termine', 'All dates', %s,
+                        'https://example.invalid/abo/alles.ics',
+                        'https://example.invalid/abo/alles.xml', 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.termine_source", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_source (
+                        release_id, ars, source_id, name, homepage, kind,
+                        terms_de, terms_en, stale, ahead
+                    ) VALUES (
+                        %s, '999990000001', 'src', 'Source', 'https://example.invalid/',
+                        %s, 'Hinweis', 'Note', false, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -266,6 +267,16 @@ def _build_format_checker() -> jsonschema.FormatChecker:
         if not isinstance(value, str):
             return True
         return not any(ch.isspace() for ch in value)
+
+    @checker.checks("uuid")
+    def _check_uuid(value: object) -> bool:
+        if not isinstance(value, str):
+            return True
+        try:
+            uuid.UUID(value)
+        except ValueError:
+            return False
+        return True
 
     return checker
 
@@ -619,7 +630,7 @@ def resolve_default_spec(spec_arg: Path | None, default_spec_path: Path) -> Path
 def _leading_static_segments(path_template: str) -> tuple[str, ...]:
     segments: list[str] = []
     for seg in path_template.lstrip("/").split("/"):
-        if not seg or "{" in seg or "}" in seg:
+        if not seg or "{" in seg or "}" in seg or seg.endswith(".json"):
             break
         segments.append(seg)
     return tuple(segments)
@@ -699,7 +710,9 @@ def _resolve_answer_target(out_dir: Path, address: str) -> Path:
         msg = f"Unsafe frozen answer address {address!r}"
         raise FreezeError(msg)
     out_resolved = out_dir.resolve()
-    target = out_dir / (address.lstrip("/") + ".json")
+    rel_address = address.lstrip("/")
+    filename = rel_address if rel_address.endswith(".json") else rel_address + ".json"
+    target = out_dir / filename
     target_resolved = target.resolve()
     if target_resolved == out_resolved or not target_resolved.is_relative_to(out_resolved):
         msg = f"Frozen answer address {address!r} escapes output directory {out_dir}"
