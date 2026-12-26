@@ -1,0 +1,383 @@
+"""One-round orchestration for ``termine``: fetch, read, load, match, release, publish, upload.
+
+Keeps concurrent rounds apart with a non-blocking exclusive file lock, assigns
+every failed step its own exit code and halts immediately on failure, skips
+releasing and uploading when nothing changed, supports ``--dry-run`` (writing
+verified files to a local folder) and ``--first-upload`` (skipping the portal
+readiness probe once), and prints a concise report containing no event title,
+person name, address or password.
+"""
+
+from __future__ import annotations
+
+import ssl
+import tempfile
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from event_feeds import Reading
+from malenter.instance import load_instance
+from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits
+from termine._round_helpers import (
+    EXIT_LOCK,
+    STEP_EXIT_CODES,
+    RoundLockError,
+    RoundReport,
+    RoundState,
+    RoundStepError,
+    SourceRoundReport,
+    acquire_round_lock,
+    build_source_reports,
+    detect_changes_for_release,
+    format_round_report,
+    load_round_state,
+    sanitize_error_detail,
+    save_round_state,
+    try_load_latest_release,
+)
+from termine.answers import PublishedTermineRelease, load_previously_published_paths
+from termine.catalog import (
+    load_optional_categories,
+    load_optional_places,
+    validate_source_categories,
+)
+from termine.config import FetchSettings, FtpsSettings, load_fetch_settings
+from termine.feeds import load_feeds, load_termine_portal_site, validate_feeds_against_instance
+from termine.fetch import fetch_sources
+from termine.ftps import FtpsUploader
+from termine.load import LoadReport, discover_reading_files, load_reading
+from termine.match import match_instance
+from termine.probe import check_portal_ready
+from termine.publish import PublishedBundle, build_published_files
+from termine.read import read_fetched_folder
+from termine.release import TermineReleaseResult
+from termine.release import release as release_calendar
+from termine.sources import CalendarSource, load_all_calendar_sources
+from termine.status import get_sources_status
+from termine.upload import FileUploader, LocalFolderUploader, sync_published_files
+
+__all__ = [
+    "EXIT_LOCK",
+    "STEP_EXIT_CODES",
+    "RoundLockError",
+    "RoundReport",
+    "RoundState",
+    "RoundStepError",
+    "SourceRoundReport",
+    "acquire_round_lock",
+    "format_round_report",
+    "run_round",
+]
+
+
+def _choose_probe_path(bundle: PublishedBundle) -> str:
+    ics_feeds = sorted(p for p in bundle.files if p.startswith("abo/") and p.endswith(".ics"))
+    if "abo/alles.ics" in ics_feeds:
+        return "/abo/alles.ics"
+    if ics_feeds:
+        return f"/{ics_feeds[0]}"
+    return "/abo/alles.ics"
+
+
+def run_round(
+    conn: psycopg.Connection[Any],
+    *,
+    instance_dir: Path,
+    state_dir: Path,
+    originals_dir: Path,
+    readings_dir: Path | None = None,
+    dry_run: bool = False,
+    dry_run_out: Path | None = None,
+    first_upload: bool = False,
+    released_by: str = "termine-round",
+    zone: str = "Europe/Berlin",
+    country: str = "DE",
+    as_of: datetime | None = None,
+    spec_path: Path | None = None,
+    ftps_settings_loader: Callable[[], FtpsSettings] | None = None,
+    fetch_settings_override: FetchSettings | None = None,
+    fetch_verify: bool | ssl.SSLContext = True,
+    probe_verify: bool | ssl.SSLContext = True,
+    probe_http_base_override: str | None = None,
+    probe_portal_site_override: str | None = None,
+    sandbox_limits: SandboxLimits = DEFAULT_LIMITS,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    uploader_factory: Callable[[FtpsSettings], FileUploader] | None = None,
+    release_fn: Callable[..., TermineReleaseResult] | None = None,
+    latest_release_loader: Callable[[psycopg.Connection[Any], str], PublishedTermineRelease | None]
+    | None = None,
+    publish_builder: Callable[..., PublishedBundle] | None = None,
+) -> RoundReport:
+    """Run one locked calendar round across all seven steps in strict order."""
+    now = (as_of if as_of is not None else datetime.now(UTC)).astimezone(UTC)
+    instance = load_instance(instance_dir)
+    sources = load_all_calendar_sources(instance_dir)
+    fetch_settings = (
+        fetch_settings_override
+        if fetch_settings_override is not None
+        else load_fetch_settings(instance_dir)
+    )
+    places = load_optional_places(instance.root)
+    categories = load_optional_categories(instance.root)
+    validate_source_categories(sources, categories)
+    feeds_catalog = load_feeds(instance.root)
+    validate_feeds_against_instance(
+        feeds_catalog,
+        instance=instance,
+        categories=categories,
+        sources=sources,
+    )
+    portal_site, _portal_domain = load_termine_portal_site(instance.root)
+
+    if dry_run and dry_run_out is None:
+        dry_run_out = state_dir / "dry-run"
+
+    lock_path = state_dir / "round.lock"
+    fetch_state_path = state_dir / "fetch-state.json"
+    upload_state_path = state_dir / "upload-state.json"
+    round_state_path = state_dir / "round-state.json"
+
+    with acquire_round_lock(lock_path):
+        run_tag = now.strftime("%Y%m%dT%H%M%SZ")
+        fetch_out_dir = originals_dir / run_tag
+
+        # Step 1: fetch
+        try:
+            fetch_res = fetch_sources(
+                sources,
+                settings=fetch_settings,
+                out_dir=fetch_out_dir,
+                state_path=fetch_state_path,
+                as_of=now,
+                verify=fetch_verify,
+                sleep_fn=sleep_fn,
+            )
+        except Exception as exc:
+            raise RoundStepError("fetch", sanitize_error_detail(exc)) from None
+
+        # Step 2: read (sandboxed via malenter.intake + malenter.sandbox)
+        with tempfile.TemporaryDirectory(prefix="termine-read-") as tmp_read_dir:
+            read_out_dir = Path(tmp_read_dir)
+            try:
+                read_res = read_fetched_folder(
+                    fetch_out_dir,
+                    read_out_dir,
+                    instance=instance,
+                    sources=sources,
+                    zone=zone,
+                    country=country,
+                    limits=sandbox_limits,
+                )
+            except Exception as exc:
+                raise RoundStepError("read", sanitize_error_detail(exc)) from None
+
+            http_status_by_source: dict[str, int | None] = {
+                o.source_id: o.http_status for o in read_res.outcomes
+            }
+
+            # Step 3: load (combine fetched readings + optional external --readings uniformly)
+            try:
+                to_load: list[tuple[CalendarSource, Reading, int | None]] = []
+                for src, _path, reading in discover_reading_files(read_out_dir, sources):
+                    to_load.append((src, reading, http_status_by_source.get(src.id)))
+                if readings_dir is not None:
+                    for src, _path, reading in discover_reading_files(readings_dir, sources):
+                        to_load.append((src, reading, None))
+                to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at))
+
+                load_reports: list[LoadReport] = []
+                for src, reading, http_st in to_load:
+                    load_reports.append(
+                        load_reading(
+                            conn,
+                            reading,
+                            source=src,
+                            http_status=http_st,
+                            zone=zone,
+                        )
+                    )
+            except Exception as exc:
+                raise RoundStepError("load", sanitize_error_detail(exc)) from None
+
+        # Step 4: match
+        try:
+            match_rep = match_instance(
+                conn,
+                instance=instance,
+                sources=sources,
+                places=places,
+                categories=categories,
+                as_of=now,
+                updated_at=now,
+                zone=zone,
+            )
+            statuses = get_sources_status(conn, sources, as_of=now, zone=zone)
+        except Exception as exc:
+            raise RoundStepError("match", sanitize_error_detail(exc)) from None
+
+        load_latest = latest_release_loader or (lambda c, ars: try_load_latest_release(c, ars=ars))
+        round_state = load_round_state(round_state_path)
+        latest_before = load_latest(conn, instance.area.ars)
+        has_changes = detect_changes_for_release(
+            conn,
+            instance=instance,
+            sources=sources,
+            load_reports=load_reports,
+            match_report=match_rep,
+            statuses=statuses,
+            latest_release=latest_before,
+        )
+
+        # Step 5: release
+        release_created: TermineReleaseResult | None = None
+        if has_changes:
+            try:
+                do_release = release_fn or release_calendar
+                release_created = do_release(
+                    conn,
+                    instance,
+                    released_by=released_by,
+                    released_at=now,
+                    as_of=now,
+                    zone=zone,
+                )
+            except Exception as exc:
+                raise RoundStepError("release", sanitize_error_detail(exc)) from None
+
+        latest_after = load_latest(conn, instance.area.ars)
+        latest_id = (
+            release_created.release_id
+            if release_created is not None
+            else (latest_after.release.release_id if latest_after is not None else None)
+        )
+
+        if dry_run:
+            pending_upload = has_changes or (
+                latest_id is not None and round_state.last_dry_run_release_id != latest_id
+            )
+        else:
+            pending_upload = has_changes or (
+                latest_id is not None and round_state.last_uploaded_release_id != latest_id
+            )
+
+        source_reports = build_source_reports(sources, fetch_res, read_res, load_reports, statuses)
+
+        if not pending_upload or latest_after is None:
+            return RoundReport(
+                as_of=now,
+                dry_run=dry_run,
+                first_upload_skipped_check=False,
+                sources=source_reports,
+                release_created=release_created,
+                upload_report=None,
+                release_skipped=not has_changes,
+                upload_skipped=True,
+            )
+
+        # Step 6: publish (build, OpenAPI-validate, independent .ics read-back verification)
+        try:
+            do_build = publish_builder or build_published_files
+            bundle = do_build(
+                latest_after,
+                dtstamp=now,
+                as_of=now,
+                zone=zone,
+                spec_path=spec_path,
+            )
+            effective_prior: set[str] | None = None
+            if not dry_run and not upload_state_path.is_file() and latest_release_loader is None:
+                effective_prior = set(
+                    load_previously_published_paths(
+                        conn,
+                        ars=latest_after.release.ars,
+                        current_release_id=latest_after.release.release_id,
+                    )
+                )
+        except Exception as exc:
+            raise RoundStepError("publish", sanitize_error_detail(exc)) from None
+
+        # Step 7: upload (dry-run local folder OR portal check + explicit FTPS)
+        first_upload_skipped = False
+        if dry_run:
+            assert dry_run_out is not None
+            try:
+                dry_state_path = state_dir / "dry-run-upload-state.json"
+                upload_rep = sync_published_files(
+                    bundle.files,
+                    LocalFolderUploader(dry_run_out),
+                    state_path=dry_state_path,
+                )
+                save_round_state(
+                    round_state_path,
+                    RoundState(
+                        last_uploaded_release_id=round_state.last_uploaded_release_id,
+                        last_dry_run_release_id=latest_id,
+                        portal_verified=round_state.portal_verified,
+                    ),
+                )
+            except Exception as exc:
+                raise RoundStepError("upload", sanitize_error_detail(exc)) from None
+        else:
+            ftps_settings: FtpsSettings | None = None
+            try:
+                if ftps_settings_loader is None:
+                    msg = "FTPS settings loader is required for live upload"
+                    raise ValueError(msg)
+                ftps_settings = ftps_settings_loader()
+                make_uploader = uploader_factory or (lambda cfg: FtpsUploader(cfg))
+                active_uploader = make_uploader(ftps_settings)
+                try:
+                    portal_verified = round_state.portal_verified
+                    if not portal_verified:
+                        if first_upload:
+                            first_upload_skipped = True
+                        else:
+                            probe_target = probe_portal_site_override or portal_site
+                            check_portal_ready(
+                                probe_target,
+                                probe_path=_choose_probe_path(bundle),
+                                uploader=active_uploader,
+                                http_base_override=probe_http_base_override,
+                                verify=probe_verify,
+                            )
+                            portal_verified = True
+                    upload_rep = sync_published_files(
+                        bundle.files,
+                        active_uploader,
+                        state_path=upload_state_path,
+                        previously_managed=effective_prior,
+                    )
+                finally:
+                    close_fn = getattr(active_uploader, "close", None)
+                    if callable(close_fn):
+                        close_fn()
+                save_round_state(
+                    round_state_path,
+                    RoundState(
+                        last_uploaded_release_id=latest_id,
+                        last_dry_run_release_id=round_state.last_dry_run_release_id,
+                        portal_verified=portal_verified,
+                    ),
+                )
+            except Exception as exc:
+                secrets_tuple = (ftps_settings.password,) if ftps_settings is not None else ()
+                raise RoundStepError(
+                    "upload",
+                    sanitize_error_detail(exc, secrets_to_scrub=secrets_tuple),
+                ) from None
+
+        return RoundReport(
+            as_of=now,
+            dry_run=dry_run,
+            first_upload_skipped_check=first_upload_skipped,
+            sources=source_reports,
+            release_created=release_created,
+            upload_report=upload_rep,
+            release_skipped=not has_changes,
+            upload_skipped=False,
+        )

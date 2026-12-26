@@ -174,6 +174,23 @@ termine-freeze *args:
 termine-publish *args:
     uv run --locked python -m termine publish "$@"
 
+# Run one locked calendar round: fetch, read, load, match, release, publish and upload (reads MALENTER_DATABASE_URL and TERMINE_FTPS_*)
+[group('data')]
+[positional-arguments]
+termine-round *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    has_instance=0
+    for arg in "$@"; do
+        if [[ "$arg" == "--instance" || "$arg" == --instance=* ]]; then
+            has_instance=1
+        fi
+    done
+    if [ "$has_instance" -eq 0 ] && [ -z "${TERMINE_INSTANCE:-}" ]; then
+        exec uv run --locked python -m termine round --instance instances/malente "$@"
+    fi
+    exec uv run --locked python -m termine round "$@"
+
 # Build the calendar portal from frozen answers in <folder> and serve it on this machine only
 [group('data')]
 termine-preview folder:

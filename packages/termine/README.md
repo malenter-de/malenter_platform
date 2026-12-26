@@ -40,4 +40,11 @@ python -m termine freeze --out <dir> [--release latest]
 
 # Build, verify (.ics read-back) and atomically sync /abo/*, /termin/*.ics and /api/v1/*.json
 python -m termine publish --out <dir> [--state <state.json>] [--release latest]
+
+# Standalone fetch (no DB, no upload login) and sandboxed read
+python -m termine fetch --instance instances/<name> --out <dir> --state <fetch-state.json>
+python -m termine read --instance instances/<name> --fetched <dir> --out <readings-dir>
+
+# Full locked round (fetch, read, load, match, release, publish, upload)
+python -m termine round --instance instances/<name> [--dry-run --out <dir>] [--first-upload] [--readings <dir>]
 ```

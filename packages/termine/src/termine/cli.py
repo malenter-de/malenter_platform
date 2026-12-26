@@ -1,11 +1,16 @@
 """Command-line interface for the ``termine`` calendar storage package.
 
 Subcommands:
+- ``fetch``: fetch eligible calendar sources over IPv4 without DB or upload login.
+- ``read``: read fetched files through ``malenter.intake`` and ``malenter.sandbox``.
 - ``load``: validate and load a folder of ``event_feeds`` reading JSON files,
   then run ``match`` unless ``--no-match`` is given.
 - ``match``: load places/categories, assign places and categories, and join
   matching events across sources in one transaction.
 - ``status``: show the state of all declared calendar sources and match counts.
+- ``release`` / ``freeze`` / ``publish``: release, freeze and sync feeds.
+- ``round``: run one full locked round (fetch -> read -> load -> match ->
+  release -> publish -> upload) with per-step exit codes.
 """
 
 from __future__ import annotations
@@ -25,18 +30,30 @@ from malenter.freeze import ContractValidationError, FreezeError, ProblemError
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.load import LoadError, parse_fetched_at
 from malenter.release import ReleaseError
+from malenter.sandbox import SandboxUnavailableError
+from termine._round_helpers import register_round_subparsers
 from termine.catalog import (
     load_optional_categories,
     load_optional_places,
     validate_source_categories,
 )
+from termine.config import load_fetch_settings, load_ftps_settings, load_round_env_settings
+from termine.fetch import FetchError, fetch_sources
 from termine.freeze import freeze_release
 from termine.ics_verify import IcsVerificationError
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import format_match_report, match_instance
 from termine.publish import publish_release
+from termine.read import ReadStepError, read_fetched_folder
 from termine.release import format_release_summary
 from termine.release import release as release_calendar
+from termine.round import (
+    EXIT_LOCK,
+    RoundLockError,
+    RoundStepError,
+    format_round_report,
+    run_round,
+)
 from termine.rules import JoinInvariantError
 from termine.sources import load_all_calendar_sources
 from termine.status import (
@@ -256,6 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional ISO 8601 timestamp for RSS 30-day window.",
     )
+    register_round_subparsers(subparsers)
     return parser
 
 
@@ -282,6 +300,77 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m termine`` CLI, returning 0 on success or 1 on error."""
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "fetch":
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            sources = load_all_calendar_sources(args.instance)
+            fetch_settings = load_fetch_settings(args.instance)
+            res = fetch_sources(
+                sources,
+                settings=fetch_settings,
+                out_dir=args.out,
+                state_path=args.state,
+                as_of=as_of,
+            )
+            for o in res.outcomes:
+                extra = f" ({o.reason})" if o.reason else ""
+                print(f"fetch {o.source_id}: action={o.action} state={o.state}{extra}")
+            return 0
+
+        if args.command == "read":
+            zone = _validate_zone(args.zone)
+            instance = load_instance(args.instance)
+            sources = load_all_calendar_sources(args.instance)
+            read_res = read_fetched_folder(
+                args.fetched,
+                args.out,
+                instance=instance,
+                sources=sources,
+                zone=zone,
+                country=args.country,
+            )
+            for ro in read_res.outcomes:
+                extra = f" ({ro.note})" if ro.note else ""
+                print(f"read {ro.source_id}: state={ro.state}{extra}")
+            return 0
+
+        if args.command == "round":
+            zone = _validate_zone(args.zone)
+            env_defaults = load_round_env_settings()
+            inst_dir = args.instance if args.instance is not None else env_defaults.instance
+            if inst_dir is None:
+                msg = "--instance (or TERMINE_INSTANCE) is required"
+                raise ValueError(msg)
+            state_dir = args.state_dir if args.state_dir is not None else env_defaults.state_dir
+            originals_dir = (
+                args.originals_dir if args.originals_dir is not None else env_defaults.originals_dir
+            )
+            readings_dir = args.readings if args.readings is not None else env_defaults.readings_dir
+            released_by = (
+                args.released_by if args.released_by is not None else env_defaults.released_by
+            )
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                report = run_round(
+                    conn,
+                    instance_dir=inst_dir,
+                    state_dir=state_dir,
+                    originals_dir=originals_dir,
+                    readings_dir=readings_dir,
+                    dry_run=args.dry_run,
+                    dry_run_out=args.out,
+                    first_upload=args.first_upload,
+                    released_by=released_by,
+                    zone=zone,
+                    country=args.country,
+                    as_of=as_of,
+                    spec_path=args.spec,
+                    ftps_settings_loader=load_ftps_settings,
+                )
+            print(format_round_report(report))
+            return 0
+
         if args.command == "freeze":
             url = config.database_url()
             conninfo = db.psycopg_url(url)
@@ -404,17 +493,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(statuses_to_json(statuses))
             else:
                 print(format_sources_status(statuses, summary=summary))
+    except RoundLockError as exc:
+        print(f"error [lock]: {exc}", file=sys.stderr)
+        return EXIT_LOCK
+    except RoundStepError as exc:
+        print(f"error [{exc.step}]: {exc.detail}", file=sys.stderr)
+        return exc.exit_code
     except (
         config.ConfigError,
         ContractValidationError,
+        FetchError,
         FreezeError,
         IcsVerificationError,
         InstanceConfigError,
         JoinInvariantError,
         LoadError,
         ProblemError,
+        ReadStepError,
         ReadingValidationError,
         ReleaseError,
+        SandboxUnavailableError,
         UploadScopeError,
         psycopg.Error,
         OSError,
