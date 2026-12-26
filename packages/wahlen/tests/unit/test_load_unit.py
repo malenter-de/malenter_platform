@@ -366,11 +366,33 @@ def test_l2_two_question_referendum_has_single_leading_contest_and_loads(
             ),
             UnitRow(
                 area_key=bundle.ars,
+                number="002",
+                printed_name="Norddorf Feuerwehr",
+                kind="ballot_box",
+                postal_mode="included",
+                source_ref="row 2",
+                contests=(
+                    UnitContestRow(
+                        "question",
+                        1,
+                        TurnoutRow(entitled=80, voters=40, invalid=0, valid=40),
+                        (VoteRow(1, 25), VoteRow(2, 15)),
+                    ),
+                    UnitContestRow(
+                        "question",
+                        2,
+                        TurnoutRow(entitled=80, voters=40, invalid=0, valid=40),
+                        (VoteRow(1, 20), VoteRow(2, 20)),
+                    ),
+                ),
+            ),
+            UnitRow(
+                area_key=bundle.ars,
                 number="003",
                 printed_name="Süddorf Hof",
                 kind="ballot_box",
                 postal_mode="included",
-                source_ref="row 2",
+                source_ref="row 3",
                 contests=(
                     UnitContestRow(
                         "question",
