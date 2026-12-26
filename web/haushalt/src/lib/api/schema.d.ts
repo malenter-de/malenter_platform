@@ -591,6 +591,10 @@ export interface components {
 			supplement_document_sha256: string;
 			/** @description Page in the supplementary budget document that prints the figures in force (the first of them where the changed figures stand on several pages), or null where the figures in force are derived rather than printed verbatim. */
 			supplement_page: number | null;
+			/** @description 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents. */
+			source_line?: number | null;
+			/** @description 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents. */
+			supplement_source_line?: number | null;
 			/** @description True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan. */
 			derived?: boolean;
 		};
@@ -612,6 +616,10 @@ export interface components {
 			supplement_document_sha256: string;
 			/** @description Page in the supplementary budget document that prints the figures in force (the first of them where the changed figures stand on several pages), or null where the figures in force are derived rather than printed verbatim. */
 			supplement_page: number | null;
+			/** @description 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents. */
+			source_line?: number | null;
+			/** @description 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents. */
+			supplement_source_line?: number | null;
 			/** @description True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan. */
 			derived?: boolean;
 		};
@@ -655,8 +663,10 @@ export interface components {
 			statement: components["schemas"]["Statement"];
 			/** @description The table's part in the release, 1 unless the unit prints its statement in parts. */
 			part: number;
-			/** @description The PDF page the corrected figure or misprinted heading stands on, counted from 1. */
-			page: number;
+			/** @description The PDF page the corrected figure or misprinted heading stands on, counted from 1, or null for line-based files. */
+			page: number | null;
+			/** @description 1-based line number in a line-based file where the corrected figure or misprinted heading stands; null or omitted for PDF documents. */
+			source_line?: number | null;
 			/** @description For a `refile`, the heading the page prints; null for an `amend`. */
 			printed_unit: {
 				/** @description Slug of the unit in the release from which the table was moved (`RefiledTable.from_unit_slug`), when published in the plan; null when absent or in older releases. */
@@ -2594,6 +2604,8 @@ export interface components {
 			derived: boolean;
 			original_page: number | null;
 			supplement_page: number | null;
+			original_source_line?: number | null;
+			supplement_source_line?: number | null;
 		};
 		/** @description Overall result or financial before-and-after table with provenance pages. */
 		SupplementSectionComparison: {
@@ -2604,6 +2616,8 @@ export interface components {
 			supplement_document_sha256: string | null;
 			supplement_page: number | null;
 			original_page: number | null;
+			supplement_source_line?: number | null;
+			original_source_line?: number | null;
 			rows: components["schemas"]["SupplementComparisonRow"][];
 		};
 		/** @description Changed whole-budget commitment authorisations before and after with provenance pages. */
@@ -2615,6 +2629,8 @@ export interface components {
 			supplement_document_sha256: string | null;
 			supplement_page: number | null;
 			original_page: number | null;
+			supplement_source_line?: number | null;
+			original_source_line?: number | null;
 			row: components["schemas"]["SupplementComparisonRow"];
 		};
 		/** @description One changed measure of a budget unit between original plan and plan in force. */

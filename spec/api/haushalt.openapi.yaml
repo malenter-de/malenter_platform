@@ -1044,6 +1044,14 @@ components:
             in force (the first of them where the changed figures stand on
             several pages), or null where the figures in force are derived
             rather than printed verbatim.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents.
+        supplement_source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents.
         derived:
           type: boolean
           description: True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan.
@@ -1098,6 +1106,14 @@ components:
             in force (the first of them where the changed figures stand on
             several pages), or null where the figures in force are derived
             rather than printed verbatim.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based plan document as first decided; null or omitted for PDF documents.
+        supplement_source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based supplementary budget document; null or omitted for PDF documents.
         derived:
           type: boolean
           description: True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan.
@@ -1179,9 +1195,13 @@ components:
           minimum: 1
           description: "The table's part in the release, 1 unless the unit prints its statement in parts."
         page:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
-          description: The PDF page the corrected figure or misprinted heading stands on, counted from 1.
+          description: The PDF page the corrected figure or misprinted heading stands on, counted from 1, or null for line-based files.
+        source_line:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based line number in a line-based file where the corrected figure or misprinted heading stands; null or omitted for PDF documents.
         printed_unit:
           description: "For a `refile`, the heading the page prints; null for an `amend`."
           oneOf:
@@ -5587,6 +5607,8 @@ components:
         derived: {type: boolean}
         original_page: {type: [integer, "null"], minimum: 1}
         supplement_page: {type: [integer, "null"], minimum: 1}
+        original_source_line: {type: [integer, "null"], minimum: 1}
+        supplement_source_line: {type: [integer, "null"], minimum: 1}
     SupplementSectionComparison:
       type: object
       description: Overall result or financial before-and-after table with provenance pages.
@@ -5607,6 +5629,8 @@ components:
         supplement_document_sha256: {type: [string, "null"]}
         supplement_page: {type: [integer, "null"], minimum: 1}
         original_page: {type: [integer, "null"], minimum: 1}
+        supplement_source_line: {type: [integer, "null"], minimum: 1}
+        original_source_line: {type: [integer, "null"], minimum: 1}
         rows:
           type: array
           items: {$ref: "#/components/schemas/SupplementComparisonRow"}
@@ -5630,6 +5654,8 @@ components:
         supplement_document_sha256: {type: [string, "null"]}
         supplement_page: {type: [integer, "null"], minimum: 1}
         original_page: {type: [integer, "null"], minimum: 1}
+        supplement_source_line: {type: [integer, "null"], minimum: 1}
+        original_source_line: {type: [integer, "null"], minimum: 1}
         row: {$ref: "#/components/schemas/SupplementComparisonRow"}
     SupplementMetricChange:
       type: object

@@ -197,8 +197,9 @@ export function formatCorrectionEuro(amount: number, locale: Locale): string {
 }
 
 /** Build the publisher PDF URL pointing directly to `page` (`official_url#page=N`). */
-export function correctionPageHref(doc: Document, page: number): string {
-	return `${doc.official_url.split("#")[0]}#page=${page}`;
+export function correctionPageHref(doc: Document, page: number | null): string {
+	const base = doc.official_url.split("#")[0];
+	return page == null ? base : `${base}#page=${page}`;
 }
 
 function resolvePrintedUnitPrefix(
@@ -348,9 +349,10 @@ export function formatCorrectionLine(
 	const docAriaLabel = options?.docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, correction.page);
-	const pageLabel = fill(c.pageLinkText, { page: correction.page, host });
+	const evidenceNo = correction.page ?? correction.source_line ?? "";
+	const pageLabel = fill(c.pageLinkText, { page: evidenceNo, host });
 	const pageAriaLabel = fill(c.pageLinkAria, {
-		page: correction.page,
+		page: evidenceNo,
 		docLabel: docAriaLabel,
 		host,
 	});
@@ -457,12 +459,13 @@ export function formatMovedRefileLine(
 	const docLabel = formatDocKindYearInline(doc.kind, doc.plan_year, locale);
 	const docAriaLabel = docUniqueLabel ?? formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
+	const evidenceNo = correction.page ?? correction.source_line ?? "";
 	return {
 		beforePage: fill(c.refileMovedBeforePage, { docLabel }),
-		pageLabel: fill(c.pageLinkText, { page: correction.page, host }),
+		pageLabel: fill(c.pageLinkText, { page: evidenceNo, host }),
 		pageHref: correctionPageHref(doc, correction.page),
 		pageAriaLabel: fill(c.pageLinkAria, {
-			page: correction.page,
+			page: evidenceNo,
 			docLabel: docAriaLabel,
 			host,
 		}),
@@ -775,8 +778,9 @@ function formatCorrectionTableRow(
 	const docAriaLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const host = urlHost(doc.official_url);
 	const pageHref = correctionPageHref(doc, entry.page);
-	const pageLabel = fill(c.pageLinkText, { page: entry.page, host });
-	const pageAriaLabel = fill(c.pageLinkAria, { page: entry.page, docLabel: docAriaLabel, host });
+	const evidenceNo = entry.page ?? entry.source_line ?? "";
+	const pageLabel = fill(c.pageLinkText, { page: evidenceNo, host });
+	const pageAriaLabel = fill(c.pageLinkAria, { page: evidenceNo, docLabel: docAriaLabel, host });
 
 	if (entry.kind === "zero_table") {
 		const statementLabel = t.statements[entry.statement].trim();
