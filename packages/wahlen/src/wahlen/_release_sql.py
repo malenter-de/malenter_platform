@@ -49,7 +49,7 @@ SELECT_LOADED_PLACES_SQL: LiteralString = """
     FROM wahlen.place p
     JOIN core.area m ON m.id = p.municipality_id
     JOIN core.area pa ON pa.id = p.area_id
-    WHERE m.ars = %s
+    WHERE m.ars = %s AND p.slug = ANY(%s)
     ORDER BY p.position ASC, p.slug ASC
 """
 SELECT_LOADED_UNITS_SQL: LiteralString = """

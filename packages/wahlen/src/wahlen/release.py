@@ -49,6 +49,7 @@ from wahlen._release_rows import (
     render_wahlen_license,
     to_published_vote_row,
     utc_date,
+    verify_loaded_matches_instance,
     verify_stored_checks_passed,
 )
 from wahlen._release_spec import DATASET_ID, RELEASE_EXPORTS
@@ -123,6 +124,7 @@ class WahlenReleaseResult:
 class _WahlenPreState:
     cfg: ElectionsInstanceConfig
     declared_slugs: list[str]
+    declared_place_slugs: list[str]
     declared_source_keys: list[str]
     declared_order: dict[str, tuple[str, ...]]
     validator: ContractValidator
@@ -149,11 +151,13 @@ def _build_release_spec(
         effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
         validator = load_contract_validator(effective_spec)
         slugs = [d.slug for d in cfg.elections]
+        place_slugs = [p.slug for p in cfg.places.places]
         source_keys = [s.meta.id for d in cfg.elections for s in d.sources]
         order_map = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
         pre = _WahlenPreState(
             cfg=cfg,
             declared_slugs=slugs,
+            declared_place_slugs=place_slugs,
             declared_source_keys=source_keys,
             declared_order=order_map,
             validator=validator,
@@ -180,7 +184,7 @@ def _build_release_spec(
     def after_insert(
         cur: psycopg.Cursor[Any],
         release_id: int,
-        _loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
+        loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
         pre_state: _WahlenPreState | None,
     ) -> None:
         assert pre_state is not None
@@ -218,6 +222,12 @@ def _build_release_spec(
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
+
+        verify_loaded_matches_instance(
+            cfg=cfg,
+            inputs=inputs,
+            loaded_by_table=loaded_by_table,
+        )
 
         release_meta = ReleaseMeta(
             label=label,
@@ -300,6 +310,10 @@ def _build_release_spec(
             insert_published_sql=INSERT_PLACE_SQL,
             select_published_sql=SELECT_PUB_PLACE_SQL,
             to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:]),
+            select_loaded_params=lambda inst, pre: (
+                inst.area.ars,
+                pre.declared_place_slugs if pre else [],
+            ),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["units"],

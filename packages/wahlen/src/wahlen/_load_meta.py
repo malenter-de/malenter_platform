@@ -218,8 +218,9 @@ def refresh_runs_after_links(
     muni_id: int,
     kind: ElectionKind,
     gaps: Sequence[GapDef],
+    declared_slugs: Sequence[str] | None = None,
 ) -> dict[int, tuple[int, str, date] | None]:
-    """Recompute ``wahlen.election.runs_after_id`` for all elections of ``(muni_id, kind)``."""
+    """Recompute ``wahlen.election.runs_after_id`` for declared elections of ``(muni_id, kind)``."""
     rows = cur.execute(
         """
         SELECT id, slug, election_date, round
@@ -229,12 +230,20 @@ def refresh_runs_after_links(
         """,
         (muni_id, kind),
     ).fetchall()
+    declared_set = set(declared_slugs) if declared_slugs is not None else None
     prev_by_id: dict[int, tuple[int, str, date] | None] = {}
     prev_entry: tuple[int, str, date] | None = None
     for row in rows:
         eid = int(row[0])
         slug = str(row[1])
         el_date: date = row[2]
+        if declared_set is not None and slug not in declared_set:
+            cur.execute(
+                "UPDATE wahlen.election SET runs_after_id = %s WHERE id = %s",
+                (None, eid),
+            )
+            prev_by_id[eid] = None
+            continue
         runs_after_id: int | None = None
         if prev_entry is not None:
             prev_id, _, prev_date = prev_entry

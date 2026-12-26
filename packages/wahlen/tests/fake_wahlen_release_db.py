@@ -190,7 +190,7 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
             return _FakeResult(rows)
 
         if "FROM wahlen.place p JOIN core.area m" in q:
-            ars = str(params[0])
+            ars, pslugs = str(params[0]), set(params[1])
             rows = [
                 (
                     area_by_id[p["municipality_id"]]["ars"],
@@ -200,7 +200,7 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
                     p["position"],
                 )
                 for p in self.places
-                if area_by_id[p["municipality_id"]]["ars"] == ars
+                if area_by_id[p["municipality_id"]]["ars"] == ars and p["slug"] in pslugs
             ]
             rows.sort(key=lambda r: (r[4], r[1]))
             return _FakeResult(rows)
