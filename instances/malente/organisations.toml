@@ -28,8 +28,8 @@ aliases = ["Malente"]
 key = "kurverwaltung-malente"
 kind = "municipal_enterprise"
 name = "Kurverwaltung Malente"
-purpose_de = "Eigenbetrieb für Kur-, Tourismus- und Parkeinrichtungen der Gemeinde Malente; zum 31.12.2023 aufgelöst und in den Kernhaushalt überführt."
-purpose_en = "Municipal enterprise for spa, tourism and park facilities of Malente; dissolved on 31 December 2023 and transferred into the core municipal budget."
+purpose_de = "Eigenbetrieb (Abschnitt I. Sondervermögen) zur Erfüllung der mit einem Kurbetrieb verbundenen Aufgaben; zum 31.12.2023 aufgelöst und in die Gemeinde Malente eingegliedert."
+purpose_en = "Municipal enterprise (Section I. Special funds) carrying out the tasks associated with spa operations; dissolved on 31 December 2023 and transferred into the Municipality of Malente."
 seat_ars = "010550028028"
 valid_to = "2023-12-31"
 aliases = ["Kurverwaltung"]
@@ -38,8 +38,8 @@ aliases = ["Kurverwaltung"]
 key = "gemeindewerke-malente-aoer"
 kind = "public_institution"
 name = "Gemeindewerke Malente AöR"
-purpose_de = "Kommunalunternehmen nach § 106a GO SH für Wasserversorgung, Energie- und Netzinfrastruktur in der Gemeinde Malente."
-purpose_en = "Public-law municipal institution (§ 106a GO SH) for water supply and energy/grid infrastructure in Malente."
+purpose_de = "Kommunalunternehmen nach § 106a GO SH (Abschnitt IV) mit den Hauptaufgaben Wasserversorgung, Energieversorgung, Stromnetzbetrieb, Energieausweise sowie Beratung und Entwicklung von Ladestationen für E-Mobilität."
+purpose_en = "Public-law municipal institution (§ 106a GO SH, Section IV) responsible for water supply, energy supply, electricity grid operation, energy certificates and e-mobility charging stations."
 seat_ars = "010550028028"
 aliases = [
   "Gemeindewerke Malente AÖR",
@@ -51,8 +51,8 @@ aliases = [
 key = "gemeindewerke-malente-gmbh"
 kind = "company"
 name = "Gemeindewerke Malente GmbH"
-purpose_de = "Kommunale Versorgungsgesellschaft für Strom-, Gas- und Wärmeversorgung in der Gemeinde Malente."
-purpose_en = "Municipal utility company for electricity, gas and heat supply in Malente."
+purpose_de = "Gesellschaft (Abschnitt III) zur Versorgung von Abnehmern mit Elektrizität, Gas, Wärme und sonstigen Energiedienstleistungen sowie zum Betrieb der entsprechenden Versorgungsnetze."
+purpose_en = "Company (Section III) supplying customers with electricity, gas, heat and related energy services and operating the corresponding supply networks."
 seat_ars = "010550028028"
 aliases = ["Gemeindewerke GmbH"]
 
@@ -60,8 +60,8 @@ aliases = ["Gemeindewerke GmbH"]
 key = "mats-gmbh"
 kind = "company"
 name = "Malente Tourismus & Service GmbH"
-purpose_de = "Kommunale Tourismus- und Servicegesellschaft der Gemeinde Malente."
-purpose_en = "Municipal tourism and services company of Malente."
+purpose_de = "Gesellschaft (Abschnitt III), die die Tourist Information Malente betreibt, touristische Dienstleistungen (u. a. Zimmervermittlung, Ticket- und Veranstaltungsverkauf) anbietet und die Kurabgabe abwickelt."
+purpose_en = "Company (Section III) operating the Malente Tourist Information office, providing tourism services (including accommodation booking, ticket and event sales) and administering the spa levy."
 seat_ars = "010550028028"
 aliases = ["MaTS GmbH"]
 
@@ -69,23 +69,23 @@ aliases = ["MaTS GmbH"]
 key = "zweckverband-ostholstein"
 kind = "special_purpose_association"
 name = "Zweckverband Ostholstein"
-purpose_de = "Kommunaler Zweckverband für Abwasserbeseitigung, Abfallwirtschaft und kommunale Infrastruktur im Kreis Ostholstein."
-purpose_en = "Inter-municipal special-purpose association for wastewater, waste management and municipal infrastructure in the district of Ostholstein."
+purpose_de = "Zweckverband (Abschnitt II. Zweckverbände), an den die Gemeinde Malente die Abwasserbeseitigung übertragen hat."
+purpose_en = "Special-purpose association (Section II. Special-purpose associations) to which the Municipality of Malente transferred wastewater disposal."
 
 [[organisations]]
 key = "bau-und-siedlungsgenossenschaft-eutin"
 kind = "cooperative"
 name = "Bau- und Siedlungsgenossenschaft Eutin eG"
-purpose_de = "Wohnungsbaugenossenschaft in der Region Eutin und Ostholstein."
-purpose_en = "Housing cooperative in the Eutin and Ostholstein area."
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
 aliases = ["Bau- und Siedlungsgenossenschaft Eutin"]
 
 [[organisations]]
 key = "wohnungsbaugesellschaft-ostholstein"
 kind = "company"
 name = "Wohnungsbaugesellschaft Ostholstein mbH"
-purpose_de = "Kommunale Wohnungsbaugesellschaft im Kreis Ostholstein."
-purpose_en = "Municipal housing company in the district of Ostholstein."
+purpose_de = "Kapitalgesellschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Company with a holding of the Municipality of Malente (Section III. Companies)."
 # Exact spellings including typos printed in Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13).
 aliases = [
   "Wohnungsbaugesellschaft Ostholstein mgH",
@@ -96,10 +96,11 @@ aliases = [
 key = "wankendorfer-baugenossenschaft"
 kind = "cooperative"
 name = "Wankendorfer Baugenossenschaft für Schleswig-Holstein eG"
-purpose_de = "Wohnungsbaugenossenschaft für Schleswig-Holstein."
-purpose_en = "Housing cooperative for Schleswig-Holstein."
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
 # Exact spellings including typos printed in Haushaltspläne 2020-2026 (§ 6 Abs. 1 Nr. 13).
 aliases = [
+  "Wankendorfer Baugenossenschaft e.G.",
   "Siedlungsbaugenossenschaft Wankendorf",
   "Siedlungsbauggenossenschaft Wankendorf",
 ]
@@ -108,9 +109,9 @@ aliases = [
 key = "volksbank-eutin"
 kind = "cooperative"
 name = "Volksbank Eutin Raiffeisenbank eG"
-purpose_de = "Regionale Genossenschaftsbank in Ostholstein."
-purpose_en = "Regional cooperative bank in Ostholstein."
-aliases = ["Volksbank Eutin"]
+purpose_de = "Genossenschaft mit Beteiligung der Gemeinde Malente (Abschnitt III. Gesellschaften)."
+purpose_en = "Cooperative with a holding of the Municipality of Malente (Section III. Companies)."
+aliases = ["Volksbank Eutin", "Volksbank Eutin Raiffeisenbank e.G."]
 
 # --- Holding, membership and succession relations ---
 

@@ -658,4 +658,5 @@ def test_malente_instance_organisations_and_source_config_validate() -> None:
     source = load_holdings_source(malente_dir, "holdings_overviews")
     assert source.id == "malente_holdings_overviews"
     assert source.reader == "budget_pdf.holdings"
+    assert source.licence is None
     assert len(source.documents_by_filename) == 12

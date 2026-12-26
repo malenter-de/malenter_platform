@@ -10,10 +10,11 @@
 id = "malente_holdings_overviews"
 dataset = "beteiligungen"
 # German title and publisher as named by the municipality.
+# Source licence stays unset (null) like budget_documents.toml: the municipality's
+# PDFs carry no open licence statement; our own released dataset stays CC-BY-4.0.
 title = "Beteiligungsübersichten der Gemeinde Malente"
 publisher = "Gemeinde Malente"
 address = "https://www.malente.de/buergerservice-politik/rathaus/finanzen"
-licence = "CC-BY-4.0"
 
 [manual_check]
 reason = "Reads the holdings overviews from the budget plans, supplementary budgets and annual accounts already watched by budget_documents.toml; review and add new documents once archived."
