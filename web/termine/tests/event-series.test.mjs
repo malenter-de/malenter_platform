@@ -152,10 +152,7 @@ test("F8 + Item 1: differing series fields render per date, header cancels only 
 		const detailsMatch = longHtml.match(/<details[^>]*data-more-occurrences[^>]*>([\s\S]*?)<\/details>/);
 		assert.ok(detailsMatch, "Item 1: remaining dates must be in a <details data-more-occurrences> element");
 		const summaryMatch = detailsMatch[1].match(/<summary[^>]*>([\s\S]*?)<\/summary>/);
-		assert.ok(
-			summaryMatch?.[1].includes("22"),
-			`summary must name 22 remaining dates: ${summaryMatch?.[1]}`,
-		);
+		assert.ok(summaryMatch?.[1].includes("22"), `summary must name 22 remaining dates: ${summaryMatch?.[1]}`);
 		const foldedCards = (detailsMatch[1].match(/class="cal-card(?:\s|")/g) ?? []).length;
 		assert.equal(foldedCards, 22, `Item 1: <details> must contain the other 22 dates (got ${foldedCards})`);
 
