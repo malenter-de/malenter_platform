@@ -153,6 +153,11 @@ def test_form2_pcwahl_html_municipality_parts_and_county_seats(tmp_path: Path) -
     # County-level read keeps all 3 units AND emits the whole-county seat allocation in printed_totals
     r_county = read_election_file(p, key=SEELAND_COUNTY)
     assert len(r_county.units) == 3
+    assert [u.kind for u in r_county.units] == [
+        "municipality_part",
+        "municipality_part",
+        "total",
+    ]
     assert len(r_county.printed_totals) == 1
     tot_seats = r_county.printed_totals[0].contests[0].seats
     assert tot_seats is not None
