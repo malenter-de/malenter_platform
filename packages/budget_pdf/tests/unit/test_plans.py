@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from budget_pdf.checks import check
-from budget_pdf.plans import Unit, read_tables
+from budget_pdf.plans import read_tables
 from budget_pdf.text import UNKNOWN
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import FINANCING_ROW_LABELS
+from malenter.reading import Unit
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.unit
 

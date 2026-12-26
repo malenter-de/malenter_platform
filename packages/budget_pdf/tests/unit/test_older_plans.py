@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from budget_pdf.checks import check
-from budget_pdf.plans import OVERALL_UNIT, Unit, read_tables, units
+from budget_pdf.plans import read_tables, units
 from budget_pdf.text import Line, Page, Word
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.reading import OVERALL_UNIT, Unit
+from malenter.statement_checks import check
 
 pytestmark = pytest.mark.unit
 
@@ -1001,3 +1002,52 @@ def test_supplementary_overall_plan_reads_past_nachrichtlich_line(four_column_sh
     [table] = read_tables([s.page(10)], profile=SCHLESWIG_HOLSTEIN).tables
     assert 1 in table.rows
     assert 2 in table.rows
+
+
+def test_bare_27_row_partial_result_plan_flips_negative_expenses_via_row_19(
+    pivot_plan_sheet,
+) -> None:
+    """L3: a bare 27-row partial result table uses row 19 as total expenses and flips negative rows."""
+    plan = pivot_plan_sheet(
+        "result",
+        2022,
+        units=(
+            "1 Sachbereich Hauptamt",
+            "1.1 Innere Verwaltung",
+            "1.1.1 Verwaltungssteuerung",
+        ),
+    )
+    # Income rows 1..9 and total row 10 (+1,000 in every column).
+    plan.row(1, "Steuern und ähnliche Abgaben", [1_000] * 6, group="40")
+    for n in range(2, 10):
+        plan.row(n, f"Ertrag {n}", [0] * 6)
+    plan.row(10, "= Erträge", [1_000] * 6)
+
+    # Expense rows 11..18 (including row 18 Globale Minderaufwendungen) printed negative,
+    # total expenses in row 19 (-400).
+    plan.row(11, "Personalaufwendungen", [-400] * 6, group="50")
+    for n in range(12, 18):
+        plan.row(n, f"Aufwand {n}", [0] * 6)
+    plan.row(18, "Globale Minderaufwendungen", [0] * 6)
+    plan.row(19, "= Aufwendungen", [-400] * 6)
+
+    # 27-row partial result closing: 20 = 10 - 19 = 600, 21..23 financial = 0,
+    # 24 = 20 + 23 = 600, 25..26 internal = 0, 27 = 24 + 25 - 26 = 600.
+    plan.row(20, "= Ergebnis der laufenden Verwaltungstätigkeit", [600] * 6)
+    plan.row(21, "Finanzerträge", [0] * 6)
+    plan.row(22, "Zinsen und sonstige Finanzaufwendungen", [0] * 6)
+    plan.row(23, "= Finanzergebnis", [0] * 6)
+    plan.row(24, "= Teilergebnis", [600] * 6)
+    plan.row(25, "Erträge aus internen Leistungsbeziehungen", [0] * 6)
+    plan.row(26, "Aufwendungen aus internen Leistungsbeziehungen", [0] * 6)
+    plan.row(27, "= Teilergebnis nach internen Leistungsbeziehungen", [600] * 6)
+
+    [table] = read_tables([plan.page(50)], profile=SCHLESWIG_HOLSTEIN).tables
+    assert table.bare_plan is True
+    assert 27 in table.rows
+    # Expense row 11 and total row 19 were flipped from -400 to +400.
+    assert table.rows[11].amounts[6] == 400
+    assert table.rows[19].amounts[6] == 400
+    assert table.rows[20].amounts[6] == 600
+    assert table.rows[27].amounts[6] == 600
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"

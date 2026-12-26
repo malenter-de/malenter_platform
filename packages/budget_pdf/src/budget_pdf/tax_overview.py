@@ -17,11 +17,16 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
 from itertools import pairwise
 
 from budget_pdf.text import UNKNOWN, Line, Page, Word
 from haushaltsrecht import StateProfile
+from malenter.reading import (
+    TaxOverviewColumn,
+    TaxOverviewLine,
+    TaxOverviewReading,
+    TaxOverviewTable,
+)
 
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
 FOOTNOTE_MARK_RE = re.compile(r"^\d+\)$")
@@ -31,76 +36,6 @@ PAGE_FOOTER_RE = re.compile(
     rf"^(?:erstellt\s+am\b|seite\s+\d+|vorbericht\s+\d+|\d+\s*/\s*\d+|\d+|{re.escape(UNKNOWN)}+)$",
     re.IGNORECASE,
 )
-
-
-@dataclass(frozen=True)
-class TaxOverviewColumn:
-    """One fiscal-year column of the tax overview table."""
-
-    position: int
-    fiscal_year: int
-    printed_kind: str | None
-    raw_kind: str | None
-    footnote_marks: tuple[str, ...]
-    centre: float
-
-
-@dataclass
-class TaxOverviewLine:
-    """One recognised line of the tax overview table."""
-
-    code: str
-    section: str
-    is_total: bool
-    label: str
-    amounts_teur: dict[int, int] = field(default_factory=dict)
-
-
-@dataclass
-class TaxOverviewTable:
-    """One parsed § 6 (1) no. 1 GemHVO overview table from a PDF page."""
-
-    page: int
-    unit_eur: int
-    columns: list[TaxOverviewColumn]
-    lines: list[TaxOverviewLine] = field(default_factory=list)
-    footnotes: dict[str, str] = field(default_factory=dict)
-    problems: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class TaxOverviewFinding:
-    """One printed total that differs from its recomputed sum."""
-
-    line_code: str
-    column_pos: int
-    fiscal_year: int
-    printed_teur: int
-    computed_teur: int
-    tolerance_teur: int
-
-    @property
-    def rounding(self) -> bool:
-        """Whether per-line rounding of 1,000 EUR explains the difference."""
-        return abs(self.printed_teur - self.computed_teur) <= self.tolerance_teur
-
-
-@dataclass
-class TaxOverviewVerdict:
-    """Arithmetic and completeness verdict for one :class:`TaxOverviewTable`."""
-
-    status: str
-    findings: list[TaxOverviewFinding] = field(default_factory=list)
-    missing: list[str] = field(default_factory=list)
-
-
-@dataclass
-class TaxOverviewReading:
-    """Every § 6 (1) no. 1 table found across a document's pages."""
-
-    tables: list[TaxOverviewTable] = field(default_factory=list)
-    unreadable_pages: list[tuple[int, str]] = field(default_factory=list)
 
 
 def _page_has_tax_overview_heading(
@@ -564,119 +499,3 @@ def read_tax_overviews(
         else:
             reading.tables.append(table)
     return reading
-
-
-def check_tax_overview(
-    table: TaxOverviewTable,
-    *,
-    profile: StateProfile,
-) -> TaxOverviewVerdict:
-    """Check every printed subtotal and balance of a :class:`TaxOverviewTable`.
-
-    Verifies for each fiscal-year column:
-    - ``summe_allgemeine_deckungsmittel`` equals the sum of all non-total
-      ``revenue`` lines within rounding of 1,000 EUR (1 TEUR) per non-blank
-      component line;
-    - ``summe_umlagen`` equals the sum of all non-total ``levy`` lines within
-      rounding of 1,000 EUR (1 TEUR) per non-blank component line;
-    - ``differenz`` equals ``summe_allgemeine_deckungsmittel - summe_umlagen``
-      within 1,000 EUR (1 TEUR).
-    """
-    findings: list[TaxOverviewFinding] = []
-    missing: list[str] = []
-
-    by_code = {line.code: line for line in table.lines}
-    rev_lines = [line for line in table.lines if line.section == "revenue" and not line.is_total]
-    levy_lines = [line for line in table.lines if line.section == "levy" and not line.is_total]
-
-    rev_total_code = profile.tax_overview_form.revenue_total_code
-    levy_total_code = profile.tax_overview_form.levy_total_code
-    balance_code = profile.tax_overview_form.balance_code
-
-    for required in (rev_total_code, levy_total_code, balance_code):
-        if required not in by_code:
-            missing.append(f"missing total line {required!r}")
-
-    if not table.columns:
-        missing.append("no fiscal-year columns")
-
-    for col in table.columns:
-        pos = col.position
-        rev_total_line = by_code.get(rev_total_code)
-        levy_total_line = by_code.get(levy_total_code)
-        diff_line = by_code.get(balance_code)
-
-        rev_printed = rev_total_line.amounts_teur.get(pos) if rev_total_line else None
-        levy_printed = levy_total_line.amounts_teur.get(pos) if levy_total_line else None
-        diff_printed = diff_line.amounts_teur.get(pos) if diff_line else None
-
-        if rev_total_line is not None:
-            if rev_printed is None:
-                missing.append(f"missing amount for {rev_total_code} ({col.fiscal_year})")
-            else:
-                rev_present = [
-                    line.amounts_teur[pos] for line in rev_lines if pos in line.amounts_teur
-                ]
-                rev_computed = sum(rev_present)
-                if rev_computed != rev_printed:
-                    # Rounding of 1,000 EUR (1 TEUR) per component line.
-                    tolerance = max(1, len(rev_present))
-                    findings.append(
-                        TaxOverviewFinding(
-                            line_code=rev_total_code,
-                            column_pos=pos,
-                            fiscal_year=col.fiscal_year,
-                            printed_teur=rev_printed,
-                            computed_teur=rev_computed,
-                            tolerance_teur=tolerance,
-                        )
-                    )
-
-        if levy_total_line is not None:
-            if levy_printed is None:
-                missing.append(f"missing amount for {levy_total_code} ({col.fiscal_year})")
-            else:
-                levy_present = [
-                    line.amounts_teur[pos] for line in levy_lines if pos in line.amounts_teur
-                ]
-                levy_computed = sum(levy_present)
-                if levy_computed != levy_printed:
-                    tolerance = max(1, len(levy_present))
-                    findings.append(
-                        TaxOverviewFinding(
-                            line_code=levy_total_code,
-                            column_pos=pos,
-                            fiscal_year=col.fiscal_year,
-                            printed_teur=levy_printed,
-                            computed_teur=levy_computed,
-                            tolerance_teur=tolerance,
-                        )
-                    )
-
-        if diff_line is not None:
-            if diff_printed is None:
-                missing.append(f"missing amount for {balance_code} ({col.fiscal_year})")
-            elif rev_printed is not None and levy_printed is not None:
-                diff_computed = rev_printed - levy_printed
-                if diff_computed != diff_printed:
-                    findings.append(
-                        TaxOverviewFinding(
-                            line_code=balance_code,
-                            column_pos=pos,
-                            fiscal_year=col.fiscal_year,
-                            printed_teur=diff_printed,
-                            computed_teur=diff_computed,
-                            tolerance_teur=1,
-                        )
-                    )
-
-    if table.problems or missing:
-        status = "incomplete"
-    elif any(not f.rounding for f in findings):
-        status = "failed"
-    elif findings:
-        status = "rounding"
-    else:
-        status = "exact"
-
-    return TaxOverviewVerdict(status=status, findings=findings, missing=missing)

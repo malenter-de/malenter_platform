@@ -4,8 +4,11 @@ Reads the partial and overall plans of a German municipal budget PDF
 (Teilergebnisplan, Teilfinanzplan, Ergebnisplan and Finanzplan, in the model
 forms of Schleswig-Holstein), the tables of a supplementary budget
 (Nachtragshaushalt, both overall and partial plans), and the statements of
-annual accounts (Jahresabschluss: Ergebnisrechnung and Finanzrechnung), and
-checks every printed total against its rows. It knows no municipality: what it
+annual accounts (Jahresabschluss: Ergebnisrechnung and Finanzrechnung), fills
+the core neutral reading format (`malenter.reading`, contract in
+[`spec/readings/budget_reading.md`](../../spec/readings/budget_reading.md)),
+and checks every printed total via `malenter.statement_checks`. It knows no
+municipality and no database: what it
 reads is configured nowhere, and a page it cannot place is reported, not
 guessed. Why the platform parses instead of transcribing, and what the plans
 look like, is in
