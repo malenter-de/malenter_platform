@@ -40,8 +40,6 @@ DEFAULT_FETCH_DELAY_SECONDS = 1.0
 DEFAULT_FETCH_MAX_REDIRECTS = 5
 DEFAULT_INITIAL_BACKOFF_SECONDS = 3600
 DEFAULT_MAX_BACKOFF_SECONDS = 86400
-DEFAULT_STATE_DIR = Path("_workspace/termine/state")
-DEFAULT_ORIGINALS_DIR = Path("_workspace/termine/originals")
 DEFAULT_RELEASED_BY = "termine-round"
 
 _FETCH_TOML_KEYS: frozenset[str] = frozenset(
@@ -97,8 +95,8 @@ class RoundEnvSettings:
     """Optional path and actor defaults read from the process environment."""
 
     instance: Path | None
-    state_dir: Path
-    originals_dir: Path
+    state_dir: Path | None
+    originals_dir: Path | None
     readings_dir: Path | None
     released_by: str
 
@@ -163,8 +161,8 @@ def load_round_env_settings(environ: Mapping[str, str] | None = None) -> RoundEn
     released_by = _env_optional(source, RELEASED_BY_ENV) or DEFAULT_RELEASED_BY
     return RoundEnvSettings(
         instance=Path(raw_inst) if raw_inst is not None else None,
-        state_dir=Path(raw_state) if raw_state is not None else DEFAULT_STATE_DIR,
-        originals_dir=Path(raw_orig) if raw_orig is not None else DEFAULT_ORIGINALS_DIR,
+        state_dir=Path(raw_state) if raw_state is not None else None,
+        originals_dir=Path(raw_orig) if raw_orig is not None else None,
         readings_dir=Path(raw_read) if raw_read is not None else None,
         released_by=released_by,
     )

@@ -331,7 +331,18 @@ def test_l2_unreachable_database_error_hides_server_address(
         )
 
     monkeypatch.setattr(cli.psycopg, "connect", fail_connect)
-    rc = cli.main(["round", "--instance", str(inst), "--dry-run"])
+    rc = cli.main(
+        [
+            "round",
+            "--instance",
+            str(inst),
+            "--state-dir",
+            str(tmp_path / "state"),
+            "--originals-dir",
+            str(tmp_path / "orig"),
+            "--dry-run",
+        ]
+    )
     err = capsys.readouterr().err
     assert rc == 1
     assert "error:" in err

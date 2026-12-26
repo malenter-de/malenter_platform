@@ -22,6 +22,10 @@ _EVERY_RE = re.compile(r"^([1-9]\d*)([mhd])$")
 MAX_BACKOFF_SECONDS = 86400
 
 
+class FetchStateError(ValueError):
+    """Raised when a persistent fetch-state JSON file is damaged or invalid."""
+
+
 @dataclass(slots=True)
 class SourceFetchState:
     """Persisted conditional-request and cadence state for one source."""
@@ -192,53 +196,66 @@ def load_fetch_state(path: Path) -> FetchStateStore:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        msg = f"{path}: could not parse fetch state JSON: {exc}"
-        raise ValueError(msg) from exc
+        msg = f"{path.name}: could not parse fetch state JSON: {exc}"
+        raise FetchStateError(msg) from exc
     if not isinstance(raw, dict):
-        msg = f"{path}: fetch state must be a JSON object"
-        raise ValueError(msg)
+        msg = f"{path.name}: fetch state must be a JSON object"
+        raise FetchStateError(msg)
 
     sources_raw = raw.get("sources", {})
     hosts_raw = raw.get("hosts", {})
     if not isinstance(sources_raw, dict) or not isinstance(hosts_raw, dict):
-        msg = f"{path}: fetch state 'sources' and 'hosts' must be objects"
-        raise ValueError(msg)
+        msg = f"{path.name}: fetch state 'sources' and 'hosts' must be objects"
+        raise FetchStateError(msg)
 
     sources: dict[str, SourceFetchState] = {}
-    for sid, entry in sources_raw.items():
-        if not isinstance(entry, dict):
-            msg = f"{path}: sources[{sid!r}] must be an object"
-            raise ValueError(msg)
-        sources[str(sid)] = SourceFetchState(
-            last_attempt_at=_parse_opt_dt(entry.get("last_attempt_at"), path, "last_attempt_at"),
-            last_ok_at=_parse_opt_dt(entry.get("last_ok_at"), path, "last_ok_at"),
-            etag=_parse_opt_str(entry.get("etag"), path, "etag"),
-            last_modified=_parse_opt_str(entry.get("last_modified"), path, "last_modified"),
-            sha256=_parse_opt_str(entry.get("sha256"), path, "sha256"),
-            state=_parse_opt_str(entry.get("state"), path, "state"),
-            payload_path=_parse_opt_str(entry.get("payload_path"), path, "payload_path"),
-            address=_parse_opt_str(entry.get("address"), path, "address"),
-        )
+    try:
+        for sid, entry in sources_raw.items():
+            if not isinstance(entry, dict):
+                msg = f"{path.name}: sources[{sid!r}] must be an object"
+                raise FetchStateError(msg)
+            sources[str(sid)] = SourceFetchState(
+                last_attempt_at=_parse_opt_dt(
+                    entry.get("last_attempt_at"), path, "last_attempt_at"
+                ),
+                last_ok_at=_parse_opt_dt(entry.get("last_ok_at"), path, "last_ok_at"),
+                etag=_parse_opt_str(entry.get("etag"), path, "etag"),
+                last_modified=_parse_opt_str(entry.get("last_modified"), path, "last_modified"),
+                sha256=_parse_opt_str(entry.get("sha256"), path, "sha256"),
+                state=_parse_opt_str(entry.get("state"), path, "state"),
+                payload_path=_parse_opt_str(entry.get("payload_path"), path, "payload_path"),
+                address=_parse_opt_str(entry.get("address"), path, "address"),
+            )
 
-    hosts: dict[str, HostBackoffState] = {}
-    for host, entry in hosts_raw.items():
-        if not isinstance(entry, dict):
-            msg = f"{path}: hosts[{host!r}] must be an object"
-            raise ValueError(msg)
-        pause = entry.get("pause_seconds", 0)
-        consec = entry.get("consecutive_refusals", 0)
-        if isinstance(pause, bool) or not isinstance(pause, int) or pause < 0:
-            msg = f"{path}: hosts[{host!r}].pause_seconds must be a non-negative integer"
-            raise ValueError(msg)
-        if isinstance(consec, bool) or not isinstance(consec, int) or consec < 0:
-            msg = f"{path}: hosts[{host!r}].consecutive_refusals must be a non-negative integer"
-            raise ValueError(msg)
-        hosts[str(host).lower()] = HostBackoffState(
-            pause_seconds=pause,
-            backoff_until=_parse_opt_dt(entry.get("backoff_until"), path, "backoff_until"),
-            consecutive_refusals=consec,
-            last_refusal_at=_parse_opt_dt(entry.get("last_refusal_at"), path, "last_refusal_at"),
-        )
+        hosts: dict[str, HostBackoffState] = {}
+        for host, entry in hosts_raw.items():
+            if not isinstance(entry, dict):
+                msg = f"{path.name}: hosts[{host!r}] must be an object"
+                raise FetchStateError(msg)
+            pause = entry.get("pause_seconds", 0)
+            consec = entry.get("consecutive_refusals", 0)
+            if isinstance(pause, bool) or not isinstance(pause, int) or pause < 0:
+                msg = f"{path.name}: hosts[{host!r}].pause_seconds must be a non-negative integer"
+                raise FetchStateError(msg)
+            if isinstance(consec, bool) or not isinstance(consec, int) or consec < 0:
+                msg = (
+                    f"{path.name}: hosts[{host!r}].consecutive_refusals must be a non-negative "
+                    "integer"
+                )
+                raise FetchStateError(msg)
+            hosts[str(host).lower()] = HostBackoffState(
+                pause_seconds=pause,
+                backoff_until=_parse_opt_dt(entry.get("backoff_until"), path, "backoff_until"),
+                consecutive_refusals=consec,
+                last_refusal_at=_parse_opt_dt(
+                    entry.get("last_refusal_at"), path, "last_refusal_at"
+                ),
+            )
+    except FetchStateError:
+        raise
+    except ValueError as exc:
+        msg = f"{path.name}: invalid fetch state: {exc}"
+        raise FetchStateError(msg) from exc
 
     return FetchStateStore(sources=sources, hosts=hosts)
 

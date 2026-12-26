@@ -18,6 +18,7 @@ from typing import Any
 import psycopg
 from psycopg.pq import TransactionStatus
 
+from malenter.config import ConfigError
 from malenter.freeze import FreezeError, ProblemError
 from malenter.instance import InstanceConfig, InstanceConfigError
 from malenter.load import LoadError
@@ -32,7 +33,7 @@ from termine.feeds import (
     match_occurrence_feeds,
 )
 from termine.fetch import FetchError, FetchRoundResult
-from termine.fetch_state import write_bytes_atomic
+from termine.fetch_state import FetchStateError, write_bytes_atomic
 from termine.ftps import FtpsUploadError
 from termine.ics_verify import IcsVerificationError
 from termine.licences import format_bilingual_terms
@@ -421,9 +422,11 @@ def detect_changes_for_release(
 
 
 _SAFE_OPERATIONAL_ERRORS = (
+    ConfigError,
     FtpsUploadError,
     PortalCheckError,
     FetchError,
+    FetchStateError,
     ReadStepError,
     SandboxUnavailableError,
     InstanceConfigError,

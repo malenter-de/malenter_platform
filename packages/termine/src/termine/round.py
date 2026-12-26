@@ -23,6 +23,7 @@ from typing import Any
 import psycopg
 
 from event_feeds import Reading
+from malenter.config import ConfigError
 from malenter.instance import load_instance
 from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits
 from termine._round_helpers import (
@@ -124,6 +125,13 @@ def run_round(
     if dry_run_out is not None and not dry_run:
         msg = "dry_run_out (--out) requires dry_run (--dry-run)"
         raise ValueError(msg)
+
+    preloaded_ftps: FtpsSettings | None = None
+    if not dry_run:
+        if ftps_settings_loader is None:
+            msg = "FTPS settings loader is required for live upload"
+            raise ConfigError(msg)
+        preloaded_ftps = ftps_settings_loader()
 
     now = (as_of if as_of is not None else datetime.now(UTC)).astimezone(UTC)
     instance = load_instance(instance_dir)
@@ -413,7 +421,7 @@ def run_round(
             except Exception as exc:
                 raise RoundStepError("upload", sanitize_error_detail(exc)) from None
         else:
-            ftps_settings: FtpsSettings | None = None
+            ftps_settings = preloaded_ftps
             try:
                 has_prior_upload = round_state.last_uploaded_release_id is not None
                 if first_upload and has_prior_upload:
@@ -422,10 +430,7 @@ def run_round(
                         "run without --first-upload so the portal readiness check runs"
                     )
                     raise PortalCheckError(msg)
-                if ftps_settings_loader is None:
-                    msg = "FTPS settings loader is required for live upload"
-                    raise ValueError(msg)
-                ftps_settings = ftps_settings_loader()
+                assert ftps_settings is not None
                 make_uploader = uploader_factory or (lambda cfg: FtpsUploader(cfg))
                 active_uploader = make_uploader(ftps_settings)
                 try:

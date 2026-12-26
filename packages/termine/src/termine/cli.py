@@ -344,9 +344,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 msg = "--instance (or TERMINE_INSTANCE) is required"
                 raise ValueError(msg)
             state_dir = args.state_dir if args.state_dir is not None else env_defaults.state_dir
+            if state_dir is None:
+                msg = "--state-dir (or TERMINE_STATE_DIR) is required"
+                raise config.ConfigError(msg)
             originals_dir = (
                 args.originals_dir if args.originals_dir is not None else env_defaults.originals_dir
             )
+            if originals_dir is None:
+                msg = "--originals-dir (or TERMINE_ORIGINALS_DIR) is required"
+                raise config.ConfigError(msg)
             readings_dir = args.readings if args.readings is not None else env_defaults.readings_dir
             released_by = (
                 args.released_by if args.released_by is not None else env_defaults.released_by
