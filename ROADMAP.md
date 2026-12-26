@@ -447,9 +447,12 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
 (`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
-(`packages/wahlen`), and `wa-web-base`, `wa-web-places`, `wa-web-council` and
-`wa-web-home` (`web/wahlen`) are built; the counties' pages, the database
-loader and the data/method/glossary views are still to do. What it is:
+(`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
+`wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
+`scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
+`sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'
+pages, the database loader, the data/method/glossary views, and switching
+`haushalt.yml` onto the shared upload/check scripts are still to do. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
 
@@ -519,7 +522,7 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-web-council` | The council, the coming elections and their calendar file | `wa-records` | | ux | Every member links to the official page; no day is shown as fixed that is not |
 | `wa-web-home` | Start, direct votes | `wa-web-places`, `wa-web-council`, `wa-votes` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
 | `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
-| `wa-deploy` | One deploy workflow for every portal, the subdomain, live checks | `wa-web-base` | `.github/workflows/`, `scripts/check-live.sh` | deep | Both portals deploy by it; no secret is readable by a pull request |
+| `wa-deploy` | Built for `web/wahlen` (`.github/workflows/wahlen.yml`, shared `scripts/deploy-upload.sh` and `scripts/check-live-portal.mjs`, `web/wahlen/public/.htaccess`, `sitemap.xml`, `robots.txt`, `just wahlen-release`); `haushalt.yml` and `te-deploy` adopt the shared scripts next | `wa-web-home` | `.github/workflows/`, `scripts/` | default | One button deploys `web/wahlen` from a verified data release archive and checks the live site; no secret is readable by a pull request |
 
 The subdomain, its certificate, its FTP user and its DNS record are set in
 `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud`, before `wa-deploy`.

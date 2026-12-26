@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import wahlenLiveBuild from "./scripts/live-build.mjs";
 import { loadWahlenPortalConfigSync } from "./src/lib/portal-config.ts";
 
 const portal = loadWahlenPortalConfigSync();
@@ -43,7 +44,7 @@ function stripSvelteSsrComments() {
 
 export default defineConfig({
 	site: portal.site,
-	integrations: [svelte(), stripSvelteSsrComments()],
+	integrations: [svelte(), stripSvelteSsrComments(), wahlenLiveBuild()],
 	compressHTML: true,
 	vite: {
 		plugins: [tailwindcss()],

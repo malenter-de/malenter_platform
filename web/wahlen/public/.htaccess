@@ -1,0 +1,38 @@
+Options -Indexes
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteRule ^\.(?:deploy-manifest\.json|portal-id)$ - [F,L]
+
+	# HTTPS_REDIRECT_START
+	RewriteCond %{SERVER_PORT} !=443
+	RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+	# HTTPS_REDIRECT_END
+</IfModule>
+
+<IfModule mod_mime.c>
+	AddDefaultCharset utf-8
+	AddType "text/calendar; charset=utf-8" .ics
+	AddCharset utf-8 .csv .json .txt .xml
+</IfModule>
+
+<IfModule mod_headers.c>
+	<FilesMatch "\.(html|xml|txt|ics)$">
+		Header set Cache-Control "no-cache"
+	</FilesMatch>
+	<If "%{REQUEST_URI} =~ m#^/_astro/#">
+		Header set Cache-Control "public, max-age=31536000, immutable"
+	</If>
+
+	Header always set Strict-Transport-Security "max-age=31536000"
+	Header always set X-Content-Type-Options "nosniff"
+	Header always set Referrer-Policy "strict-origin-when-cross-origin"
+	Header always set Permissions-Policy "camera=(), geolocation=(), microphone=()"
+</IfModule>
+
+<IfModule mod_deflate.c>
+	<IfModule mod_filter.c>
+		AddOutputFilterByType DEFLATE text/html text/css text/plain text/csv text/calendar text/xml application/xml application/javascript application/json image/svg+xml
+	</IfModule>
+</IfModule>
