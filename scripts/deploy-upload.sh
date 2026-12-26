@@ -267,7 +267,12 @@ folder_holds_only_foreign_entries() {
 			continue
 		fi
 		if [[ "$clean" == */ ]] && is_foreign_ancestor_dir "$full_rel"; then
-			sub_listing="$(ftp "cls -1 './${full_rel%/}'")"
+			# The caller tests this function in an `if`, where `set -e` is off: an
+			# unreadable folder would pass for an empty one and be mirrored over.
+			if ! sub_listing="$(ftp "cls -1 './${full_rel%/}'")"; then
+				echo "Could not list ./${full_rel%/} in the target folder; aborting without modifying the webspace." >&2
+				exit 1
+			fi
 			if ! folder_holds_only_foreign_entries "$full_rel" "$sub_listing"; then
 				return 1
 			fi

@@ -212,6 +212,7 @@ export const en: Copy = {
 		otherLocaleOverview: "Deutsche Übersicht",
 		loadingEvent: "Loading event …",
 		liveNotice: "This event was added after the last page build and is shown directly from the live calendar data.",
+		overNotice: "This event is over. The details come directly from the live calendar data.",
 		redirectedFromJoined: "This event has been merged into an existing entry.",
 		openShownPage: "Open permanent event page",
 	},

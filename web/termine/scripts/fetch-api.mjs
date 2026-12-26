@@ -276,6 +276,12 @@ export async function fetchAndValidateCalendarApi({
 		}
 	}
 
+	if (fromDir && !previousDir && !previousUrl) {
+		console.log(
+			"::notice::The dates come from a folder and were not compared with the last build: an empty file passes.",
+		);
+	}
+
 	if (prevCounts) {
 		for (const item of API_SPECS) {
 			const prevN = prevCounts[item.countKey];

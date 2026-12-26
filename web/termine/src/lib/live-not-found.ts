@@ -1,6 +1,7 @@
 // Client-side live event lookup for 404.html (Requirement 4):
-// When a visitor opens /termin/<uuid>/ or /en/event/<uuid>/ for a date added
-// after the last build (or a freshly joined event), looks the id up in the live
+// A page is built for events to come only. When a visitor opens /termin/<uuid>/
+// or /en/event/<uuid>/ for an event that is over, one added after the last build,
+// or a freshly joined one, looks the id up in the live
 // /api/v1/dates.json and renders the date with its source strictly via safe DOM
 // APIs (never innerHTML). For any other unknown path, makes zero requests.
 
@@ -9,7 +10,14 @@ import { eventIcsRoute, eventRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { CalendarDate, DateList } from "./api/types.ts";
-import { compareDatesWithinDay, fetchValidDateList, getBerlinDateKey, safeHttpUrl, urlHost } from "./calendar-logic.ts";
+import {
+	compareDatesWithinDay,
+	fetchValidDateList,
+	getBerlinDateKey,
+	getEffectiveEndOn,
+	safeHttpUrl,
+	urlHost,
+} from "./calendar-logic.ts";
 import { formatDateTimeRange, formatDayHeading, formatMultiDayUntil } from "./format.ts";
 
 const DE_EVENT_RE = /^\/termin\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
@@ -87,6 +95,7 @@ function renderResolvedEvent(
 	const primary = occurrences[0];
 	const todayKey = getBerlinDateKey(new Date());
 	const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
+	const isOver = occurrences.every((d) => getEffectiveEndOn(d) < todayKey);
 	const allCancelled = occurrences.every((d) => d.status === "cancelled");
 	const allWithdrawn = occurrences.every((d) => d.status === "withdrawn");
 	const allTentative = occurrences.every((d) => d.status === "tentative");
@@ -111,15 +120,21 @@ function renderResolvedEvent(
 	header.append(h1);
 	if (primary.summary) header.append(el("p", { class: "lead" }, primary.summary));
 
-	const notice = el("p", { class: "cal-notice", "data-live-event-notice": "true" }, t.notFound.liveNotice);
+	const notice = el(
+		"p",
+		{ class: "cal-notice", "data-live-event-notice": "true" },
+		isOver ? t.notFound.overNotice : t.notFound.liveNotice,
+	);
 	root.append(header, notice);
 
 	if (redirected) {
 		const redirNotice = el("p", { class: "cal-notice", "data-live-event-redirected": targetId });
-		redirNotice.append(
-			document.createTextNode(`${t.notFound.redirectedFromJoined} `),
-			el("a", { class: "cal-source-link", href: eventRoute(locale, targetId) }, t.notFound.openShownPage),
-		);
+		redirNotice.append(document.createTextNode(`${t.notFound.redirectedFromJoined} `));
+		if (!isOver) {
+			redirNotice.append(
+				el("a", { class: "cal-source-link", href: eventRoute(locale, targetId) }, t.notFound.openShownPage),
+			);
+		}
 		root.append(redirNotice);
 	}
 
@@ -193,7 +208,7 @@ function renderResolvedEvent(
 	document.title = primary.title;
 }
 
-/** Run on 404.html load: resolve freshly published `/termin/<uuid>/` or `/en/event/<uuid>/` from live `/api/v1/dates.json`. */
+/** Run on 404.html load: resolve an unbuilt `/termin/<uuid>/` or `/en/event/<uuid>/` from live `/api/v1/dates.json`. */
 export async function hydrateNotFoundEvent(): Promise<void> {
 	if (typeof window === "undefined" || typeof document === "undefined") return;
 	const parsed = parseEventPathname(window.location.pathname);

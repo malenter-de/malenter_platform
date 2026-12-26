@@ -214,6 +214,7 @@ export const de = {
 		loadingEvent: "Termin wird geladen …",
 		liveNotice:
 			"Dieser Termin kam erst nach dem letzten Seitenbau hinzu und wird direkt aus den aktuellen Kalenderdaten angezeigt.",
+		overNotice: "Dieser Termin ist vorbei. Die Angaben stammen direkt aus den aktuellen Kalenderdaten.",
 		redirectedFromJoined: "Dieser Termin wurde mit einem bestehenden Eintrag zusammengeführt.",
 		openShownPage: "Zur festen Terminseite",
 	},
