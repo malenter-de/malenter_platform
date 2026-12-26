@@ -348,3 +348,91 @@ def test_low5_form_free_rounding_diff_reports_rounding_note() -> None:
     joined = "; ".join(verdict.notes)
     assert "rounding" in joined.lower()
     assert "1" in joined
+
+
+def test_low4_r3_form_free_undeclared_item_column_is_incomplete() -> None:
+    """LOW-4 (r3): an item amount in an undeclared column makes a form-free table incomplete."""
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+        parents=[],
+        columns=[Column(1, "plan", 2026)],
+        source_lines=[2],
+        form_free=True,
+        items=[
+            Item(
+                "4012000",
+                None,
+                source_line=2,
+                words=["Grundsteuer B"],
+                amounts={1: 100, 9: 999},
+                item_kind="account",
+                account="4012000",
+                product="11120",
+            )
+        ],
+        printed_totals={1: 100},
+    )
+    verdict = check(table)
+    assert verdict.status == "incomplete"
+    assert any("9" in m for m in verdict.missing)
+
+
+def test_low4_r3_form_free_table_with_model_rows_is_incomplete() -> None:
+    """LOW-4 (r3): model-form rows on a form-free table are not silently ignored."""
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+        parents=[],
+        columns=[Column(1, "plan", 2026)],
+        rows={1: Row(1, source_line=1, words=["Steuern"], amounts={1: 100})},
+        source_lines=[1, 2],
+        form_free=True,
+        items=[
+            Item(
+                "4012000",
+                None,
+                source_line=2,
+                words=["Grundsteuer B"],
+                amounts={1: 100},
+                item_kind="account",
+                account="4012000",
+                product="11120",
+            )
+        ],
+        printed_totals={1: 100},
+    )
+    verdict = check(table)
+    assert verdict.status == "incomplete"
+    assert any("row" in m.lower() for m in verdict.missing)
+
+
+def test_low4_r3_form_free_unknown_column_kind_is_incomplete_in_check() -> None:
+    """LOW-4 (r3): check() itself returns incomplete for an unknown column kind on a form-free table."""
+    table = Table(
+        statement="result",
+        year=2026,
+        unit=Unit("Produkt", "11120", "1.1.1.20", "Steuern"),
+        parents=[],
+        columns=[Column(1, None, 2026)],
+        source_lines=[2],
+        form_free=True,
+        items=[
+            Item(
+                "4012000",
+                None,
+                source_line=2,
+                words=["Grundsteuer B"],
+                amounts={1: 100},
+                item_kind="account",
+                account="4012000",
+                product="11120",
+            )
+        ],
+        printed_totals={1: 100},
+    )
+    verdict = check(table)
+    assert verdict.status == "incomplete"
+    assert any("kind" in m.lower() and "1" in m for m in verdict.missing)
