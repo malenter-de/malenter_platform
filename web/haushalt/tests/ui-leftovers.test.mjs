@@ -1,7 +1,7 @@
 // Built-site and browser layout tests for hh-ui-leftovers (Brief items 3, 4, 5, 6 and open findings).
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -116,5 +116,117 @@ test("Brief 3 (browser): punctuation immediately after a Term popover never star
 			return bad;
 		})()`);
 		assert.deepEqual(failures, [], `${route}: punctuation broke onto a new line after Term popover`);
+	}
+});
+
+test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px without premature cuts or collisions", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	// Build a temporary copy of the fixture with long department and colliding area names
+	// (mirroring real names like "Sachbereich 3 – Bauen und Umwelt" and "Allgemeine Finanzwirtschaft").
+	const longApiDir = path.join(tmpDir, "long-names-api");
+	const longDistDir = path.join(tmpDir, "long-names-dist");
+	await cp(fixtureApiRoot, longApiDir, { recursive: true });
+
+	const taskPath = path.join(longApiDir, "v1/budget/999990000000/plans/2026/lenses/task.json");
+	const taskData = JSON.parse(await readFile(taskPath, "utf8"));
+	const renameMap = new Map([
+		["area-1", "Allgemeine Finanzwirtschaft"],
+		["area-2", "Sachbereich 3 – Bauen und Umwelt"],
+		["group-1-1", "Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Nord"],
+		["group-1-2", "Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Süd"],
+	]);
+	for (const node of taskData.nodes) {
+		const next = renameMap.get(node.id);
+		if (next) {
+			node.label = next;
+			if (node.name) node.name = next;
+		}
+	}
+	await writeFile(taskPath, JSON.stringify(taskData));
+
+	buildSiteToOutDir(longApiDir, longDistDir, {
+		BEVOELKERUNG_API_DIR: popApiRoot,
+		FINANZSTATISTIK_API_DIR: financeStatsApiRoot,
+	});
+
+	const longServer = await startDistServer(longDistDir);
+	try {
+		const routesToMeasure = ["/2026/", "/2026/aufgabe/area-1/"];
+		const widths = [320, 375, 560, 768, 960, 1080, 1280];
+
+		for (const route of routesToMeasure) {
+			await browser.goto(`${longServer.origin}${route}`);
+			for (const w of widths) {
+				await browser.setViewport(w, 900);
+				const report = await browser.eval(`(() => {
+					const overflow = Math.max(0, Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth));
+					const svgs = [...document.querySelectorAll(".ring-svg")].filter((s) => {
+						const r = s.getBoundingClientRect();
+						return r.width > 0 && r.height > 0 && getComputedStyle(s).display !== "none";
+					});
+					const issues = [];
+					const visibleFullLabels = [];
+					for (const svg of svgs) {
+						const svgRect = svg.getBoundingClientRect();
+						const texts = [...svg.querySelectorAll("text[data-ring-label]")];
+						const rects = [];
+						for (const el of texts) {
+							const r = el.getBoundingClientRect();
+							if (r.width === 0 || r.height === 0) continue;
+							if (r.left < svgRect.left - 2 || r.right > svgRect.right + 2 || r.top < svgRect.top - 2 || r.bottom > svgRect.bottom + 2) {
+								issues.push({ kind: "clip", text: el.textContent?.trim(), r: { left: r.left, right: r.right }, svg: { left: svgRect.left, right: svgRect.right } });
+							}
+							for (const prev of rects) {
+								const overlapX = Math.min(r.right, prev.r.right) - Math.max(r.left, prev.r.left);
+								const overlapY = Math.min(r.bottom, prev.r.bottom) - Math.max(r.top, prev.r.top);
+								if (overlapX > 2 && overlapY > 2) {
+									issues.push({ kind: "overlap", a: prev.text, b: el.textContent?.trim() });
+								}
+							}
+							rects.push({ r, text: el.textContent?.trim() });
+							if (el.dataset.ringLabel === "full") {
+								const nameSpans = [...el.querySelectorAll("tspan.ring-label-name")].map((s) => s.textContent?.trim()).filter(Boolean);
+								if (nameSpans.length > 0) visibleFullLabels.push(nameSpans.join(" "));
+							}
+						}
+					}
+					return { overflow, issues, visibleFullLabels };
+				})()`);
+				assert.equal(report.overflow, 0, `${route} @ ${w}px: horizontal overflow ${report.overflow}px`);
+				assert.deepEqual(report.issues, [], `${route} @ ${w}px: ring label clip/overlap`);
+				if (w >= 960) {
+					assert.equal(
+						new Set(report.visibleFullLabels).size,
+						report.visibleFullLabels.length,
+						`${route} @ ${w}px: ring labels collided: ${JSON.stringify(report.visibleFullLabels)}`,
+					);
+					if (route === "/2026/") {
+						assert.ok(
+							report.visibleFullLabels.some((l) => l === "Allgemeine Finanzwirtschaft"),
+							`${route} @ ${w}px: Allgemeine Finanzwirtschaft must stay uncut, got ${JSON.stringify(report.visibleFullLabels)}`,
+						);
+						assert.ok(
+							report.visibleFullLabels.some((l) => l === "Sachbereich 3 – Bauen und Umwelt"),
+							`${route} @ ${w}px: Sachbereich 3 – Bauen und Umwelt must stay uncut, got ${JSON.stringify(report.visibleFullLabels)}`,
+						);
+					}
+					if (route === "/2026/aufgabe/area-1/") {
+						assert.ok(
+							report.visibleFullLabels.some((l) => l.includes("Nord")),
+							`${route} @ ${w}px: distinguishing part Nord must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
+						);
+						assert.ok(
+							report.visibleFullLabels.some((l) => l.includes("Süd")),
+							`${route} @ ${w}px: distinguishing part Süd must stay visible, got ${JSON.stringify(report.visibleFullLabels)}`,
+						);
+					}
+				}
+			}
+		}
+	} finally {
+		await longServer.close();
 	}
 });

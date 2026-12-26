@@ -9,6 +9,8 @@ import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
+import { prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
+import { assignRingShortLabels, shortenRingLabel } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -79,4 +81,222 @@ test("Brief 3 (unit): annotateTextWithTerms binds adjacent brackets and sentence
 	assert.match(body, /class="term-inline[^"]*has-punct/, "Term with punctuation must mark .term-inline.has-punct");
 	assert.match(body, /<span class="term-punct[^"]*">\)\.<\/span>/, "trailing punctuation renders inside .term-inline");
 	assert.match(body, />vorläufiges Ergebnis<\/button>/, "button text stays clean without whitespace or punctuation");
+});
+
+test("Brief 4 (unit): ring and topic labels use two-line room before cutting and keep distinguishing parts", async () => {
+	// 1. Names that fit comfortably in 2 lines beside the desktop ring must not be cut to "…".
+	assert.equal(shortenRingLabel("Allgemeine Finanzwirtschaft"), "Allgemeine Finanzwirtschaft");
+	assert.equal(shortenRingLabel("Sachbereich 3 – Bauen und Umwelt"), "Sachbereich 3 – Bauen und Umwelt");
+	assert.equal(shortenRingLabel("Tageseinrichtungen für Kinder"), "Tageseinrichtungen für Kinder");
+	assert.equal(shortenRingLabel("Steuern, allgemeine Zuweisungen"), "Steuern, allgemeine Zuweisungen");
+
+	// 2. Very long names cut only beyond the room and never cut two distinct names to the same text.
+	const longPair = [
+		"Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Nord",
+		"Kinder- und Jugendbetreuung sowie frühkindliche Förderung im Ortsteil Süd",
+	];
+	const shortenedPair = assignRingShortLabels(longPair);
+	assert.notEqual(shortenedPair[0], shortenedPair[1], "colliding long names must stay distinct");
+	assert.ok(shortenedPair[0].includes("Nord"), `expected distinguishing part "Nord", got "${shortenedPair[0]}"`);
+	assert.ok(shortenedPair[1].includes("Süd"), `expected distinguishing part "Süd", got "${shortenedPair[1]}"`);
+	for (const s of shortenedPair) {
+		assert.doesNotMatch(s, /[\p{L}\p{N}]…$/u, `must not cut mid-word: "${s}"`);
+	}
+
+	// 3. Topic explorer ring labels use the same room-first whole-word rule (no mid-word "…").
+	const fakeTopic = {
+		id: "kitas-test",
+		name_de: "Kitas und Finanzen",
+		name_en: "Daycare and finances",
+		description_de: "",
+		description_en: "",
+		measure: "expenses",
+		synonyms_de: [],
+		synonyms_en: [],
+		codes: [],
+		unit_names: [],
+		years: [],
+	};
+	const fakeYear = {
+		fiscal_year: 2026,
+		has_page: true,
+		amount_eur: 1_000_000,
+		own_income_eur: 0,
+		subsidy_eur: 1_000_000,
+		unit_total_eur: 1_000_000,
+		figure_kind: "plan",
+		parts: [
+			{
+				id: "p1",
+				kind: "unit",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5",
+				slug: "u1",
+				expenses_eur: 500_000,
+				income_eur: 0,
+			},
+			{
+				id: "p2",
+				kind: "unit",
+				label: "Allgemeine Finanzwirtschaft",
+				code: "6.1.1",
+				slug: "u2",
+				expenses_eur: 300_000,
+				income_eur: 0,
+			},
+			{
+				id: "p3",
+				kind: "unit",
+				label: longPair[0],
+				code: "3.6.6",
+				slug: "u3",
+				expenses_eur: 100_000,
+				income_eur: 0,
+			},
+			{
+				id: "p4",
+				kind: "unit",
+				label: longPair[1],
+				code: "3.6.7",
+				slug: "u4",
+				expenses_eur: 100_000,
+				income_eur: 0,
+			},
+		],
+		accounts: null,
+	};
+	const topicExp = prepareTopicExplorer(fakeTopic, fakeYear, null, 2026, "de", false);
+	assert.equal(topicExp.segments[0].shortLabel, "Tageseinrichtungen für Kinder");
+	assert.equal(topicExp.segments[1].shortLabel, "Allgemeine Finanzwirtschaft");
+	assert.notEqual(topicExp.segments[2].shortLabel, topicExp.segments[3].shortLabel);
+	assert.ok(topicExp.segments[2].shortLabel.includes("Nord"));
+	assert.ok(topicExp.segments[3].shortLabel.includes("Süd"));
+	assert.equal(topicExp.rows[2].label, longPair[0], "full name stays in the list");
+	assert.equal(topicExp.rows[3].label, longPair[1], "full name stays in the list");
+
+	// Topic account explorer also avoids premature 24-char mid-word cuts.
+	const accExp = prepareTopicAccountExplorer({
+		topic: fakeTopic,
+		accounts: {
+			mode: "items",
+			total_eur: 1_000_000,
+			original_total_eur: null,
+			entries: [
+				{
+					id: "a1",
+					item: "401100",
+					label: "Allgemeine Schlüsselzuweisungen",
+					display_label: "Allgemeine Schlüsselzuweisungen",
+					label_truncated: false,
+					amount_eur: 600_000,
+					is_other_group: false,
+					grouped_count: 1,
+					is_row_fallback: false,
+				},
+				{
+					id: "a2",
+					item: "401200",
+					label: "Steuern, allgemeine Zuweisungen",
+					display_label: "Steuern, allgemeine Zuweisungen",
+					label_truncated: false,
+					amount_eur: 400_000,
+					is_other_group: false,
+					grouped_count: 1,
+					is_row_fallback: false,
+				},
+			],
+			sources: [],
+		},
+		baseColorSlot: "1",
+		fiscalYear: 2026,
+		locale: "de",
+		isActual: false,
+		isProvisional: false,
+	});
+	assert.equal(accExp.segments[0].shortLabel, "Allgemeine Schlüsselzuweisungen");
+	assert.equal(accExp.segments[1].shortLabel, "Steuern, allgemeine Zuweisungen");
+
+	// 4. SSR LevelExplorer renders multi-line full labels for 27-32 char names and distinct labels for 75-char pairs.
+	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
+	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
+	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
+		"./Term.svelte": termUrl,
+	});
+	const levelExplorerUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), {
+		"./BarRow.svelte": barRowUrl,
+		"./PerResidentAmount.svelte": perResUrl,
+		"./Term.svelte": termUrl,
+	});
+	const LevelExplorer = (await import(levelExplorerUrl)).default;
+	const testLabels = ["Sachbereich 3 – Bauen und Umwelt", "Allgemeine Finanzwirtschaft", longPair[0], longPair[1]];
+	const testShorts = assignRingShortLabels(testLabels);
+	const testSegments = testLabels.map((label, i) => ({
+		key: `s${i}`,
+		label,
+		shortLabel: testShorts[i],
+		isOther: false,
+		amountShort: "250.000 €",
+		amountExact: "250.000 €",
+		shareLabel: "25 %",
+		shareDirectLabel: "25 %",
+		share: 0.25,
+		value: 250_000,
+		colorSlot: String(i + 1),
+	}));
+	const testRows = testSegments.map((s) => ({
+		id: s.key,
+		label: s.label,
+		amountShort: s.amountShort,
+		amountExact: s.amountExact,
+		shareLabel: s.shareLabel,
+		share: s.share,
+		colorSlot: s.colorSlot,
+		segmentKey: s.key,
+	}));
+	const { body: ringHtml } = render(LevelExplorer, {
+		props: {
+			pictureSwitchLegend: "Darstellung",
+			pictureRingLabel: "Kreis",
+			pictureBarsLabel: "Balken",
+			centreAmountShort: "1,0 Mio. €",
+			centreAmountExact: "1.000.000 €",
+			centreLabel: "Ausgaben",
+			sumSummaryPrefix: "Summe:",
+			sumSummaryAmount: "1,0 Mio. €",
+			sumSummaryDetail: "genau 1.000.000 €",
+			rows: testRows,
+			segments: testSegments,
+		},
+	});
+	const desktopMatch = ringHtml.match(/<svg class="ring-svg ring-svg-desktop[\s\S]*?<\/svg>/);
+	assert.ok(desktopMatch, "expected desktop ring SVG");
+	const desktopLabels = [
+		...desktopMatch[0].matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi),
+	].map((m) =>
+		[...m[1].matchAll(/<tspan\b[^>]*class="ring-label-name[^"]*"[^>]*>([\s\S]*?)<\/tspan>/gi)]
+			.map((t) => t[1].replace(/<[^>]+>/g, "").trim())
+			.join(" "),
+	);
+	assert.equal(
+		desktopLabels.length,
+		4,
+		`all 4 large segments must keep text labels, got ${JSON.stringify(desktopLabels)}`,
+	);
+	assert.ok(
+		desktopLabels.some((l) => l.includes("Sachbereich 3") && l.includes("Bauen und Umwelt") && !l.includes("…")),
+		`Sachbereich 3 – Bauen und Umwelt must not be cut: ${JSON.stringify(desktopLabels)}`,
+	);
+	assert.ok(
+		desktopLabels.some((l) => l.includes("Allgemeine") && l.includes("Finanzwirtschaft") && !l.includes("…")),
+		`Allgemeine Finanzwirtschaft must not be cut: ${JSON.stringify(desktopLabels)}`,
+	);
+	assert.equal(
+		new Set(desktopLabels).size,
+		4,
+		`ring labels must be pairwise distinct: ${JSON.stringify(desktopLabels)}`,
+	);
+	// Full names remain in accessible <title> elements and in the list.
+	for (const fullName of testLabels) {
+		assert.ok(ringHtml.includes(fullName), `full name "${fullName}" must remain in list and <title>`);
+	}
 });
