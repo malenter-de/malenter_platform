@@ -224,11 +224,11 @@ def test_companion_stand_date_does_not_override_election_year(tmp_path: Path) ->
 
 
 def test_error_cases_damaged_wrong_ending_formula_and_shifted_merge(tmp_path: Path) -> None:
-    # 1. Wrong file ending.
-    pdf = tmp_path / "report.pdf"
-    pdf.write_bytes(b"%PDF-1.7\n")
-    with pytest.raises(ElectionFileError, match=r"Unsupported election file extension.*\.pdf"):
-        read_election_file(pdf)
+    # 1. Unsupported format content.
+    unsupported = tmp_path / "notes.docx"
+    unsupported.write_bytes(b"plain non-election document content\n")
+    with pytest.raises(ElectionFileError, match=r"Unsupported election file format.*\.docx"):
+        read_election_file(unsupported)
 
     # 2. Damaged XLSX and damaged XLS.
     broken_xlsx = tmp_path / "broken.xlsx"

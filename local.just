@@ -148,6 +148,12 @@ finance-stats-compare *args:
 
 # === Elections ===
 
+# Read archived election files and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+wahlen-load *args:
+    uv run --locked python -m malenter dataset wahlen load "$@"
+
 # Read archived election files and write frozen read-API answers as JSON files
 [group('data')]
 [positional-arguments]

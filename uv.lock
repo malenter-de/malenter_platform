@@ -2061,12 +2061,14 @@ source = { editable = "packages/wahlen" }
 dependencies = [
     { name = "election-files" },
     { name = "malenter-platform" },
+    { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "election-files", editable = "packages/election_files" },
     { name = "malenter-platform", editable = "packages/malenter" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 
 [[package]]

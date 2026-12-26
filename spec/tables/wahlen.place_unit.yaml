@@ -3,6 +3,7 @@ description: >-
   Which units make up a place in one election, and whether that may be
   compared with the election before.
 primary_key: [place_id, unit_id]
+unique: [[unit_id]]
 columns:
   - name: place_id
     type: integer
@@ -28,5 +29,8 @@ columns:
   - name: evidence
     type: text
     description: >-
-      What the assignment rests on: a list of streets, the municipality's
-      word, or continuity of name and size.
+      What the assignment rests on in German: a list of streets, the
+      municipality's word, or continuity of name and size.
+  - name: evidence_en
+    type: text
+    description: What the assignment rests on in English.

@@ -3,7 +3,7 @@ description: >-
   What was counted together in one reading: a polling district, a postal
   district, or a total the source prints.
 primary_key: [id]
-unique: [[load_id, kind, number, postal_mode]]
+unique: [[load_id, position], [load_id, is_printed_total, source_ref]]
 columns:
   - name: id
     type: serial
@@ -18,6 +18,17 @@ columns:
       The area counted: the district as it was in this election, or the
       municipality for a total.
     references: core.area.id
+  - name: position
+    type: integer
+    description: Order of the unit in the reading, counted from 1.
+  - name: is_printed_total
+    type: boolean
+    description: >-
+      True for rows emitted in `printed_totals` of the neutral reading; false
+      for district rows emitted in `units`.
+  - name: area_key
+    type: text
+    description: Official municipality or higher-level area key printed in the file.
   - name: kind
     type: text
     description: What the unit is.
@@ -27,8 +38,17 @@ columns:
     nullable: true
     description: >-
       Where the postal votes of the people of this unit are: in its figures,
-      in postal units, or missing from the source. Null for a postal unit.
+      in postal units, or missing from the source. Null for a postal unit, and
+      where a file does not state postal coverage for a polling district or
+      printed total.
     codes: [included, separate, excluded]
+  - name: election_kind
+    type: text
+    nullable: true
+    description: >-
+      Unit-level election kind when a mixed file labels units individually;
+      null when identical to the election's kind.
+    codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
   - name: number
     type: text
     description: "The number as printed; empty for a total."

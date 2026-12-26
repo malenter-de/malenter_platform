@@ -148,10 +148,10 @@ class DatasetEntry:
     source: SourceSpec
     register: CommandSpec | None
     load: CommandSpec
-    release: CommandSpec
+    release: CommandSpec | None
     freeze: CommandSpec | None
     proof: CommandSpec | None
-    compare: CompareSpec
+    compare: CompareSpec | None
     test_archives: tuple[TestArchiveSpec, ...]
 
     def command_for(self, step: str) -> CommandSpec | None:
@@ -490,10 +490,25 @@ def load_dataset_manifest(path: Path) -> DatasetEntry:
 
     register_cmd = _parse_command(raw_commands, "register", path, source=source, required=False)
     load_cmd = _parse_command(raw_commands, "load", path, source=source, required=True)
-    release_cmd = _parse_command(raw_commands, "release", path, source=source, required=True)
+    release_cmd = _parse_command(raw_commands, "release", path, source=source, required=False)
     freeze_cmd = _parse_command(raw_commands, "freeze", path, source=source, required=False)
     proof_cmd = _parse_command(raw_commands, "proof", path, source=source, required=False)
-    assert load_cmd is not None and release_cmd is not None
+    assert load_cmd is not None
+
+    if release_cmd is None:
+        if freeze_cmd is not None:
+            raise DatasetRegistryError(
+                f"{path}: section 'commands.freeze' requires 'commands.release'."
+            )
+        if proof_cmd is not None:
+            raise DatasetRegistryError(
+                f"{path}: section 'commands.proof' requires 'commands.release'."
+            )
+        if "compare" in raw:
+            raise DatasetRegistryError(f"{path}: section 'compare' requires 'commands.release'.")
+        compare_spec: CompareSpec | None = None
+    else:
+        compare_spec = _parse_compare(raw, path)
 
     resolved_path = path.resolve()
     return DatasetEntry(
@@ -507,6 +522,6 @@ def load_dataset_manifest(path: Path) -> DatasetEntry:
         release=release_cmd,
         freeze=freeze_cmd,
         proof=proof_cmd,
-        compare=_parse_compare(raw, path),
+        compare=compare_spec,
         test_archives=_parse_test_archives(raw, path),
     )

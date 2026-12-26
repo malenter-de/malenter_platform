@@ -1,0 +1,36 @@
+# Dataset pipeline manifest for the elections application.
+# Schema: spec/dataset.schema.json
+id = "wahlen"
+order = 50
+
+[source]
+require_year = false
+
+[commands.load]
+module = "wahlen"
+subcommand = ["load"]
+recipe = "wahlen-load"
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "--fetched-at",
+  "{fetched_at}",
+  "{file}",
+]
+
+[[test_archives]]
+env = "ELECTION_FILES_FEDERAL_ARCHIVE"
+archive_keys = ["bundeswahlleiterin"]
+fixture = "federal_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_STATISTIK_NORD_ARCHIVE"
+archive_keys = ["statistik_nord"]
+fixture = "statistik_nord_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_WAHLEN_SH_ARCHIVE"
+archive_keys = ["wahlen_sh"]
+fixture = "wahlen_sh_archive"

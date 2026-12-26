@@ -1,0 +1,95 @@
+# Official federal and European polling-district archives published by Die
+# Bundeswahlleiterin. Per-file download URLs, SHA-256 digests and election
+# metadata live solely in instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# BUNDESWAHLLEITERIN/WAHLBEZIRKE (~/code/infra/datasets).
+id = "wahlen_bundeswahlleiterin"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Ergebnisse nach Wahlbezirken – Bundestags- und Europawahlen"
+publisher = "Die Bundeswahlleiterin"
+address = "https://www.bundeswahlleiterin.de"
+
+[manual_check]
+month = 10
+reason = "Federal and European polling-district ZIP archives appear at unpredictable JCR asset URLs after each election; add new archives to BUNDESWAHLLEITERIN/WAHLBEZIRKE, instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_bundeswahlleiterin.toml"
+catalogue = "BUNDESWAHLLEITERIN/WAHLBEZIRKE"
+
+[load]
+# Loaded before wahlen_sh (order 100) so primary federal/European readings are
+# already in PostgreSQL when wahlen-sh.de second sources are cross-checked.
+archive = "bundeswahlleiterin"
+order = 80
+
+[[load.documents]]
+path = "bundestag-1980/btw80_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-1983/btw83_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-1987/btw87_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-1990/btw90_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-1994/btw94_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-1998/btw98_wbz.zip"
+skip_reason = "Pre-2002 Bundestag archive; not yet declared in elections/sources.toml."
+
+[[load.documents]]
+path = "bundestag-2002/btw02_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2005/btw05_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "europa-2009/ew09_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2009/btw09_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2013/btw13_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "europa-2014/ew14_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2017/btw17_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "europa-2019/ew19_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2021/btw21_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "europa-2024/ew24_wbz.zip"
+fetched_at = "2026-12-25"
+
+[[load.documents]]
+path = "bundestag-2025/btw25_wbz.zip"
+fetched_at = "2026-12-25"

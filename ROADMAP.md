@@ -1,8 +1,8 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-24. `malenter.de` and the open budget at
-> `haushalt.malenter.de` are public and may be indexed; the budget is
-> marked a prototype. It covers the plans 2020 to 2026, the annual
+> **Status:** 2026-12-26. `malenter.de`, the open budget at
+> `haushalt.malenter.de` and the elections at `wahlen.malenter.de` are
+> public and may be indexed; both portals are marked prototypes. The budget covers the plans 2020 to 2026, the annual
 > accounts 2019 to 2025 and the 1st supplementary budgets 2025 and 2026,
 > in German and English. Which data releases are live stands on its data page
 > (`/daten/`), not here. What comes next is "What comes next" below.
@@ -17,8 +17,8 @@ Each part is an application with a subdomain of its own
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
-| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
-| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | In work: the federal reader, the answers, the records and the portal's frame are built; "The elections portal" below |
+| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | In work: readers, matching, feeds, the page and its deploy are built, nothing is online yet; "The calendar" below |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Online as a prototype since 2026-12-26; what is missing: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -118,14 +118,9 @@ own commits, not before.)*
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
 `hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
-on 2026-12-26: `hh-ui-years`, `hh-core-handover` and `hh-ui-cash`.
-The portal's lane:
-
-| Step | Package | What a resident gets |
-|---|---|---|
-| 1 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
-
-The platform's lane:
+on 2026-12-26: `hh-ui-years`, `hh-core-handover`, `hh-ui-cash` and
+`hh-proof-texts`. That empties the portal's lane until `bt-ui`; the platform's
+lane:
 
 | Step | Package | What changes |
 |---|---|---|
@@ -445,24 +440,26 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 ## The elections portal
 
-*(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
-(`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
-and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
-`wa-votes` (`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
-`wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
-`scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
-`sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'
-pages, the database loader, the data/method/glossary views, and switching
-`haushalt.yml` onto the shared upload/check scripts are still to do. What it is:
+*(Online as a prototype since 2026-12-26. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
+
+| Built and online | In work | Still to do |
+|---|---|---|
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local` (read, not yet on the pages), `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-load` (the database; no page needs it yet), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-answers-local` | `wa-release`, `wa-api`, `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
+
+What a visitor still misses: the municipal election of 2008 and the districts
+of 2018, the county election of 2013, the state election of 2012 and the
+mayors' elections of 2016 and 2022 (`wa-answers-local`); a page to download the data, the method and a glossary
+(`wa-web-data`). The municipal elections of 2003 and 2013 have no
+machine-readable source; they are asked for by letter.
 
 ### Milestones
 
 | | Milestone | Done when |
 |---|---|---|
 | **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
-| **W2** | **Online as a prototype**, before the state election on 18 April 2027 | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
+| **W2** | **Online as a prototype**, before the state election on 18 April 2027 *(online 2026-12-26; the download is open)* | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
 | **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
 | **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
 | **W5** | **Transitions: go or no** | The study has reproduced the official split of first and second votes, or has failed to; Kyell decides on it |
@@ -504,6 +501,10 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
 | `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-safe-files` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-safe-text` | Web pages and script files as kinds of the intake, checked like every other file | `wa-safe-files` | the core's intake | default | A page or a script is read in the sandbox only |
+| `wa-answers` | Places, checks, answers and the freeze from the federal files, without the database | `wa-reader-federal` | | default | The portal builds from frozen answers that match the contract |
+| `wa-answers-state` | State, county and municipal elections, with `wahlen-sh.de` as second source | `wa-answers`, `wa-safe-files` | `wa-votes` | default | 20 elections, each equal to its second official source where there is one |
+| `wa-answers-local` | What `wa-reader-local` reads, in the answers and on the pages | `wa-reader-local` | `wa-load` | default | The elections named above are on the portal; a gap that stays says why |
 | `wa-safe-files` | Every election file through the intake and the reader sandbox, before an answer uses the state readers | `wa-reader-state` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
 | `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
@@ -537,9 +538,11 @@ the draft of the design, and `wa-reader-federal`.
 
 ## The calendar
 
-*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[calendar.md](docs/ideas/calendar.md). Kyell answered its questions the same
-day; what is still open stands there, "What is decided".)*
+*(In work, updated 2026-12-26: `te-feeds-reader`, `te-store`, `te-match`,
+`te-publish`, `te-web` and `te-deploy` are in `main`; `te-round` is being built.
+Nothing is online: the page is built from the feeds' files, and `te-round` is what
+uploads them. What it is: [calendar.md](docs/ideas/calendar.md); what is still open
+stands there, "What is decided".)*
 
 ### Milestones
 
@@ -565,12 +568,15 @@ day; what is still open stands there, "What is decided".)*
 | `te-store` | Schema `termine`, loader, comparison with the last reading, checks; an invented municipality in every test | `core-areas`, `te-feeds-reader` | any migration | deep | A second load of the same answer changes nothing; the database rebuilt from the sources gives the same identifiers |
 | `te-match` | Places, villages, categories, and joining the same event from two sources | `te-store` | | default | Church services that stand in two sources appear once; a doubtful pair stays two and is listed |
 | `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-match` | any migration | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
-| `te-run` | The reader as a container with its schedule, health and nightly dump; its part in `~/code/infra/linux_sapling` | `te-publish` | `deploy/` | deep | K1; the machine restarts and nothing has to be done by hand |
+| `te-round` | One command for one round on any one machine: fetch, read, load, match, release, publish, upload over FTPS | `te-publish`, `te-deploy` | `packages/malenter` (`intake.py`) | default | A round that breaks anywhere leaves the last good files in place; a round without a change uploads nothing |
+| `te-run` | It runs by itself: the scheduled GitHub job for the two council calendars, the round as a container with its schedule and health, the nightly dump, a report when a source stays silent; its part in `~/code/infra/linux_sapling` | `te-round` | `deploy/`, `.github/workflows/` | deep | K1; the machine restarts and nothing has to be done by hand |
 | `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
+| `te-deploy` | The page's upload by one button and once a day (`.github/workflows/termine.yml`), beside the feeds in one folder; redirects, the 404 page, live check, sitemap | `te-web`, `wa-deploy` | `.github/workflows/`, `scripts/` | default | A full upload leaves every feed as it was; the live check passes |
 | `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
 The subdomain, its certificate and two uploads limited to its directory stand
-since 2026-12-25. What can begin at once without touching the budget or the
-elections: `te-feeds-reader`.
+since 2026-12-25. The order from here: `te-round`, the first start (feeds, then the
+page), `te-run`; `te-review` as a console for a person can follow once the calendars
+are online.

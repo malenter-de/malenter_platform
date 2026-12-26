@@ -63,8 +63,9 @@ is migrated from `main` only.
   `malenter_owner`. Revision `0003` transfers ownership of `core`, `haushalt`,
   `intake` and `published` (and all tables, views and sequences in them) to
   `malenter_owner` and binds `ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner`
-  to that role; revision `0004` adds `bevoelkerung` and revision `0009` adds
-  `finanzstatistik` the same way. Any later
+  to that role; revision `0004` adds `bevoelkerung`, revision `0009` adds
+  `finanzstatistik`, revision `0028` adds `termine`, and revision `0033` adds
+  `wahlen` the same way. Any later
   revision that creates a table, view or sequence in
   those schemas wraps that DDL in `SET LOCAL ROLE malenter_owner;` and
   `RESET ROLE;` inside its `upgrade()`: new objects are owned by
@@ -80,16 +81,16 @@ their rights are pinned table by table in the database test suite:
 
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
-| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`, `published` | Owns every object in the six platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence) and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung` and `finanzstatistik`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`, with their sequences). No access to `intake`. |
-| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`), nothing elsewhere, and no `TEMPORARY` table creation. |
+| `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the eight platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence), `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`, with their sequences). No access to `intake`. |
+| `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
 
 The database is meant for the platform alone; do not run `just db-migrate`
-against a database shared with another application. Beyond the six schemas
-`core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` and `published`, a migration makes these changes:
+against a database shared with another application. Beyond the eight schemas
+`core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` and `published`, a migration makes these changes:
 
 - Installs the `postgis` extension in `public` and creates the four
   cluster-wide `NOLOGIN` roles (`malenter_owner`, `malenter_loader`,
@@ -116,13 +117,13 @@ against a database shared with another application. Beyond the six schemas
 
 The local PostgreSQL database has no separate dump-based backup: **rebuilding
 an empty database from the archived originals and the instance files is its
-backup**. Every document loaded into `haushalt`, `bevoelkerung` and
-`finanzstatistik`, its archive path, its `fetched_at` date, its load order and
-every archived file left out on purpose (with its `skip_reason`) is declared in
-the instance directory — `instances/<name>/instance.toml` (`[archives]`),
-`instances/<name>/sources/budget_documents.state.json` and the other
-`instances/<name>/sources/*.toml` files. Nothing is kept only in memory or in
-code.
+backup**. Every document loaded into `haushalt`, `bevoelkerung`,
+`finanzstatistik` and `wahlen`, its archive path, its `fetched_at` date, its
+load order and every archived file left out on purpose (with its `skip_reason`)
+is declared in the instance directory — `instances/<name>/instance.toml`
+(`[archives]`), `instances/<name>/sources/budget_documents.state.json` and the
+other `instances/<name>/sources/*.toml` files. Nothing is kept only in memory
+or in code.
 
 ### Dry run (`--plan`)
 
@@ -135,7 +136,8 @@ just pipeline --instance instances/<name> --plan
 
 Before printing or running a single step, `just pipeline` checks every archive
 folder in both directions: a listed document absent from the archive or an
-archived document absent from the instance list aborts immediately.
+archived document absent from the instance list aborts immediately (a database
+without an election or document it should hold is worse than a stop).
 
 ### Full rebuild into an empty database
 
@@ -144,8 +146,11 @@ After a real loss, `just db-up` starts an empty database. `just db-down` and
 proves nothing. To rehearse the rebuild, create a second database on the same
 server (`create database malenter_rebuild`) and drop it afterwards.
 
-Rehearsed on 2026-12-23: 71 steps in about seven minutes, all four CSV files
-byte-identical to the releases of the time.
+Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
+about seven minutes, all four CSV files byte-identical to the releases of the
+time. With `wahlen` wired in as load-only, `--plan` schedules 94 steps (the 71
+existing steps plus 23 `wahlen-load` steps, with a one-line note that `wahlen`
+declares no release step yet).
 
 The rebuild restores the documents' content, not the history of releases:
 `core.release` starts again at `<today>.1`, and the earlier releases with their
@@ -185,14 +190,18 @@ loader, no publishing:
    dataset declares no register command of its own and no active register
    command sets `registers_all = true`.
 3. Every declared load command (such as `budget-load`, `population-load`,
-   `finance-stats-load`) in `(source.order, document.order)` order (plans
+   `finance-stats-load`, `wahlen-load`) in `(source.order, document.order)` order (plans
    before their supplements, population workbooks before the historical
-   timeline CSV).
-4. Each active dataset's declared release, optional freeze, and optional proof
-   commands in manifest `order` (for example `budget-release --require-complete`,
+   timeline CSV, primary election files before `wahlen-sh.de` second sources).
+4. Each active dataset's declared optional release, freeze, and proof commands
+   in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`).
+   `finance-stats-freeze` for `finanzstatistik`). A dataset that omits
+   `[commands.release]` (such as `wahlen` until `wa-release` adds
+   `published.wahlen_*`) is loaded normally, noted in one line of `--plan`, and
+   omitted from release and `--compare` so live rebuilds and `--compare` finish
+   cleanly for the released datasets.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that
@@ -387,8 +396,10 @@ until it accepts connections, runs
 package discovered by `python -m malenter datasets --packages`
 against it and removes the container afterwards whether the tests pass or fail.
 Loading population workbooks is documented in
-[population-pipeline.md](population-pipeline.md), and loading official finance
-statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md).
+[population-pipeline.md](population-pipeline.md), official finance
+statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md), and
+election files (`just wahlen-load --instance instances/<name> --source <id>
+--fetched-at <date> <file>`) in [packages/wahlen/README.md](../../packages/wahlen/README.md).
 
 On GitHub the `full` job of `ci.yml` runs them too: `scripts/ci-setup.sh`
 starts the same container there, and a database test without a server fails in

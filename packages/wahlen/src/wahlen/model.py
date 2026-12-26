@@ -138,7 +138,10 @@ class TurnoutRow:
     entitled_with_card: int | None = None
     entitled_added: int | None = None
     voters: int | None = None
+    voters_without_card: int | None = None
     voters_with_card: int | None = None
+    voters_ballot_box_with_card: int | None = None
+    voters_postal: int | None = None
     invalid: int | None = None
     valid: int | None = None
 
@@ -324,7 +327,13 @@ class _ReadingTurnoutProto(Protocol):
     @property
     def voters(self) -> int | None: ...
     @property
+    def voters_without_card(self) -> int | None: ...
+    @property
     def voters_with_card(self) -> int | None: ...
+    @property
+    def voters_ballot_box_with_card(self) -> int | None: ...
+    @property
+    def voters_postal(self) -> int | None: ...
     @property
     def invalid(self) -> int | None: ...
     @property
@@ -448,7 +457,10 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
                     entitled_with_card=uc.turnout.entitled_with_card,
                     entitled_added=uc.turnout.entitled_added,
                     voters=uc.turnout.voters,
+                    voters_without_card=uc.turnout.voters_without_card,
                     voters_with_card=uc.turnout.voters_with_card,
+                    voters_ballot_box_with_card=uc.turnout.voters_ballot_box_with_card,
+                    voters_postal=uc.turnout.voters_postal,
                     invalid=uc.turnout.invalid,
                     valid=uc.turnout.valid,
                 ),

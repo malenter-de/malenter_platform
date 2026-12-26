@@ -1,0 +1,216 @@
+"""Resolve publisher source declarations and election archive files for loading.
+
+Publisher source files under ``instances/<name>/sources/wahlen_*.toml`` carry
+publisher metadata and ``[load]`` archive listings only. Every per-file URL,
+SHA-256, companion workbook, licence and election declaration stays solely in
+``instances/<name>/elections/sources.toml`` — never duplicated.
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+from dataclasses import dataclass
+from pathlib import Path
+
+from malenter.instance import (
+    InstanceConfigError,
+    SourceHeader,
+    open_source_toml,
+    optional_non_empty_str,
+    parse_source_header,
+)
+from malenter.load import LoadError
+from wahlen.instance import ElectionDecl, ElectionsInstanceConfig, ElectionSourceDecl
+
+
+@dataclass(frozen=True)
+class PublisherSourceConfig:
+    """Validated metadata from one ``instances/<name>/sources/<id>.toml`` file."""
+
+    toml_path: Path
+    header: SourceHeader
+    archive: str | None = None
+
+    @property
+    def id(self) -> str:
+        """Stable source identifier written to ``core.source.id``."""
+        return self.header.id
+
+    @property
+    def title(self) -> str:
+        """Human-readable source title written to ``core.source.title``."""
+        return self.header.title
+
+    @property
+    def publisher(self) -> str:
+        """Publisher name written to ``core.source.publisher``."""
+        return self.header.publisher
+
+    @property
+    def address(self) -> str:
+        """Publisher address written to ``core.source.address``."""
+        return self.header.address
+
+    @property
+    def licence(self) -> str | None:
+        """Optional source-level licence written to ``core.source.licence``."""
+        return self.header.licence
+
+    @property
+    def terms(self) -> str | None:
+        """Optional terms text written to ``core.source.terms``."""
+        return self.header.terms
+
+
+@dataclass(frozen=True)
+class ResolvedElectionFile:
+    """Matched election declaration, source declaration and resolved paths on disk."""
+
+    publisher_source: PublisherSourceConfig
+    election_decl: ElectionDecl
+    source_decl: ElectionSourceDecl
+    file_path: Path
+    companion_path: Path | None
+
+
+def default_reader_label(source_format: str) -> str:
+    """Return ``'<format> <election_files_version>'`` recorded in ``wahlen.load.reader``."""
+    try:
+        version = importlib.metadata.version("election_files")
+    except importlib.metadata.PackageNotFoundError:
+        version = "0.0.0"
+    return f"{source_format} {version}"
+
+
+def load_publisher_source(instance_dir: Path, source_arg: str) -> PublisherSourceConfig:
+    """Load and validate a ``wahlen`` publisher source TOML under ``<instance_dir>/sources/``."""
+    toml_path, raw = open_source_toml(instance_dir, source_arg)
+    header = parse_source_header(raw, toml_path, dataset_id="wahlen")
+    load_tbl = raw.get("load")
+    archive_name: str | None = None
+    if isinstance(load_tbl, dict):
+        archive_name = optional_non_empty_str(load_tbl, "archive", toml_path, "load.archive")
+    return PublisherSourceConfig(
+        toml_path=toml_path,
+        header=header,
+        archive=archive_name,
+    )
+
+
+def _path_ends_with(path: Path, rel_posix: str) -> bool:
+    rel_parts = Path(rel_posix).parts
+    if not rel_parts or len(path.parts) < len(rel_parts):
+        return False
+    return path.parts[-len(rel_parts) :] == rel_parts
+
+
+def _resolve_companion_path(
+    file_path: Path,
+    source_decl: ElectionSourceDecl,
+    *,
+    explicit_companion: Path | None,
+) -> Path | None:
+    if explicit_companion is not None:
+        if source_decl.companion is None:
+            raise LoadError(
+                f"{file_path.name}: --companion was passed, but source {source_decl.meta.id!r} "
+                "declares no companion workbook in elections/sources.toml"
+            )
+        if not explicit_companion.is_file():
+            raise LoadError(f"{file_path.name}: companion workbook not found: {explicit_companion}")
+        return explicit_companion
+
+    if source_decl.companion is None:
+        return None
+
+    rel_file_parts = Path(source_decl.file).parts
+    if _path_ends_with(file_path, source_decl.file):
+        archive_root = file_path.parents[len(rel_file_parts) - 1]
+        candidate = archive_root / source_decl.companion
+        if candidate.is_file():
+            return candidate
+
+    sibling = file_path.parent / Path(source_decl.companion).name
+    if sibling.is_file():
+        return sibling
+
+    raise LoadError(
+        f"{file_path.name}: companion workbook {source_decl.companion!r} required by source "
+        f"{source_decl.meta.id!r} was not found beside {file_path}"
+    )
+
+
+def resolve_election_file(
+    cfg: ElectionsInstanceConfig,
+    publisher_source: PublisherSourceConfig,
+    file_path: Path,
+    *,
+    companion: Path | None = None,
+    source_id: str | None = None,
+) -> ResolvedElectionFile:
+    """Match ``file_path`` against ``elections/sources.toml`` for ``publisher_source``.
+
+    Matches by explicit ``source_id`` when given, otherwise by archive-relative
+    path suffix (and unique filename fallback) filtered by
+    ``publisher_source.archive`` when declared.
+    """
+    candidates: list[tuple[ElectionDecl, ElectionSourceDecl]] = [
+        (decl, src)
+        for decl in cfg.elections
+        for src in decl.sources
+        if publisher_source.archive is None
+        or src.archive is None
+        or src.archive == publisher_source.archive
+    ]
+
+    if source_id is not None:
+        matched = [(d, s) for d, s in candidates if s.meta.id == source_id]
+        if not matched:
+            raise InstanceConfigError(
+                f"{cfg.root / 'elections' / 'sources.toml'}: source id {source_id!r} not found "
+                f"for publisher source {publisher_source.id!r}"
+            )
+    else:
+        resolved = file_path.resolve()
+        matched = [
+            (d, s)
+            for d, s in candidates
+            if _path_ends_with(file_path, s.file) or _path_ends_with(resolved, s.file)
+        ]
+        if not matched:
+            matched = [(d, s) for d, s in candidates if Path(s.file).name == file_path.name]
+
+    if not matched:
+        raise LoadError(
+            f"{file_path}: does not match any source declared in "
+            f"{cfg.root / 'elections' / 'sources.toml'} for source {publisher_source.id!r}"
+        )
+    if len(matched) > 1:
+        ids = ", ".join(s.meta.id for _, s in matched)
+        raise LoadError(
+            f"{file_path}: matches multiple declarations in elections/sources.toml ({ids}); "
+            "pass an archive-relative path or --election-source <id>"
+        )
+
+    decl, source_decl = matched[0]
+    companion_path = _resolve_companion_path(
+        file_path,
+        source_decl,
+        explicit_companion=companion,
+    )
+    return ResolvedElectionFile(
+        publisher_source=publisher_source,
+        election_decl=decl,
+        source_decl=source_decl,
+        file_path=file_path,
+        companion_path=companion_path,
+    )
+
+
+__all__ = [
+    "PublisherSourceConfig",
+    "ResolvedElectionFile",
+    "default_reader_label",
+    "load_publisher_source",
+    "resolve_election_file",
+]

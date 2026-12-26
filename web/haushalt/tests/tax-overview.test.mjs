@@ -389,7 +389,7 @@ items = ["Umlage"]
 		assert.match(taxesEnText, /Grundsteuer B/);
 		assert.match(
 			taxesEnText,
-			/from the preliminary report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
+			/from the introductory report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
 		);
 
 		// 2. Income overview page (DE & EN): links to Steuern drill-down AND shows levies with rounding note.
@@ -408,7 +408,7 @@ items = ["Umlage"]
 		const incomeEnText = stripTags(incomeEnHtml);
 		assert.match(
 			incomeEnText,
-			/Individual levies for 2026 from the preliminary report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
+			/Individual levies for 2026 from the introductory report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
 		);
 
 		// 3. Topic pages (DE & EN): /2026/themen/steuern/ & /2026/themen/kreisumlage/
@@ -432,7 +432,7 @@ items = ["Umlage"]
 		const topicLeviesEnText = stripTags(topicLeviesEnHtml);
 		assert.match(
 			topicLeviesEnText,
-			/from the preliminary report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
+			/from the introductory report of the 1st supplementary budget 2026 \(page 12\), rounded to €1,000/,
 		);
 
 		// 4. Data page and llms.txt advertise getTaxOverview.
@@ -461,9 +461,9 @@ items = ["Umlage"]
 		// F9: multi-year item tables carrying rounded 2026 preliminary-report figures must qualify
 		// the caption instead of claiming unqualified "genaue Beträge" / "exact amounts".
 		assert.match(taxesDeText, /Ausnahme:.*2026.*Vorbericht.*1\.000 € gerundet/);
-		assert.match(taxesEnText, /Exception:.*2026.*preliminary report.*rounded to €1,000/);
+		assert.match(taxesEnText, /Exception:.*2026.*introductory report.*rounded to €1,000/);
 		assert.match(topicLeviesDeText, /Ausnahme:.*2026.*Vorbericht.*1\.000 € gerundet/);
-		assert.match(topicLeviesEnText, /Exception:.*2026.*preliminary report.*rounded to €1,000/);
+		assert.match(topicLeviesEnText, /Exception:.*2026.*introductory report.*rounded to €1,000/);
 
 		// F10: worked example 3 ("A single tax, levy or interest line") in llms.txt must point to
 		// tax-overview.json (`getTaxOverview`) for supplemented years whose unit 6.1.1 items are null.
@@ -493,7 +493,7 @@ items = ["Umlage"]
 		const unitEnText = stripTags(unitEnHtml);
 		assert.doesNotMatch(unitEnText, /Grundsteuer B:\s*no longer broken down separately/);
 		assert.doesNotMatch(unitEnText, /Kreisumlage:\s*no longer broken down separately/);
-		assert.match(unitEnText, /preliminary report/);
+		assert.match(unitEnText, /introductory report/);
 
 		// R2 L3: supplement notice link keeps the unit partial-plan page (page 25 in fixture) and
 		// unit source lines do not misattribute preliminary-report page 12 to unit 6.1.1.

@@ -11,9 +11,15 @@ from election_files.codec import (
 from election_files.dispatch import read_election_file
 from election_files.federal import read_federal_zip
 from election_files.headerless import HeaderlessColumn, HeaderlessLayout, load_headerless_layouts
+from election_files.html_table import read_html_table
+from election_files.local_common import DEFAULT_LOCAL_LIMITS, LocalReaderLimits
 from election_files.municipal_table import read_municipal_table
+from election_files.pcwahl import read_pcwahl_html, read_pcwahl_js
+from election_files.pdf_table import read_pdf_table
 from election_files.reading import (
+    AREA_KEY_SOURCES,
     SCHEMA_VERSION,
+    AreaKeySource,
     AreaRef,
     Contest,
     ContestKind,
@@ -43,8 +49,11 @@ from election_files.wahlen_sh_csv import read_wahlen_sh_csv
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 __all__ = [
+    "AREA_KEY_SOURCES",
+    "DEFAULT_LOCAL_LIMITS",
     "DEFAULT_MAX_MEMBER_BYTES",
     "SCHEMA_VERSION",
+    "AreaKeySource",
     "AreaRef",
     "Contest",
     "ContestKind",
@@ -54,6 +63,7 @@ __all__ = [
     "ElectionMeta",
     "HeaderlessColumn",
     "HeaderlessLayout",
+    "LocalReaderLimits",
     "Option",
     "OptionKind",
     "OptionSeat",
@@ -73,7 +83,11 @@ __all__ = [
     "load_headerless_layouts",
     "read_election_file",
     "read_federal_zip",
+    "read_html_table",
     "read_municipal_table",
+    "read_pcwahl_html",
+    "read_pcwahl_js",
+    "read_pdf_table",
     "read_state_workbook",
     "read_wahlen_sh_csv",
     "reading_from_dict",

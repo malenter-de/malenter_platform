@@ -280,7 +280,7 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	const enRefile = formatCorrectionLine(refile, sampleDoc2022, "en");
 	assert.equal(
 		renderLinePlain(enRefile),
-		"In budget plan 2022, these figures stand on page 105 (example.invalid) under the heading “1.1.1 Verwaltungssteuerung und -service”. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
+		"In budget plan 2022, these figures are on page 105 (example.invalid) under the heading “1.1.1 Verwaltungssteuerung und -service”. Die Zahlen gehören zu 1.2.2 Ordnungsangelegenheiten.",
 	);
 	assert.equal(enRefile.quotedLang, "de");
 	assert.equal(enRefile.noteLang, "de");

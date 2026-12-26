@@ -35,14 +35,13 @@ class AggContest:
 
 
 def is_leading_contest(contest: ContestRow, all_contests: Sequence[ContestRow]) -> bool:
-    """Return whether ``contest`` is the leading contest of its election."""
-    kinds = {c.kind for c in all_contests}
-    if "second_vote" in kinds:
-        return contest.kind == "second_vote"
-    if "single" in kinds:
-        return contest.kind == "single"
-    if "question" in kinds:
-        return contest.kind == "question"
+    """Return whether ``contest`` is the single leading contest of its election."""
+    for preferred in ("second_vote", "single", "question"):
+        matching = [c for c in all_contests if c.kind == preferred]
+        if matching:
+            return contest.kind == preferred and contest.position == min(
+                c.position for c in matching
+            )
     return contest.position == min(c.position for c in all_contests)
 
 

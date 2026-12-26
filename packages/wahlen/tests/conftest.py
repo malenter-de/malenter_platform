@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import sys
 import zipfile
 from dataclasses import dataclass
 from datetime import date
@@ -49,6 +50,7 @@ def _load_sibling_conftest(package: str) -> ModuleType:
 
 
 _malenter_conftest = _load_sibling_conftest("malenter")
+database_url = _malenter_conftest.database_url
 sandbox_worker_if_no_bwrap = _malenter_conftest.sandbox_worker_if_no_bwrap
 sandbox_worker_without_bwrap = _malenter_conftest.sandbox_worker_without_bwrap
 
@@ -87,19 +89,27 @@ def federal_archive() -> Path:
 
 
 @pytest.fixture(scope="session")
-def optional_state_archives() -> tuple[Path, Path] | None:
-    """Return ``(statistik_nord_archive, wahlen_sh_archive)`` when both env vars are set."""
-    sn_raw = os.environ.get("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", "").strip()
-    wsh_raw = os.environ.get("ELECTION_FILES_WAHLEN_SH_ARCHIVE", "").strip()
-    if not sn_raw or not wsh_raw:
-        return None
-    sn = Path(sn_raw)
-    wsh = Path(wsh_raw)
-    if not sn.is_dir():
-        pytest.fail(f"ELECTION_FILES_STATISTIK_NORD_ARCHIVE does not exist: {sn}")
-    if not wsh.is_dir():
-        pytest.fail(f"ELECTION_FILES_WAHLEN_SH_ARCHIVE does not exist: {wsh}")
-    return sn, wsh
+def statistik_nord_archive() -> Path:
+    """Return the real Statistik Nord election archive path when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_STATISTIK_NORD_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_STATISTIK_NORD_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def wahlen_sh_archive() -> Path:
+    """Return the real wahlen-sh.de election archive path when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_WAHLEN_SH_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_WAHLEN_SH_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_WAHLEN_SH_ARCHIVE does not exist: {path}")
+    return path
 
 
 def make_source(
@@ -253,6 +263,34 @@ class WahlenTestHelpers:
     make_unit: Any
     make_election: Any
     write_federal_zip: Any
+
+
+@pytest.fixture
+def invented_municipality(tmp_path: Path) -> Any:
+    """Build the invented Lower Saxony municipality fixture covering all 5 special scenarios."""
+    path = Path(__file__).resolve().parent / "invented_fixture.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_invented_fixture", path)
+    if spec is None or spec.loader is None:
+        msg = f"Could not load invented fixture module from {path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.build_invented_municipality(tmp_path)
+
+
+@pytest.fixture
+def fake_wahlen_conn_factory() -> Any:
+    """Return a factory creating fresh in-memory ``FakeWahlenConn`` instances."""
+    path = Path(__file__).resolve().parent / "fake_wahlen_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_db", path)
+    if spec is None or spec.loader is None:
+        msg = f"Could not load fake DB module from {path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.FakeWahlenConn
 
 
 @pytest.fixture(scope="session")
