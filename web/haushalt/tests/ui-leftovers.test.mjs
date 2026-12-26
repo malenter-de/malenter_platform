@@ -703,14 +703,16 @@ test("Brief 6 & hh-ui-years L1 (browser): wrapped per-resident panel titles do n
 			}
 			const longCharts = [];
 			const overlaps = [];
-			for (const svg of document.querySelectorAll(".years-svg-narrow")) {
+			for (const scroll of document.querySelectorAll(".chart-scroll")) {
+				const svg = scroll.querySelector(".years-svg-narrow");
+				if (!svg) continue;
 				const svgRect = svg.getBoundingClientRect();
 				if (svgRect.width === 0 || svgRect.height === 0) continue;
-				const barYears = new Set([...svg.querySelectorAll("[data-year]")].map((el) => el.dataset.year).filter(Boolean));
-				if (barYears.size <= 12) continue;
+				const slotCount = scroll.querySelectorAll(".years-svg-desktop [data-year-slot]").length;
+				if (slotCount <= 12) continue;
 				const ticks = [...svg.querySelectorAll("text.year-tick")];
 				const tickRects = ticks.map((el) => ({ txt: el.textContent?.trim(), r: el.getBoundingClientRect() }));
-				longCharts.push({ bars: barYears.size, tickCount: ticks.length, ticks: tickRects.map((t) => t.txt) });
+				longCharts.push({ bars: slotCount, tickCount: ticks.length, ticks: tickRects.map((t) => t.txt) });
 				for (let i = 1; i < tickRects.length; i += 1) {
 					const a = tickRects[i - 1];
 					const b = tickRects[i];
@@ -721,6 +723,10 @@ test("Brief 6 & hh-ui-years L1 (browser): wrapped per-resident panel titles do n
 			}
 			return { longCharts, overlaps };
 		})()`);
+		assert.ok(
+			statsCheck.longCharts.length > 0,
+			`/statistik/ @ ${w}px: expected at least one long-series (>12 years) narrow chart`,
+		);
 		assert.deepEqual(statsCheck.overlaps, [], `/statistik/ @ ${w}px: narrow year ticks must not overlap`);
 		for (const c of statsCheck.longCharts) {
 			assert.ok(
