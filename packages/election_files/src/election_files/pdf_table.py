@@ -367,6 +367,25 @@ def _extract_rows_from_pages(
             if page.page > 1 and line.text in layout.header_signatures:
                 continue
 
+            # Once the printed total row has been read (and any immediate 'in %' row
+            # attached to it), remaining lines are free-form remarks/footnotes rather
+            # than column-aligned table cells.
+            if total_row is not None:
+                is_total_share = (
+                    not total_row.paired_shares
+                    and bool(line.words)
+                    and bool(
+                        _SHARE_LABEL_RE.match(
+                            " ".join(
+                                w.text for w in line.words if w.x1 <= layout.first_numeric_x0 + 2.0
+                            ).strip()
+                        )
+                    )
+                )
+                if not is_total_share:
+                    remarks.append((ref, line.text))
+                    continue
+
             left_text, col_map, outside = assign_row_words(line, layout, filename=filename)
             if outside:
                 side_texts.append((ref, " ".join(outside)))
@@ -491,10 +510,10 @@ def read_pdf_table(
     if has_combined_postal:
         notes.append(
             ReadingNote(
-                code="combined_voter_column",
+                code="source_remark",
                 message=(
-                    "Column 'B1+B2b' combines ballot-box voters without polling card and postal "
-                    "voters; voters_without_card and voters_postal are left null."
+                    "Combined voter column 'B1+B2b' combines ballot-box voters without polling "
+                    "card and postal voters; voters_without_card and voters_postal are left null."
                 ),
                 source_ref=f"{filename}:page 1",
             )
@@ -516,9 +535,9 @@ def read_pdf_table(
 
     notes.append(
         ReadingNote(
-            code="area_key_supplied",
+            code="source_remark",
             message=(
-                f"Area key {supplied_key!r} was supplied by the caller; "
+                f"Area key supplied: {supplied_key!r} was supplied by the caller; "
                 f"{filename} carries no regional key."
             ),
             source_ref=filename,
@@ -559,8 +578,8 @@ def read_pdf_table(
         combined_side = " | ".join(txt for _, txt in side_texts)
         notes.append(
             ReadingNote(
-                code="side_summary_ignored",
-                message=f"Ignored text outside main table bounds: {combined_side}",
+                code="source_remark",
+                message=f"Side summary ignored outside main table bounds: {combined_side}",
                 source_ref=side_texts[0][0],
             )
         )

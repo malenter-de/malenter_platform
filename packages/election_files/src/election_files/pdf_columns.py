@@ -107,16 +107,26 @@ def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
             block.insert(0, top_idx)
             continue
         break
-    for idx in range(first_idx + 1, min(first_idx + 6, len(page.lines))):
+    for idx in range(first_idx + 1, min(first_idx + 7, len(page.lines))):
         line = page.lines[idx]
-        # Stop when a numeric data row starts.
+        prev_line = page.lines[block[-1]]
+        if prev_line.y0 - line.y0 > 24.0:
+            break
         numeric_tokens = sum(1 for w in line.words if re.fullmatch(r"[\d.,]+%?", w.text))
         if numeric_tokens >= 3 and not _is_header_candidate(line):
             break
         if _is_header_candidate(line) or any(_OPTION_CODE_RE.fullmatch(w.text) for w in line.words):
             block.append(idx)
-        else:
-            break
+            continue
+        if numeric_tokens == 0 and idx + 1 < len(page.lines):
+            nxt = page.lines[idx + 1]
+            if line.y0 - nxt.y0 <= 24.0 and (
+                _is_header_candidate(nxt)
+                or any(_OPTION_CODE_RE.fullmatch(w.text) for w in nxt.words)
+            ):
+                block.append(idx)
+                continue
+        break
     return block
 
 

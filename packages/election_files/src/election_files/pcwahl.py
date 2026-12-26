@@ -96,8 +96,8 @@ def _resolve_reporting_slots(
     if slot < banz:
         notes.append(
             ReadingNote(
-                code="unreported_districts",
-                message=f"{banz - slot} of {banz} units are marked unreported in erf",
+                code="source_remark",
+                message=f"Unreported districts: {banz - slot} of {banz} units are marked unreported in erf",
                 source_ref=f"{filename}:line {assigns['erf'].line}",
             )
         )
@@ -358,9 +358,9 @@ def _parse_pcwahl_core(
 
     notes.append(
         ReadingNote(
-            code="area_key_supplied",
+            code="source_remark",
             message=(
-                f"Area key {supplied_key!r} was supplied by the caller; "
+                f"Area key supplied: {supplied_key!r} was supplied by the caller; "
                 f"{filename} carries no regional key."
             ),
             source_ref=filename,

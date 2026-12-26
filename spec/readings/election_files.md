@@ -45,7 +45,7 @@ Each entry is a `Unit`:
 | Field | Type | Meaning |
 |---|---|---|
 | `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), a higher-level area key (such as a 2-digit state code or 5-digit county code) for a higher-level summary row in `printed_totals[]`, or the caller-supplied regional key when the source file carries none (indicated by `area_key_source = "supplied"`) |
-| `area_key_source` | `AreaKeySource` | `"read"` when `area_key` was read from the file's own key columns, or `"supplied"` when the file carries no regional key and the caller handed in the area key (accompanied by an `area_key_supplied` note in `notes[]`) |
+| `area_key_source` | `AreaKeySource` | `"read"` when `area_key` was read from the file's own key columns, or `"supplied"` when the file carries no regional key and the caller handed in the area key (accompanied by a `source_remark` note stating the supplied area key) |
 | `number` | `str` | District number as printed; `""` for a municipality-level row in `printed_totals[]`, a `municipality_part` unit, or a district whose source file prints no district number |
 | `printed_name` | `str \| null` | District or unit name as printed (from the file or its companion name file), or `null` when absent |
 | `kind` | `UnitKind` | `ballot_box`, `postal`, `municipality_part`, or `total` |
@@ -289,19 +289,20 @@ regional key and follow these additional rules:
   page). Omitting `key` (or passing a municipality key without `area_name` on a
   multi-municipality page) stops the reading with `ElectionFileError`. Every
   unit read from a keyless file carries `area_key_source = "supplied"` and the
-  reading carries an `area_key_supplied` note.
+  reading carries a `source_remark` note stating that the area key was supplied.
 - **State of the result.** `Vorläufiges Endergebnis` (or `vorläufig`) maps to
   `preliminary`, `Endergebnis` / `Endgültiges Ergebnis` (without `vorläufig`)
   maps to `final`, `Berichtigt` / `Korrektur` maps to `corrected`, and nothing
   stated maps to `unstated`. Where a page carries both a heading (`zw` /
   `origzw`) and a boolean or status flag (`vorl`, `about` `Status:`), both must
   agree; any disagreement leaves `result_status = "unstated"` and records a
-  `result_status_conflict` note naming both values.
+  `source_remark` note (`Result status conflict: ...`) naming both values.
 - **Shares are never read as votes; column sums must equal printed totals.**
   Every printed percentage share (whether in a paired `in %` row, an inline
   turnout/share column, or a summary `wbges`/`grwbet` field) is recomputed from
   the read vote counts and rounded with commercial half-up rounding to the
-  file's own decimal precision; any difference records a `share_mismatch` note
+  file's own decimal precision; any difference records a `source_remark` note
+  (`Share mismatch ...`)
   naming both the printed and recomputed figures. Where a table prints a total
   row (`Gesamt` / `Gesamtstimmen`), every numeric column's sum across its data
   rows must equal the printed total or the reading stops with

@@ -509,7 +509,9 @@ class Reading:
             if n.code in ("postal_mode_unstated", "collects_other_postal_votes")
             and n.source_ref is not None
         }
-        has_supplied_note = any(n.code == "area_key_supplied" for n in self.notes)
+        has_supplied_note = any(
+            n.code == "source_remark" and "area key" in n.message.lower() for n in self.notes
+        )
         for label, group in (("units", self.units), ("printed_totals", self.printed_totals)):
             for unit in group:
                 if (
@@ -524,6 +526,6 @@ class Reading:
                     )
                 if unit.area_key_source == "supplied" and not has_supplied_note:
                     raise ReadingValidationError(
-                        f"{label} unit with area_key_source='supplied' requires an "
-                        f"'area_key_supplied' note ({unit.source_ref})"
+                        f"{label} unit with area_key_source='supplied' requires a "
+                        f"supplied area key source_remark note ({unit.source_ref})"
                     )

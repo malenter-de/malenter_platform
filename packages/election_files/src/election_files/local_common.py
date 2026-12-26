@@ -249,10 +249,10 @@ def check_share(
         if printed_val == Decimal(0) and numerator == 0:
             return None
         return ReadingNote(
-            code="share_mismatch",
+            code="source_remark",
             message=(
-                f"{label}: printed share {printed_text.strip()!r} cannot be recomputed "
-                f"with denominator {denominator} (numerator {numerator})"
+                f"Share mismatch ({label}): printed share {printed_text.strip()!r} cannot be "
+                f"recomputed with denominator {denominator} (numerator {numerator})"
             ),
             source_ref=source_ref,
         )
@@ -262,10 +262,10 @@ def check_share(
     )
     if printed_val != expected:
         return ReadingNote(
-            code="share_mismatch",
+            code="source_remark",
             message=(
-                f"{label}: printed share {printed_text.strip()!r} differs from recomputed "
-                f"{expected}% ({numerator}/{denominator} rounded to {decimal_places} dp)"
+                f"Share mismatch ({label}): printed share {printed_text.strip()!r} differs from "
+                f"recomputed {expected}% ({numerator}/{denominator} rounded to {decimal_places} dp)"
             ),
             source_ref=source_ref,
         )
@@ -303,10 +303,11 @@ def infer_result_status(
             conflict = True
             notes.append(
                 ReadingNote(
-                    code="result_status_conflict",
+                    code="source_remark",
                     message=(
-                        f"Page flag vorl={str(preliminary_flag).lower()} ({flag_status}) "
-                        f"has no agreeing heading ({heading!r}); leaving result_status unstated"
+                        f"Result status conflict: page flag vorl={str(preliminary_flag).lower()} "
+                        f"({flag_status}) has no agreeing heading ({heading!r}); "
+                        "leaving result_status unstated"
                     ),
                     source_ref=source_ref,
                 )
@@ -317,10 +318,10 @@ def infer_result_status(
             conflict = True
             notes.append(
                 ReadingNote(
-                    code="result_status_conflict",
+                    code="source_remark",
                     message=(
-                        f"Page flag vorl={str(preliminary_flag).lower()} ({flag_status}) "
-                        f"disagrees with heading {heading!r} ({heading_status}); "
+                        f"Result status conflict: page flag vorl={str(preliminary_flag).lower()} "
+                        f"({flag_status}) disagrees with heading {heading!r} ({heading_status}); "
                         "leaving result_status unstated"
                     ),
                     source_ref=source_ref,
@@ -343,11 +344,11 @@ def infer_result_status(
                     conflict = True
                     notes.append(
                         ReadingNote(
-                            code="result_status_conflict",
+                            code="source_remark",
                             message=(
-                                f"About status {about_match.group(1).strip()!r} ({about_status}) "
-                                f"disagrees with heading {heading!r} ({heading_status}); "
-                                "leaving result_status unstated"
+                                f"Result status conflict: about status {about_match.group(1).strip()!r} "
+                                f"({about_status}) disagrees with heading {heading!r} "
+                                f"({heading_status}); leaving result_status unstated"
                             ),
                             source_ref=source_ref,
                         )

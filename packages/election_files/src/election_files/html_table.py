@@ -413,9 +413,9 @@ def read_html_table(
 
     notes.append(
         ReadingNote(
-            code="area_key_supplied",
+            code="source_remark",
             message=(
-                f"Area key {supplied_key!r} was supplied by the caller; "
+                f"Area key supplied: {supplied_key!r} was supplied by the caller; "
                 f"{filename} carries no regional key."
             ),
             source_ref=filename,

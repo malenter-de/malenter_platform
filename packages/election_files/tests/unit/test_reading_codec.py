@@ -369,9 +369,9 @@ def test_municipality_part_and_supplied_area_key_validation() -> None:
             result_status="final",
             contests=(),
             units=(part,),
-            notes=(ReadingNote("area_key_supplied", "Supplied by caller."),),
+            notes=(ReadingNote("source_remark", "Area key supplied by caller."),),
         )
-    with pytest.raises(ReadingValidationError, match="area_key_supplied"):
+    with pytest.raises(ReadingValidationError, match="supplied area key"):
         Reading(
             document=DocumentMeta(sha256=SAMPLE_SHA, filename="wahl.html"),
             election=ElectionMeta(kind="district_council", year=2013),
@@ -387,7 +387,7 @@ def test_municipality_part_and_supplied_area_key_validation() -> None:
         contests=(),
         units=(part,),
         notes=(
-            ReadingNote("area_key_supplied", "Supplied by caller."),
+            ReadingNote("source_remark", "Area key supplied by caller."),
             ReadingNote("postal_mode_unstated", "Not stated.", "wahl.html:line 50"),
         ),
     )
