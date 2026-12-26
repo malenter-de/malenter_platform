@@ -7,6 +7,7 @@ fresh throwaway PostGIS database under ``just test-db`` and in the GitHub
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,8 @@ from wahlen.model import (
     ElectionInput,
     NoteRow,
     OptionRow,
+    SeatGroupRow,
+    SeatsRow,
     TurnoutRow,
     UnitContestRow,
     UnitRow,
@@ -155,11 +158,135 @@ def test_db_invented_municipality_roundtrip_equals_file_freeze_byte_for_byte(
 
 
 @pytest.mark.timeout(60)
-def test_db_null_stays_null_and_absent_vs_zero_votes(
+def test_db_all_nullable_fields_stay_null_and_printed_share_verbatim(
     database_url: str,
     invented_municipality: Any,
 ) -> None:
-    """Req. 5: NULL stays NULL, 0 votes has a row, absent option has no row, negative vote links note."""
+    """Req. 5 (L1, L6, L9): all nullable fields stay NULL, printed_share verbatim, seats-only round-trips."""
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    ni_ars = bundle.ars
+    grw_decl = _decl_for(bundle.cfg, "ni-grw-2021")
+    decl_no_lic = replace(grw_decl, meta=replace(grw_decl.meta, licence=None))
+
+    null_election = ElectionInput(
+        slug="gemeinderatswahl-2021",
+        kind="municipal_council",
+        election_date=date(2021, 9, 12),
+        round=1,
+        title=BilingualText("Gemeinderatswahl 2021", "Municipal council election 2021"),
+        result_status="unstated",
+        contests=(
+            ContestRow(
+                kind="single",
+                position=1,
+                votes_per_voter=None,
+                question=None,
+                options=(
+                    OptionRow(1, "list", "CDU", None, "CDU %"),
+                    OptionRow(2, "list", "SPD", None, "SPD %"),
+                ),
+            ),
+        ),
+        units=(),
+        printed_totals=(
+            UnitRow(
+                area_key=ni_ars,
+                number="",
+                printed_name=None,
+                kind="total",
+                postal_mode=None,
+                source_ref="share.xlsx:row 1",
+                election_kind=None,
+                contests=(
+                    UnitContestRow(
+                        contest_kind="single",
+                        contest_position=1,
+                        turnout=TurnoutRow(),
+                        votes=(
+                            VoteRow(option_position=1, votes=None, printed_share="12.5"),
+                            VoteRow(option_position=2, votes=None, printed_share="34.567"),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        notes=(),
+        sources=(decl_no_lic.meta,),
+    )
+
+    with psycopg.connect(database_url) as conn:
+        load_election_input(
+            conn,
+            null_election,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=decl_no_lic,
+            filename="share.xlsx",
+            sha256=decl_no_lic.meta.sha256,
+            file_bytes=512,
+            fetched_at="2026-12-25",
+        )
+        loaded = read_election_inputs_from_db(conn, ars=ni_ars)
+        assert loaded == (null_election,)
+
+        # Seats-only reading (no units) writes wahlen.seat with unit_id=NULL and round-trips.
+        seats_only = ElectionInput(
+            slug="buergerentscheid-2024",
+            kind="municipal_referendum",
+            election_date=date(2024, 6, 9),
+            round=1,
+            title=BilingualText("Sitzverteilung", "Seat allocation"),
+            result_status="final",
+            contests=(
+                ContestRow(
+                    kind="single",
+                    position=1,
+                    votes_per_voter=1,
+                    options=(
+                        OptionRow(1, "list", "CDU", "CDU", "CDU"),
+                        OptionRow(2, "list", "SPD", "SPD", "SPD"),
+                    ),
+                ),
+            ),
+            units=(),
+            printed_totals=(),
+            notes=(),
+            sources=(_decl_for(bundle.cfg, "ni-be-2024").meta,),
+            seats=SeatsRow(
+                total=17,
+                majority=9,
+                regular=15,
+                groups=(
+                    SeatGroupRow("CDU", "cdu", 10, direct_seats=None, women=4, men=6),
+                    SeatGroupRow("SPD", "spd", 7, direct_seats=2, women=None, men=None),
+                ),
+            ),
+        )
+        be_decl = _decl_for(bundle.cfg, "ni-be-2024")
+        load_election_input(
+            conn,
+            seats_only,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=be_decl,
+            filename="seats_only.xlsx",
+            sha256=be_decl.meta.sha256,
+            file_bytes=512,
+            fetched_at="2026-12-25",
+        )
+        loaded_seats = read_election_inputs_from_db(
+            conn, ars=ni_ars, election_slugs=("buergerentscheid-2024",)
+        )
+        assert loaded_seats == (seats_only,)
+
+
+@pytest.mark.timeout(60)
+def test_db_absent_option_distinct_from_zero_votes_and_negative_note(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """Req. 5: absent option has no vote row while 0-vote option has a row; negative vote links note."""
     db.upgrade(database_url, "head")
     bundle = invented_municipality
     ni_ars = bundle.ars

@@ -279,6 +279,20 @@ def invented_municipality(tmp_path: Path) -> Any:
     return module.build_invented_municipality(tmp_path)
 
 
+@pytest.fixture
+def fake_wahlen_conn_factory() -> Any:
+    """Return a factory creating fresh in-memory ``FakeWahlenConn`` instances."""
+    path = Path(__file__).resolve().parent / "fake_wahlen_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_db", path)
+    if spec is None or spec.loader is None:
+        msg = f"Could not load fake DB module from {path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.FakeWahlenConn
+
+
 @pytest.fixture(scope="session")
 def helpers() -> WahlenTestHelpers:
     """Return shared test constants and builders."""

@@ -19,7 +19,7 @@ from malenter.load import LoadError
 from wahlen.checks import AcceptedCheck
 from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
 from wahlen.load import load_election_input
-from wahlen.model import OptionRow, VoteRow
+from wahlen.model import OptionRow, SourceMeta, VoteRow
 
 pytestmark = pytest.mark.system
 
@@ -289,3 +289,85 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
                 fetched_at="2026-12-25",
             )
         assert conn.execute("SELECT count(*) FROM wahlen.load").fetchone() == (1,)
+
+
+@pytest.mark.timeout(60)
+def test_db_out_of_order_load_refreshes_place_unit_and_metadata_propagates(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """M2 & M3: reverse-order load updates place_unit breaks; metadata refresh updates DB."""
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    d1 = _decl_for(bundle.cfg, "ni-bm-2024-r1")
+    d2 = _decl_for(bundle.cfg, "ni-bm-2024-r2")
+
+    with psycopg.connect(database_url) as conn:
+        # Load round 2 first, then round 1 -> Süddorf break must be present on round 2.
+        load_election_input(
+            conn,
+            bundle.mayor_round2,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=d2,
+            filename="bm24_r2.xlsx",
+            sha256=d2.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        load_election_input(
+            conn,
+            bundle.mayor_round1,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=d1,
+            filename="bm24_r1.xlsx",
+            sha256=d1.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        pu_row = conn.execute(
+            """
+            SELECT pu.comparable, pu.break_reason_de, pu.break_reason_en
+            FROM wahlen.place_unit pu
+            JOIN wahlen.place p ON p.id = pu.place_id
+            JOIN wahlen.unit u ON u.id = pu.unit_id
+            JOIN wahlen.load l ON l.id = u.load_id
+            JOIN wahlen.election e ON e.id = l.election_id
+            WHERE e.slug = 'buergermeisterwahl-2024-stichwahl' AND p.slug = 'sueddorf'
+            """
+        ).fetchone()
+        assert pu_row is not None and pu_row[0] is False and pu_row[1] and pu_row[2]
+
+        # Reload with updated URL, title, licence and channel (same SHA-256).
+        updated_meta = SourceMeta(
+            id=d1.meta.id,
+            publisher=d1.meta.publisher,
+            title="Bürgermeisterwahl 2024 – korrigiert",
+            official_url="https://example.invalid/ni/moved/bm24_r1.xlsx",
+            sha256=d1.meta.sha256,
+            retrieved_on=d1.meta.retrieved_on,
+            licence="CC-BY-4.0",
+            channel="archived",
+            role=d1.meta.role,
+        )
+        r_upd = load_election_input(
+            conn,
+            bundle.mayor_round1,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=replace(d1, meta=updated_meta),
+            filename="bm24_r1.xlsx",
+            sha256=d1.meta.sha256,
+            file_bytes=1024,
+            fetched_at="2026-12-25",
+        )
+        assert r_upd.action == "unchanged"
+        reloaded = read_election_inputs_from_db(
+            conn, ars=bundle.ars, election_slugs=("buergermeisterwahl-2024",)
+        )
+        src = reloaded[0].sources[0]
+        assert src.official_url == "https://example.invalid/ni/moved/bm24_r1.xlsx"
+        assert src.title == "Bürgermeisterwahl 2024 – korrigiert"
+        assert src.licence == "CC-BY-4.0"
+        assert src.channel == "archived"
