@@ -151,3 +151,25 @@ test("Decision 3: buildPlaceMembershipRows collapses consecutive identical compa
 	assert.equal(rows[2].lastElectionSlug, null);
 	assert.equal(rows[2].comparable, true);
 });
+
+test("F3: buildPlaceSeriesModel exposes municipality share and votes per election in comparison table and CSV", async () => {
+	const { catalogue, oberdorf } = await loadFixture();
+	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+	assert.ok(model);
+
+	assert.ok(Array.isArray(model.compareTableRows), "Expected compareTableRows on PlaceSeriesModel");
+	const cduMuniRow = model.compareTableRows.find((r) => r.partyKey === "cdu" && r.level === "municipality");
+	assert.ok(cduMuniRow, "Expected municipality comparison row for CDU");
+	assert.deepEqual(
+		cduMuniRow.cells.map((c) => [c.shareText, c.votesText]),
+		[
+			["35,1\u00A0%", "1.002"],
+			["26,0\u00A0%", "637"],
+			["29,2\u00A0%", "840"],
+		],
+	);
+
+	assert.ok(typeof model.compareCsvHref === "string", "Expected compareCsvHref on PlaceSeriesModel");
+	const csv = decodeURIComponent(model.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csv, /Christlich Demokratische Union Deutschlands,cdu,Erlenhagen,35\.1,1002,26,637,29\.2,840/);
+});

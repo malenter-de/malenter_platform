@@ -161,3 +161,25 @@ test("Decision 4: English-only membership evidence carries lang='en' on German p
 		assert.doesNotMatch(match[1], /\blang=/, `EN evidence cell needs no redundant lang attribute: ${match[0]}`);
 	}
 });
+
+test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares and votes for every election", async () => {
+	const distDir = ensureFixtureDist();
+	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
+
+	const compareBlock = oberdorfDe.match(/data-place-compare[\s\S]*?<\/section>/)?.[0] ?? "";
+	assert.match(compareBlock, /data-compare-table/, "Comparison section must include an accessible data table");
+	assert.match(
+		compareBlock,
+		/35,1\u00A0%[\s\S]*1\.002/,
+		"Comparison table must show municipality 2017 share and votes",
+	);
+	assert.match(compareBlock, /26,0\u00A0%[\s\S]*637/, "Comparison table must show municipality 2021 share and votes");
+	assert.match(compareBlock, /29,2\u00A0%[\s\S]*840/, "Comparison table must show municipality 2025 share and votes");
+
+	const compareCsvHref =
+		compareBlock.match(/data-compare-csv[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1] ??
+		compareBlock.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-compare-csv/)?.[1];
+	assert.ok(compareCsvHref, "Comparison section must include a CSV download");
+	const csv = decodeURIComponent(compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csv, /Erlenhagen,35\.1,1002,26,637,29\.2,840/);
+});
