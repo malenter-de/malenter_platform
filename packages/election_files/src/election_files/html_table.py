@@ -174,6 +174,7 @@ def read_html_table(
     turnout_shares: list[tuple[str, str, int, int, str]] = []
     option_rows: list[tuple[int, str, int | None, str, int | None]] = []
     total_row: tuple[int, int, str, int | None] | None = None
+    total_row_label: str | None = None
     in_options = False
     trailing_remarks: list[tuple[int, str]] = []
 
@@ -237,6 +238,12 @@ def read_html_table(
                     ref,
                     f"turnout count for {label!r} must be >= 0, got {val}",
                 )
+            if field in turnout_vals and turnout_vals[field] != val:
+                raise refusal(
+                    "duplicate_turnout_row",
+                    ref,
+                    f"conflicting duplicate {label!r} row: {val} disagrees with {turnout_vals[field]}",
+                )
             turnout_vals[field] = val
             if share_raw:
                 if field == "voters" and "entitled" in turnout_vals:
@@ -286,6 +293,7 @@ def read_html_table(
                     f"total seats must be >= 0, got {total_seats}",
                 )
             total_row = (row.line, total_votes, share_raw, total_seats)
+            total_row_label = label
             collect_extra_col_notes(
                 row,
                 votes_col=votes_col,
@@ -471,6 +479,14 @@ def read_html_table(
             source_ref=filename,
         )
     )
+    if area_name is not None:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Area name supplied: {area_name!r} was supplied by the caller.",
+                source_ref=filename,
+            )
+        )
     for s_line, href in grid.external_stylesheets:
         notes.append(
             ReadingNote(
@@ -500,10 +516,11 @@ def read_html_table(
     elif len(supplied_key) == 2:
         area_refs.append(AreaRef("state", supplied_key, area_label))
 
+    printed_total_name = area_heading or total_row_label
     total_unit = Unit(
         area_key=supplied_key,
         number="",
-        printed_name=area_label,
+        printed_name=printed_total_name,
         kind="total",
         postal_mode=postal_mode,
         source_ref=f"{filename}:line {rows[hdr_idx].line}",

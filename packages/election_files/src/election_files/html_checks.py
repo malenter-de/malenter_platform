@@ -5,7 +5,12 @@ from __future__ import annotations
 import re
 
 from election_files.html_grid import ParsedHtmlRow
-from election_files.local_common import check_share, parse_german_share, refusal
+from election_files.local_common import (
+    check_share,
+    parse_german_share,
+    pure_status_from_text,
+    refusal,
+)
 from election_files.reading import ReadingNote
 
 _PUBLISHER_HINT_RE = re.compile(
@@ -50,8 +55,8 @@ def find_html_area_heading(
         for txt in cells:
             if (
                 txt == area_heading
-                or _PUBLISHER_HINT_RE.search(txt)
                 or _BARE_HTML_TITLE_RE.fullmatch(txt)
+                or pure_status_from_text(txt) != "unstated"
             ):
                 continue
             preamble_remarks.append((line, txt))

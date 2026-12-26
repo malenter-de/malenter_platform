@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from election_files.local_common import check_share, parse_german_share, refusal
+from election_files.local_common import (
+    check_share,
+    is_ballot_box_name,
+    is_municipality_part_name,
+    parse_german_share,
+    pure_status_from_text,
+    refusal,
+)
 from election_files.pdf_columns import PdfColumn
 from election_files.reading import ReadingNote
 
@@ -21,6 +28,59 @@ class ParsedPdfRow:
     inline_shares: dict[int, str]
     paired_shares: dict[int, str]
     paired_share_ref: str | None = None
+
+
+def join_stacked_status_lines(lines: list[tuple[str, str, float]]) -> list[tuple[str, str]]:
+    """Join consecutive lines directly below each other (<= 22 pt) when they form a pure status."""
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(lines):
+        ref1, txt1, y1 = lines[i]
+        if i + 1 < len(lines):
+            _ref2, txt2, y2 = lines[i + 1]
+            combined = f"{txt1} {txt2}".strip()
+            if 0.0 < y1 - y2 <= 22.0 and pure_status_from_text(combined) != "unstated":
+                out.append((ref1, combined))
+                i += 2
+                continue
+        out.append((ref1, txt1))
+        i += 1
+    return out
+
+
+def promote_unnumbered_sum_row(
+    data_rows: list[ParsedPdfRow],
+    columns: tuple[PdfColumn, ...],
+) -> ParsedPdfRow | None:
+    """Promote an unnumbered last row whose counts equal the column sums of rows above."""
+    if len(data_rows) < 2:
+        return None
+    last = data_rows[-1]
+    if last.number or is_municipality_part_name(last.name) or is_ballot_box_name(last.name):
+        return None
+    above = data_rows[:-1]
+    count_cols = [
+        c
+        for c in columns
+        if c.role not in ("number", "name", "turnout_share") and c.index in last.ints
+    ]
+    if len(count_cols) < 2:
+        return None
+    if all(
+        last.ints[c.index] == sum(r.ints.get(c.index, 0) for r in above) for c in count_cols
+    ) and any(last.ints[c.index] > 0 for c in count_cols):
+        data_rows.pop()
+        return ParsedPdfRow(
+            is_total=True,
+            source_ref=last.source_ref,
+            number="",
+            name=last.name,
+            ints=last.ints,
+            inline_shares=last.inline_shares,
+            paired_shares=last.paired_shares,
+            paired_share_ref=last.paired_share_ref,
+        )
+    return None
 
 
 def check_pdf_row_identities(

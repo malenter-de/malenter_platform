@@ -11,7 +11,7 @@ and token, nesting, row and column limits are enforced.
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 
 from election_files.html_css import (
@@ -33,6 +33,9 @@ _IGNORED_ELEMENTS = frozenset(
 )
 _TABLE_SECTION_TAGS = frozenset({"thead", "tbody", "tfoot"})
 _CELL_TAGS = frozenset({"td", "th"})
+_OUTSIDE_BLOCK_TAGS = frozenset(
+    {"h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "li", "header", "footer", "section", "article"}
+)
 _VOID_ELEMENTS = frozenset(
     {
         "area",
@@ -313,8 +316,17 @@ class _HtmlTableExtractor(HTMLParser):
         self._cell_rowspan = 1
         self._cell_chunks: list[str] = []
         self._outside_text: list[tuple[int, str]] = []
+        self._outside_block_chunks: list[str] | None = None
+        self._outside_block_line = 1
         self._title_chunks: list[str] = []
         self._in_title = False
+
+    def _flush_outside_block(self) -> None:
+        if self._outside_block_chunks is not None:
+            joined = norm_html_ws(" ".join(self._outside_block_chunks))
+            if joined:
+                self._outside_text.append((self._outside_block_line, joined))
+            self._outside_block_chunks = None
 
     def _bump_token(self) -> None:
         self.tokens += 1
@@ -421,18 +433,7 @@ class _HtmlTableExtractor(HTMLParser):
         )
         will_count_table = low == "table" and not state.structural_hidden and not state.ignored
         if will_count_table:
-            state = _ElemState(
-                tag=state.tag,
-                elem_id=state.elem_id,
-                classes=state.classes,
-                attrs=state.attrs,
-                child_index=state.child_index,
-                structural_hidden=state.structural_hidden,
-                ignored=state.ignored,
-                ink_rgb=state.ink_rgb,
-                bg_rgb=state.bg_rgb,
-                counted_table=True,
-            )
+            state = replace(state, counted_table=True)
         if not is_void:
             self._stack.append(state)
             self._child_counts.append(0)
@@ -447,7 +448,15 @@ class _HtmlTableExtractor(HTMLParser):
             return
         if self._is_structurally_hidden_now():
             return
+        if self._in_table_depth == 0:
+            if low in _OUTSIDE_BLOCK_TAGS:
+                self._flush_outside_block()
+                self._outside_block_chunks = []
+                self._outside_block_line = line
+            elif low == "br" and self._outside_block_chunks is not None:
+                self._outside_block_chunks.append(" ")
         if will_count_table:
+            self._flush_outside_block()
             self._in_table_depth += 1
         elif low == "tr" and self._in_table_depth == 1:
             if len(self._table_rows) >= self.limits.max_rows:
@@ -477,6 +486,8 @@ class _HtmlTableExtractor(HTMLParser):
             return
         if low == "title":
             self._in_title = False
+        if self._in_table_depth == 0 and low in _OUTSIDE_BLOCK_TAGS:
+            self._flush_outside_block()
 
         if low == "table":
             for idx in range(len(self._stack) - 1, -1, -1):
@@ -508,6 +519,7 @@ class _HtmlTableExtractor(HTMLParser):
 
     def close(self) -> None:
         super().close()
+        self._flush_outside_block()
         if self._in_table_depth == 1:
             self._close_open_section()
 
@@ -523,10 +535,13 @@ class _HtmlTableExtractor(HTMLParser):
         if self._in_cell:
             self._cell_chunks.append(data)
         elif self._in_table_depth == 0:
-            cleaned = norm_html_ws(data)
-            if cleaned:
-                line, _ = self.getpos()
-                self._outside_text.append((line, cleaned))
+            if self._outside_block_chunks is not None:
+                self._outside_block_chunks.append(data)
+            else:
+                cleaned = norm_html_ws(data)
+                if cleaned:
+                    line, _ = self.getpos()
+                    self._outside_text.append((line, cleaned))
 
     def build_grid(self) -> ExtractedHtmlGrid:
         """Expand colspan/rowspan into a rectangular grid enforcing limits."""

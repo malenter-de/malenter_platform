@@ -243,6 +243,13 @@ def tokenize_js(
                     has_dot = True
                 j += 1
             raw = text[i:j]
+            if len(raw) > 1 and raw[0] == "0" and raw[1] != ".":
+                raise refusal(
+                    "invalid_number",
+                    f"{filename}:line {line}",
+                    "leading-zero numeric literal is ambiguous in JavaScript",
+                    snippet=raw,
+                )
             try:
                 num_val: int | float = float(raw) if has_dot else int(raw)
             except ValueError as exc:
@@ -355,6 +362,18 @@ def _parse_needed_rhs(
                 idx += 1
                 continue
             if sep.kind == "SYM" and sep.value == ")":
+                if (
+                    len(items) == 1
+                    and isinstance(items[0], (int, float))
+                    and not isinstance(items[0], bool)
+                ):
+                    if items[0] == 0:
+                        return [], idx + 1
+                    raise refusal(
+                        "ambiguous_array_constructor",
+                        f"{filename}:line {tok.line}",
+                        f"new Array({items[0]}) allocates empty slots in JavaScript for {var_name!r}",
+                    )
                 return items, idx + 1
             raise refusal(
                 "disallowed_js_expression",

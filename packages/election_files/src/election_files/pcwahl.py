@@ -119,11 +119,17 @@ def _parse_pcwahl_core(
     )
     stride1 = panz + 2
     expected_erg = reported_count * stride1
+    if len(erg) == expected_erg + 1 and erg[-1] != 0:
+        raise refusal(
+            "invalid_trailing_sentinel",
+            f"{filename}:line {erg_line}",
+            f"extra trailing entry in erg must be sentinel 0, got {erg[-1]}",
+        )
     if len(erg) not in (expected_erg, expected_erg + 1):
         raise refusal(
             "array_length_mismatch",
             f"{filename}:line {erg_line}",
-            f"erg has {len(erg)} entries, expected {expected_erg} (or +1 trailing sentinel)",
+            f"erg has {len(erg)} entries, expected {expected_erg} (or +1 trailing sentinel 0)",
         )
 
     has_second = "zwerg" in assigns or "zwpanz" in assigns
@@ -148,11 +154,17 @@ def _parse_pcwahl_core(
             )
         zwerg, zwerg_line = req_int_array(assigns, "zwerg", filename=filename)
         expected_zwerg = reported_count * (zwpanz + 2)
+        if len(zwerg) == expected_zwerg + 1 and zwerg[-1] != 0:
+            raise refusal(
+                "invalid_trailing_sentinel",
+                f"{filename}:line {zwerg_line}",
+                f"extra trailing entry in zwerg must be sentinel 0, got {zwerg[-1]}",
+            )
         if len(zwerg) not in (expected_zwerg, expected_zwerg + 1):
             raise refusal(
                 "array_length_mismatch",
                 f"{filename}:line {zwerg_line}",
-                f"zwerg has {len(zwerg)} entries, expected {expected_zwerg} (or +1 trailing sentinel)",
+                f"zwerg has {len(zwerg)} entries, expected {expected_zwerg} (or +1 trailing sentinel 0)",
             )
 
     titel = opt_str_var(assigns, "titel", filename=filename) or ""
@@ -205,7 +217,9 @@ def _parse_pcwahl_core(
     is_multi_area = len(groups) > 0
     if area_name is not None:
         if is_multi_area:
-            selected = select_units_for_area(beznamen, groups, area_name=area_name)
+            selected = select_units_for_area(
+                beznamen, groups, area_name=area_name, filename=filename
+            )
         else:
             if gemeinde and normalize_area_label(gemeinde) != normalize_area_label(area_name):
                 raise refusal(

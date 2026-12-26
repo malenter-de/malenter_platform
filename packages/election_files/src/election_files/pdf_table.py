@@ -27,11 +27,14 @@ from election_files.local_common import (
     is_municipality_part_name,
     parse_german_int,
     parse_supplied_area_key,
+    pure_status_from_text,
     refusal,
 )
 from election_files.pdf_checks import (
     ParsedPdfRow,
     check_pdf_row_identities,
+    join_stacked_status_lines,
+    promote_unnumbered_sum_row,
     verify_pdf_column_sums,
     verify_pdf_row_shares,
 )
@@ -219,7 +222,7 @@ def _build_unit(
     elif len(supplied_key) == 2:
         area_refs.append(AreaRef("state", supplied_key, area_name))
 
-    printed_name = (area_name or row.name) if row.is_total else (row.name or None)
+    printed_name = row.name or None
     return Unit(
         area_key=supplied_key,
         number=unit_number,
@@ -256,18 +259,18 @@ def _extract_rows_from_pages(
     *,
     filename: str,
 ) -> tuple[
-    list[tuple[str, str]],
+    list[tuple[str, str, float]],
     list[ParsedPdfRow],
     ParsedPdfRow | None,
     list[tuple[str, str]],
-    list[tuple[str, str]],
+    list[tuple[str, str, float]],
 ]:
     """Walk all PDF pages and return preamble, data rows, total row, side texts, remarks."""
-    preamble: list[tuple[str, str]] = []
+    preamble: list[tuple[str, str, float]] = []
     data_rows: list[ParsedPdfRow] = []
     total_row: ParsedPdfRow | None = None
     side_texts: list[tuple[str, str]] = []
-    remarks: list[tuple[str, str]] = []
+    remarks: list[tuple[str, str, float]] = []
     last_row: ParsedPdfRow | None = None
 
     num_col = next((c.index for c in layout.columns if c.role == "number"), None)
@@ -279,7 +282,7 @@ def _extract_rows_from_pages(
         for l_idx, line in enumerate(page.lines):
             ref = f"{filename}:page {page.page}:y={line.y0:.1f}"
             if page.page == 1 and l_idx < first_hdr_idx:
-                preamble.append((ref, line.text))
+                preamble.append((ref, line.text, line.y0))
                 continue
             if (page.page == 1 and l_idx in hdr_set) or (
                 page.page > 1 and line.text in layout.header_signatures
@@ -309,7 +312,7 @@ def _extract_rows_from_pages(
                 if outside_only:
                     side_texts.append((ref, " ".join(outside_only)))
                 if inside_only:
-                    remarks.append((ref, " ".join(inside_only)))
+                    remarks.append((ref, " ".join(inside_only), line.y0))
                 continue
 
             left_text, col_map, outside = assign_row_words(line, layout, filename=filename)
@@ -344,7 +347,7 @@ def _extract_rows_from_pages(
                     if part
                 ).strip()
                 if row_text:
-                    remarks.append((ref, row_text))
+                    remarks.append((ref, row_text, line.y0))
                 continue
 
             ints, inline_shares = _parse_numeric_cells(col_map, layout.columns, ref=ref)
@@ -383,41 +386,6 @@ def _extract_rows_from_pages(
     return preamble, data_rows, total_row, side_texts, remarks
 
 
-def _promote_unnumbered_sum_row(
-    data_rows: list[ParsedPdfRow],
-    columns: tuple[PdfColumn, ...],
-) -> ParsedPdfRow | None:
-    """Promote an unnumbered last row whose counts equal the column sums of rows above."""
-    if len(data_rows) < 2:
-        return None
-    last = data_rows[-1]
-    if last.number or is_municipality_part_name(last.name) or is_ballot_box_name(last.name):
-        return None
-    above = data_rows[:-1]
-    count_cols = [
-        c
-        for c in columns
-        if c.role not in ("number", "name", "turnout_share") and c.index in last.ints
-    ]
-    if len(count_cols) < 2:
-        return None
-    if all(
-        last.ints[c.index] == sum(r.ints.get(c.index, 0) for r in above) for c in count_cols
-    ) and any(last.ints[c.index] > 0 for c in count_cols):
-        data_rows.pop()
-        return ParsedPdfRow(
-            is_total=True,
-            source_ref=last.source_ref,
-            number="",
-            name=last.name,
-            ints=last.ints,
-            inline_shares=last.inline_shares,
-            paired_shares=last.paired_shares,
-            paired_share_ref=last.paired_share_ref,
-        )
-    return None
-
-
 def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """Return every preamble line that is not strictly a bare title or bare status."""
     out: list[tuple[str, str]] = []
@@ -425,7 +393,11 @@ def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str
         stripped = " ".join(text.split())
         if not stripped:
             continue
-        if _PURE_STATUS_RE.fullmatch(stripped) or _BARE_TITLE_RE.fullmatch(stripped):
+        if (
+            _PURE_STATUS_RE.fullmatch(stripped)
+            or pure_status_from_text(stripped) != "unstated"
+            or _BARE_TITLE_RE.fullmatch(stripped)
+        ):
             continue
         out.append((ref, stripped))
     return out
@@ -460,7 +432,7 @@ def read_pdf_table(
         extracted.pages, layout, filename=filename
     )
     if total_row is None:
-        total_row = _promote_unnumbered_sum_row(data_rows, layout.columns)
+        total_row = promote_unnumbered_sum_row(data_rows, layout.columns)
     if not data_rows and total_row is None:
         raise refusal("empty_pdf_table", filename, "no election data rows found in PDF table")
 
@@ -475,10 +447,12 @@ def read_pdf_table(
     if total_row is not None and data_rows:
         verify_pdf_column_sums(data_rows, total_row, layout.columns)
 
-    preamble_joined = " ".join(txt for _, txt in preamble)
+    preamble_joined_lines = join_stacked_status_lines(preamble)
+    remarks_joined_lines = join_stacked_status_lines(remarks)
+    preamble_joined = " ".join(txt for _, txt in preamble_joined_lines)
     el_kind, el_date, el_year = infer_election_kind_and_year(preamble_joined, filename=filename)
     result_status, status_notes = infer_result_status_from_texts(
-        [*preamble, *remarks], default_ref=filename
+        [*preamble_joined_lines, *remarks_joined_lines], default_ref=filename
     )
     notes: list[ReadingNote] = list(status_notes)
 
@@ -530,6 +504,14 @@ def read_pdf_table(
             source_ref=filename,
         )
     )
+    if area_name is not None:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Area name supplied: {area_name!r} was supplied by the caller.",
+                source_ref=filename,
+            )
+        )
 
     units = tuple(
         _build_unit(
@@ -570,7 +552,7 @@ def read_pdf_table(
                 source_ref=side_texts[0][0],
             )
         )
-    for ref, txt in [*_collect_preamble_remarks(preamble), *remarks]:
+    for ref, txt in [*_collect_preamble_remarks(preamble_joined_lines), *remarks_joined_lines]:
         notes.append(ReadingNote(code="source_remark", message=txt, source_ref=ref))
 
     return Reading(

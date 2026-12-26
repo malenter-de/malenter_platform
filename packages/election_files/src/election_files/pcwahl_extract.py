@@ -344,27 +344,36 @@ def _unit_name_matches_area(unit_name: str, area_name: str) -> bool:
     return rest[0].isdigit()
 
 
+def _resolve_group_selection(
+    beznamen: list[str], groups: list[tuple[int, str, list[int]]], area_name: str
+) -> list[int]:
+    target = normalize_area_label(area_name)
+    group_matches = [m for _g, gname, m in groups if normalize_area_label(gname) == target]
+    if group_matches:
+        return list(dict.fromkeys(idx for members in group_matches for idx in members))
+    return [idx for idx, name in enumerate(beznamen) if _unit_name_matches_area(name, area_name)]
+
+
 def select_units_for_area(
     beznamen: list[str],
     groups: list[tuple[int, str, list[int]]],
     *,
     area_name: str,
+    filename: str = "",
 ) -> list[int]:
-    """Select 0-based unit indices belonging to ``area_name`` by group name or unit prefix."""
-    target = normalize_area_label(area_name)
-    group_matches = [
-        members for _gid, gname, members in groups if normalize_area_label(gname) == target
-    ]
-    if len(group_matches) == 1:
-        return list(group_matches[0])
-    if len(group_matches) > 1:
-        seen: list[int] = []
-        for members in group_matches:
-            for idx in members:
-                if idx not in seen:
-                    seen.append(idx)
-        return seen
-    return [idx for idx, name in enumerate(beznamen) if _unit_name_matches_area(name, area_name)]
+    """Select 0-based unit indices belonging to ``area_name``; refuse ambiguous non-leading matches."""
+    selected = _resolve_group_selection(beznamen, groups, area_name)
+    selected_set = set(selected)
+    word_pat = re.compile(rf"(?<!\w){re.escape(normalize_area_label(area_name))}(?!\w)")
+    for idx, name in enumerate(beznamen):
+        if idx not in selected_set and word_pat.search(normalize_area_label(name)):
+            place = f"{filename}:beznamen[{idx + 1}]" if filename else f"beznamen[{idx + 1}]"
+            raise refusal(
+                "ambiguous_area_unit",
+                place,
+                f"unit {name!r} mentions area {area_name!r} outside the leading position",
+            )
+    return selected
 
 
 def _name_matches_group_tokens(unit_name: str, group_tokens: list[str]) -> bool:
@@ -581,13 +590,11 @@ def check_printed_turnout_shares(
             if i not in checked_indices and grwbet[i].strip()
         ]
         if extras:
+            joined = ", ".join(repr(x) for x in extras)
             notes.append(
                 ReadingNote(
                     code="source_remark",
-                    message=(
-                        "Unchecked group turnout shares (grwbet): "
-                        f"{', '.join(repr(x) for x in extras)} (no matching group)"
-                    ),
+                    message=f"Unchecked group turnout shares (grwbet): {joined} (no matching group)",
                     source_ref=grwbet_ref,
                 )
             )

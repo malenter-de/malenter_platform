@@ -62,8 +62,19 @@ _BALLOT_BOX_NAME_RE = re.compile(
     re.IGNORECASE,
 )
 _TRAILING_ROMAN_DISTRICT_RE = re.compile(r"\s(?:I|II|III|IV|V|VI)\s*$")
-_PY_QUOTED_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"")
-_LONG_RUN_RE = re.compile(r"\S{60,}")
+_REPEAT_CHUNK_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|\d{12,}|\S{35,}")
+_PURE_PRELIM_RE = re.compile(
+    r"^(?:vorl(?:ä|ae)ufig(?:es)?(?:\s+(?:end)?ergebnis)?|zwischenergebnis)[.!:]?$",
+    re.IGNORECASE,
+)
+_PURE_FINAL_RE = re.compile(
+    r"^(?:endergebnis|endg(?:ü|ue)ltig(?:es)?(?:\s+(?:end)?ergebnis)?)[.!:]?$",
+    re.IGNORECASE,
+)
+_PURE_CORRECTED_RE = re.compile(
+    r"^(?:berichtigt(?:es)?(?:\s+(?:end)?ergebnis)?|korrigiert(?:es)?(?:\s+(?:end)?ergebnis)?)[.!:]?$",
+    re.IGNORECASE,
+)
 _RESIDUAL_GROUP_NAMES: frozenset[str] = frozenset(
     {"sonstige", "sonst.", "übrige", "uebrige", "wgr/eb"}
 )
@@ -115,27 +126,29 @@ def truncate_snippet(text: str, *, max_chars: int = MAX_REFUSAL_SNIPPET_CHARS) -
 
 
 def _cap_detail(detail: str, *, max_quote_chars: int) -> tuple[str, int]:
-    """Cap embedded quoted file excerpts in ``detail`` to ``max_quote_chars`` total."""
+    """Cap all file-derived excerpts (quoted text, long numbers, long runs) to ``max_quote_chars``."""
+    matches = list(_REPEAT_CHUNK_RE.finditer(detail))
+    if not matches:
+        return (truncate_snippet(detail, max_chars=200), 0) if len(detail) > 220 else (detail, 0)
+    per_slot = max(8, min(40, max_quote_chars // len(matches)))
     remaining, used = max_quote_chars, 0
 
-    def _cap_quoted(match: re.Match[str]) -> str:
+    def _cap_chunk(match: re.Match[str]) -> str:
         nonlocal remaining, used
         token = match.group(0)
-        q, inner = token[0], token[1:-1]
-        slot_cap = min(40, remaining)
+        q = token[0] if len(token) >= 2 and token[0] in ("'", '"') and token[-1] == token[0] else ""
+        inner = token[1:-1] if q else token
+        slot_cap = min(per_slot, remaining)
         if len(inner) <= slot_cap:
             remaining -= len(inner)
             used += len(inner)
             return token
-        if slot_cap <= 3:
-            return f"{q}...{q}"
-        short = truncate_snippet(inner, max_chars=slot_cap)
-        remaining -= len(short)
+        short = "..." if slot_cap <= 3 else truncate_snippet(inner, max_chars=slot_cap)
+        remaining = max(0, remaining - len(short))
         used += len(short)
-        return f"{q}{short}{q}"
+        return f"{q}{short}{q}" if q else short
 
-    capped = _PY_QUOTED_RE.sub(_cap_quoted, detail)
-    capped = _LONG_RUN_RE.sub(lambda m: truncate_snippet(m.group(0), max_chars=40), capped)
+    capped = _REPEAT_CHUNK_RE.sub(_cap_chunk, detail)
     return (truncate_snippet(capped, max_chars=200), used) if len(capped) > 220 else (capped, used)
 
 
@@ -162,9 +175,7 @@ def read_bounded_bytes(path: Path, *, limits: LocalReaderLimits) -> tuple[bytes,
     with path.open("rb") as handle:
         raw = handle.read(limits.max_file_bytes + 1)
     if len(raw) > limits.max_file_bytes:
-        raise refusal(
-            "file_size_limit", path.name, f"file size exceeds limit {limits.max_file_bytes} bytes"
-        )
+        raise refusal("file_size_limit", path.name, f"size exceeds limit {limits.max_file_bytes}")
     return raw, hashlib.sha256(raw).hexdigest()
 
 
@@ -254,7 +265,7 @@ def parse_german_int(text: str, *, place: str) -> int:
         return int(raw_digits)
     except ValueError as exc:
         raise refusal(
-            "invalid_integer", place, f"integer unparseable: {exc}", snippet=text
+            "invalid_integer", place, "integer exceeds digit limit", snippet=text
         ) from exc
 
 
@@ -346,17 +357,16 @@ def check_share(
     return None
 
 
-def _status_from_text(text: str | None) -> ResultStatus:
-    if not text:
+def pure_status_from_text(text: str | None) -> ResultStatus:
+    """Map a text to a ``ResultStatus`` only when the text *is* a pure state statement."""
+    cleaned = " ".join(html.unescape(text).split()).strip() if text else ""
+    if not cleaned:
         return "unstated"
-    low = " ".join(html.unescape(text).lower().split())
-    if "vorläufig" in low or "vorlaeufig" in low or "zwischenergebnis" in low:
+    if _PURE_PRELIM_RE.fullmatch(cleaned):
         return "preliminary"
-    if "berichtigt" in low or "korrektur" in low:
+    if _PURE_CORRECTED_RE.fullmatch(cleaned):
         return "corrected"
-    if "endergebnis" in low or "endgültig" in low or "endgueltig" in low:
-        return "final"
-    return "unstated"
+    return "final" if _PURE_FINAL_RE.fullmatch(cleaned) else "unstated"
 
 
 def infer_result_status(
@@ -368,8 +378,8 @@ def infer_result_status(
     source_ref: str,
 ) -> tuple[ResultStatus, list[ReadingNote]]:
     """Determine ``ResultStatus`` from heading(s) and flags; note any disagreement."""
-    primary_status = _status_from_text(heading)
-    alt_status = _status_from_text(alt_heading)
+    primary_status = pure_status_from_text(heading)
+    alt_status = pure_status_from_text(alt_heading)
     heading_status = primary_status if primary_status != "unstated" else alt_status
     notes: list[ReadingNote] = []
     conflict = False
@@ -422,7 +432,7 @@ def infer_result_status(
     if about_text:
         about_match = _ABOUT_STATUS_RE.search(html.unescape(about_text))
         if about_match is not None:
-            about_status = _status_from_text(about_match.group(1))
+            about_status = pure_status_from_text(about_match.group(1))
             if about_status != "unstated":
                 expected_ref = (
                     heading_status
@@ -462,7 +472,7 @@ def infer_result_status_from_texts(
         cleaned = " ".join(html.unescape(raw).split())
         if not cleaned:
             continue
-        status = _status_from_text(cleaned)
+        status = pure_status_from_text(cleaned)
         if status != "unstated" and status not in seen_statuses:
             seen_statuses.add(status)
             distinct.append((status, cleaned, ref))
@@ -543,22 +553,15 @@ def infer_election_kind_and_year(
     return kind, el_date, year
 
 
-def classify_local_option_kind(
-    name: str,
-    *,
-    election_kind: ElectionKind | None,
-) -> OptionKind:
+def classify_local_option_kind(name: str, *, election_kind: ElectionKind | None) -> OptionKind:
     """Classify an option as ``candidate``, ``group``, or ``list``."""
     cleaned = " ".join(name.split())
     if election_kind in {"mayor", "district_administrator"}:
         return "candidate"
     if cleaned.lower() in _RESIDUAL_GROUP_NAMES:
         return "group"
-    if _PERSON_PREFIX_RE.match(cleaned) and not _PARTY_WORDS_RE.search(cleaned):
-        return "candidate"
-    if _SURNAME_COMMA_RE.fullmatch(cleaned) and not _PARTY_WORDS_RE.search(cleaned):
-        return "candidate"
-    return "list"
+    is_person = _PERSON_PREFIX_RE.match(cleaned) or _SURNAME_COMMA_RE.fullmatch(cleaned)
+    return "candidate" if is_person and not _PARTY_WORDS_RE.search(cleaned) else "list"
 
 
 def normalize_area_label(name: str) -> str:
