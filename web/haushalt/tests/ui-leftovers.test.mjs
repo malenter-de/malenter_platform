@@ -11,6 +11,7 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const financeStatsApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
 
@@ -228,5 +229,333 @@ test("Brief 4 (browser): long ring labels fit cleanly from 320 to 1280 px withou
 		}
 	} finally {
 		await longServer.close();
+	}
+});
+
+test("Brief 5 (browser): at 375 px no middot separator stands alone on a line and figure card labels never crush into a narrow column", async (t) => {
+	if (!browser || !server) {
+		t.skip("headless Chromium not available");
+		return;
+	}
+	// Build a temporary copy of fixture-taxes with two curated topics:
+	// 1) an items topic whose accounts come from two units (two source links in .topic-provenance),
+	// 2) an expense topic whose TotalsStrip carries "Zuschuss der Gemeinde · 2026, geplant".
+	const topicApiDir = path.join(tmpDir, "topic-wrap-api");
+	const topicDistDir = path.join(tmpDir, "topic-wrap-dist");
+	await cp(taxesApiRoot, topicApiDir, { recursive: true });
+
+	const topicsPath = path.join(topicApiDir, "v1/budget/999990000000/topics.json");
+	const topicsJson = JSON.parse(await readFile(topicsPath, "utf8"));
+	topicsJson.topics = [
+		{
+			id: "abgaben-test",
+			name_de: "Abgaben und Umlagen",
+			name_en: "Levies and contributions",
+			description_de: "Laufende Abgaben an Kreis und Land.",
+			description_en: "Ongoing levies to county and state.",
+			measure: "expenses",
+			featured: true,
+			synonyms_de: [],
+			synonyms_en: [],
+			codes: [],
+			unit_names: [],
+			link_development: false,
+			items: ["531100", "531200"],
+			items_group_rest: false,
+			has_any_planning: false,
+			has_part_count_variation: false,
+			has_composition_change: false,
+			core_series: null,
+			items_course: null,
+			years: [
+				{
+					fiscal_year: 2026,
+					is_planning: false,
+					is_missing: false,
+					in_course: false,
+					has_page: true,
+					source_plan_year: 2026,
+					source_role: "plan",
+					supplement: null,
+					best_basis: "plan",
+					missing_reason_kind: null,
+					missing_reason_plan_year: null,
+					missing_reason_supplement: null,
+					restated_from_plan_year: null,
+					amount_eur: 2_400_000,
+					original_amount_eur: null,
+					own_income_eur: null,
+					subsidy_eur: null,
+					actual_eur: null,
+					planned_eur: 2_400_000,
+					planning_eur: null,
+					actual_own_income_eur: null,
+					actual_subsidy_eur: null,
+					planned_own_income_eur: null,
+					planned_subsidy_eur: null,
+					interest_paid_eur: null,
+					interest_income_eur: null,
+					net_interest_eur: null,
+					unit_total_eur: 2_400_000,
+					figure_kind: "planned",
+					part_count: 2,
+					covered_node_ids: [],
+					leaf_unit_slugs: ["produktbudget-61100", "produktbudget-61200"],
+					composition_changed: false,
+					added_parts: [],
+					removed_parts: [],
+					parts: [
+						{
+							id: "unit-produktbudget-61100",
+							kind: "unit",
+							label: "Allgemeine Finanzwirtschaft",
+							code: "6.1.1",
+							slug: "produktbudget-61100",
+							expenses_eur: 1_900_000,
+							income_eur: 0,
+						},
+						{
+							id: "unit-produktbudget-61200",
+							kind: "unit",
+							label: "Sonstige allgemeine Finanzwirtschaft",
+							code: "6.1.2",
+							slug: "produktbudget-61200",
+							expenses_eur: 500_000,
+							income_eur: 0,
+						},
+					],
+					accounts: {
+						mode: "items",
+						total_eur: 2_400_000,
+						original_total_eur: null,
+						cut_to_zero_by_supplement: false,
+						dropped_supplement_number: null,
+						dropped_original_items: [],
+						dropped_rows: [],
+						has_tax_overview_filled_rows: false,
+						tax_overview_source: null,
+						entries: [
+							{
+								id: "acc-1",
+								item: "531100",
+								label: "Kreisumlage",
+								display_label: "Kreisumlage",
+								label_truncated: false,
+								amount_eur: 1_900_000,
+								is_other_group: false,
+								grouped_count: 1,
+								is_row_fallback: false,
+							},
+							{
+								id: "acc-2",
+								item: "531200",
+								label: "Gewerbesteuerumlage",
+								display_label: "Gewerbesteuerumlage",
+								label_truncated: false,
+								amount_eur: 500_000,
+								is_other_group: false,
+								grouped_count: 1,
+								is_row_fallback: false,
+							},
+						],
+						sources: [
+							{
+								slug: "produktbudget-61100",
+								code: "6.1.1",
+								name: "Allgemeine Finanzwirtschaft, Steuern und allgemeine Zuweisungen",
+								pages: [],
+								has_null_page: false,
+							},
+							{
+								slug: "produktbudget-61200",
+								code: "6.1.2",
+								name: "Sonstige allgemeine Finanzwirtschaft und allgemeine Umlagen",
+								pages: [105, 106],
+								has_null_page: false,
+							},
+						],
+					},
+				},
+			],
+		},
+		{
+			id: "kitas-test",
+			name_de: "Kitas und Betreuung",
+			name_en: "Daycare",
+			description_de: "Laufende Kosten der Kinderbetreuung.",
+			description_en: "Ongoing daycare expenses.",
+			measure: "expenses",
+			featured: true,
+			synonyms_de: [],
+			synonyms_en: [],
+			codes: ["2.1.1"],
+			unit_names: [],
+			link_development: false,
+			items: [],
+			items_group_rest: false,
+			has_any_planning: false,
+			has_part_count_variation: false,
+			has_composition_change: false,
+			core_series: null,
+			items_course: null,
+			years: [
+				{
+					fiscal_year: 2026,
+					is_planning: false,
+					is_missing: false,
+					in_course: false,
+					has_page: true,
+					source_plan_year: 2026,
+					source_role: "plan",
+					supplement: null,
+					best_basis: "plan",
+					missing_reason_kind: null,
+					missing_reason_plan_year: null,
+					missing_reason_supplement: null,
+					restated_from_plan_year: null,
+					amount_eur: 4_200_000,
+					original_amount_eur: null,
+					own_income_eur: 4_200_000,
+					subsidy_eur: 0,
+					actual_eur: null,
+					planned_eur: 4_200_000,
+					planning_eur: null,
+					actual_own_income_eur: null,
+					actual_subsidy_eur: null,
+					planned_own_income_eur: 4_200_000,
+					planned_subsidy_eur: 0,
+					interest_paid_eur: null,
+					interest_income_eur: null,
+					net_interest_eur: null,
+					unit_total_eur: 4_200_000,
+					figure_kind: "planned",
+					part_count: 1,
+					covered_node_ids: ["unit-produktbudget-21101"],
+					leaf_unit_slugs: ["produktbudget-21101"],
+					composition_changed: false,
+					added_parts: [],
+					removed_parts: [],
+					parts: [
+						{
+							id: "unit-produktbudget-21101",
+							kind: "unit",
+							label: "Grundschule",
+							code: "2.1.1.01",
+							slug: "produktbudget-21101",
+							expenses_eur: 4_200_000,
+							income_eur: 4_200_000,
+						},
+					],
+					accounts: null,
+				},
+			],
+		},
+	];
+	await writeFile(topicsPath, JSON.stringify(topicsJson));
+
+	buildSiteToOutDir(topicApiDir, topicDistDir, {
+		BEVOELKERUNG_API_DIR: popApiRoot,
+		FINANZSTATISTIK_API_DIR: financeStatsApiRoot,
+	});
+
+	const topicServer = await startDistServer(topicDistDir);
+	try {
+		await browser.setViewport(375, 812);
+
+		// 1. Two-source topic page: no lone "·" separator on its own line at 375 px or across any narrow width (220-360 px).
+		await browser.goto(`${topicServer.origin}/2026/themen/abgaben-test/`);
+		await browser.setViewport(375, 812);
+		const loneSeps = await browser.eval(`(() => {
+			const bad = [];
+			const findLoneSepsIn = (el) => {
+				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+				let node;
+				while ((node = walker.nextNode())) {
+					const text = node.textContent || "";
+					for (let idx = text.indexOf("·"); idx !== -1; idx = text.indexOf("·", idx + 1)) {
+						const sepRange = document.createRange();
+						sepRange.setStart(node, idx);
+						sepRange.setEnd(node, idx + 1);
+						const sepRect = sepRange.getBoundingClientRect();
+						if (sepRect.width === 0 || sepRect.height === 0) continue;
+						const block = node.parentElement?.closest("p, li, dt, dd, div, h1, h2, h3, summary") || el;
+						const bw = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+						let sameLineOther = false;
+						let other;
+						while ((other = bw.nextNode())) {
+							const t = other.textContent || "";
+							for (let j = 0; j < t.length; j += 1) {
+								if (/\\s|·/.test(t[j])) continue;
+								const r = document.createRange();
+								r.setStart(other, j);
+								r.setEnd(other, j + 1);
+								const rect = r.getBoundingClientRect();
+								if (rect.width === 0 || rect.height === 0) continue;
+								const midSep = (sepRect.top + sepRect.bottom) / 2;
+								if (midSep >= rect.top - 4 && midSep <= rect.bottom + 4) {
+									sameLineOther = true;
+									break;
+								}
+							}
+							if (sameLineOther) break;
+						}
+						if (!sameLineOther) {
+							return { blockText: block.textContent?.trim().slice(0, 120), sepTop: Math.round(sepRect.top) };
+						}
+					}
+				}
+				return null;
+			};
+			const mainHit = findLoneSepsIn(document.querySelector("main") || document.body);
+			if (mainHit) bad.push({ w: 375, ...mainHit });
+			const prov = document.querySelector("[data-topic-provenance]");
+			const hasProv = Boolean(prov);
+			if (prov) {
+				const origW = prov.style.width;
+				for (let w = 220; w <= 360; w += 4) {
+					prov.style.width = w + "px";
+					const hit = findLoneSepsIn(prov);
+					if (hit) {
+						bad.push({ w, ...hit });
+						break;
+					}
+				}
+				prov.style.width = origW;
+			}
+			return { hasProv, bad };
+		})()`);
+		assert.equal(loneSeps.hasProv, true, "expected [data-topic-provenance] on two-source topic page");
+		assert.deepEqual(loneSeps.bad, [], "no middot separator may stand alone on a line on a two-source topic page");
+
+		// 2. Expense topic page: figure card dt ("Zuschuss der Gemeinde · 2026, geplant") must not crush into a narrow column.
+		await browser.setViewport(375, 812);
+		await browser.goto(`${topicServer.origin}/2026/themen/kitas-test/`);
+		const cardCheck = await browser.eval(`(() => {
+			const card = document.querySelector(".fig-card[data-totals-item='result']");
+			if (!card) return null;
+			const dt = card.querySelector("dt");
+			const dtRect = dt.getBoundingClientRect();
+			const cardRect = card.getBoundingClientRect();
+			const range = document.createRange();
+			range.selectNodeContents(dt);
+			return {
+				dtText: dt.textContent?.trim(),
+				dtW: Math.round(dtRect.width),
+				cardW: Math.round(cardRect.width),
+				dtLines: range.getClientRects().length,
+			};
+		})()`);
+		assert.ok(cardCheck, "expected subsidy figure card on topic page");
+		assert.ok(
+			cardCheck.dtW >= 220,
+			`subsidy figure card dt must not wrap into a narrow column at 375 px (got dtW=${cardCheck.dtW}px, lines=${cardCheck.dtLines}, text="${cardCheck.dtText}")`,
+		);
+		assert.equal(
+			cardCheck.dtLines,
+			1,
+			`subsidy figure card dt "${cardCheck.dtText}" should sit cleanly on 1 line at 375 px (got ${cardCheck.dtLines})`,
+		);
+	} finally {
+		await topicServer.close();
 	}
 });
