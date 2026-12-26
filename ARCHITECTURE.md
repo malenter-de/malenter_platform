@@ -476,7 +476,7 @@ migrations and the platform schemas' (`core`, `haushalt`, `beteiligungen`, `bevo
 `finanzstatistik`, `termine`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
 the domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
-`core.source`, `core.document`, `core.organisation` (with `core.organisation_id_seq`)
+`core.source`, `core.document`, may `INSERT` and `UPDATE` (no `DELETE`) rows in `core.organisation` (with `core.organisation_id_seq`)
 and `core.organisation_relation` (with `core.organisation_relation_id_seq`), and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on

@@ -606,7 +606,7 @@ def store_organisation(
     valid_from: date | None = None,
     valid_to: date | None = None,
 ) -> int:
-    """Insert an organisation period into ``core.organisation`` or reuse an identical existing row."""
+    """Insert or update an organisation period in ``core.organisation``."""
     if not _SLUG_RE.fullmatch(key):
         msg = f"Invalid organisation key {key!r}; expected lowercase ASCII slug."
         raise OrganisationError(msg)
@@ -642,6 +642,7 @@ def store_organisation(
         (key, valid_from),
     ).fetchone()
     if existing is not None:
+        existing_id = int(existing[0])
         expected = (
             register_key,
             kind,
@@ -653,13 +654,54 @@ def store_organisation(
             valid_to,
         )
         actual = tuple(existing[1:9])
-        if actual != expected:
+        if actual == expected:
+            return existing_id
+        overlapping = cur.execute(
+            """
+            SELECT id, valid_from, valid_to
+            FROM core.organisation
+            WHERE key = %s
+              AND valid_from IS DISTINCT FROM %s
+              AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
+              AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
+            ORDER BY valid_from ASC NULLS FIRST, id ASC
+            LIMIT 1
+            """,
+            (key, valid_from, valid_from, valid_from, valid_to, valid_to),
+        ).fetchone()
+        if overlapping is not None:
             msg = (
-                f"Organisation ({key!r}, valid_from={valid_from}) already exists with differing "
-                f"attributes (stored={actual!r}, requested={expected!r})."
+                f"Organisation {key!r} already exists as id={int(overlapping[0])} for "
+                f"{format_period(overlapping[1], overlapping[2])}, overlapping requested period "
+                f"{format_period(valid_from, valid_to)}."
             )
             raise OrganisationError(msg)
-        return int(existing[0])
+        cur.execute(
+            """
+            UPDATE core.organisation
+            SET register_key = %s,
+                kind = %s,
+                name = %s,
+                purpose_de = %s,
+                purpose_en = %s,
+                seat_area_id = %s,
+                area_id = %s,
+                valid_to = %s
+            WHERE id = %s
+            """,
+            (
+                register_key,
+                kind,
+                name,
+                purpose_de,
+                purpose_en,
+                seat_area_id,
+                area_id,
+                valid_to,
+                existing_id,
+            ),
+        )
+        return existing_id
 
     overlapping = cur.execute(
         """
@@ -710,6 +752,51 @@ def store_organisation(
     return int(row[0])
 
 
+def _validate_db_share_sums_for_held(
+    cur: psycopg.Cursor[Any],
+    *,
+    held_id: int,
+    held_key: str,
+    exclude_relation_id: int | None = None,
+    candidate: OrganisationRelationEntry | None = None,
+) -> None:
+    if exclude_relation_id is not None:
+        existing_shares = cur.execute(
+            """
+            SELECT r.holder_id, o.key, r.share_pct, r.valid_from, r.valid_to
+            FROM core.organisation_relation r
+            JOIN core.organisation o ON o.id = r.holder_id
+            WHERE r.held_id = %s AND r.kind = 'share' AND r.share_pct IS NOT NULL
+              AND r.id <> %s
+            """,
+            (held_id, exclude_relation_id),
+        ).fetchall()
+    else:
+        existing_shares = cur.execute(
+            """
+            SELECT r.holder_id, o.key, r.share_pct, r.valid_from, r.valid_to
+            FROM core.organisation_relation r
+            JOIN core.organisation o ON o.id = r.holder_id
+            WHERE r.held_id = %s AND r.kind = 'share' AND r.share_pct IS NOT NULL
+            """,
+            (held_id,),
+        ).fetchall()
+    combined = [
+        OrganisationRelationEntry(
+            holder=str(r[1]),
+            held=held_key,
+            kind="share",
+            share_pct=Decimal(str(r[2])),
+            valid_from=r[3],
+            valid_to=r[4],
+        )
+        for r in existing_shares
+    ]
+    if candidate is not None:
+        combined.append(candidate)
+    _validate_share_sums(combined)
+
+
 def store_organisation_relation(
     cur: psycopg.Cursor[Any],
     *,
@@ -722,8 +809,9 @@ def store_organisation_relation(
     valid_to: date | None = None,
     document_id: int | None = None,
     source_note: str | None = None,
+    validate_share_sum: bool = True,
 ) -> int:
-    """Validate and insert an organisation relation, refusing unknown ids, overlaps or share > 100 %."""
+    """Validate and insert or update an organisation relation, refusing overlaps or share > 100 %."""
     if kind not in ORGANISATION_RELATION_KINDS:
         allowed = ", ".join(sorted(ORGANISATION_RELATION_KINDS))
         msg = f"Unknown relation kind {kind!r}; expected one of ({allowed})."
@@ -766,6 +854,7 @@ def store_organisation_relation(
         (holder_id, held_id, kind, valid_from),
     ).fetchone()
     if existing is not None:
+        existing_id = int(existing[0])
         if (
             existing[1] == share_pct
             and existing[2] == capital_eur
@@ -773,12 +862,54 @@ def store_organisation_relation(
             and existing[4] == document_id
             and existing[5] == source_note
         ):
-            return int(existing[0])
-        msg = (
-            f"Relation ({by_id[holder_id]!r} -> {by_id[held_id]!r}, {kind!r}, "
-            f"valid_from={valid_from}) already exists with differing attributes."
+            return existing_id
+        overlapping = cur.execute(
+            """
+            SELECT id, valid_from, valid_to
+            FROM core.organisation_relation
+            WHERE holder_id = %s AND held_id = %s AND kind = %s
+              AND valid_from IS DISTINCT FROM %s
+              AND (%s::date IS NULL OR valid_to IS NULL OR %s::date <= valid_to)
+              AND (valid_from IS NULL OR %s::date IS NULL OR valid_from <= %s::date)
+            LIMIT 1
+            """,
+            (holder_id, held_id, kind, valid_from, valid_from, valid_from, valid_to, valid_to),
+        ).fetchone()
+        if overlapping is not None:
+            msg = (
+                f"Relation ({by_id[holder_id]!r} -> {by_id[held_id]!r}, {kind!r}) already exists for "
+                f"{format_period(overlapping[1], overlapping[2])}, overlapping requested period "
+                f"{format_period(valid_from, valid_to)}."
+            )
+            raise OrganisationError(msg)
+        if validate_share_sum and kind == "share" and share_pct is not None:
+            _validate_db_share_sums_for_held(
+                cur,
+                held_id=held_id,
+                held_key=by_id[held_id],
+                exclude_relation_id=existing_id,
+                candidate=OrganisationRelationEntry(
+                    holder=by_id[holder_id],
+                    held=by_id[held_id],
+                    kind="share",
+                    share_pct=share_pct,
+                    valid_from=valid_from,
+                    valid_to=valid_to,
+                ),
+            )
+        cur.execute(
+            """
+            UPDATE core.organisation_relation
+            SET share_pct = %s,
+                capital_eur = %s,
+                valid_to = %s,
+                document_id = %s,
+                source_note = %s
+            WHERE id = %s
+            """,
+            (share_pct, capital_eur, valid_to, document_id, source_note, existing_id),
         )
-        raise OrganisationError(msg)
+        return existing_id
 
     overlapping = cur.execute(
         """
@@ -800,38 +931,20 @@ def store_organisation_relation(
         )
         raise OrganisationError(msg)
 
-    if kind == "share" and share_pct is not None:
-        existing_shares = cur.execute(
-            """
-            SELECT r.holder_id, o.key, r.share_pct, r.valid_from, r.valid_to
-            FROM core.organisation_relation r
-            JOIN core.organisation o ON o.id = r.holder_id
-            WHERE r.held_id = %s AND r.kind = 'share' AND r.share_pct IS NOT NULL
-            """,
-            (held_id,),
-        ).fetchall()
-        combined = [
-            OrganisationRelationEntry(
-                holder=str(r[1]),
-                held=by_id[held_id],
-                kind="share",
-                share_pct=Decimal(str(r[2])),
-                valid_from=r[3],
-                valid_to=r[4],
-            )
-            for r in existing_shares
-        ]
-        combined.append(
-            OrganisationRelationEntry(
+    if validate_share_sum and kind == "share" and share_pct is not None:
+        _validate_db_share_sums_for_held(
+            cur,
+            held_id=held_id,
+            held_key=by_id[held_id],
+            candidate=OrganisationRelationEntry(
                 holder=by_id[holder_id],
                 held=by_id[held_id],
                 kind="share",
                 share_pct=share_pct,
                 valid_from=valid_from,
                 valid_to=valid_to,
-            )
+            ),
         )
-        _validate_share_sums(combined)
 
     row = cur.execute(
         """
@@ -908,15 +1021,17 @@ def sync_organisations_config(
                 return org_ids[(cand.key, cand.valid_from)]
         return latest_id_by_key[key]
 
+    touched_share_held: dict[int, str] = {}
     for rel in config.relations:
         # Match relation to the organisation period overlapping the relation's start, else latest.
         holder_candidates = [o for o in config.organisations if o.key == rel.holder]
         held_candidates = [o for o in config.organisations if o.key == rel.held]
+        held_id = _pick_org_id(held_candidates, rel.held, rel.valid_from, rel.valid_to)
 
         store_organisation_relation(
             cur,
             holder_id=_pick_org_id(holder_candidates, rel.holder, rel.valid_from, rel.valid_to),
-            held_id=_pick_org_id(held_candidates, rel.held, rel.valid_from, rel.valid_to),
+            held_id=held_id,
             kind=rel.kind,
             share_pct=rel.share_pct,
             capital_eur=rel.capital_eur,
@@ -924,6 +1039,12 @@ def sync_organisations_config(
             valid_to=rel.valid_to,
             document_id=document_id,
             source_note=rel.source_note,
+            validate_share_sum=False,
         )
+        if rel.kind == "share" and rel.share_pct is not None:
+            touched_share_held[held_id] = rel.held
+
+    for held_id, held_key in touched_share_held.items():
+        _validate_db_share_sums_for_held(cur, held_id=held_id, held_key=held_key)
 
     return org_ids

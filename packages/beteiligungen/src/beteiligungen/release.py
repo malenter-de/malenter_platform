@@ -28,6 +28,7 @@ from beteiligungen.instance import load_instance_state
 from haushaltsrecht import StateProfile, get_state_profile
 from malenter.freeze import is_valid_uri
 from malenter.instance import InstanceConfig
+from malenter.organisations import load_organisations_config
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
     DatasetReleaseSpec,
@@ -152,6 +153,7 @@ _SELECT_LOADED_ORGS_SQL = """
     FROM core.organisation o
     LEFT JOIN core.area sa ON sa.id = o.seat_area_id
     LEFT JOIN core.area ma ON ma.id = o.area_id
+    WHERE o.key = ANY(%s)
     ORDER BY o.key ASC, o.valid_from ASC NULLS FIRST
 """
 
@@ -171,6 +173,7 @@ _SELECT_LOADED_RELATIONS_SQL = """
     JOIN core.organisation ho ON ho.id = r.holder_id
     JOIN core.organisation he ON he.id = r.held_id
     LEFT JOIN core.document d ON d.id = r.document_id
+    WHERE ho.key = ANY(%s) AND he.key = ANY(%s)
     ORDER BY ho.key ASC, he.key ASC, r.kind ASC, r.valid_from ASC NULLS FIRST
 """
 
@@ -189,8 +192,8 @@ _SELECT_LOADED_FACTS_SQL = """
         f.precision_eur,
         f.overview,
         f.printed_name,
-        EXTRACT(YEAR FROM d.source_date)::integer,
-        d.kind,
+        f.document_year,
+        f.document_kind,
         d.title,
         d.official_url,
         d.sha256,
@@ -206,14 +209,14 @@ _SELECT_LOADED_FACTS_SQL = """
     JOIN core.organisation o ON o.id = f.organisation_id
     LEFT JOIN core.organisation ho ON ho.id = f.holder_organisation_id
     JOIN core.document d ON d.id = f.document_id
-    JOIN core.source s ON s.id = d.source_id
+    JOIN core.source s ON s.id = f.source_id
     WHERE a.ars = %s
     ORDER BY
         o.key ASC,
         f.fiscal_year ASC,
         f.metric ASC,
         f.basis ASC,
-        d.source_date ASC NULLS LAST,
+        f.document_year ASC,
         d.sha256 ASC
 """
 
@@ -388,9 +391,27 @@ class HoldingsReleaseResult:
 @dataclass
 class _ReleasePreState:
     profile: StateProfile
+    allowed_org_keys: tuple[str, ...]
     selected_by_id: dict[int, bool] = field(default_factory=dict)
     conflict_status_by_id: dict[int, str] = field(default_factory=dict)
     conflict_checks: list[ConflictCheckRow] = field(default_factory=list)
+    recomputed_sum_checks: dict[tuple[str, str, str, str], tuple[Decimal, str, str | None]] = field(
+        default_factory=dict
+    )
+
+
+def evaluate_sum_check_status(
+    printed_value: Decimal,
+    computed_value: Decimal,
+    tolerance: Decimal,
+) -> str:
+    """Recompute the verdict of a printed-sum check from its numbers and tolerance."""
+    diff = abs(printed_value - computed_value)
+    if diff == Decimal(0):
+        return "exact"
+    if diff <= tolerance:
+        return "rounding"
+    return "failed"
 
 
 @dataclass(frozen=True)
@@ -678,7 +699,12 @@ _CHECK_EXPORT = ReleaseTableExport(
 
 
 def _before_transaction(instance: InstanceConfig) -> _ReleasePreState:
-    return _ReleasePreState(profile=get_state_profile(load_instance_state(instance.root)))
+    org_config = load_organisations_config(instance.root / "organisations.toml")
+    allowed_keys = tuple(sorted({org.key for org in org_config.organisations}))
+    return _ReleasePreState(
+        profile=get_state_profile(load_instance_state(instance.root)),
+        allowed_org_keys=allowed_keys,
+    )
 
 
 def _prepare_release(
@@ -687,9 +713,11 @@ def _prepare_release(
 ) -> PreparedDatasetRelease[_ReleaseContext]:
     assert pre_state is not None
     fact_rows = loaded_by_table["facts"]
+    check_rows = loaded_by_table["checks"]
     sources_by_id: dict[str, SourceRow] = {}
     selection_inputs: list[FactSelectionInput] = []
     years: list[int] = []
+    facts_by_doc_entity: dict[tuple[str, str, str, int], dict[str, Decimal]] = defaultdict(dict)
 
     for row in fact_rows:
         official_url = str(row[16])
@@ -705,21 +733,28 @@ def _prepare_release(
                 address=str(row[23]),
                 licence=None if row[24] is None else str(row[24]),
             )
-        years.append(int(row[5]))
+        fiscal_year = int(row[5])
+        metric = str(row[6])
+        val = Decimal(str(row[8]))
+        overview = str(row[11])
+        printed_name = str(row[12])
+        doc_sha = str(row[17]).strip()
+        facts_by_doc_entity[(doc_sha, overview, printed_name, fiscal_year)][metric] = val
+        years.append(fiscal_year)
         selection_inputs.append(
             FactSelectionInput(
                 row_id=int(row[0]),
                 ars=str(row[1]).strip(),
                 organisation_key=str(row[3]),
                 holder_key=None if row[4] is None else str(row[4]),
-                fiscal_year=int(row[5]),
-                metric=str(row[6]),
+                fiscal_year=fiscal_year,
+                metric=metric,
                 basis=str(row[7]),
-                value=Decimal(str(row[8])),
-                overview=str(row[11]),
+                value=val,
+                overview=overview,
                 document_year=int(row[13]),
                 document_kind=str(row[14]),
-                document_sha256=str(row[17]).strip(),
+                document_sha256=doc_sha,
                 page=None if row[18] is None else int(row[18]),
                 source_line=None if row[19] is None else int(row[19]),
             )
@@ -729,6 +764,50 @@ def _prepare_release(
     pre_state.selected_by_id = selected_by_id
     pre_state.conflict_status_by_id = status_by_id
     pre_state.conflict_checks = conflict_checks
+
+    # Recompute printed-sum check verdicts (and fact-backed computed values) inside release().
+    recomputed: dict[tuple[str, str, str, str], tuple[Decimal, str, str | None]] = {}
+    for row in check_rows:
+        overview = str(row[1])
+        check_kind = str(row[2])
+        subject = str(row[3])
+        fiscal_year_c = None if row[4] is None else int(row[4])
+        printed_val = Decimal(str(row[5]))
+        computed_val = Decimal(str(row[6]))
+        tolerance = Decimal(str(row[7]))
+        reader_status = str(row[8])
+        doc_sha = str(row[9]).strip()
+        note = None if row[12] is None else str(row[12])
+
+        recomputed_val = computed_val
+        if fiscal_year_c is not None and ":" in subject:
+            entity_name = subject.rsplit(":", 1)[0]
+            entity_facts = facts_by_doc_entity.get((doc_sha, overview, entity_name, fiscal_year_c))
+            if entity_facts is not None:
+                if (
+                    check_kind == "share_capital"
+                    and "capital" in entity_facts
+                    and "holder_capital" in entity_facts
+                    and entity_facts["capital"] > Decimal(0)
+                ):
+                    recomputed_val = (
+                        (entity_facts["holder_capital"] / entity_facts["capital"]) * Decimal("100")
+                    ).quantize(Decimal("0.0001"))
+                elif check_kind == "loan_rollforward" and "loans_opening" in entity_facts:
+                    opening = entity_facts["loans_opening"]
+                    borrowing = entity_facts.get("loans_borrowing", Decimal(0))
+                    repayment = entity_facts.get("loans_repayment", Decimal(0))
+                    recomputed_val = opening + borrowing - repayment
+
+        status = evaluate_sum_check_status(printed_val, recomputed_val, tolerance)
+        if status != reader_status or recomputed_val != computed_val:
+            diag = (
+                f"recomputed by release (reader reported {reader_status!r}, "
+                f"computed={computed_val})"
+            )
+            note = f"{note}; {diag}" if note else diag
+        recomputed[(doc_sha, overview, check_kind, subject)] = (recomputed_val, status, note)
+    pre_state.recomputed_sum_checks = recomputed
 
     ordered_sources = tuple(sources_by_id[key] for key in sorted(sources_by_id))
     manifest_sources = [
@@ -859,22 +938,30 @@ def _make_release_spec() -> DatasetReleaseSpec[
         )
 
     def _to_check_row(release_id: int, row: Sequence[Any]) -> tuple[Any, ...]:
+        st = active_state[0]
+        overview = str(row[1])
+        check_kind = str(row[2])
+        subject = str(row[3])
+        doc_sha = str(row[9]).strip()
+        computed_val, status, note = st.recomputed_sum_checks[
+            (doc_sha, overview, check_kind, subject)
+        ]
         return (
             release_id,
             str(row[0]).strip(),
             "sum",
-            str(row[1]),
-            str(row[2]),
-            str(row[3]),
+            overview,
+            check_kind,
+            subject,
             None if row[4] is None else int(row[4]),
             None if row[5] is None else Decimal(str(row[5])),
-            None if row[6] is None else Decimal(str(row[6])),
+            computed_val,
             None if row[7] is None else Decimal(str(row[7])),
-            str(row[8]),
-            str(row[9]).strip(),
+            status,
+            doc_sha,
             None if row[10] is None else int(row[10]),
             None if row[11] is None else int(row[11]),
-            None if row[12] is None else str(row[12]),
+            note,
         )
 
     return DatasetReleaseSpec(
@@ -883,7 +970,9 @@ def _make_release_spec() -> DatasetReleaseSpec[
             ReleaseTableSpec(
                 export=_ORG_EXPORT,
                 select_loaded_sql=_SELECT_LOADED_ORGS_SQL,
-                select_loaded_params=lambda _inst, _st: (),
+                select_loaded_params=lambda _inst, st: (
+                    list(st.allowed_org_keys) if st is not None else [],
+                ),
                 insert_published_sql=_INSERT_PUBLISHED_ORG_SQL,
                 select_published_sql=_SELECT_PUBLISHED_ORGS_SQL,
                 to_published_row=_to_org_row,
@@ -891,7 +980,10 @@ def _make_release_spec() -> DatasetReleaseSpec[
             ReleaseTableSpec(
                 export=_REL_EXPORT,
                 select_loaded_sql=_SELECT_LOADED_RELATIONS_SQL,
-                select_loaded_params=lambda _inst, _st: (),
+                select_loaded_params=lambda _inst, st: (
+                    list(st.allowed_org_keys) if st is not None else [],
+                    list(st.allowed_org_keys) if st is not None else [],
+                ),
                 insert_published_sql=_INSERT_PUBLISHED_REL_SQL,
                 select_published_sql=_SELECT_PUBLISHED_RELS_SQL,
                 to_published_row=_to_rel_row,

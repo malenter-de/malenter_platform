@@ -123,6 +123,15 @@ def load_table_spec(
     table_name = raw.get("table")
     table_desc = raw.get("description")
     raw_pk = raw.get("primary_key")
+    if raw_pk is None:
+        raw_unique = raw.get("unique")
+        if (
+            isinstance(raw_unique, list)
+            and raw_unique
+            and isinstance(raw_unique[0], list)
+            and all(isinstance(col, str) for col in raw_unique[0])
+        ):
+            raw_pk = raw_unique[0]
     raw_columns = raw.get("columns")
 
     if not isinstance(table_name, str) or not table_name.strip():

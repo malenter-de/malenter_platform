@@ -277,7 +277,7 @@ def load_holdings_reading(
     document_title: str,
     dry_run: bool = False,
 ) -> HoldingsLoadResult:
-    """Load one :class:`HoldingsReading` transactionally under ``malenter_load``."""
+    """Load one :class:`HoldingsReading` transactionally under ``malenter_loader``."""
     clean_filename = validate_file_meta(filename, sha256, file_bytes)
     fetched_dt = parse_fetched_at(fetched_at)
     reporting_muni = org_config.municipality_for_ars(instance.area.ars)
@@ -293,6 +293,42 @@ def load_holdings_reading(
     resolved_facts, sum_checks = resolve_reading_organisations(
         reading, org_config, reporting_municipality_key=reporting_muni_key
     )
+
+    # Refuse duplicate facts or sum checks within one document before opening a transaction
+    seen_resolved_facts: set[tuple[Any, ...]] = set()
+    for item in resolved_facts:
+        f = item.fact
+        fkey = (
+            item.organisation_key,
+            item.holder_key,
+            f.fiscal_year,
+            f.metric,
+            f.basis,
+            f.overview,
+        )
+        if fkey in seen_resolved_facts:
+            loc = f"page {f.page}" if f.page is not None else f"line {f.source_line}"
+            msg = (
+                f"Duplicate holding fact in {clean_filename} ({reading.document_kind} "
+                f"{reading.document_year}, {loc}): organisation={item.organisation_key!r}, "
+                f"holder={item.holder_key!r}, year={f.fiscal_year}, metric={f.metric!r}, "
+                f"basis={f.basis!r}, overview={f.overview!r}."
+            )
+            raise LoadError(msg)
+        seen_resolved_facts.add(fkey)
+
+    seen_reading_checks: set[tuple[str, str, str]] = set()
+    for chk in sum_checks:
+        ckey_r = (chk.overview, chk.check_kind, chk.subject)
+        if ckey_r in seen_reading_checks:
+            loc = f"page {chk.page}" if chk.page is not None else f"line {chk.source_line}"
+            msg = (
+                f"Duplicate sum check in {clean_filename} ({reading.document_kind} "
+                f"{reading.document_year}, {loc}): overview={chk.overview!r}, "
+                f"check_kind={chk.check_kind!r}, subject={chk.subject!r}."
+            )
+            raise LoadError(msg)
+        seen_reading_checks.add(ckey_r)
 
     if dry_run:
         with connection.cursor() as cur:
@@ -311,7 +347,7 @@ def load_holdings_reading(
         )
 
     with connection.transaction(), connection.cursor() as cur:
-        cur.execute("SET LOCAL ROLE malenter_load")
+        cur.execute("SET LOCAL ROLE malenter_loader")
         validate_instance_areas(cur, instance)
         area_id = ensure_area(cur, instance.area)
         area_id_by_ars: dict[str, int] = {instance.area.ars: area_id}
@@ -382,11 +418,19 @@ def load_holdings_reading(
                 f.overview,
             )
             if dedup_key in seen_fact_keys:
-                continue
+                msg = (
+                    f"Duplicate holding fact key for {clean_filename}: "
+                    f"organisation_id={org_id}, year={f.fiscal_year}, metric={f.metric!r}, "
+                    f"basis={f.basis!r}, overview={f.overview!r}."
+                )
+                raise LoadError(msg)
             seen_fact_keys.add(dedup_key)
             fact_rows.append(
                 (
                     document_id,
+                    source.id,
+                    reading.document_year,
+                    reading.document_kind,
                     area_id,
                     org_id,
                     holder_id,
@@ -408,6 +452,9 @@ def load_holdings_reading(
                 """
                 INSERT INTO beteiligungen.holding_fact (
                     document_id,
+                    source_id,
+                    document_year,
+                    document_kind,
                     area_id,
                     organisation_id,
                     holder_organisation_id,
@@ -422,7 +469,7 @@ def load_holdings_reading(
                     page,
                     source_line
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 fact_rows,
             )
@@ -432,7 +479,12 @@ def load_holdings_reading(
         for chk in sum_checks:
             ckey = (document_id, chk.overview, chk.check_kind, chk.subject)
             if ckey in seen_check_keys:
-                continue
+                msg = (
+                    f"Duplicate sum check key for {clean_filename}: "
+                    f"overview={chk.overview!r}, check_kind={chk.check_kind!r}, "
+                    f"subject={chk.subject!r}."
+                )
+                raise LoadError(msg)
             seen_check_keys.add(ckey)
             check_rows.append(
                 (

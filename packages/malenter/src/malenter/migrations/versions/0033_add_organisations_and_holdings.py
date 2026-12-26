@@ -91,7 +91,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN core.organisation.area_id IS 'Area represented by this organisation when `kind` is `municipality`; null for every other kind. Ties a municipality organisation to its row in `core.area`.'",
     "COMMENT ON COLUMN core.organisation.valid_from IS 'First day this period of validity holds; null when unknown or since ever.'",
     "COMMENT ON COLUMN core.organisation.valid_to IS 'Last day this period of validity holds; null while active.'",
-    "GRANT INSERT ON TABLE core.organisation TO malenter_loader",
+    "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader",
     "GRANT USAGE, SELECT ON SEQUENCE core.organisation_id_seq TO malenter_loader",
     # core.organisation_relation
     """
@@ -130,7 +130,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN core.organisation_relation.valid_to IS 'Last day the relation holds; null while active.'",
     "COMMENT ON COLUMN core.organisation_relation.document_id IS 'Archived source document proving this relation, where loaded.'",
     "COMMENT ON COLUMN core.organisation_relation.source_note IS 'Human-readable citation (document title, section and page) for the relation; used alongside or in place of `document_id`.'",
-    "GRANT INSERT ON TABLE core.organisation_relation TO malenter_loader",
+    "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader",
     "GRANT USAGE, SELECT ON SEQUENCE core.organisation_relation_id_seq TO malenter_loader",
     # published.organisation
     """
@@ -359,7 +359,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN beteiligungen.sum_check.document_id IS 'Archived source document in `core.document` the check applies to.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.overview IS 'Statutory overview table checked.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.check_kind IS 'Which printed sum or relation was recomputed.'",
-    "COMMENT ON COLUMN beteiligungen.sum_check.subject IS 'Deterministic key naming the checked row or column (for example `2026` or `kurverwaltung-malente:2020`).'",
+    "COMMENT ON COLUMN beteiligungen.sum_check.subject IS 'Deterministic key naming the checked row or column (for example `2026` or `Musterbetrieb:2020`).'",
     "COMMENT ON COLUMN beteiligungen.sum_check.fiscal_year IS 'Fiscal year the checked row belongs to, where applicable.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.printed_value IS 'Total or closing value as printed in the source document.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.computed_value IS 'Value recomputed from the printed component terms.'",
@@ -556,10 +556,10 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "DROP TABLE IF EXISTS published.organisation_relation",
     "DROP TABLE IF EXISTS published.organisation",
     "REVOKE USAGE, SELECT ON SEQUENCE core.organisation_relation_id_seq FROM malenter_loader",
-    "REVOKE INSERT ON TABLE core.organisation_relation FROM malenter_loader",
+    "REVOKE INSERT, UPDATE ON TABLE core.organisation_relation FROM malenter_loader",
     "DROP TABLE IF EXISTS core.organisation_relation",
     "REVOKE USAGE, SELECT ON SEQUENCE core.organisation_id_seq FROM malenter_loader",
-    "REVOKE INSERT ON TABLE core.organisation FROM malenter_loader",
+    "REVOKE INSERT, UPDATE ON TABLE core.organisation FROM malenter_loader",
     "DROP TABLE IF EXISTS core.organisation",
     "RESET ROLE",
     (

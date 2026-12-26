@@ -231,13 +231,19 @@ def _parse_insert_columns(sql: str) -> tuple[str, list[str]]:
 
 def _required_not_null_columns(table_name: str) -> set[str]:
     spec = yaml.safe_load((SPEC_TABLES_DIR / f"{table_name}.yaml").read_text(encoding="utf-8"))
+    mig_sql = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(
+        encoding="utf-8"
+    )
+    default_cols = set(
+        re.findall(r"^\s+([a-z_][a-z0-9_]*)\s+[^,\n]*\bDEFAULT\b", mig_sql, flags=re.MULTILINE)
+    )
     required: set[str] = set()
     for col in spec["columns"]:
         if col["name"] == "id" or col["type"] == "serial":
             continue
         if col.get("nullable") is True:
             continue
-        if col.get("default") is not None:
+        if col["name"] in default_cols:
             continue
         required.add(col["name"])
     return required
@@ -1110,10 +1116,12 @@ def test_m1_release_filters_organisations_to_instance_config(tmp_path: Path) -> 
 def test_m1_migration_grants_update_on_core_organisations_to_loader() -> None:
     """MED-1: migration 0033 grants INSERT, UPDATE (no DELETE) on core.organisation* to malenter_loader."""
     mig = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(encoding="utf-8")
-    assert "GRANT SELECT, INSERT, UPDATE ON core.organisation TO malenter_loader" in mig
-    assert "GRANT SELECT, INSERT, UPDATE ON core.organisation_relation TO malenter_loader" in mig
-    assert "DELETE ON core.organisation " not in mig
-    assert "DELETE ON core.organisation_relation " not in mig
+    assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in mig
+    assert (
+        "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader" in mig
+    )
+    assert "DELETE ON TABLE core.organisation " not in mig
+    assert "DELETE ON TABLE core.organisation_relation " not in mig
 
 
 def test_m1_reloading_updated_organisations_config_updates_existing_rows(tmp_path: Path) -> None:

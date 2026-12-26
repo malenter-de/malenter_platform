@@ -21,6 +21,7 @@ TEST_DATABASE_URL_ENV = "MALENTER_TEST_DATABASE_URL"
 
 _READ = frozenset({"SELECT"})
 _READ_INSERT = frozenset({"SELECT", "INSERT"})
+_READ_INSERT_UPDATE = frozenset({"SELECT", "INSERT", "UPDATE"})
 _READ_WRITE = frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"})
 _NONE: frozenset[str] = frozenset()
 _SEQ_USE = frozenset({"USAGE", "SELECT"})
@@ -83,12 +84,12 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "core.organisation": {
-            "malenter_loader": _READ_INSERT,
+            "malenter_loader": _READ_INSERT_UPDATE,
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
         "core.organisation_relation": {
-            "malenter_loader": _READ_INSERT,
+            "malenter_loader": _READ_INSERT_UPDATE,
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },

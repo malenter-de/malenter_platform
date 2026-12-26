@@ -2,7 +2,7 @@
 
 Runs migrations up to ``head``, registers the dataset, loads the Req 8 transfer
 topology (two municipalities, joint ownership, enterprise -> public institution
-conversion, grandchild subsidiary, conflicting readings) under ``malenter_load``,
+conversion, grandchild subsidiary, conflicting readings) under ``malenter_loader``,
 releases into ``published.*`` under ``malenter_release``, verifies ``malenter_api``
 reads ``published.*`` only (and is refused on ``core`` and ``beteiligungen``),
 and freezes OpenAPI-validated JSON answers.
@@ -278,6 +278,46 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
 
     with psycopg.connect(database_url) as conn:
         register_datasets(conn, instance)
+        # Pre-seed plan_2025.pdf with source_date=NULL under a different source_id,
+        # matching what ``haushalt load`` writes before ``beteiligungen load`` runs.
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE malenter_loader")
+            conn.execute(
+                """
+                INSERT INTO core.source (id, title, publisher, address, licence, terms)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                (
+                    "nord_budget_docs",
+                    "Budget Plans",
+                    "Stadt Nordhausen-Muster",
+                    "https://nord.example.invalid/haushalt",
+                    "CC-BY-4.0",
+                    None,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO core.document (
+                    source_id, kind, title, official_url, filename, sha256,
+                    bytes, pages, fetched_at, source_date, source_lines
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, NULL)
+                """,
+                (
+                    "nord_budget_docs",
+                    "budget_plan",
+                    "Haushaltsplan 2025",
+                    "https://nord.example.invalid/plan_2025.pdf",
+                    "plan_2025.pdf",
+                    "1" * 64,
+                    1024,
+                    50,
+                    datetime(2026, 12, 26, tzinfo=UTC),
+                ),
+            )
+
         res1 = load_holdings_reading(
             conn,
             instance=instance,
@@ -306,6 +346,28 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
         )
         assert res1.facts_loaded == 3
         assert res2.facts_loaded == 1
+
+        # Verify reloading after editing valid_to / register_key updates core.organisation cleanly.
+        updated_orgs_toml = _TRANSFER_ORGS_TOML.replace(
+            'key = "holding-gmbh"\nkind = "company"',
+            'key = "holding-gmbh"\nregister_key = "Amtsgericht Musterstadt HRB 9999"\nkind = "company"\nvalid_to = "2026-12-31"',
+        )
+        (inst_dir / "organisations.toml").write_text(updated_orgs_toml, encoding="utf-8")
+        org_config_updated = load_organisations_config(inst_dir / "organisations.toml")
+        res_reload = load_holdings_reading(
+            conn,
+            instance=instance,
+            org_config=org_config_updated,
+            source=source,
+            reading=accounts_reading,
+            filename="ja_2024.pdf",
+            sha256="2" * 64,
+            file_bytes=1024,
+            fetched_at="2026-12-26",
+            official_url="https://nord.example.invalid/ja_2024.pdf",
+            document_title="Jahresabschluss 2024",
+        )
+        assert res_reload.action == "reloaded"
 
         rel_out = tmp_path / "releases"
         rel_result = release(
@@ -344,6 +406,7 @@ def test_beteiligungen_end_to_end_database_release_and_api_isolation(
             written = freeze_release(conn, api_out, release=rel_result.label, spec_path=SPEC_PATH)
             assert len(written) == 10
 
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
                 conn.execute("SELECT * FROM core.organisation LIMIT 1")
-            conn.execute("ROLLBACK")
+            with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+                conn.execute("SELECT * FROM beteiligungen.holding_fact LIMIT 1")

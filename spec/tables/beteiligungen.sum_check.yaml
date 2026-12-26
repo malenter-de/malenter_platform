@@ -34,7 +34,7 @@ columns:
     codes: [total_debt_i, total_debt_ii, loan_rollforward, share_capital]
   - name: subject
     type: text
-    description: Deterministic key naming the checked row or column (for example `2026` or `kurverwaltung-malente:2020`).
+    description: Deterministic key naming the checked row or column (for example `2026` or `Musterbetrieb:2020`).
   - name: fiscal_year
     type: integer
     nullable: true

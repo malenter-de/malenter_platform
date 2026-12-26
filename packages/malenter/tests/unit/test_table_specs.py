@@ -2906,8 +2906,11 @@ def test_migration_0033_adds_organisations_holdings_and_privileges(
         db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
     step_sql = step_buf.getvalue()
     assert "CREATE SCHEMA beteiligungen" in step_sql
-    assert "GRANT INSERT ON TABLE core.organisation TO malenter_loader" in step_sql
-    assert "GRANT INSERT ON TABLE core.organisation_relation TO malenter_loader" in step_sql
+    assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in step_sql
+    assert (
+        "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation_relation TO malenter_loader"
+        in step_sql
+    )
     for table in expected_tables:
         assert f"CREATE TABLE {table}" in step_sql
 
