@@ -175,7 +175,7 @@ area_open = true
 
 [[place]]
 slug = "gemeindehaus-scharbeutz"
-name = "Gemeindehaus"
+name = "Gemeindehaus Scharbeutz"
 aliases = ["Gemeindehaus, Strandallee 111, Scharbeutz, 23683"]
 address = "Strandallee 111, Scharbeutz, 23683"
 # Scharbeutz is not stated as outside in repository documents; kept open until verified.
@@ -191,7 +191,7 @@ area_open = true
 
 [[place]]
 slug = "badestelle-bolzplatz-timmdorf"
-name = "Badestelle / Bolzplatz"
+name = "Badestelle / Bolzplatz Timmdorf"
 aliases = ["Badestelle / Bolzplatz, Am Behlersee, Timmdorf"]
 address = "Am Behlersee, Timmdorf"
 # Printed address names the known village Timmdorf (instances/malente/elections/places.toml
@@ -212,7 +212,7 @@ area_open = true
 
 [[place]]
 slug = "traenke-timmdorf"
-name = "Tränke"
+name = "Tränke Timmdorf"
 aliases = ["Tränke, Dorfstraße 3, Timmdorf-Malente"]
 address = "Dorfstraße 3, Timmdorf-Malente"
 # Printed address names the known village Timmdorf (instances/malente/elections/places.toml).

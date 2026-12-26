@@ -13,8 +13,7 @@ import pytest
 
 from event_feeds import reading_to_json
 from malenter import db
-from malenter.areas import build_local_key, store_area
-from malenter.instance import AreaConfig, InstanceConfig
+from malenter.instance import load_instance
 from termine.identity import compute_public_id
 from termine.match import get_joined_events, match_instance, set_event_join
 from termine.rules import JoinInvariantError
@@ -37,7 +36,8 @@ def test_match_places_categories_joins_invariants_and_cli_on_postgres(
     src_dir = inst / "calendar" / "sources"
     src_dir.mkdir(parents=True)
     (inst / "instance.toml").write_text(
-        '[area]\nars = "990550028028"\nname = "Neubach"\nlevel = "municipality"\n',
+        '[area]\nars = "990550028028"\nname = "Neubach"\nlevel = "municipality"\n\n'
+        '[[area.localities]]\nslug = "altbach"\nname = "Altbach"\n',
         encoding="utf-8",
     )
     for sid, name, rank, cat in (
@@ -126,19 +126,8 @@ def test_match_places_categories_joins_invariants_and_cli_on_postgres(
         encoding="utf-8",
     )
 
-    with psycopg.connect(database_url) as conn:
-        conn.execute("SET ROLE malenter_loader")
-        with conn.transaction(), conn.cursor() as cur:
-            store_area(
-                cur,
-                level="locality",
-                key_scheme="local",
-                key=build_local_key("990550028028", "altbach"),
-                name="Altbach",
-            )
-        conn.commit()
-
     # Load with --no-match, verify dry-run changes nothing, then run match via CLI.
+    # Declared [[area.localities]] ("altbach") is seeded automatically by match under malenter_loader.
     load_nm = subprocess.run(
         [
             sys.executable,
@@ -206,10 +195,7 @@ def test_match_places_categories_joins_invariants_and_cli_on_postgres(
             "SELECT id, public_id, place_id, category, joined_into, updated_at "
             "FROM termine.event ORDER BY id"
         ).fetchall()
-        instance_cfg = InstanceConfig(
-            root=inst,
-            area=AreaConfig(ars="990550028028", name="Neubach", level="municipality"),
-        )
+        instance_cfg = load_instance(inst)
         sources = load_all_calendar_sources(inst)
         rep2 = match_instance(
             conn,

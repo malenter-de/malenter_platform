@@ -146,9 +146,11 @@ combination (must be exactly one of `area`, `outside = true`, or
 `area_open = true`), or an `area` not known in `core.area`, naming both the
 file and the entry. Before checking `core.area`, `match` seeds any localities
 declared under `[[area.localities]]` in `instance.toml` into `core.area` and
-`core.area_relation` (idempotently; skipped without writes on `--dry-run`). A
-place with `area_open = true` is stored with `area_id = NULL` and
-`outside = false` and reported until its village is established.
+`core.area_relation` (idempotently; skipped without writes on `--dry-run`).
+`match` inserts or updates declared places in `termine.place` and never deletes
+existing `termine.place` rows. A place with `area_open = true` is stored with
+`area_id = NULL` and `outside = false` and reported until its village is
+established.
 
 A date's printed `location_text` is matched strictly by equality after
 normalising against each place's `name` and `aliases` (no substring or partial

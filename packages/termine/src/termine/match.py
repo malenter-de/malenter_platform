@@ -353,25 +353,6 @@ def match_instance(
                     (new_ts, ev_id),
                 )
 
-            if places_catalog is not None:
-                declared_slugs = {p.slug for p in places_catalog.places}
-                all_db_places = cur.execute("SELECT id, slug FROM termine.place").fetchall()
-                for pid_row in all_db_places:
-                    pid, slug = int(pid_row[0]), str(pid_row[1])
-                    if slug in declared_slugs:
-                        continue
-                    in_use = cur.execute(
-                        """
-                        SELECT 1 FROM termine.event WHERE place_id = %s
-                        UNION ALL
-                        SELECT 1 FROM termine.occurrence WHERE place_id = %s
-                        LIMIT 1
-                        """,
-                        (pid, pid),
-                    ).fetchone()
-                    if in_use is None:
-                        cur.execute("DELETE FROM termine.place WHERE id = %s", (pid,))
-
         joined_count = len(decision.joins)
         shown_count = len(db_events) - joined_count
 
