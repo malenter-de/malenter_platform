@@ -14,17 +14,25 @@ import hashlib
 import ssl
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
+from event_feeds import decode_for_scan, has_refusal_marker
+from termine._fetch_http import (
+    DeadlineBox,
+    FetchRoundResult,
+    FetchSourceOutcome,
+    attach_deadline_backend,
+    keep_prev_state,
+    parse_retry_after,
+    persist_fetched_outcome,
+)
 from termine.config import FetchSettings
 from termine.fetch_state import (
-    FetchRecord,
+    FetchRecordState,
     FetchStateStore,
     SourceFetchState,
     clear_host_backoff,
@@ -34,7 +42,6 @@ from termine.fetch_state import (
     record_host_refusal,
     save_fetch_state,
     write_bytes_atomic,
-    write_fetch_record,
 )
 from termine.sources import CalendarSource
 
@@ -54,34 +61,6 @@ class FetchError(RuntimeError):
     """Raised on an unrecoverable setup or I/O error in the fetch step."""
 
 
-@dataclass(frozen=True, slots=True)
-class FetchSourceOutcome:
-    """Outcome of evaluating or fetching one declared source in a round."""
-
-    source_id: str
-    action: str
-    state: str
-    reason: str | None = None
-    http_status: int | None = None
-    record_path: Path | None = None
-    payload_path: Path | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class FetchRoundResult:
-    """Summary of one standalone fetch run."""
-
-    fetched_at: datetime
-    out_dir: Path
-    state_path: Path
-    outcomes: tuple[FetchSourceOutcome, ...]
-
-    @property
-    def left_out(self) -> tuple[FetchSourceOutcome, ...]:
-        """Sources intentionally not fetched by this round, with their reasons."""
-        return tuple(o for o in self.outcomes if o.action == "left_out")
-
-
 def left_out_reason(source: CalendarSource) -> str | None:
     """Return why a source is left out of local fetching, or ``None`` if eligible."""
     if source.release is None:
@@ -97,34 +76,6 @@ def _effective_port(scheme: str, port: int | None) -> int:
     if port is not None:
         return port
     return 443 if scheme == "https" else 80
-
-
-def _parse_retry_after(header_val: str | None, *, now: datetime) -> int | None:
-    if not header_val:
-        return None
-    cleaned = header_val.strip()
-    if cleaned.isdigit():
-        val = int(cleaned)
-        return val if val > 0 else None
-    try:
-        target = parsedate_to_datetime(cleaned)
-    except ValueError, TypeError, OverflowError:
-        return None
-    if target.tzinfo is None:
-        target = target.replace(tzinfo=UTC)
-    delta = int((target.astimezone(UTC) - now.astimezone(UTC)).total_seconds())
-    return delta if delta > 0 else None
-
-
-def _body_matches_refusal(data: bytes, refusal_texts: tuple[str, ...]) -> bool:
-    if not refusal_texts or not data:
-        return False
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        text = data.decode("cp1252", errors="replace")
-    folded = text.casefold()
-    return any(marker.casefold() in folded for marker in refusal_texts if marker)
 
 
 def _cached_payload_bytes(prev_source: SourceFetchState | None) -> bytes | None:
@@ -147,20 +98,23 @@ def _build_ipv4_client(
     settings: FetchSettings,
     *,
     verify: bool | ssl.SSLContext = True,
-) -> httpx.Client:
+) -> tuple[httpx.Client, DeadlineBox]:
     transport = httpx.HTTPTransport(local_address="0.0.0.0", verify=verify)
+    deadline_box = attach_deadline_backend(transport)
     timeout = httpx.Timeout(settings.timeout_seconds)
-    return httpx.Client(
+    client = httpx.Client(
         transport=transport,
         timeout=timeout,
         follow_redirects=False,
         trust_env=False,
         headers={"User-Agent": settings.user_agent},
     )
+    return (client, deadline_box)
 
 
 def _fetch_one_url(
     client: httpx.Client,
+    deadline_box: DeadlineBox,
     url: str,
     *,
     declared_host: str,
@@ -170,6 +124,7 @@ def _fetch_one_url(
     max_bytes: int,
     max_redirects: int,
     timeout_seconds: float,
+    now: datetime,
 ) -> tuple[str, int | None, bytes | None, httpx.Headers, str | None]:
     """Perform one bounded GET with strict https + declared-host redirects and total deadline."""
     current_url = url
@@ -178,92 +133,109 @@ def _fetch_one_url(
         headers["If-None-Match"] = etag
     if last_modified:
         headers["If-Modified-Since"] = last_modified
+    # Per-read httpx.Timeout resets on every chunk/header byte; DeadlineBox clamps every
+    # connect, TLS handshake, header read, redirect hop and body read to one wall-clock deadline.
     deadline = time.monotonic() + timeout_seconds
+    deadline_box.deadline = deadline
+    try:
+        for hop in range(max_redirects + 1):
+            try:
+                parsed = urlsplit(current_url)
+                parsed_port = parsed.port
+            except ValueError:
+                return ("unreachable", None, None, httpx.Headers(), "malformed address")
+            if parsed.scheme.lower() != "https" or not parsed.hostname:
+                return ("unreachable", None, None, httpx.Headers(), "address is not https")
+            if (
+                parsed.hostname.lower() != declared_host
+                or _effective_port("https", parsed_port) != declared_port
+            ):
+                return (
+                    "unreachable",
+                    None,
+                    None,
+                    httpx.Headers(),
+                    "redirect outside declared host",
+                )
 
-    for hop in range(max_redirects + 1):
-        try:
-            parsed = urlsplit(current_url)
-            parsed_port = parsed.port
-        except ValueError:
-            return ("unreachable", None, None, httpx.Headers(), "malformed address")
-        if parsed.scheme.lower() != "https" or not parsed.hostname:
-            return ("unreachable", None, None, httpx.Headers(), "address is not https")
-        if (
-            parsed.hostname.lower() != declared_host
-            or _effective_port("https", parsed_port) != declared_port
-        ):
-            return ("unreachable", None, None, httpx.Headers(), "redirect outside declared host")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return ("unreachable", None, None, httpx.Headers(), "request timed out")
 
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return ("unreachable", None, None, httpx.Headers(), "request timed out")
+            received_status: int | None = None
+            received_headers = httpx.Headers()
+            try:
+                with client.stream(
+                    "GET", current_url, headers=headers, timeout=httpx.Timeout(remaining)
+                ) as resp:
+                    status = resp.status_code
+                    resp_headers = resp.headers
+                    received_status = status
+                    received_headers = resp_headers
 
-        try:
-            with client.stream(
-                "GET", current_url, headers=headers, timeout=httpx.Timeout(remaining)
-            ) as resp:
-                status = resp.status_code
-                resp_headers = resp.headers
+                    if status in _REDIRECT_STATUSES:
+                        location = resp_headers.get("location")
+                        if not location:
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "redirect missing Location header",
+                            )
+                        if hop >= max_redirects:
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "too many redirects",
+                            )
+                        try:
+                            next_url = urljoin(current_url, location.strip())
+                            next_parsed = urlsplit(next_url)
+                            next_port = next_parsed.port
+                        except ValueError:
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "malformed redirect Location",
+                            )
+                        if next_parsed.scheme.lower() != "https" or not next_parsed.hostname:
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "redirect outside https",
+                            )
+                        if (
+                            next_parsed.hostname.lower() != declared_host
+                            or _effective_port("https", next_port) != declared_port
+                        ):
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "redirect outside declared host",
+                            )
+                        current_url = next_url
+                        continue
 
-                if status in _REDIRECT_STATUSES:
-                    location = resp_headers.get("location")
-                    if not location:
-                        return (
-                            "unreachable",
-                            status,
-                            None,
-                            resp_headers,
-                            "redirect missing Location header",
-                        )
-                    if hop >= max_redirects:
-                        return ("unreachable", status, None, resp_headers, "too many redirects")
-                    try:
-                        next_url = urljoin(current_url, location.strip())
-                        next_parsed = urlsplit(next_url)
-                        next_port = next_parsed.port
-                    except ValueError:
-                        return (
-                            "unreachable",
-                            status,
-                            None,
-                            resp_headers,
-                            "malformed redirect Location",
-                        )
-                    if next_parsed.scheme.lower() != "https" or not next_parsed.hostname:
-                        return ("unreachable", status, None, resp_headers, "redirect outside https")
-                    if (
-                        next_parsed.hostname.lower() != declared_host
-                        or _effective_port("https", next_port) != declared_port
-                    ):
-                        return (
-                            "unreachable",
-                            status,
-                            None,
-                            resp_headers,
-                            "redirect outside declared host",
-                        )
-                    current_url = next_url
-                    continue
+                    if status == 304:
+                        return ("not_modified", 304, None, resp_headers, None)
 
-                if status == 304:
-                    return ("not_modified", 304, None, resp_headers, None)
+                    # Status decides refusal before reading the body so a slow/broken refusal
+                    # body still ends requests to this host and persists its backoff pause.
+                    retry_after = parse_retry_after(resp_headers.get("retry-after"), now=now)
+                    if status in _REFUSAL_STATUSES or (status == 503 and retry_after is not None):
+                        return ("refused_status", status, None, resp_headers, f"HTTP {status}")
 
-                raw_cl = resp_headers.get("content-length")
-                if raw_cl is not None and raw_cl.strip().isdigit() and int(raw_cl) > max_bytes:
-                    return (
-                        "size_exceeded",
-                        status,
-                        None,
-                        resp_headers,
-                        f"response exceeds size limit ({max_bytes} bytes)",
-                    )
-
-                buf = bytearray()
-                for chunk in resp.iter_bytes():
-                    if time.monotonic() > deadline:
-                        return ("unreachable", None, None, httpx.Headers(), "request timed out")
-                    buf.extend(chunk)
-                    if len(buf) > max_bytes:
+                    raw_cl = resp_headers.get("content-length")
+                    if raw_cl is not None and raw_cl.strip().isdigit() and int(raw_cl) > max_bytes:
                         return (
                             "size_exceeded",
                             status,
@@ -271,16 +243,44 @@ def _fetch_one_url(
                             resp_headers,
                             f"response exceeds size limit ({max_bytes} bytes)",
                         )
-                body = bytes(buf)
-                if 200 <= status < 300:
-                    return ("ok", status, body, resp_headers, None)
-                return ("http_error", status, body, resp_headers, f"HTTP {status}")
-        except httpx.TimeoutException:
-            return ("unreachable", None, None, httpx.Headers(), "request timed out")
-        except httpx.HTTPError:
-            return ("unreachable", None, None, httpx.Headers(), "network or TLS error")
 
-    return ("unreachable", None, None, httpx.Headers(), "too many redirects")
+                    buf = bytearray()
+                    for chunk in resp.iter_bytes():
+                        if time.monotonic() > deadline:
+                            return (
+                                "unreachable",
+                                status,
+                                None,
+                                resp_headers,
+                                "request timed out",
+                            )
+                        buf.extend(chunk)
+                        if len(buf) > max_bytes:
+                            return (
+                                "size_exceeded",
+                                status,
+                                None,
+                                resp_headers,
+                                f"response exceeds size limit ({max_bytes} bytes)",
+                            )
+                    body = bytes(buf)
+                    if 200 <= status < 300:
+                        return ("ok", status, body, resp_headers, None)
+                    return ("http_error", status, body, resp_headers, f"HTTP {status}")
+            except httpx.TimeoutException:
+                return ("unreachable", received_status, None, received_headers, "request timed out")
+            except httpx.HTTPError:
+                return (
+                    "unreachable",
+                    received_status,
+                    None,
+                    received_headers,
+                    "network or TLS error",
+                )
+
+        return ("unreachable", None, None, httpx.Headers(), "too many redirects")
+    finally:
+        deadline_box.deadline = None
 
 
 def fetch_sources(
@@ -305,7 +305,8 @@ def fetch_sources(
     refused_hosts_in_round: set[str] = set()
     requested_hosts_in_round: set[str] = set()
 
-    with _build_ipv4_client(settings, verify=verify) as client:
+    client, deadline_box = _build_ipv4_client(settings, verify=verify)
+    with client:
         for source_id in sorted(sources):
             src = sources[source_id]
             skip_why = left_out_reason(src)
@@ -369,6 +370,7 @@ def fetch_sources(
 
             kind, http_status, body, resp_headers, detail = _fetch_one_url(
                 client,
+                deadline_box,
                 src.address,
                 declared_host=host,
                 declared_port=declared_port,
@@ -381,19 +383,22 @@ def fetch_sources(
                 max_bytes=settings.max_bytes,
                 max_redirects=settings.max_redirects,
                 timeout_seconds=settings.timeout_seconds,
+                now=now,
             )
 
             resp_etag = resp_headers.get("etag") or (prev_source.etag if prev_source else None)
             resp_lm = resp_headers.get("last-modified") or (
                 prev_source.last_modified if prev_source else None
             )
-            retry_after = _parse_retry_after(resp_headers.get("retry-after"), now=now)
+            retry_after = parse_retry_after(resp_headers.get("retry-after"), now=now)
 
-            is_status_refusal = http_status in _REFUSAL_STATUSES or (
-                http_status == 503 and retry_after is not None
+            is_status_refusal = (
+                kind == "refused_status"
+                or http_status in _REFUSAL_STATUSES
+                or (http_status == 503 and retry_after is not None)
             )
-            is_body_refusal = body is not None and _body_matches_refusal(
-                body, src.quirks.refusal_texts
+            is_body_refusal = body is not None and has_refusal_marker(
+                decode_for_scan(body), src.quirks
             )
 
             if is_status_refusal or is_body_refusal:
@@ -406,83 +411,59 @@ def fetch_sources(
                     max_pause_seconds=settings.max_backoff_seconds,
                     retry_after_seconds=retry_after,
                 )
-                sha = hashlib.sha256(body).hexdigest() if body else None
-                store.sources[source_id] = SourceFetchState(
-                    last_attempt_at=now,
-                    last_ok_at=prev_source.last_ok_at if prev_source else None,
-                    etag=prev_source.etag if prev_source else None,
-                    last_modified=prev_source.last_modified if prev_source else None,
-                    sha256=prev_source.sha256 if prev_source else None,
-                    state="refused",
-                    payload_path=prev_source.payload_path if prev_source else None,
-                )
-                record = FetchRecord(
-                    source_id=source_id,
-                    fetched_at=now,
-                    address=src.address,
-                    sha256=sha,
-                    state="refused",
-                    http_status=http_status,
-                    etag=resp_headers.get("etag"),
-                    last_modified=resp_headers.get("last-modified"),
-                    file=None,
-                )
-                rec_path = write_fetch_record(out_dir, record)
-                save_fetch_state(state_path, store)
                 outcomes.append(
-                    FetchSourceOutcome(
+                    persist_fetched_outcome(
+                        store,
+                        state_path=state_path,
+                        out_dir=out_dir,
                         source_id=source_id,
-                        action="fetched",
+                        address=src.address,
+                        now=now,
                         state="refused",
-                        reason=f"refused (pause {updated_backoff.pause_seconds}s)",
                         http_status=http_status,
-                        record_path=rec_path,
+                        source_state=keep_prev_state(prev_source, now=now, state="refused"),
+                        record_sha256=hashlib.sha256(body).hexdigest() if body else None,
+                        record_etag=resp_headers.get("etag"),
+                        record_last_modified=resp_headers.get("last-modified"),
+                        reason=f"refused (pause {updated_backoff.pause_seconds}s)",
                     )
                 )
                 continue
 
             if kind == "not_modified":
                 clear_host_backoff(store, host)
-                payload_name_304: str | None = None
                 payload_path_304: Path | None = None
                 if cached_bytes is not None:
-                    ext = SOURCE_FORMAT_EXTENSIONS[src.format]
-                    payload_name_304 = f"{source_id}{ext}"
-                    payload_path_304 = out_dir / payload_name_304
+                    payload_path_304 = (
+                        out_dir / f"{source_id}{SOURCE_FORMAT_EXTENSIONS[src.format]}"
+                    )
                     write_bytes_atomic(payload_path_304, cached_bytes)
-                store.sources[source_id] = SourceFetchState(
-                    last_attempt_at=now,
-                    last_ok_at=now,
-                    etag=resp_etag,
-                    last_modified=resp_lm,
-                    sha256=prev_source.sha256 if prev_source else None,
-                    state="not_modified",
-                    payload_path=(
-                        str(payload_path_304.resolve())
-                        if payload_path_304 is not None
-                        else (prev_source.payload_path if prev_source else None)
-                    ),
-                )
-                record = FetchRecord(
-                    source_id=source_id,
-                    fetched_at=now,
-                    address=src.address,
-                    sha256=prev_source.sha256 if prev_source else None,
-                    state="not_modified",
-                    http_status=304,
-                    etag=resp_etag,
-                    last_modified=resp_lm,
-                    file=payload_name_304,
-                )
-                rec_path = write_fetch_record(out_dir, record)
-                save_fetch_state(state_path, store)
                 outcomes.append(
-                    FetchSourceOutcome(
+                    persist_fetched_outcome(
+                        store,
+                        state_path=state_path,
+                        out_dir=out_dir,
                         source_id=source_id,
-                        action="fetched",
+                        address=src.address,
+                        now=now,
                         state="not_modified",
                         http_status=304,
-                        record_path=rec_path,
+                        source_state=SourceFetchState(
+                            last_attempt_at=now,
+                            last_ok_at=now,
+                            etag=resp_etag,
+                            last_modified=resp_lm,
+                            sha256=prev_source.sha256 if prev_source else None,
+                            state="not_modified",
+                            payload_path=(
+                                str(payload_path_304.resolve())
+                                if payload_path_304 is not None
+                                else (prev_source.payload_path if prev_source else None)
+                            ),
+                        ),
+                        record_sha256=prev_source.sha256 if prev_source else None,
+                        record_etag=resp_etag,
+                        record_last_modified=resp_lm,
                         payload_path=payload_path_304,
                     )
                 )
@@ -490,76 +471,54 @@ def fetch_sources(
 
             if kind == "ok" and body is not None:
                 clear_host_backoff(store, host)
-                ext = SOURCE_FORMAT_EXTENSIONS[src.format]
-                payload_name = f"{source_id}{ext}"
-                payload_path = out_dir / payload_name
+                payload_path = out_dir / f"{source_id}{SOURCE_FORMAT_EXTENSIONS[src.format]}"
                 write_bytes_atomic(payload_path, body)
                 sha = hashlib.sha256(body).hexdigest()
-                store.sources[source_id] = SourceFetchState(
-                    last_attempt_at=now,
-                    last_ok_at=now,
-                    etag=resp_headers.get("etag"),
-                    last_modified=resp_headers.get("last-modified"),
-                    sha256=sha,
-                    state="ok",
-                    payload_path=str(payload_path.resolve()),
-                )
-                record = FetchRecord(
-                    source_id=source_id,
-                    fetched_at=now,
-                    address=src.address,
-                    sha256=sha,
-                    state="ok",
-                    http_status=http_status,
-                    etag=resp_headers.get("etag"),
-                    last_modified=resp_headers.get("last-modified"),
-                    file=payload_name,
-                )
-                rec_path = write_fetch_record(out_dir, record)
-                save_fetch_state(state_path, store)
                 outcomes.append(
-                    FetchSourceOutcome(
+                    persist_fetched_outcome(
+                        store,
+                        state_path=state_path,
+                        out_dir=out_dir,
                         source_id=source_id,
-                        action="fetched",
+                        address=src.address,
+                        now=now,
                         state="ok",
                         http_status=http_status,
-                        record_path=rec_path,
+                        source_state=SourceFetchState(
+                            last_attempt_at=now,
+                            last_ok_at=now,
+                            etag=resp_headers.get("etag"),
+                            last_modified=resp_headers.get("last-modified"),
+                            sha256=sha,
+                            state="ok",
+                            payload_path=str(payload_path.resolve()),
+                        ),
+                        record_sha256=sha,
+                        record_etag=resp_headers.get("etag"),
+                        record_last_modified=resp_headers.get("last-modified"),
                         payload_path=payload_path,
                     )
                 )
                 continue
 
-            fail_state = "unreadable" if kind == "size_exceeded" else "unreachable"
-            store.sources[source_id] = SourceFetchState(
-                last_attempt_at=now,
-                last_ok_at=prev_source.last_ok_at if prev_source else None,
-                etag=prev_source.etag if prev_source else None,
-                last_modified=prev_source.last_modified if prev_source else None,
-                sha256=prev_source.sha256 if prev_source else None,
-                state=fail_state,
-                payload_path=prev_source.payload_path if prev_source else None,
+            fail_state: FetchRecordState = (
+                "unreadable" if kind == "size_exceeded" else "unreachable"
             )
-            record = FetchRecord(
-                source_id=source_id,
-                fetched_at=now,
-                address=src.address,
-                sha256=None,
-                state=fail_state,
-                http_status=http_status,
-                etag=None,
-                last_modified=None,
-                file=None,
-            )
-            rec_path = write_fetch_record(out_dir, record)
-            save_fetch_state(state_path, store)
             outcomes.append(
-                FetchSourceOutcome(
+                persist_fetched_outcome(
+                    store,
+                    state_path=state_path,
+                    out_dir=out_dir,
                     source_id=source_id,
-                    action="fetched",
+                    address=src.address,
+                    now=now,
                     state=fail_state,
-                    reason=detail,
                     http_status=http_status,
-                    record_path=rec_path,
+                    source_state=keep_prev_state(prev_source, now=now, state=fail_state),
+                    record_sha256=None,
+                    record_etag=None,
+                    record_last_modified=None,
+                    reason=detail,
                 )
             )
 
