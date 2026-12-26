@@ -108,13 +108,13 @@ test("R2-F2: print media names the vote in the place chart heading and hides emp
 	}
 });
 
-test("R2-F6: no chart text is drawn below 11 px at 320 px or 375 px and no label clips", async (t) => {
+test("R2-F6 & L2: no chart text is drawn below 11 px at 320, 375, 576, 600, or 768 px and no label clips", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
 	}
 
-	for (const width of [320, 375]) {
+	for (const width of [320, 375, 576, 600, 768]) {
 		await browser.setViewport(width, 900);
 		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
 			await browser.goto(`${server.origin}${route}`);
