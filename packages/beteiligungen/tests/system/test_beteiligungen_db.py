@@ -774,3 +774,134 @@ def test_shared_document_loaded_holdings_first_budget_release_cites_budget_sourc
             holdings_sources = load_published_release_sources(cur, holdings_rel.release_id)
         assert [s.source_id for s in budget_sources] == ["nord_budget_documents"]
         assert [s.source_id for s in holdings_sources] == ["nord_holdings_overviews"]
+
+
+def test_upgrade_0037_to_0038_backfills_dataset_source_and_refuses_inferred_actual(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """RV2 LOW-3: upgrading 0037 -> 0038 backfills dataset_document_source and refuses pre-0038 inferred actuals."""
+    from malenter.load import ensure_area, ensure_document, ensure_source
+    from malenter.organisations import sync_organisations_config
+    from malenter.release import ReleaseError
+
+    db.upgrade(database_url, "0037")
+
+    inst_dir = tmp_path / "upgrade_inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(_TRANSFER_INSTANCE_TOML, encoding="utf-8")
+    (inst_dir / "organisations.toml").write_text(_TRANSFER_ORGS_TOML, encoding="utf-8")
+
+    holdings_inst = load_instance(inst_dir)
+    org_config = load_organisations_config(inst_dir / "organisations.toml")
+    holdings_source = HoldingsSourceConfig(
+        id="nord_holdings_overviews",
+        title="Beteiligungsübersichten Nordhausen-Muster",
+        publisher="Stadt Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence=None,
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
+    with psycopg.connect(database_url) as conn:
+        register_datasets(conn, holdings_inst)
+        conn.commit()
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_loader")
+            area_id = ensure_area(cur, holdings_inst.area)
+            source_id = ensure_source(cur, holdings_source)
+            doc_id = ensure_document(
+                cur,
+                source_id=source_id,
+                kind="budget_plan",
+                title="Haushaltsplan 2024 Nordhausen-Muster",
+                official_url="https://nord.example.invalid/Haushaltsplan_2024.pdf",
+                filename="Haushaltsplan_2024.pdf",
+                sha256="8" * 64,
+                file_bytes=4096,
+                fetched_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+            )
+            org_ids = sync_organisations_config(
+                cur,
+                org_config,
+                owner_area_id=area_id,
+                area_id_by_ars={holdings_inst.area.ars: area_id},
+                document_ids_by_filename={},
+            )
+            verbund_id = next(
+                oid for (key, _vf), oid in org_ids.items() if key == "stadtwerke-verbund"
+            )
+            nord_id = next(oid for (key, _vf), oid in org_ids.items() if key == "stadt-nord")
+            cur.execute(
+                """
+                INSERT INTO beteiligungen.holding_fact (
+                    area_id,
+                    organisation_id,
+                    holder_organisation_id,
+                    fiscal_year,
+                    metric,
+                    basis,
+                    basis_inferred,
+                    value,
+                    unit,
+                    precision_eur,
+                    overview,
+                    printed_name,
+                    source_id,
+                    document_id,
+                    document_year,
+                    document_kind,
+                    page
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                )
+                """,
+                (
+                    area_id,
+                    verbund_id,
+                    nord_id,
+                    2022,
+                    "holder_payment",
+                    "actual",
+                    True,
+                    Decimal("-120000"),
+                    "EUR",
+                    1000,
+                    "nr13_overview",
+                    "Stadtwerke Verbund GmbH",
+                    source_id,
+                    doc_id,
+                    2024,
+                    "budget_plan",
+                    54,
+                ),
+            )
+
+    db.upgrade(database_url, "0038")
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        with conn.cursor() as cur:
+            mapping_rows = cur.execute(
+                """
+                SELECT document_id, dataset_id, source_id
+                FROM core.dataset_document_source
+                WHERE document_id = %s
+                """,
+                (doc_id,),
+            ).fetchall()
+        conn.commit()
+        assert mapping_rows == [(doc_id, "beteiligungen", "nord_holdings_overviews")]
+
+        with pytest.raises(ReleaseError, match="load the holdings documents again"):
+            release(
+                conn,
+                holdings_inst,
+                released_by="test-runner",
+                released_at=datetime(2026, 12, 26, 12, 5, tzinfo=UTC),
+            )
