@@ -117,13 +117,13 @@ against a database shared with another application. Beyond the eight schemas
 
 The local PostgreSQL database has no separate dump-based backup: **rebuilding
 an empty database from the archived originals and the instance files is its
-backup**. Every document loaded into `haushalt`, `bevoelkerung` and
-`finanzstatistik`, its archive path, its `fetched_at` date, its load order and
-every archived file left out on purpose (with its `skip_reason`) is declared in
-the instance directory — `instances/<name>/instance.toml` (`[archives]`),
-`instances/<name>/sources/budget_documents.state.json` and the other
-`instances/<name>/sources/*.toml` files. Nothing is kept only in memory or in
-code.
+backup**. Every document loaded into `haushalt`, `bevoelkerung`,
+`finanzstatistik` and `wahlen`, its archive path, its `fetched_at` date, its
+load order and every archived file left out on purpose (with its `skip_reason`)
+is declared in the instance directory — `instances/<name>/instance.toml`
+(`[archives]`), `instances/<name>/sources/budget_documents.state.json` and the
+other `instances/<name>/sources/*.toml` files. Nothing is kept only in memory
+or in code.
 
 ### Dry run (`--plan`)
 
@@ -145,8 +145,10 @@ After a real loss, `just db-up` starts an empty database. `just db-down` and
 proves nothing. To rehearse the rebuild, create a second database on the same
 server (`create database malenter_rebuild`) and drop it afterwards.
 
-Rehearsed on 2026-12-23: 71 steps in about seven minutes, all four CSV files
-byte-identical to the releases of the time.
+Rehearsed on 2026-12-23 (before `wahlen` joined the pipeline): 71 steps in
+about seven minutes, all four CSV files byte-identical to the releases of the
+time. With `wahlen` wired in, `--plan` schedules 95 steps (23 `wahlen-load`
+steps plus `release:wahlen`).
 
 The rebuild restores the documents' content, not the history of releases:
 `core.release` starts again at `<today>.1`, and the earlier releases with their
@@ -193,7 +195,12 @@ loader, no publishing:
    commands in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`).
+   `finance-stats-freeze` for `finanzstatistik`; and `wahlen-release` for
+   `wahlen`). Until `published.wahlen_*` release (`wa-release`) is implemented,
+   `wahlen-release` is a placeholder stub that exits non-zero, so a live
+   `just pipeline` run loads all 23 election files and finishes releasing and
+   freezing `haushalt`, `bevoelkerung` and `finanzstatistik`, then stops at the
+   final `release:wahlen` step before `--compare` runs.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that

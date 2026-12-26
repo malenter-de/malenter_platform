@@ -1,25 +1,31 @@
 # Architecture
 
-> **Status: AS-IS / TO-BE (2026-12-25).** Built and live: the core
+> **Status: AS-IS / TO-BE (2026-12-26).** Built and live: the core
 > database with its migrations, `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
 > package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
-> the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md)),
-> the budget, population and official finance-statistics loaders
-> ([`packages/haushalt/`](packages/haushalt/),
+> the pure document readers ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
+> [`packages/election_files/`](packages/election_files/README.md),
+> [`packages/event_feeds/`](packages/event_feeds/README.md)),
+> the budget, population, official finance-statistics, calendar and elections
+> packages ([`packages/haushalt/`](packages/haushalt/),
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
-> [`packages/finanzstatistik/`](packages/finanzstatistik/)), the static budget
-> portal ([`web/haushalt/`](web/haushalt/), live at
-> `haushalt.malenter.de`), and its deploy workflow
-> ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
-> Still the plan: a running API server, the MCP server, the other
-> applications (council, calendar, elections, environment), and the
-> platform host — [AGENTS.md](AGENTS.md) and [ROADMAP.md](ROADMAP.md)
-> track what is built. This document gathers what the applications behind
-> `malenter.de` need in common; each point becomes a decision when the
-> first application needs it, and the open ones are listed at the end.
-> The applications are described in [docs/ideas/](docs/ideas/), the
-> reason for all of it in [VISION.md](VISION.md).
+> [`packages/finanzstatistik/`](packages/finanzstatistik/),
+> [`packages/termine/`](packages/termine/README.md),
+> [`packages/wahlen/`](packages/wahlen/README.md) — internal schema `wahlen`
+> and transactional loader built, `published.wahlen_*` release next), the
+> static budget portal ([`web/haushalt/`](web/haushalt/), live at
+> `haushalt.malenter.de`), its deploy workflow
+> ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)), and
+> the elections portal ([`web/wahlen/`](web/wahlen/)).
+> Still the plan: a running API server, the MCP server, the elections release
+> tables (`published.wahlen_*`), the remaining applications (council,
+> environment), and the platform host — [AGENTS.md](AGENTS.md) and
+> [ROADMAP.md](ROADMAP.md) track what is built. This document gathers what
+> the applications behind `malenter.de` need in common; each point becomes a
+> decision when the first application needs it, and the open ones are listed
+> at the end. The applications are described in [docs/ideas/](docs/ideas/),
+> the reason for all of it in [VISION.md](VISION.md).
 
 ## Repository layout
 
@@ -39,7 +45,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
-| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
+| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`; later `rat`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
 | one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
@@ -170,7 +176,7 @@ What makes both possible:
 sources (council system, feeds, PDFs, state portal, ...)
   │  declared per instance in instances/<instance>/sources/<id>.toml
   │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
-  ▼  readers (budget_pdf, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik)
+  ▼  readers (budget_pdf, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
 Postgres + PostGIS        internal only: one schema per domain + `core`
   │  release: a person clears a dataset version
   ▼
