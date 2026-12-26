@@ -60,8 +60,10 @@ columns:
       - total_debt_ii
   - name: basis
     type: text
-    description: Whether the source labels the figure as an actual result (`actual`) or a plan/forecast (`plan`).
-    codes: [actual, plan]
+    description: >-
+      Whether the source labels the figure as an actual result (`actual`), a
+      plan/forecast (`plan`), or leaves the basis unstated (`unstated`).
+    codes: [actual, plan, unstated]
   - name: value
     type: numeric(18,4)
     description: Numeric value in `unit` (whole euros for `EUR`, exact percentage to four decimals for `percent`).
@@ -117,6 +119,14 @@ columns:
   - name: basis_inferred
     type: boolean
     description: >-
-      True when `basis` was inferred from document context or the year lag of
-      an unlabelled column rather than printed explicitly on the table or fixed
-      by annual accounts.
+      True when `basis` (`actual` or `plan`) was inferred from document context
+      or column position rather than printed explicitly on the table or fixed by
+      annual accounts; false when printed, fixed by annual accounts, or `basis`
+      is `unstated`.
+  - name: footnote
+    type: text
+    nullable: true
+    description: >-
+      Verbatim footnote text(s) printed on the overview table for the figure's
+      cell, row or column (joined with `"; "` when multiple apply), or null when
+      unmarked.
