@@ -235,10 +235,17 @@ test("Req 4: direct-vote bars use neutral non-green, non-red pattern fills in li
 				`${theme}: direct-vote bar colour rgb(${r},${g},${b}) must not be green or red`,
 			);
 		}
+		const boxes = await browser.eval(`(() =>
+			[...document.querySelectorAll("[data-direct-vote-bars]")].map((box) =>
+				[...box.querySelectorAll(".dv-bar-fill")].map((el) => getComputedStyle(el).backgroundImage))
+		)()`);
 		assert.ok(
-			bars.some((b) => b.bgImage !== "none"),
-			`${theme}: expected patterned bars to distinguish options beyond colour`,
+			boxes.some((images) => images.length >= 3),
+			`${theme}: expected a result with three options`,
 		);
+		for (const images of boxes) {
+			assert.equal(new Set(images).size, images.length, `${theme}: two options of one result share a pattern`);
+		}
 
 		const stepListStyles = await browser.eval(`(() =>
 			[...document.querySelectorAll(".dv-steps")].map((ol) => getComputedStyle(ol).listStyleType)
@@ -360,6 +367,12 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 					entry.ratio >= 4.5,
 					`${route} print-from-dark: SVG text "${entry.text}" contrast ${entry.ratio}:1 < 4.5:1 against white`,
 				);
+			}
+			if (route === "/") {
+				const border = `getComputedStyle(document.querySelector(".bar-track-wrap")).borderTopColor`;
+				const fromDark = await browser.eval(border);
+				await browser.eval(`document.documentElement.dataset.theme = "light"`);
+				assert.equal(fromDark, await browser.eval(border), "bar tracks must print alike from both themes");
 			}
 			if (route === "/abstimmungen/") {
 				const adjustments = await browser.eval(

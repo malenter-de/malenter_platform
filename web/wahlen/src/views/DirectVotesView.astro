@@ -137,7 +137,10 @@ const trailItems = [
 												{res.sourceOpenLabel}
 											</a>
 											<span class="dv-source-ref">
-												{dv.sourceRefPrefix} {res.sourceRef}
+												{dv.sourceRefPrefix}{" "}
+												<span lang={dataLang} data-dv-source-ref>
+													{res.sourceRef}
+												</span>
 											</span>
 										</p>
 									</section>
