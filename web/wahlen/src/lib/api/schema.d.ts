@@ -327,6 +327,7 @@ export interface components {
 		};
 		Seats: {
 			total: number;
+			/** @description Computed here as floor(total / 2) + 1, never in the page. */
 			majority: number;
 			groups: {
 				name: string;
@@ -459,18 +460,33 @@ export interface components {
 			}[];
 			sources: components["schemas"]["Source"][];
 		};
+		/** @description Upcoming elections due after the release date, sorted by the earliest possible day with `announced` entries placed after entries that have a day in the same year. */
 		ComingList: {
 			release: components["schemas"]["Release"];
 			area: components["schemas"]["Area"];
 			coming: {
 				kind: components["schemas"]["ElectionKind"];
 				title: components["schemas"]["Text"];
-				/** @enum {string} */
-				certainty: "fixed" | "window" | "calculated";
-				/** Format: date */
-				from: string;
-				/** Format: date */
-				to: string;
+				/**
+				 * @description `announced` means a season or year is known with no day yet (`from` and `to` are null).
+				 * @enum {string}
+				 */
+				certainty: "fixed" | "window" | "calculated" | "announced";
+				/** @description Calendar year of the coming election (latest year for a window spanning New Year unless set explicitly). */
+				year: number;
+				when: components["schemas"]["Text"];
+				/**
+				 * Format: date
+				 * @description Earliest possible election day; null when `certainty` is `announced`.
+				 */
+				from: string | null;
+				/**
+				 * Format: date
+				 * @description Latest possible election day (equal to `from` when `fixed`); null when `certainty` is `announced`.
+				 */
+				to: string | null;
+				/** @description Optional explanatory note; null when absent. */
+				note: components["schemas"]["Text"] | null;
 				/** Format: uri */
 				source_url: string;
 				/** Format: date */
@@ -486,27 +502,51 @@ export interface components {
 			 * @description When a person last checked it against the notices.
 			 */
 			as_of: string;
+			/**
+			 * Format: uri
+			 * @description Official page of the member list.
+			 */
+			source_url: string;
 			seats: components["schemas"]["Seats"];
 			/** @description Who sits in the council today. No contact data; `profile_url` leads to the official page that has it. */
 			members: {
 				name: string;
 				group: string;
-				role: string | null;
-				/** Format: date */
-				since: string;
-				/** Format: uri */
+				/** @description Public office held in the council in both languages, or null. */
+				role: components["schemas"]["Text"] | null;
+				/**
+				 * Format: date
+				 * @description Day of election or successor notice; null where no document is at hand.
+				 */
+				since: string | null;
+				/**
+				 * Format: uri
+				 * @description Official notice backing `since`; null where no document is at hand.
+				 */
+				since_url: string | null;
+				/**
+				 * Format: uri
+				 * @description Member page on the same host as the council's `source_url`, or null.
+				 */
 				profile_url: string | null;
 			}[];
-			/** @description Seats that changed hands since the election, newest first. */
+			/** @description Seats that changed hands since the election, newest first (undated entries after dated ones). Never carries a departure reason or a former member's name. */
 			changes: {
 				/** Format: date */
-				date: string;
+				date: string | null;
 				group: string;
 				/** Format: uri */
-				source_url: string;
+				source_url: string | null;
+				/** @description Explanatory note in both languages (required when `date` and `source_url` are null), or null. */
+				note: components["schemas"]["Text"] | null;
 			}[];
+			/** @description Earlier councils, newest first, each with its election date and official source. */
 			earlier: {
 				election: string;
+				/** Format: date */
+				date: string;
+				/** Format: uri */
+				source_url: string;
 				seats: components["schemas"]["Seats"];
 			}[];
 			/** @description The official pages of the other levels. */

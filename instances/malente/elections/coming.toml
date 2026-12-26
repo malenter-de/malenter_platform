@@ -1,0 +1,62 @@
+# Elections to come. Kept by hand; every entry names the official page it was
+# read from and the day a person or an agent last read it there.
+
+[[coming]]
+kind = "state"
+certainty = "fixed"
+date = 2027-04-18
+title = { de = "Landtagswahl", en = "State election" }
+when = { de = "Sonntag, 18. April 2027", en = "Sunday, 18 April 2027" }
+source_url = "https://www.bundeswahlleiterin.de/service/wahltermine.html"
+checked_on = 2026-12-25
+
+[[coming]]
+kind = "mayor"
+certainty = "calculated"
+from = 2027-12-30
+to = 2028-07-30
+title = { de = "Bürgermeisterwahl", en = "Mayoral election" }
+when = { de = "voraussichtlich zwischen Januar und Juli 2028", en = "probably between January and July 2028" }
+note = { de = "Berechnet aus dem Ende der Amtszeit im August 2028. Der Tag ist noch nicht festgelegt.", en = "Calculated from the end of the term in August 2028. The day has not been set." }
+source_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Wahlen/BuergermeisterWahl_2022/finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf"
+checked_on = 2026-12-25
+
+[[coming]]
+kind = "municipal_council"
+certainty = "announced"
+year = 2028
+title = { de = "Gemeindewahl", en = "Municipal election" }
+when = { de = "Frühjahr 2028", en = "spring 2028" }
+note = { de = "Der Tag ist noch nicht festgelegt.", en = "The day has not been set." }
+source_url = "https://www.bundeswahlleiterin.de/service/wahltermine.html"
+checked_on = 2026-12-25
+
+[[coming]]
+kind = "district_council"
+certainty = "announced"
+year = 2028
+title = { de = "Kreistagswahl", en = "County council election" }
+when = { de = "Frühjahr 2028", en = "spring 2028" }
+note = { de = "Am selben Tag wie die Gemeindewahl. Der Tag ist noch nicht festgelegt.", en = "On the same day as the municipal election. The day has not been set." }
+source_url = "https://www.bundeswahlleiterin.de/service/wahltermine.html"
+checked_on = 2026-12-25
+
+[[coming]]
+kind = "federal"
+certainty = "window"
+from = 2029-01-26
+to = 2029-03-25
+title = { de = "Bundestagswahl", en = "Federal election" }
+when = { de = "zwischen Ende Januar und Ende März 2029", en = "between late January and late March 2029" }
+note = { de = "Zeitraum nach Artikel 39 des Grundgesetzes; bei einer Auflösung des Bundestages früher.", en = "Period under Article 39 of the Basic Law; earlier if the Bundestag is dissolved." }
+source_url = "https://www.gesetze-im-internet.de/gg/art_39.html"
+checked_on = 2026-12-25
+
+[[coming]]
+kind = "european"
+certainty = "announced"
+year = 2029
+title = { de = "Europawahl", en = "European election" }
+when = { de = "Frühjahr 2029", en = "spring 2029" }
+source_url = "https://www.bundeswahlleiterin.de/service/wahltermine.html"
+checked_on = 2026-12-25

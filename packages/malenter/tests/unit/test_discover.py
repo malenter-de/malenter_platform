@@ -1012,7 +1012,9 @@ def test_watch_sources_script_passes_every_real_instance_toml_to_discover(
     recorded = tmp_path / "seen.txt"
     stub = tmp_path / "stub_python.sh"
     stub.write_text(
-        f'#!/usr/bin/env bash\nprintf "%s\\n" "$3" >> "{recorded}"\nexit 0\n',
+        "#!/usr/bin/env bash\n"
+        '[ "$2" = malenter.discover ] || exit 0\n'
+        f'printf "%s\\n" "$3" >> "{recorded}"\n',
         encoding="utf-8",
     )
     stub.chmod(0o755)
@@ -1035,6 +1037,70 @@ def test_watch_sources_script_passes_every_real_instance_toml_to_discover(
         for p in (REPO_ROOT / "instances").glob("*/sources/*.toml")
     )
     assert seen == expected
+
+
+@pytest.mark.unit
+def test_watch_sources_script_reports_election_records_that_are_due(tmp_path: Path) -> None:
+    """The weekly check asks each instance with hand-kept election records once, and says what is due."""
+    for name in ("demo", "none"):
+        (tmp_path / "inst" / name / "sources").mkdir(parents=True)
+        (tmp_path / "inst" / name / "sources" / "a.toml").write_text("", encoding="utf-8")
+    elections = tmp_path / "inst" / "demo" / "elections"
+    elections.mkdir()
+    for name in ("coming.toml", "council.toml"):
+        (elections / name).write_text("", encoding="utf-8")
+    calls = tmp_path / "calls.log"
+    stub = tmp_path / "python.sh"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        '[ "$2" = wahlen ] || exit 0\n'
+        f'echo "$*" >> "{calls}"\n'
+        'echo "coming.toml: coming[0]: past"\n'
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    bodies = tmp_path / "bodies.md"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        '[ "$1 $2" = "issue create" ] || exit 0\n'
+        f'{{ echo "TITLE $4"; cat "${{@: -1}}"; }} >> "{bodies}"\n',
+        encoding="utf-8",
+    )
+    for script in (stub, gh):
+        script.chmod(0o755)
+
+    def watch(mode: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(REPO_ROOT / "scripts" / "watch-sources.sh"), mode],
+            cwd=REPO_ROOT,
+            env={
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "WATCH_SOURCES_ROOT": str(tmp_path / "inst"),
+                "WATCH_PYTHON": str(stub),
+                "WATCH_TODAY": "2027-05-01",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    checked = watch("check")
+    assert checked.returncode == 0, checked.stderr
+    assert "coming[0]: past" in checked.stdout
+    assert calls.read_text(encoding="utf-8").splitlines() == [
+        f"-m wahlen records --instance {tmp_path}/inst/demo --today 2027-05-01"
+    ]
+    assert not bodies.exists()
+
+    issued = watch("issue")
+    assert issued.returncode == 0, issued.stderr
+    body = bodies.read_text(encoding="utf-8")
+    assert "TITLE Records due: demo/elections" in body
+    assert "- coming.toml: coming[0]: past" in body
+    assert "docs/development/elections-records.md" in body
 
 
 @pytest.mark.unit
