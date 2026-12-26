@@ -98,6 +98,20 @@ test("validateSchedulesPayload rejects malformed or unchecked schedule payloads 
 			),
 		(err) => err instanceof Error && err.message.includes(SCHEDULES_REFREEZE_HINT),
 	);
+	// Finding 3 (C3): pre-migration payload with empty schedules AND empty checks (no release_summary) must fail.
+	assert.throws(
+		() =>
+			validateSchedulesPayload(
+				{
+					schedules: [],
+					checks: [],
+					unreadable: [],
+					debt_per_resident: { series: [] },
+				},
+				"/v1/budget/999990000000/schedules",
+			),
+		(err) => err instanceof Error && err.message.includes(SCHEDULES_REFREEZE_HINT),
+	);
 });
 
 test("getReleaseFileList orders schedules.csv and schedule_checks.csv when manifest declares them", async () => {

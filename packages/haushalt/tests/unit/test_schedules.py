@@ -706,3 +706,23 @@ def test_reconcile_precedence_proofs_breaks_debt_per_resident_and_contract(
     assert exc.value.code == "missing_schedule_check"
     assert "budget-release" in exc.value.detail
     assert not (tmp_path / "stale_api").exists()
+
+
+def test_freeze_refuses_pre_migration_release_without_release_summary_check(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Finding 3 (C3): a release predating migration 0037 (empty tables AND empty checks) must fail freeze."""
+    pre_0037 = replace(
+        sample_release,
+        schedule_tables=(),
+        schedule_rows=(),
+        schedule_amounts=(),
+        schedule_checks=(),
+    )
+    with pytest.raises(ProblemError) as exc:
+        freeze_release(pre_0037, tmp_path / "pre_0037_api", spec_path=haushalt_openapi_spec)
+    assert exc.value.code == "missing_schedule_check"
+    assert "budget-release" in exc.value.detail
+    assert not (tmp_path / "pre_0037_api").exists()
