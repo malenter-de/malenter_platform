@@ -224,6 +224,17 @@ def test_places_majority_override_categories_corrections_and_joined_events_api(
     assert rep.joins_created == 1
 
     place_ids = dict(db.execute("SELECT slug, id FROM termine.place").fetchall())
+    # Protect u-1's place_id via correct_event -> must NOT be overwritten by a subsequent match.
+    correct_event(
+        db, u1_pub, corrected_at=T0 + timedelta(minutes=10), place_id=place_ids["gemeindesaal"]
+    )
+    rep_after_place_corr = match_instance(
+        db, instance=cfg, sources=sources, as_of=T0 + timedelta(minutes=15)
+    )
+    assert rep_after_place_corr.unmatched_places == ()
+    assert db.execute(
+        "SELECT place_id FROM termine.event WHERE public_id = %s", (u1_pub,)
+    ).fetchone() == (place_ids["gemeindesaal"],)
     s1_pub = compute_public_id("parish", "s-1")
     assert db.execute(
         "SELECT place_id FROM termine.event WHERE public_id = %s", (s1_pub,)
