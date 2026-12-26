@@ -31,9 +31,11 @@ from termine._round_helpers import (
     RoundState,
     RoundStepError,
     SourceRoundReport,
+    acquire_db_round_lock,
     acquire_round_lock,
     build_source_reports,
     detect_changes_for_release,
+    ensure_idle_connection,
     format_round_report,
     load_round_state,
     sanitize_error_detail,
@@ -142,7 +144,7 @@ def run_round(
     upload_state_path = state_dir / "upload-state.json"
     round_state_path = state_dir / "round-state.json"
 
-    with acquire_round_lock(lock_path):
+    with acquire_round_lock(lock_path), acquire_db_round_lock(conn, instance.area.ars):
         run_tag = now.strftime("%Y%m%dT%H%M%SZ")
         fetch_out_dir = originals_dir / run_tag
 
@@ -217,26 +219,30 @@ def run_round(
                 zone=zone,
             )
             statuses = get_sources_status(conn, sources, as_of=now, zone=zone)
+            ensure_idle_connection(conn)
         except Exception as exc:
+            ensure_idle_connection(conn)
             raise RoundStepError("match", sanitize_error_detail(exc)) from None
 
         load_latest = latest_release_loader or (lambda c, ars: try_load_latest_release(c, ars=ars))
-        round_state = load_round_state(round_state_path)
-        latest_before = load_latest(conn, instance.area.ars)
-        has_changes = detect_changes_for_release(
-            conn,
-            instance=instance,
-            sources=sources,
-            load_reports=load_reports,
-            match_report=match_rep,
-            statuses=statuses,
-            latest_release=latest_before,
-        )
 
-        # Step 5: release
+        # Step 5: release (including round-state read, prior release lookup and change detection)
         release_created: TermineReleaseResult | None = None
-        if has_changes:
-            try:
+        try:
+            round_state = load_round_state(round_state_path)
+            latest_before = load_latest(conn, instance.area.ars)
+            ensure_idle_connection(conn)
+            has_changes = detect_changes_for_release(
+                conn,
+                instance=instance,
+                sources=sources,
+                load_reports=load_reports,
+                match_report=match_rep,
+                statuses=statuses,
+                latest_release=latest_before,
+            )
+            ensure_idle_connection(conn)
+            if has_changes:
                 do_release = release_fn or release_calendar
                 release_created = do_release(
                     conn,
@@ -246,41 +252,42 @@ def run_round(
                     as_of=now,
                     zone=zone,
                 )
-            except Exception as exc:
-                raise RoundStepError("release", sanitize_error_detail(exc)) from None
-
-        latest_after = load_latest(conn, instance.area.ars)
-        latest_id = (
-            release_created.release_id
-            if release_created is not None
-            else (latest_after.release.release_id if latest_after is not None else None)
-        )
-
-        if dry_run:
-            pending_upload = has_changes or (
-                latest_id is not None and round_state.last_dry_run_release_id != latest_id
-            )
-        else:
-            pending_upload = has_changes or (
-                latest_id is not None and round_state.last_uploaded_release_id != latest_id
-            )
+        except Exception as exc:
+            ensure_idle_connection(conn)
+            raise RoundStepError("release", sanitize_error_detail(exc)) from None
 
         source_reports = build_source_reports(sources, fetch_res, read_res, load_reports, statuses)
 
-        if not pending_upload or latest_after is None:
-            return RoundReport(
-                as_of=now,
-                dry_run=dry_run,
-                first_upload_skipped_check=False,
-                sources=source_reports,
-                release_created=release_created,
-                upload_report=None,
-                release_skipped=not has_changes,
-                upload_skipped=True,
-            )
-
-        # Step 6: publish (build, OpenAPI-validate, independent .ics read-back verification)
+        # Step 6: publish (load latest release, build, OpenAPI-validate, independent .ics verify)
         try:
+            latest_after = load_latest(conn, instance.area.ars)
+            ensure_idle_connection(conn)
+            latest_id = (
+                release_created.release_id
+                if release_created is not None
+                else (latest_after.release.release_id if latest_after is not None else None)
+            )
+            if dry_run:
+                pending_upload = has_changes or (
+                    latest_id is not None and round_state.last_dry_run_release_id != latest_id
+                )
+            else:
+                pending_upload = has_changes or (
+                    latest_id is not None and round_state.last_uploaded_release_id != latest_id
+                )
+
+            if not pending_upload or latest_after is None:
+                return RoundReport(
+                    as_of=now,
+                    dry_run=dry_run,
+                    first_upload_skipped_check=False,
+                    sources=source_reports,
+                    release_created=release_created,
+                    upload_report=None,
+                    release_skipped=not has_changes,
+                    upload_skipped=True,
+                )
+
             do_build = publish_builder or build_published_files
             bundle = do_build(
                 latest_after,
@@ -298,7 +305,9 @@ def run_round(
                         current_release_id=latest_after.release.release_id,
                     )
                 )
+                ensure_idle_connection(conn)
         except Exception as exc:
+            ensure_idle_connection(conn)
             raise RoundStepError("publish", sanitize_error_detail(exc)) from None
 
         # Step 7: upload (dry-run local folder OR portal check + explicit FTPS)

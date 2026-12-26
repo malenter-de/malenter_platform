@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from collections.abc import Generator, Mapping
@@ -14,8 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.pq import TransactionStatus
 
-from malenter.freeze import FreezeError
+from malenter.freeze import FreezeError, ProblemError
 from malenter.instance import InstanceConfig
 from termine.answers import PublishedTermineRelease, load_release
 from termine.feeds import load_feeds
@@ -139,6 +141,38 @@ def save_round_state(path: Path, state: RoundState) -> None:
     write_bytes_atomic(path, raw)
 
 
+def ensure_idle_connection(conn: psycopg.Connection[Any]) -> None:
+    """Close any open read-only psycopg transaction so the connection is IDLE."""
+    conn_info = getattr(conn, "info", None)
+    if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
+        conn.rollback()
+
+
+def _advisory_lock_key(ars: str) -> int:
+    digest = hashlib.blake2b(f"termine-round:{ars}".encode(), digest_size=8).digest()
+    return int.from_bytes(digest, "big", signed=True)
+
+
+@contextlib.contextmanager
+def acquire_db_round_lock(conn: psycopg.Connection[Any], ars: str) -> Generator[None]:
+    """Acquire a session-level PostgreSQL advisory lock keyed by municipality ``ars``."""
+    key = _advisory_lock_key(ars)
+    with conn.cursor() as cur:
+        row = cur.execute("SELECT pg_try_advisory_lock(%s)", (key,)).fetchone()
+    ensure_idle_connection(conn)
+    acquired = bool(row[0]) if row is not None else True
+    if not acquired:
+        msg = "another calendar round already holds the database lock"
+        raise RoundLockError(msg)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(Exception):
+            with conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(%s)", (key,))
+            ensure_idle_connection(conn)
+
+
 def try_load_latest_release(
     conn: psycopg.Connection[Any],
     *,
@@ -147,13 +181,22 @@ def try_load_latest_release(
     """Return the latest published ``termine`` release for ``ars``, or ``None`` if none exists."""
     try:
         return load_release(conn, "latest", ars=ars)
+    except ProblemError as exc:
+        if exc.code == "unknown_release":
+            return None
+        raise
     except FreezeError:
         return None
+    finally:
+        ensure_idle_connection(conn)
 
 
 def _max_event_updated_at(conn: psycopg.Connection[Any]) -> datetime | None:
-    with conn.cursor() as cur:
-        row = cur.execute("SELECT max(updated_at) FROM termine.event").fetchone()
+    try:
+        with conn.cursor() as cur:
+            row = cur.execute("SELECT max(updated_at) FROM termine.event").fetchone()
+    finally:
+        ensure_idle_connection(conn)
     if row is None or row[0] is None:
         return None
     val = row[0]

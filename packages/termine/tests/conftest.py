@@ -363,6 +363,9 @@ class SqliteTermineCursor:
         if "pg_advisory_xact_lock" in compact:
             self._rows = []
             return self
+        if "pg_try_advisory_lock" in compact or "pg_advisory_unlock" in compact:
+            self._rows = [(True,)]
+            return self
         if "WITH RECURSIVE ancestors" in compact and "core.area_relation" in compact:
             # Check for hierarchy cycles in Python on SQLite (PostgreSQL uses ARRAY/ANY).
             parent_id, _, hierarchy, child_id = params
