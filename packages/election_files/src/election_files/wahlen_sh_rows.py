@@ -97,6 +97,7 @@ class RowIdentity:
     municipality_name: str | None
     district_name: str | None
     association_name: str | None
+    admin_union_name: str | None = None
     association_prefix: str | None = None
     key_mismatch_note: ReadingNote | None = None
 
@@ -222,6 +223,7 @@ def resolve_row_identities(
     set[str],
     dict[str, list[str]],
     dict[tuple[str, str], list[str]],
+    dict[tuple[str, str], list[str]],
 ]:
     """Validate row widths and resolve official area keys and postal indices across all rows."""
     roles = header.roles
@@ -229,6 +231,7 @@ def resolve_row_identities(
 
     name_to_ags: dict[tuple[str, str], set[str]] = defaultdict(set)
     amt_name_postal: dict[tuple[str, str], list[str]] = defaultdict(list)
+    vg_name_postal: dict[tuple[str, str], list[str]] = defaultdict(list)
 
     if not muni_is_numeric and "area_code" not in roles:
         if not state_prefix:
@@ -245,14 +248,17 @@ def resolve_row_identities(
             dist = csv_cell(row, roles, "district_name")
             muni = csv_cell(row, roles, "municipality_col")
             amt = csv_cell(row, roles, "association_name")
+            vg = csv_cell(row, roles, "admin_union_name")
             if art != "BRIEFWAHLBEZIRK":
                 ags = f"{state_prefix}{sk.county}{sk.municipality}"
                 if muni:
                     name_to_ags[(dist, muni)].add(ags)
-            elif not muni and amt:
+            elif not muni:
                 pkey = f"{state_prefix}{sk.county}{sk.municipality}"
-                if pkey not in amt_name_postal[(dist, amt)]:
+                if amt and pkey not in amt_name_postal[(dist, amt)]:
                     amt_name_postal[(dist, amt)].append(pkey)
+                if vg and pkey not in vg_name_postal[(dist, vg)]:
+                    vg_name_postal[(dist, vg)].append(pkey)
 
     unique_name_ags: dict[tuple[str, str], str] = {
         k: next(iter(v)) for k, v in name_to_ags.items() if len(v) == 1
@@ -363,6 +369,7 @@ def resolve_row_identities(
             muni_name = companion.area_names.get(area_key) or companion.area_names.get(ags)
         dist_name = clean_optional_label(csv_cell(row, roles, "district_name"))
         assoc_name = clean_optional_label(csv_cell(row, roles, "association_name"))
+        vg_name = clean_optional_label(csv_cell(row, roles, "admin_union_name"))
         constituency, ward = _infer_constituency_and_ward(
             row, roles, area_ward=area_ward, ags=ags, association=association
         )
@@ -388,12 +395,13 @@ def resolve_row_identities(
             municipality_name=muni_name,
             district_name=dist_name,
             association_name=assoc_name,
+            admin_union_name=vg_name,
             association_prefix=association_prefix,
             key_mismatch_note=key_mismatch_note,
         )
         identities.append((line_no, row, ident))
 
-    return identities, postal_by_ags, postal_by_amt_prefix, amt_name_postal
+    return identities, postal_by_ags, postal_by_amt_prefix, amt_name_postal, vg_name_postal
 
 
 def resolve_contest_options_and_votes(

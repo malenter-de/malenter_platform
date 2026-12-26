@@ -67,6 +67,29 @@ from election_files.zip_io import (
 _BINARY_MAGICS = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"%PDF-")
 
 
+def _pooled_postal_targets(
+    ident: RowIdentity,
+    *,
+    postal_by_amt_prefix: dict[str, list[str]],
+    amt_name_postal: dict[tuple[str, str], list[str]],
+    vg_name_postal: dict[tuple[str, str], list[str]],
+) -> list[str]:
+    """Return pooled postal district key(s) linked to ``ident`` by Amt or administrative union."""
+    if ident.association_prefix:
+        targets = postal_by_amt_prefix.get(ident.association_prefix, [])
+        if targets:
+            return targets
+    if ident.association_name:
+        targets = amt_name_postal.get((ident.district_name or "", ident.association_name), [])
+        if targets:
+            return targets
+    if ident.admin_union_name:
+        targets = vg_name_postal.get((ident.district_name or "", ident.admin_union_name), [])
+        if len(targets) == 1:
+            return targets
+    return []
+
+
 def _check_csv_offenders_on_full_file(
     identities: Sequence[tuple[int, list[str], RowIdentity]],
     header: ParsedCsvHeader,
@@ -154,7 +177,13 @@ def read_wahlen_sh_csv(
     query_key: QueryKey | None = parse_query_key(key) if key is not None else None
 
     resolved_prefix = state_prefix or cmap.state_prefix
-    identities, postal_by_ags, postal_by_amt_prefix, amt_name_postal = resolve_row_identities(
+    (
+        identities,
+        postal_by_ags,
+        postal_by_amt_prefix,
+        amt_name_postal,
+        vg_name_postal,
+    ) = resolve_row_identities(
         numbered_rows,
         header,
         filename=path.name,
@@ -315,22 +344,19 @@ def read_wahlen_sh_csv(
                 )
                 cards_by_ags[ident.ags] += a2_v + a3_v
             if ident.ags not in postal_by_ags:
-                p_targets = (
-                    postal_by_amt_prefix.get(ident.association_prefix, [])
-                    if ident.association_prefix
-                    else []
-                )
-                if not p_targets and ident.association_name:
-                    p_targets = amt_name_postal.get(
-                        (ident.district_name or "", ident.association_name), []
-                    )
-                for tkey in p_targets:
+                for tkey in _pooled_postal_targets(
+                    ident,
+                    postal_by_amt_prefix=postal_by_amt_prefix,
+                    amt_name_postal=amt_name_postal,
+                    vg_name_postal=vg_name_postal,
+                ):
                     linked_munis_by_postal_key[tkey].add(ident.ags)
 
     file_has_postal_units = bool(
         postal_by_ags
         or postal_by_amt_prefix
         or amt_name_postal
+        or vg_name_postal
         or any(ident.is_postal for _, _, ident in identities)
     )
     collectors_by_area: dict[str, list[str]] = defaultdict(list)
@@ -338,13 +364,14 @@ def read_wahlen_sh_csv(
         for (_ln, _r, ident), checked_row_ucs in zip(matched, checked_ucs, strict=True):
             if ident.is_postal:
                 continue
-            has_sep = ident.ags in postal_by_ags
-            if not has_sep and ident.association_prefix:
-                has_sep = bool(postal_by_amt_prefix.get(ident.association_prefix))
-            if not has_sep and ident.association_name:
-                has_sep = bool(
-                    amt_name_postal.get((ident.district_name or "", ident.association_name))
+            has_sep = ident.ags in postal_by_ags or bool(
+                _pooled_postal_targets(
+                    ident,
+                    postal_by_amt_prefix=postal_by_amt_prefix,
+                    amt_name_postal=amt_name_postal,
+                    vg_name_postal=vg_name_postal,
                 )
+            )
             if not has_sep and turnout_collects_other_postal_votes(checked_row_ucs[0].turnout):
                 collectors_by_area[ident.area_key].append(ident.district_number)
 
@@ -394,22 +421,34 @@ def read_wahlen_sh_csv(
             )
 
         has_own_postal = ident.ags in postal_by_ags
-        pooled_targets: list[str] = []
-        if not has_own_postal and ident.association_prefix:
-            pooled_targets = postal_by_amt_prefix.get(ident.association_prefix, [])
-        if not has_own_postal and not pooled_targets and ident.association_name:
-            pooled_targets = amt_name_postal.get(
-                (ident.district_name or "", ident.association_name), []
+        pooled_targets = (
+            []
+            if has_own_postal
+            else _pooled_postal_targets(
+                ident,
+                postal_by_amt_prefix=postal_by_amt_prefix,
+                amt_name_postal=amt_name_postal,
+                vg_name_postal=vg_name_postal,
             )
+        )
 
         if not ident.is_postal and pooled_targets and ident.area_key not in joint_noted:
             joint_noted.add(ident.area_key)
+            via = (
+                f"administrative union ({ident.admin_union_name}) postal district"
+                if (
+                    not ident.association_prefix
+                    and not ident.association_name
+                    and ident.admin_union_name
+                )
+                else "association postal district"
+            )
             notes.append(
                 ReadingNote(
                     code="joint_postal_district",
                     message=(
-                        f"Postal votes for {ident.area_key} are counted in association postal "
-                        f"district {', '.join(pooled_targets)}"
+                        f"Postal votes for {ident.area_key} are counted in {via} "
+                        f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
                 )
