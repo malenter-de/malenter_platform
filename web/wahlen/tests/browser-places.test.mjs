@@ -526,3 +526,70 @@ test("F2: every line chart with a break badge holds or references via aria-descr
 		assert.match(c.reasonText, /Seefeld/, `${c.ariaLabel}: referenced break reason must explain the break`);
 	}
 });
+
+test("Places M1: phone layout at 375 px preserves every unfolded party after the sixth via narrow extra fold", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-seven-unfolded-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let sevenServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const histPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const hist = JSON.parse(await readFile(histPath, "utf8"));
+		const seventh = hist.series.find((s) => s.contest === "second_vote" && s.party.key === "bsw");
+		assert.ok(seventh, "Expected BSW in federal history fixture");
+		seventh.folded = false;
+		await writeFile(histPath, JSON.stringify(hist), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `7-unfolded build failed:\n${res.stderr}`);
+		sevenServer = await startStaticServer(outDir);
+
+		await withoutScript(browser, async (page) => {
+			await page.setViewport(375, 900);
+			await page.goto(`${sevenServer.origin}/verlauf/bundestag/`);
+			const result = await page.eval(`(() => {
+				const wideIds = [
+					...document.querySelectorAll("[data-history-chart] [data-line-chart] > .chart-svg-wide [data-series-id]"),
+				].map((el) => el.dataset.seriesId);
+				const primaryIds = [
+					...document.querySelectorAll("[data-history-chart] [data-line-chart] > .chart-svg-narrow [data-series-id]"),
+				].map((el) => el.dataset.seriesId);
+				const extraFold = document.querySelector("[data-history-chart] [data-narrow-extra-series]");
+				if (extraFold) extraFold.querySelector("summary").click();
+				const extraIds = extraFold
+					? [...extraFold.querySelectorAll(".chart-svg-narrow-extra [data-series-id]")].map(
+							(el) => el.dataset.seriesId,
+						)
+					: [];
+				return {
+					wideIds,
+					primaryIds,
+					extraIds,
+					extraOpen: Boolean(extraFold?.open),
+					extraVisible: Boolean(extraFold) && getComputedStyle(extraFold).display !== "none",
+				};
+			})()`);
+			assert.equal(result.wideIds.length, 7, "Expected 7 unfolded series in wide chart");
+			assert.equal(result.primaryIds.length, 6, "Phone primary SVG holds the first 6 parties");
+			assert.equal(result.extraVisible, true, "Phone extra-parties fold must be visible at 375 px");
+			assert.equal(result.extraOpen, true, "Phone extra-parties fold must open without script");
+			assert.deepEqual(
+				[...result.primaryIds, ...result.extraIds],
+				result.wideIds,
+				"Phone primary + extra chart must contain every unfolded party without dropping the 7th",
+			);
+		});
+	} finally {
+		if (sevenServer) await sevenServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

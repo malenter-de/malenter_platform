@@ -193,3 +193,52 @@ test("L6: two elections of the same kind in one year get distinct table columns 
 		.split(",");
 	assert.equal(new Set(headerCols).size, headerCols.length, `Duplicate CSV headers: ${headerCols.join(", ")}`);
 });
+
+test("Places M1: postalSeries carries with_card_percent values and turnoutSeries carries turnout_percent values", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de");
+
+	for (const apiSeries of turnoutHistory.series) {
+		const expectedTurnout = apiSeries.points.map((pt) => pt.turnout.turnout_percent);
+		const expectedPostal = apiSeries.points.map((pt) => pt.turnout.with_card_percent);
+		if (expectedTurnout.some((v) => v !== null)) {
+			const built = model.turnoutSeries.find((s) => s.id === `turnout:${apiSeries.kind}`);
+			assert.ok(built, `Missing turnoutSeries for ${apiSeries.kind}`);
+			assert.deepEqual(
+				built.points.map((p) => p.value),
+				expectedTurnout,
+				`${apiSeries.kind}: turnoutSeries values must match turnout_percent`,
+			);
+		}
+		if (expectedPostal.some((v) => v !== null)) {
+			const built = model.postalSeries.find((s) => s.id === `postal:${apiSeries.kind}`);
+			assert.ok(built, `Missing postalSeries for ${apiSeries.kind}`);
+			assert.deepEqual(
+				built.points.map((p) => p.value),
+				expectedPostal,
+				`${apiSeries.kind}: postalSeries values must match with_card_percent`,
+			);
+		}
+	}
+});
+
+test("Places M1: buildTurnoutViewModel preserves breaks (joined: false and break_reason) in turnout and postal series", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mutated = structuredClone(turnoutHistory);
+	const fed = mutated.series.find((s) => s.kind === "federal");
+	assert.ok(fed && fed.points.length >= 2);
+	fed.points[1].joined = false;
+	fed.points[1].break_reason = {
+		de: "Wahlrechtsänderung zwischen 2017 und 2021.",
+		en: "Electoral law change between 2017 and 2021.",
+	};
+
+	const deModel = buildTurnoutViewModel(mutated, catalogue, "de");
+	const turnoutFed = deModel.turnoutSeries.find((s) => s.id === "turnout:federal");
+	const postalFed = deModel.postalSeries.find((s) => s.id === "postal:federal");
+	assert.ok(turnoutFed && postalFed);
+	assert.equal(turnoutFed.points[1].joined, false, "turnoutSeries must preserve joined: false across breaks");
+	assert.equal(turnoutFed.points[1].breakReason, "Wahlrechtsänderung zwischen 2017 und 2021.");
+	assert.equal(postalFed.points[1].joined, false, "postalSeries must preserve joined: false across breaks");
+	assert.equal(postalFed.points[1].breakReason, "Wahlrechtsänderung zwischen 2017 und 2021.");
+});
