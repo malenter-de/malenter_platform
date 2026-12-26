@@ -1723,13 +1723,13 @@ def _fetch_supplement_table_lines(
         list[
             tuple[
                 int,
-                int,
+                int | None,
                 str | None,
                 bool | None,
                 bool,
                 tuple[str, ...],
                 str,
-                int,
+                int | None,
                 list[SupplementCell],
                 str | None,
                 str | None,
@@ -1749,13 +1749,13 @@ def _fetch_supplement_table_lines(
             by_table.setdefault(tid, []).append(
                 (
                     int(row[2]),
-                    int(row[3]),
+                    None if row[3] is None else int(row[3]),
                     None if row[4] is None else str(row[4]),
                     None if row[5] is None else bool(row[5]),
                     bool(row[6]),
                     tuple(str(g) for g in (row[7] or ())),
                     str(row[8]),
-                    int(row[9]),
+                    None if row[9] is None else int(row[9]),
                     cells_list,
                     None if len(row) <= 15 or row[15] is None else str(row[15]),
                     None if len(row) <= 16 or row[16] is None else str(row[16]),
@@ -2784,13 +2784,13 @@ def _evaluate_plans(
                         lines=tuple(
                             PlanLineState(
                                 position=ln.position,
-                                row_no=ln.row_no if ln.row_no is not None else 0,
+                                row_no=ln.row_no,
                                 item_no=ln.item_no,
                                 breakdown=ln.breakdown,
                                 is_total=ln.is_total,
                                 account_groups=ln.account_groups,
                                 label=ln.label,
-                                page=ln.page if ln.page is not None else 0,
+                                page=ln.page,
                                 cells=tuple(
                                     PlanCell(
                                         column_no=a.column_no,

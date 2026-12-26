@@ -1379,7 +1379,8 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
     """LOW-4: line-based plan + supplement propagate source_line, replaced_source_line,
     and supplement_source_line without crashing on page=None or turning it into 0.
     """
-    from haushalt.structure import PlanTree, PlanUnit
+    from haushalt.load import OVERALL_PLAN_UNIT
+    from haushalt.structure import PlanUnit, build_plan_tree
     from haushalt.supplement import (
         LoadedSupplement,
         PlanCell,
@@ -1450,13 +1451,19 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
     now = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
     plan_sha = "1" * 64
     supp_sha = "2" * 64
-    u_root = PlanUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None)
-    u_leaf = PlanUnit("produkt-11100", "Produkt", "11100", "1.1.1.00", "Steuerung", "gesamtbudget")
-    tree = PlanTree(
-        units={"gesamtbudget": u_root, "produkt-11100": u_leaf},
-        children={"gesamtbudget": ("produkt-11100",), "produkt-11100": ()},
-        roots=("gesamtbudget",),
+    u_root = PlanUnit(
+        "gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None, result_figures=True
     )
+    u_leaf = PlanUnit(
+        "produkt-11100",
+        "Produkt",
+        "11100",
+        "1.1.1.00",
+        "Steuerung",
+        "gesamtbudget",
+        result_figures=True,
+    )
+    tree = build_plan_tree((u_root, u_leaf), root_levels=("Gesamtbudget",))
 
     def _plan_lines(base_sl: int, *, include_item: bool) -> tuple[PlanLineState, ...]:
         rows: list[PlanLineState] = [
@@ -1507,7 +1514,8 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
                 (11, False, "Personalaufwendungen", 40),
                 (18, True, "Ordentliche Aufwendungen", 40),
                 (19, True, "Ergebnis lfd.", 60),
-                (26, True, "Teilergebnis", 60),
+                (23, True, "Teilergebnis", 60),
+                (26, True, "Teilergebnis nach internen", 60),
             ],
             start=2,
         ):
@@ -1594,7 +1602,7 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
         ),
         SupplementLine(
             position=3,
-            row_no=26,
+            row_no=23,
             item_no=None,
             breakdown=None,
             is_total=True,
@@ -1602,6 +1610,21 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
             label="Teilergebnis",
             page=None,
             source_line=53,
+            cells=(
+                SupplementCell(4, "plan", 2026, 60, "previous"),
+                SupplementCell(7, "plan", 2026, 110, "new"),
+            ),
+        ),
+        SupplementLine(
+            position=4,
+            row_no=26,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Teilergebnis nach internen",
+            page=None,
+            source_line=54,
             cells=(
                 SupplementCell(4, "plan", 2026, 60, "previous"),
                 SupplementCell(7, "plan", 2026, 110, "new"),
@@ -1620,6 +1643,96 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
         fetched_at=now,
         source_date=None,
         tables=(
+            SupplementTable(
+                table_id=19,
+                unit_slug="gesamthaushalt",
+                unit_level=OVERALL_PLAN_UNIT.level,
+                unit_key=None,
+                unit_code=None,
+                unit_name=OVERALL_PLAN_UNIT.name,
+                statement="result",
+                part=1,
+                check_status="exact",
+                check_notes=None,
+                pages=(),
+                lines=(
+                    SupplementLine(
+                        position=0,
+                        row_no=1,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=False,
+                        account_groups=("40",),
+                        label="Steuern",
+                        page=None,
+                        source_line=40,
+                        cells=(
+                            SupplementCell(4, "plan", 2026, 100, "previous"),
+                            SupplementCell(7, "plan", 2026, 150, "new"),
+                        ),
+                    ),
+                    SupplementLine(
+                        position=1,
+                        row_no=10,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=True,
+                        account_groups=(),
+                        label="Ordentliche Erträge",
+                        page=None,
+                        source_line=41,
+                        cells=(
+                            SupplementCell(4, "plan", 2026, 100, "previous"),
+                            SupplementCell(7, "plan", 2026, 150, "new"),
+                        ),
+                    ),
+                    SupplementLine(
+                        position=2,
+                        row_no=22,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=True,
+                        account_groups=(),
+                        label="Jahresergebnis",
+                        page=None,
+                        source_line=42,
+                        cells=(
+                            SupplementCell(4, "plan", 2026, 60, "previous"),
+                            SupplementCell(7, "plan", 2026, 110, "new"),
+                        ),
+                    ),
+                ),
+            ),
+            SupplementTable(
+                table_id=21,
+                unit_slug="gesamthaushalt",
+                unit_level=OVERALL_PLAN_UNIT.level,
+                unit_key=None,
+                unit_code=None,
+                unit_name=OVERALL_PLAN_UNIT.name,
+                statement="financial",
+                part=1,
+                check_status="exact",
+                check_notes=None,
+                pages=(),
+                lines=(
+                    SupplementLine(
+                        position=0,
+                        row_no=1,
+                        item_no=None,
+                        breakdown=None,
+                        is_total=False,
+                        account_groups=("60",),
+                        label="Steuern",
+                        page=None,
+                        source_line=45,
+                        cells=(
+                            SupplementCell(4, "plan", 2026, 0, "previous"),
+                            SupplementCell(7, "plan", 2026, 0, "new"),
+                        ),
+                    ),
+                ),
+            ),
             SupplementTable(
                 table_id=20,
                 unit_slug="produkt-11100",
@@ -1641,9 +1754,9 @@ def test_low4_line_based_supplement_preserves_source_line_and_replaced_evidence(
         plan_year=2026,
         plan_sha256=plan_sha,
         tree=tree,
+        plan_unit_codes={"gesamtbudget": None, "produkt-11100": "1.1.1.00"},
         plan_tables=plan_tables,
         supplements=(supp,),
-        root_levels=("Gesamtbudget",),
         profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(out.applied) == 1
