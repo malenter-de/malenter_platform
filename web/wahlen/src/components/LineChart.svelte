@@ -76,16 +76,16 @@ const {
 
 const WIDE_OPTS = $derived({
 	width: paired ? 480 : 680,
-	height: compact ? 176 : paired ? 190 : 284,
+	height: compact ? 186 : paired ? 190 : 284,
 	padLeft: 34,
-	padRight: paired ? 204 : 186,
+	padRight: paired ? 204 : 224,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 21 : 18,
 	minTickGap: 36,
-	maxLabelChars: paired ? 24 : 16,
-	maxLabelSecondLineChars: paired ? 20 : undefined,
-	wrapLabels: paired,
+	maxLabelChars: 24,
+	maxLabelSecondLineChars: paired ? 20 : 22,
+	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
@@ -97,16 +97,16 @@ const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? ser
 
 const NARROW_OPTS = $derived({
 	width: 266,
-	height: compact ? 168 : paired ? 164 : 230,
+	height: compact ? 196 : paired ? 192 : 244,
 	padLeft: 28,
-	padRight: paired ? 152 : 144,
+	padRight: paired ? 152 : 154,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 20 : 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 16 : 10,
-	maxLabelSecondLineChars: paired ? 12 : undefined,
-	wrapLabels: paired,
+	maxLabelChars: paired ? 17 : 16,
+	maxLabelSecondLineChars: 12,
+	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
@@ -146,14 +146,16 @@ const foldedWideLayout = $derived(
 	showFoldedChart
 		? computeLineChartLayout(foldedSeries, {
 				width: 680,
-				height: 210,
+				height: 218,
 				padLeft: 34,
-				padRight: 192,
+				padRight: 220,
 				padTop: 28,
 				padBottom: 32,
-				minLabelGap: 17,
+				minLabelGap: 18,
 				minTickGap: 36,
-				maxLabelChars: 16,
+				maxLabelChars: 22,
+				maxLabelSecondLineChars: 18,
+				wrapLabels: true,
 				yMaxFloor: 10,
 				timelineDates,
 			})
@@ -163,14 +165,16 @@ const foldedNarrowLayout = $derived(
 	showFoldedChart
 		? computeLineChartLayout(foldedSeries, {
 				width: 238,
-				height: 210,
+				height: 256,
 				padLeft: 24,
-				padRight: 132,
+				padRight: 142,
 				padTop: 28,
 				padBottom: 32,
 				minLabelGap: 18,
 				minTickGap: 48,
-				maxLabelChars: 9,
+				maxLabelChars: 16,
+				maxLabelSecondLineChars: 11,
+				wrapLabels: true,
 				yMaxFloor: 10,
 				timelineDates,
 				canonicalBreaks: foldedWideLayout?.breaks,
@@ -182,14 +186,16 @@ const narrowExtraLayout = $derived(
 	narrowExtraSeries.length > 0
 		? computeLineChartLayout(narrowExtraSeries, {
 				width: 242,
-				height: 176,
+				height: 196,
 				padLeft: 24,
-				padRight: 134,
+				padRight: 144,
 				padTop: 28,
 				padBottom: 32,
 				minLabelGap: 18,
 				minTickGap: 48,
-				maxLabelChars: 9,
+				maxLabelChars: 16,
+				maxLabelSecondLineChars: 11,
+				wrapLabels: true,
 				yMaxFloor: 20,
 				forceYMax,
 				timelineDates,
@@ -306,15 +312,22 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 						{/if}
 						{@render renderMarker(s.markerShape, s.endLabel.swatchX, s.endLabel.labelY, endMarkerR, s.colourClass)}
 						<text class="end-label tnum" x={s.endLabel.labelX} y={s.endLabel.labelY} dy="0.34em" lang={dataLang}>
-							{#if s.endLabel.nameLines.length > 1}
-								<tspan class="end-label-name" x={s.endLabel.labelX} dy="0">{s.endLabel.nameLines[0]}</tspan>
-								<tspan class="end-label-name" x={s.endLabel.labelX} dy="1.15em">{s.endLabel.nameLines[1]}</tspan>
-							{:else}
-								<tspan class="end-label-name">{s.endLabel.name}</tspan>
-							{/if}
+							{#each s.endLabel.nameLines as line, lineIdx (lineIdx)}
+								<tspan
+									class="end-label-name"
+									x={s.endLabel.nameLines.length > 1 ? s.endLabel.labelX : undefined}
+									dy={lineIdx === 0 ? "0" : "1.15em"}
+								>
+									{line}
+								</tspan>
+							{/each}
 							<tspan class="end-label-val"> {s.endLabel.valueText}</tspan>
 							{#if s.endLabel.yearSuffix}
-								<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
+								{#if s.endLabel.yearOnNewLine}
+									<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.15em">{s.endLabel.yearSuffix}</tspan>
+								{:else}
+									<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
+								{/if}
 							{/if}
 						</text>
 					{/if}

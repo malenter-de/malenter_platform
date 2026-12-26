@@ -3,126 +3,31 @@
 // scripts/check-no-arithmetic.mjs to compute positions: proportional date-to-X
 // coordinates, Y-axis scale and ticks, straight polyline segments (never
 // smoothed), deduplicated break markers, and non-overlapping end-label lanes.
-// It never receives or computes election shares, sums, changes, or vote counts.
+// It receives pre-computed values (such as shares) for Y scaling only; it never
+// computes sums, shares, changes, or vote counts.
 
-export type MarkerShape =
-	| "circle"
-	| "square"
-	| "diamond"
-	| "triangle-up"
-	| "hollow-circle"
-	| "triangle-down"
-	| "hollow-square"
-	| "hollow-diamond";
+import type {
+	ChartLayout,
+	ChartLayoutOptions,
+	ChartSeriesInput,
+	LayoutBreak,
+	LayoutEndLabel,
+	LayoutPoint,
+	LayoutSeries,
+	MarkerShape,
+} from "./chart-types.ts";
 
-export interface ChartPointInput {
-	readonly election: string;
-	readonly date: string;
-	readonly value: number | null;
-	readonly valueText: string;
-	readonly joined: boolean;
-	readonly breakReason: string | null;
-}
-
-export interface ChartSeriesInput {
-	readonly id: string;
-	readonly label: string;
-	readonly fullName?: string;
-	readonly colourClass: string;
-	readonly styleIndex?: number;
-	readonly points: readonly ChartPointInput[];
-}
-
-export interface ChartLayoutOptions {
-	readonly width: number;
-	readonly height: number;
-	readonly padLeft: number;
-	readonly padRight: number;
-	readonly padTop: number;
-	readonly padBottom: number;
-	readonly minLabelGap: number;
-	readonly minTickGap: number;
-	readonly maxLabelChars?: number;
-	readonly maxLabelSecondLineChars?: number;
-	readonly wrapLabels?: boolean;
-	readonly yMaxFloor?: number;
-	readonly forceYMax?: number;
-	readonly timelineDates?: readonly string[];
-	readonly styleOffset?: number;
-	readonly canonicalBreaks?: readonly LayoutBreak[];
-}
-
-export interface LayoutPoint {
-	readonly election: string;
-	readonly date: string;
-	readonly year: string;
-	readonly x: number;
-	readonly y: number;
-	readonly value: number;
-	readonly valueText: string;
-	readonly joined: boolean;
-	readonly breakReason: string | null;
-}
-
-export interface LayoutEndLabel {
-	readonly name: string;
-	readonly nameLines: readonly string[];
-	readonly valueText: string;
-	readonly yearSuffix: string | null;
-	readonly anchorX: number;
-	readonly anchorY: number;
-	readonly swatchX: number;
-	readonly labelX: number;
-	readonly labelY: number;
-	readonly needsLeader: boolean;
-	readonly leaderPath: string;
-}
-
-export interface LayoutSeries {
-	readonly id: string;
-	readonly label: string;
-	readonly fullName: string;
-	readonly colourClass: string;
-	readonly styleIndex: number;
-	readonly dashArray: string | null;
-	readonly markerShape: MarkerShape;
-	readonly segments: readonly string[];
-	readonly points: readonly LayoutPoint[];
-	readonly endLabel: LayoutEndLabel | null;
-}
-
-export interface ChartLayout {
-	readonly width: number;
-	readonly height: number;
-	readonly plotLeft: number;
-	readonly plotRight: number;
-	readonly plotTop: number;
-	readonly plotBottom: number;
-	readonly yTickLabelX: number;
-	readonly xTickLabelY: number;
-	readonly yUnitY: number;
-	readonly yMax: number;
-	readonly yTicks: readonly { readonly value: number; readonly y: number; readonly label: string }[];
-	readonly xTicks: readonly { readonly date: string; readonly year: string; readonly x: number }[];
-	readonly series: readonly LayoutSeries[];
-	readonly breaks: readonly LayoutBreak[];
-}
-
-export interface LayoutBreak {
-	readonly number: number;
-	readonly x: number;
-	readonly badgeX: number;
-	readonly badgeRectX: number;
-	readonly badgeRectY: number;
-	readonly badgeTextY: number;
-	readonly fromDate: string;
-	readonly toDate: string;
-	readonly fromYear: string;
-	readonly toYear: string;
-	readonly reason: string;
-	readonly seriesLabels: readonly string[];
-	readonly isShared: boolean;
-}
+export type {
+	ChartLayout,
+	ChartLayoutOptions,
+	ChartPointInput,
+	ChartSeriesInput,
+	LayoutBreak,
+	LayoutEndLabel,
+	LayoutPoint,
+	LayoutSeries,
+	MarkerShape,
+} from "./chart-types.ts";
 
 const DASH_PATTERNS: readonly (string | null)[] = [
 	null,
@@ -170,20 +75,29 @@ function wrapLabelName(text: string, maxChars?: number, wrap?: boolean, secondLi
 	if (!wrap) return [clipLabel(text, maxChars)];
 	const line1Max = maxChars ?? singleLimit;
 	const line2Max = secondLineMax ?? line1Max;
-	const breaks: { end1: number; start2: number }[] = [];
-	for (let i = 1; i < text.length - 1; i++) {
-		if (text[i] === " ") breaks.push({ end1: i, start2: i + 1 });
-		else if (text[i] === "-") breaks.push({ end1: i + 1, start2: i + 1 });
+	const tokens = text.match(/[^-\s]+-?/g) ?? [text];
+	if (tokens.length <= 1) return [clipLabel(text, line2Max)];
+	const joinTokens = (items: readonly string[]) => {
+		let out = items[0] ?? "";
+		for (let i = 1; i < items.length; i++) out += out.endsWith("-") ? items[i] : ` ${items[i]}`;
+		return out;
+	};
+	const lines: string[][] = [[tokens[0]]];
+	for (let i = 1; i < tokens.length; i++) {
+		const cur = lines[lines.length - 1];
+		const cand = joinTokens([...cur, tokens[i]]);
+		if (cand.length <= line1Max || lines.length >= 3) cur.push(tokens[i]);
+		else lines.push([tokens[i]]);
 	}
-	if (breaks.length === 0) return [clipLabel(text, line2Max)];
-	let chosen = breaks[0];
-	for (const b of breaks) {
-		if (b.end1 <= line1Max) chosen = b;
+	while (
+		lines.length < 3 &&
+		lines[lines.length - 1].length > 1 &&
+		joinTokens(lines[lines.length - 1]).length > line2Max
+	) {
+		const tail = lines[lines.length - 1].pop();
+		if (tail) lines.push([tail]);
 	}
-	return [
-		clipLabel(text.slice(0, chosen.end1).trimEnd(), line1Max),
-		clipLabel(text.slice(chosen.start2).trimStart(), line2Max),
-	];
+	return lines.map((items, idx) => clipLabel(joinTokens(items), idx === lines.length - 1 ? line2Max : line1Max));
 }
 
 function chooseYMax(maxVal: number, floor: number, forceYMax?: number): number {
@@ -232,6 +146,7 @@ interface PendingLabel {
 	nameLines: readonly string[];
 	valueText: string;
 	yearSuffix: string | null;
+	yearOnNewLine: boolean;
 	anchorX: number;
 	anchorY: number;
 	y: number;
@@ -250,8 +165,9 @@ function resolveEndLabels(
 	if (pending.length === 0) return result;
 
 	const sorted = [...pending].sort((a, b) => a.anchorY - b.anchorY || a.seriesIndex - b.seriesIndex);
-	const gapAfter = (item: PendingLabel) => minGap + (item.nameLines.length > 1 ? WRAP_EXTRA_Y : 0);
-	const bottomCap = (item: PendingLabel) => plotBottom - (item.nameLines.length > 1 ? WRAP_EXTRA_Y : 0);
+	const extraLines = (item: PendingLabel) => item.nameLines.length - 1 + (item.yearOnNewLine ? 1 : 0);
+	const gapAfter = (item: PendingLabel) => minGap + extraLines(item) * WRAP_EXTRA_Y;
+	const bottomCap = (item: PendingLabel) => plotBottom - extraLines(item) * WRAP_EXTRA_Y;
 	for (const item of sorted) {
 		item.y = Math.min(bottomCap(item), Math.max(plotTop, item.anchorY));
 	}
@@ -293,6 +209,7 @@ function resolveEndLabels(
 			nameLines: item.nameLines,
 			valueText: item.valueText,
 			yearSuffix: item.yearSuffix,
+			yearOnNewLine: item.yearOnNewLine,
 			anchorX: item.anchorX,
 			anchorY: item.anchorY,
 			swatchX,
@@ -307,15 +224,12 @@ function resolveEndLabels(
 
 /** Build SVG polygon points string for a marker centered at (x, y) with radius r. */
 export function markerPolygonPoints(shape: MarkerShape, x: number, y: number, r: number): string {
-	if (shape === "diamond" || shape === "hollow-diamond") {
+	if (shape === "diamond" || shape === "hollow-diamond")
 		return `${round1(x)},${round1(y - r * 1.25)} ${round1(x + r * 1.25)},${round1(y)} ${round1(x)},${round1(y + r * 1.25)} ${round1(x - r * 1.25)},${round1(y)}`;
-	}
-	if (shape === "triangle-up") {
+	if (shape === "triangle-up")
 		return `${round1(x)},${round1(y - r * 1.25)} ${round1(x + r * 1.2)},${round1(y + r * 0.95)} ${round1(x - r * 1.2)},${round1(y + r * 0.95)}`;
-	}
-	if (shape === "triangle-down") {
+	if (shape === "triangle-down")
 		return `${round1(x - r * 1.2)},${round1(y - r * 0.95)} ${round1(x + r * 1.2)},${round1(y - r * 0.95)} ${round1(x)},${round1(y + r * 1.25)}`;
-	}
 	return "";
 }
 
@@ -452,20 +366,28 @@ export function computeLineChartLayout(
 		if (lastPoint) {
 			const yearSuffix = latestDate && lastPoint.date !== latestDate ? `(${lastPoint.year})` : null;
 			const maxForLabel =
-				options.maxLabelChars !== undefined && yearSuffix
+				options.maxLabelChars !== undefined && yearSuffix && !options.wrapLabels
 					? Math.max(6, options.maxLabelChars - 3)
 					: options.maxLabelChars;
 			const secondLineMax =
-				options.maxLabelSecondLineChars !== undefined && yearSuffix
+				options.maxLabelSecondLineChars !== undefined && yearSuffix && !options.wrapLabels
 					? Math.max(6, options.maxLabelSecondLineChars - 3)
 					: options.maxLabelSecondLineChars;
 			const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels, secondLineMax);
+			const lastLineLen = nameLines[nameLines.length - 1]?.length ?? 0;
+			const yearOnNewLine = Boolean(
+				yearSuffix &&
+					options.wrapLabels &&
+					maxForLabel !== undefined &&
+					lastLineLen + 1 + lastPoint.valueText.length + 1 + yearSuffix.length > maxForLabel + 3,
+			);
 			pendingLabels.push({
 				seriesIndex: sIdx,
 				name: nameLines.join(" "),
 				nameLines,
 				valueText: lastPoint.valueText,
 				yearSuffix,
+				yearOnNewLine,
 				anchorX: lastPoint.x,
 				anchorY: lastPoint.y,
 				y: lastPoint.y,
