@@ -1553,6 +1553,7 @@ def test_f7_l1_ties_real_timeline_title_writer_to_end_year_parser(
         )
 
 
+@pytest.mark.unit
 def test_rv2_low5_load_records_dataset_document_source(musterstadt_dir: Path) -> None:
     """RV2 LOW-5: bevoelkerung passes dataset_id='bevoelkerung' to ensure_document."""
     instance = load_instance(musterstadt_dir)
@@ -1580,3 +1581,98 @@ def test_rv2_low5_load_records_dataset_document_source(musterstadt_dir: Path) ->
     ]
     assert len(ds_inserts) == 1
     assert ds_inserts[0][1] == (42, "bevoelkerung", source.id)
+
+
+@pytest.mark.unit
+def test_rv3_low4_loader_queries_use_dataset_document_source_mapping() -> None:
+    """RV3 LOW-4: population loader verification queries read core.dataset_document_source."""
+    import sqlite3
+
+    from bevoelkerung.load import (
+        _query_other_loaded_sources,
+        _verify_required_workbooks_loaded,
+        _verify_stored_rows_against_timeline,
+    )
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("ATTACH DATABASE ':memory:' AS core")
+    conn.execute("ATTACH DATABASE ':memory:' AS bevoelkerung")
+    conn.executescript(
+        """
+        CREATE TABLE core.document (
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            title TEXT NOT NULL
+        );
+        CREATE TABLE core.dataset_document_source (
+            document_id INTEGER NOT NULL,
+            dataset_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            PRIMARY KEY (document_id, dataset_id)
+        );
+        CREATE TABLE bevoelkerung.population (
+            area_id INTEGER NOT NULL,
+            reference_date TEXT NOT NULL,
+            residents INTEGER NOT NULL,
+            basis TEXT,
+            document_id INTEGER NOT NULL
+        );
+
+        INSERT INTO core.document VALUES (10, 'other_dataset_source', 'Pop 2024');
+        INSERT INTO core.dataset_document_source VALUES
+            (10, 'bevoelkerung', 'musterland_population'),
+            (10, 'other_dataset', 'other_dataset_source');
+        INSERT INTO bevoelkerung.population VALUES (1, '2024-12-31', 1000, 'Zensus 2022', 10);
+        """
+    )
+
+    class _SqliteCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, sql: str, params: Any = ()) -> _SqliteCur:
+            cur = conn.execute(sql.replace("%s", "?"), tuple(params))
+            raw_rows = cur.fetchall()
+            converted: list[tuple[Any, ...]] = []
+            for row in raw_rows:
+                items = list(row)
+                if (
+                    items
+                    and isinstance(items[0], str)
+                    and len(items[0]) == 10
+                    and items[0][4] == "-"
+                ):
+                    items[0] = date.fromisoformat(items[0])
+                converted.append(tuple(items))
+            self._rows = converted
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    cur: Any = _SqliteCur()
+    try:
+        # 1. _verify_required_workbooks_loaded sees 'musterland_population', not 'other_dataset_source'.
+        _verify_required_workbooks_loaded(
+            cur,
+            area_id=1,
+            required_workbook_source_id="musterland_population",
+            required_workbook_dates=frozenset({date(2024, 12, 31)}),
+        )
+        # 2. _query_other_loaded_sources does not mistake the same source for an "other" source.
+        assert _query_other_loaded_sources(cur, area_id=1, source_id="musterland_population") == {}
+        # 3. _verify_stored_rows_against_timeline finds the stored row under 'musterland_population'.
+        mismatched_timeline = PopulationTimeline(
+            area_name="Musterstadt",
+            figures=(TimelineFigure(date(2024, 12, 31), 9999, "Zensus 2022"),),
+        )
+        with pytest.raises(LoadError, match=r"2024-12-31.*1000.*9999"):
+            _verify_stored_rows_against_timeline(
+                cur,
+                area_id=1,
+                workbook_source_id="musterland_population",
+                timeline=mismatched_timeline,
+                skip_dates=frozenset(),
+            )
+    finally:
+        conn.close()
