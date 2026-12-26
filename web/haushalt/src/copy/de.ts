@@ -1823,7 +1823,7 @@ export const de = {
 		q1Heading: "Wie haben sich die Schulden entwickelt?",
 		q1ChartTitle: "Schulden ({firstYear}–{lastYear})",
 		q1PanelTotal: "Gesamt",
-		q1PanelPerResident: "Je Einwohner/in",
+		q1PanelPerResident: "Je Einwohnerin und Einwohner",
 		q1TableTitle: "Schulden im Kernhaushalt nach Jahren",
 		q1TableRegion: "Tabelle der Verschuldung im Kernhaushalt nach Jahren",
 		q1TableCaption:
@@ -1866,7 +1866,7 @@ export const de = {
 		q4Heading: "Was geht an Kreis und Land – und was kommt vom Land?",
 		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
 		q4PanelEur: "Gesamt",
-		q4PanelPerResident: "Je Einwohner/in",
+		q4PanelPerResident: "Je Einwohnerin und Einwohner",
 		q4TableTitle: "Schlüsselzuweisungen und Umlagen nach Jahren",
 		q4TableRegion: "Tabelle der Schlüsselzuweisungen und Umlagen nach Jahren",
 		q4TableCaption:

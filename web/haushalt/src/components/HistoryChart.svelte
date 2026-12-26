@@ -55,6 +55,28 @@ const NARROW_PANEL_GAP = 20;
 const PAD_BOTTOM = 44;
 const NARROW_PAD_BOTTOM = 48;
 
+/** Split a panel title into word-boundary lines so long titles (e.g. "Je Einwohnerin und Einwohner") never clip at 320 px. */
+function wrapPanelTitle(text: string | undefined, maxChars: number): string[] {
+	if (!text) return [];
+	const trimmed = text.trim();
+	if (!trimmed) return [];
+	if (trimmed.length <= maxChars) return [trimmed];
+	const words = trimmed.split(/\s+/).filter(Boolean);
+	if (words.length <= 1) return [trimmed];
+	const lines: string[] = [];
+	let cur = "";
+	for (const word of words) {
+		if (!cur) cur = word;
+		else if (cur.length + 1 + word.length <= maxChars) cur = `${cur} ${word}`;
+		else {
+			lines.push(cur);
+			cur = word;
+		}
+	}
+	if (cur) lines.push(cur);
+	return lines;
+}
+
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
 	const segments: HistoryPoint[][] = [];
@@ -136,10 +158,12 @@ function buildHistoryLayout(isNarrow: boolean) {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? (isNarrow ? 34 : 26) : 6;
+		const titleLines = wrapPanelTitle(panel.title, isNarrow ? 16 : 48);
+		const titleExtraH = Math.max(0, titleLines.length - 1) * (isNarrow ? 26 : 18);
+		const titleOffset = titleLines.length > 0 ? (isNarrow ? 34 : 26) + titleExtraH : 6;
 		const breakOffset = panel.breaks.length > 0 || panel.gapRange ? (isNarrow ? 38 : 32) : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
-		const panelBottom = cursorY + basePanelHeight - (isLast ? padBottom : 14);
+		const panelBottom = cursorY + basePanelHeight + titleExtraH - (isLast ? padBottom : 14);
 
 		const maxTick = panel.yTicks.length > 0 ? Math.max(...panel.yTicks.map((t) => t.value)) : 100;
 		const yScale = scaleLinear()
@@ -260,10 +284,11 @@ function buildHistoryLayout(isNarrow: boolean) {
 		}
 
 		const titleY = cursorY + (isNarrow ? 24 : 20);
-		cursorY += basePanelHeight + (isLast ? 0 : panelGap);
+		cursorY += basePanelHeight + titleExtraH + (isLast ? 0 : panelGap);
 		return {
 			id: panel.id,
 			title: panel.title,
+			titleLines,
 			titleY,
 			padTop,
 			panelBottom,
@@ -405,8 +430,14 @@ const descId = $derived(`${idPrefix}-desc`);
 
 			{#each layout.panels as panel (panel.id)}
 				<g class="history-panel" data-history-panel={panel.id}>
-					{#if panel.title}
-						<text class="panel-title" x={layout.padLeft} y={panel.titleY}>{panel.title}</text>
+					{#if panel.titleLines.length > 0}
+						<text class="panel-title" x={layout.padLeft} y={panel.titleY}>
+							{#each panel.titleLines as line, lIdx (lIdx)}
+								<tspan x={layout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}
+									>{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}</tspan
+								>
+							{/each}
+						</text>
 					{/if}
 
 					{#each panel.gridTicks as gt (gt.value)}
@@ -557,8 +588,14 @@ const descId = $derived(`${idPrefix}-desc`);
 			<title>{model.captionTitle}</title>
 			{#each narrowLayout.panels as panel (panel.id)}
 				<g class="history-panel">
-					{#if panel.title}
-						<text class="panel-title" x={narrowLayout.padLeft} y={panel.titleY}>{panel.title}</text>
+					{#if panel.titleLines.length > 0}
+						<text class="panel-title" x={narrowLayout.padLeft} y={panel.titleY}>
+							{#each panel.titleLines as line, lIdx (lIdx)}
+								<tspan x={narrowLayout.padLeft} dy={lIdx === 0 ? 0 : "1.18em"}
+									>{line}{lIdx < panel.titleLines.length - 1 ? " " : ""}</tspan
+								>
+							{/each}
+						</text>
 					{/if}
 
 					{#each panel.gridTicks as gt (gt.value)}
