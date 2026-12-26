@@ -339,7 +339,7 @@ export const explainDe = {
 			result: "Ergebnis",
 		},
 		interestReceivedRowLabel: "davon Zinserträge",
-		interestPaidRowLabel: "davon gezahlte Zinsen",
+		interestPaidRowLabel: "davon Zinsausgaben",
 		roundingDiffNote:
 			"Rundungsdifferenz: Durch das Runden von Cent-Beträgen auf ganze Euro weicht die Summe der Zeilen um {diff} vom ausgewiesenen Ergebnis ab.",
 		colStep: "Block im Plan",
@@ -368,8 +368,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier sind keine Zinsen eingeplant.",
-						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier sind keine Zinsen eingeplant.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
@@ -401,8 +401,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
-						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier fielen keine Zinsen an.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
@@ -434,8 +434,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
-						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier fielen keine Zinsen an.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",

@@ -1629,8 +1629,8 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		assert.equal(topicSections.length, realSizeBase.topics.length, `${locale}: expected all curated topics rendered`);
 		const courseLineRe =
 			locale === "de"
-				? /^- Verlauf \((Ausgaben|Einnahmen|gezahlte Zinsen)\): /
-				: /^- Over the years \((expenses|income|interest paid)\): /;
+				? /^- Verlauf \((Ausgaben|Einnahmen|Zinsausgaben)\): /
+				: /^- Over the years \((expenses|income|interest expenses)\): /;
 		for (const sec of topicSections) {
 			const courseLine = sec.split("\n").find((l) => l.startsWith(locale === "de" ? "- Verlauf" : "- Over the years"));
 			assert.ok(

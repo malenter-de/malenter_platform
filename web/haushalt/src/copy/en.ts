@@ -801,7 +801,7 @@ export const en: Copy = {
 			districtLevyKeyFigure: "District levy {amount}",
 			districtLevyKeyFigureLinkAria: "District levy {amount} – view on the income page",
 			interestKeyFigure: "Interest {amount}",
-			interestKeyFigureLinkAria: "Interest {amount} – view loan interest on the income page",
+			interestKeyFigureLinkAria: "Interest {amount} – view on the income page",
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
@@ -1230,10 +1230,10 @@ export const en: Copy = {
 		},
 		ringCentreIncomeLabelProvisional: "Income {year} (provisional result)",
 		ringCentreInterestLabel: {
-			actual: "Interest paid {year} (actual)",
-			planned: "Interest {year} (planned)",
+			actual: "Interest expenses {year} (actual)",
+			planned: "Interest expenses {year} (planned)",
 		},
-		ringCentreInterestLabelProvisional: "Interest paid {year} (provisional result)",
+		ringCentreInterestLabelProvisional: "Interest expenses {year} (provisional result)",
 		explainer:
 			"This topic gathers related tasks and municipal buildings from the budget plan into one everyday total (operating expenses without internal charges). Each row links straight to its partial plan.",
 		explainerIncome:
@@ -1268,12 +1268,12 @@ export const en: Copy = {
 		dirPartialDropped: "not listed singly in supplement",
 		dirUnreported: "individual items not reported",
 		explainerInterest:
-			"Shows the interest of all areas, mainly on loans (in the plan “Zinsen und sonstige Finanzaufwendungen”). Beside it is interest income, which also includes profit shares (in the plan “Finanzerträge”).",
-		interestPaidLabel: "Interest paid (gross) · {year}, {basis}",
+			"Shows the interest expenses of all areas, mainly on loans (in the plan “Zinsen und sonstige Finanzaufwendungen”). Beside it is interest income, which also includes profit shares (in the plan “Finanzerträge”).",
+		interestPaidLabel: "Interest expenses (gross) · {year}, {basis}",
 		interestIncomeLabel: "Interest income · {year}, {basis}",
 		interestNetLabel: "Net interest (financial result) · {year}, {basis}",
 		interestNetSentence:
-			"The start page shows the net figure of {netShort} (exact {netExact}): {receivedExact} in interest income minus {paidExact} in interest paid.",
+			"The start page shows the net figure of {netShort} (exact {netExact}): {receivedExact} in interest income minus {paidExact} in interest expenses.",
 		leviesLinkLabel: "All levies, charges and interest in {year} at a glance (district and state)",
 		taxesDetailLinkLabel: "View all individual tax accounts for {year} on the income page",
 		ownIncomeLabel: "Own income · {year}, {basis}",
@@ -1336,10 +1336,10 @@ export const en: Copy = {
 		yearsHeading: "Over the years",
 		yearsChartCaption: "Expenses for “{topicName}” by fiscal year (not adjusted for inflation)",
 		yearsChartCaptionIncome: "Income from “{topicName}” by fiscal year (not adjusted for inflation)",
-		yearsChartCaptionInterest: "Gross interest paid over the years (whole budget, not adjusted for inflation)",
+		yearsChartCaptionInterest: "Gross interest expenses over the years (whole budget, not adjusted for inflation)",
 		yearsChartAltPrefix: "Column chart of expenses for “{topicName}” by fiscal year, not adjusted for inflation:",
 		yearsChartAltPrefixIncome: "Column chart of income from “{topicName}” by fiscal year, not adjusted for inflation:",
-		yearsChartAltPrefixInterest: "Column chart of gross interest paid by fiscal year, not adjusted for inflation:",
+		yearsChartAltPrefixInterest: "Column chart of gross interest expenses by fiscal year, not adjusted for inflation:",
 		yearsScopeNote:
 			"Note: Earlier budget plans split buildings or individual tasks differently; the “Entries” column shows how many budget parts were summed in each year.",
 		compositionChangedTag: "different composition",
@@ -1374,7 +1374,7 @@ export const en: Copy = {
 		yearsTableSummary: "Show as table: exact amounts by year",
 		yearsTableRegionLabel: "Table of expenses for {topicName} by fiscal year",
 		yearsTableRegionLabelIncome: "Table of income from {topicName} by fiscal year",
-		yearsTableRegionLabelInterest: "Table of loan interest by fiscal year",
+		yearsTableRegionLabelInterest: "Table of interest by fiscal year",
 		yearsTableCaption:
 			"Operating expenses, own income and subsidy for “{topicName}” by fiscal year (not adjusted for inflation).",
 		yearsTableCaptionIncome:
@@ -1384,7 +1384,7 @@ export const en: Copy = {
 		yearsTableCaptionIncomeMixed:
 			"Operating income from “{topicName}” by fiscal year: results, planned estimates and number of combined entries (not adjusted for inflation).",
 		yearsTableCaptionInterest:
-			"Gross interest paid, interest income and net interest across the whole budget by year (exact amounts in euros, not adjusted for inflation).",
+			"Gross interest expenses, interest income and net interest across the whole budget by year (exact amounts in euros, not adjusted for inflation).",
 		yearsColBasis: "Data basis",
 		yearsTableBasisNote:
 			"Columns from “Data basis” onward follow the basis named on each row (actual before planned before financial planning).",
@@ -1414,11 +1414,11 @@ export const en: Copy = {
 		yearsCsvColSubsidyMixed: "Subsidy result (EUR)",
 		yearsCsvColSubsidyPlanned: "Subsidy planned (EUR)",
 		yearsCsvColSubsidyPlanning: "Subsidy planning (EUR)",
-		yearsCsvColInterestPaidActual: "Interest paid actual (EUR)",
-		yearsCsvColInterestPaidProvisional: "Interest paid provisional result (EUR)",
-		yearsCsvColInterestPaidMixed: "Interest paid result (EUR)",
-		yearsCsvColInterestPaidPlanned: "Interest paid planned (EUR)",
-		yearsCsvColInterestPaidPlanning: "Interest paid planning (EUR)",
+		yearsCsvColInterestPaidActual: "Interest expenses actual (EUR)",
+		yearsCsvColInterestPaidProvisional: "Interest expenses provisional result (EUR)",
+		yearsCsvColInterestPaidMixed: "Interest expenses result (EUR)",
+		yearsCsvColInterestPaidPlanned: "Interest expenses planned (EUR)",
+		yearsCsvColInterestPaidPlanning: "Interest expenses planning (EUR)",
 		yearsCsvColInterestIncomeActual: "Interest income actual (EUR)",
 		yearsCsvColInterestIncomeProvisional: "Interest income provisional result (EUR)",
 		yearsCsvColInterestIncomeMixed: "Interest income result (EUR)",
@@ -1444,8 +1444,8 @@ export const en: Copy = {
 		backlinkWithPartCount: "({count} parts in total: {amount})",
 		backlinkItemsOnly: "(selected accounts only: {amount})",
 		backlinkItemsOnlyNoAmount: "(selected accounts only)",
-		backlinkInterestWholeBudget: "(loan interest across the whole budget: {amount})",
-		backlinkInterestWholeBudgetNoAmount: "(loan interest across the whole budget)",
+		backlinkInterestWholeBudget: "(interest expenses across the whole budget: {amount})",
+		backlinkInterestWholeBudgetNoAmount: "(interest expenses across the whole budget)",
 		backlinkPartName: "“{part}”",
 		backlinkJoinAnd: " and ",
 		planActualHeading: "Plan and result for {year} side by side",
@@ -1459,7 +1459,7 @@ export const en: Copy = {
 		planActualRowIncome: "Operating income",
 		planActualRowOwnIncome: "Own income",
 		planActualRowSubsidy: "Municipal subsidy",
-		planActualRowInterestPaid: "Interest paid (gross)",
+		planActualRowInterestPaid: "Interest expenses (gross)",
 		planActualRowInterestIncome: "Interest income",
 		planActualRowInterestNet: "Net interest",
 		noVillageNote: "The budget plan does not state these amounts for individual villages.",
@@ -2602,8 +2602,8 @@ export const en: Copy = {
 					id: "teilplan",
 					term: "Partial plan",
 					germanTerm: "Teilplan",
-					short: "The plan for one part of the budget, such as a product or a departmental area.",
-					definition: "The plan for one part of the budget, such as a product or a departmental area.",
+					short: "The plan for one part of the budget, such as a product or a department.",
+					definition: "The plan for one part of the budget, such as a product or a department.",
 				},
 				{
 					id: "produkt",
@@ -3018,7 +3018,7 @@ export const en: Copy = {
 			"Look up everyday terms and state product-framework codes in {topicsJsonUrl} or scan the task lens tree at {lensUrl} (example: “{unitLabel}”, code {unitCode}, slug `{unitSlug}`). Then fetch its line-by-line tables and PDF page numbers at {unitUrl} and repeat across earlier plan years listed in {budgetUrl}, matching by stable product-framework code (unit slugs can change across reorganisations) — or read the precomputed multi-year task view at {trendUrl}.",
 		workedTaxTitle: "3. A single tax, levy or interest line",
 		workedTaxBody:
-			"Individual taxes (such as property tax or trade tax), district and state levies, and loan interest are served directly by {incomeUrl} (`getIncome`), broken down by income kind and account with written-out labels, release row-sum checks, and payments passed on to district and state.",
+			"Individual taxes (such as property tax or trade tax), district and state levies, and interest accounts are served directly by {incomeUrl} (`getIncome`), broken down by income kind and account with written-out labels, release row-sum checks, and payments passed on to district and state.",
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
 		workedTaxOverviewAddendum:
@@ -3218,7 +3218,7 @@ export const en: Copy = {
 			},
 			units: {
 				title: "Single facilities and products",
-				description: "All units and products of the newest plan (expenses, income, net).",
+				description: "All units and products of the newest plan (expenses, income, subsidy).",
 				promptLabel: "Single facilities and products",
 			},
 			investments: {
@@ -3241,7 +3241,7 @@ export const en: Copy = {
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
-		splitIndexHeading: "Parts by main area",
+		splitIndexHeading: "Parts by task area",
 		splitIndexIntro:
 			"This list is divided into {count} files by task area so each file stays within {limit} characters:",
 		sectionSplitDescription: "Sections: {sections}.",
@@ -3351,7 +3351,7 @@ export const en: Copy = {
 		sec6ColStatus: "Status / source",
 		sec6ColBorrowing: "New loans",
 		sec6ColRepayment: "Repayment",
-		sec6ColInterestPaid: "Interest paid",
+		sec6ColInterestPaid: "Interest expenses",
 		sec6ColInterestReceived: "Interest income",
 		sec6ColInterestNet: "Interest (net)",
 		sec6ColPage: "Path",
@@ -3403,12 +3403,12 @@ export const en: Copy = {
 			"Latest ({year}, {status}): expenses {expenses}, own income {income}, municipal subsidy {subsidy}.",
 		sec8NewestSummaryIncome: "Latest ({year}, {status}): income {income}.",
 		sec8NewestSummaryInterest:
-			"Latest ({year}, {status}): gross interest paid {paid}, interest income {received}, net interest {net}.",
+			"Latest ({year}, {status}): gross interest expenses {paid}, interest income {received}, net interest {net}.",
 		sec8SupplementDroppedNote:
 			"Note on {year}: The supplementary budget prints row sums only for this topic, not individual accounts ({rowSums}; original-plan single accounts are in {taxesPath}).",
 		sec8CourseLabelExpenses: "Over the years (expenses)",
 		sec8CourseLabelIncome: "Over the years (income)",
-		sec8CourseLabelInterest: "Over the years (interest paid)",
+		sec8CourseLabelInterest: "Over the years (interest expenses)",
 		sec8TagActual: "actual",
 		sec8TagProvisional: "prov. result",
 		sec8TagPlanned: "planned",
@@ -3799,9 +3799,9 @@ export const en: Copy = {
 		},
 		q9: {
 			question: "How much money goes to the district, the state and banks?",
-			figureBoth: "{year} ({status}): {levyLabel} {levy}, loan interest {interest}",
+			figureBoth: "{year} ({status}): {levyLabel} {levy}, interest expenses {interest}",
 			figureLevyOnly: "{year} ({status}): {levyLabel} {levy}",
-			figureInterestOnly: "{year} ({status}): loan interest {interest}",
+			figureInterestOnly: "{year} ({status}): interest expenses {interest}",
 			levyLabelDistrict: "district levy",
 			levyLabelAll: "levies to district and state",
 			bodyIncome: "The municipality pays levies to district and state plus loan interest.",

@@ -23,14 +23,14 @@ German is quoted; English was changed to say the same.
 | Where | Old | New | Why |
 |---|---|---|---|
 | Glossary, core budget | „ohne rechtlich selbstständige Eigenbetriebe, …“ | „ohne Eigenbetriebe, …“ | An Eigenbetrieb has no legal personality of its own; the plan 2023 says so of one. |
-| Glossary, cash loan | „wenn der Kassenbestand vorübergehend unter null fällt“ | „mit dem die Gemeinde pünktlich zahlt, wenn das eigene Geld dafür vorübergehend nicht reicht“ | On 31.12.2023 the balance sheet held a cash loan of 1.5 million € and 2.6 million € of liquid funds. |
+| Glossary, cash loan | „wenn der Kassenbestand vorübergehend unter null fällt“ | „mit dem die Gemeinde pünktlich zahlt, wenn das eigene Geld dafür vorübergehend nicht reicht“ | On 31.12.2022 the balance sheet held a cash loan of 1.5 million € and 3.8 million € of liquid funds (annual accounts 2023). |
 | Glossary, carried-over authorisations; carry-over lead and compact file | „im nächsten Jahr noch … ausgegeben werden darf“ | „später noch für denselben Zweck“; the glossary gives both limits | Plan 2026, preliminary remarks 2.5 (§ 23 GemHVO): running costs until the end of the next year, investments as a rule until the last payment. |
 | Glossary, deficit | „muss aus Rücklagen gedeckt werden“ | „wird aus Rücklagen gedeckt oder in spätere Jahre vorgetragen“ | The balance sheets carry a „vorgetragener Jahresfehlbetrag“. |
 | Glossary, financial plan; table explainer | „Welche Zahlungen … tatsächlich ein- und ausgehen“ | „Der Plan für das Geld, das … ein- und ausgeht“ | A plan is not what actually happened. |
 | Glossary, commitment authorisation; supplement page | contracts that cost money later | contracts **for investments** | The bylaw and plan use them for investments. |
 | Common questions, deficit and surplus (3 bodies) | „Die laufenden Ausgaben übersteigen die laufenden Einnahmen“ | „Die Ausgaben samt Zinsen sind höher als die Einnahmen“ | The figure beside it includes interest; the portal's „laufende“ excludes it. |
 | Interest topic, bridge note, topic description | „gezahlte Kreditzinsen“; interest income alone | interest mainly on loans; interest income **including profit shares** | The rows are „Zinsen und sonstige Finanzaufwendungen“ and „Finanzerträge“; dividends are most of the latter in the accounts 2024. |
-| Interest ring, planned year | „Gezahlte Zinsen (geplant)“ | „Zinsen (geplant)“ | Nothing planned is paid yet. |
+| Interest labels | „Gezahlte Zinsen“, „Zinsen gezahlt“, „Kreditzinsen“ beside figures | „Zinsausgaben“ | Nothing planned is paid yet, and the row holds more than loan interest. |
 | Notes and method sentences on the annual accounts | „ein Jahresabschluss schlüsselt nur nach Arten auf“ | „der **veröffentlichte** Jahresabschluss …“ | The accounts are published without their partial accounts; the law provides for them. |
 | Method, which figure a year shows | only the actual result | adds „Gibt es das noch nicht, zeigen wir den Plan“ | The current year shows the plan. |
 | Method, without accounts | „weichen davon meist nur um einige hundert bis einige tausend Euro ab; die Jahresabschlüsse nehmen wir als Nächstes auf“ | „können davon abweichen“ | Not provable without the accounts; the promise is stale. |
@@ -63,11 +63,12 @@ German is quoted; English was changed to say the same.
 | Thing | Now | Instead of |
 |---|---|---|
 | Expenses minus own income (DE/EN) | Zuschuss / subsidy | Netto-Kosten, Netto / net cost, Net |
-| Department entries (DE) | Ämter | Sachbereiche |
-| laufend (EN) | operating | running; ordinary in the compact files |
+| Department entries (DE/EN) | Ämter / departments | Sachbereiche / departmental area |
+| laufende Einnahmen und Ausgaben (EN) | operating | running; ordinary in the compact files |
 | Vorbericht (EN) | introductory report | preliminary report (read as “provisional”) |
 | Investment cash flows (EN) | investment receipts, payments, balance | investing payments in/out, outflows, balance of investing |
 | Zinserträge (EN, bridge) | interest income | interest received |
+| Expense side of interest (DE/EN) | Zinsausgaben / interest expenses | gezahlte Zinsen, Kreditzinsen, Zinsaufwendungen / interest paid, loan interest |
 | Ordinary expenses in the bridge (EN) | Operating expenses | Operating spending |
 | Hebesatz headings (EN) | tax rates (assessment rates) | local tax assessment rates |
 | Kassenkredit (EN) | cash loan | cash credit |
@@ -84,7 +85,7 @@ now write them out; „private Geldgeber“ became „private Stellen“.
 | L1, no space after „Meine Frage:“ | settled before this run: the copy adds it, a test pins it |
 | L2, header font shrunk | settled before this run (0.88 rem, menu takes over below 70 rem); **new** test: at least 0.84 rem |
 | L4, dead buttons without JavaScript | settled before this run: hidden, a test pins it |
-| L5, prompt box cut off without `field-sizing` | fixed: rows follow the prompt's length. The new test found 577 px hidden at 375 px before |
+| L5, prompt box cut off without `field-sizing` | fixed: a hidden copy of the text gives the box its height. The tests found 577 px hidden at 375 px before, and 48 px at 320 px after a first fix that estimated rows |
 | L6, relative unit paths in the compact file | fixed: the pattern is a full address. A full address in every cell would break the existing rule that rows do not repeat the origin |
 
 ## Open: not rewritten, for Kyell
@@ -102,9 +103,11 @@ now write them out; „private Geldgeber“ became „private Stellen“.
    Gemeinde nahm mehr ein, als sie ausgab“ speaks of the result, not of cash.
 5. Hebesatz: that it multiplies the tax office's base amount is not explained;
    the law text was not available.
-6. The row labels „Zinserträge“ / “Interest received” come from
-   `haushaltsrecht` and are part of the released data; the row is
-   „Finanzerträge“. Unchanged.
+6. The row labels „Zinserträge“, „Zinsen“ / “Interest received”, “Interest
+   paid” come from `haushaltsrecht` and are part of the released data; the rows
+   are „Finanzerträge“ and „Zinsen und sonstige Finanzaufwendungen“. Unchanged.
+   The topic and section names „Zinsen für Kredite“ stay too: loans are most of
+   it, not all.
 7. „Ämter“: in Schleswig-Holstein an Amt is a union of municipalities (the
    glossary's levy text uses it so). The word is in the address `/amt/`.
 8. EN “Estimate” for Ansatz is unusual English; it is a glossary title.

@@ -250,7 +250,7 @@ export const explainEn: ExplainCopy = {
 			result: "Result",
 		},
 		interestReceivedRowLabel: "of which interest income",
-		interestPaidRowLabel: "of which interest paid",
+		interestPaidRowLabel: "of which interest expenses",
 		roundingDiffNote:
 			"Rounding difference: the rounded lines add up to {computed}, while the result shown is {result} (difference {diff}).",
 		colStep: "Operating plan block",
@@ -279,8 +279,8 @@ export const explainEn: ExplainCopy = {
 					},
 					financial_result: {
 						label: "Interest (net)",
-						noteZero: "Interest income minus interest paid. No interest is planned here.",
-						noteDetail: "Interest income including profit shares ({received}) minus interest paid ({paid}).",
+						noteZero: "Interest income minus interest expenses. No interest is planned here.",
+						noteDetail: "Interest income including profit shares ({received}) minus interest expenses ({paid}).",
 					},
 					internal_charges: {
 						label: "Internal charges between units",
@@ -312,8 +312,8 @@ export const explainEn: ExplainCopy = {
 					},
 					financial_result: {
 						label: "Interest (net)",
-						noteZero: "Interest income minus interest paid. No interest occurred here.",
-						noteDetail: "Interest income including profit shares ({received}) minus interest paid ({paid}).",
+						noteZero: "Interest income minus interest expenses. No interest occurred here.",
+						noteDetail: "Interest income including profit shares ({received}) minus interest expenses ({paid}).",
 					},
 					internal_charges: {
 						label: "Internal charges between units",
@@ -345,8 +345,8 @@ export const explainEn: ExplainCopy = {
 					},
 					financial_result: {
 						label: "Interest (net)",
-						noteZero: "Interest income minus interest paid. No interest occurred here.",
-						noteDetail: "Interest income including profit shares ({received}) minus interest paid ({paid}).",
+						noteZero: "Interest income minus interest expenses. No interest occurred here.",
+						noteDetail: "Interest income including profit shares ({received}) minus interest expenses ({paid}).",
 					},
 					internal_charges: {
 						label: "Internal charges between units",
