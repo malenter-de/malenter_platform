@@ -11,6 +11,13 @@ import pytest
 
 from event_feeds import read_bytes, reading_to_json
 from malenter.register import load_instance_datasets
+from termine.catalog import (
+    build_place_lookup,
+    load_optional_categories,
+    load_optional_places,
+    resolve_place_text,
+    validate_source_categories,
+)
 from termine.load import load_readings_folder
 from termine.sources import find_unexpected_public_originals, load_all_calendar_sources
 from termine.status import get_sources_status
@@ -135,6 +142,59 @@ class TestMalenteCalendarDeclarations:
             assert reading.state == "ok", (
                 f"{src.id} ({src.format}) failed sample read: {reading.state}"
             )
+
+    def test_malente_places_and_categories_catalogs_validate_strictly(self) -> None:
+        """Items 13 & 14: Malente's places.toml and categories.toml validate and match sources."""
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        places = load_optional_places(MALENTE_INSTANCE, known_areas={"timmdorf"})
+        categories = load_optional_categories(MALENTE_INSTANCE)
+        assert places is not None
+        assert categories is not None
+
+        validate_source_categories(sources, categories)
+        assert categories.slugs == {
+            "rathaus",
+            "kreistag",
+            "veranstaltungen",
+            "kirche",
+            "vereine",
+            "parteien",
+        }
+
+        by_slug = places.by_slug()
+        assert len(by_slug) == 25
+        # Bosau is outside (documented in calendar-2026-12.md); Timmdorf addresses carry area.
+        assert by_slug["st-petri-bosau"].outside is True
+        for slug in (
+            "feuerwehrhaus-timmdorf",
+            "landgasthof-kasch",
+            "badestelle-bolzplatz-timmdorf",
+            "traenke-timmdorf",
+        ):
+            assert by_slug[slug].area == "timmdorf"
+
+        # Plain spelling joins resolve to the same place; towns alone stay out.
+        lookup = build_place_lookup(places.places)
+        ti_a = resolve_place_text("Tourist Info Malente", lookup)
+        ti_b = resolve_place_text("Tourist Information Malente", lookup)
+        assert ti_a is not None and ti_a == ti_b
+        mm_kirche = resolve_place_text("Maria-Magdalenen-Kirche, Bahnhofstraße 64, Malente", lookup)
+        mm_tour = resolve_place_text(
+            "Maria-Magdalenen-Kirche, Bahnhofstr. 64, 23714 Malente", lookup
+        )
+        assert mm_kirche is not None and mm_kirche == mm_tour
+
+        for town_alone in (
+            "Eutin",
+            "Plön",
+            "Malente",
+            "Hutzfeld",
+            "Tröndel",
+            "Kasseedorf",
+            "Grebin",
+            "Lütjenburg",
+        ):
+            assert resolve_place_text(town_alone, lookup) is None
 
 
 class TestNeubachEndToEndFolderLoad:
