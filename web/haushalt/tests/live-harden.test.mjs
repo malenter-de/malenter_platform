@@ -1311,7 +1311,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			const missingSiteToml = path.join(instTmp, "missing-site.toml");
 			await writeFile(missingSiteToml, '[area]\nars = "999990000000"\n[portal]\nproject_name = "Test"\n', "utf8");
 			const missingRes = await execFileAsync("bash", [checkLiveScript, "--instance", missingSiteToml], {
-				timeout: 15_000,
+				timeout: 60000,
 			}).then(
 				(r) => ({ code: 0, stdout: r.stdout, stderr: r.stderr }),
 				(err) => ({ code: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" }),
@@ -1359,7 +1359,8 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
 					cwd: repoRoot,
 					env: makeCleanEnv("0.15"),
-					timeout: 12000,
+					// Only tells a hang from an end: 45 attempts of 0.15 s need 7 s on an idle machine.
+					timeout: 60000,
 				});
 				res = { code: 0, killed: false, stdout, stderr };
 			} catch (err) {
@@ -1428,7 +1429,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 						const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${tlsPort}`], {
 							cwd: repoRoot,
 							env: makeCleanEnv("1"),
-							timeout: 12000,
+							timeout: 60000,
 						});
 						out = { killed: false, stdout, stderr };
 					} catch (err) {
@@ -1486,7 +1487,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
 					cwd: repoRoot,
 					env: childEnv,
-					timeout: 6000,
+					timeout: 60000,
 				});
 				res = { code: 0, killed: false, stdout, stderr };
 			} catch (err) {

@@ -114,7 +114,7 @@ def test_m2_city_state_constituency_and_city_get_their_own_names(make_zip: MakeZ
     reading = read_federal_zip(archive)
     unit = reading.units[0]
     assert _area_name(unit.areas, "state") == "STADTSTAAT"
-    assert _area_name(unit.areas, "constituency") == "STADT-MITTE"
+    assert _area_name(unit.areas, "federal_constituency") == "STADT-MITTE"
     assert _area_name(unit.areas, "municipality") == "STADT, FREIE"
 
 
@@ -134,7 +134,7 @@ def test_m2_indistinguishable_constituency_rows_stay_none_with_note(make_zip: Ma
         },
     )
     reading = read_federal_zip(archive)
-    assert _area_name(reading.units[0].areas, "constituency") is None
+    assert _area_name(reading.units[0].areas, "federal_constituency") is None
     assert any(n.code == "ambiguous_leitband_name" for n in reading.notes)
 
 

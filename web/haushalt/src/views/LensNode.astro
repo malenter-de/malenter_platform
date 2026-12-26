@@ -100,6 +100,7 @@ import {
 	formatMovedRefileLine,
 	formatWholeBudgetFinancialDiffNotice,
 	formatWholeBudgetResultDiffNotice,
+	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
@@ -819,7 +820,9 @@ const pageCorrections = collectPageCorrections({
 						year: fiscalYear,
 						unitLinks: heroUnitLinks,
 						unitNodes: lensUnitNodes,
-						measures: useAccountsAtHero ? accountsCaveat?.measures : currentNodeCaveatCol?.measures,
+						measures: selectResultHeadlineMeasures(
+							useAccountsAtHero ? accountsCaveat?.measures : currentNodeCaveatCol?.measures,
+						),
 						anyShortFormChanged: Boolean(
 							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : currentNodeCaveatCol?.any_short_form_changed,
 						),
@@ -834,7 +837,7 @@ const pageCorrections = collectPageCorrections({
 						year: fiscalYear,
 						unitLinks: ancestorSummaryLinks,
 						unitNodes: lensUnitNodes,
-						measures: currentNodeCaveatCol?.measures,
+						measures: selectResultHeadlineMeasures(currentNodeCaveatCol?.measures),
 						anyShortFormChanged: Boolean(currentNodeCaveatCol?.any_short_form_changed),
 					},
 				]

@@ -1,0 +1,5 @@
+/* Single shared style gateway importing Arbo tokens, theme, fonts and base CSS
+   from web/haushalt/src/styles/ (Requirement 3: no copy, no move). */
+
+@import "../../../haushalt/src/styles/theme.css";
+@import "../../../haushalt/src/styles/global.css";

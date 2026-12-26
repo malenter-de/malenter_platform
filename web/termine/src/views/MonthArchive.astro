@@ -1,0 +1,105 @@
+---
+// Static month archive view rendered at /monat/<YYYY-MM>/ and /en/month/<YYYY-MM>/.
+// Gives visitors without JavaScript full access to every date beyond the first 60 days (Requirement 17).
+import DateCard from "../components/DateCard.svelte";
+import { copy } from "../copy/index.ts";
+import { monthArchiveAlternates, monthArchiveRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarPortalConfig, Source } from "../lib/api/index.ts";
+import {
+	getBerlinDateKey,
+	getMonthRange,
+	groupPreparedDatesLimited,
+	overlapsRange,
+	prepareDateIndex,
+} from "../lib/calendar-logic.ts";
+import { buildVillageLabelMap, formatDayHeading, formatMonthHeading } from "../lib/format.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	monthKey: string;
+	allMonthKeys: readonly string[];
+	builtEventIds: readonly string[];
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+}
+
+const { locale, monthKey, allMonthKeys, builtEventIds, data, portal } = Astro.props;
+const t = copy[locale];
+const heading = formatMonthHeading(monthKey, locale);
+const title = fill(t.month.archiveHeading, { month: heading });
+const alternates = monthArchiveAlternates(monthKey);
+const todayKey = getBerlinDateKey(data.buildNowIso);
+const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
+
+const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
+const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
+const builtEventSet = new Set(builtEventIds);
+
+const { startKey, endKey } = getMonthRange(monthKey);
+const effectiveStart = startKey.localeCompare(todayKey) < 0 ? todayKey : startKey;
+const monthDates = data.dates.dates.filter((d) => overlapsRange(d, effectiveStart, endKey));
+const grouped = groupPreparedDatesLimited(
+	prepareDateIndex(monthDates, effectiveStart, villageLabels),
+	effectiveStart,
+	monthDates.length,
+);
+
+const trailItems = [
+	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },
+	{ label: heading, href: alternates[locale] },
+];
+---
+
+<Layout {locale} {portal} navCurrent="home" {alternates} {title} description={title} licenceId={data.dates.licence}>
+	<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+	<header class="cal-hero">
+		<h1 class="display-xl">{title}</h1>
+		<p>
+			<a class="cal-source-link" href={PAGE_BY_KEY.home.paths[locale]}>← {t.month.archiveBack}</a>
+		</p>
+	</header>
+
+	{grouped.length === 0 ? (
+		<p class="cal-notice">{t.month.archiveEmpty}</p>
+	) : (
+		<div class="cal-days">
+			{grouped.map((group) => (
+				<section class="cal-day-section" data-day={group.dayKey}>
+					<h2 class="cal-day-heading">{formatDayHeading(group.dayKey, locale, referenceYear)}</h2>
+					<ul class="cal-date-list">
+						{group.dates.map((d) => (
+							<DateCard
+								date={d}
+								{locale}
+								feeds={data.feeds.feeds}
+								{sourceMap}
+								{villageLabels}
+								{builtEventSet}
+								{referenceYear}
+								{todayKey}
+							/>
+						))}
+					</ul>
+				</section>
+			))}
+		</div>
+	)}
+
+	{allMonthKeys.length > 1 && (
+		<nav class="arbo-surface cal-box" aria-label={t.home.moreMonthsNavLabel}>
+			<h2 class="display-md">{t.home.moreMonthsHeading}</h2>
+			<div class="cal-month-links">
+				{allMonthKeys.map((mk) => (
+					<a href={monthArchiveRoute(locale, mk)} aria-current={mk === monthKey ? "page" : undefined}>
+						{formatMonthHeading(mk, locale)}
+					</a>
+				))}
+			</div>
+		</nav>
+	)}
+</Layout>

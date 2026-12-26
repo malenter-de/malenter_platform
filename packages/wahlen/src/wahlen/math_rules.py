@@ -103,6 +103,16 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         # Two printed figures disagree; the checks compare the figures themselves.
         "paired_turnout_mismatch",
         "votes_sum_mismatch",
+        # What the publisher printed beside the figures, and which layout was read.
+        "source_remark",
+        "companion_remark",
+        "headerless_layout",
+        # Parts of a workbook that hold no row of a district.
+        "extra_sheet_ignored",
+        "skipped_formula_total",
+        "unmapped_empty_code_column",
+        # The option carries every name of the shared code; a name no party answers to fails.
+        "shared_option_code",
     }
 )
 NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"

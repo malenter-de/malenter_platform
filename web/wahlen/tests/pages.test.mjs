@@ -96,21 +96,34 @@ test("M1: buildPageList emits distinct DE and EN routes for two contests of the 
 	assert.notEqual(refPages[0].paths.en, refPages[1].paths.en, "EN routes for two questions must differ");
 });
 
-test("headerNavItems includes Wahlen/Elections and omits unbuilt Orte and Gemeindevertretung", () => {
+test("headerNavItems includes Wahlen/Elections and Council when available, and omits them when unavailable", () => {
 	const deNav = headerNavItems("de");
 	const enNav = headerNavItems("en");
 
 	assert.deepEqual(
 		deNav.map((item) => item.key),
-		["elections"],
+		["elections", "council"],
 	);
 	assert.equal(deNav[0].label, "Wahlen");
 	assert.equal(deNav[0].href, "/wahlen/");
+	assert.equal(deNav[1].label, "Gemeindevertretung");
+	assert.equal(deNav[1].href, "/gemeindevertretung/");
 
 	assert.deepEqual(
 		enNav.map((item) => item.key),
-		["elections"],
+		["elections", "council"],
 	);
 	assert.equal(enNav[0].label, "Elections");
 	assert.equal(enNav[0].href, "/en/elections/");
+	assert.equal(enNav[1].label, "Council");
+	assert.equal(enNav[1].href, "/en/municipal-council/");
+
+	assert.deepEqual(
+		headerNavItems("de", { council: false }).map((item) => item.key),
+		["elections"],
+	);
+	assert.deepEqual(
+		headerNavItems("en", { council: false }).map((item) => item.key),
+		["elections"],
+	);
 });

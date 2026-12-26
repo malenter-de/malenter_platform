@@ -5,9 +5,15 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkNoArithmeticInSource, findArithmeticViolations } from "../scripts/check-no-arithmetic.mjs";
+import {
+	ALLOWED_ARITHMETIC_FILES,
+	checkNoArithmeticInSource,
+	findArithmeticViolations,
+} from "../scripts/check-no-arithmetic.mjs";
 
-test("web/wahlen/src/ passes AST zero-arithmetic check with zero violations", () => {
+test("web/wahlen/src/ passes AST zero-arithmetic check with only the hemicycle geometry exception", () => {
+	assert.deepEqual([...ALLOWED_ARITHMETIC_FILES.keys()], ["src/lib/hemicycle-geometry.ts"]);
+	assert.ok((ALLOWED_ARITHMETIC_FILES.get("src/lib/hemicycle-geometry.ts") ?? "").length > 20);
 	assert.deepEqual(findArithmeticViolations(), []);
 });
 

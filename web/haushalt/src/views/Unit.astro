@@ -94,6 +94,7 @@ import {
 	findCaveatUnitTable,
 	formatMovedRefileLine,
 	type PageCorrectionSource,
+	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
@@ -605,7 +606,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					year: fiscalYear,
 					tag: "hero",
 					unitNodes: planUnitNodes,
-					measures: unitCaveatCol.measures,
+					measures: selectResultHeadlineMeasures(unitCaveatCol.measures),
 					anyShortFormChanged: Boolean(unitCaveatCol.any_short_form_changed),
 				},
 			]
@@ -619,7 +620,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					tag: "hero",
 					unitLinks: deptAncestorSummaryLinks,
 					unitNodes: planUnitNodes,
-					measures: deptNodeCaveatCol?.measures,
+					measures: selectResultHeadlineMeasures(deptNodeCaveatCol?.measures),
 					anyShortFormChanged: Boolean(deptNodeCaveatCol?.any_short_form_changed),
 				},
 			]

@@ -68,6 +68,30 @@ def federal_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def statistik_nord_archive() -> Path:
+    """Return the path to the archived STATISTIK_NORD/WAHLEN_SH folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_STATISTIK_NORD_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_STATISTIK_NORD_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_STATISTIK_NORD_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def wahlen_sh_archive() -> Path:
+    """Return the path to the archived WAHLEN_SH/WAHLBEZIRKE folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_WAHLEN_SH_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_WAHLEN_SH_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_WAHLEN_SH_ARCHIVE does not exist: {path}")
+    return path
+
+
 def write_zip(path: Path, members: dict[str, bytes]) -> Path:
     """Write an in-memory mapping of ``member_name -> bytes`` into a ZIP file."""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:

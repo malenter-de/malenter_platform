@@ -23,12 +23,14 @@ from election_files.reading import (
     ElectionMeta,
     Option,
     OptionKind,
+    OptionSeat,
     OptionVote,
     PostalMode,
     Reading,
     ReadingNote,
     ReadingValidationError,
     ResultStatus,
+    SeatAllocation,
     Turnout,
     Unit,
     UnitContestResult,
@@ -62,6 +64,25 @@ def _req_list(value: object, field: str) -> list[Any]:
     return value
 
 
+def _seats_to_dict(seats: SeatAllocation | None) -> dict[str, Any] | None:
+    if seats is None:
+        return None
+    return {
+        "regular": seats.regular,
+        "awarded": seats.awarded,
+        "options": [
+            {
+                "option_position": s.option_position,
+                "seats": s.seats,
+                "direct_seats": s.direct_seats,
+                "women": s.women,
+                "men": s.men,
+            }
+            for s in seats.options
+        ],
+    }
+
+
 def _unit_to_dict(unit: Unit) -> dict[str, Any]:
     return {
         "area_key": unit.area_key,
@@ -69,6 +90,7 @@ def _unit_to_dict(unit: Unit) -> dict[str, Any]:
         "printed_name": unit.printed_name,
         "kind": unit.kind,
         "postal_mode": unit.postal_mode,
+        "election_kind": unit.election_kind,
         "source_ref": unit.source_ref,
         "areas": [{"level": a.level, "key": a.key, "name": a.name} for a in unit.areas],
         "contests": [
@@ -81,7 +103,10 @@ def _unit_to_dict(unit: Unit) -> dict[str, Any]:
                     "entitled_with_card": uc.turnout.entitled_with_card,
                     "entitled_added": uc.turnout.entitled_added,
                     "voters": uc.turnout.voters,
+                    "voters_without_card": uc.turnout.voters_without_card,
                     "voters_with_card": uc.turnout.voters_with_card,
+                    "voters_ballot_box_with_card": uc.turnout.voters_ballot_box_with_card,
+                    "voters_postal": uc.turnout.voters_postal,
                     "invalid": uc.turnout.invalid,
                     "valid": uc.turnout.valid,
                 },
@@ -93,6 +118,7 @@ def _unit_to_dict(unit: Unit) -> dict[str, Any]:
                     }
                     for v in uc.votes
                 ],
+                "seats": _seats_to_dict(uc.seats),
             }
             for uc in unit.contests
         ],
@@ -154,6 +180,34 @@ def reading_to_json(reading: Reading, *, indent: int | None = None) -> str:
     return json.dumps(reading_to_dict(reading), ensure_ascii=False, indent=indent)
 
 
+def _seats_from_dict(raw: object, field: str) -> SeatAllocation | None:
+    if raw is None:
+        return None
+    s_obj = _req_mapping(raw, field, frozenset({"regular", "awarded", "options"}))
+    opts = tuple(
+        OptionSeat(
+            option_position=require_int(o["option_position"], "seat.option_position", min_value=1),
+            seats=optional_int(o["seats"], "seat.seats", min_value=0),
+            direct_seats=optional_int(o["direct_seats"], "seat.direct_seats", min_value=0),
+            women=optional_int(o["women"], "seat.women", min_value=0),
+            men=optional_int(o["men"], "seat.men", min_value=0),
+        )
+        for o in (
+            _req_mapping(
+                item,
+                f"{field}.options[{idx}]",
+                frozenset({"option_position", "seats", "direct_seats", "women", "men"}),
+            )
+            for idx, item in enumerate(_req_list(s_obj["options"], f"{field}.options"))
+        )
+    )
+    return SeatAllocation(
+        regular=optional_int(s_obj["regular"], f"{field}.regular", min_value=0),
+        awarded=optional_int(s_obj["awarded"], f"{field}.awarded", min_value=0),
+        options=opts,
+    )
+
+
 def _unit_from_dict(raw: object, field: str) -> Unit:
     obj = _req_mapping(
         raw,
@@ -165,6 +219,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
                 "printed_name",
                 "kind",
                 "postal_mode",
+                "election_kind",
                 "source_ref",
                 "areas",
                 "contests",
@@ -187,7 +242,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
         uc_obj = _req_mapping(
             item,
             f"{field}.contests[{i}]",
-            frozenset({"contest_kind", "contest_position", "turnout", "votes"}),
+            frozenset({"contest_kind", "contest_position", "turnout", "votes", "seats"}),
         )
         t_obj = _req_mapping(
             uc_obj["turnout"],
@@ -199,7 +254,10 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
                     "entitled_with_card",
                     "entitled_added",
                     "voters",
+                    "voters_without_card",
                     "voters_with_card",
+                    "voters_ballot_box_with_card",
+                    "voters_postal",
                     "invalid",
                     "valid",
                 }
@@ -217,8 +275,19 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
                 t_obj["entitled_added"], "turnout.entitled_added", min_value=0
             ),
             voters=optional_int(t_obj["voters"], "turnout.voters", min_value=0),
+            voters_without_card=optional_int(
+                t_obj["voters_without_card"], "turnout.voters_without_card", min_value=0
+            ),
             voters_with_card=optional_int(
                 t_obj["voters_with_card"], "turnout.voters_with_card", min_value=0
+            ),
+            voters_ballot_box_with_card=optional_int(
+                t_obj["voters_ballot_box_with_card"],
+                "turnout.voters_ballot_box_with_card",
+                min_value=0,
+            ),
+            voters_postal=optional_int(
+                t_obj["voters_postal"], "turnout.voters_postal", min_value=0
             ),
             invalid=optional_int(t_obj["invalid"], "turnout.invalid", min_value=0),
             valid=optional_int(t_obj["valid"], "turnout.valid", min_value=0),
@@ -244,6 +313,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
                 )
             )
         )
+        seats = _seats_from_dict(uc_obj["seats"], f"{field}.contests[{i}].seats")
         unit_contests.append(
             UnitContestResult(
                 contest_kind=cast(
@@ -255,6 +325,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
                 ),
                 turnout=turnout,
                 votes=votes,
+                seats=seats,
             )
         )
     postal_raw = obj["postal_mode"]
@@ -262,6 +333,14 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
         None
         if postal_raw is None
         else cast(PostalMode, require_literal(postal_raw, POSTAL_MODES, f"{field}.postal_mode"))
+    )
+    el_kind_raw = obj["election_kind"]
+    el_kind: ElectionKind | None = (
+        None
+        if el_kind_raw is None
+        else cast(
+            ElectionKind, require_literal(el_kind_raw, ELECTION_KINDS, f"{field}.election_kind")
+        )
     )
     return Unit(
         area_key=require_str(obj["area_key"], f"{field}.area_key", non_empty=True),
@@ -272,6 +351,7 @@ def _unit_from_dict(raw: object, field: str) -> Unit:
         source_ref=require_str(obj["source_ref"], f"{field}.source_ref", non_empty=True),
         areas=areas,
         contests=tuple(unit_contests),
+        election_kind=el_kind,
     )
 
 

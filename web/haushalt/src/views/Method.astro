@@ -74,6 +74,7 @@ const docHeldBackRows = docList.documents.map((doc) => {
 		units: formatHeldBackUnits(heldBackSummary, locale),
 	};
 });
+const totalHeldBack = docHeldBackRows.reduce((sum, row) => sum + row.heldBack, 0);
 
 // When the release carries annual accounts, update the method prose from
 // build-time check figures and drop accounts from "What is still missing" (Req 8).
@@ -251,6 +252,13 @@ const methodTrail = [
 						))}
 					</ul>
 				)}
+				{section.id === "corrections" && totalHeldBack === 0 && (
+					<p>
+						<a href={`${externalLinks.sourceCode}/tree/main/instances`} data-method-corrections-link>
+							{t.pages.method.correctionsLink}
+						</a>
+					</p>
+				)}
 				{section.id === "supplements" && supplementPageLinks.length > 0 && (
 					<>
 						<p>{t.pages.method.supplementsSection.linksLead}</p>
@@ -267,51 +275,53 @@ const methodTrail = [
 				)}
 			</section>
 		))}
-		<section class="method-item" id="held-back" data-method-held-back>
-			<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
-			<p>{t.pages.method.heldBackIntro}</p>
-			<ul class="held-back-list tnum">
-				{docHeldBackRows.map((row) => (
-					<li>
-						{row.heldBack === 0
-							? fill(t.pages.method.heldBackDocZero, { docLabel: row.docLabel, tables: row.tables })
-							: row.heldBackSummary !== null
-								? fill(t.pages.method.heldBackDocWithDetail, {
-										docLabel: row.docLabel,
-										detail: formatHeldBackCount(row.heldBackSummary, row.heldBack, locale),
-										tables: row.tables,
-									})
-								: fill(row.heldBack === 1 ? t.pages.method.heldBackDocOne : t.pages.method.heldBackDocMany, {
-										docLabel: row.docLabel,
-										count: row.heldBack,
-										tables: row.tables,
-									})}
-						{row.units.length > 0 && (
-							<ul class="held-back-units" data-method-held-back-units>
-								{row.units.map((unit) => (
-									<li>
-										{[
-											<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>,
-											unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
-											unit.reason ? (
-												<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
-													{unit.reason}
-												</span>
-											) : null,
-										]}
-									</li>
-								))}
-							</ul>
-						)}
-					</li>
-				))}
-			</ul>
-			<p>
-				<a href={`${externalLinks.sourceCode}/tree/main/instances`} data-method-corrections-link>
-					{t.pages.method.correctionsLink}
-				</a>
-			</p>
-		</section>
+		{totalHeldBack > 0 && (
+			<section class="method-item" id="held-back" data-method-held-back>
+				<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
+				<p>{t.pages.method.heldBackIntro}</p>
+				<ul class="held-back-list tnum">
+					{docHeldBackRows.map((row) => (
+						<li>
+							{row.heldBack === 0
+								? fill(t.pages.method.heldBackDocZero, { docLabel: row.docLabel, tables: row.tables })
+								: row.heldBackSummary !== null
+									? fill(t.pages.method.heldBackDocWithDetail, {
+											docLabel: row.docLabel,
+											detail: formatHeldBackCount(row.heldBackSummary, row.heldBack, locale),
+											tables: row.tables,
+										})
+									: fill(row.heldBack === 1 ? t.pages.method.heldBackDocOne : t.pages.method.heldBackDocMany, {
+											docLabel: row.docLabel,
+											count: row.heldBack,
+											tables: row.tables,
+										})}
+							{row.units.length > 0 && (
+								<ul class="held-back-units" data-method-held-back-units>
+									{row.units.map((unit) => (
+										<li>
+											{[
+												<span lang={locale === "de" ? undefined : "de"}>{unit.name}</span>,
+												unit.reason ? ` (${unit.statements.join(", ")}): ` : `: ${unit.statements.join(", ")}`,
+												unit.reason ? (
+													<span class="held-back-reason" data-held-back-reason lang={unit.reasonLang}>
+														{unit.reason}
+													</span>
+												) : null,
+											]}
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					))}
+				</ul>
+				<p>
+					<a href={`${externalLinks.sourceCode}/tree/main/instances`} data-method-corrections-link>
+						{t.pages.method.correctionsLink}
+					</a>
+				</p>
+			</section>
+		)}
 	</div>
 
 	<div class="method-terms">

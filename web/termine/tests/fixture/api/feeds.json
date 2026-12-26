@@ -1,0 +1,170 @@
+{
+	"written_at": "2026-05-15T10:00:00+02:00",
+	"feeds": [
+		{
+			"slug": "alles",
+			"group": "all",
+			"title": {
+				"de": "Alles in Seedorf",
+				"en": "All in Seedorf"
+			},
+			"description": {
+				"de": "Alle öffentlichen Termine aus der Gemeinde Seedorf und ihren Ortsteilen (ohne Kreistag).",
+				"en": "All public dates in the municipality of Seedorf and its villages (excluding district council)."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/alles.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/alles.xml",
+			"ahead": 39
+		},
+		{
+			"slug": "rathaus",
+			"group": "topic",
+			"title": {
+				"de": "Rathaus und Politik",
+				"en": "Council and politics"
+			},
+			"description": {
+				"de": "Sitzungen der Gemeindevertretung, Ausschüsse und öffentliche Beteiligungen.",
+				"en": "Meetings of the municipal council, committees and public consultations."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/rathaus.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/rathaus.xml",
+			"ahead": 8
+		},
+		{
+			"slug": "kreistag",
+			"group": "topic",
+			"title": {
+				"de": "Kreistag",
+				"en": "District council"
+			},
+			"description": {
+				"de": "Öffentliche Sitzungen des Kreistags Nordkreis und seiner Ausschüsse.",
+				"en": "Public meetings of the Nordkreis district council and its committees."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/kreistag.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/kreistag.xml",
+			"ahead": 2
+		},
+		{
+			"slug": "veranstaltungen",
+			"group": "topic",
+			"title": {
+				"de": "Veranstaltungen",
+				"en": "Events"
+			},
+			"description": {
+				"de": "Märkte, Kultur, Konzerte, Lesungen und offene Feste.",
+				"en": "Markets, culture, concerts, readings and open festivals."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/veranstaltungen.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/veranstaltungen.xml",
+			"ahead": 12
+		},
+		{
+			"slug": "kirche",
+			"group": "topic",
+			"title": {
+				"de": "Kirche",
+				"en": "Church"
+			},
+			"description": {
+				"de": "Gottesdienste, Chorproben und Veranstaltungen der Kirchengemeinde.",
+				"en": "Services, choir rehearsals and parish events."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/kirche.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/kirche.xml",
+			"ahead": 8
+		},
+		{
+			"slug": "vereine",
+			"group": "topic",
+			"title": {
+				"de": "Vereine",
+				"en": "Clubs and associations"
+			},
+			"description": {
+				"de": "Öffentliche Termine der Sport-, Kultur- und Bürgervereine.",
+				"en": "Public dates of sports, cultural and civic associations."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/vereine.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/vereine.xml",
+			"ahead": 9
+		},
+		{
+			"slug": "parteien",
+			"group": "topic",
+			"title": {
+				"de": "Parteien und Wählergruppen",
+				"en": "Parties and voter groups"
+			},
+			"description": {
+				"de": "Öffentliche Veranstaltungen aller Parteien und Wählergruppen zu gleichen Bedingungen.",
+				"en": "Public events of all parties and voter groups on equal terms."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/parteien.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/parteien.xml",
+			"ahead": 2
+		},
+		{
+			"slug": "seedorf",
+			"group": "village",
+			"title": {
+				"de": "Seedorf",
+				"en": "Seedorf"
+			},
+			"description": {
+				"de": "Alle Termine im Hauptort Seedorf.",
+				"en": "All dates in Seedorf centre."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/seedorf.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/seedorf.xml",
+			"ahead": 20
+		},
+		{
+			"slug": "nordbach",
+			"group": "village",
+			"title": {
+				"de": "Nordbach",
+				"en": "Nordbach"
+			},
+			"description": {
+				"de": "Alle Termine im Ortsteil Nordbach.",
+				"en": "All dates in Nordbach."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/nordbach.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/nordbach.xml",
+			"ahead": 6
+		},
+		{
+			"slug": "waldhausen",
+			"group": "village",
+			"title": {
+				"de": "Waldhausen",
+				"en": "Waldhausen"
+			},
+			"description": {
+				"de": "Alle Termine im Ortsteil Waldhausen.",
+				"en": "All dates in Waldhausen."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/waldhausen.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/waldhausen.xml",
+			"ahead": 6
+		},
+		{
+			"slug": "kuestenblick",
+			"group": "village",
+			"title": {
+				"de": "Küstenblick",
+				"en": "Küstenblick"
+			},
+			"description": {
+				"de": "Alle Termine im Ortsteil Küstenblick.",
+				"en": "All dates in Küstenblick."
+			},
+			"ics": "https://kalender.seedorf.invalid/abo/kuestenblick.ics",
+			"rss": "https://kalender.seedorf.invalid/abo/kuestenblick.xml",
+			"ahead": 7
+		}
+	]
+}

@@ -1,13 +1,14 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal
 > reader (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the places, checks, answers and freeze (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
-> the portal's frame with Start, All elections and One election
-> (`web/wahlen`). The remaining readers, the database and the other views are
-> still to come. What is decided already stands in
+> the portal's frame with Start, All elections, One election, Municipal
+> council, Coming elections and the `.ics` calendar (`web/wahlen`). The
+> remaining readers, the database and the other views are still to come. What
+> is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -234,7 +235,7 @@ flowchart LR
 |---|---|---|
 | `packages/election_files` | One module per format: the federal CSV, `wahlen-sh.de`, the statistical office's sheets, the counties' result pages, a municipality's table, a checked transcription. Each returns the same reading | the database, a municipality's name, a guess |
 | `packages/wahlen` | Loader, places, checks, release, answers | reading a file format; another application |
-| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `coming.toml`, `council.toml`, `gaps.toml` | figures of a result |
+| `instances/malente/elections/` | `places.toml`, `parties.toml` (local groups only), `coming.toml`, `council.toml`, `votes.toml`, `gaps.toml` | a result that a reader can take from a file; only the few direct votes stand here with their printed figures |
 | `web/_shared` | Tokens, theme, header, footer, languages, terms, source notice, download, client for frozen answers, test tools | anything about budgets or elections |
 | `web/wahlen` | Pages and pictures | arithmetic: no share, no change, no comparison is computed there |
 
