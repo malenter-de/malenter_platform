@@ -130,6 +130,10 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
+		{:else if narrowSegmentNumber !== undefined && printSegmentNumber !== undefined}
+			<span class="bar-num bar-num-narrow-and-print tnum" data-bar-num data-bar-num-print aria-hidden="true"
+				>{narrowSegmentNumber}</span
+			>
 		{:else if narrowSegmentNumber !== undefined}
 			<span class="bar-num bar-num-narrow-only tnum" data-bar-num aria-hidden="true">{narrowSegmentNumber}</span>
 		{:else if printSegmentNumber !== undefined}
@@ -472,12 +476,14 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	z-index: 2;
 }
 
-.bar-num-narrow-only {
+.bar-num-narrow-only,
+.bar-num-narrow-and-print {
 	display: none;
 }
 
 @media screen and (max-width: 959px) {
-	.bar-num-narrow-only {
+	.bar-num-narrow-only,
+	.bar-num-narrow-and-print {
 		display: inline-flex;
 	}
 }
@@ -489,7 +495,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 }
 
 @media print {
-	.bar-num-print-only {
+	.bar-num-print-only,
+	.bar-num-narrow-and-print {
 		display: inline-flex;
 	}
 }
