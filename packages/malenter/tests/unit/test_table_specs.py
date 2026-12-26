@@ -2998,3 +2998,41 @@ def test_db2_beteiligungen_system_test_commits_before_release() -> None:
     assert "conn.commit()" in between, (
         "test_beteiligungen_db.py runs a bare SELECT on conn without conn.commit() before release()"
     )
+
+
+@pytest.mark.unit
+def test_rv1_low1_med1_migration_0034_adds_basis_inferred_and_org_area_ars(
+    spec_tables_dir: Path,
+) -> None:
+    """LOW-1 & MED-1: 0033 stays at its applied DDL; 0034 adds basis_inferred and core.organisation.area_ars."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    org_cols = [c["name"] for c in specs["core.organisation"]["columns"]]
+    assert org_cols[-1] == "area_ars"
+
+    buf_33 = io.StringIO()
+    with contextlib.redirect_stdout(buf_33):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
+    sql_33 = buf_33.getvalue()
+    assert "basis_inferred" not in sql_33, (
+        "Migration 0033 must stay at its applied 533d0920 schema; basis_inferred belongs in 0034"
+    )
+
+    buf_34 = io.StringIO()
+    with contextlib.redirect_stdout(buf_34):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0034", sql=True)
+    sql_34 = buf_34.getvalue()
+    assert (
+        "ALTER TABLE beteiligungen.holding_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_34
+    )
+    assert (
+        "ALTER TABLE published.beteiligungen_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_34
+    )
+    assert "ALTER TABLE core.organisation ADD COLUMN IF NOT EXISTS area_ars char(12)" in sql_34
+    assert "ck_organisation_municipality_area" in sql_34
+
+    down_34 = io.StringIO()
+    with contextlib.redirect_stdout(down_34):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0033", sql=True)
+    down_sql = down_34.getvalue()
+    assert "DROP COLUMN IF EXISTS area_ars" in down_sql
+    assert "DROP COLUMN IF EXISTS basis_inferred" in down_sql

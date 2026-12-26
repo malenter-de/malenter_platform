@@ -763,16 +763,22 @@ class _FakeCursor:
 
         if "from core.organisation o" in low and "unnest(%s::text[], %s::date[])" in low:
             allowed_periods = set(zip(p[0], p[1], strict=True))
-            owner_ars = p[2]
+            has_owner_filter = "where oa.ars = %s" in low
+            owner_ars = p[2] if has_owner_filter else None
             rows = []
             for o in self._db.organisations.values():
                 oa = self._db.areas.get(o.get("owner_area_id"))
-                if oa is None or oa["ars"] != owner_ars:
+                if has_owner_filter and (oa is None or oa["ars"] != owner_ars):
                     continue
                 if (o["key"], o["valid_from"]) not in allowed_periods:
                     continue
                 sa = self._db.areas.get(o["seat_area_id"]) if o["seat_area_id"] else None
                 ma = self._db.areas.get(o["area_id"]) if o["area_id"] else None
+                area_ars_out = (
+                    (ma["ars"] if ma else o.get("area_ars"))
+                    if "coalesce(ma.ars, o.area_ars)" in low
+                    else (ma["ars"] if ma else None)
+                )
                 rows.append(
                     (
                         o["key"],
@@ -784,7 +790,7 @@ class _FakeCursor:
                         sa["key_scheme"] if sa else None,
                         sa["key"] if sa else None,
                         sa["name"] if sa else None,
-                        ma["ars"] if ma else None,
+                        area_ars_out,
                         o["valid_from"],
                         o["valid_to"],
                     )
@@ -793,12 +799,13 @@ class _FakeCursor:
             return _FakeResult(rows)
 
         if "from core.organisation_relation r" in low and "join core.organisation ho" in low:
-            owner_ars = p[0]
-            allowed_keys = set(p[1])
+            has_owner_filter = "where oa.ars = %s" in low
+            owner_ars = p[0] if has_owner_filter else None
+            allowed_keys = set(p[1] if has_owner_filter else p[0])
             rows = []
             for r in self._db.relations.values():
                 oa = self._db.areas.get(r.get("owner_area_id"))
-                if oa is None or oa["ars"] != owner_ars:
+                if has_owner_filter and (oa is None or oa["ars"] != owner_ars):
                     continue
                 ho = self._db.organisations[r["holder_id"]]
                 he = self._db.organisations[r["held_id"]]
@@ -822,11 +829,12 @@ class _FakeCursor:
             return _FakeResult(rows)
 
         if "from beteiligungen.holding_fact f" in low:
-            ars = p[0]
+            has_ars_filter = "where a.ars = %s" in low
+            ars = p[0] if has_ars_filter else None
             rows = []
             for f in self._db.holding_facts.values():
                 a = self._db.areas[f["area_id"]]
-                if a["ars"] != ars:
+                if has_ars_filter and a["ars"] != ars:
                     continue
                 o = self._db.organisations[f["organisation_id"]]
                 ho = (
@@ -3277,3 +3285,504 @@ def test_r4_m3_req4_behaviours_actual_vs_plan_evidence_rollforward_holder_and_nr
     muni = get_organisation(conn, "991620000001", "stadt-nord", release=rel.label)
     muni_facts = {(f["fiscal_year"], f["metric"], f["basis"]): f for f in muni["facts"]}
     assert muni_facts[(2025, "total_debt_i", "plan")]["value"] == "4200000"
+
+
+def test_rv1_med1_foreign_municipality_org_name_does_not_lock_out_second_municipality(
+    tmp_path: Path,
+) -> None:
+    """MED-1: A's holdings load naming co-holder B as 'Stadt ...' must not poison core.area for B."""
+    nord_dir = tmp_path / "nord"
+    sued_dir = tmp_path / "sued"
+    nord_dir.mkdir()
+    sued_dir.mkdir()
+
+    (nord_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH"), encoding="utf-8"
+    )
+    nord_orgs = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Gemeinde Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadt-sued"
+kind = "municipality"
+name = "Stadt Suedhausen-Muster"
+purpose_de = "Musterkommune Süd."
+purpose_en = "Invented municipality South."
+seat_ars = "991620000002"
+area_ars = "991620000002"
+
+[[organisations]]
+key = "verbundwerk-gmbh"
+register_key = "Amtsgericht Musterstadt HRB 1001"
+kind = "company"
+name = "Verbundwerk Nord-Süd GmbH"
+purpose_de = "Gemeinsame Energiegesellschaft."
+purpose_en = "Joint energy utility."
+seat_ars = "991620000001"
+aliases = ["Verbundwerk GmbH"]
+
+[[relations]]
+holder = "stadt-nord"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "60"
+capital_eur = 600000
+
+[[relations]]
+holder = "stadt-sued"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "40"
+capital_eur = 400000
+"""
+    (nord_dir / "organisations.toml").write_text(nord_orgs, encoding="utf-8")
+
+    sued_instance = """
+state = "SH"
+
+[area]
+ars = "991620000002"
+name = "Suedhausen-Muster"
+level = "municipality"
+
+[project]
+name = "Transfer Test Platform"
+
+[datasets.beteiligungen]
+title = "Beteiligungen Suedhausen-Muster"
+description = "Second municipality transfer test holdings dataset."
+licence = "CC-BY-4.0"
+cadence = "yearly"
+"""
+    sued_orgs = """
+[[organisations]]
+key = "stadt-sued"
+kind = "municipality"
+name = "Stadt Suedhausen-Muster"
+purpose_de = "Musterkommune Süd."
+purpose_en = "Invented municipality South."
+seat_ars = "991620000002"
+area_ars = "991620000002"
+
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Gemeinde Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "verbundwerk-gmbh"
+register_key = "Amtsgericht Musterstadt HRB 1001"
+kind = "company"
+name = "Verbundwerk Nord-Süd GmbH"
+purpose_de = "Gemeinsame Energiegesellschaft (Sicht Süd)."
+purpose_en = "Joint energy utility (South view)."
+seat_ars = "991620000001"
+aliases = ["Verbundwerk GmbH"]
+
+[[relations]]
+holder = "stadt-sued"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "40"
+capital_eur = 400000
+
+[[relations]]
+holder = "stadt-nord"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "60"
+capital_eur = 600000
+"""
+    (sued_dir / "instance.toml").write_text(sued_instance, encoding="utf-8")
+    (sued_dir / "organisations.toml").write_text(sued_orgs, encoding="utf-8")
+
+    nord_inst = load_instance(nord_dir)
+    nord_cfg = load_organisations_config(nord_dir / "organisations.toml")
+    sued_inst = load_instance(sued_dir)
+    sued_cfg = load_organisations_config(sued_dir / "organisations.toml")
+
+    nord_src = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Gemeinde Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+    sued_src = HoldingsSourceConfig(
+        id="sued_holdings",
+        title="Beteiligungen Süd",
+        publisher="Stadt Suedhausen-Muster",
+        address="https://sued.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
+    reading = HoldingsReading(
+        document_kind="annual_accounts",
+        document_year=2025,
+        pages=10,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="actual",
+                value=Decimal("1000000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                page=5,
+            ),
+        ),
+    )
+
+    db = _InMemoryHoldingsDB()
+    conn = cast(Any, _FakeConnection(db))
+
+    # 1. Nord loads FIRST (before Sued exists in core.area): must NOT create a core.area row for Sued!
+    load_holdings_reading(
+        conn,
+        instance=nord_inst,
+        org_config=nord_cfg,
+        source=nord_src,
+        reading=reading,
+        filename="nord_ja_2025.pdf",
+        sha256="a" * 64,
+        file_bytes=2048,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/ja_2025.pdf",
+        document_title="Jahresabschluss Nord 2025",
+    )
+    assert sorted(a["ars"] for a in db.areas.values()) == ["991620000001"]
+
+    # Nord can already release and publish Sued's area_ars even before Sued loads!
+    nord_rel = release(
+        conn,
+        nord_inst,
+        released_by="tester",
+        out_dir=tmp_path / "rel_nord",
+        label="2026-12-26.1",
+        released_at=datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
+    )
+    nord_list = list_organisations(conn, "991620000001", release=nord_rel.label)
+    sued_in_nord = next(o for o in nord_list["organisations"] if o["key"] == "stadt-sued")
+    assert sued_in_nord["area_ars"] == "991620000002"
+    assert sued_in_nord["name"] == "Stadt Suedhausen-Muster"
+
+    # 2. Sued loads SECOND with [area].name = "Suedhausen-Muster" != "Stadt Suedhausen-Muster"!
+    load_holdings_reading(
+        conn,
+        instance=sued_inst,
+        org_config=sued_cfg,
+        source=sued_src,
+        reading=reading,
+        filename="sued_ja_2025.pdf",
+        sha256="b" * 64,
+        file_bytes=2048,
+        fetched_at="2026-12-26",
+        official_url="https://sued.example.invalid/ja_2025.pdf",
+        document_title="Jahresabschluss Sued 2025",
+    )
+    areas_by_ars = {a["ars"]: a["name"] for a in db.areas.values()}
+    assert areas_by_ars == {
+        "991620000001": "Nordhausen-Muster",
+        "991620000002": "Suedhausen-Muster",
+    }
+
+    sued_rel = release(
+        conn,
+        sued_inst,
+        released_by="tester",
+        out_dir=tmp_path / "rel_sued",
+        label="2026-12-26.2",
+        released_at=datetime(2026, 12, 26, 11, 0, tzinfo=UTC),
+    )
+    sued_list = list_organisations(conn, "991620000002", release=sued_rel.label)
+    nord_in_sued = next(o for o in sued_list["organisations"] if o["key"] == "stadt-nord")
+    assert nord_in_sued["area_ars"] == "991620000001"
+    assert nord_in_sued["name"] == "Gemeinde Nordhausen-Muster"
+
+
+def test_rv1_low3_release_refuses_stale_fact_and_relation_keys_absent_from_config(
+    tmp_path: Path,
+) -> None:
+    """LOW-3 (mutant i): release() raises ReleaseError if loaded facts or relations reference a removed key."""
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH"), encoding="utf-8"
+    )
+    full_orgs = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "verbundwerk-gmbh"
+kind = "company"
+name = "Verbundwerk GmbH"
+purpose_de = "Energie."
+purpose_en = "Energy."
+seat_ars = "991620000001"
+
+[[relations]]
+holder = "stadt-nord"
+held = "verbundwerk-gmbh"
+kind = "share"
+share_pct = "100"
+"""
+    (inst_dir / "organisations.toml").write_text(full_orgs, encoding="utf-8")
+    instance = load_instance(inst_dir)
+    org_config = load_organisations_config(inst_dir / "organisations.toml")
+    source = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+    reading = HoldingsReading(
+        document_kind="annual_accounts",
+        document_year=2025,
+        pages=5,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2025,
+                metric="capital",
+                basis="actual",
+                value=Decimal("500000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                page=2,
+            ),
+        ),
+    )
+
+    db = _InMemoryHoldingsDB()
+    conn = cast(Any, _FakeConnection(db))
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=reading,
+        filename="ja_2025.pdf",
+        sha256="c" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/ja_2025.pdf",
+        document_title="JA 2025",
+    )
+
+    # Now remove verbundwerk-gmbh from organisations.toml without re-loading the DB.
+    trimmed_orgs = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+"""
+    (inst_dir / "organisations.toml").write_text(trimmed_orgs, encoding="utf-8")
+
+    with pytest.raises(ReleaseError, match="verbundwerk-gmbh"):
+        release(
+            conn,
+            instance,
+            released_by="tester",
+            out_dir=tmp_path / "rel_stale",
+            released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+        )
+
+
+def test_rv1_low3_later_plan_year_beats_earlier_plan_year_and_period_links_match(
+    tmp_path: Path,
+) -> None:
+    """LOW-3 (mutants r & p): later budget_plan year wins selection; facts link to matching org period."""
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        _TRANSFER_INSTANCE_TOML.format(state="SH"), encoding="utf-8"
+    )
+    orgs_toml = """
+[[organisations]]
+key = "stadt-nord"
+kind = "municipality"
+name = "Nordhausen-Muster"
+purpose_de = "Musterkommune Nord."
+purpose_en = "Invented municipality North."
+seat_ars = "991620000001"
+area_ars = "991620000001"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "municipal_enterprise"
+name = "Stadtwerke Nord"
+purpose_de = "Eigenbetrieb bis 2023."
+purpose_en = "Enterprise through 2023."
+seat_ars = "991620000001"
+valid_to = "2023-12-31"
+
+[[organisations]]
+key = "stadtwerke"
+kind = "public_institution"
+name = "Stadtwerke Nord"
+purpose_de = "AöR ab 2024."
+purpose_en = "Institution from 2024."
+seat_ars = "991620000001"
+valid_from = "2024-01-01"
+"""
+    (inst_dir / "organisations.toml").write_text(orgs_toml, encoding="utf-8")
+    instance = load_instance(inst_dir)
+    org_config = load_organisations_config(inst_dir / "organisations.toml")
+    source = HoldingsSourceConfig(
+        id="nord_holdings",
+        title="Beteiligungen Nord",
+        publisher="Nordhausen-Muster",
+        address="https://nord.example.invalid/finanzen",
+        licence="CC-BY-4.0",
+        terms=None,
+        reader="budget_pdf.holdings",
+        reader_target="budget_pdf.holdings:read_holdings_overviews",
+        documents_by_filename={},
+    )
+
+    plan_2024 = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2024,
+        pages=20,
+        facts=(
+            HoldingsFact(
+                printed_name="Stadtwerke Nord",
+                section="I. Sondervermögen",
+                fiscal_year=2023,
+                metric="result",
+                basis="actual",
+                value=Decimal("50000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=12,
+            ),
+            HoldingsFact(
+                printed_name="Stadtwerke Nord",
+                section="IV. Anstalten",
+                fiscal_year=2025,
+                metric="result",
+                basis="plan",
+                value=Decimal("100000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=12,
+            ),
+        ),
+    )
+    plan_2025 = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2025,
+        pages=20,
+        facts=(
+            HoldingsFact(
+                printed_name="Stadtwerke Nord",
+                section="IV. Anstalten",
+                fiscal_year=2025,
+                metric="result",
+                basis="plan",
+                value=Decimal("140000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr14_financial_position",
+                page=14,
+            ),
+        ),
+    )
+
+    db = _InMemoryHoldingsDB()
+    conn = cast(Any, _FakeConnection(db))
+    for rdg, fn, sha, url, title in (
+        (
+            plan_2024,
+            "plan_2024.pdf",
+            "d" * 64,
+            "https://nord.example.invalid/plan_2024.pdf",
+            "Plan 2024",
+        ),
+        (
+            plan_2025,
+            "plan_2025.pdf",
+            "e" * 64,
+            "https://nord.example.invalid/plan_2025.pdf",
+            "Plan 2025",
+        ),
+    ):
+        load_holdings_reading(
+            conn,
+            instance=instance,
+            org_config=org_config,
+            source=source,
+            reading=rdg,
+            filename=fn,
+            sha256=sha,
+            file_bytes=1024,
+            fetched_at="2026-12-26",
+            official_url=url,
+            document_title=title,
+        )
+
+    # Mutant p: 2023 fact links to the <=2023-12-31 municipal_enterprise period; 2025 fact to >=2024-01-01!
+    org_by_id = db.organisations
+    fact_2023 = next(f for f in db.holding_facts.values() if f["fiscal_year"] == 2023)
+    fact_2025 = next(f for f in db.holding_facts.values() if f["fiscal_year"] == 2025)
+    assert org_by_id[fact_2023["organisation_id"]]["kind"] == "municipal_enterprise"
+    assert org_by_id[fact_2025["organisation_id"]]["kind"] == "public_institution"
+
+    # Mutant r: later budget_plan (2025, value 140,000) beats earlier budget_plan (2024, value 100,000)!
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_plan_order",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    sw = get_organisation(conn, "991620000001", "stadtwerke", release=rel.label)
+    plan_2025_fact = next(
+        f for f in sw["facts"] if f["fiscal_year"] == 2025 and f["basis"] == "plan"
+    )
+    assert plan_2025_fact["value"] == "140000"
+    assert plan_2025_fact["conflict_status"] == "differs"
+    assert plan_2025_fact["selected"]["document_year"] == 2025
+    assert len(plan_2025_fact["readings"]) == 2
