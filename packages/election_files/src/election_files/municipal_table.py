@@ -8,7 +8,6 @@ office's final municipal-election table.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -28,6 +27,7 @@ from election_files.excel_io import (
 from election_files.federal_checks import RowCheckInput, validate_contest_options
 from election_files.federal_columns import clean_optional_label, parse_query_key
 from election_files.reading import (
+    AreaRef,
     Contest,
     DocumentMeta,
     ElectionFileError,
@@ -50,29 +50,12 @@ from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
     clean_wrapped_heading,
+    infer_state_prefix_from_text,
     make_turnout,
     normalize_stat_association_key,
+    parse_german_date,
 )
 from election_files.zip_io import sha256_file
-
-_GERMAN_DATE_RE = re.compile(
-    r"\b(\d{1,2})\.\s*(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})\b",
-    re.IGNORECASE,
-)
-_MONTHS_DE: dict[str, int] = {
-    "januar": 1,
-    "februar": 2,
-    "märz": 3,
-    "april": 4,
-    "mai": 5,
-    "juni": 6,
-    "juli": 7,
-    "august": 8,
-    "september": 9,
-    "oktober": 10,
-    "november": 11,
-    "dezember": 12,
-}
 
 _META_SUBHEADERS: dict[str, str] = {
     "lfd. nr": "seq_no",
@@ -229,17 +212,8 @@ def _infer_title_meta(
     ]
     joined = " ".join(texts)
     low = joined.lower()
-    el_date: date | None = None
-    year: int | None = None
-    dm = _GERMAN_DATE_RE.search(joined)
-    if dm:
-        try:
-            el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
-        except ValueError as exc:
-            raise ElectionFileError(
-                f"Invalid election date {dm.group(0)!r} in {filename} ({sheet.name}): {exc}"
-            ) from exc
-        year = el_date.year
+    el_date = parse_german_date(joined, filename=filename, sheet_name=sheet.name)
+    year = el_date.year if el_date is not None else None
     status: ResultStatus = (
         "corrected"
         if "berichtig" in low or "korrektur" in low
@@ -306,6 +280,12 @@ def _check_municipal_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+def _row_has_formulas(sheet: SheetData, row_no: int, row: tuple[Any, ...]) -> bool:
+    if sheet.formulas_by_row and sheet.formulas_by_row.get(row_no):
+        return True
+    return any(isinstance(v, str) and v.strip().startswith("=") for v in row)
+
+
 def read_municipal_table(
     path: Path,
     *,
@@ -330,7 +310,8 @@ def read_municipal_table(
     key_col = roles["municipality_key"]
     notes: list[ReadingNote] = extra_sheet_notes(sheets)
     all_muni_rows: list[tuple[int, tuple[Any, ...]]] = []
-    matched_rows: list[tuple[str, str, tuple[Any, ...], int]] = []
+    seen_state_codes: set[str] = set()
+    matched_rows: list[tuple[str | None, str | None, str, tuple[Any, ...], int]] = []
     check_inputs: list[RowCheckInput] = []
 
     for r_idx in range(sub_idx + 1, len(sheet.rows)):
@@ -339,8 +320,18 @@ def read_municipal_table(
         if not row or not any(v not in (None, "") and str(v).strip() for v in row):
             continue
         first_text = clean_wrapped_heading(str(cell_at(row, 0) or ""))
-        if first_text.lower().endswith("gesamt"):
-            # State summary row (carries Excel SUM formulas); readers never emit synthetic sums.
+        if first_text.lower().startswith("hinweis:"):
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=first_text,
+                    source_ref=f"{sheet.name}:row {row_no}",
+                )
+            )
+            continue
+
+        is_summary = first_text.lower().endswith("gesamt")
+        if is_summary and _row_has_formulas(sheet, row_no, row):
             notes.append(
                 ReadingNote(
                     code="skipped_formula_total",
@@ -352,16 +343,9 @@ def read_municipal_table(
                 )
             )
             continue
-        if first_text.lower().startswith("hinweis:"):
-            notes.append(
-                ReadingNote(
-                    code="source_remark",
-                    message=first_text,
-                    source_ref=f"{sheet.name}:row {row_no}",
-                )
-            )
-            continue
 
+        ags: str | None
+        summary_label: str | None = None
         raw_key = cell_to_clean_str(
             cell_at(row, key_col),
             filename=path.name,
@@ -369,14 +353,27 @@ def read_municipal_table(
             row_no=row_no,
             col_name="Gemeindekennziffer",
         )
-        if not raw_key.isdigit():
-            raise ElectionFileError(
-                f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} ({sheet.name}:row {row_no})"
-            )
-        ags = raw_key.zfill(8)
-        all_muni_rows.append((row_no, row))
-        if query_key is not None and not ags_matches_query(query_key, ags):
-            continue
+        if is_summary:
+            if raw_key and raw_key.isdigit() and len(raw_key) > 2:
+                ags = raw_key.zfill(8)
+                if query_key is not None and not ags_matches_query(query_key, ags):
+                    continue
+            else:
+                ags = raw_key if (raw_key and raw_key.isdigit()) else None
+                summary_label = first_text
+                if query_key is not None:
+                    continue
+        else:
+            if not raw_key.isdigit():
+                raise ElectionFileError(
+                    f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} "
+                    f"({sheet.name}:row {row_no})"
+                )
+            ags = raw_key.zfill(8)
+            seen_state_codes.add(ags[:2])
+            all_muni_rows.append((row_no, row))
+            if query_key is not None and not ags_matches_query(query_key, ags):
+                continue
 
         assert_row_has_no_formulas(sheet, row_no, filename=path.name)
         source_ref = f"{sheet.name}:row {row_no}"
@@ -455,7 +452,7 @@ def read_municipal_table(
             votes=tuple(votes),
             seats=seat_alloc,
         )
-        matched_rows.append((ags, source_ref, row, row_no))
+        matched_rows.append((ags, summary_label, source_ref, row, row_no))
         check_inputs.append(RowCheckInput(source_ref=source_ref, contest_results=(uc,)))
 
     # Validate option sums and drop options with neither votes nor seats in any row read.
@@ -487,62 +484,76 @@ def read_municipal_table(
     notes.extend(val_notes)
 
     printed_totals: list[Unit] = []
-    for (ags, source_ref, row, row_no), ucs in zip(matched_rows, checked_ucs, strict=True):
+    for (ags, summary_label, source_ref, row, row_no), ucs in zip(
+        matched_rows, checked_ucs, strict=True
+    ):
         final_uc = ucs[0]
-        postal_mode: PostalMode | None
-        if final_uc.turnout.voters_postal is not None:
-            postal_mode = "included"
-        else:
-            postal_mode = None
+        postal_mode: PostalMode | None = (
+            "included" if final_uc.turnout.voters_postal is not None else None
+        )
+        if postal_mode is None:
+            label_desc = (
+                f"summary row {summary_label!r}"
+                if summary_label is not None
+                else f"municipality total {ags}"
+            )
             notes.append(
                 ReadingNote(
                     code="postal_mode_unstated",
-                    message=(
-                        f"File does not state postal-vote coverage for municipality total {ags}"
-                    ),
+                    message=f"File does not state postal-vote coverage for {label_desc}",
                     source_ref=source_ref,
                 )
             )
+        if summary_label is not None:
+            resolved_key = ags
+            if resolved_key is None:
+                if len(seen_state_codes) == 1:
+                    resolved_key = next(iter(seen_state_codes))
+                elif pfx := infer_state_prefix_from_text(summary_label):
+                    resolved_key = pfx[:2]
+                else:
+                    resolved_key = summary_label
+            st_name = summary_label[:-6].strip() or None
+            sum_areas = (
+                (AreaRef(level="state", key=resolved_key, name=st_name),)
+                if resolved_key.isdigit()
+                else ()
+            )
+            printed_totals.append(
+                Unit(
+                    area_key=resolved_key,
+                    number="",
+                    printed_name=summary_label,
+                    kind="total",
+                    postal_mode=postal_mode,
+                    source_ref=source_ref,
+                    areas=sum_areas,
+                    contests=(final_uc,),
+                    election_kind="municipal_council",
+                )
+            )
+            continue
 
-        muni_name = (
-            clean_optional_label(
+        assert ags is not None
+
+        def _str_role(
+            role_name: str, col_label: str, _row: tuple[Any, ...] = row, _rno: int = row_no
+        ) -> str | None:
+            if role_name not in roles:
+                return None
+            return clean_optional_label(
                 cell_to_clean_str(
-                    cell_at(row, roles["municipality_name"]),
+                    cell_at(_row, roles[role_name]),
                     filename=path.name,
                     sheet=sheet.name,
-                    row_no=row_no,
-                    col_name="Gemeindename",
+                    row_no=_rno,
+                    col_name=col_label,
                 )
             )
-            if "municipality_name" in roles
-            else None
-        )
-        assoc_code = (
-            clean_optional_label(
-                cell_to_clean_str(
-                    cell_at(row, roles["association_code"]),
-                    filename=path.name,
-                    sheet=sheet.name,
-                    row_no=row_no,
-                    col_name="Ämterschlüssel",
-                )
-            )
-            if "association_code" in roles
-            else None
-        )
-        assoc_name = (
-            clean_optional_label(
-                cell_to_clean_str(
-                    cell_at(row, roles["association_or_muni"]),
-                    filename=path.name,
-                    sheet=sheet.name,
-                    row_no=row_no,
-                    col_name="Gemeinde / Amt",
-                )
-            )
-            if "association_or_muni" in roles
-            else None
-        )
+
+        muni_name = _str_role("municipality_name", "Gemeindename")
+        assoc_code = _str_role("association_code", "Ämterschlüssel")
+        assoc_name = _str_role("association_or_muni", "Gemeinde / Amt")
         areas = build_state_areas(
             ags=ags,
             area_key=ags,
