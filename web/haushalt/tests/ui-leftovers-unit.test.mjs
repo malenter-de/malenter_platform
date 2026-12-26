@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { de } from "../src/copy/de.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { prepareQuestionsPageModel, validateQuestionsConfig } from "../src/lib/questions.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
-import { prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
+import { buildEuroBarYTicks, prepareTopicAccountExplorer, prepareTopicExplorer } from "../src/lib/topics.ts";
 import { assignRingShortLabels, shortenRingLabel } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -373,4 +375,207 @@ test("Brief 6 (unit): development per-resident panel titles write both forms out
 	assert.ok(perResTitle, "expected wrapped per-resident panel title in narrow SVG");
 	const tspans = [...perResTitle[1].matchAll(/<tspan\b/gi)];
 	assert.ok(tspans.length >= 2, `expected multi-line <tspan> wrap for long panel title, got: ${perResTitle[1]}`);
+});
+
+test("hh-questions F3 (unit): buildEuroBarYTicks never repeats a tick label on small euro ranges", () => {
+	for (const locale of ["de", "en"]) {
+		for (const amount of [0, 0.4, 1, 2, -1]) {
+			const ticks = buildEuroBarYTicks(
+				[{ year: 2026, present: true, actualExpenses: amount, plannedExpenses: null }],
+				locale,
+			);
+			const labels = ticks.map((t) => t.label);
+			assert.equal(
+				new Set(labels).size,
+				labels.length,
+				`${locale} amount=${amount}: duplicate tick labels ${JSON.stringify(labels)}`,
+			);
+		}
+	}
+});
+
+test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 accounts staff + dynamic question, featured-year config validation", async () => {
+	const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
+	const budget = JSON.parse(await readFile(path.join(fixtureApi, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(await readFile(path.join(fixtureApi, "v1/budget/999990000000/documents.json"), "utf8"));
+	const plan2026 = JSON.parse(await readFile(path.join(fixtureApi, "v1/budget/999990000000/plans/2026.json"), "utf8"));
+	const task2026 = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const taskIndex = indexLensTree(task2026);
+	const baseStats = JSON.parse(
+		await readFile(
+			path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"),
+			"utf8",
+		),
+	);
+
+	// F3: trade_tax_rate ends in 2025, property_tax_b_rate ended in 2024 with a 2023 rise.
+	// When latest.rates has only trade_tax_rate, Q8 must NOT ask "Warum steigt die Grundsteuer" under a trade-tax headline.
+	const tradeOnlyStats = structuredClone(baseStats);
+	tradeOnlyStats.history.tax_rates.latest = {
+		fiscal_year: 2025,
+		source_kind: "official_stats",
+		primary_property_tax_subject: "property_tax_b_rate",
+		rates: [
+			{
+				subject: "trade_tax_rate",
+				label_de: "Hebesatz Gewerbesteuer",
+				label_en: "Trade tax assessment rate",
+				value_exact: "400",
+			},
+		],
+	};
+	for (const locale of ["de", "en"]) {
+		const q8 = prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: taskIndex,
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats: tradeOnlyStats,
+			topics: [],
+			questionsConfig: {},
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		}).items.find((it) => it.id === "grundsteuer-hebesaetze");
+		assert.ok(q8, `${locale}: expected Q8 item`);
+		assert.doesNotMatch(
+			q8.question,
+			locale === "de" ? /steigt/i : /rising/i,
+			`F3 (${locale}): trade-tax-only latest row must not use Grundsteuer rise question: "${q8.question}"`,
+		);
+		assert.doesNotMatch(
+			q8.body,
+			/2023/,
+			`F3 (${locale}): trade-tax-only latest row must not cite 2023 property-tax rise: "${q8.body}"`,
+		);
+	}
+
+	// F5: Q10 extracts whole-budget staff from featuredAccounts when the featured year has annual accounts.
+	const accountsBudget = structuredClone(budget);
+	const featuredEntry = accountsBudget.years.find((y) => y.fiscal_year === 2026);
+	assert.ok(featuredEntry);
+	featuredEntry.accounts = {
+		fiscal_year: 2026,
+		document_sha256: "a".repeat(64),
+		totals: { income: 20_000_000, expenses: 19_000_000, result: 1_000_000 },
+	};
+	const fakeAccounts = {
+		fiscal_year: 2026,
+		columns: [{ column: 1, fiscal_year: 2026, role: "actual", unfilled: false }],
+		result: [
+			{
+				row: 11,
+				subrow: null,
+				block: "ordinary_expenses",
+				slug_en: "staff",
+				label: "Personalaufwendungen",
+				amounts: [7_770_000],
+			},
+		],
+		financial: [],
+		checks: { previous_year: null },
+		document: {
+			sha256: "a".repeat(64),
+			title: "Jahresabschluss 2026",
+			pages: 40,
+			official_url: "https://example.invalid/ja2026.pdf",
+		},
+	};
+	for (const locale of ["de", "en"]) {
+		const q10Acc = prepareQuestionsPageModel({
+			locale,
+			budget: accountsBudget,
+			documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: taskIndex,
+			featuredAccounts: fakeAccounts,
+			generalFinanceDetails: new Map(),
+			financeStats: null,
+			topics: [],
+			questionsConfig: { administration: { codes: ["1.1"] } },
+			questionTargets: [],
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		}).items.find((it) => it.id === "verwaltung-personal");
+		assert.ok(q10Acc, `${locale}: expected Q10 with featuredAccounts`);
+		const normFig = q10Acc.figure.replace(/\u00a0/g, " ");
+		assert.ok(
+			normFig.includes(locale === "de" ? "7,8 Mio. €" : "€7.8 million"),
+			`F5 (${locale}): expected accounts staff amount 7.8M in Q10 figure, got "${normFig}"`,
+		);
+		// F6a: when only administration + staff resolved (no council), question must NOT name Gemeindevertretung/council.
+		assert.doesNotMatch(
+			q10Acc.question,
+			locale === "de" ? /Gemeindevertretung/i : /council/i,
+			`F6a (${locale}): Q10 without council must not name council in question: "${q10Acc.question}"`,
+		);
+		assert.match(
+			q10Acc.question,
+			locale === "de" ? /Verwaltung.*Personal/i : /administration.*staff/i,
+			`F6a (${locale}): Q10 should name present parts, got "${q10Acc.question}"`,
+		);
+	}
+
+	// F6a: administration alone (no staff, no council) names only administration.
+	const planNoStaff = structuredClone(plan2026);
+	const taskNoStaff = structuredClone(task2026);
+	const rootNode = taskNoStaff.nodes.find((n) => n.kind === "root");
+	if (rootNode) {
+		rootNode.expense_kinds = [];
+		rootNode.figures = rootNode.figures.map((f) => ({ ...f, staff_expenses: null }));
+	}
+	const noStaffIndex = indexLensTree(taskNoStaff);
+	for (const locale of ["de", "en"]) {
+		const q10AdminOnly = prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents,
+			featuredPlan: planNoStaff,
+			featuredTaskIndex: noStaffIndex,
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats: null,
+			topics: [],
+			questionsConfig: { administration: { codes: ["1.1"] } },
+			questionTargets: [],
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		}).items.find((it) => it.id === "verwaltung-personal");
+		assert.ok(q10AdminOnly, `${locale}: expected Q10 admin-only`);
+		assert.doesNotMatch(q10AdminOnly.question, /Gemeindevertretung|Personal|council|staff/i);
+	}
+
+	// F6b: validateQuestionsConfig rejects a code matching only an older plan year when absent in the featured plan year.
+	const oldOnlyTask = structuredClone(task2026);
+	oldOnlyTask.nodes.push({
+		id: "group-old-only",
+		kind: "group",
+		code: "9.9.9",
+		label: "Alter Bereich",
+		parent: "area-1",
+		figures: [{ fiscal_year: 2025, role: "plan", expenses: 100_000, income: 0, result: -100_000 }],
+	});
+	const treesByYear = new Map([
+		[2025, indexLensTree(oldOnlyTask)],
+		[2026, taskIndex],
+	]);
+	assert.throws(
+		() =>
+			validateQuestionsConfig(
+				{ council: { codes: ["9.9.9"] } },
+				[],
+				treesByYear,
+				[{ slot: "council", codes: ["9.9.9"] }],
+				{ fiscalYear: 2026, planYear: 2026 },
+			),
+		/\[questions\]\.council/,
+		"F6b: code present only in an older plan must fail validation for the featured plan year",
+	);
 });
