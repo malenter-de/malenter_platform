@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import median
 
-from budget_pdf.text import Line, Page, Word, read_pages
+from budget_pdf.text import Line, Page, Word, find_pages_matching_tokens, read_pages
 from haushaltsrecht import HoldingsOverviewForm, StateProfile, get_state_profile
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
 
@@ -159,37 +159,46 @@ def _is_footer_line(line: Line) -> bool:
     return bool(re.match(r"^\(cid:\d+\)", text))
 
 
-def _is_footnote_line(line: Line) -> bool:
+def _is_footnote_line(line: Line, form: HoldingsOverviewForm) -> bool:
     text = _norm_ws(line.text)
     if not text:
         return False
-    if text.lower().startswith("nachrichtlich:"):
+    low = text.lower()
+    if any(low.startswith(prefix) for prefix in form.memo_prefixes):
         return True
     if _FOOTNOTE_LINE_RE.match(text):
-        # Distinguish footnote text (`1) Zahlen gem. ...`) from numbered org rows (`1) Kurverwaltung`)
-        low = text.lower()
-        footnote_hints = (
-            "zahlen",
-            "auflösung",
-            "wirtschaftsplan",
-            "jahresabschluss",
-            "ausgleich",
-            "restkredit",
-            "keine angaben",
-            "gemäß",
-            "jahresergebnis",
-            "die ",
-            "der ",
-            "es findet",
-        )
-        return any(hint in low for hint in footnote_hints)
-    return bool(re.match(r"^\d+\s+jahresergebnis\b", text.lower()))
+        # Distinguish footnote text (`1) Zahlen gem. ...`) from numbered org rows (`1) Musterbetrieb`)
+        return any(hint in low for hint in form.footnote_hints)
+    return bool(re.match(r"^\d+\s+jahresergebnis\b", low))
+
+
+def _default_unlabelled_basis(
+    fiscal_year: int,
+    document_year: int,
+    form: HoldingsOverviewForm,
+) -> str:
+    """Return ``actual`` or ``plan`` for a year column without an explicit basis header."""
+    if (
+        form.unlabelled_actual_lag_years is not None
+        and fiscal_year <= document_year - form.unlabelled_actual_lag_years
+    ):
+        return "actual"
+    return "plan"
+
+
+def _precision_from_token(raw: str, *, scale_eur: int) -> int:
+    """Derive the rounding step in euros from a printed numeric token and table scale."""
+    token = raw.strip().rstrip("*†¹²³⁴⁵⁶⁷⁸⁹⁰)").strip()
+    if "," in token:
+        decimals = len(token.split(",", 1)[1])
+        return max(1, scale_eur // (10**decimals))
+    return scale_eur
 
 
 def _detect_overview_kind(page: Page, form: HoldingsOverviewForm) -> tuple[str | None, int]:
     """Return ``(overview_kind, heading_line_index)`` for a page, or ``(None, 0)``."""
     top_text = " ".join(_norm_ws(line.text).lower() for line in page.lines[:8])
-    if "inhaltsverzeichnis" in top_text:
+    if any(marker in top_text for marker in form.toc_markers):
         return None, 0
 
     for idx, line in enumerate(page.lines):
@@ -199,8 +208,10 @@ def _detect_overview_kind(page: Page, form: HoldingsOverviewForm) -> tuple[str |
             continue
         if any(tok in low for tok in form.annex44_heading_tokens):
             return "annex44_overview", idx
-        # Statutory paragraph headings start with `§` or name GemHVO on a short heading line
-        is_statute_heading = (low.startswith("§") or "gemhvo" in low) and len(low) <= 90
+        # Statutory paragraph headings carry one of the form's statute markers on a short line
+        is_statute_heading = (
+            any(tok in low for tok in form.statute_heading_tokens) and len(low) <= 90
+        )
         if is_statute_heading:
             if any(tok in low for tok in form.nr13_heading_tokens):
                 return "nr13_overview", idx
@@ -406,7 +417,7 @@ def _parse_nr13_or_annex44(
     pending_name_lines: list[tuple[float, str]] = []
 
     for line in body_lines:
-        if _is_footer_line(line) or _is_footnote_line(line):
+        if _is_footer_line(line) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -436,23 +447,7 @@ def _parse_nr13_or_annex44(
             ):
                 # Multi-line section header like `IV. Kommunalunternehmen nach` / `§ 106 a GO`
                 # Distinguish from unnumbered org name right below a value row
-                if left_text.startswith("§") or any(
-                    tok in left_text.lower()
-                    for tok in (
-                        "go",
-                        "gkz",
-                        "gemeinde",
-                        "ausnahme",
-                        "sparkasse",
-                        "anstalten",
-                        "kommunalunter",
-                        "nehmen",
-                        "rechtlichen",
-                        "öffentlich",
-                        "verbände",
-                        "mitglied",
-                    )
-                ):
+                if any(tok in left_text.lower() for tok in form.section_wrap_hints):
                     current_section = _clean_printed_name([current_section or "", left_text])
                     continue
                 in_section_wrap = False
@@ -496,8 +491,10 @@ def _parse_nr13_or_annex44(
         if not printed_name:
             continue
 
-        cap_val = _parse_german_decimal(bucket.cells.get("capital", ""), form.empty_markers)
-        hcap_val = _parse_german_decimal(bucket.cells.get("holder_capital", ""), form.empty_markers)
+        cap_raw = bucket.cells.get("capital", "")
+        hcap_raw = bucket.cells.get("holder_capital", "")
+        cap_val = _parse_german_decimal(cap_raw, form.empty_markers)
+        hcap_val = _parse_german_decimal(hcap_raw, form.empty_markers)
         pct_raw = bucket.cells.get("share_pct", "")
         pct_val = _parse_german_decimal(pct_raw, form.empty_markers)
 
@@ -511,7 +508,7 @@ def _parse_nr13_or_annex44(
                     basis=cap_basis,
                     value=_teur_to_eur(cap_val),
                     unit="EUR",
-                    precision_eur=1000,
+                    precision_eur=_precision_from_token(cap_raw, scale_eur=1000),
                     overview=overview,
                     page=page.number,
                 )
@@ -526,7 +523,7 @@ def _parse_nr13_or_annex44(
                     basis=cap_basis,
                     value=_teur_to_eur(hcap_val),
                     unit="EUR",
-                    precision_eur=1000,
+                    precision_eur=_precision_from_token(hcap_raw, scale_eur=1000),
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
@@ -570,7 +567,9 @@ def _parse_nr13_or_annex44(
             pay_val = _parse_german_decimal(raw_val, form.empty_markers)
             if pay_val is None:
                 continue
-            pay_basis = "actual" if (is_accounts or yr <= document_year - 2) else "plan"
+            pay_basis = (
+                "actual" if is_accounts else _default_unlabelled_basis(yr, document_year, form)
+            )
             facts.append(
                 HoldingsFact(
                     printed_name=printed_name,
@@ -580,7 +579,7 @@ def _parse_nr13_or_annex44(
                     basis=pay_basis,
                     value=_teur_to_eur(pay_val),
                     unit="EUR",
-                    precision_eur=1000,
+                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
@@ -602,7 +601,7 @@ def _parse_nr13_or_annex44(
                             basis="actual",
                             value=_teur_to_eur(res_val),
                             unit="EUR",
-                            precision_eur=1000,
+                            precision_eur=_precision_from_token(raw_res_val, scale_eur=1000),
                             overview=overview,
                             page=page.number,
                         )
@@ -754,7 +753,7 @@ def _parse_nr14(
     rows: list[_Nr14Row] = []
     pending_labels: list[tuple[float, str]] = []
     for line in lines[body_start:]:
-        if _is_footer_line(line) or _is_footnote_line(line):
+        if _is_footer_line(line) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -810,7 +809,7 @@ def _parse_nr14(
         if metric == "result":
             basis = "plan"
         else:
-            basis = "actual" if fiscal_year <= document_year - 2 else "plan"
+            basis = _default_unlabelled_basis(fiscal_year, document_year, form)
 
         for org_name, raw_val in row.values.items():
             parsed = _parse_german_decimal(raw_val, form.empty_markers)
@@ -836,7 +835,7 @@ def _parse_nr14(
                     basis=basis,
                     value=_teur_to_eur(signed),
                     unit="EUR",
-                    precision_eur=1000,
+                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
                     overview="nr14_financial_position",
                     page=page.number,
                 )
@@ -892,7 +891,7 @@ def _parse_nr15_or_nr16_matrix(
     anchors: list[_ColAnchor] = []
     for yr, yw in year_words:
         # Find closest basis word vertically above this year column
-        col_basis = "actual" if yr <= document_year - 2 else "plan"
+        col_basis = _default_unlabelled_basis(yr, document_year, form)
         best_b_dist = 24.0
         for b, bw in basis_words:
             dist = abs(bw.centre - yw.centre)
@@ -924,7 +923,7 @@ def _parse_nr15_or_nr16_matrix(
     pending_names: list[tuple[float, str]] = []
 
     for line in lines[col_num_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line):
+        if _is_footer_line(line) or _is_footnote_line(line, form):
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         if not clean_words:
@@ -989,7 +988,7 @@ def _parse_nr15_or_nr16_matrix(
                     basis=basis,
                     value=_teur_to_eur(val),
                     unit="EUR",
-                    precision_eur=1000,
+                    precision_eur=_precision_from_token(raw_val, scale_eur=1000),
                     overview=overview,
                     page=page.number,
                 )
@@ -1053,7 +1052,7 @@ def _parse_nr15_subtables(
         max_dist = max(30.0, col_spacing * 0.58)
 
         for line in lines[col_line_idx + 1 : next_bound]:
-            if _is_footer_line(line) or _is_footnote_line(line):
+            if _is_footer_line(line) or _is_footnote_line(line, form):
                 break
             clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
             left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1073,18 +1072,22 @@ def _parse_nr15_subtables(
                 if col_key is not None and col_key not in cells:
                     cells[col_key] = w.text
 
-            opening = _parse_german_decimal(cells.get("opening", ""), form.empty_markers)
-            borrowing = _parse_german_decimal(cells.get("borrowing", ""), form.empty_markers)
-            repayment = _parse_german_decimal(cells.get("repayment", ""), form.empty_markers)
-            closing = _parse_german_decimal(cells.get("closing", ""), form.empty_markers)
+            opening_raw = cells.get("opening", "")
+            borrowing_raw = cells.get("borrowing", "")
+            repayment_raw = cells.get("repayment", "")
+            closing_raw = cells.get("closing", "")
+            opening = _parse_german_decimal(opening_raw, form.empty_markers)
+            borrowing = _parse_german_decimal(borrowing_raw, form.empty_markers)
+            repayment = _parse_german_decimal(repayment_raw, form.empty_markers)
+            closing = _parse_german_decimal(closing_raw, form.empty_markers)
 
             metric_pairs = (
-                ("loans_opening", opening),
-                ("loans_borrowing", borrowing),
-                ("loans_repayment", repayment),
-                ("loans", closing),
+                ("loans_opening", opening, opening_raw),
+                ("loans_borrowing", borrowing, borrowing_raw),
+                ("loans_repayment", repayment, repayment_raw),
+                ("loans", closing, closing_raw),
             )
-            for metric_name, val in metric_pairs:
+            for metric_name, val, raw_tok in metric_pairs:
                 if val is None:
                     continue
                 facts.append(
@@ -1096,7 +1099,7 @@ def _parse_nr15_subtables(
                         basis=basis,
                         value=_teur_to_eur(val),
                         unit="EUR",
-                        precision_eur=1000,
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=1000),
                         overview="nr15_loans",
                         page=page.number,
                     )
@@ -1168,7 +1171,7 @@ def _parse_nr16_subtables(
         max_dist = max(25.0, col_spacing * 0.55)
 
         for line in lines[col_line_idx + 1 : next_bound]:
-            if _is_footer_line(line) or _is_footnote_line(line):
+            if _is_footer_line(line) or _is_footnote_line(line, form):
                 break
             clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
             left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1185,7 +1188,8 @@ def _parse_nr16_subtables(
                 if col_key is not None and col_key not in cells:
                     cells[col_key] = w.text
             for basis in ("plan", "actual"):
-                val = _parse_german_decimal(cells.get(basis, ""), form.empty_markers)
+                raw_tok = cells.get(basis, "")
+                val = _parse_german_decimal(raw_tok, form.empty_markers)
                 if val is None:
                     continue
                 facts.append(
@@ -1197,7 +1201,7 @@ def _parse_nr16_subtables(
                         basis=basis,
                         value=_teur_to_eur(val),
                         unit="EUR",
-                        precision_eur=1000,
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=1000),
                         overview="nr16_investments",
                         page=page.number,
                     )
@@ -1286,7 +1290,7 @@ def _parse_nr17_horizontal(
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
     for line in lines[col_num_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line):
+        if _is_footer_line(line) or _is_footnote_line(line, form):
             continue
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -1295,19 +1299,20 @@ def _parse_nr17_horizontal(
         if yr_m is None or not right_words:
             continue
         yr = int(yr_m.group(1))
-        basis = "actual" if yr <= document_year - 2 else "plan"
-        cells: dict[str, Decimal] = {}
+        basis = _default_unlabelled_basis(yr, document_year, form)
+        cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
             col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
             if col_key is not None and col_key not in cells:
                 parsed = _parse_german_decimal(w.text, form.empty_markers)
                 if parsed is not None:
-                    cells[col_key] = parsed
+                    cells[col_key] = (parsed, w.text)
 
         # Statutory Nr. 17 horizontal columns driven by the state profile
         for col_int, metric_name in form.nr17_horizontal_metrics:
             col_no = str(col_int)
             if col_no in cells:
+                val_dec, raw_tok = cells[col_no]
                 facts.append(
                     HoldingsFact(
                         printed_name="",
@@ -1315,16 +1320,18 @@ def _parse_nr17_horizontal(
                         fiscal_year=yr,
                         metric=metric_name,
                         basis=basis,
-                        value=_mio_to_eur(cells[col_no]),
+                        value=_mio_to_eur(val_dec),
                         unit="EUR",
-                        precision_eur=10_000,
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=1_000_000),
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
                     )
                 )
         terms_i = [
-            _mio_to_eur(cells[str(c)]) for c in form.nr17_horizontal_total_i_cols if str(c) in cells
+            _mio_to_eur(cells[str(c)][0])
+            for c in form.nr17_horizontal_total_i_cols
+            if str(c) in cells
         ]
         tot_i_key = str(form.nr17_horizontal_total_i_col)
         if tot_i_key in cells and terms_i:
@@ -1332,13 +1339,13 @@ def _parse_nr17_horizontal(
                 _sum_check_mio(
                     check_kind="total_debt_i",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(cells[tot_i_key]),
+                    printed_eur=_mio_to_eur(cells[tot_i_key][0]),
                     terms_eur=terms_i,
                     page_number=page.number,
                 )
             )
         terms_ii_extra = [
-            _mio_to_eur(cells[str(c)])
+            _mio_to_eur(cells[str(c)][0])
             for c in form.nr17_horizontal_total_ii_extra_cols
             if str(c) in cells
         ]
@@ -1348,7 +1355,7 @@ def _parse_nr17_horizontal(
                 _sum_check_mio(
                     check_kind="total_debt_ii",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(cells[tot_ii_key]),
+                    printed_eur=_mio_to_eur(cells[tot_ii_key][0]),
                     terms_eur=[*terms_i, *terms_ii_extra],
                     page_number=page.number,
                 )
@@ -1385,24 +1392,24 @@ def _parse_nr17_transposed(
 
     # Extract numbered rows (1..18) sitting just left of `Mio. EUR` / `EUR/Ew`.
     # Some PDFs put numbers on an adjacent line ±3pt from the row number/label!
-    row_values: dict[int, dict[int, Decimal]] = {}
+    row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
     row_y: dict[int, float] = {}
-    orphan_value_lines: list[tuple[float, dict[int, Decimal]]] = []
+    orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
 
     for line in lines[year_line_idx + 1 :]:
-        if _is_footer_line(line) or _is_footnote_line(line):
+        if _is_footer_line(line) or _is_footnote_line(line, form):
             continue
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
 
-        vals: dict[int, Decimal] = {}
+        vals: dict[int, tuple[Decimal, str]] = {}
         for w in right_words:
             col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
             if col_key is not None:
                 parsed = _parse_german_decimal(w.text, form.empty_markers)
                 if parsed is not None:
-                    vals[int(col_key)] = parsed
+                    vals[int(col_key)] = (parsed, w.text)
 
         # Locate the row number right before `Mio.` or `EUR/Ew`
         row_no: int | None = None
@@ -1433,9 +1440,10 @@ def _parse_nr17_transposed(
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
     for yr, _yw in year_words:
-        basis = "actual" if yr <= document_year - 2 else "plan"
+        basis = _default_unlabelled_basis(yr, document_year, form)
         for rno, metric_name in form.nr17_transposed_metrics:
             if yr in row_values.get(rno, {}):
+                val_dec, raw_tok = row_values[rno][yr]
                 facts.append(
                     HoldingsFact(
                         printed_name="",
@@ -1443,16 +1451,16 @@ def _parse_nr17_transposed(
                         fiscal_year=yr,
                         metric=metric_name,
                         basis=basis,
-                        value=_mio_to_eur(row_values[rno][yr]),
+                        value=_mio_to_eur(val_dec),
                         unit="EUR",
-                        precision_eur=10_000,
+                        precision_eur=_precision_from_token(raw_tok, scale_eur=1_000_000),
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
                     )
                 )
         terms_i = [
-            _mio_to_eur(row_values[r][yr])
+            _mio_to_eur(row_values[r][yr][0])
             for r in form.nr17_transposed_total_i_rows
             if yr in row_values.get(r, {})
         ]
@@ -1461,13 +1469,13 @@ def _parse_nr17_transposed(
                 _sum_check_mio(
                     check_kind="total_debt_i",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_i_row][yr]),
+                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_i_row][yr][0]),
                     terms_eur=terms_i,
                     page_number=page.number,
                 )
             )
         terms_ii_extra = [
-            _mio_to_eur(row_values[r][yr])
+            _mio_to_eur(row_values[r][yr][0])
             for r in form.nr17_transposed_total_ii_extra_rows
             if yr in row_values.get(r, {})
         ]
@@ -1478,7 +1486,7 @@ def _parse_nr17_transposed(
                 _sum_check_mio(
                     check_kind="total_debt_ii",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_ii_row][yr]),
+                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_ii_row][yr][0]),
                     terms_eur=[*terms_i, *terms_ii_extra],
                     page_number=page.number,
                 )
@@ -1501,6 +1509,12 @@ def read_holdings_pages(
 ) -> HoldingsReading:
     """Read statutory holdings overviews from positioned ``Page`` objects."""
     form = profile.holdings_overview_form
+    if form is None:
+        msg = (
+            f"State profile {profile.code!r} declares no holdings_overview_form; "
+            "configure HoldingsOverviewForm before reading holdings overviews."
+        )
+        raise ValueError(msg)
     page_list = list(pages)
     facts: list[HoldingsFact] = []
     checks: list[HoldingsSumCheck] = []
@@ -1590,9 +1604,40 @@ def read_holdings_overviews(
 ) -> HoldingsReading:
     """Read statutory holdings overviews from a PDF file using ``state``'s profile."""
     profile = get_state_profile(state)
-    return read_holdings_pages(
-        read_pages(path),
+    form = profile.holdings_overview_form
+    if form is None:
+        msg = (
+            f"State profile {profile.code!r} declares no holdings_overview_form; "
+            "configure HoldingsOverviewForm before reading holdings overviews."
+        )
+        raise ValueError(msg)
+
+    tokens = (
+        form.nr13_heading_tokens
+        + form.nr14_heading_tokens
+        + form.nr15_heading_tokens
+        + form.nr16_heading_tokens
+        + form.nr17_heading_tokens
+        + form.annex44_heading_tokens
+        + form.nr14_title_tokens
+        + form.nr15_title_tokens
+        + form.nr16_title_tokens
+        + form.nr17_title_tokens
+    )
+    total_pages, candidate_pages = find_pages_matching_tokens(path, tokens, neighbor_radius=1)
+    if not candidate_pages:
+        return HoldingsReading(
+            document_kind=document_kind,
+            document_year=document_year,
+            facts=(),
+            sum_checks=(),
+            skipped=(),
+            pages=total_pages,
+        )
+    reading = read_holdings_pages(
+        read_pages(path, candidate_pages),
         document_kind=document_kind,
         document_year=document_year,
         profile=profile,
     )
+    return replace(reading, pages=total_pages)

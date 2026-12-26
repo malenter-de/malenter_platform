@@ -73,8 +73,8 @@ columns:
     type: integer
     nullable: true
     description: >-
-      Rounding step of the printed source in euros (`1` for exact euros,
-      `1000` for TEUR, `10000` for 0.01 Mio. EUR); null for `percent`.
+      Rounding step of the printed source in euros derived from table scale and
+      printed decimals (`1`, `10`, `100`, `1000`, `10000`); null for `percent`.
   - name: overview
     type: text
     description: Statutory overview table from which this fact was read.

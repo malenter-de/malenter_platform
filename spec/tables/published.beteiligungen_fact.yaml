@@ -60,7 +60,7 @@ columns:
   - name: precision_eur
     type: integer
     nullable: true
-    description: Printed rounding step in euros (`1`, `1000`, `10000`); null for `percent`.
+    description: Printed rounding step in euros (`1`, `10`, `100`, `1000`, `10000`); null for `percent`.
   - name: overview
     type: text
     description: Statutory overview table from which this reading was extracted.

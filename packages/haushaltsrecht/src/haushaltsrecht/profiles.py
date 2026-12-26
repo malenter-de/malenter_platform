@@ -160,6 +160,39 @@ class HoldingsOverviewForm:
     nr17_transposed_total_i_row: int = 8
     nr17_transposed_total_ii_extra_rows: tuple[int, ...] = (10, 11, 12)
     nr17_transposed_total_ii_row: int = 13
+    statute_heading_tokens: tuple[str, ...] = ("§", "gemhvo")
+    toc_markers: tuple[str, ...] = ("inhaltsverzeichnis",)
+    memo_prefixes: tuple[str, ...] = ("nachrichtlich:",)
+    footnote_hints: tuple[str, ...] = (
+        "zahlen",
+        "auflösung",
+        "wirtschaftsplan",
+        "jahresabschluss",
+        "ausgleich",
+        "restkredit",
+        "keine angaben",
+        "gemäß",
+        "jahresergebnis",
+        "die ",
+        "der ",
+        "es findet",
+    )
+    section_wrap_hints: tuple[str, ...] = (
+        "§",
+        "go",
+        "gkz",
+        "gemeinde",
+        "ausnahme",
+        "sparkasse",
+        "anstalten",
+        "kommunalunter",
+        "nehmen",
+        "rechtlichen",
+        "öffentlich",
+        "verbände",
+        "mitglied",
+    )
+    unlabelled_actual_lag_years: int | None = 2
 
 
 SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
@@ -320,9 +353,9 @@ class StateProfile:
     product_item_pattern: re.Pattern[str] = re.compile(r"^\d{5}$")
     subrow_item_pattern: re.Pattern[str] = re.compile(r"^\d{1,2}[a-f]$")
     # State-law labels for neutral organisation kinds and statutory holdings overview form
-    organisation_kind_labels_de: Mapping[str, str] = SH_ORGANISATION_KIND_LABELS_DE
-    organisation_kind_labels_en: Mapping[str, str] = SH_ORGANISATION_KIND_LABELS_EN
-    holdings_overview_form: HoldingsOverviewForm = SH_HOLDINGS_OVERVIEW_FORM
+    organisation_kind_labels_de: Mapping[str, str] = MappingProxyType({})
+    organisation_kind_labels_en: Mapping[str, str] = MappingProxyType({})
+    holdings_overview_form: HoldingsOverviewForm | None = None
 
     def organisation_kind_label(self, kind: str, *, lang: str = "de") -> str:
         """Return the statutory label this state's law uses for neutral organisation ``kind``."""
@@ -963,6 +996,9 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     proof_overall_outflow_total_row=MappingProxyType(dict(PROOF_OVERALL_OUTFLOW_TOTAL_ROW)),
     proof_partial_total_rows=MappingProxyType(dict(PROOF_PARTIAL_TOTAL_ROWS)),
     proof_partial_outflow_rows=MappingProxyType(dict(PROOF_PARTIAL_OUTFLOW_ROWS)),
+    organisation_kind_labels_de=SH_ORGANISATION_KIND_LABELS_DE,
+    organisation_kind_labels_en=SH_ORGANISATION_KIND_LABELS_EN,
+    holdings_overview_form=SH_HOLDINGS_OVERVIEW_FORM,
 )
 
 # Plain lookup table of every state profile; no plug-in system or dynamic registry.

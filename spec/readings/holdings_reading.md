@@ -45,7 +45,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `basis` | `"actual" \| "plan"` | Actual result (`actual`) or plan/forecast (`plan`) |
 | `value` | `str` (exact decimal) | Value in `unit` (whole euros for `EUR`, exact percentage for `percent`) |
 | `unit` | `"EUR" \| "percent"` | Unit of `value` |
-| `precision_eur` | `int \| null` | Source rounding step in euros (`1`, `1000`, `10000`), or `null` for `percent` |
+| `precision_eur` | `int \| null` | Source rounding step in euros derived from table scale and printed decimals (`1`, `10`, `100`, `1000`, `10000`, etc.), or `null` for `percent` |
 | `overview` | `str` | One of `nr13_overview`, `nr14_financial_position`, `nr15_loans`, `nr16_investments`, `nr17_total_debt`, `annex44_overview` |
 | `page` | `int \| null` | 1-based PDF page (mutually exclusive with `source_line`) |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |

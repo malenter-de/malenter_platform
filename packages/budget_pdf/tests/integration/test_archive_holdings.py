@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from budget_pdf.holdings import read_holdings_overviews
-from haushaltsrecht import get_state_profile
 from malenter.organisations import load_organisations_config, match_printed_organisation
 
 pytestmark = pytest.mark.integration
@@ -44,13 +43,14 @@ _ARCHIVE_DOCS: tuple[tuple[str, str, int], ...] = (
 )
 
 
+@pytest.mark.timeout(120)
 def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     archive: Path,
 ) -> None:
     """Every archived Malente PDF reads whole, resolves all names, checks precision, and passes sums."""
     malente_dir = REPO_ROOT / "instances" / "malente"
     inst_raw = tomllib.loads((malente_dir / "instance.toml").read_text(encoding="utf-8"))
-    profile = get_state_profile(str(inst_raw["state"]))
+    state = str(inst_raw["state"])
     org_config = load_organisations_config(malente_dir / "organisations.toml")
 
     by_name = {p.name: p for p in archive.rglob("*.pdf")}
@@ -66,7 +66,7 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             pdf_path,
             document_kind=kind,
             document_year=year,
-            profile=profile,
+            state=state,
         )
         assert len(reading.facts) > 0, f"{fname} yielded no holdings facts"
         total_facts += len(reading.facts)
