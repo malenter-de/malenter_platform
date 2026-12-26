@@ -1,13 +1,14 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal
 > reader (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the places, checks, answers and freeze (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
-> the portal's frame with Start, All elections and One election
-> (`web/wahlen`). The remaining readers, the database and the other views are
-> still to come. What is decided already stands in
+> `web/wahlen` with Start, All elections, One election, Places (`/orte/`),
+> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/`) and Turnout
+> (`/wahlbeteiligung/`). Council, dates, data, method/glossary, the remaining
+> readers and the database are still to come. What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -43,7 +44,9 @@ source, terms explained in place, light and dark, German and English,
 usable without script and at 320 px. What elections add:
 
 1. **A share never stands without its votes.** "30,7 % · 2.243 Stimmen". In
-   a village one household is a percentage point.
+   a village one household is a percentage point. Zero means none: where a
+   printed share rounds to `0.0` while votes are above zero, the page displays
+   `< 0,1 %` (`< 0.1 %`); the CSV keeps the raw figure from the answer.
 2. **One line, one kind of election.** A Bundestag result is never joined
    to a municipal one by a line. Turnout of all kinds may share a picture,
    one line per kind.
@@ -74,7 +77,9 @@ usable without script and at 320 px. What elections add:
 9. **Persons only in their public office.** Candidates and elected members
    as the official notice names them; nothing about where they live.
 10. **It must not look official.** The same notice as on the budget portal,
-    and at every result the link to the authority that published it.
+    and at every result the link to the authority that published it. Pages with
+    up to two sources keep them open; pages with more than two fold them into
+    one closed `<details>` naming count and publishers (open in print).
 11. **On election night it points elsewhere.** The page links to the live
     results of the returning officers; its own figures come with the final
     result. A preliminary one may be shown before, marked at the figure.
