@@ -134,7 +134,14 @@ def test_load_reading_end_to_end_under_loader_role_and_roundtrip_exact(
 
     assert result.tables == len(reading.tables) == 4
     assert result.units == 5
-    assert result.statuses == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 1}
+    assert result.statuses == {
+        "exact": 3,
+        "rounding": 0,
+        "sums_only": 0,
+        "unchecked": 0,
+        "failed": 0,
+        "incomplete": 1,
+    }
 
     with psycopg.connect(database_url) as conn:
         # core.area, core.source, core.document

@@ -2670,6 +2670,7 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
     and succeeds writing the repaired code when ``[[assign]]`` is present in
     ``corrections.toml`` (including on a container unit with children below it).
     """
+    db.upgrade(database_url, "head")
     instance_dir = _create_test_instance(tmp_path / "inst")
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
@@ -2822,6 +2823,7 @@ def test_two_year_budget_loads_and_releases_both_plan_years_from_one_document(
     """Req 6: two plan years (2026 and 2027) of one document stand side by side
     in ``haushalt.current_load`` and in every ``published.haushalt_*`` table.
     """
+    db.upgrade(database_url, "head")
     instance_dir = _create_two_year_test_instance(tmp_path / "inst_2yr")
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
