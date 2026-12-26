@@ -38,10 +38,10 @@ const dataLang = locale === "de" ? undefined : "de";
 		>
 			<p class="source-line" data-source-line>
 				<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-				{budgetSourcesText}
+				{`${budgetSourcesText}${newestPlanDoc ? "\u00A0·" : ""}`}
 				{newestPlanDoc && (
 					<>
-						{" · "}
+						{" "}
 						<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
 							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
 						</a>{" "}

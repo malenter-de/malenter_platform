@@ -53,18 +53,19 @@ const SPARK_H = 30;
 					<div class="item-summary tnum">
 						{#each item.summaryEntries as entry, idx (entry.year)}
 							{#if idx > 0}
-								<span class="item-sep" aria-hidden="true">{"\u00A0· "}</span>
-							{/if}
-							<span
+								{" "}
+							{/if}<span
 								class={`item-fig${entry.isOriginal ? " is-original" : ""}`}
 								data-original-before-supplement={entry.isOriginal ? "true" : undefined}
+								><span class="item-fig-lbl">{entry.label}:</span>{" "}<span
+									class="item-fig-amt"
+									title={entry.amountExact}
+									><span aria-hidden="true">{entry.amountShort}</span
+									><span class="sr-only">{entry.amountExact}</span></span
+								>{#if idx < item.summaryEntries.length - 1}
+									<span class="item-sep" aria-hidden="true">{"\u00A0·"}</span>
+								{/if}</span
 							>
-								<span class="item-fig-lbl">{entry.label}:</span>{" "}
-								<span class="item-fig-amt" title={entry.amountExact}>
-									<span aria-hidden="true">{entry.amountShort}</span>
-									<span class="sr-only">{entry.amountExact}</span>
-								</span>
-							</span>
 						{/each}
 					</div>
 				</div>

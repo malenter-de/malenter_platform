@@ -106,30 +106,34 @@ const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 <aside id={id} class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
 	<p class="source-line" data-source-line>
 		<span class="source-prefix">{sourcePrefix}</span>{" "}
-		<strong lang={documentTitleLang}>{documentTitle}</strong>
-		{pagesText && (
-			<span>
-				{"\u00A0· "}
-				{pagesText}
-			</span>
-		)}
-		{columnText && (
-			<span class="source-column" data-source-column>
-				{"\u00A0· "}
-				{columnSegments ? <TermText segments={columnSegments} /> : columnText}
-			</span>
-		)}
-		{latestSupplementShortTag && (
-			<span class="source-supplement-tag" data-source-supplement-tag>
-				{"\u00A0· "}
-				{latestSupplementShortTagSegments ? (
-					<TermText segments={latestSupplementShortTagSegments} />
-				) : (
-					latestSupplementShortTag
-				)}
-			</span>
-		)}
-		{"\u00A0· "}
+		<strong lang={documentTitleLang}>{documentTitle}</strong>{"\u00A0·"}{pagesText && (
+			<>
+				{" "}
+				<span>{`${pagesText}\u00A0·`}</span>
+			</>
+		)}{columnText && (
+			<>
+				{" "}
+				<span class="source-column" data-source-column>
+					{columnSegments ? (
+						<TermText segments={appendSegmentTrailingPunct(columnSegments, "\u00A0·")} />
+					) : (
+						`${columnText}\u00A0·`
+					)}
+				</span>
+			</>
+		)}{latestSupplementShortTag && (
+			<>
+				{" "}
+				<span class="source-supplement-tag" data-source-supplement-tag>
+					{latestSupplementShortTagSegments ? (
+						<TermText segments={appendSegmentTrailingPunct(latestSupplementShortTagSegments, "\u00A0·")} />
+					) : (
+						`${latestSupplementShortTag}\u00A0·`
+					)}
+				</span>
+			</>
+		)}{" "}
 		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>{" "}
 		<span class="source-leaving">{`(${leavingNotice})`}</span>
 	</p>

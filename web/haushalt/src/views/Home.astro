@@ -1650,10 +1650,10 @@ const homePerCapitaNote =
 			>
 				<p class="source-line" data-source-line>
 					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-					{overviewYears.sourcePlanNames.join(", ")}
+					{`${overviewYears.sourcePlanNames.join(", ")}${featuredDoc ? "\u00A0·" : ""}`}
 					{featuredDoc && (
 						<>
-							{" · "}
+							{" "}
 							<a class="source-ext" href={featuredDoc.official_url} rel="noopener noreferrer external">
 								{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
 							</a>{" "}
