@@ -16,12 +16,17 @@ columns:
     type: integer
     description: The file.
     references: core.document.id
+  - name: source_key
+    type: text
+    description: >-
+      Stable per-file source identifier from the instance declaration,
+      `bwl-btw-2025`.
   - name: version
     type: integer
     description: "1 for the first reading of the file, then counted up."
   - name: reader
     type: text
-    description: "The reader and its version, `federal_csv 1`."
+    description: "The reader and its version, `federal_zip 0.1.0`."
   - name: role
     type: text
     description: >-
@@ -38,6 +43,12 @@ columns:
       the publisher's page in a web archive, `mirror` for the publisher's
       file on another's site, `transcribed` for a scan copied by hand.
     codes: [official, archived, mirror, transcribed]
+  - name: licence
+    type: text
+    nullable: true
+    description: >-
+      Licence of this file where known (for example `DL-DE-BY-2.0` or
+      `other-open`); null when unstated.
   - name: is_current
     type: boolean
     description: Whether it is the reading in use. One primary per election.

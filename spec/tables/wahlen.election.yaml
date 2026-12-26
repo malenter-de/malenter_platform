@@ -30,6 +30,17 @@ columns:
   - name: title
     type: text
     description: The official German name.
+  - name: title_en
+    type: text
+    description: The English name shown in answers.
+  - name: note_de
+    type: text
+    nullable: true
+    description: Optional election-level reader note in German; paired with `note_en`.
+  - name: note_en
+    type: text
+    nullable: true
+    description: Optional election-level reader note in English; paired with `note_de`.
   - name: coverage
     type: text
     description: The finest thing known about it.

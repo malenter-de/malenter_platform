@@ -16,7 +16,8 @@ columns:
     type: integer
     nullable: true
     description: >-
-      Votes as printed; null where the source gives a share only.
+      Votes as printed; null where the source gives a share only. Negative
+      only when backed by a `negative_vote_count` note in `wahlen.note`.
     unit: vote
   - name: printed_share
     type: numeric(5,2)
@@ -25,3 +26,10 @@ columns:
       The share as printed, only where there are no votes. Every other share
       is worked out in the answer.
     unit: percent
+  - name: negative_note_id
+    type: integer
+    nullable: true
+    description: >-
+      The `negative_vote_count` note in `wahlen.note` explaining a negative
+      printed vote count; null for every non-negative or null count.
+    references: wahlen.note.id

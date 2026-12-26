@@ -39,10 +39,25 @@ columns:
     nullable: true
     description: "Voters (B)."
     unit: person
+  - name: voters_without_card
+    type: integer
+    nullable: true
+    description: "Ballot-box voters without a polling card (state B1)."
+    unit: person
   - name: voters_with_card
     type: integer
     nullable: true
-    description: "Of them with a polling card (B1)."
+    description: "Of them with a polling card (federal B1)."
+    unit: person
+  - name: voters_ballot_box_with_card
+    type: integer
+    nullable: true
+    description: "Ballot-box voters with a polling card (state B2a)."
+    unit: person
+  - name: voters_postal
+    type: integer
+    nullable: true
+    description: "Postal voters counted in this row (state B2b)."
     unit: person
   - name: invalid
     type: integer
