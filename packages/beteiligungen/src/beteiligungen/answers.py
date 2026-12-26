@@ -108,6 +108,7 @@ class PublishedFactRow:
     source_line: int | None
     selected: bool
     conflict_status: str
+    basis_inferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -171,7 +172,7 @@ def load_release(
     """Read one released ``beteiligungen`` snapshot strictly from ``published.*``."""
     with connection.cursor() as cur:
         rel_obj = load_published_release_row(cur, dataset_id, release)
-        raw_sources = load_validated_published_sources(cur, rel_obj, ())
+        raw_sources = load_validated_published_sources(cur, rel_obj, (), require_licence=False)
 
         raw_orgs = cur.execute(
             """
@@ -206,7 +207,7 @@ def load_release(
                 fiscal_year, metric, basis, value, unit, precision_eur,
                 overview, printed_name, document_year, document_kind, document_title,
                 official_url, document_sha256, page, source_line,
-                selected, conflict_status
+                selected, conflict_status, basis_inferred
             FROM published.beteiligungen_fact
             WHERE release_id = %s
             ORDER BY
@@ -295,6 +296,7 @@ def load_release(
             source_line=None if r[18] is None else int(r[18]),
             selected=bool(r[19]),
             conflict_status=str(r[20]),
+            basis_inferred=bool(r[21]),
         )
         for r in raw_facts
     )
@@ -462,6 +464,7 @@ def _reading_dict(fact: PublishedFactRow) -> dict[str, Any]:
         "page": fact.page,
         "source_line": fact.source_line,
         "selected": fact.selected,
+        "basis_inferred": fact.basis_inferred,
     }
 
 
@@ -602,6 +605,7 @@ def get_organisation(
                 "fiscal_year": fy,
                 "metric": metric,
                 "basis": basis,
+                "basis_inferred": chosen.basis_inferred,
                 "holder_key": holder_key,
                 "value": _fmt_decimal(chosen.value) or "0",
                 "unit": chosen.unit,

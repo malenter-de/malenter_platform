@@ -532,7 +532,7 @@ class _FastTextDevice(PDFDevice):
                     try:
                         ch = font.to_unichr(cid)
                     except PDFUnicodeNotDefined:
-                        continue
+                        ch = f"(cid:{cid})"
                     repaired, _ = decode(ch, fontname)
                     self.chunks.append(repaired)
         self.chunks.append(" ")
@@ -569,7 +569,7 @@ def scan_pages_matching_tokens(
                 unreadable.append(
                     (
                         page_no,
-                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                        "page has no readable text layer (raster scan)",
                     )
                 )
                 continue
@@ -582,7 +582,7 @@ def scan_pages_matching_tokens(
                 unreadable.append(
                     (
                         page_no,
-                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                        "page has no readable text layer (raster scan)",
                     )
                 )
                 continue
@@ -591,7 +591,7 @@ def scan_pages_matching_tokens(
                 unreadable.append(
                     (
                         page_no,
-                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                        "page has no readable text layer (raster scan)",
                     )
                 )
                 continue
@@ -607,7 +607,7 @@ def scan_pages_matching_tokens(
                 unreadable.append(
                     (
                         page_no,
-                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                        "page has no readable text layer (raster scan)",
                     )
                 )
                 continue
@@ -615,7 +615,7 @@ def scan_pages_matching_tokens(
                 unreadable.append(
                     (
                         page_no,
-                        "no readable holdings overview found; page contains undecodable font glyphs",
+                        "page contains undecodable font glyphs",
                     )
                 )
             txt = raw_text.lower()
@@ -633,16 +633,3 @@ def scan_pages_matching_tokens(
             if 1 <= neighbor <= total_pages:
                 candidates.add(neighbor)
     return total_pages, sorted(candidates), unreadable
-
-
-def find_pages_matching_tokens(
-    path: Path,
-    tokens: Sequence[str],
-    *,
-    neighbor_radius: int = 1,
-) -> tuple[int, list[int]]:
-    """Return ``(total_pages, candidate_page_numbers)`` for pages matching ``tokens``."""
-    total_pages, candidates, _unreadable = scan_pages_matching_tokens(
-        path, tokens, neighbor_radius=neighbor_radius
-    )
-    return total_pages, candidates

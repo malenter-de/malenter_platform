@@ -99,6 +99,7 @@ class HoldingsFact:
     source_line: int | None = None
     is_municipality_total: bool = False
     holder_specific: bool = False
+    basis_inferred: bool = False
 
     def __post_init__(self) -> None:
         _validate_evidence(self.page, self.source_line, f"HoldingsFact({self.metric!r})")

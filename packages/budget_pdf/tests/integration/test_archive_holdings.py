@@ -11,6 +11,7 @@ and verifies every single printed organisation name resolves against
 from __future__ import annotations
 
 import tomllib
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,7 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     total_checks = 0
     matched_org_keys: set[str] = set()
     years_seen: set[int] = set()
+    pinned_seen: dict[tuple[str, str, str, int, str, str], Decimal] = {}
 
     for fname, kind, year in _ARCHIVE_DOCS:
         pdf_path = by_name.get(fname)
@@ -87,11 +89,17 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
                     f"precision_eur={fact.precision_eur} ({fact.printed_name} {fact.metric})"
                 )
             if fact.is_municipality_total:
+                pinned_seen[
+                    (fname, fact.overview, "", fact.fiscal_year, fact.metric, fact.basis)
+                ] = fact.value
                 continue
             entry = match_printed_organisation(
                 org_config, fact.printed_name, fiscal_year=fact.fiscal_year
             )
             matched_org_keys.add(entry.key)
+            pinned_seen[
+                (fname, fact.overview, entry.key, fact.fiscal_year, fact.metric, fact.basis)
+            ] = fact.value
 
         if fname == "Haushaltsplan_2022.pdf":
             assert [pno for pno, _reason in reading.skipped] == [73, 75]
@@ -104,3 +112,105 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     # Every non-municipality holding in organisations.toml appears in the archive
     expected_holdings = {o.key for o in org_config.organisations if o.kind != "municipality"}
     assert matched_org_keys == expected_holdings
+
+    # Pin verified real figures across every overview and layout (LOW-6, MED-2, LOW-3):
+    expected_pinned: dict[tuple[str, str, str, int, str, str], Decimal] = {
+        # Nr. 13 overview (Plan 2024 p. 54)
+        (
+            "Haushaltsplan_2024.pdf",
+            "nr13_overview",
+            "kurverwaltung-malente",
+            2024,
+            "capital",
+            "plan",
+        ): Decimal("350000"),
+        # Annex 4.4 (JA 2025 p. 35 — MED-2 Kurverwaltung row)
+        (
+            "Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
+            "annex44_overview",
+            "kurverwaltung-malente",
+            2023,
+            "holder_payment",
+            "actual",
+        ): Decimal("-135000"),
+        (
+            "Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
+            "annex44_overview",
+            "kurverwaltung-malente",
+            2023,
+            "result",
+            "actual",
+        ): Decimal("-134000"),
+        # Nr. 14 single-org layout (Plan 2020 p. 60) and matrix layout (Plan 2023 p. 66 — LOW-3 printed 0)
+        (
+            "haushaltsplan_2020.pdf",
+            "nr14_financial_position",
+            "kurverwaltung-malente",
+            2018,
+            "equity",
+            "actual",
+        ): Decimal("1037000"),
+        (
+            "Haushaltsplan_2023.pdf",
+            "nr14_financial_position",
+            "gemeindewerke-malente-gmbh",
+            2023,
+            "result",
+            "plan",
+        ): Decimal("0"),
+        # Nr. 15 loans (Plan 2021 p. 51 and Plan 2026 p. 72)
+        (
+            "Haushaltsplan_2021.pdf",
+            "nr15_loans",
+            "kurverwaltung-malente",
+            2017,
+            "loans",
+            "actual",
+        ): Decimal("689000"),
+        (
+            "Haushaltsplan_2026.pdf",
+            "nr15_loans",
+            "kurverwaltung-malente",
+            2023,
+            "loans",
+            "actual",
+        ): Decimal("245000"),
+        # Nr. 16 investments (Plan 2021 p. 52 and Plan 2026 p. 73)
+        (
+            "Haushaltsplan_2021.pdf",
+            "nr16_investments",
+            "kurverwaltung-malente",
+            2017,
+            "investments",
+            "plan",
+        ): Decimal("163000"),
+        (
+            "Haushaltsplan_2026.pdf",
+            "nr16_investments",
+            "mats-gmbh",
+            2022,
+            "investments",
+            "actual",
+        ): Decimal("2000"),
+        # Nr. 17 total debt horizontal (Plan 2021 p. 53) and transposed (Plan 2026 p. 74)
+        (
+            "Haushaltsplan_2021.pdf",
+            "nr17_total_debt",
+            "",
+            2017,
+            "total_debt_core",
+            "actual",
+        ): Decimal("7080000"),
+        (
+            "Haushaltsplan_2026.pdf",
+            "nr17_total_debt",
+            "",
+            2023,
+            "total_debt_core",
+            "actual",
+        ): Decimal("16020000"),
+    }
+    for key, expected_val in expected_pinned.items():
+        assert pinned_seen.get(key) == expected_val, (
+            f"Pinned archive figure mismatch for {key}: got {pinned_seen.get(key)!r}"
+        )

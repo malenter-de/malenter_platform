@@ -266,4 +266,4 @@ def test_db1_cli_main_loads_all_three_document_kinds_releases_and_freezes(
     captured_freeze = capsys.readouterr()
     assert rc_freeze == 0, f"freeze failed: {captured_freeze.err}"
     assert "wrote 4 files" in captured_freeze.out
-    assert (api_out / "v1" / "organisations" / "index.json").is_file()
+    assert (api_out / "v1" / "organisations.json").is_file()

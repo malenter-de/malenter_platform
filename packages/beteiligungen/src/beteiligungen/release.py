@@ -96,6 +96,7 @@ FACT_COLUMNS: tuple[str, ...] = (
     "source_line",
     "selected",
     "conflict_status",
+    "basis_inferred",
 )
 
 CHECK_COLUMNS: tuple[str, ...] = (
@@ -207,7 +208,8 @@ _SELECT_LOADED_FACTS_SQL = """
         s.title,
         s.publisher,
         s.address,
-        s.licence
+        s.licence,
+        f.basis_inferred
     FROM beteiligungen.holding_fact f
     JOIN core.area a ON a.id = f.area_id
     JOIN core.organisation o ON o.id = f.organisation_id
@@ -270,14 +272,14 @@ _INSERT_PUBLISHED_FACT_SQL = """
         fiscal_year, metric, basis, value, unit, precision_eur,
         overview, printed_name, document_year, document_kind, document_title,
         official_url, document_sha256, page, source_line,
-        selected, conflict_status
+        selected, conflict_status, basis_inferred
     )
     VALUES (
         %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s,
         %s, %s, %s, %s,
-        %s, %s
+        %s, %s, %s
     )
 """
 
@@ -316,7 +318,7 @@ _SELECT_PUBLISHED_FACTS_SQL = """
         fiscal_year, metric, basis, value, unit, precision_eur,
         overview, printed_name, document_year, document_kind, document_title,
         official_url, document_sha256, page, source_line,
-        selected, conflict_status
+        selected, conflict_status, basis_inferred
     FROM published.beteiligungen_fact
     WHERE release_id = %s
     ORDER BY
@@ -355,6 +357,7 @@ class FactSelectionInput:
     document_sha256: str
     page: int | None
     source_line: int | None
+    basis_inferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -447,22 +450,25 @@ def _actual_drawing_order(document_year: int, document_kind: str) -> int:
     return 2 * document_year
 
 
-def _selection_rank(item: FactSelectionInput) -> tuple[int, int, int, str, int]:
+def _selection_rank(item: FactSelectionInput) -> tuple[int, int, int, int, str, int]:
     """Return comparison key where the highest tuple wins selection.
 
-    For actuals, documents rank by when they are drawn up
-    (:func:`_actual_drawing_order`), with audited annual accounts breaking ties
-    over supplements and plans. For planned figures, newer ``document_year``
-    wins first, with supplementary budgets breaking ties over original plans.
+    A figure with a printed basis label (``basis_inferred=False``) always beats
+    an inferred one (``basis_inferred=True``). Among readings with equal basis
+    certainty, actuals rank by when the document is drawn up
+    (:func:`_actual_drawing_order`) with audited annual accounts breaking ties,
+    and planned figures rank by ``document_year`` with supplementary budgets
+    breaking ties over original plans.
     """
+    explicit_prio = 0 if item.basis_inferred else 1
     evidence = item.page if item.page is not None else (item.source_line or 0)
     ov_prio = _OVERVIEW_PRIORITY.get(item.overview, 0)
     if item.basis == "actual":
         kind_prio = _DOC_KIND_PRIORITY_ACTUAL.get(item.document_kind, 0)
         drawn_order = _actual_drawing_order(item.document_year, item.document_kind)
-        return (drawn_order, kind_prio, ov_prio, item.document_sha256, evidence)
+        return (explicit_prio, drawn_order, kind_prio, ov_prio, item.document_sha256, evidence)
     kind_prio = _DOC_KIND_PRIORITY_PLAN.get(item.document_kind, 0)
-    return (item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
+    return (explicit_prio, item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
 
 
 def resolve_fact_selections(
@@ -640,6 +646,7 @@ def _norm_fact_row(row: Sequence[Any]) -> tuple[Any, ...]:
         None if row[18] is None else int(row[18]),
         bool(row[19]),
         str(row[20]),
+        bool(row[21]),
     )
 
 
@@ -775,6 +782,7 @@ def _prepare_release(
                 publisher=str(row[22]),
                 address=str(row[23]),
                 licence=None if row[24] is None else str(row[24]),
+                require_licence=False,
             )
         fiscal_year = int(row[5])
         metric = str(row[6])
@@ -800,6 +808,7 @@ def _prepare_release(
                 document_sha256=doc_sha,
                 page=None if row[18] is None else int(row[18]),
                 source_line=None if row[19] is None else int(row[19]),
+                basis_inferred=bool(row[25]),
             )
         )
 
@@ -981,6 +990,7 @@ def _make_release_spec() -> DatasetReleaseSpec[
             None if row[19] is None else int(row[19]),
             st.selected_by_id[row_id],
             st.conflict_status_by_id[row_id],
+            bool(row[25]),
         )
 
     def _to_check_row(release_id: int, row: Sequence[Any]) -> tuple[Any, ...]:

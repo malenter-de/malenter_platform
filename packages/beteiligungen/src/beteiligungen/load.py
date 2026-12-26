@@ -505,6 +505,7 @@ def load_holdings_reading(
                     f.printed_name,
                     f.page,
                     f.source_line,
+                    f.basis_inferred,
                 )
             )
 
@@ -528,9 +529,10 @@ def load_holdings_reading(
                     overview,
                     printed_name,
                     page,
-                    source_line
+                    source_line,
+                    basis_inferred
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 fact_rows,
             )

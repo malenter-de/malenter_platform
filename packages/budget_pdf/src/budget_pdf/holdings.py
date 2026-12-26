@@ -173,6 +173,25 @@ def _is_footnote_line(line: Line, form: HoldingsOverviewForm) -> bool:
     )
 
 
+def _find_unit_scales_in_text(text: str, form: HoldingsOverviewForm) -> list[tuple[str, int]]:
+    """Return every distinct ``(token, scale_eur)`` matched in ``text``, masking longer matches first."""
+    low = _norm_ws(text).lower()
+    if not low:
+        return []
+    # Strip per-capita ratios (e.g. `EUR/Ew`, `€/Einw.`) so they do not conflict with table totals.
+    remaining = re.sub(r"(?:eur|€)\s*/\s*[a-zäöüß.]+", " ", low)
+    found: list[tuple[str, int]] = []
+    seen_scales: set[int] = set()
+    for token, scale_eur in form.unit_scale_tokens:
+        pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
+        if re.search(pat, remaining):
+            remaining = re.sub(pat, " ", remaining)
+            if scale_eur not in seen_scales:
+                seen_scales.add(scale_eur)
+                found.append((token, scale_eur))
+    return found
+
+
 def _match_unit_scale_in_text(text: str, form: HoldingsOverviewForm) -> int | None:
     """Return the euro multiplier printed in ``text`` according to ``form.unit_scale_tokens``."""
     low = _norm_ws(text).lower()
@@ -190,11 +209,19 @@ def _detect_table_scale_eur(
     form: HoldingsOverviewForm,
     *,
     default_scale_eur: int,
+    page_number: int,
 ) -> int:
-    """Read the printed monetary unit scale from table header ``lines``."""
+    """Read the printed monetary unit scale from table header ``lines``; refuse mixed units."""
     header_text = " ".join(_norm_ws(line.text) for line in lines)
-    detected = _match_unit_scale_in_text(header_text, form)
-    return detected if detected is not None else default_scale_eur
+    matches = _find_unit_scales_in_text(header_text, form)
+    if len(matches) > 1:
+        desc = ", ".join(f"{tok!r} ({scale} EUR)" for tok, scale in matches)
+        msg = (
+            f"Holdings overview table on page {page_number} mixes conflicting monetary "
+            f"units in its header ({desc}); cannot scale columns under one unit."
+        )
+        raise ValueError(msg)
+    return matches[0][1] if matches else default_scale_eur
 
 
 def _default_unlabelled_basis(
@@ -220,45 +247,51 @@ def _precision_from_token(raw: str, *, scale_eur: int) -> int:
     return scale_eur
 
 
-def _detect_overview_kind(page: Page, form: HoldingsOverviewForm) -> tuple[str | None, int]:
-    """Return ``(overview_kind, heading_line_index)`` for a page, or ``(None, 0)``."""
+def _detect_overview_kind(page: Page, form: HoldingsOverviewForm) -> tuple[str | None, int, bool]:
+    """Return ``(overview_kind, heading_line_index, is_explicit_heading)`` for a page."""
     top_text = " ".join(_norm_ws(line.text).lower() for line in page.lines[:8])
     if any(marker in top_text for marker in form.toc_markers):
-        return None, 0
+        return None, 0, False
 
+    saw_other_statute_heading = False
     for idx, line in enumerate(page.lines):
         low = _norm_ws(line.text).lower()
         # Ignore table-of-contents lines with dotted page leaders
         if "...." in low or ". . ." in low:
             continue
         if any(tok in low for tok in form.annex44_heading_tokens):
-            return "annex44_overview", idx
+            return "annex44_overview", idx, True
         # Statutory paragraph headings carry one of the form's statute markers on a short line
         is_statute_heading = (
             any(tok in low for tok in form.statute_heading_tokens) and len(low) <= 90
         )
         if is_statute_heading:
             if any(tok in low for tok in form.nr13_heading_tokens):
-                return "nr13_overview", idx
+                return "nr13_overview", idx, True
             if any(tok in low for tok in form.nr14_heading_tokens):
-                return "nr14_financial_position", idx
+                return "nr14_financial_position", idx, True
             if any(tok in low for tok in form.nr15_heading_tokens):
-                return "nr15_loans", idx
+                return "nr15_loans", idx, True
             if any(tok in low for tok in form.nr16_heading_tokens):
-                return "nr16_investments", idx
+                return "nr16_investments", idx, True
             if any(tok in low for tok in form.nr17_heading_tokens):
-                return "nr17_total_debt", idx
+                return "nr17_total_debt", idx, True
+            if idx < 4:
+                saw_other_statute_heading = True
+
+    if saw_other_statute_heading:
+        return None, 0, False
 
     # Continuation pages (e.g. single-organisation Nr. 14/15/16 pages without repeated § header)
     if any(tok in top_text for tok in form.nr14_title_tokens):
-        return "nr14_financial_position", 0
+        return "nr14_financial_position", 0, False
     if any(tok in top_text for tok in form.nr15_title_tokens):
-        return "nr15_loans", 0
+        return "nr15_loans", 0, False
     if any(tok in top_text for tok in form.nr16_title_tokens):
-        return "nr16_investments", 0
+        return "nr16_investments", 0, False
     if any(tok in top_text for tok in form.nr17_title_tokens):
-        return "nr17_total_debt", 0
-    return None, 0
+        return "nr17_total_debt", 0, False
+    return None, 0, False
 
 
 def _assign_word_to_anchor(
@@ -362,7 +395,10 @@ def _parse_nr13_or_annex44(
 
     header_lines = lines[:col_num_idx]
     scale_eur = _detect_table_scale_eur(
-        header_lines, form, default_scale_eur=form.default_table_scale_eur
+        header_lines,
+        form,
+        default_scale_eur=form.default_table_scale_eur,
+        page_number=page.number,
     )
     col_num_words = lines[col_num_idx].words
     col2_x = col_num_words[1].centre
@@ -478,8 +514,16 @@ def _parse_nr13_or_annex44(
                     continue
                 in_section_wrap = False
 
-            # Continuation line below an immediately preceding value row (y gap <= 12pt)
+            # If the immediately preceding value row has no name yet and this name line sits
+            # at most a fraction of a line below it (e.g. a raised footnote digit lifted the
+            # value line slightly above `1) Kurverwaltung`), attach it unconditionally.
             if (
+                buckets
+                and buckets[-1].section == current_section
+                and not buckets[-1].name_parts
+                and 0.0 <= (buckets[-1].y0 - line.y0) <= 6.0
+                and not pending_name_lines
+            ) or (
                 buckets
                 and buckets[-1].section == current_section
                 and not _LIST_PREFIX_RE.match(left_text)
@@ -514,7 +558,18 @@ def _parse_nr13_or_annex44(
 
     for bucket in buckets:
         printed_name = _clean_printed_name(bucket.name_parts)
+        has_any_numeric = any(
+            _parse_german_decimal(raw_v, form.empty_markers) is not None
+            for k, raw_v in bucket.cells.items()
+            if k != "result_year"
+        )
         if not printed_name:
+            if has_any_numeric:
+                msg = (
+                    f"Holdings overview {overview} on page {page.number} has a row with "
+                    f"values ({bucket.cells}) but no organisation name attached."
+                )
+                raise ValueError(msg)
             continue
 
         cap_raw = bucket.cells.get("capital", "")
@@ -594,6 +649,7 @@ def _parse_nr13_or_annex44(
             pay_val = _parse_german_decimal(raw_val, form.empty_markers)
             if pay_val is None:
                 continue
+            pay_inferred = not is_accounts
             pay_basis = (
                 "actual" if is_accounts else _default_unlabelled_basis(yr, document_year, form)
             )
@@ -610,6 +666,7 @@ def _parse_nr13_or_annex44(
                     overview=overview,
                     page=page.number,
                     holder_specific=True,
+                    basis_inferred=pay_inferred,
                 )
             )
 
@@ -658,7 +715,10 @@ def _parse_nr14(
     lfd_line = lines[lfd_idx]
     lfd_words = _filter_superscripts(lfd_line.words)
     scale_eur = _detect_table_scale_eur(
-        lines[: lfd_idx + 1], form, default_scale_eur=form.default_table_scale_eur
+        lines[: lfd_idx + 1],
+        form,
+        default_scale_eur=form.default_table_scale_eur,
+        page_number=page.number,
     )
     # Determine whether this is Layout 1 (single-org page: unit scale on row-index line)
     # or Layout 2 (matrix: multiple organisation columns right of the row-index column).
@@ -836,6 +896,9 @@ def _parse_nr14(
                 pending_labels.append((line.y0, label_txt))
 
     facts: list[HoldingsFact] = []
+    # Track Nr. 14 result candidates per (org_name, fiscal_year): non-zero surplus/deficit
+    # wins over a zero placeholder in the opposite row, while a standalone printed 0 stays a fact.
+    result_candidates: dict[tuple[str, int], HoldingsFact] = {}
     for row in rows:
         label = _norm_ws(" ".join(row.label_parts)).lower()
         matched_rule: tuple[str, str, int, str] | None = None
@@ -853,38 +916,38 @@ def _parse_nr14(
         fiscal_year = year - 1 if year_role == "opening_prev_year" else year
         if metric == "result":
             basis = "plan"
+            inferred = False
         else:
             basis = _default_unlabelled_basis(fiscal_year, document_year, form)
+            inferred = True
 
         for org_name, raw_val in row.values.items():
             parsed = _parse_german_decimal(raw_val, form.empty_markers)
             if parsed is None:
                 continue
-            if sign < 0:
-                # Deficit row (`Jahresfehlbetrag`): positive or negative printed figure means deficit
-                signed = -abs(parsed)
-                # Skip a zero deficit when a non-zero surplus may stand in row 2
-                if signed == 0:
-                    continue
-            else:
-                signed = parsed
-                # Skip a zero surplus when a deficit stands in row 3
-                if metric == "result" and signed == 0:
-                    continue
-            facts.append(
-                HoldingsFact(
-                    printed_name=org_name,
-                    section=None,
-                    fiscal_year=fiscal_year,
-                    metric=metric,
-                    basis=basis,
-                    value=_scale_to_eur(signed, scale_eur),
-                    unit="EUR",
-                    precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
-                    overview="nr14_financial_position",
-                    page=page.number,
-                )
+            signed = -abs(parsed) if sign < 0 else parsed
+            fact = HoldingsFact(
+                printed_name=org_name,
+                section=None,
+                fiscal_year=fiscal_year,
+                metric=metric,
+                basis=basis,
+                value=_scale_to_eur(signed, scale_eur),
+                unit="EUR",
+                precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
+                overview="nr14_financial_position",
+                page=page.number,
+                basis_inferred=inferred,
             )
+            if metric == "result":
+                rkey = (org_name, fiscal_year)
+                prev = result_candidates.get(rkey)
+                if prev is None or (prev.value == Decimal(0) and fact.value != Decimal(0)):
+                    result_candidates[rkey] = fact
+            else:
+                facts.append(fact)
+
+    facts.extend(result_candidates.values())
     return facts
 
 
@@ -919,7 +982,10 @@ def _parse_nr15_or_nr16_matrix(
 
     header_lines = lines[:col_num_idx]
     scale_eur = _detect_table_scale_eur(
-        header_lines, form, default_scale_eur=form.default_table_scale_eur
+        header_lines,
+        form,
+        default_scale_eur=form.default_table_scale_eur,
+        page_number=page.number,
     )
     year_words: list[tuple[int, Word]] = []
     basis_words: list[tuple[str, Word]] = []
@@ -935,19 +1001,21 @@ def _parse_nr15_or_nr16_matrix(
     if not year_words:
         return []
 
-    col_meta: dict[str, tuple[int, str]] = {}
+    col_meta: dict[str, tuple[int, str, bool]] = {}
     anchors: list[_ColAnchor] = []
     for yr, yw in year_words:
         # Find closest basis word vertically above this year column
         col_basis = _default_unlabelled_basis(yr, document_year, form)
+        col_inferred = True
         best_b_dist = 24.0
         for b, bw in basis_words:
             dist = abs(bw.centre - yw.centre)
             if dist < best_b_dist:
                 best_b_dist = dist
                 col_basis = b
+                col_inferred = False
         key = f"{yr}:{col_basis}"
-        col_meta[key] = (yr, col_basis)
+        col_meta[key] = (yr, col_basis, col_inferred)
         anchors.append(_ColAnchor(key, yw.x0 - 10.0, yw.x1 + 14.0, yw.centre))
 
     first_val_x = anchors[0].x0 - 25.0
@@ -994,6 +1062,13 @@ def _parse_nr15_or_nr16_matrix(
             if (
                 rows
                 and rows[-1].section == current_section
+                and not rows[-1].name_parts
+                and 0.0 <= (rows[-1].y0 - line.y0) <= 6.0
+                and not pending_names
+                and not in_section_wrap
+            ) or (
+                rows
+                and rows[-1].section == current_section
                 and 0.0 <= (rows[-1].y0 - line.y0) <= 13.5
                 and not pending_names
                 and not in_section_wrap
@@ -1020,13 +1095,23 @@ def _parse_nr15_or_nr16_matrix(
     facts: list[HoldingsFact] = []
     for row in rows:
         printed_name = _clean_printed_name(row.name_parts)
+        has_any_numeric = any(
+            _parse_german_decimal(raw_v, form.empty_markers) is not None
+            for raw_v in row.cells.values()
+        )
         if not printed_name:
+            if has_any_numeric:
+                msg = (
+                    f"Holdings overview {overview} on page {page.number} has a row with "
+                    f"values ({row.cells}) but no organisation name attached."
+                )
+                raise ValueError(msg)
             continue
         for key, raw_val in row.cells.items():
             val = _parse_german_decimal(raw_val, form.empty_markers)
             if val is None:
                 continue
-            yr, basis = col_meta[key]
+            yr, basis, inferred = col_meta[key]
             facts.append(
                 HoldingsFact(
                     printed_name=printed_name,
@@ -1039,6 +1124,7 @@ def _parse_nr15_or_nr16_matrix(
                     precision_eur=_precision_from_token(raw_val, scale_eur=scale_eur),
                     overview=overview,
                     page=page.number,
+                    basis_inferred=inferred,
                 )
             )
     return facts
@@ -1077,7 +1163,10 @@ def _parse_nr15_subtables(
         if not org_name:
             continue
         scale_eur = _detect_table_scale_eur(
-            lines[prev_bound:col_line_idx], form, default_scale_eur=form.default_table_scale_eur
+            lines[prev_bound:col_line_idx],
+            form,
+            default_scale_eur=form.default_table_scale_eur,
+            page_number=page.number,
         )
 
         col_words = lines[col_line_idx].words
@@ -1116,7 +1205,9 @@ def _parse_nr15_subtables(
                 continue
             yr = int(yr_m.group(1))
             first_tok = left_words[0].text if left_words else ""
-            basis = _classify_basis_token(first_tok, form) or "plan"
+            classified = _classify_basis_token(first_tok, form)
+            basis = classified or "plan"
+            inferred = classified is None
             cells: dict[str, str] = {}
             for w in right_words:
                 col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
@@ -1153,6 +1244,7 @@ def _parse_nr15_subtables(
                         precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
                         overview="nr15_loans",
                         page=page.number,
+                        basis_inferred=inferred,
                     )
                 )
 
@@ -1210,7 +1302,10 @@ def _parse_nr16_subtables(
         if not org_name:
             continue
         scale_eur = _detect_table_scale_eur(
-            lines[prev_bound:col_line_idx], form, default_scale_eur=form.default_table_scale_eur
+            lines[prev_bound:col_line_idx],
+            form,
+            default_scale_eur=form.default_table_scale_eur,
+            page_number=page.number,
         )
 
         col_words = lines[col_line_idx].words
@@ -1329,7 +1424,10 @@ def _parse_nr17_horizontal(
 ) -> tuple[list[HoldingsFact], list[HoldingsSumCheck]]:
     """Parse horizontal Nr. 17 table (years as rows, columns 1..21)."""
     scale_eur = _detect_table_scale_eur(
-        lines[:col_num_idx], form, default_scale_eur=form.default_nr17_scale_eur
+        lines[:col_num_idx],
+        form,
+        default_scale_eur=form.default_nr17_scale_eur,
+        page_number=page.number,
     )
     col_words = lines[col_num_idx].words
     anchors = [
@@ -1385,6 +1483,7 @@ def _parse_nr17_horizontal(
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
+                        basis_inferred=True,
                     )
                 )
         terms_i = [
@@ -1531,6 +1630,7 @@ def _parse_nr17_transposed(
                         overview="nr17_total_debt",
                         page=page.number,
                         is_municipality_total=True,
+                        basis_inferred=True,
                     )
                 )
         terms_i = [
@@ -1607,7 +1707,7 @@ def read_holdings_pages(
     matched_overview_pages: list[tuple[int, str]] = []
 
     for page in page_list:
-        overview, start_idx = _detect_overview_kind(page, form)
+        overview, start_idx, is_explicit_heading = _detect_overview_kind(page, form)
         if overview is None:
             continue
         p_facts: list[HoldingsFact] = []
@@ -1653,6 +1753,14 @@ def read_holdings_pages(
             matched_overview_pages.append((page.number, overview))
             facts.extend(p_facts)
             checks.extend(p_checks)
+        elif is_explicit_heading:
+            skipped.append(
+                (
+                    page.number,
+                    f"holdings overview {overview} heading found on page {page.number} "
+                    "but table yielded no facts",
+                )
+            )
 
     # Detect raster-scanned holdings overview pages sitting adjacent to or between matched pages,
     # or report raster/undecodable pages explicitly when zero overview pages matched at all.
@@ -1751,7 +1859,14 @@ def read_holdings_overviews(
         seen = {pno for pno, _ in reading.skipped}
         merged = tuple(
             sorted(
-                (*reading.skipped, *(item for item in unreadable_pages if item[0] not in seen)),
+                (
+                    *reading.skipped,
+                    *(
+                        (pno, f"no readable holdings overview found; {reason}")
+                        for pno, reason in unreadable_pages
+                        if pno not in seen
+                    ),
+                ),
                 key=lambda item: item[0],
             )
         )

@@ -278,6 +278,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
             source_line IS NULL OR source_line >= 1
         ),
         loaded_at timestamptz NOT NULL DEFAULT now(),
+        basis_inferred boolean NOT NULL DEFAULT false,
         PRIMARY KEY (id),
         CONSTRAINT uq_holding_fact_natural
             UNIQUE NULLS NOT DISTINCT (
@@ -315,6 +316,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN beteiligungen.holding_fact.page IS '1-based PDF page where the fact stands; null for line-based files (mutually exclusive with `source_line`).'",
     "COMMENT ON COLUMN beteiligungen.holding_fact.source_line IS '1-based file line where the fact stands; null for PDFs (mutually exclusive with `page`).'",
     "COMMENT ON COLUMN beteiligungen.holding_fact.loaded_at IS 'UTC timestamp when the row was loaded.'",
+    "COMMENT ON COLUMN beteiligungen.holding_fact.basis_inferred IS 'True when `basis` was inferred from the year lag of an unlabelled column rather than printed explicitly on the table or fixed by annual accounts.'",
     # beteiligungen.sum_check
     """
     CREATE TABLE beteiligungen.sum_check (
@@ -357,7 +359,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         )
     )
     """,
-    "COMMENT ON TABLE beteiligungen.sum_check IS 'Recomputed arithmetic check on a printed sum or roll-forward inside a statutory holdings overview (for example Gesamt I / Gesamt II in GemHVO § 6 Abs. 1 Nr. 17, loan roll-forward in Nr. 15, or capital share ratio in Nr. 13 / annex 4.4), stored per loaded document.'",
+    "COMMENT ON TABLE beteiligungen.sum_check IS 'Recomputed arithmetic check on a printed sum or roll-forward inside a statutory holdings overview (for example Gesamt I / Gesamt II in GemHVO § 6 Abs. 1 Nr. 17, loan roll-forward in Nr. 15, or capital share ratio in Nr. 13 / annex 4.4), stored per loaded document. For Gesamt I and Gesamt II the reader recomputes the sum from all printed sub-category rows (which are not stored individually as facts) and the release compares printed_value against computed_value within tolerance; share_capital and loan_rollforward are recomputed from stored facts in the release.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.id IS 'Key of the row, written by the database.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.area_id IS 'Reporting municipality area in `core.area`.'",
     "COMMENT ON COLUMN beteiligungen.sum_check.document_id IS 'Archived source document in `core.document` the check applies to.'",
@@ -436,6 +438,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         conflict_status text NOT NULL CONSTRAINT ck_published_beteiligungen_fact_conflict_status CHECK (
             conflict_status IN ('single', 'agrees', 'differs')
         ),
+        basis_inferred boolean NOT NULL DEFAULT false,
         CONSTRAINT uq_published_beteiligungen_fact_key
             UNIQUE NULLS NOT DISTINCT (
                 release_id,
@@ -474,8 +477,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.beteiligungen_fact.document_sha256 IS 'SHA-256 of the archived source document.'",
     "COMMENT ON COLUMN published.beteiligungen_fact.page IS '1-based PDF page where the fact stands; null for line-based files.'",
     "COMMENT ON COLUMN published.beteiligungen_fact.source_line IS '1-based file line where the fact stands; null for PDFs.'",
-    "COMMENT ON COLUMN published.beteiligungen_fact.selected IS 'True for the single reading selected to be shown for `(organisation_key, holder_key, fiscal_year, metric, basis)` (later actual or later plan wins); false for earlier or superseded readings kept for transparency.'",
+    "COMMENT ON COLUMN published.beteiligungen_fact.selected IS 'True for the single reading selected to be shown for `(organisation_key, holder_key, fiscal_year, metric, basis)` (a printed basis label beats an inferred one, then the later document wins); false for earlier or superseded readings kept for transparency.'",
     "COMMENT ON COLUMN published.beteiligungen_fact.conflict_status IS 'Cross-document agreement for `(organisation_key, holder_key, fiscal_year, metric, basis)`: `single` (one reading), `agrees` (multiple readings with identical value), or `differs` (multiple readings with differing values).'",
+    "COMMENT ON COLUMN published.beteiligungen_fact.basis_inferred IS 'True when `basis` was inferred from the year lag of an unlabelled column rather than printed explicitly on the table or fixed by annual accounts.'",
     # published.beteiligungen_check
     """
     CREATE TABLE published.beteiligungen_check (
@@ -532,7 +536,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
             )
     )
     """,
-    "COMMENT ON TABLE published.beteiligungen_check IS 'Release-time checks for the dataset `beteiligungen`: recomputed printed sums copied from `beteiligungen.sum_check` and cross-document conflict checks recorded whenever multiple documents report the same yearly fact. Stored in a table of its own so the read API carries every check result directly from `published`.'",
+    "COMMENT ON TABLE published.beteiligungen_check IS 'Release-time checks for the dataset `beteiligungen`: printed-sum checks verified from `beteiligungen.sum_check` (`share_capital` and `loan_rollforward` recomputed from stored facts in `release()`; `total_debt_i` and `total_debt_ii`, i.e. Gesamt I and Gesamt II, recomputed by the reader from the printed sub-category rows and compared against tolerance in `release()`) plus cross-document conflict checks recorded whenever multiple readings exist for the same yearly fact. Stored in a table of its own so the read API carries every check result directly from `published`.'",
     "COMMENT ON COLUMN published.beteiligungen_check.release_id IS 'The release the row belongs to.'",
     "COMMENT ON COLUMN published.beteiligungen_check.ars IS '12-digit regional key of the reporting municipality.'",
     "COMMENT ON COLUMN published.beteiligungen_check.check_group IS 'Category of release check (`sum` for recomputed printed sums, `conflict` for multi-document comparisons).'",

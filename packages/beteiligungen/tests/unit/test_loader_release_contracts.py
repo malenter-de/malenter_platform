@@ -857,6 +857,7 @@ class _FakeCursor:
                         s["publisher"],
                         s["address"],
                         s["licence"],
+                        bool(f.get("basis_inferred", False)),
                     )
                 )
             return _FakeResult(rows)
