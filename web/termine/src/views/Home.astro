@@ -1,0 +1,43 @@
+---
+// Start page view rendered at / and /en/.
+// Embeds at most the first 60 days (capped at 200 items) so initial HTML stays
+// well under 1 MB even with 2,000 dates, while providing no-script links per
+// later month and live browser refresh from /api/v1/dates.json.
+import CalendarApp from "../components/CalendarApp.svelte";
+import { PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
+import { getBerlinDateKey, selectInitialSsrWindow } from "../lib/calendar-logic.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+interface Props {
+	locale: Locale;
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+	builtEventIds: readonly string[];
+}
+
+const { locale, data, portal, builtEventIds } = Astro.props;
+const entry = PAGE_BY_KEY.home;
+const todayKey = getBerlinDateKey(data.buildNowIso);
+const { initialDates, moreMonths } = selectInitialSsrWindow(data.dates.dates, todayKey);
+
+const description = fill(entry.descriptions[locale], { municipality: portal.municipality });
+---
+
+<Layout {locale} {portal} navCurrent="home" alternates={entry.paths} {description} licenceId={data.dates.licence}>
+	<CalendarApp
+		client:load
+		{locale}
+		municipality={portal.municipality}
+		{initialDates}
+		initialWrittenAt={data.dates.written_at}
+		initialTodayKey={todayKey}
+		fixedNowIso={data.fixedNowIso}
+		feeds={data.feeds.feeds}
+		sources={data.sources.sources}
+		{builtEventIds}
+		{moreMonths}
+	/>
+</Layout>

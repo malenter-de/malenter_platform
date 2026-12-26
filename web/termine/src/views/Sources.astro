@@ -1,0 +1,119 @@
+---
+// Sources page rendered at /quellen/ and /en/sources/ (Requirement 11).
+// Shows who publishes each calendar, terms, licence, last good reading,
+// upcoming count, and clearly marks any stale source.
+import { copy } from "../copy/index.ts";
+import { PAGE_BY_KEY } from "../i18n/pages.ts";
+import Layout from "../layouts/Layout.astro";
+import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
+import { safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import { formatDateTimeBerlin } from "../lib/format.ts";
+import { resolveCalendarLicence } from "../lib/licences.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	data: CalendarDataBundle;
+	portal: CalendarPortalConfig;
+}
+
+const { locale, data, portal } = Astro.props;
+const t = copy[locale];
+const entry = PAGE_BY_KEY.sources;
+const fileLicence = resolveCalendarLicence(data.dates.licence);
+
+const trailItems = [
+	{ label: PAGE_BY_KEY.home.navLabel[locale], href: PAGE_BY_KEY.home.paths[locale] },
+	{ label: entry.titles[locale], href: entry.paths[locale] },
+];
+---
+
+<Layout
+	{locale}
+	{portal}
+	navCurrent="sources"
+	alternates={entry.paths}
+	title={entry.titles[locale]}
+	description={entry.descriptions[locale]}
+	licenceId={data.dates.licence}
+>
+	<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+	<header class="cal-hero">
+		<h1 class="display-lg">{t.sources.heading}</h1>
+		<p class="lead">{t.sources.lead}</p>
+		<p class="cal-meta-line">
+			{fill(t.sources.writtenAt, { time: formatDateTimeBerlin(data.sources.written_at, locale) })}
+		</p>
+	</header>
+
+	<div class="cal-grid-cards">
+		{data.sources.sources.map((source) => {
+			const safeHomepage = safeHttpUrl(source.homepage);
+			const ownLicence = source.licence ? resolveCalendarLicence(source.licence) : null;
+			return (
+				<article class="arbo-surface cal-box" data-source-id={source.id} data-stale={source.stale ? "true" : "false"}>
+					<div class="cal-card-header">
+						<h2>{source.name}</h2>
+						{source.stale && (
+							<span class="cal-badge cal-badge-warning" data-stale-badge>
+								{locale === "de" ? "Veraltet" : "Stale"}
+							</span>
+						)}
+					</div>
+
+					{source.stale && <p class="cal-notice cal-notice-warning">{t.sources.staleWarning}</p>}
+
+					<dl class="cal-dl">
+						<div class="cal-dl-row">
+							<dt>{t.sources.kindLabel}</dt>
+							<dd>{t.sources.kinds[source.kind]}</dd>
+						</div>
+						<div class="cal-dl-row">
+							<dt>{t.sources.termsLabel}</dt>
+							<dd>{source.terms[locale]}</dd>
+						</div>
+						<div class="cal-dl-row">
+							<dt>{t.sources.licenceLabel}</dt>
+							<dd>
+								{ownLicence ? (
+									ownLicence.url ? (
+										<a class="cal-source-link" href={ownLicence.url} rel="noopener noreferrer external">
+											{ownLicence.name[locale]} ({urlHost(ownLicence.url)})
+										</a>
+									) : (
+										ownLicence.name[locale]
+									)
+								) : (
+									fill(t.sources.licenceDefault, { licence: fileLicence.name[locale] })
+								)}
+							</dd>
+						</div>
+						<div class="cal-dl-row">
+							<dt>{t.sources.lastReadingLabel}</dt>
+							<dd class="tnum">
+								{source.last_good_reading
+									? formatDateTimeBerlin(source.last_good_reading, locale)
+									: t.sources.lastReadingNever}
+							</dd>
+						</div>
+						<div class="cal-dl-row">
+							<dt>{t.sources.aheadLabel}</dt>
+							<dd class="tnum">{source.ahead}</dd>
+						</div>
+					</dl>
+
+					{safeHomepage && (
+						<p>
+							<a class="cal-source-link" href={safeHomepage} rel="noopener noreferrer external">
+								{fill(t.sources.homepageLink, { host: urlHost(safeHomepage) })}
+							</a>
+						</p>
+					)}
+				</article>
+			);
+		})}
+	</div>
+</Layout>

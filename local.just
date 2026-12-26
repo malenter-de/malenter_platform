@@ -154,6 +154,13 @@ finance-stats-compare *args:
 elections-freeze *args:
     uv run --locked python -m wahlen freeze "$@"
 
+# === Calendar ===
+
+# Build the calendar portal from frozen answers in <folder> and serve it on this machine only
+[group('data')]
+termine-preview folder:
+    node web/termine/scripts/preview.mjs "{{folder}}"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)

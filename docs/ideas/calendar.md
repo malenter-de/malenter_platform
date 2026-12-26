@@ -26,7 +26,7 @@ and the page says who that is.
 | Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
 | How fast are updates? | **Our page within a few hours; the reader's calendar when their app next looks,** which for Google is several hours more. No server can change that |
 | CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and comes with organisers' accounts if at all |
-| Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar and a month grid in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
+| Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar, and a month table of our own in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
 | Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. Instead anyone can send in a link or a photo of the poster, and the model reads that |
 | Sign-in with Google, Apple, Meta? | **Not at first, and Meta never.** Sending in a date needs no account. A club with a calendar of its own gives us its address and is done |
 
@@ -158,8 +158,8 @@ the question "what is on?"; the month is the second one.
 - **Without script** the page shows the list as built the last time.
 - **Every date has a page of its own**, with place, source, last reading,
   changes, `.ics`, and the way to report a mistake.
-- The month grid is EventCalendar (Svelte, MIT), loaded only when opened;
-  the list is our own HTML.
+- The month grid is a real HTML table of our own (no calendar library, because a
+  table does it and the page stays small); the list is our own HTML too.
 - German and English, light and dark, usable at 320 px: the budget portal's
   rules.
 

@@ -1,0 +1,30 @@
+// Format and lint: `pnpm check` checks, `pnpm fix` (just fix) writes.
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": {
+		"includes": ["**", "!pnpm-lock.yaml", "!**/.copier-answers*.yml"]
+	},
+	"formatter": { "indentStyle": "tab", "lineWidth": 120 },
+	"html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } },
+	"markdown": { "formatter": { "enabled": false } },
+	"css": { "parser": { "tailwindDirectives": true } },
+	"linter": {
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noDescendingSpecificity": "off"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["**/*.astro"],
+			"assist": { "actions": { "source": { "organizeImports": "off" } } }
+		},
+		{
+			"includes": ["**/*.svg"],
+			"linter": { "rules": { "a11y": { "noSvgWithoutTitle": "off" } } }
+		}
+	]
+}
