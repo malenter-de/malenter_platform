@@ -2175,3 +2175,127 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
         source_lines=50,
     )
     assert loaded.source_lines == 50
+
+
+def test_low6_r3_two_year_document_title_is_stable_across_both_loads() -> None:
+    """LOW-6 (r3): fallback title of a two-year document stays identical across both year loads."""
+    from haushalt.load import resolve_document_title
+
+    t26 = resolve_document_title(
+        "",
+        kind="budget_plan",
+        year=2026,
+        years=(2026, 2027),
+        filename="doppelhaushalt.pdf",
+    )
+    t27 = resolve_document_title(
+        "",
+        kind="budget_plan",
+        year=2027,
+        years=(2026, 2027),
+        filename="doppelhaushalt.pdf",
+    )
+    assert t26 == "Haushaltsplan 2026/2027"
+    assert t27 == t26
+
+
+def test_low6_r3_reconcile_tax_overviews_merges_corrections_from_second_plan_year() -> None:
+    """LOW-6 (r3): column and cell corrections anchored to the second year of a two-year document still apply once."""
+    from haushalt.instance import TaxOverviewCell, TaxOverviewColumn
+    from haushalt.tax_overview import (
+        AccountsSingleAccount,
+        LoadedTaxOverviewAmount,
+        LoadedTaxOverviewTable,
+        reconcile_tax_overviews,
+    )
+
+    shared_sha = "c" * 64
+    amounts = (
+        LoadedTaxOverviewAmount(
+            position=1,
+            line_code="grundsteuer_b",
+            section="revenues",
+            is_total=False,
+            label="Grundsteuer B",
+            column_pos=1,
+            fiscal_year=2023,
+            printed_kind=None,
+            raw_kind="Ergebinis",
+            footnote_marks=(),
+            amount_eur=1_500_000,
+        ),
+    )
+    tables = [
+        LoadedTaxOverviewTable(
+            source_kind="budget_plan",
+            source_plan_year=2026,
+            source_supplement=None,
+            document_sha256=shared_sha,
+            document_title="Doppelhaushalt 2026/2027",
+            page=12,
+            unit_eur=1000,
+            check_status="incomplete",
+            check_notes="unknown column head 'Ergebinis' for year 2023",
+            footnotes={},
+            amounts=amounts,
+        ),
+        LoadedTaxOverviewTable(
+            source_kind="budget_plan",
+            source_plan_year=2027,
+            source_supplement=None,
+            document_sha256=shared_sha,
+            document_title="Doppelhaushalt 2026/2027",
+            page=12,
+            unit_eur=1000,
+            check_status="incomplete",
+            check_notes="unknown column head 'Ergebinis' for year 2023",
+            footnotes={},
+            amounts=amounts,
+        ),
+    ]
+    accounts_by_year = {
+        2023: {
+            "4012000": AccountsSingleAccount(
+                fiscal_year=2023,
+                item_no="4012000",
+                amount_cents=1_600_000_00,
+                document_sha256="b" * 64,
+                page=5,
+            )
+        }
+    }
+    col_corr = TaxOverviewColumn(
+        plan_year=2027,
+        supplement=None,
+        page=12,
+        fiscal_year=2023,
+        printed_head="Ergebinis",
+        corrected_kind="result",
+        reason="Typo in printed column header.",
+        note="Druckfehler in der Spaltenüberschrift.",
+        note_en="Typo in column header.",
+    )
+    cell_corr = TaxOverviewCell(
+        plan_year=2027,
+        supplement=None,
+        page=12,
+        fiscal_year=2023,
+        line_code="grundsteuer_b",
+        printed_eur=1_500_000,
+        accounts_eur=1_600_000,
+        reason="Annual accounts report 1,600,000 EUR.",
+        note="Abweichung zum Jahresabschluss.",
+        note_en="Differs from annual accounts.",
+    )
+    rec = reconcile_tax_overviews(
+        tables,
+        accounts_by_year=accounts_by_year,
+        column_corrections=(col_corr,),
+        cell_corrections=(cell_corr,),
+        ars="010550028028",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert not rec.skipped_tables
+    assert not rec.unapplied_corrections
+    assert len(rec.accounts_diffs) == 1
+    assert [c.kind for c in rec.corrections] == ["accounts_override", "column_head"]
