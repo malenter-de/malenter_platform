@@ -556,7 +556,9 @@ def test_investment_measures_page_of_a_yearly_plan_is_passed_over(sheet, heading
     reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.tables == []
-    assert reading.skipped == []
+    assert reading.skipped == [
+        (119, "Teilfinanzplan B (project investment list; not yet read)"),
+    ]
 
 
 def test_a_stray_word_in_the_three_line_amount_area_is_reported(
@@ -983,6 +985,7 @@ def test_overall_and_accounts_pages_without_column_numbers_are_classified_or_ski
 
     assert reading.tables == []
     assert reading.skipped == [
+        (3, "memo page (nachrichtlich)"),
         (5, "no column-number line"),
         (6, "no column-number line"),
     ]

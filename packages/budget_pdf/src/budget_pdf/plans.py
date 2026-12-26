@@ -72,6 +72,16 @@ TITLE = re.compile(
 )
 BARE_TITLE = re.compile(r"^(Teilergebnisplan|Teilfinanzplan|Ergebnisplan|Finanzplan)$")
 ACCOUNTS_TITLE = re.compile(r"^(Ergebnisrechnung|Finanzrechnung)\s+((?:19|20)\d{2})$")
+# Statutory Muster 4 Teil B (investment list by project), not yet read (reserved for hh-projects).
+PROJECT_LIST_TITLE = re.compile(
+    r"^Teilfinanzplan(?:\s+(?:19|20)\d{2})?(?:\s*[,–-]\s*|\s+)B\.?(?:\s+.*)?$",
+    re.IGNORECASE,
+)
+MEMO_PAGE_SKIP_REASON = "memo page (nachrichtlich)"
+PROJECT_LIST_SKIP_REASON = "Teilfinanzplan B (project investment list; not yet read)"
+INTENTIONAL_SKIP_REASONS: frozenset[str] = frozenset(
+    {MEMO_PAGE_SKIP_REASON, PROJECT_LIST_SKIP_REASON}
+)
 KINDS = {
     "Ergebnis": "result",
     "Ist": "result",
@@ -1515,6 +1525,28 @@ def _normalize_negative_expenses(
                     item.amounts[cno] = -item.amounts[cno]
 
 
+def _is_project_list_page(lines: list[Line]) -> bool:
+    """Return whether ``lines`` opens a statutory Teilfinanzplan B (project investment list)."""
+    top = lines[:10]
+    if any("inhaltsverzeichnis" in ln.text.lower() for ln in top):
+        return False
+    return any(PROJECT_LIST_TITLE.match(ln.text.strip()) for ln in top)
+
+
+def _is_memo_page_without_grid(
+    page: Page,
+    *,
+    start: int,
+    overall: bool,
+    accounts: bool,
+) -> bool:
+    """Return whether a statement-titled page without a column grid is a memo page."""
+    if not (accounts or overall):
+        return False
+    header_slice = page.lines[start + 1 : min(len(page.lines), start + 15)]
+    return any("nachrichtlich" in ln.text.lower() for ln in header_slice)
+
+
 def classify_non_statement_page(
     page: Page,
     *,
@@ -1525,18 +1557,15 @@ def classify_non_statement_page(
 ) -> str | None:
     """Classify a statement-titled page without a column-number line by rule.
 
-    Returns ``"memo"``, ``"footnotes"``, ``"toc"``, or ``"divider"`` when the
-    page is genuinely not a statement table, or ``None`` when the page looks
-    like a statement table whose columns could not be read (which must go to
-    :attr:`Reading.skipped`).
+    Returns ``"footnotes"``, ``"toc"``, or ``"divider"`` when the page is
+    genuinely not a statement table, or ``None`` when the page carries figures
+    or looks like an unread statement table (which must go to
+    :attr:`Reading.skipped`). Memo pages are never excused here.
     """
     lines = page.lines
     title_text = lines[start].text
     after = lines[start + 1 :]
     header_slice = lines[start + 1 : min(len(lines), start + 15)]
-
-    if (accounts or overall) and any("nachrichtlich" in ln.text.lower() for ln in header_slice):
-        return "memo"
 
     if accounts:
         has_eur_header = any("in EUR" in ln.text for ln in header_slice)
@@ -1608,6 +1637,9 @@ def read_tables(
         if page.outlined:
             reading.outlined.append(page.number)
             continue
+        if _is_project_list_page(page.lines):
+            reading.skipped.append((page.number, PROJECT_LIST_SKIP_REASON))
+            continue
         named = title(page.lines)
         if named is None:
             has_tax_heading, _ = _page_has_tax_overview_heading(page, profile=profile)
@@ -1640,8 +1672,12 @@ def read_tables(
         if accounts and layout is not None:
             header_slice = page.lines[start + 1 : layout[0]]
             if any("nachrichtlich" in ln.text.lower() for ln in header_slice):
+                reading.skipped.append((page.number, MEMO_PAGE_SKIP_REASON))
                 continue
         if layout is None:
+            if _is_memo_page_without_grid(page, start=start, overall=overall, accounts=accounts):
+                reading.skipped.append((page.number, MEMO_PAGE_SKIP_REASON))
+                continue
             if (
                 classify_non_statement_page(
                     page,
@@ -1669,6 +1705,7 @@ def read_tables(
             continue
         body = page.lines[index + 1 :]
         if overall and not accounts and body and body[0].text.lower().startswith("nachrichtlich"):
+            reading.skipped.append((page.number, MEMO_PAGE_SKIP_REASON))
             continue
         header_end = index
         found = (

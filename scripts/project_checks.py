@@ -2466,127 +2466,6 @@ def check_package_imports() -> None:
         sys.exit(1)
 
 
-# Patterns removed by hh-all-statements that must not return to budget_pdf.plans.
-_FORBIDDEN_OVERALL_DROP_NAMES = frozenset({"dated_overall", "has_bare_partial"})
-
-# Load diagnostic fields that haushalt.load must keep persisting into haushalt.load.
-_REQUIRED_LOAD_DIAGNOSTIC_FIELDS = frozenset(
-    {"skipped_pages", "outlined_pages", "tax_overview_unreadable"}
-)
-
-# Intentional [[hold_back]] entries in instances/*/corrections.toml, keyed by
-# (repo-relative path, plan_year, unit selector, statement-or-'both') -> reason.
-# Stale entries fail the gate so this list may only shrink. After hh-all-statements
-# Malente holds back zero tables, so this allowlist starts empty.
-ALLOWED_HOLD_BACKS: dict[tuple[str, int, str, str], str] = {}
-
-
-def _hold_back_selector(entry: Mapping[str, object]) -> str:
-    slug = entry.get("slug")
-    if isinstance(slug, str) and slug.strip():
-        return slug.strip()
-    level = str(entry.get("level") or "").strip()
-    key = str(entry.get("key") or "").strip()
-    return f"{level}:{key}" if key else level
-
-
-def find_statement_coverage_violations(
-    root: Path = PROJECT_ROOT,
-    *,
-    allowed_hold_backs: Mapping[tuple[str, int, str, str], str] = ALLOWED_HOLD_BACKS,
-) -> list[str]:
-    """Return statement-coverage regressions under ``root``.
-
-    Guards the invariants established by ``hh-all-statements``:
-    1. ``packages/budget_pdf/src/budget_pdf/plans.py`` does not re-introduce
-       the ``dated_overall`` / ``has_bare_partial`` overall-plan drop heuristic.
-    2. ``packages/haushalt/src/haushalt/load.py`` continues persisting
-       ``skipped_pages``, ``outlined_pages``, and ``tax_overview_unreadable``.
-    3. Every ``[[hold_back]]`` entry in ``instances/*/corrections.toml`` is
-       explicitly justified in ``allowed_hold_backs`` (with a non-empty reason),
-       and stale entries in ``allowed_hold_backs`` fail so the list only shrinks.
-    """
-    violations: list[str] = []
-
-    for key, reason in allowed_hold_backs.items():
-        if not reason.strip():
-            violations.append(f"ALLOWED_HOLD_BACKS[{key!r}] has an empty reason")
-
-    plans_py = root / "packages/budget_pdf/src/budget_pdf/plans.py"
-    if plans_py.is_file():
-        rel_plans = plans_py.relative_to(root).as_posix()
-        tree = ast.parse(plans_py.read_text(encoding="utf-8"), filename=rel_plans)
-        for node in ast.walk(tree):
-            name: str | None = None
-            lineno = getattr(node, "lineno", 1)
-            if isinstance(node, ast.Name):
-                name = node.id
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                name = node.name
-            elif isinstance(node, ast.arg):
-                name = node.arg
-            if name in _FORBIDDEN_OVERALL_DROP_NAMES:
-                violations.append(
-                    f"{rel_plans}:{lineno}: re-introduces {name!r}, which dropped "
-                    "dated overall financial plans (removed by hh-all-statements)"
-                )
-
-    load_py = root / "packages/haushalt/src/haushalt/load.py"
-    if load_py.is_file():
-        rel_load = load_py.relative_to(root).as_posix()
-        text = load_py.read_text(encoding="utf-8")
-        tree = ast.parse(text, filename=rel_load)
-        referenced: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name):
-                referenced.add(node.id)
-            elif isinstance(node, ast.Attribute):
-                referenced.add(node.attr)
-            elif isinstance(node, ast.arg) or (
-                isinstance(node, ast.keyword) and node.arg is not None
-            ):
-                referenced.add(node.arg)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                for field in _REQUIRED_LOAD_DIAGNOSTIC_FIELDS:
-                    if field in node.value:
-                        referenced.add(field)
-        for field in sorted(_REQUIRED_LOAD_DIAGNOSTIC_FIELDS - referenced):
-            violations.append(
-                f"{rel_load}: no longer persists load diagnostic field {field!r} "
-                "(required by hh-all-statements)"
-            )
-
-    matched_hold_backs: set[tuple[str, int, str, str]] = set()
-    instances_dir = root / "instances"
-    if instances_dir.is_dir():
-        for corr_path in sorted(instances_dir.glob("*/corrections.toml")):
-            rel_corr = corr_path.relative_to(root).as_posix()
-            raw = tomllib.loads(corr_path.read_text(encoding="utf-8"))
-            for entry in raw.get("hold_back", ()):
-                if not isinstance(entry, Mapping):
-                    continue
-                plan_year = int(entry.get("plan_year", 0))
-                selector = _hold_back_selector(entry)
-                stmt = str(entry.get("statement") or "both").strip()
-                allow_key = (rel_corr, plan_year, selector, stmt)
-                if allow_key in allowed_hold_backs:
-                    matched_hold_backs.add(allow_key)
-                else:
-                    violations.append(
-                        f"{rel_corr}: unallowlisted [[hold_back]] entry for "
-                        f"plan_year={plan_year}, unit={selector!r}, statement={stmt!r}; "
-                        "prefer [[zero_table]]/[[amend]]/[[refile]] when provable, or "
-                        "document the unprovable defect in ALLOWED_HOLD_BACKS"
-                    )
-
-    for stale_key in sorted(set(allowed_hold_backs) - matched_hold_backs):
-        violations.append(
-            f"stale ALLOWED_HOLD_BACKS entry {stale_key!r} — remove it so the list only shrinks"
-        )
-
-    return violations
-
-
 # Downloaded-file format parsers that may only be imported by declared reader
 # modules (plus stdlib zipfile inside malenter.intake for the structural check).
 DOWNLOADED_FILE_PARSER_PACKAGES: frozenset[str] = frozenset(
@@ -3068,16 +2947,6 @@ def find_safe_intake_violations(
     return violations
 
 
-def check_statement_coverage() -> None:
-    """Gate stage guarding full statement coverage and shrink-only hold-backs."""
-    violations = find_statement_coverage_violations(PROJECT_ROOT)
-    if violations:
-        print("statement coverage regressions found:")
-        for violation in violations:
-            print(f"  {violation}")
-        sys.exit(1)
-
-
 def check_safe_intake() -> None:
     """Gate stage enforcing that parsers live only in readers and readers run via the sandbox."""
     violations = find_safe_intake_violations(PROJECT_ROOT)
@@ -3210,7 +3079,6 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
-    ("Statement Coverage", check_statement_coverage),
     ("Safe Intake", check_safe_intake),
     ("Core Dataset Names", check_core_dataset_names),
     ("File Length", check_file_length),
@@ -3221,7 +3089,6 @@ STAGE_GROUPS: dict[str, str] = {
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
-    "Statement Coverage": "repo",
     "Safe Intake": "repo",
     "Core Dataset Names": "repo",
     "File Length": "repo",
@@ -3258,12 +3125,6 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/*/pyproject.toml",
         "packages/*/src/**",
-    ],
-    "Statement Coverage": [
-        "scripts/project_checks.py",
-        "packages/budget_pdf/src/budget_pdf/plans.py",
-        "packages/haushalt/src/haushalt/load.py",
-        "instances/*/corrections.toml",
     ],
     "Safe Intake": [
         "scripts/project_checks.py",

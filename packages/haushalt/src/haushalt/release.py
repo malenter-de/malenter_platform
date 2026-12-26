@@ -5337,9 +5337,19 @@ def format_release_summary(result: ReleaseResult) -> str:
                 lines.append(f"    - page {item['page']}: {item['reason']}")
 
         if plan.skipped_pages:
-            lines.append("  skipped statement pages:")
-            for item in plan.skipped_pages:
-                lines.append(f"    - page {item['page']}: {item['reason']}")
+            if len(plan.skipped_pages) <= 5:
+                lines.append("  skipped statement pages:")
+                for item in plan.skipped_pages:
+                    lines.append(f"    - page {item['page']}: {item['reason']}")
+            else:
+                by_reason: dict[str, list[int]] = {}
+                for item in plan.skipped_pages:
+                    by_reason.setdefault(str(item["reason"]), []).append(int(item["page"]))
+                lines.append(f"  skipped statement pages ({len(plan.skipped_pages)}):")
+                for reason, pgs in by_reason.items():
+                    sample = ", ".join(str(p) for p in pgs[:10])
+                    suffix = " ..." if len(pgs) > 10 else ""
+                    lines.append(f"    - {reason} ({len(pgs)} pages: {sample}{suffix})")
 
         if plan.outlined_pages:
             lines.append(

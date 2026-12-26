@@ -370,6 +370,46 @@ const docsWithDetails = sortedDocuments
 				pageAriaLabel,
 			};
 		});
+		const skippedEntries = doc.skipped_pages ?? [];
+		let skippedMemo = 0;
+		let skippedProjectList = 0;
+		let skippedOther = 0;
+		for (const entry of skippedEntries) {
+			const low = entry.reason.toLowerCase();
+			if (low.includes("teilfinanzplan b")) {
+				skippedProjectList += 1;
+			} else if (low.includes("memo") || low.includes("nachrichtlich")) {
+				skippedMemo += 1;
+			} else {
+				skippedOther += 1;
+			}
+		}
+		const skippedKindParts: string[] = [];
+		if (skippedMemo > 0) {
+			skippedKindParts.push(
+				skippedMemo === 1
+					? t.pages.data.docSkippedMemoOne
+					: fill(t.pages.data.docSkippedMemoMany, { count: skippedMemo }),
+			);
+		}
+		if (skippedProjectList > 0) {
+			skippedKindParts.push(
+				skippedProjectList === 1
+					? t.pages.data.docSkippedProjectListOne
+					: fill(t.pages.data.docSkippedProjectListMany, { count: skippedProjectList }),
+			);
+		}
+		if (skippedOther > 0) {
+			skippedKindParts.push(
+				skippedOther === 1
+					? t.pages.data.docSkippedOtherOne
+					: fill(t.pages.data.docSkippedOtherMany, { count: skippedOther }),
+			);
+		}
+		const skippedPagesLine =
+			skippedKindParts.length > 0
+				? fill(t.pages.data.docSkippedLine, { parts: skippedKindParts.join(", ") })
+				: null;
 		const summaryParts: string[] = [];
 		if (heldBackUnits.length > 0) {
 			summaryParts.push(
@@ -392,6 +432,13 @@ const docsWithDetails = sortedDocuments
 					: fill(t.pages.data.docsUnreadableTaxShortMany, { count: unreadableTaxOverviews.length }),
 			);
 		}
+		if (skippedEntries.length > 0) {
+			summaryParts.push(
+				skippedEntries.length === 1
+					? t.pages.data.docsSkippedShortOne
+					: fill(t.pages.data.docsSkippedShortMany, { count: skippedEntries.length }),
+			);
+		}
 		return {
 			doc,
 			uniqueLabel: docUniqueLabels[docIdx],
@@ -400,11 +447,15 @@ const docsWithDetails = sortedDocuments
 			heldBackUnits,
 			correctionLines,
 			unreadableTaxOverviews,
+			skippedPagesLine,
 		};
 	})
 	.filter(
 		(entry) =>
-			entry.heldBackUnits.length > 0 || entry.correctionLines.length > 0 || entry.unreadableTaxOverviews.length > 0,
+			entry.heldBackUnits.length > 0 ||
+			entry.correctionLines.length > 0 ||
+			entry.unreadableTaxOverviews.length > 0 ||
+			entry.skippedPagesLine !== null,
 	);
 
 const dataTrail = [
@@ -1062,7 +1113,8 @@ if (supplementedPlanYears.length > 0) {
 					<h3 class="sub-heading">
 						{totalHeldBack > 0 ? t.pages.data.docsDetailsHeading : t.pages.data.docsDetailsHeadingNoHeldBack}
 					</h3>
-					{docsWithDetails.map(({ summaryLabel, heldBackUnits, correctionLines, unreadableTaxOverviews }) => (
+					{docsWithDetails.map(
+						({ summaryLabel, heldBackUnits, correctionLines, unreadableTaxOverviews, skippedPagesLine }) => (
 						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold data-print-expand>
 							<summary class="doc-detail-summary">{summaryLabel}</summary>
 							<div class="doc-detail-body">
@@ -1101,6 +1153,11 @@ if (supplementedPlanYears.length > 0) {
 										</ul>
 									</div>
 								)}
+								{skippedPagesLine !== null && (
+									<p class="doc-skipped-summary" data-doc-skipped-pages>
+										{skippedPagesLine}
+									</p>
+								)}
 								{correctionLines.length > 0 && (
 									<CorrectionNotice
 										items={correctionLines}
@@ -1110,7 +1167,8 @@ if (supplementedPlanYears.length > 0) {
 								)}
 							</div>
 						</details>
-					))}
+					),
+					)}
 				</div>
 			)}
 
@@ -1802,6 +1860,12 @@ if (supplementedPlanYears.length > 0) {
 	min-width: 0;
 	display: grid;
 	gap: 0.35rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.doc-skipped-summary {
+	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);
 }

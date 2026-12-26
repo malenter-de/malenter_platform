@@ -435,6 +435,24 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 			}
 		}
 
+		// Inject M3 skipped_pages (4 memo + 250 Teilfinanzplan B) onto the 2025 document to verify
+		// /daten/ and /en/data/ fold them into ONE quiet line per document without listing 250 pages.
+		const manySkippedPages = [
+			...[76, 86, 92, 93].map((page) => ({ page, reason: "memo page (nachrichtlich)" })),
+			...Array.from({ length: 250 }, (_, idx) => ({
+				page: 100 + idx,
+				reason: "Teilfinanzplan B (project investment list; not yet read)",
+			})),
+		];
+		const skippedDocsPath = path.join(arsDir, "documents.json");
+		const skippedDocsPayload = JSON.parse(await readFile(skippedDocsPath, "utf8"));
+		for (const d of skippedDocsPayload.documents) {
+			if (d.plan_year === 2025 && d.kind === "budget_plan") {
+				d.skipped_pages = manySkippedPages;
+			}
+		}
+		await writeFile(skippedDocsPath, `${JSON.stringify(skippedDocsPayload, null, "\t")}\n`, "utf8");
+
 		// Regenerate caveats/series/income/topics/etc. via gen-fixture-income.py.
 		await enrichApiDir(apiDir);
 
@@ -476,11 +494,30 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 		);
 		assert.deepEqual(zeroSlices, [], `the ring draws a slice for a part of 0 EUR:\n${zeroSlices.join("\n")}`);
 
-		// 4. Data pages display tax_overview_unreadable (p. 15) in both DE and EN.
-		for (const route of ["daten/index.html", "en/data/index.html"]) {
+		// 4. Data pages display tax_overview_unreadable (p. 15) and ONE quiet skipped_pages line in both DE and EN.
+		for (const [route, expectedSkippedRe] of [
+			[
+				"daten/index.html",
+				/Nicht eingelesen: 4 nachrichtliche Seiten, 250 Seiten Teilfinanzplan B \(Maßnahmenlisten\)\./,
+			],
+			["en/data/index.html", /Not read: 4 memo pages, 250 Teilfinanzplan B pages \(project lists\)\./],
+		]) {
 			const html = await readFile(path.join(distDir, route), "utf8");
 			assert.match(html, /data-doc-unreadable-tax/, `${route}: missing data-doc-unreadable-tax`);
 			assert.match(html, /#page=15/, `${route}: missing #page=15 link for unreadable tax overview`);
+			const skippedLines = html.match(/data-doc-skipped-pages/g) ?? [];
+			assert.equal(skippedLines.length, 1, `${route}: expected exactly 1 quiet skipped-pages line`);
+			assert.match(html, expectedSkippedRe, `${route}: skipped-pages quiet line text mismatch`);
+			// Must NEVER list individual page numbers for 250 skipped pages.
+			assert.doesNotMatch(html, /#page=349/, `${route}: must not list 250 individual skipped page numbers`);
+		}
+		// No page other than /daten/ and /en/data/ may render data-doc-skipped-pages.
+		for (const file of await walkFiles(distDir)) {
+			if (!file.endsWith(".html")) continue;
+			const rel = path.relative(distDir, file);
+			if (rel === "daten/index.html" || rel === "en/data/index.html") continue;
+			const html = await readFile(file, "utf8");
+			assert.doesNotMatch(html, /data-doc-skipped-pages/, `${rel}: skipped pages belong only on /daten/ and /en/data/`);
 		}
 
 		// 5. Method pages omit #held-back and keep corrections link.

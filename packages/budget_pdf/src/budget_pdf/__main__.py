@@ -30,7 +30,7 @@ from budget_pdf.export import (
     amount_lines,
     table_line,
 )
-from budget_pdf.plans import read_tables
+from budget_pdf.plans import INTENTIONAL_SKIP_REASONS, read_tables
 from budget_pdf.text import read_pages
 from haushaltsrecht import UnknownStateError, get_state_profile
 
@@ -135,9 +135,15 @@ def inspect_document(path: Path, *, state: str = "SH") -> dict[str, Any]:
             f"  {verdict.status}: {table.statement}{supp} {unit}, pages {table.pages}: "
             f"{'; '.join(reasons[:4])}"
         )
+    intentional_by_reason: dict[str, list[int]] = {}
     for number, reason in reading.skipped:
-        attention = True
-        detail_lines.append(f"  skipped page {number}: {reason}")
+        if reason in INTENTIONAL_SKIP_REASONS:
+            intentional_by_reason.setdefault(reason, []).append(number)
+        else:
+            attention = True
+            detail_lines.append(f"  skipped page {number}: {reason}")
+    for reason, nums in intentional_by_reason.items():
+        detail_lines.append(f"  not read ({len(nums)} page(s), {format_pages(nums)}): {reason}")
 
     return {
         "sha256": digest,
