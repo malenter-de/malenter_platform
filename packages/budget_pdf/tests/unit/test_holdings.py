@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -591,3 +592,129 @@ def test_r2_l7_scan_only_document_reports_unreadable_pages_in_skipped() -> None:
     skipped_pages = [pno for pno, _reason in reading.skipped]
     assert 99 in skipped_pages
     assert 100 in skipped_pages
+
+
+def test_r3_l3a_reader_detects_printed_eur_scale_instead_of_hardcoding_teur() -> None:
+    """R3 LOW-3: reader detects printed 'in EUR' scale on the page rather than hardcoding TEUR."""
+    nr13_eur_lines = [
+        _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+        _line([_w(74, "Name", 650), _w(210, "Stammkapital", 650)]),
+        _line([_w(324, "2023", 635), _w(361, "2024", 635), _w(397, "2025", 635)]),
+        _line([_w(215, "in", 625), _w(228, "EUR", 625), _w(255, "in", 625), _w(268, "EUR", 625)]),
+        _line(
+            [
+                _w(138, "1", 611),
+                _w(223, "2", 611),
+                _w(259, "3", 611),
+                _w(295, "4", 611),
+                _w(331, "5", 611),
+                _w(367, "6", 611),
+                _w(403, "7", 611),
+            ]
+        ),
+        _line([_w(74, "I.", 598), _w(84, "Sondervermögen", 598)]),
+        _line(
+            [
+                _w(74, "1)", 585),
+                _w(84, "Badebetrieb", 585),
+                _w(218, "350.000", 585),
+                _w(256, "350.000", 585),
+                _w(295, "100%", 585),
+                _w(328, "-135.000", 585),
+            ]
+        ),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=10, lines=nr13_eur_lines)],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    by_metric = {f.metric: f for f in reading.facts}
+    assert by_metric["capital"].value == Decimal("350000")
+    assert by_metric["capital"].precision_eur == 1
+    assert by_metric["holder_payment"].value == Decimal("-135000")
+    assert by_metric["holder_payment"].precision_eur == 1
+
+
+def test_r3_l3b_custom_form_drives_nr14_annex44_and_unit_tokens_without_sh_words() -> None:
+    """R3 LOW-3: Nr. 14, Annex 4.4 and unit tokens come from HoldingsOverviewForm, not SH literals."""
+    assert SCHLESWIG_HOLSTEIN.holdings_overview_form is not None
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.holdings_overview_form,
+        statute_heading_tokens=("art. 90",),
+        nr14_heading_tokens=("schedule 14",),
+        nr14_title_tokens=("financial position summary",),
+        nr14_row_index_tokens=("row-no",),
+        nr14_header_skip_tokens=("municipal holdings",),
+        nr14_row_rules=(("equity end", "equity", 1, "explicit_year"),),
+        annex44_heading_tokens=("annex 9 holdings overview",),
+        annex44_year_header_tokens=("fy",),
+        unit_scale_tokens=(("keur", 1_000), ("eur", 1)),
+        footnote_number_prefixes=("netincome",),
+    )
+    other_state = replace(SCHLESWIG_HOLSTEIN, code="XX", holdings_overview_form=custom_form)
+
+    nr14_page = Page(
+        number=20,
+        lines=[
+            _line([_w(50, "Art. 90 Schedule 14", 760)]),
+            _line([_w(50, "Municipal Holdings", 745)]),
+            _line([_w(50, "North Energy Ltd", 730)]),
+            _line([_w(140, "Financial Position Summary", 715)]),
+            _line([_w(60, "Row-No", 695), _w(430, "in", 695), _w(445, "kEUR", 695)]),
+            _line([_w(70, "1.", 660), _w(100, "Equity end 2024", 660), _w(435, "907", 660)]),
+        ],
+    )
+    annex_page = Page(
+        number=21,
+        lines=[
+            _line([_w(72, "Annex 9 Holdings Overview", 720)]),
+            _line([_w(324, "2023", 635), _w(361, "2024", 635)]),
+            _line([_w(434, "FY", 629), _w(461, "in", 629), _w(474, "kEUR", 629)]),
+            _line(
+                [
+                    _w(138, "1", 611),
+                    _w(223, "2", 611),
+                    _w(259, "3", 611),
+                    _w(295, "4", 611),
+                    _w(331, "5", 611),
+                    _w(367, "6", 611),
+                    _w(403, "7", 611),
+                    _w(476, "8", 611),
+                ]
+            ),
+            _line([_w(74, "III.", 598), _w(90, "Companies", 598)]),
+            _line(
+                [
+                    _w(74, "North Energy Ltd", 580),
+                    _w(222, "500", 580),
+                    _w(263, "500", 580),
+                    _w(292, "100%", 580),
+                    _w(335, "10", 580),
+                    _w(371, "20", 580),
+                    _w(436, "2023", 580),
+                    _w(475, "85", 580),
+                ]
+            ),
+            _line([_w(74, "1 netincome note", 540)]),
+        ],
+    )
+    reading = read_holdings_pages(
+        [nr14_page, annex_page],
+        document_kind="annual_accounts",
+        document_year=2024,
+        profile=other_state,
+    )
+    by_key = {(f.printed_name, f.fiscal_year, f.metric): f.value for f in reading.facts}
+    assert by_key[("North Energy Ltd", 2024, "equity")] == Decimal("907000")
+    assert by_key[("North Energy Ltd", 2023, "result")] == Decimal("85000")
+
+
+def test_r3_l3c_every_holdings_overview_form_field_is_consumed_by_reader() -> None:
+    """R3 LOW-3: HoldingsOverviewForm carries no dead fields unread by budget_pdf.holdings."""
+    holdings_src = (
+        Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "holdings.py"
+    ).read_text(encoding="utf-8")
+    unread = [f.name for f in fields(HoldingsOverviewForm) if f"form.{f.name}" not in holdings_src]
+    assert unread == [], f"Unused HoldingsOverviewForm fields: {unread}"
