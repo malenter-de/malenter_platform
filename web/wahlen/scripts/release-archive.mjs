@@ -196,9 +196,9 @@ export async function validateFrozenApiDir(apiDir, options = {}) {
  * Read and verify open release files described by `<dataDir>/manifest.json`
  * and return sorted `{ rel: "daten/<file>", data: Buffer }` entries.
  * @param {string} dataDir
- * @param {{ expectedLabel: string; strictDir: boolean }} options
+ * @param {{ expectedLabel: string; allowedExtra?: Set<string> }} options
  */
-async function collectAndValidateOpenDataFiles(dataDir, { expectedLabel, strictDir }) {
+async function collectAndValidateOpenDataFiles(dataDir, { expectedLabel, allowedExtra = new Set() }) {
 	const manifestFull = path.join(dataDir, MANIFEST_FILENAME);
 	if (!existsSync(manifestFull)) {
 		throw new Error(`Open data directory "${dataDir}" is missing required ${MANIFEST_FILENAME}.`);
@@ -262,11 +262,9 @@ async function collectAndValidateOpenDataFiles(dataDir, { expectedLabel, strictD
 		entries.push({ rel: `${DATEN_PREFIX}${name}`, data });
 	}
 
-	if (strictDir) {
-		for (const dirent of await readdir(dataDir, { withFileTypes: true })) {
-			if (!listed.has(dirent.name)) {
-				throw new Error(`Open data directory "${dataDir}" contains unlisted entry: ${dirent.name}`);
-			}
+	for (const dirent of await readdir(dataDir, { withFileTypes: true })) {
+		if (!listed.has(dirent.name) && !allowedExtra.has(dirent.name)) {
+			throw new Error(`Open data directory "${dataDir}" contains unlisted entry: ${dirent.name}`);
 		}
 	}
 
@@ -304,12 +302,11 @@ export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
 	const datenEntries = hasRootManifest
 		? await collectAndValidateOpenDataFiles(resolvedSource, {
 				expectedLabel: validation.releaseLabel,
-				strictDir: false,
+				allowedExtra: new Set(["api"]),
 			})
 		: hasDatenDir
 			? await collectAndValidateOpenDataFiles(path.join(resolvedSource, "daten"), {
 					expectedLabel: validation.releaseLabel,
-					strictDir: true,
 				})
 			: [];
 
@@ -327,8 +324,14 @@ export async function packReleaseArchive({ sourceDir, outFile, specPath }) {
 	}
 	entries.push({ name: CHECKSUM_FILENAME, data: Buffer.from(`${sumLines.join("\n")}\n`, "utf8") });
 
+	const defaultOutDir = hasRootManifest ? path.dirname(resolvedSource) : resolvedSource;
+	const targetFile = path.resolve(outFile ?? path.join(defaultOutDir, ARCHIVE_FILENAME));
+	if (hasRootManifest && (targetFile === resolvedSource || targetFile.startsWith(`${resolvedSource}${path.sep}`))) {
+		throw new Error(
+			`Refusing to write archive inside the release folder "${resolvedSource}": pass an --out path outside it.`,
+		);
+	}
 	const archiveBuf = createDeterministicTarGz(entries);
-	const targetFile = path.resolve(outFile ?? path.join(resolvedSource, ARCHIVE_FILENAME));
 	await mkdir(path.dirname(targetFile), { recursive: true });
 	await writeFile(targetFile, archiveBuf);
 
@@ -412,7 +415,6 @@ export async function unpackAndVerifyReleaseArchive({ archivePath, outDir, expec
 		datenDir = path.join(resolvedOut, "daten");
 		const datenEntries = await collectAndValidateOpenDataFiles(datenDir, {
 			expectedLabel: validation.releaseLabel,
-			strictDir: true,
 		});
 		dataFileCount = datenEntries.length;
 	}
