@@ -122,7 +122,15 @@ function assertCleanBriefFile(file, locale, label, maxChars = MAX_BRIEF_FILE_CHA
 	assert.equal(nonEmptyLines.at(-1), expectedEnd, `${label}: last line must be "${expectedEnd}"`);
 	const headSlice = text.slice(0, file.headChars);
 	assert.ok(headSlice.includes(expectedEnd), `${label}: head must reference "${expectedEnd}" truncation check`);
-	assert.match(headSlice, /1\.\s+[\s\S]*5\.\s+/, `${label}: head must include the 5 numbered core rules`);
+	const expectedRules = (locale === "de" ? de : en).compactBrief.headRules;
+	assert.equal(expectedRules.length, 5, `${label}: expected exactly 5 core rules`);
+	for (let r = 0; r < expectedRules.length; r += 1) {
+		assert.ok(
+			headSlice.includes(`${r + 1}. ${expectedRules[r]}`),
+			`${label}: head must include rule ${r + 1} verbatim: "${expectedRules[r]}"`,
+		);
+	}
+	assert.doesNotMatch(headSlice, /^6\.\s/m, `${label}: head must not include a 6th rule`);
 
 	assert.doesNotMatch(text, /\b(?:undefined|null|NaN)\b/, `${label}: must not contain undefined, null, or NaN`);
 	assert.doesNotMatch(text, /\[object\s/, `${label}: must not contain [object ...]`);
@@ -145,7 +153,11 @@ function assertNoAttachmentPrompt(prompt, locale, label) {
 		prompt.length <= MAX_ASK_AI_PROMPT_CHARS,
 		`${label}: prompt length ${prompt.length} exceeds ${MAX_ASK_AI_PROMPT_CHARS}`,
 	);
-	assert.doesNotMatch(prompt, /anzuhängen|anhang|attach/i, `${label}: prompt must never ask for an attachment`);
+	assert.doesNotMatch(
+		prompt,
+		/anzuhängen|anhang|attach|hochladen|hochzuladen|upload|datei\s+(?:senden|schicken)|send\s+(?:a\s+|the\s+)?file/i,
+		`${label}: prompt must never ask for an attachment or file upload`,
+	);
 	if (locale === "de") {
 		assert.match(prompt, /Ich möchte/i, `${label}: DE prompt must be polite first person`);
 		assert.match(prompt, /nicht aus dem Gedächtnis/i, `${label}: DE prompt must forbid answering from memory`);
@@ -1621,7 +1633,10 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		const levyBlock = topicsText.slice(levyStart, levyEnd === -1 ? undefined : levyEnd);
 		assert.equal(levyBlock.includes(locale === "de" ? "5.213.800 €" : "€5,213,800"), false);
 		assert.ok(levyBlock.includes(locale === "de" ? "5.132.800 €" : "€5,132,800"));
-		assert.ok(levyBlock.includes(briefTopicRoute(locale, "taxes")));
+		assert.ok(
+			levyBlock.includes(`${siteOrigin}${briefTopicRoute(locale, "taxes")}`),
+			`${locale}: topics cross-reference must carry the full taxes brief URL when site is set (hh-ask-short F5)`,
+		);
 
 		// F3 restored regression guards (a) & (b): every topic course line names its measure (never "(Ergebnis)" in DE)
 		// and multi-year topic paths use year placeholders instead of pinning /2026/.
@@ -1802,8 +1817,17 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 					`${locale} Q${i + 1}: expected data-derived figure "${figure}" inside its 1–2 files (${urls.join(", ")})`,
 				);
 			}
-			// At least one distinctive answering figure for every question is exclusive to its named 1–2 files
-			// (never leaked/duplicated across unnamed files), proving the prompt picks the exact right file(s).
+			// Every unnamed single file cannot answer the question on its own, and at least one distinctive figure
+			// is exclusive to the named 1–2 files (never leaked across unnamed files); for 2-file questions where
+			// each file owns distinct figures (Q8 tasks+topics, Q10 overview+supplements), every named file contributes.
+			const unnamedFiles = dataFiles.filter((f) => !selectedUrls.has(`${siteOrigin}${f.path}`));
+			for (const uf of unnamedFiles) {
+				assert.equal(
+					expectedFiguresPerQuestion[i].every((figure) => uf.text.includes(figure)),
+					false,
+					`${locale} Q${i + 1}: unnamed file ${uf.path} should not already carry every answering figure`,
+				);
+			}
 			assert.ok(
 				expectedFiguresPerQuestion[i].some((figure) => !unnamedText.includes(figure)),
 				`${locale} Q${i + 1}: at least one answering figure must be unique to its named 1–2 files (${urls.join(", ")})`,
@@ -2010,8 +2034,8 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 			);
 			assert.doesNotMatch(
 				stripTags(html),
-				/anzuhängen|anhang|attach/i,
-				`${rel}: page copy must not mention attaching files`,
+				/anzuhängen|anhang|attach|hochladen|hochzuladen|upload|datei\s+(?:senden|schicken)|send\s+(?:a\s+|the\s+)?file/i,
+				`${rel}: page copy must not mention attaching or uploading files`,
 			);
 			for (const host of ["chatgpt.com", "gemini.google.com", "claude.ai"]) {
 				assert.ok(html.includes(`https://${host}/`), `${rel}: missing link to ${host}`);

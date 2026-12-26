@@ -10,8 +10,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { de } from "../src/copy/de.ts";
+import { briefTopicRoute } from "../src/i18n/routes.ts";
 import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
+import { buildAskAiPrompt, buildExampleQuestionPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
+import { MAX_BRIEF_HEAD_CHARS, renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../src/lib/questions.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
@@ -635,4 +638,484 @@ test("hh-arch-portal L4 (unit): importing routes.ts without a valid [portal] ins
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+function buildMinimalCompactBriefInputs({ areaNames, topics, includeIncomeAndRates = false } = {}) {
+	const ars = "999990000077";
+	const area = { ars, name: "Musterstadt" };
+	const release = { label: "2026-12-22.1", released_at: "2026-12-22T10:00:00Z", licence: "CC-BY-4.0" };
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026 der Gemeinde Musterstadt",
+		official_url: "https://example.invalid/haushalt-2026.pdf",
+		sha256: "b".repeat(64),
+		pages: 320,
+		fetched_at: "2026-01-10T00:00:00Z",
+	};
+	const names = areaNames ?? ["Innere Verwaltung", "Schule und Wissenschaft"];
+	const nodes = [
+		{
+			id: "root",
+			kind: "root",
+			code: "",
+			label: "Gesamthaushalt",
+			parent: null,
+			figures: [{ fiscal_year: 2026, role: "plan", expenses: 12_000_000, income: 11_500_000, result: -500_000 }],
+			financial: [{ fiscal_year: 2026, role: "plan", investing_out: 800_000, borrowing: 0, repayment: 100_000 }],
+		},
+	];
+	for (let a = 0; a < names.length; a += 1) {
+		const areaId = `area-${a + 1}`;
+		const pgId = `pg-${a + 1}`;
+		nodes.push(
+			{
+				id: areaId,
+				kind: "area",
+				code: String(a + 1),
+				label: names[a],
+				parent: "root",
+				figures: [{ fiscal_year: 2026, role: "plan", expenses: 2_000_000, income: 500_000, result: -1_500_000 }],
+			},
+			{
+				id: pgId,
+				kind: "group",
+				code: `${a + 1}.1`,
+				label: `Produktgruppe ${a + 1}.1`,
+				parent: areaId,
+				figures: [{ fiscal_year: 2026, role: "plan", expenses: 2_000_000, income: 500_000, result: -1_500_000 }],
+			},
+		);
+		for (let u = 1; u <= 6; u += 1) {
+			const code = `${a + 1}110${u}`;
+			nodes.push({
+				id: `u-${a + 1}-${u}`,
+				kind: "unit",
+				code,
+				label: `Einrichtung ${a + 1}.${u}`,
+				parent: pgId,
+				unit: { slug: `produktbudget-${code}`, name: `Einrichtung ${a + 1}.${u}`, product_code: code },
+				figures: [{ fiscal_year: 2026, role: "plan", expenses: 300_000 + u * 1_000, income: 50_000, result: -250_000 }],
+			});
+		}
+	}
+	const taskIndex = indexLensTree({
+		area,
+		release,
+		plan_year: 2026,
+		lens: "task",
+		columns: [{ fiscal_year: 2026, role: "plan", source: { kind: "budget_plan", plan_year: 2026 } }],
+		nodes,
+	});
+	const budget = {
+		area,
+		release,
+		plans: [{ plan_year: 2026, document: doc, supplements: [], columns: [{ fiscal_year: 2026, role: "plan" }] }],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { income: 11_500_000, expenses: 12_000_000, result: -500_000 },
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { income: 11_500_000, expenses: 12_000_000, result: -500_000 },
+				},
+				accounts: null,
+			},
+		],
+	};
+	const incomeByYear = new Map();
+	let financeStats = null;
+	if (includeIncomeAndRates) {
+		incomeByYear.set(2026, {
+			area,
+			release,
+			fiscal_year: 2026,
+			default: {
+				source_basis: "plan",
+				figure_kind: "plan",
+				kinds: [
+					{
+						row: 1,
+						slug: "steuern",
+						label: "Steuern und ähnliche Abgaben",
+						amount_eur: 8_200_000,
+						plan_amount_eur: 8_200_000,
+						has_drilldown: true,
+						check: {
+							status: "ok",
+							accounts_sum_eur: 8_200_000,
+							printed_row_eur: 8_200_000,
+							gap_eur: 0,
+							unreported_count: 0,
+						},
+						accounts: [
+							{ item: "4012000", label: "Grundsteuer B", amount_eur: 3_100_000, is_row_fallback: false },
+							{ item: "4013000", label: "Gewerbesteuer", amount_eur: 5_100_000, is_row_fallback: false },
+						],
+						other_units: [],
+						dropped_original_accounts: [],
+						all_dropped_original_accounts: [],
+						sources: [],
+					},
+					{
+						row: 2,
+						slug: "zuwendungen",
+						label: "Zuwendungen und allgemeine Umlagen",
+						amount_eur: 2_300_000,
+						plan_amount_eur: 2_300_000,
+						has_drilldown: true,
+						check: {
+							status: "ok",
+							accounts_sum_eur: 2_300_000,
+							printed_row_eur: 2_300_000,
+							gap_eur: 0,
+							unreported_count: 0,
+						},
+						accounts: [
+							{
+								item: "4111000",
+								label: "Schlüsselzuweisungen vom Land",
+								amount_eur: 2_300_000,
+								is_row_fallback: false,
+							},
+						],
+						other_units: [],
+						dropped_original_accounts: [],
+						all_dropped_original_accounts: [],
+						sources: [],
+					},
+					{
+						row: 5,
+						slug: "gebuehren",
+						label: "Öffentlich-rechtliche Leistungsentgelte",
+						amount_eur: 1_000_000,
+						plan_amount_eur: 1_000_000,
+						has_drilldown: false,
+						check: {
+							status: "ok",
+							accounts_sum_eur: null,
+							printed_row_eur: 1_000_000,
+							gap_eur: null,
+							unreported_count: 0,
+						},
+						accounts: [],
+						other_units: [],
+						dropped_original_accounts: [],
+						all_dropped_original_accounts: [],
+						sources: [],
+					},
+				],
+				levies: {
+					transfers: {
+						row: 15,
+						row_label: "Transferaufwendungen",
+						accounts: [{ item: "5372000", label: "Allgemeine Kreisumlage", amount_eur: 4_800_000 }],
+						dropped_original_accounts: [],
+						check: {
+							status: "ok",
+							accounts_sum_eur: 4_800_000,
+							printed_row_eur: 4_800_000,
+							gap_eur: 0,
+							unreported_count: 0,
+						},
+					},
+				},
+			},
+			planned: null,
+			plan_actual: null,
+			original_plan: null,
+		});
+		financeStats = includeIncomeAndRates === true ? null : includeIncomeAndRates;
+	}
+	return {
+		locale: "de",
+		site: new URL("https://haushalt.malenter.de/"),
+		budget,
+		documents: [doc],
+		series: { area, release, rows: [] },
+		supplements: { area, release, plans: [] },
+		caveats: { area, release, plan_amendments: [], held_back_tables: [] },
+		population: null,
+		financeStats,
+		taxOverview: null,
+		topics: topics ?? [],
+		snapshots: new Map([[2026, { taskIndex, kindIndex: null }]]),
+		incomeByYear,
+		accountsByYear: new Map(),
+		wholeBudgetInterest: null,
+	};
+}
+
+test("hh-ui-notices L4 (unit): buildAskAiPrompt stays <= 1,500 chars even when 4+ topics split", () => {
+	const site = new URL("https://haushalt.malenter.de/");
+	const files = [
+		{
+			topic: "overview",
+			path: "/haushalt-kompakt-1.txt",
+			promptLabel: "Überblick Teil 1 (Jahre, Kassenbestand, Kredite/Zinsen)",
+		},
+		{ topic: "overview", path: "/haushalt-kompakt-2.txt", promptLabel: "Überblick Teil 2 (Schulden, Lücken, Quellen)" },
+		{
+			topic: "overview",
+			path: "/haushalt-kompakt.txt",
+			promptLabel: de.compactBrief.files.overview.promptLabel,
+			isIndex: true,
+		},
+		{ topic: "taxes", path: "/haushalt-steuern.txt", promptLabel: de.compactBrief.files.taxes.promptLabel },
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben-1.txt",
+			promptLabel:
+				"Aufgabenbereiche und Produktgruppen (Innere Verwaltung, Sicherheit und Ordnung, Schulträgeraufgaben)",
+		},
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben-2.txt",
+			promptLabel:
+				"Aufgabenbereiche und Produktgruppen (Kultur und Wissenschaft, Soziale Leistungen, Bauen und Wohnen)",
+		},
+		{
+			topic: "tasks",
+			path: "/haushalt-aufgaben.txt",
+			promptLabel: de.compactBrief.files.tasks.promptLabel,
+			isIndex: true,
+		},
+		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-1.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Innere Verwaltung, Sicherheit und Ordnung)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-2.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Schulträgeraufgaben, Soziale Leistungen)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-3.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Gesundheitsdienste und Sport, Bauen und Wohnen)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten.txt",
+			promptLabel: de.compactBrief.files.units.promptLabel,
+			isIndex: true,
+		},
+		{
+			topic: "investments",
+			path: "/haushalt-investitionen.txt",
+			promptLabel: de.compactBrief.files.investments.promptLabel,
+		},
+		{
+			topic: "supplements",
+			path: "/haushalt-nachtraege-1.txt",
+			promptLabel: "Nachtragshaushalte (vorher und nachher) (2024, 2025)",
+		},
+		{
+			topic: "supplements",
+			path: "/haushalt-nachtraege-2.txt",
+			promptLabel: "Nachtragshaushalte (vorher und nachher) (2026)",
+		},
+		{
+			topic: "supplements",
+			path: "/haushalt-nachtraege.txt",
+			promptLabel: de.compactBrief.files.supplements.promptLabel,
+			isIndex: true,
+		},
+		{ topic: "terms", path: "/haushalt-begriffe.txt", promptLabel: de.compactBrief.files.terms.promptLabel },
+	];
+	for (const locale of ["de", "en"]) {
+		const prompt = buildAskAiPrompt(locale, "Gemeinde Malente", site, files);
+		assert.ok(
+			prompt.length <= MAX_ASK_AI_PROMPT_CHARS,
+			`L4 (${locale}): 4 split topics must fit within ${MAX_ASK_AI_PROMPT_CHARS} chars, got ${prompt.length}`,
+		);
+		for (const topic of ["overview", "taxes", "tasks", "topics", "units", "investments", "supplements", "terms"]) {
+			const topicFiles = files.filter((f) => f.topic === topic);
+			assert.ok(
+				topicFiles.some((f) => prompt.includes(`https://haushalt.malenter.de${f.path}`)),
+				`L4 (${locale}): topic ${topic} must remain reachable in main prompt`,
+			);
+		}
+	}
+});
+
+test("hh-ask-short F1, F2, F5, F6 (unit): taxes/topics split cleanly, long area lists stay <= 900 head chars, full taxes URL in topics, exact split-tasks selection", async () => {
+	const fixtureFinanceStats = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	// F1: taxes and topics split cleanly when exceeding maxChars without dropping figures.
+	const topicsFixture = Array.from({ length: 6 }, (_, idx) => ({
+		id: `topic-${idx + 1}`,
+		name_de: `Alltagsthema ${idx + 1}`,
+		name_en: `Everyday topic ${idx + 1}`,
+		description_de: `Beschreibung für Thema ${idx + 1}.`,
+		description_en: `Description for topic ${idx + 1}.`,
+		measure: "expenses",
+		items: [],
+		core_series: null,
+		synonyms_de: [`Suchbegriff ${idx + 1}A`, `Suchbegriff ${idx + 1}B`],
+		synonyms_en: [`Keyword ${idx + 1}A`, `Keyword ${idx + 1}B`],
+		years: [
+			{
+				fiscal_year: 2026,
+				has_page: true,
+				amount_eur: 100_000 * (idx + 1),
+				own_income_eur: 10_000 * (idx + 1),
+				subsidy_eur: 90_000 * (idx + 1),
+				parts: [{ unit_slug: `produktbudget-1110${idx + 1}` }],
+				accounts:
+					idx === 0
+						? {
+								mode: "rows-fallback",
+								dropped_row_summaries: [{ row: 15, label: "Transferaufwendungen", amount_eur: 4_800_000 }],
+							}
+						: null,
+			},
+		],
+	}));
+
+	const base = buildMinimalCompactBriefInputs({
+		topics: topicsFixture,
+		includeIncomeAndRates: fixtureFinanceStats,
+	});
+	const unsplit = renderCompactBriefs({ ...base, maxChars: 500_000 });
+	const taxesSingle = unsplit.find((f) => f.topic === "taxes");
+	const topicsSingle = unsplit.find((f) => f.topic === "topics");
+	assert.ok(taxesSingle && topicsSingle);
+
+	// F5: cross-reference to taxes file inside topics brief carries full URL when site is set, bare path without site.
+	const expectedTaxesFullUrl = `https://haushalt.malenter.de${briefTopicRoute("de", "taxes")}`;
+	assert.ok(
+		topicsSingle.text.includes(expectedTaxesFullUrl),
+		`F5: topics brief must emit full taxes URL "${expectedTaxesFullUrl}" when site is set`,
+	);
+	const noSiteFiles = renderCompactBriefs({ ...base, site: undefined, maxChars: 500_000 });
+	const noSiteTopics = noSiteFiles.find((f) => f.topic === "topics");
+	assert.ok(
+		noSiteTopics.text.includes(briefTopicRoute("de", "taxes")) && !noSiteTopics.text.includes("https://"),
+		"F5: without site, topics brief falls back to bare path",
+	);
+
+	// F1: tight maxChars forces both taxes and topics to split into numbered parts + base index file.
+	const tightTaxesMax = Math.max(1_350, Math.floor(taxesSingle.chars * 0.72));
+	const splitTaxesSet = renderCompactBriefs({ ...base, maxChars: tightTaxesMax });
+	const taxesParts = splitTaxesSet.filter((f) => f.topic === "taxes" && !f.isIndex);
+	const taxesIndex = splitTaxesSet.find((f) => f.topic === "taxes" && f.isIndex);
+	assert.ok(taxesParts.length >= 2 && taxesIndex, `F1: taxes must split under tight maxChars (${tightTaxesMax})`);
+	const taxesCombined = taxesParts.map((f) => f.text).join("\n");
+	assert.ok(
+		taxesCombined.includes("%") && taxesCombined.includes("Grundsteuer B") && taxesCombined.includes("8.200.000 €"),
+	);
+
+	const tightTopicsMax = Math.max(1_400, Math.floor(topicsSingle.chars * 0.65));
+	const splitTopicsSet = renderCompactBriefs({ ...base, maxChars: tightTopicsMax });
+	const topicsParts = splitTopicsSet.filter((f) => f.topic === "topics" && !f.isIndex);
+	const topicsIndex = splitTopicsSet.find((f) => f.topic === "topics" && f.isIndex);
+	assert.ok(topicsParts.length >= 2 && topicsIndex, `F1: topics must split under tight maxChars (${tightTopicsMax})`);
+	const topicsCombined = topicsParts.map((f) => f.text).join("\n");
+	for (let i = 1; i <= 6; i += 1) {
+		assert.ok(topicsCombined.includes(`Alltagsthema ${i}`), `F1: Alltagsthema ${i} lost when splitting topics`);
+	}
+
+	// F2: 6 areas with very long German names packed into one split chunk must never blow MAX_BRIEF_HEAD_CHARS (900).
+	const longAreaNames = [
+		"Innere Verwaltung und zentrale Verwaltungssteuerung der Gemeinde",
+		"Öffentliche Sicherheit, Ordnung, Brandschutz und Katastrophenhilfe",
+		"Schulträgeraufgaben, Grundschulen und kommunale Bildungsangebote",
+		"Kultur, Wissenschaft, Heimatpflege und kommunale Büchereien",
+		"Soziale Leistungen, Kinderbetreuung, Jugendhilfe und Seniorenarbeit",
+		"Gesundheitsdienste, Sportförderung, Bäder und Freizeitflächen",
+	];
+	const longAreaInputs = buildMinimalCompactBriefInputs({ areaNames: longAreaNames });
+	for (const locale of ["de", "en"]) {
+		const built = renderCompactBriefs({ ...longAreaInputs, locale, maxChars: 2_600 });
+		const splitUnits = built.filter((f) => f.topic === "units" && !f.isIndex);
+		assert.ok(splitUnits.length >= 2, `F2 (${locale}): expected units to split`);
+		for (const f of built) {
+			assert.ok(
+				f.headChars <= MAX_BRIEF_HEAD_CHARS,
+				`F2 (${locale}) ${f.path}: headChars ${f.headChars} exceeded ${MAX_BRIEF_HEAD_CHARS}`,
+			);
+		}
+	}
+
+	// F6: selectTopicFiles exact chunk selection on split tasks (area 4 vs area 2, hit-count beats order, 2-slot cap, unmatched secondary).
+	const site = new URL("https://haushalt.malenter.de/");
+	const splitTaskFiles = [
+		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
+		{ topic: "tasks", path: "/haushalt-aufgaben-1.txt", promptLabel: "Aufgaben (Bereich 1, 2)", areaCodes: ["1", "2"] },
+		{ topic: "tasks", path: "/haushalt-aufgaben-2.txt", promptLabel: "Aufgaben (Bereich 4)", areaCodes: ["4"] },
+		{ topic: "tasks", path: "/haushalt-aufgaben-3.txt", promptLabel: "Aufgaben (Bereich 5)", areaCodes: ["5"] },
+	];
+	// 1-slot left for tasks + areaCodes ["4", "2"]: first preferred ("4") wins over earlier chunk ("2").
+	const qSportCulture = buildExampleQuestionPrompt(
+		"de",
+		"Musterstadt",
+		site,
+		splitTaskFiles,
+		["topics", "tasks"],
+		"Wie viel für Sport und Kultur?",
+		["4", "2"],
+	);
+	assert.ok(qSportCulture.includes("/haushalt-themen.txt") && qSportCulture.includes("/haushalt-aufgaben-2.txt"));
+	assert.equal(
+		qSportCulture.includes("/haushalt-aufgaben-1.txt"),
+		false,
+		"F6: 1 remaining slot picks first-preferred area 4",
+	);
+
+	// Tasks-only (2 slots available) + areaCodes ["4", "2"]: picks BOTH area-4 chunk first, then area-2 chunk.
+	const qTasksOnly = buildExampleQuestionPrompt(
+		"de",
+		"Musterstadt",
+		site,
+		splitTaskFiles,
+		["tasks"],
+		"Vergleich Sport und Kultur?",
+		["4", "2"],
+	);
+	assert.ok(
+		qTasksOnly.indexOf("/haushalt-aufgaben-2.txt") > 0 &&
+			qTasksOnly.indexOf("/haushalt-aufgaben-1.txt") > qTasksOnly.indexOf("/haushalt-aufgaben-2.txt"),
+		"F6: tasks-only picks both matching chunks in preference order (4 before 2)",
+	);
+
+	// Chunk with 2 matching areaCodes beats chunk with 1 matching areaCode.
+	const bothHitFiles = [
+		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
+		{ topic: "tasks", path: "/haushalt-aufgaben-1.txt", promptLabel: "Aufgaben (4)", areaCodes: ["4"] },
+		{ topic: "tasks", path: "/haushalt-aufgaben-2.txt", promptLabel: "Aufgaben (2, 4)", areaCodes: ["2", "4"] },
+	];
+	const qBothHit = buildExampleQuestionPrompt(
+		"de",
+		"Musterstadt",
+		site,
+		bothHitFiles,
+		["topics", "tasks"],
+		"Sport und Kultur?",
+		["4", "2"],
+	);
+	assert.ok(qBothHit.includes("/haushalt-aufgaben-2.txt") && !qBothHit.includes("/haushalt-aufgaben-1.txt"));
+
+	// Secondary split topic with no matching areaCode keeps only primary file (does not attach an unrelated chunk).
+	const qUnmatchedSecondary = buildExampleQuestionPrompt(
+		"de",
+		"Musterstadt",
+		site,
+		splitTaskFiles,
+		["topics", "tasks"],
+		"Unbekannter Bereich?",
+		["9"],
+	);
+	assert.ok(
+		qUnmatchedSecondary.includes("/haushalt-themen.txt") && !qUnmatchedSecondary.includes("/haushalt-aufgaben-"),
+	);
 });
