@@ -308,7 +308,7 @@ export const de = {
 		colMemberSince: "Seit",
 		memberSinceAria: "{date} – amtliche Bekanntmachung für {name} auf {host} öffnen",
 		changesHeading: "Veränderungen seit der Wahl",
-		changesLead: "Sitzwechsel seit der Wahl mit amtlicher Bekanntmachung.",
+		changesLead: "Sitzwechsel seit der Wahl – soweit vorliegend mit amtlicher Bekanntmachung.",
 		changesEmpty: "Seit der Wahl wurden keine Sitzwechsel erfasst.",
 		changeUndated: "Ohne Datumsangabe",
 		changeNoticeLink: "Amtliche Bekanntmachung auf {host} öffnen",
@@ -339,7 +339,6 @@ export const de = {
 		checkedOn: "Geprüft am {date}",
 		sourceLink: "Quelle auf {host} öffnen",
 		sourceLinkAria: "{label}: {title} ({year})",
-		spanRange: "Zeitraum: {from} bis {to}",
 		certaintyLabel: {
 			fixed: "Amtlich festgelegter Tag",
 			window: "Gesetzlicher Zeitraum",

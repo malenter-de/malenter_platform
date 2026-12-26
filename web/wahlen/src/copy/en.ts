@@ -302,7 +302,7 @@ export const en: Copy = {
 		colMemberSince: "Since",
 		memberSinceAria: "{date} – open official notice for {name} on {host}",
 		changesHeading: "Changes since the election",
-		changesLead: "Seat changes since the election with their official notices.",
+		changesLead: "Seat changes since the election, with official notices where at hand.",
 		changesEmpty: "No seat changes have been recorded since the election.",
 		changeUndated: "Undated",
 		changeNoticeLink: "Open official notice on {host}",
@@ -333,7 +333,6 @@ export const en: Copy = {
 		checkedOn: "Checked on {date}",
 		sourceLink: "Open source on {host}",
 		sourceLinkAria: "{label}: {title} ({year})",
-		spanRange: "Period: {from} to {to}",
 		certaintyLabel: {
 			fixed: "Officially fixed day",
 			window: "Span of days laid down by law",

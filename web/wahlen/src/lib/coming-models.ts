@@ -4,7 +4,6 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { ComingList } from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
 import { icsPath } from "./pages.ts";
@@ -21,7 +20,6 @@ export interface ComingEntryModel {
 	readonly certaintyExplanation: string;
 	readonly when: string;
 	readonly fixedIsoDate: string | null;
-	readonly spanText: string | null;
 	readonly year: number;
 	readonly note: string | null;
 	readonly sourceUrl: string;
@@ -46,15 +44,6 @@ export function buildComingViewModel(coming: ComingList, locale: Locale, siteOri
 
 	const entries: ComingEntryModel[] = coming.coming.map((entry) => {
 		const isFixed = entry.certainty === "fixed" && entry.from !== null;
-		const hasSpan =
-			(entry.certainty === "window" || entry.certainty === "calculated") && entry.from !== null && entry.to !== null;
-
-		const spanText = hasSpan
-			? fill(d.spanRange, {
-					from: formatIsoDate(entry.from as string, locale),
-					to: formatIsoDate(entry.to as string, locale),
-				})
-			: null;
 
 		return {
 			kind: entry.kind,
@@ -65,7 +54,6 @@ export function buildComingViewModel(coming: ComingList, locale: Locale, siteOri
 			certaintyExplanation: d.certaintyExplanation[entry.certainty],
 			when: entry.when[locale],
 			fixedIsoDate: isFixed ? entry.from : null,
-			spanText,
 			year: entry.year,
 			note: entry.note ? entry.note[locale] : null,
 			sourceUrl: entry.source_url,

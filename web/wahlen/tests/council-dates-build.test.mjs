@@ -129,7 +129,7 @@ test("dates page and .ics calendar files satisfy order, certainty rules, RFC 554
 		assert.equal(cards.length, 4, `${label}: expected 4 coming cards`);
 		for (const [cardHtml, certainty] of cards) {
 			if (certainty === "fixed") {
-				assert.match(cardHtml, /<time datetime="2027-04-18">/, `${label}: fixed card must use <time>`);
+				assert.match(cardHtml, /<time\b[^>]*datetime="2027-04-18"[^>]*>/, `${label}: fixed card must use <time>`);
 			} else {
 				assert.doesNotMatch(cardHtml, /<time\b/, `${label}: ${certainty} card must not wrap span in <time>`);
 			}

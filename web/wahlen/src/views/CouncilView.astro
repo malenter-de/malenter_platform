@@ -130,6 +130,7 @@ const trailItems = [
 				))}
 			</ol>
 		)}
+		{vm.changes.some((ch) => ch.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}
 	</div>
 </section>
 
