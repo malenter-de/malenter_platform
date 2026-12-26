@@ -237,7 +237,10 @@ def test_r2_l4_mismatched_fetched_at_or_publisher_refused(
         )
     assert _table_counts(conn) == (0, 0, 0, 0, 0)
 
-    wrong_pub = replace(bundle.publisher_source, publisher="Anderes Amt")
+    wrong_pub = replace(
+        bundle.publisher_source,
+        header=replace(bundle.publisher_source.header, publisher="Anderes Amt"),
+    )
     with pytest.raises(LoadError, match=r"publisher.*Anderes Amt"):
         load_election_input(
             conn,
@@ -415,3 +418,15 @@ def test_r2_l8_second_sources_read_back_in_declared_order_not_load_order(
     loaded = read_election_inputs_from_db(conn, ars=bundle.ars)
     assert [s.id for s in loaded[0].sources[1:]] == ["aa-second", "zz-second"]
     assert [sec.sources[0].id for sec in loaded[0].second_sources] == ["aa-second", "zz-second"]
+
+    # Explicit declared order (zz before aa) must also be respected when passed.
+    loaded_declared = read_election_inputs_from_db(
+        conn,
+        ars=bundle.ars,
+        source_order={"buergerentscheid-2024": ("ni-be-2024", "zz-second", "aa-second")},
+    )
+    assert [s.id for s in loaded_declared[0].sources[1:]] == ["zz-second", "aa-second"]
+    assert [sec.sources[0].id for sec in loaded_declared[0].second_sources] == [
+        "zz-second",
+        "aa-second",
+    ]

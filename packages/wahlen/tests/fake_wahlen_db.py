@@ -457,7 +457,7 @@ class FakeWahlenConn:
                     if u["load_id"] == params[0] and not u["is_printed_total"]
                 ]
             )
-        if "FROM wahlen.unit WHERE load_id = %s" in q:
+        if q.startswith("SELECT ") and "FROM wahlen.unit WHERE load_id = %s" in q:
             us = sorted(
                 (u for u in self.units if u["load_id"] == params[0]), key=lambda u: u["position"]
             )

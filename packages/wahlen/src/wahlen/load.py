@@ -28,6 +28,7 @@ from malenter.load import (
 )
 from wahlen._load_db import (
     refresh_place_unit_comparability,
+    refresh_unchanged_load_annotations,
     write_checks_to_db,
     write_load_payload,
 )
@@ -142,9 +143,9 @@ def _check_cross_sources(
         """
         SELECT id
         FROM wahlen.load
-        WHERE election_id = %s AND role = 'primary' AND is_current
+        WHERE election_id = %s AND role = 'primary' AND is_current AND source_key <> %s
         """,
-        (election_id,),
+        (election_id, source_key),
     ).fetchone()
     if primary_row is None:
         return tuple(own_checks), []
@@ -202,6 +203,19 @@ def load_election_input(
     reader_label = reader if reader is not None else default_reader_label(source_decl.format)
     role = source_decl.meta.role
     source_key = source_decl.meta.id
+
+    if fetched_dt.date() != source_decl.meta.retrieved_on:
+        raise LoadError(
+            f"{clean_name}: --fetched-at {fetched_dt.date().isoformat()} does not match "
+            f"retrieved_on {source_decl.meta.retrieved_on.isoformat()} in elections/sources.toml "
+            f"for {source_key!r}"
+        )
+    if publisher_source.publisher != source_decl.meta.publisher:
+        raise LoadError(
+            f"{clean_name}: publisher {publisher_source.publisher!r} in source "
+            f"{publisher_source.id!r} does not match {source_decl.meta.publisher!r} in "
+            f"elections/sources.toml for {source_key!r}"
+        )
 
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
@@ -264,10 +278,10 @@ def load_election_input(
         )
         prev_election = prev_by_id.get(election_id)
 
-        # Idempotency check: same SHA-256 and same reader -> keep payload, sync metadata.
+        # Idempotency check: same SHA-256, reader and role -> keep payload, re-check & sync metadata.
         current_same = cur.execute(
             """
-            SELECT l.id, l.version, l.reader, l.document_id, d.sha256, l.channel, l.licence
+            SELECT l.id, l.version, l.reader, l.document_id, d.sha256, l.channel, l.licence, l.role
             FROM wahlen.load l
             JOIN core.document d ON d.id = l.document_id
             WHERE l.election_id = %s AND l.source_key = %s AND l.is_current
@@ -275,40 +289,14 @@ def load_election_input(
             """,
             (election_id, source_key),
         ).fetchone()
-        if (
+        is_unchanged = (
             current_same is not None
             and str(current_same[4]) == sha256
             and str(current_same[2]) == reader_label
-        ):
-            existing_load_id = int(current_same[0])
-            if (str(current_same[5]), current_same[6]) != (
-                source_decl.meta.channel,
-                source_decl.meta.licence,
-            ):
-                cur.execute(
-                    "UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s",
-                    (source_decl.meta.channel, source_decl.meta.licence, existing_load_id),
-                )
-            refresh_place_unit_comparability(
-                cur,
-                muni_id=muni_id,
-                kind=election_input.kind,
-                places_config=cfg.places,
-                prev_by_id=prev_by_id,
-            )
-            return ElectionLoadResult(
-                election_slug=election_input.slug,
-                source_key=source_key,
-                role=role,
-                load_id=existing_load_id,
-                version=int(current_same[1]),
-                document_id=int(current_same[3]),
-                area_id=muni_id,
-                action="unchanged",
-                checks=(),
-            )
+            and str(current_same[7]) == role
+        )
 
-        # Run every check before writing any payload rows; a red unaccepted check rolls back.
+        # Run every check before writing or refreshing any rows; a red unaccepted check rolls back.
         checks, peer_updates = _check_cross_sources(
             cur,
             election_id=election_id,
@@ -334,6 +322,59 @@ def load_election_input(
             party_registry=cfg.parties,
             party_keys=used_party_keys,
         )
+
+        if is_unchanged and current_same is not None:
+            existing_load_id = int(current_same[0])
+            if (str(current_same[5]), current_same[6]) != (
+                source_decl.meta.channel,
+                source_decl.meta.licence,
+            ):
+                cur.execute(
+                    "UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s",
+                    (source_decl.meta.channel, source_decl.meta.licence, existing_load_id),
+                )
+            refresh_unchanged_load_annotations(
+                cur,
+                load_id=existing_load_id,
+                election_input=election_input,
+                place_ids=place_ids,
+                option_party_map=option_party_map,
+                resolution=resolution,
+                prev_election=prev_election,
+            )
+            refresh_place_unit_comparability(
+                cur,
+                muni_id=muni_id,
+                kind=election_input.kind,
+                places_config=cfg.places,
+                prev_by_id=prev_by_id,
+            )
+            write_checks_to_db(
+                cur,
+                load_id=existing_load_id,
+                checks=checks,
+                accepted_checks=cfg.accepted_checks,
+                election_slug=election_input.slug,
+            )
+            for peer_id, sec_check in peer_updates:
+                write_checks_to_db(
+                    cur,
+                    load_id=peer_id,
+                    checks=(sec_check,),
+                    accepted_checks=cfg.accepted_checks,
+                    election_slug=election_input.slug,
+                )
+            return ElectionLoadResult(
+                election_slug=election_input.slug,
+                source_key=source_key,
+                role=role,
+                load_id=existing_load_id,
+                version=int(current_same[1]),
+                document_id=int(current_same[3]),
+                area_id=muni_id,
+                action="unchanged",
+                checks=checks,
+            )
 
         # Version bump & supersede prior current load while keeping earlier rows intact.
         ver_row = cur.execute(

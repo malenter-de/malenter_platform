@@ -424,6 +424,80 @@ def write_load_payload(
             )
 
 
+def refresh_unchanged_load_annotations(
+    cur: psycopg.Cursor[Any],
+    *,
+    load_id: int,
+    election_input: ElectionInput,
+    place_ids: Mapping[str, int],
+    option_party_map: Mapping[tuple[str, int, int], str | None],
+    resolution: ElectionPlaceResolution,
+    prev_election: tuple[int, str, date] | None,
+) -> None:
+    """Refresh instance-derived ``option.party_key`` and ``place_unit`` rows for an unchanged load."""
+    opt_rows = cur.execute(
+        """
+        SELECT c.kind, c.position, o.position, o.id, o.party_key
+        FROM wahlen.option o
+        JOIN wahlen.contest c ON c.id = o.contest_id
+        WHERE c.load_id = %s
+        """,
+        (load_id,),
+    ).fetchall()
+    for row in opt_rows:
+        ckind, cpos, opos, oid, existing_key = (
+            str(row[0]),
+            int(row[1]),
+            int(row[2]),
+            int(row[3]),
+            row[4],
+        )
+        new_key = option_party_map.get((ckind, cpos, opos))
+        if new_key != existing_key:
+            cur.execute("UPDATE wahlen.option SET party_key = %s WHERE id = %s", (new_key, oid))
+
+    cur.execute(
+        """
+        DELETE FROM wahlen.place_unit
+        WHERE unit_id IN (SELECT id FROM wahlen.unit WHERE load_id = %s)
+        """,
+        (load_id,),
+    )
+    unit_rows = cur.execute(
+        """
+        SELECT id, source_ref
+        FROM wahlen.unit
+        WHERE load_id = %s AND NOT is_printed_total
+        """,
+        (load_id,),
+    ).fetchall()
+    unit_id_by_ref = {str(r[1]): int(r[0]) for r in unit_rows}
+    for rp in resolution.places:
+        pid = place_ids[rp.place.slug]
+        comparable, br_de, br_en = _place_comparability(
+            rp.place, rp.period_index, election_input, prev_election
+        )
+        for unit in rp.units:
+            uid = unit_id_by_ref[unit.source_ref]
+            cur.execute(
+                """
+                INSERT INTO wahlen.place_unit (
+                    place_id, unit_id, comparable, break_reason_de,
+                    break_reason_en, evidence, evidence_en
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    pid,
+                    uid,
+                    comparable,
+                    br_de,
+                    br_en,
+                    rp.period.evidence.de,
+                    rp.period.evidence.en,
+                ),
+            )
+
+
 def write_checks_to_db(
     cur: psycopg.Cursor[Any],
     *,

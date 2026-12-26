@@ -8,7 +8,7 @@ JSON answers through the exact same answer layer as :mod:`wahlen.freeze`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -71,6 +71,7 @@ def read_election_inputs_from_db(
     *,
     ars: str,
     election_slugs: Sequence[str] | None = None,
+    source_order: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
@@ -117,15 +118,21 @@ def read_election_inputs_from_db(
 
             load_rows = cur.execute(
                 """
-                SELECT id, role
+                SELECT id, role, source_key
                 FROM wahlen.load
                 WHERE election_id = %s AND is_current
-                ORDER BY CASE WHEN role = 'primary' THEN 0 ELSE 1 END, id ASC
+                ORDER BY CASE WHEN role = 'primary' THEN 0 ELSE 1 END, source_key ASC
                 """,
                 (elec_id,),
             ).fetchall()
             primary_ids = [int(r[0]) for r in load_rows if str(r[1]) == "primary"]
-            second_ids = [int(r[0]) for r in load_rows if str(r[1]) == "second_source"]
+            second_pairs = [
+                (int(r[0]), str(r[2])) for r in load_rows if str(r[1]) == "second_source"
+            ]
+            if source_order is not None and slug in source_order:
+                declared = {k: idx for idx, k in enumerate(source_order[slug])}
+                second_pairs.sort(key=lambda pair: (declared.get(pair[1], len(declared)), pair[1]))
+            second_ids = [pair[0] for pair in second_pairs]
             if not primary_ids:
                 continue
 
@@ -187,7 +194,8 @@ def freeze_from_db(
 ) -> list[Path]:
     """Read loaded elections from PostgreSQL and write validated frozen JSON answers."""
     cfg = load_elections_instance(instance_dir)
-    inputs = read_election_inputs_from_db(connection, ars=cfg.area.ars)
+    declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
+    inputs = read_election_inputs_from_db(connection, ars=cfg.area.ars, source_order=declared_order)
     if not inputs:
         raise ValueError(f"No loaded primary elections found in database for ARS {cfg.area.ars!r}")
 
