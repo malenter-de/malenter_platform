@@ -6,6 +6,8 @@ Usage::
         [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
     python -m wahlen load --instance <name> --source <id> --fetched-at <iso-date> \\
         [--companion <field-names.xlsx>] <file> [<file> ...]
+    python -m wahlen release --instance <name> --out <folder> --released-by <name> \\
+        [--note <text>] [--spec <path>]
     python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
@@ -25,10 +27,11 @@ from election_files import ElectionFileError, reading_to_json
 from malenter.areas import AreaError
 from malenter.config import ConfigError, database_url
 from malenter.db import psycopg_url
-from malenter.freeze import YAML_ERROR, ContractValidationError
+from malenter.freeze import YAML_ERROR, ContractValidationError, ProblemError
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.intake import IntakeError, IntakeException
 from malenter.load import LoadError
+from malenter.release import ReleaseError
 from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
 from wahlen.freeze import SourceHashMismatchError, freeze_instance
@@ -39,6 +42,8 @@ from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
 from wahlen.reader import read_election_file_sandboxed
 from wahlen.records import check_records_freshness
+from wahlen.release import format_wahlen_release_summary
+from wahlen.release import release as release_elections
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -190,6 +195,38 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="One or more archived election files (.zip, .csv, .xls, or .xlsx).",
     )
+
+    release_p = sub.add_parser(
+        "release",
+        help="Release checked elections into published.wahlen_*, open files and frozen API answers.",
+    )
+    release_p.add_argument(
+        "--instance",
+        required=True,
+        help="Instance directory path or bare instance name under instances/.",
+    )
+    release_p.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output root directory; release files are written into <out>/wahlen/<label>/.",
+    )
+    release_p.add_argument(
+        "--released-by",
+        required=True,
+        help="Name of the person releasing this version (recorded in core.release).",
+    )
+    release_p.add_argument(
+        "--note",
+        default=None,
+        help="Optional release note describing what changed since the previous release.",
+    )
+    release_p.add_argument(
+        "--spec",
+        type=Path,
+        default=None,
+        help="Optional path to spec/api/wahlen.openapi.yaml.",
+    )
     return parser
 
 
@@ -280,6 +317,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{res.action} load_id={res.load_id} version={res.version}"
                 )
             return 0
+        if args.command == "release":
+            instance_dir = resolve_instance_dir(args.instance)
+            instance = load_instance(instance_dir)
+            conninfo = psycopg_url(database_url())
+            with psycopg.connect(conninfo) as conn:
+                rel_result = release_elections(
+                    conn,
+                    instance,
+                    released_by=args.released_by,
+                    out_dir=args.out,
+                    note=args.note,
+                    spec_path=args.spec,
+                )
+            print(format_wahlen_release_summary(rel_result))
+            return 0
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
             today = args.today if args.today is not None else datetime.now(UTC).date()
@@ -304,7 +356,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         PartyMappingError,
         PlaceAssignmentError,
         PlaceConfigError,
+        ProblemError,
         ReadingContradictionError,
+        ReleaseError,
         SandboxError,
         SourceHashMismatchError,
         ValueError,

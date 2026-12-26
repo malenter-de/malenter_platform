@@ -83,7 +83,7 @@ their rights are pinned table by table in the database test suite:
 |---|---|---|
 | `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the eight platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
 | `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence), `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
-| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`, with their sequences). No access to `intake`. |
+| `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
 | `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population`, `published.finanzstatistik_indicator` and `published.termine_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
 ## Changes outside the platform schemas
@@ -197,11 +197,11 @@ loader, no publishing:
    in manifest `order` (for example `budget-release --require-complete`,
    `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
    `population-freeze` for `bevoelkerung`; `finance-stats-release` and
-   `finance-stats-freeze` for `finanzstatistik`). A dataset that omits
-   `[commands.release]` (such as `wahlen` until `wa-release` adds
-   `published.wahlen_*`) is loaded normally, noted in one line of `--plan`, and
-   omitted from release and `--compare` so live rebuilds and `--compare` finish
-   cleanly for the released datasets.
+   `finance-stats-freeze` for `finanzstatistik`; `wahlen-data-release` for
+   `wahlen`, which exports both the open files and the frozen `api/` folder). A
+   dataset that omits `[commands.release]` is loaded normally, noted in one line
+   of `--plan`, and omitted from release and `--compare` so live rebuilds and
+   `--compare` finish cleanly for the released datasets.
 
 If a source file under `instances/<name>/sources/*.toml` names an unknown
 dataset or one whose package is not installed, `just pipeline` reports that

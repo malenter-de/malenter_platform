@@ -279,19 +279,34 @@ def test_cli_load_and_release_argument_parsing_and_missing_db_url(
     )
     assert rc == 1
     assert DATABASE_URL_ENV in capsys.readouterr().err
-    with pytest.raises(SystemExit) as exc_rel:
-        parser.parse_args(
-            [
-                "release",
-                "--instance",
-                str(bundle.instance_dir),
-                "--out",
-                str(tmp_path / "out"),
-                "--released-by",
-                "Tester",
-            ]
-        )
-    assert exc_rel.value.code == 2
+    parsed_rel = parser.parse_args(
+        [
+            "release",
+            "--instance",
+            str(bundle.instance_dir),
+            "--out",
+            str(tmp_path / "out"),
+            "--released-by",
+            "Tester",
+        ]
+    )
+    assert parsed_rel.command == "release"
+    assert Path(parsed_rel.instance) == bundle.instance_dir
+    assert Path(parsed_rel.out) == tmp_path / "out"
+    assert parsed_rel.released_by == "Tester"
+    rc_rel = wahlen_main(
+        [
+            "release",
+            "--instance",
+            str(bundle.instance_dir),
+            "--out",
+            str(tmp_path / "out"),
+            "--released-by",
+            "Tester",
+        ]
+    )
+    assert rc_rel == 1
+    assert DATABASE_URL_ENV in capsys.readouterr().err
     assert sys.executable  # keep import clean
 
 

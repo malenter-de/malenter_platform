@@ -12,14 +12,15 @@
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
 > [`packages/finanzstatistik/`](packages/finanzstatistik/),
 > [`packages/termine/`](packages/termine/README.md),
-> [`packages/wahlen/`](packages/wahlen/README.md) — internal schema `wahlen`
-> and transactional loader built, `published.wahlen_*` release next), the
+> [`packages/wahlen/`](packages/wahlen/README.md) — internal schema `wahlen`,
+> transactional loader and `published.wahlen_*` release with CSV/Parquet/API
+> export), the
 > static budget portal ([`web/haushalt/`](web/haushalt/), live at
 > `haushalt.malenter.de`), its deploy workflow
 > ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)), and
 > the elections portal ([`web/wahlen/`](web/wahlen/)).
-> Still the plan: a running API server, the MCP server, the elections release
-> tables (`published.wahlen_*`), the remaining applications (council,
+> Still the plan: a running API server, the MCP server, the remaining
+> applications (council,
 > environment), and the platform host — [AGENTS.md](AGENTS.md) and
 > [ROADMAP.md](ROADMAP.md) track what is built. This document gathers what
 > the applications behind `malenter.de` need in common; each point becomes a

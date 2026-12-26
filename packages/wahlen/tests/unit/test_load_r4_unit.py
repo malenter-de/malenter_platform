@@ -172,19 +172,37 @@ def test_r4_m1_reload_with_changed_reading_payload_creates_new_version(
     assert after_ref.contests[0].question == changed_ref.contests[0].question
 
 
-def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
+def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     tmp_path: Path,
 ) -> None:
-    """L2: load-only wahlen omits release, prints one-line plan note, and live --compare passes."""
+    """L2: wahlen declares release + compare, so live pipeline releases and compares all 4 datasets."""
     inst, _ = _materialize_synthetic_malente(tmp_path)
     reg = datasets.discover_datasets()
 
-    # Create a baseline release root holding the three released datasets (no wahlen baseline).
+    # Create a baseline release root holding all four released datasets (including wahlen's 12 CSVs).
     baseline_root = tmp_path / "baseline"
+    wahlen_csvs = dict.fromkeys(
+        (
+            "elections.csv",
+            "options.csv",
+            "places.csv",
+            "units.csv",
+            "turnout.csv",
+            "votes.csv",
+            "seats.csv",
+            "gaps.csv",
+            "dates.csv",
+            "council.csv",
+            "sources.csv",
+            "checks.csv",
+        ),
+        b"ars\n010550028028\n",
+    )
     baseline_payloads = {
         "haushalt": {"amounts.csv": b"year,amount\n2025,1\n"},
         "bevoelkerung": {"population.csv": b"year,pop\n2025,10000\n"},
         "finanzstatistik": {"indicators.csv": b"year,val\n2025,42\n"},
+        "wahlen": wahlen_csvs,
     }
     for ds_id, files in baseline_payloads.items():
         folder = baseline_root / ds_id / "2026-12-20.1"
@@ -192,7 +210,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
         for fname, content in files.items():
             (folder / fname).write_bytes(content)
 
-    # Plan must have no release:wahlen, note load-only wahlen in one line, and accept --compare.
+    # Plan must include release:wahlen and accept --compare.
     plan_buf = io.StringIO()
     plan_res = pipeline.run_pipeline(
         inst,
@@ -202,11 +220,9 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
         stream=plan_buf,
         registry=reg,
     )
-    assert all(not (s.kind == "release" and s.dataset == "wahlen") for s in plan_res.steps)
-    plan_text = plan_buf.getvalue()
-    assert "No release step declared (load only): wahlen" in plan_text
+    assert any(s.kind == "release" and s.dataset == "wahlen" for s in plan_res.steps)
 
-    # Live run with fake runner must complete exit 0 and compare all three released datasets.
+    # Live run with fake runner must complete exit 0 and compare all four released datasets.
     out_live = tmp_path / "out_live"
     executed_names: list[str] = []
 
@@ -218,7 +234,7 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
             for fname, content in baseline_payloads[step.dataset].items():
                 (rel_dir / fname).write_bytes(content)
             return pipeline.CommandResult(
-                returncode=0, stdout=f"Released {step.dataset} 2026-12-26.1\n", stderr=""
+                returncode=0, stdout="release 2026-12-26.1 (id 1): ok\n", stderr=""
             )
         return pipeline.CommandResult(returncode=0, stdout="", stderr="")
 
@@ -233,9 +249,20 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_load_only_wahlen(
         registry=reg,
     )
     assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 23
-    assert "release:wahlen" not in executed_names
-    assert sorted(live_res.release_labels) == ["bevoelkerung", "finanzstatistik", "haushalt"]
-    assert len(live_res.comparisons) == 3
+    assert "release:wahlen" in executed_names
+    assert sorted(live_res.release_labels) == [
+        "bevoelkerung",
+        "finanzstatistik",
+        "haushalt",
+        "wahlen",
+    ]
+    assert len(live_res.comparisons) == 15
+    assert {c.dataset for c in live_res.comparisons} == {
+        "bevoelkerung",
+        "finanzstatistik",
+        "haushalt",
+        "wahlen",
+    }
     assert all(c.identical for c in live_res.comparisons)
 
 

@@ -39,8 +39,9 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
   [`wahlen`](packages/wahlen/README.md) (internal `wahlen` schema, transactional
-  loader, DB read-back, pipeline wiring, places, parties, checks, answers and
-  freeze; `published.wahlen_*` release next); the budget portal
+  loader, DB read-back, pipeline wiring, places, parties, checks, answers,
+  freeze, and `published.wahlen_*` release with CSV/Parquet/manifest and frozen
+  `api/`); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); the elections portal `web/wahlen/` (Start, All elections, One
   election, Places, One place, Over the years, Turnout, Council, Dates with

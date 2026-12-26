@@ -154,6 +154,12 @@ finance-stats-compare *args:
 wahlen-load *args:
     uv run --locked python -m malenter dataset wahlen load "$@"
 
+# Release checked loaded elections into published.wahlen_*, open files and frozen API answers (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+wahlen-data-release *args:
+    uv run --locked python -m malenter dataset wahlen release "$@"
+
 # Read archived election files and write frozen read-API answers as JSON files
 [group('data')]
 [positional-arguments]

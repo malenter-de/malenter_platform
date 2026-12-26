@@ -20,6 +20,36 @@ args = [
   "{file}",
 ]
 
+[commands.release]
+module = "wahlen"
+subcommand = ["release"]
+recipe = "wahlen-data-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+[compare]
+required = [
+  "elections.csv",
+  "options.csv",
+  "units.csv",
+  "turnout.csv",
+  "votes.csv",
+  "seats.csv",
+  "places.csv",
+  "gaps.csv",
+  "dates.csv",
+  "council.csv",
+  "sources.csv",
+  "checks.csv",
+]
+
 [[test_archives]]
 env = "ELECTION_FILES_FEDERAL_ARCHIVE"
 archive_keys = ["bundeswahlleiterin"]
