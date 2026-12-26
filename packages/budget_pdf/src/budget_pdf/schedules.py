@@ -16,6 +16,7 @@ fixed year, no fixed page, and no database.
 from __future__ import annotations
 
 import re
+from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -39,6 +40,7 @@ from malenter.schedule_reading import (
 )
 
 __all__ = [
+    "SchedulePageCollector",
     "parse_nr17_schedule_page",
     "read_schedules",
     "read_schedules_pages",
@@ -2202,7 +2204,11 @@ def _extract_memo_columns(
         eur_idx: int | None = None
         eur_words: list[Word] = []
         for i, line in enumerate(page.lines):
-            ews = [w for w in line.words if w.text.upper() in {"EUR", "TEUR"}]
+            ews = [
+                w
+                for w in line.words
+                if any(part in {"EUR", "TEUR"} for part in w.text.upper().split())
+            ]
             if len(ews) >= 2:
                 eur_idx = i
                 eur_words = ews
@@ -2494,7 +2500,25 @@ def _parse_cash_flow_memo_pages(
             break
 
     if not out_rows:
-        return None, consumed_pages
+        # Heading and column headers matched cleanly on page 0 without any data rows
+        # (e.g. annual accounts printing the statutory memo header blank with footnotes only).
+        start_pg = pages[start_page_idx]
+        consumed_pages.add(start_pg.number)
+        return (
+            ScheduleTable(
+                schedule=form.key,
+                legal_reference=form.legal_reference,
+                title="Nachrichtlich — Finanzplan / Finanzrechnung",
+                pages=(start_pg.number,),
+                unit_eur=table_scale,
+                is_empty_notice=True,
+                empty_notice_text=(
+                    f"Nachrichtlicher Teil ohne gedruckte Zeilen auf Seite {start_pg.number}."
+                ),
+                check_status="empty_notice",
+            ),
+            consumed_pages,
+        )
 
     out_checks: list[ScheduleCheck] = []
     tol = Decimal("0.02") if table_scale == 1 else Decimal(table_scale)
@@ -2663,13 +2687,13 @@ def read_schedules_pages(
                 if form.layout == "memo_account_table":
                     continue
                 reason = (
-                    f"{form.legal_reference} heading found on page {page.number} "
-                    "without readable table text"
+                    f"{form.legal_reference}: Überschrift auf Seite {page.number} "
+                    "ohne lesbaren Tabellentext."
                 )
                 if page.unknown >= _UNREADABLE_UNKNOWN_THRESHOLD:
                     reason = (
-                        f"{form.legal_reference} on page {page.number} contains "
-                        f"undecodable font glyphs ({page.unknown} unknown characters)"
+                        f"{form.legal_reference} auf Seite {page.number} nicht lesbar: "
+                        f"codierte Schrift ({page.unknown} nicht decodierbare Zeichen)."
                     )
                 candidate_unreadable.append(
                     ScheduleUnreadable(schedule=form.key, page=page.number, reason=reason)
@@ -2702,20 +2726,26 @@ def read_schedules_pages(
                 if p.unknown >= _UNREADABLE_UNKNOWN_THRESHOLD and p.repaired == 0
             ]
             if coded_pages:
-                first_coded = coded_pages[0]
-                span = (
-                    f"pages {coded_pages[0]}–{coded_pages[-1]} ({len(coded_pages)} pages)"
-                    if len(coded_pages) > 1
-                    else f"page {first_coded}"
-                )
+                page_texts_low = {
+                    p.number: _page_lower_text(p)
+                    for p in page_list
+                    if p.unknown < _UNREADABLE_UNKNOWN_THRESHOLD
+                }
                 for mf in missing_forms:
+                    block = _select_coded_block_for_form(coded_pages, page_texts_low, mf)
+                    first_coded = block[0]
+                    span = (
+                        f"den Seiten {block[0]}–{block[-1]} ({len(block)} Seiten)"
+                        if len(block) > 1
+                        else f"Seite {first_coded}"
+                    )
                     unreadable.append(
                         ScheduleUnreadable(
                             schedule=mf.key,
                             page=first_coded,
                             reason=(
-                                f"{mf.legal_reference} not readable: document contains undecodable "
-                                f"coded-font text across {span}"
+                                f"{mf.legal_reference} nicht lesbar: codierte Schrift ohne "
+                                f"lesbaren Text auf {span}."
                             ),
                         )
                     )
@@ -2723,7 +2753,7 @@ def read_schedules_pages(
                 sched_pages = sorted(p for t in tables for p in t.pages)
                 if sched_pages:
                     band_lo = max(1, sched_pages[0] - 5)
-                    band_hi = min(len(page_list), sched_pages[-1] + 5)
+                    band_hi = sched_pages[-1] + 5
                     raster_pages = [
                         p.number
                         for p in page_list
@@ -2736,8 +2766,8 @@ def read_schedules_pages(
                                     schedule=mf.key,
                                     page=raster_pages[0],
                                     reason=(
-                                        f"{mf.legal_reference} not readable: empty text layer "
-                                        f"(raster scan) on page {raster_pages[0]}"
+                                        f"{mf.legal_reference} nicht lesbar: leere Textschicht "
+                                        f"(Rasterscan) auf Seite {raster_pages[0]}."
                                     ),
                                 )
                             )
@@ -2747,6 +2777,114 @@ def read_schedules_pages(
         unreadable=tuple(unreadable),
         pages=len(page_list),
     )
+
+
+def _page_lower_text(page: Page) -> str:
+    return " ".join(_norm_ws(ln.text).lower() for ln in page.lines)
+
+
+def _select_coded_block_for_form(
+    coded_pages: Sequence[int],
+    readable_page_texts: dict[int, str],
+    form: StatutoryScheduleForm,
+) -> list[int]:
+    """Pinpoint the coded-font page block where ``form`` sits using readable section landmarks."""
+    before_pages = [
+        pnum
+        for pnum, txt in readable_page_texts.items()
+        if form.unreadable_before_tokens
+        and any(tok in txt for tok in form.unreadable_before_tokens)
+    ]
+    before_set = set(before_pages)
+    after_pages = [
+        pnum
+        for pnum, txt in readable_page_texts.items()
+        if pnum not in before_set
+        and form.unreadable_after_tokens
+        and any(tok in txt for tok in form.unreadable_after_tokens)
+    ]
+    lo = max(after_pages) if after_pages else None
+    hi = min((p for p in before_pages if lo is None or p > lo), default=None)
+    if lo is not None and hi is not None:
+        between = [p for p in coded_pages if lo < p < hi]
+        if between:
+            return between
+    if lo is not None:
+        after = [p for p in coded_pages if p > lo]
+        if after:
+            return after
+    if hi is not None:
+        before = [p for p in coded_pages if p < hi]
+        if before:
+            return before
+    if readable_page_texts:
+        first_readable = min(readable_page_texts)
+        after_cover = [p for p in coded_pages if p > first_readable]
+        if after_cover:
+            return after_cover
+    return list(coded_pages)
+
+
+class SchedulePageCollector:
+    """Streaming page filter retaining only pages needed for statutory schedule reading.
+
+    Used by :func:`budget_pdf.plans.read_tables` so a large budget plan never
+    buffers unrelated statement pages in memory just to parse schedules at
+    the end of the stream.
+    """
+
+    def __init__(self, profile: StateProfile, *, neighbor_radius: int = 2) -> None:
+        self._forms = tuple(profile.schedule_forms.values())
+        self._neighbor_radius = neighbor_radius
+        self._heading_tokens = tuple(
+            dict.fromkeys(
+                tok for form in self._forms for group in form.heading_all_tokens for tok in group
+            )
+        )
+        self._landmark_tokens = tuple(
+            dict.fromkeys(
+                tok
+                for form in self._forms
+                for tok in (*form.unreadable_after_tokens, *form.unreadable_before_tokens)
+            )
+        )
+        self._recent: deque[Page] = deque(maxlen=neighbor_radius)
+        self._trailing_keep: int = 0
+        self._retained: list[Page] = []
+        self._retained_numbers: set[int] = set()
+
+    def _keep(self, page: Page) -> None:
+        if page.number not in self._retained_numbers:
+            self._retained.append(page)
+            self._retained_numbers.add(page.number)
+
+    def observe(self, page: Page) -> None:
+        """Inspect one streamed page and retain it only if schedules could need it."""
+        if not self._forms:
+            return
+        low = _page_lower_text(page)
+        is_heading_hit = any(tok in low for tok in self._heading_tokens)
+        is_landmark = any(tok in low for tok in self._landmark_tokens)
+        is_coded = page.unknown >= _UNREADABLE_UNKNOWN_THRESHOLD and page.repaired == 0
+        is_empty_body = _is_empty_body_page(page, self._forms)
+
+        if is_heading_hit:
+            for prev in self._recent:
+                self._keep(prev)
+            self._keep(page)
+            self._trailing_keep = self._neighbor_radius
+        elif is_landmark or is_coded or is_empty_body:
+            self._keep(page)
+        elif self._trailing_keep > 0:
+            self._keep(page)
+            self._trailing_keep -= 1
+
+        self._recent.append(page)
+
+    @property
+    def pages(self) -> list[Page]:
+        """Retained candidate pages in original page-number order."""
+        return sorted(self._retained, key=lambda p: p.number)
 
 
 def read_schedules(
@@ -2764,92 +2902,29 @@ def read_schedules(
 
     tokens = tuple(
         dict.fromkeys(
-            tok for form in applicable for group in form.heading_all_tokens for tok in group
+            [
+                *(tok for form in applicable for group in form.heading_all_tokens for tok in group),
+                *(
+                    tok
+                    for form in applicable
+                    for tok in (*form.unreadable_after_tokens, *form.unreadable_before_tokens)
+                ),
+            ]
         )
     )
     total_pages, candidate_pages, pre_unreadable = scan_pages_matching_tokens(
         path, tokens, neighbor_radius=2
     )
-    if not candidate_pages:
-        fallback_unreadable: list[ScheduleUnreadable] = []
-        if document_kind in {"budget_plan", "annual_accounts"} and pre_unreadable:
-            first_p, first_reason = pre_unreadable[0]
-            for form in applicable:
-                if form.layout == "memo_account_table":
-                    continue
-                fallback_unreadable.append(
-                    ScheduleUnreadable(
-                        schedule=form.key,
-                        page=first_p,
-                        reason=f"{form.legal_reference} not readable: {first_reason}",
-                    )
-                )
-        return ScheduleReading(
-            tables=(),
-            unreadable=tuple(fallback_unreadable),
-            pages=total_pages,
-        )
+    merged_pages = sorted(set(candidate_pages) | {p for p, _ in pre_unreadable})
+    if not merged_pages:
+        return ScheduleReading(tables=(), unreadable=(), pages=total_pages)
 
     reading = read_schedules_pages(
-        read_pages(path, candidate_pages),
+        read_pages(path, merged_pages),
         document_kind=document_kind,
         document_year=document_year,
         profile=profile,
     )
-    # Merge fallback unreadable for mandatory schedules missing when scan saw raster/coded pages
-    if document_kind in {"budget_plan", "annual_accounts"} and pre_unreadable:
-        found_keys = {t.schedule for t in reading.tables}
-        seen_unreadable = {u.schedule for u in reading.unreadable}
-        missing = [
-            f
-            for f in applicable
-            if f.key not in found_keys
-            and f.key not in seen_unreadable
-            and f.layout != "memo_account_table"
-        ]
-        if missing:
-            coded = [pno for pno, rsn in pre_unreadable if "glyph" in rsn or "font" in rsn]
-            if coded:
-                span = (
-                    f"pages {coded[0]}–{coded[-1]} ({len(coded)} pages)"
-                    if len(coded) > 1
-                    else f"page {coded[0]}"
-                )
-                extra = [
-                    ScheduleUnreadable(
-                        schedule=mf.key,
-                        page=coded[0],
-                        reason=(
-                            f"{mf.legal_reference} not readable: document contains undecodable "
-                            f"coded-font text across {span}"
-                        ),
-                    )
-                    for mf in missing
-                ]
-            else:
-                sched_pages = sorted(p for t in reading.tables for p in t.pages)
-                band_lo = max(1, sched_pages[0] - 5) if sched_pages else 1
-                band_hi = min(total_pages, sched_pages[-1] + 5) if sched_pages else total_pages
-                raster = [pno for pno, _ in pre_unreadable if band_lo <= pno <= band_hi]
-                if not raster:
-                    raster = [pre_unreadable[0][0]]
-                extra = [
-                    ScheduleUnreadable(
-                        schedule=mf.key,
-                        page=raster[0],
-                        reason=(
-                            f"{mf.legal_reference} not readable: empty text layer "
-                            f"(raster scan) on page {raster[0]}"
-                        ),
-                    )
-                    for mf in missing
-                ]
-            return ScheduleReading(
-                tables=reading.tables,
-                unreadable=(*reading.unreadable, *extra),
-                pages=total_pages,
-            )
-
     return ScheduleReading(
         tables=reading.tables,
         unreadable=reading.unreadable,

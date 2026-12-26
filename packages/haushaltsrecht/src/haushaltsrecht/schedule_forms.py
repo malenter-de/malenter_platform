@@ -119,6 +119,10 @@ class StatutoryScheduleForm:
         r"^seite\s+\d+.*",
         r"^vorbericht\s+\d+.*",
     )
+    # Optional readable-section landmark tokens bracketing where this schedule sits
+    # when its own pages have undecodable coded fonts (used to pinpoint the coded block).
+    unreadable_after_tokens: tuple[str, ...] = ()
+    unreadable_before_tokens: tuple[str, ...] = ()
     stop_heading_tokens: tuple[str, ...] = ("§ 6 abs", "§ 1 abs")
     memo_prefix_tokens: tuple[str, ...] = ("nachrichtlich:", "nachrichtlich")
     footnote_hints: tuple[str, ...] = (
@@ -461,6 +465,8 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
         ("verbindlichkeitenspiegel",),
         ("4.2", "verbindlichkeitenspiegel"),
     ),
+    unreadable_after_tokens=("schlussbilanz",),
+    unreadable_before_tokens=("anlagenspiegel",),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
@@ -902,6 +908,8 @@ SH_EQUITY_RESERVES_5YR_FORM = StatutoryScheduleForm(
         ("rücklagenentwicklung",),
         ("summe eigenkapital", "allgemeine rücklage"),
     ),
+    unreadable_after_tokens=("anlagenspiegel",),
+    unreadable_before_tokens=("ergebnisrechnung",),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -950,6 +958,8 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
         ("schuldenübersicht", "verbindlichkeiten gesamt"),
         ("bilanzposition", "verbindlichkeiten gesamt"),
     ),
+    unreadable_after_tokens=("anlagenspiegel",),
+    unreadable_before_tokens=("ergebnisrechnung",),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(

@@ -54,7 +54,7 @@ from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 
-from budget_pdf.schedules import read_schedules_pages
+from budget_pdf.schedules import SchedulePageCollector, read_schedules_pages
 from budget_pdf.tax_overview import (
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
@@ -1498,12 +1498,14 @@ def read_tables(
     Outlined pages (`Page.outlined`) are collected by number in
     `Reading.outlined`.
     """
-    page_list = list(pages)
+    collector = SchedulePageCollector(profile) if profile.schedule_forms else None
     reading = Reading()
     tables = reading.tables
     read_states: dict[int, _ReadState] = {}
     in_project_list = False
-    for page in page_list:
+    for page in pages:
+        if collector is not None:
+            collector.observe(page)
         reading.pages += 1
         reading.repaired += page.repaired
         reading.unknown += page.unknown
@@ -1686,9 +1688,9 @@ def read_tables(
         inferred_year = document_year
         if inferred_year is None:
             inferred_year = reading.year or (max(reading.years) if reading.years else None)
-        if inferred_year is not None:
+        if inferred_year is not None and collector is not None:
             sched_reading = read_schedules_pages(
-                page_list,
+                collector.pages,
                 document_kind=inferred_kind,
                 document_year=inferred_year,
                 profile=profile,
