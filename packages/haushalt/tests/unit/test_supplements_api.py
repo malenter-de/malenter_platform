@@ -38,6 +38,10 @@ pytestmark = pytest.mark.unit
 
 def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
     from haushalt.answers import compute_lens_unit_checks
+    from haushalt.statement_checks import (
+        compute_accounts_column_checks,
+        compute_cash_checks,
+    )
 
     return replace(
         rel,
@@ -48,6 +52,8 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         supplement_checks=compute_supplement_checks(rel),
         caveat_checks=compute_caveat_checks(rel),
         lens_unit_checks=compute_lens_unit_checks(rel),
+        cash_checks=compute_cash_checks(rel),
+        accounts_column_checks=compute_accounts_column_checks(rel),
     )
 
 

@@ -9,6 +9,7 @@ import {
 	formatIsoDate,
 	formatPercent,
 	formatPoints,
+	formatSharePercent,
 	formatSignedCount,
 } from "../src/lib/format.ts";
 
@@ -30,6 +31,17 @@ test("format helpers render null as dash (never zero) and format German/English 
 	assert.equal(formatIsoDate("2025-02-23", "en"), "23 February 2025");
 	assert.equal(formatGapPeriod("2013-05-26", "2018-05-06", "de"), "2013–2018");
 	assert.equal(formatGapPeriod("2016-06-19", "2016-06-19", "en"), "19 June 2016");
+});
+
+test("formatSharePercent prints '< 0,1 %' / '< 0.1 %' when printed share is 0.0 and votes > 0", () => {
+	assert.equal(formatSharePercent(0, 2, "de"), "<\u00A00,1\u00A0%");
+	assert.equal(formatSharePercent(0, 1, "en"), "<\u00A00.1\u00A0%");
+	assert.equal(formatSharePercent(0.04, 1, "de"), "<\u00A00,1\u00A0%");
+	assert.equal(formatSharePercent(0, 0, "de"), "0,0\u00A0%");
+	assert.equal(formatSharePercent(0, 0, "en"), "0.0%");
+	assert.equal(formatSharePercent(0, null, "de"), "0,0\u00A0%");
+	assert.equal(formatSharePercent(0.1, 4, "de"), "0,1\u00A0%");
+	assert.equal(formatSharePercent(null, 2, "de"), "–");
 });
 
 test("CSV serializer escapes quotes/commas and round-trips through csvDataHref", () => {

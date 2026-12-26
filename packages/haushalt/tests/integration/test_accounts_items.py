@@ -39,6 +39,7 @@ from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.income import compute_income_checks
 from haushalt.load import map_reading, read_pdf
+from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
 
@@ -146,6 +147,8 @@ def _published_release_for_accounts(
     )
     release = replace(release, income_checks=compute_income_checks(release))
     release = replace(release, caveat_checks=compute_caveat_checks(release))
+    release = replace(release, accounts_column_checks=compute_accounts_column_checks(release))
+    release = replace(release, cash_checks=compute_cash_checks(release))
     return release, amounts_by_year
 
 
@@ -177,6 +180,13 @@ def test_archived_accounts_2025_rows_1_2_4_5_7_match_released_figures(
         validator.validate("getAccounts", f"/v1/budget/{_SYNTHETIC_ARS}/accounts/{year}", payload)
         assert all(isinstance(row["items"], list) for row in payload["result"])
         assert all(row["items"] == [] for row in payload["financial"])
+        if year == 2019:
+            col_2018 = next(
+                c for c in payload["columns"] if c["fiscal_year"] == 2018 and c["role"] == "actual"
+            )
+            assert col_2018.get("unfilled") is True, (
+                "JA 2019 prior-year 2018 column must be flagged unfilled"
+            )
 
     acc_2025 = json.loads(
         (out_dir / f"v1/budget/{_SYNTHETIC_ARS}/accounts/2025.json").read_text(encoding="utf-8")

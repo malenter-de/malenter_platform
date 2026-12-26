@@ -324,3 +324,35 @@ test("only a council's gap says that its seats are known", () => {
 	assert.equal(gapMissingLabel("mayor", "votes", "en"), "No vote counts");
 	assert.equal(gapMissingLabel("mayor", "everything", "de"), "Keine amtlichen Zahlen vorliegend");
 });
+
+test("0.0 share with positive votes displays '< 0,1 %' on bars and places table while CSV keeps raw 0", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const contest = pickLeadingContest(detail);
+	assert.ok(contest);
+	const opt = contest.options.find((o) => !o.folded);
+	assert.ok(opt);
+	opt.share_percent = 0;
+	opt.votes = 2;
+	const placeContest = detail.places[0].contests.find((c) => c.kind === contest.kind);
+	assert.ok(placeContest);
+	const placeOpt = placeContest.options.find((o) => o.party_key === opt.party_key);
+	assert.ok(placeOpt);
+	placeOpt.share_percent = 0;
+	placeOpt.votes = 1;
+
+	const bars = buildBarItems(contest, catalogue.parties, "de", new Map(), false);
+	const hitBar = bars.find((b) => b.fullName === opt.printed_name);
+	assert.equal(hitBar?.shareText, "<\u00A00,1\u00A0%");
+
+	const table = buildPlacesTable(detail, contest, catalogue.parties, "de");
+	assert.ok(table);
+	const colIdx = table.parties.findIndex((p) => p.fullName === opt.printed_name);
+	const row = table.rows.find((r) => r.id === `place-${detail.places[0].slug}`);
+	assert.equal(row?.cells[colIdx].shareText, "<\u00A00,1\u00A0%");
+	assert.equal(row?.cells[colIdx].rawShare, 0);
+	const csv = decodeURIComponent(table.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.ok(csv.includes(",0,1,"), "Places CSV must keep raw 0 share figure");
+});

@@ -331,12 +331,15 @@ _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
     "web/haushalt/scripts",
     "web/wahlen/src",
     "web/wahlen/scripts",
+    "web/termine/src",
+    "web/termine/scripts",
     "packages",
     ".github/workflows",
 )
 _PORTAL_DOMAIN_SCAN_FILES: tuple[str, ...] = (
     "web/haushalt/astro.config.mjs",
     "web/wahlen/astro.config.mjs",
+    "web/termine/astro.config.mjs",
     "scripts/check-live.sh",
 )
 _PORTAL_DOMAIN_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
@@ -780,17 +783,21 @@ def _scan_web_form_row_violations(
     """Scan ``web/*/src/**`` for hardcoded model-form row numbers, feeds and label regexes."""
     violations: list[str] = []
     for file_path in _iter_web_unit_source_files(root):
+        rel_path = file_path.relative_to(root).as_posix()
         try:
             raw_text = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_explain_copy_file = "/src/copy/explain-" in rel_path
 
         file_hits: list[tuple[int, str]] = []
         for lineno, line in enumerate(code_text.splitlines(), start=1):
             for rule_name, pattern in _WEB_FORM_ROW_LINE_PATTERNS:
+                # CalendarDate.feeds in termine.openapi.yaml names iCalendar feed slugs,
+                # not budget account-to-row feeds; every other Form Rows rule applies.
+                if rel_path.startswith("web/termine/") and rule_name == "feeds-property":
+                    continue
                 if pattern.search(line) is not None:
                     file_hits.append((lineno, rule_name))
 
@@ -1721,11 +1728,11 @@ def find_unit_heuristics_violations(
 
     matched_allowlist: set[tuple[str, str]] = set()
     for file_path in _iter_web_unit_source_files(root):
+        rel_path = file_path.relative_to(root).as_posix()
         try:
             raw_text = file_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
@@ -2001,9 +2008,6 @@ _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
 # A path into the budget portal in any string, such as a bundler's alias.
 _WAHLEN_HAUSHALT_PATH_RE = re.compile(r"""["'`]((?:\.{1,2}/)+haushalt(?:/[^"'`]*)?)["'`]""")
 _WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
-# Tests may read the budget portal's sources to compare with them, and one
-# helper drives its headless browser and axe-core: test tools, never shipped.
-_WAHLEN_TEST_BROWSER_HELPER = "web/wahlen/tests/helpers/chrome.mjs"
 _WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
 _WAHLEN_HAUSHALT_PKG_RE = re.compile(r"^(?:@[^/]+/)?haushalt(?:/|$)")
 
@@ -2023,26 +2027,30 @@ def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
     return hits
 
 
-def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
+def find_portal_shared_import_violations(
+    package: str,
+    root: Path = PROJECT_ROOT,
+) -> list[str]:
+    """Refuse cross-package imports into web/haushalt outside ``web/<package>/src/shared/``."""
     violations: list[str] = []
-    wahlen_dir = root / "web/wahlen"
-    if not wahlen_dir.is_dir():
+    pkg_dir = root / "web" / package
+    if not pkg_dir.is_dir():
         return violations
-    wahlen_root = wahlen_dir.resolve()
+    pkg_root = pkg_dir.resolve()
     haushalt_src = (root / "web/haushalt/src").resolve()
-    shared_dir = (wahlen_dir / "src/shared").resolve()
+    shared_dir = (pkg_dir / "src/shared").resolve()
+    allowed_browser_helper = f"web/{package}/tests/helpers/chrome.mjs"
 
-    for file_path in sorted(wahlen_dir.rglob("*")):
+    for file_path in sorted(pkg_dir.rglob("*")):
         if not file_path.is_file() or file_path.suffix not in _WAHLEN_CODE_SUFFIXES:
             continue
-        rel_wahlen = file_path.relative_to(wahlen_dir)
-        if any(part in _WAHLEN_SKIP_DIRS for part in rel_wahlen.parts):
+        rel_pkg = file_path.relative_to(pkg_dir)
+        if any(part in _WAHLEN_SKIP_DIRS for part in rel_pkg.parts):
             continue
         rel_path = file_path.relative_to(root).as_posix()
-        if rel_path == _WAHLEN_TEST_BROWSER_HELPER:
+        if rel_path == allowed_browser_helper:
             continue
-        in_tests = rel_wahlen.parts[0] == "tests"
+        in_tests = rel_pkg.parts[0] == "tests"
         in_shared = shared_dir in file_path.resolve().parents
         try:
             text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
@@ -2056,25 +2064,25 @@ def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]
                 if hit not in found:
                     violations.append(
                         f"{rel_path}:{hit[0]}: path {hit[1]!r} into the budget portal must go through "
-                        "web/wahlen/src/shared/"
+                        f"web/{package}/src/shared/"
                     )
         for lineno, spec in specs:
             if _WAHLEN_HAUSHALT_PKG_RE.match(spec):
                 if not in_shared:
                     violations.append(
-                        f"{rel_path}:{lineno}: package import {spec!r} must go through web/wahlen/src/shared/"
+                        f"{rel_path}:{lineno}: package import {spec!r} must go through web/{package}/src/shared/"
                     )
                 continue
             if not spec.startswith("."):
                 continue
             probe = spec.split("*", 1)[0] or spec
             resolved = (file_path.parent / probe).resolve()
-            inside_wahlen = resolved == wahlen_root or wahlen_root in resolved.parents
-            if inside_wahlen:
+            inside_pkg = resolved == pkg_root or pkg_root in resolved.parents
+            if inside_pkg:
                 continue
             if not in_shared:
                 violations.append(
-                    f"{rel_path}:{lineno}: cross-package import {spec!r} must go through web/wahlen/src/shared/"
+                    f"{rel_path}:{lineno}: cross-package import {spec!r} must go through web/{package}/src/shared/"
                 )
             elif not (resolved == haushalt_src or haushalt_src in resolved.parents):
                 violations.append(
@@ -2083,14 +2091,25 @@ def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]
     return violations
 
 
+def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
+    return find_portal_shared_import_violations("wahlen", root)
+
+
 def check_wahlen_shared_imports() -> None:
     """Gate stage refusing imports from web/haushalt outside web/wahlen/src/shared/."""
     violations = find_wahlen_shared_import_violations(PROJECT_ROOT)
     if violations:
         print("shared-boundary violations in web/wahlen/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
 
 
 _MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_LINES_WEB_PACKAGES = ("termine",)
+_MAX_LINES_WEB_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_MAX_LINES_WEB_SKIP_DIRS = frozenset({"node_modules", "dist", ".astro"})
 _MAX_FILE_LINES = 600
 
 
@@ -2108,7 +2127,31 @@ def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
             if line_count > _MAX_FILE_LINES:
                 rel = path.relative_to(root).as_posix()
                 violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    for web_pkg in _MAX_LINES_WEB_PACKAGES:
+        web_dir = root / "web" / web_pkg
+        if not web_dir.is_dir():
+            continue
+        for path in sorted(web_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in _MAX_LINES_WEB_SUFFIXES:
+                continue
+            rel_parts = path.relative_to(web_dir).parts
+            if any(part in _MAX_LINES_WEB_SKIP_DIRS for part in rel_parts):
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
     return violations
+
+
+def check_termine_shared_boundary() -> None:
+    """Gate stage enforcing the single shared-import boundary for ``web/termine``."""
+    violations = find_portal_shared_import_violations("termine", PROJECT_ROOT)
+    if violations:
+        print("shared-boundary violations in web/termine/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
 
 
 def check_file_length() -> None:
@@ -2607,6 +2650,7 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/realsteuer_reader.py",
         "packages/finanzstatistik/src/finanzstatistik/bylaw_reader.py",
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
+        "packages/election_files/src/election_files/excel_io.py",
     }
 )
 
@@ -2645,6 +2689,8 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     ),
     "finanzstatistik.bylaw_reader": frozenset({"read_bylaw_pdf", "read_bylaw_transcription"}),
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
+    # The readers of election_files are not listed yet: its own CLI and the federal freeze
+    # call them directly. The package that moves them behind the sandbox lists them all.
 }
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser
@@ -3191,6 +3237,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Core Dataset Names", check_core_dataset_names),
     ("File Length", check_file_length),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
+    ("Termine Shared Boundary", check_termine_shared_boundary),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -3202,6 +3249,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Core Dataset Names": "repo",
     "File Length": "repo",
     "Wahlen Shared Imports": "repo",
+    "Termine Shared Boundary": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -3217,6 +3265,9 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "web/wahlen/src/**",
         "web/wahlen/scripts/**",
         "web/wahlen/astro.config.mjs",
+        "web/termine/src/**",
+        "web/termine/scripts/**",
+        "web/termine/astro.config.mjs",
         "packages/**",
         "scripts/check-live.sh",
         ".github/workflows/**",
@@ -3254,6 +3305,13 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/election_files/**/*.py",
         "packages/wahlen/**/*.py",
+        "web/termine/src/**",
+        "web/termine/scripts/**",
+        "web/termine/tests/**",
+    ],
+    "Termine Shared Boundary": [
+        "scripts/project_checks.py",
+        "web/termine/**",
     ],
     "Wahlen Shared Imports": [
         "scripts/project_checks.py",

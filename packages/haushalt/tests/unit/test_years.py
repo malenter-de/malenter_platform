@@ -808,6 +808,10 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.statement_checks import (
+        compute_accounts_column_checks,
+        compute_cash_checks,
+    )
     from haushalt.supplements_api import compute_supplement_checks
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -820,6 +824,8 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         supplement_checks=compute_supplement_checks(release),
         caveat_checks=compute_caveat_checks(release),
         lens_unit_checks=compute_lens_unit_checks(release),
+        cash_checks=compute_cash_checks(release),
+        accounts_column_checks=compute_accounts_column_checks(release),
     )
     for op_id, addr, payload in build_frozen_answers(checked):
         validator.validate(op_id, addr, payload)

@@ -1,4 +1,4 @@
-"""PostgreSQL system tests for migration 0029 and ``termine match`` under ``malenter_loader``."""
+"""PostgreSQL system tests for migration 0030 and ``termine match`` under ``malenter_loader``."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def test_match_places_categories_joins_invariants_and_cli_on_postgres(
     tmp_path: Path,
     termine_helpers: Any,
 ) -> None:
-    """Migration 0029 + match/load/dry-run/status/repeatability/invariants on PostgreSQL."""
+    """Migration 0030 + match/load/dry-run/status/repeatability/invariants on PostgreSQL."""
     db.upgrade(database_url, "head")
 
     inst = tmp_path / "neubach"

@@ -431,10 +431,10 @@ def test_breaking_third_table_rolls_back_all_rows_and_leaves_no_folder(
     db.fail_on_insert_table = None
     real_write_csv = release_mod.write_csv
 
-    def _fail_notes_csv(path: Path, cols: Any, rows: Any) -> None:
+    def _fail_notes_csv(path: Path, cols: Any, rows: Any, **kwargs: Any) -> None:
         if path.name == "notes.csv":
             raise OSError("disk full on notes.csv")
-        real_write_csv(path, cols, rows)
+        real_write_csv(path, cols, rows, **kwargs)
 
     monkeypatch.setattr(release_mod, "write_csv", _fail_notes_csv)
     with pytest.raises(OSError, match=r"disk full on notes\.csv"):

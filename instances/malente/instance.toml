@@ -196,6 +196,14 @@ en = "https://malenter.de/en/#elections"
 de = "Bei der Gemeindewahl wählen Wählerinnen und Wähler in den Wahlkreisen Personen, deren Stimmen zugleich für ihre Liste zählen."
 en = "In municipal elections, voters in each ward vote for candidates whose votes also count towards their list."
 
+[portals.termine]
+# The calendar portal's own public address (origin).
+site = "https://kalender.malenter.de"
+
+[portals.termine.feedback]
+de = "https://malenter.de/#kalender"
+en = "https://malenter.de/en/#calendar"
+
 [archives]
 # Default archive directories for this instance (leading ~ expands to the home
 # directory). Each dataset key points to its dataset root so new dated versions

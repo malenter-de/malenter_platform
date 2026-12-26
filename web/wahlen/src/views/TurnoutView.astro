@@ -1,0 +1,223 @@
+---
+// Turnout view rendered at `/wahlbeteiligung/` and `/en/turnout/`.
+// One line per election kind for turnout, polling-card (postal voting) share
+// below on the same timeline, complete table, CSV download, and sources.
+import LineChart from "../components/LineChart.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
+import { copy } from "../copy/index.ts";
+import type { Catalogue, TurnoutHistory } from "../lib/api/client.ts";
+import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
+import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	turnoutHistory: TurnoutHistory;
+}
+
+const { locale, catalogue, turnoutHistory } = Astro.props;
+const t = copy[locale];
+
+const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale);
+const publishedKinds = publishedElectionKinds(catalogue);
+const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.footer.links.turnout, href: turnoutPath(locale) },
+];
+---
+
+<section class="section" data-turnout-view>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<div class="page-head">
+			<h1 class="display-xl">{heading}</h1>
+			<p class="lead">{t.turnout.lead}</p>
+		</div>
+
+		<article class="chart-card arbo-surface" data-turnout-chart>
+			<h2 class="display-md">{t.turnout.turnoutHeading}</h2>
+			{model.turnoutSeries.length > 0 ? (
+				<LineChart
+					series={model.turnoutSeries}
+					timelineDates={model.timelineDates}
+					forceYMax={100}
+					ariaLabel={fill(t.turnout.turnoutAria, { municipality: catalogue.area.name })}
+					breaksHeading={t.chart.breaksHeading}
+				/>
+			) : (
+				<p class="lead">{t.chart.emptySeries}</p>
+			)}
+			{model.omittedTurnoutNotes.map((note) => (
+				<p class="turnout-omitted-note" data-turnout-omitted>
+					{note}
+				</p>
+			))}
+		</article>
+
+		<article class="chart-card arbo-surface" data-postal-chart>
+			<div class="section-head-block">
+				<h2 class="display-md">{t.turnout.postalHeading}</h2>
+				<p class="postal-lead">{t.turnout.postalLead}</p>
+			</div>
+			{model.postalSeries.length > 0 ? (
+				<LineChart
+					series={model.postalSeries}
+					timelineDates={model.timelineDates}
+					ariaLabel={fill(t.turnout.postalAria, { municipality: catalogue.area.name })}
+					breaksHeading={t.chart.breaksHeading}
+				/>
+			) : (
+				<p class="lead">{t.turnout.noPostalSeries}</p>
+			)}
+		</article>
+	</div>
+</section>
+
+{model.rows.length > 0 && (
+	<section class="section rule-top" data-turnout-table>
+		<div class="wrap section-stack">
+			<h2 id="turnout-table-heading" class="display-lg">
+				{t.turnout.tableHeading}
+			</h2>
+
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+			<section class="table-wrap" tabindex="0" aria-label={t.turnout.tableHeading}>
+				<table class="data-table tnum">
+					<thead>
+						<tr>
+							<th scope="col">{t.turnout.colElection}</th>
+							<th scope="col">{t.turnout.colDate}</th>
+							<th scope="col">{t.turnout.colKind}</th>
+							<th scope="col">{t.turnout.colBasis}</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colEntitled}
+							</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colVoters}
+							</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colTurnout}
+							</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colWithCard}
+							</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colValid}
+							</th>
+							<th scope="col" class="col-num">
+								{t.turnout.colInvalid}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{model.rows.map((row) => (
+							<tr data-turnout-row={row.slug}>
+								<th scope="row" class="col-election-name">
+									{row.href ? (
+										<a class="inline-link" href={row.href}>
+											{row.title}
+										</a>
+									) : (
+										row.title
+									)}
+								</th>
+								<td class="nowrap-cell">{row.dateLabel}</td>
+								<td class="nowrap-cell">
+									<span class="kind-cell">
+										<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+										<span>{row.kindLabel}</span>
+									</span>
+								</td>
+								<td class="nowrap-cell">{row.basisLabel}</td>
+								<td class="cell-num">{row.entitledText}</td>
+								<td class="cell-num">{row.votersText}</td>
+								<td class="cell-num">
+									<strong>{row.turnoutPercentText}</strong>
+								</td>
+								<td class="cell-num">
+									<span class="cell-share">{row.withCardPercentText}</span>
+									<span class="cell-votes">{row.withCardCountText}</span>
+								</td>
+								<td class="cell-num">{row.validText}</td>
+								<td class="cell-num">{row.invalidText}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+
+			<p class="csv-bar">
+				<a class="text-link" href={model.csvHref} download={model.csvFileName} data-csv-download>
+					{t.turnout.csvDownload}
+				</a>
+				<span class="csv-meta">{t.election.csvMeta}</span>
+			</p>
+
+			{publishedKinds.length > 0 && (
+				<div class="history-links-box">
+					<h3 class="history-links-title">{t.turnout.historyLinksHeading}</h3>
+					<nav class="kind-switch" aria-label={t.turnout.historyLinksHeading}>
+						{publishedKinds.map((kind) => (
+							<a class="switch-pill" href={historyPath(locale, kind)}>
+								{t.kinds[kind]}
+							</a>
+						))}
+					</nav>
+				</div>
+			)}
+		</div>
+	</section>
+)}
+
+{turnoutHistory.sources.length > 0 && (
+	<section class="section rule-top">
+		<div class="wrap">
+			<SourceNotice sources={turnoutHistory.sources} locale={locale} />
+		</div>
+	</section>
+)}
+
+<style>
+.postal-lead,
+.turnout-omitted-note {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.nowrap-cell {
+	white-space: nowrap;
+}
+
+.kind-cell {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.history-links-box {
+	display: grid;
+	gap: 0.5rem;
+	padding-top: 0.5rem;
+}
+
+.history-links-title {
+	margin: 0;
+	font-size: 0.92rem;
+	font-weight: 620;
+	color: var(--muted);
+}
+
+@media print {
+	.history-links-box {
+		display: none;
+	}
+}
+</style>

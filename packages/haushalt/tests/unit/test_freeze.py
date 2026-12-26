@@ -461,6 +461,32 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for c in sample_release.lens_unit_checks
         ],
+        [
+            (
+                f"{c.sha256} ",
+                c.doc_kind,
+                c.plan_year,
+                c.status,
+                c.rolls_forward,
+                c.opening_unpopulated,
+                list(c.columns),
+                list(c.breaks),
+            )
+            for c in sample_release.cash_checks
+        ],
+        [
+            (
+                c.fiscal_year,
+                c.column_no,
+                c.column_fiscal_year,
+                c.role,
+                c.cell_count,
+                c.nonzero_count,
+                c.filled,
+                c.reason,
+            )
+            for c in sample_release.accounts_column_checks
+        ],
         (0,),
         [],
         [],

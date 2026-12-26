@@ -3,6 +3,8 @@
 @import "../shared/theme.css";
 @import "../shared/global.css";
 @import "./party-colours.css";
+@import "./line-chart.css";
+@import "./views.css";
 
 @source not "../../tests";
 @source not "../../scripts";
@@ -25,7 +27,12 @@
 
 .section-stack {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 1.5rem;
+}
+
+.section-stack > * {
+	min-width: 0;
 }
 
 .eyebrow {
@@ -55,14 +62,19 @@
 }
 
 .text-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	min-height: var(--arbo-target);
+	display: inline-block;
+	padding-block: 0.6rem;
+	line-height: 1.35;
 	color: var(--blue);
 	font-weight: 580;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+}
+
+.text-link > span[aria-hidden="true"] {
+	display: inline-block;
+	padding-inline-start: 0.22em;
+	text-decoration: none;
 }
 
 .text-link:hover {
@@ -82,8 +94,14 @@
 	main [class][data-election-nav],
 	main [class][data-party-picker],
 	main [class][data-district-toggle],
-	main [class].csv-bar {
+	main [class].csv-bar,
+	main [class][data-ics-download] {
 		display: none;
+	}
+
+	main .table-wrap {
+		overflow: visible;
+		max-width: none;
 	}
 
 	@supports selector(::details-content) {
@@ -98,12 +116,28 @@
 		max-width: none;
 		border: 0;
 	}
+
+	/* Chromium overlaps siblings when splitting CSS grids across print pages. */
+	.section-stack {
+		display: block;
+	}
+
+	.section-stack > * + * {
+		margin-top: 1.25rem;
+	}
 }
 
 @media (forced-colors: active) {
 	.bar-mark,
 	.bar-fill,
-	.seat-segment {
+	.seat-segment,
+	.row-dot,
+	.seat-mark-fill,
+	.seat-mark-ring,
+	.swatch-fill,
+	.swatch-ring,
+	.group-arc,
+	.chip-dot {
 		forced-color-adjust: none;
 	}
 
@@ -112,7 +146,14 @@
 	.badge,
 	.filter-link,
 	.contest-link,
-	.party-pill {
+	.party-pill,
+	.breaks-panel,
+	.calendar-btn,
+	.subscribe-url,
+	.hemicycle-figure,
+	.elsewhere-card,
+	.coming-card,
+	.earlier-group-chip {
 		border: 1px solid CanvasText;
 	}
 

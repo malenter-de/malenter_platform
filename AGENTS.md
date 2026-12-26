@@ -27,8 +27,8 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   supplementary budgets and pages drawn as outlines using the state profile it
   is given; checks every total);
   [`election_files`](packages/election_files/README.md) (pure reader for
-  official federal polling-district ZIP archives into the neutral JSON
-  reading);
+  official federal, state, county, municipal and `wahlen-sh.de` election files
+  into the neutral JSON reading);
   [`event_feeds`](packages/event_feeds/README.md) (pure reader for calendars
   and event lists into the neutral JSON reading);
   [`termine`](packages/termine/README.md) (calendar schema, source declarations,
@@ -36,11 +36,11 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   categories, cross-source matching, corrections and source status);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
-  [`election_files`](packages/election_files/README.md) (federal polling-district
-  reader) and [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
+  [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
   answers and freeze without a database); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
-  answers); the elections portal frame and first views `web/wahlen/` (against
+  answers); the elections portal `web/wahlen/` (Start, All elections, One
+  election, Places, One place, Over the years and Turnout, against
   `spec/api/wahlen.openapi.yaml`); and the deploy workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it

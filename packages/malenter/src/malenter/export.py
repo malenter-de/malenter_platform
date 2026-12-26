@@ -210,10 +210,22 @@ def _ensure_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def format_csv_cell(value: Any) -> str:
-    """Format one value according to the platform CSV release convention."""
+def format_csv_cell(value: Any, *, pg_type: str | None = None) -> str:
+    """Format one value according to the platform CSV release convention.
+
+    Columns declared ``json`` or ``jsonb`` in their table spec are serialized
+    as UTF-8 JSON text with stable key ordering, whether the database driver
+    returns Python objects (``list``/``dict`` from psycopg's ``jsonb`` loader)
+    or pre-serialized JSON strings. Text and integer arrays keep the
+    space-separated format.
+    """
     if value is None:
         return ""
+    if pg_type is not None and pg_type.strip().lower() in ("json", "jsonb"):
+        parsed = json.loads(value) if isinstance(value, str) else value
+        return json.dumps(parsed, ensure_ascii=False, sort_keys=True)
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (list, tuple)):
@@ -230,13 +242,30 @@ def format_csv_cell(value: Any) -> str:
     return str(value)
 
 
-def write_csv(path: Path, columns: Sequence[str], rows: Sequence[Sequence[Any]]) -> None:
+def write_csv(
+    path: Path,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    *,
+    spec: TableSpec | None = None,
+) -> None:
     """Write a UTF-8, LF-terminated, comma-separated CSV file with a header line."""
+    col_types: tuple[str | None, ...]
+    if spec is not None:
+        by_name = {col.name: col.pg_type for col in spec.columns}
+        col_types = tuple(by_name.get(name) for name in columns)
+    else:
+        col_types = (None,) * len(columns)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, delimiter=",", lineterminator="\n")
         writer.writerow(columns)
         for row in rows:
-            writer.writerow([format_csv_cell(value) for value in row])
+            writer.writerow(
+                [
+                    format_csv_cell(value, pg_type=col_types[idx] if idx < len(col_types) else None)
+                    for idx, value in enumerate(row)
+                ]
+            )
 
 
 def file_digest_and_size(path: Path) -> tuple[int, str]:
@@ -277,6 +306,10 @@ def polars_dtype_for_pg_type(pg_type: str) -> pl.DataType:
         return pl.Boolean()
     if normalized == "text[]":
         return pl.List(pl.String())
+    if normalized == "integer[]":
+        return pl.List(pl.Int32())
+    if normalized == "jsonb":
+        return pl.String()
     if normalized == "date":
         return pl.Date()
     if normalized == "timestamptz":
@@ -458,7 +491,7 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
         field["format"] = "any"
     elif _parse_numeric_type(normalized) is not None:
         field["type"] = "number"
-    elif normalized in {"text", "text[]"} or char_match is not None:
+    elif normalized in {"text", "text[]", "integer[]", "jsonb"} or char_match is not None:
         field["type"] = "string"
     else:
         msg = f"Unsupported PostgreSQL column type for Frictionless Table Schema: {col.pg_type!r}"
@@ -468,9 +501,9 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
         field["unit"] = col.unit
 
     constraints: dict[str, Any] = {}
-    # Empty text[] values serialize as "" in CSV, which matches missingValues=[""],
-    # so text[] columns are not marked required in the CSV Table Schema.
-    if not col.nullable and normalized != "text[]":
+    # Empty array values serialize as "" in CSV, which matches missingValues=[""],
+    # so array columns are not marked required in the CSV Table Schema.
+    if not col.nullable and normalized not in {"text[]", "integer[]"}:
         constraints["required"] = True
     if char_match is not None:
         length = int(char_match.group(1))

@@ -133,14 +133,15 @@ Before 2000 there was one vote. Nothing per municipality was found for
 | Date | Vote | State |
 |---|---|---|
 | 2014-01-19 | Bürgerentscheid in Malente on the merger of the schools of Malente and Hutzfeld | the vote is known from local reports only; no official result found |
-| 1997-11-30 | Volksentscheid in Schleswig-Holstein on the Buß- und Bettag | no figure per municipality found |
-| 1998-09-27 | Volksentscheid in Schleswig-Holstein on the spelling reform | no figure per municipality found |
+| 1997-11-30 | Volksentscheid in Schleswig-Holstein on the Buß- und Bettag | figures of the state and of each county: [Statistische Monatshefte 1/1998](https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00001986), p. 19; none per municipality found |
+| 1998-09-27 | Volksentscheid in Schleswig-Holstein on the spelling reform, three options | figures of the state and of each county: [Statistische Monatshefte 11/12 1998](https://www.statistischebibliothek.de/mir/receive/SHAusgabe_mods_00002010), p. 240; none per municipality found |
 
 Two Bürgerbegehren of Malente, on the sewage works (2006/07) and on the
 sports hall (2024), were held inadmissible: petitions that never became a
 vote. The federation and the European Union have held no referendum in
 Malente. The rules of a Bürgerentscheid are in § 16g GO: the majority must
-also be a fifth of those entitled in a municipality of this size.
+also be between 10 and 20 percent of those entitled, by the size of the
+municipality ([the state's page](https://www.schleswig-holstein.de/DE/landesregierung/themen/inneres-sicherheit-verwaltung/kommunales/Kommunalrecht/_documents/buergerrechte.html), as of 2025-08-01).
 
 ### Address prefixes
 

@@ -375,6 +375,13 @@
 				"held_back_result_count": 0,
 				"held_back_financial_count": 1,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		},
 		{
@@ -407,6 +414,13 @@
 				"held_back_result_count": 0,
 				"held_back_financial_count": 0,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		},
 		{
@@ -1332,7 +1346,7 @@
 										"group_ids": ["single-00000000-3"]
 									}
 								],
-								"any_short_form_changed": true,
+								"any_short_form_changed": false,
 								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
@@ -2353,7 +2367,7 @@
 										"group_ids": ["single-00000000-3"]
 									}
 								],
-								"any_short_form_changed": true,
+								"any_short_form_changed": false,
 								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
@@ -3201,7 +3215,7 @@
 									"group_ids": ["single-00000000-3"]
 								}
 							],
-							"any_short_form_changed": true,
+							"any_short_form_changed": false,
 							"group_ids": ["single-00000000-3"],
 							"result_corrections": [],
 							"financial_corrections": [

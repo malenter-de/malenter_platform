@@ -8,7 +8,16 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { getElection, getElections, listElectionAreas, resolveMunicipality } from "../src/lib/api/client.ts";
+import {
+	getElection,
+	getElections,
+	getHistory,
+	getPlace,
+	getTurnoutHistory,
+	listElectionAreas,
+	listPlaces,
+	resolveMunicipality,
+} from "../src/lib/api/client.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -37,9 +46,17 @@ test("client reads valid fixture answers cleanly from WAHLEN_API_DIR", async () 
 		const selected = await resolveMunicipality();
 		assert.equal(selected.area.ars, "039990001001");
 		const catalogue = await getElections(selected.area.ars);
-		assert.equal(catalogue.elections.length, 4);
+		assert.equal(catalogue.elections.length, 5);
 		const detail = await getElection(selected.area.ars, "bundestagswahl-2025");
 		assert.equal(detail.result.length, 2);
+		const places = await listPlaces(selected.area.ars, catalogue.release.label);
+		assert.equal(places.places.length, 3);
+		const place = await getPlace(selected.area.ars, "oberdorf", catalogue.release.label);
+		assert.equal(place.slug, "oberdorf");
+		const history = await getHistory(selected.area.ars, "federal", catalogue.release.label);
+		assert.equal(history.kind, "federal");
+		const turnout = await getTurnoutHistory(selected.area.ars, catalogue.release.label);
+		assert.equal(turnout.series.length, 3);
 	});
 });
 

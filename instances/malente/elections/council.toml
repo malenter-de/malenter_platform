@@ -79,14 +79,14 @@ profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=321"
 [[member]]
 name = "Gudrun Förster"
 group = "CDU"
-role = { de = "1. stellv. Bürgermeister/in", en = "First deputy mayor" }
+role = { de = "1. Stellvertretung im Bürgermeisteramt", en = "First deputy mayor" }
 since = 2023-05-14
 since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
 
 [[member]]
 name = "Rainer Geerdts"
 group = "CDU"
-role = { de = "Bürgervorsteher/in", en = "Chair of the council" }
+role = { de = "Vorsitz der Gemeindevertretung", en = "Chair of the council" }
 since = 2023-05-14
 since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
 profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=10"
@@ -99,7 +99,7 @@ profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=249"
 [[member]]
 name = "Andreas Hillesheim"
 group = "SPD"
-role = { de = "1. stellv. Bürgervorsteher/in", en = "First deputy chair" }
+role = { de = "1. Stellvertretung im Vorsitz der Gemeindevertretung", en = "First deputy chair" }
 since = 2023-05-14
 since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
 profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=13"
@@ -128,7 +128,7 @@ profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=44"
 [[member]]
 name = "Heino Küster"
 group = "SPD"
-role = { de = "2. stellv. Bürgermeister/in", en = "Second deputy mayor" }
+role = { de = "2. Stellvertretung im Bürgermeisteramt", en = "Second deputy mayor" }
 since = 2023-05-14
 since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
 profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=3"
@@ -206,7 +206,7 @@ profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=291"
 [[member]]
 name = "Jutta Zühlke"
 group = "FWM"
-role = { de = "2. stellv. Bürgervorsteher/in", en = "Second deputy chair" }
+role = { de = "2. Stellvertretung im Vorsitz der Gemeindevertretung", en = "Second deputy chair" }
 since = 2023-05-14
 since_url = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juni/Bekanntmachung_des_Wahlergebnisses_in_der_Gemeinde_Malente_-_Gemeindewahl_14.05.2023.pdf"
 profile_url = "https://www.malente.sitzung-online.de/public/kp020?KPLFDNR=65"

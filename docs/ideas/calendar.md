@@ -1,8 +1,9 @@
 # Idea: the Malenter calendar
 
-> **Status: partially built (`event_feeds` and `termine` store, schema, places,
-> categories and cross-source matching in place; fetching, publishing,
-> proposals and page remain TO-BE).** Kyell
+> **Status: partially built (`event_feeds` readers, `termine` store, places,
+> categories and matching across sources, and the `web/termine` static page
+> exist; nothing is published yet — fetching, publishing and proposals remain
+> TO-BE).** Kyell
 > answered its design questions on 2026-12-25; they stand in "What is decided",
 > with what is still open. What the sources deliver, and which tools were looked
 > at: [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
@@ -30,7 +31,7 @@ and the page says who that is.
 | Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
 | How fast are updates? | **Our page within a few hours; the reader's calendar when their app next looks,** which for Google is several hours more. No server can change that |
 | CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and comes with organisers' accounts if at all |
-| Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar and a month grid in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
+| Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar, and a month table of our own in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
 | Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. Instead anyone can send in a link or a photo of the poster, and the model reads that |
 | Sign-in with Google, Apple, Meta? | **Not at first, and Meta never.** Sending in a date needs no account. A club with a calendar of its own gives us its address and is done |
 
@@ -129,7 +130,9 @@ carries the portal's own name and never that of a machine.
 
 ## The page
 
-Astro and Svelte like the other portals, from the shared package `web/_shared`.
+Astro and Svelte like the other portals, importing shared tokens, fonts and
+frame components from `web/haushalt/src/` through `web/termine/src/shared/`
+(like `web/wahlen`).
 A list by day is the main view, because most people come with a phone and
 the question "what is on?"; the month is the second one.
 
@@ -162,8 +165,8 @@ the question "what is on?"; the month is the second one.
 - **Without script** the page shows the list as built the last time.
 - **Every date has a page of its own**, with place, source, last reading,
   changes, `.ics`, and the way to report a mistake.
-- The month grid is EventCalendar (Svelte, MIT), loaded only when opened;
-  the list is our own HTML.
+- The month grid is a real HTML table of our own (no calendar library, because a
+  table does it and the page stays small); the list is our own HTML too.
 - German and English, light and dark, usable at 320 px: the budget portal's
   rules.
 

@@ -9,6 +9,7 @@ all-or-nothing transaction using only the privileges of ``malenter_loader``.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -154,6 +155,8 @@ class MappedReading:
     supplement: int | None = None
     tax_overviews: tuple[MappedTaxOverviewTable, ...] = ()
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
+    skipped_pages: tuple[tuple[int, str], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
 
     @property
     def line_count(self) -> int:
@@ -189,6 +192,8 @@ class LoadResult:
     amends_load_id: int | None = None
     tax_overview_tables: int = 0
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
+    skipped_pages: tuple[tuple[int, str], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
 
 
 def budget_pdf_version() -> str:
@@ -621,6 +626,8 @@ def map_reading(
         supplement=supplement,
         tax_overviews=mapped_tax_overviews,
         tax_overview_unreadable=tuple(reading.tax_overview_unreadable),
+        skipped_pages=tuple(reading.skipped),
+        outlined_pages=tuple(reading.outlined),
     )
 
 
@@ -991,9 +998,12 @@ def load_reading(
         )
         load_row = cur.execute(
             """
-            INSERT INTO haushalt.load
-                (document_id, area_id, plan_year, parser, parser_version, supplement, amends_load_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO haushalt.load (
+                document_id, area_id, plan_year, parser, parser_version,
+                supplement, amends_load_id,
+                skipped_pages, outlined_pages, tax_overview_unreadable
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb)
             RETURNING id
             """,
             (
@@ -1004,6 +1014,9 @@ def load_reading(
                 version,
                 mapped.supplement,
                 amends_load_id,
+                json.dumps([{"page": p, "reason": r} for p, r in mapped.skipped_pages]),
+                list(mapped.outlined_pages),
+                json.dumps([{"page": p, "reason": r} for p, r in mapped.tax_overview_unreadable]),
             ),
         ).fetchone()
         if load_row is None:
@@ -1031,4 +1044,6 @@ def load_reading(
         amends_load_id=amends_load_id,
         tax_overview_tables=len(mapped.tax_overviews),
         tax_overview_unreadable=mapped.tax_overview_unreadable,
+        skipped_pages=mapped.skipped_pages,
+        outlined_pages=mapped.outlined_pages,
     )

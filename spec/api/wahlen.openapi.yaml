@@ -22,11 +22,11 @@ info:
     never compared by this API; where a comparison is refused,
     `comparison.reason` or `break_reason` says why, in German and English.
 
-    Rounding rule: percentages (`share_percent`, `turnout_percent`,
-    `ballot_box_percent`, `with_card_percent`) and percentage-point changes
-    (`comparison.points`) are computed from exact integer counts and rounded
-    once, half up (away from zero on ties), to one decimal place,
-    normalising `-0.0` to `0.0`.
+    Rounding rule: percentages (`share_percent`, `of_entitled_percent`,
+    `turnout_percent`, `ballot_box_percent`, `with_card_percent`) and
+    percentage-point changes (`comparison.points`) are computed from exact
+    integer counts and rounded once, half up (away from zero on ties), to one
+    decimal place, normalising `-0.0` to `0.0`.
 
     Folding rule (`folded`): one neutral rule for every election. In an
     `OptionResult`, `folded` is `true` if `kind` is `group`, or if
@@ -129,6 +129,15 @@ paths:
       parameters: [{$ref: "#/components/parameters/Ars"}]
       responses:
         "200": {description: The council., content: {application/json: {schema: {$ref: "#/components/schemas/Council"}}}}
+  /v1/elections/{ars}/direct-votes:
+    get:
+      operationId: getDirectVotes
+      tags: [views]
+      summary: Direct votes on a question, inadmissible petitions, and how a referendum comes about.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: The direct votes, petitions and rules., content: {application/json: {schema: {$ref: "#/components/schemas/DirectVotes"}}}}
   /v1/elections/{ars}/results:
     get:
       operationId: listResults
@@ -602,6 +611,141 @@ components:
               level: {type: string, enum: [district, state, federal, european]}
               title: {$ref: "#/components/schemas/Text"}
               url: {type: string, format: uri}
+    DirectVoteOption:
+      type: object
+      description: One selectable choice on the ballot of a direct vote.
+      additionalProperties: false
+      required: [name, text]
+      properties:
+        name: {$ref: "#/components/schemas/Text"}
+        text: {$ref: "#/components/schemas/Text"}
+    DirectVoteOptionResult:
+      type: object
+      description: One option's printed count and derived shares inside one area's result, in the order of the vote's `options`.
+      additionalProperties: false
+      required: [name, votes, share_percent, of_entitled_percent]
+      properties:
+        name: {$ref: "#/components/schemas/Text"}
+        votes: {type: [integer, "null"], description: "Printed vote count; null when not stated, never zero."}
+        share_percent:
+          type: [number, "null"]
+          description: "Share of `valid` votes, rounded once half up to one decimal; null when `votes` or `valid` is missing."
+        of_entitled_percent:
+          type: [number, "null"]
+          description: "Share of `entitled` voters, rounded once half up to one decimal; null when `votes` or `entitled` is missing."
+    DirectVoteResult:
+      type: object
+      description: >-
+        Official result of a direct vote for one named area and level. A
+        county's (`county`) or the state's (`state`) figures are never the
+        municipality's (`municipality`) and always belong to the area named
+        here.
+      additionalProperties: false
+      required: [area_name, area_level, entitled, voters, turnout_percent, invalid, valid, options, source_url, source_title, source_ref]
+      properties:
+        area_name:
+          $ref: "#/components/schemas/Text"
+          description: Name of the counted area; never assumed to be the municipality when `area_level` is `county` or `state`.
+        area_level:
+          type: string
+          description: >-
+            Administrative level of the counted area. Figures with `county`
+            or `state` are for that larger area, never for the municipality.
+          enum: [municipality, county, state]
+        entitled: {type: [integer, "null"], description: "Entitled voters as printed; null when not stated, never zero."}
+        voters: {type: [integer, "null"], description: "Voters as printed; null when not stated, never zero."}
+        turnout_percent:
+          type: [number, "null"]
+          description: "Voters by entitled, rounded once half up to one decimal; null when `voters` or `entitled` is missing."
+        invalid: {type: [integer, "null"], description: "Invalid ballots as printed; null when not stated, never zero."}
+        valid: {type: [integer, "null"], description: "Valid ballots as printed; null when not stated, never zero."}
+        options:
+          type: array
+          description: Per-option counts and shares in the order of the vote's `options`.
+          items: {$ref: "#/components/schemas/DirectVoteOptionResult"}
+        source_url: {type: string, format: uri}
+        source_title: {$ref: "#/components/schemas/Text"}
+        source_ref: {type: string, description: "Page or table reference in the official source."}
+    DirectVote:
+      type: object
+      description: One municipal or state referendum held on a question.
+      additionalProperties: false
+      required: [kind, date, title, question_note, scope, outcome, note, checked_on, source_url, source_title, options, results]
+      properties:
+        kind: {type: string, enum: [municipal_referendum, state_referendum]}
+        date: {type: string, format: date}
+        title: {$ref: "#/components/schemas/Text"}
+        question_note:
+          $ref: "#/components/schemas/Text"
+          description: What the vote was about, in one sentence.
+        scope: {type: string, enum: [municipality, state]}
+        outcome: {type: string, enum: [accepted, rejected, quorum_missed, unknown]}
+        note:
+          description: Explanatory note in both languages (required when no official source exists), or null.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+        checked_on: {type: string, format: date}
+        source_url:
+          type: [string, "null"]
+          format: uri
+          description: "Official source page; null when no official source exists (`outcome` must then be `unknown`)."
+        source_title:
+          description: Official source title in both languages; null when `source_url` is null.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+        options:
+          type: array
+          description: Ballot options in printed order; empty when no official ballot wording or result is published.
+          items: {$ref: "#/components/schemas/DirectVoteOption"}
+        results:
+          type: array
+          description: >-
+            Official figures per counted area, each naming its own `area_name`
+            and `area_level`. A county's or the state's figures are never the
+            municipality's.
+          items: {$ref: "#/components/schemas/DirectVoteResult"}
+    DirectVotePetition:
+      type: object
+      description: A petition for a referendum that was officially held inadmissible.
+      additionalProperties: false
+      required: [year, date, title, note, source_url, source_title, checked_on]
+      properties:
+        year: {type: integer, description: "Calendar year of the decision."}
+        date: {type: [string, "null"], format: date, description: "Exact decision date when known; null when only the year is given."}
+        title: {$ref: "#/components/schemas/Text"}
+        note: {$ref: "#/components/schemas/Text"}
+        source_url: {type: string, format: uri}
+        source_title: {$ref: "#/components/schemas/Text"}
+        checked_on: {type: [string, "null"], format: date, description: "Date a person last verified the source page, or null when omitted."}
+    DirectVoteRule:
+      type: object
+      description: How a municipal or state referendum comes about, from an official source.
+      additionalProperties: false
+      required: [level, title, steps, source_url, source_title, as_of, checked_on]
+      properties:
+        level: {type: string, enum: [municipality, state]}
+        title: {$ref: "#/components/schemas/Text"}
+        steps:
+          type: array
+          minItems: 1
+          description: Procedural steps in the file's order, one sentence per item, in both languages.
+          items: {$ref: "#/components/schemas/Text"}
+        source_url: {type: string, format: uri}
+        source_title: {$ref: "#/components/schemas/Text"}
+        as_of: {type: string, format: date, description: "Date stated by the official source itself."}
+        checked_on: {type: string, format: date, description: "Date a person last verified the source page."}
+    DirectVotes:
+      type: object
+      description: >-
+        Direct votes (newest first), inadmissible petitions (newest first),
+        and procedural rules (in file order). Referendum gaps stay in
+        `getElections.gaps` and are not repeated here.
+      additionalProperties: false
+      required: [release, area, votes, petitions, rules]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        votes: {type: array, description: "Direct votes, newest first.", items: {$ref: "#/components/schemas/DirectVote"}}
+        petitions: {type: array, description: "Inadmissible petitions with official sources, newest first.", items: {$ref: "#/components/schemas/DirectVotePetition"}}
+        rules: {type: array, description: "Procedural rules in the file's order.", items: {$ref: "#/components/schemas/DirectVoteRule"}}
     ResultRow:
       type: object
       additionalProperties: false

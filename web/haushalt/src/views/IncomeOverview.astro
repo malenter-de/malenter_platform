@@ -63,6 +63,7 @@ import {
 	findCaveatNode,
 	findCaveatNodeColumn,
 	formatWholeBudgetResultDiffNotice,
+	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import { hasFinanceStatsTaxesSection } from "../lib/finance-stats.ts";
@@ -214,7 +215,9 @@ const pageCorrections = collectPageCorrections({
 						corrections: directRawHeroCorrections,
 						year: fiscalYear,
 						unitNodes: index.unitNodeBySlug.values(),
-						measures: useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						measures: selectResultHeadlineMeasures(
+							useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						),
 						anyShortFormChanged: Boolean(
 							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : rootPlanCaveatCol?.any_short_form_changed,
 						),
