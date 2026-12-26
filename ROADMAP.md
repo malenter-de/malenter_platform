@@ -1,8 +1,8 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-24. `malenter.de` and the open budget at
-> `haushalt.malenter.de` are public and may be indexed; the budget is
-> marked a prototype. It covers the plans 2020 to 2026, the annual
+> **Status:** 2026-12-26. `malenter.de`, the open budget at
+> `haushalt.malenter.de` and the elections at `wahlen.malenter.de` are
+> public and may be indexed; both portals are marked prototypes. The budget covers the plans 2020 to 2026, the annual
 > accounts 2019 to 2025 and the 1st supplementary budgets 2025 and 2026,
 > in German and English. Which data releases are live stands on its data page
 > (`/daten/`), not here. What comes next is "What comes next" below.
@@ -18,7 +18,7 @@ Each part is an application with a subdomain of its own
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
 | Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
-| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | In work: the federal reader, the answers, the records and the portal's frame are built; "The elections portal" below |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Online as a prototype since 2026-12-26; what is missing: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -440,24 +440,27 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 
 ## The elections portal
 
-*(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
-(`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
-and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
-`wa-votes` (`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
-`wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
-`scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
-`sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'
-pages, the database loader, the data/method/glossary views, and switching
-`haushalt.yml` onto the shared upload/check scripts are still to do. What it is:
+*(Online as a prototype since 2026-12-26. What it is:
 [wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
 answered (2026-12-25); the table there holds the decisions.)*
+
+| Built and online | In work | Still to do |
+|---|---|---|
+| `wa-reader-federal`, `wa-reader-state`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-reader-local`, `wa-load` | `wa-answers-local`, `wa-release`, `wa-api`, `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
+
+What a visitor still misses: the municipal election of 2008 and the districts
+of 2018, the county election of 2013, the state election of 2012 and the
+mayors' elections of 2016 and 2022 (`wa-reader-local`, then
+`wa-answers-local`); a page to download the data, the method and a glossary
+(`wa-web-data`). The municipal elections of 2003 and 2013 have no
+machine-readable source; they are asked for by letter.
 
 ### Milestones
 
 | | Milestone | Done when |
 |---|---|---|
 | **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
-| **W2** | **Online as a prototype**, before the state election on 18 April 2027 | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
+| **W2** | **Online as a prototype**, before the state election on 18 April 2027 *(online 2026-12-26; the download is open)* | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
 | **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
 | **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
 | **W5** | **Transitions: go or no** | The study has reproduced the official split of first and second votes, or has failed to; Kyell decides on it |
@@ -499,6 +502,10 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
 | `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-safe-files` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-safe-text` | Web pages and script files as kinds of the intake, checked like every other file | `wa-safe-files` | the core's intake | default | A page or a script is read in the sandbox only |
+| `wa-answers` | Places, checks, answers and the freeze from the federal files, without the database | `wa-reader-federal` | | default | The portal builds from frozen answers that match the contract |
+| `wa-answers-state` | State, county and municipal elections, with `wahlen-sh.de` as second source | `wa-answers`, `wa-safe-files` | `wa-votes` | default | 20 elections, each equal to its second official source where there is one |
+| `wa-answers-local` | What `wa-reader-local` reads, in the answers and on the pages | `wa-reader-local` | `wa-load` | default | The elections named above are on the portal; a gap that stays says why |
 | `wa-safe-files` | Every election file through the intake and the reader sandbox, before an answer uses the state readers | `wa-reader-state` | | default | No election file is parsed outside the sandbox; the gate's exception for `election_files` is gone |
 | `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
