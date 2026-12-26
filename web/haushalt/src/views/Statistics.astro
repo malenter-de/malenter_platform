@@ -943,7 +943,14 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 	color: var(--muted);
 }
 
-[data-stats-page] .source-link,
+[data-stats-page] .source-link {
+	display: inline;
+	padding-block: 0.2rem;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
 [data-stats-page] .csv-link {
 	display: inline-block;
 	min-height: 1.5rem;

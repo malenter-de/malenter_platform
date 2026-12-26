@@ -109,7 +109,7 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, glueInlineMiddots, tokenize } from "../lib/text.ts";
 import { prepareHomeTopics } from "../lib/topics.ts";
 import {
 	buildTermNotes,
@@ -348,9 +348,11 @@ const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActu
 const newestActualIsProvisional = newestActual !== null && !actualFromAccounts;
 const actualCardTermTracker = createSectionTermTracker(locale, "home-actual-card");
 const actualCardHeadingText = newestActual
-	? fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
-			year: newestActual.fiscal_year,
-		})
+	? glueInlineMiddots(
+			fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
+				year: newestActual.fiscal_year,
+			}),
+		)
 	: null;
 const actualCardHeadingSegments = actualCardHeadingText
 	? annotateTextWithTerms(actualCardHeadingText, actualCardTermTracker)
@@ -984,7 +986,7 @@ const homePerCapitaNote =
 						<div class="card-head">
 							<h2 class="card-heading">
 								<InlinePart sep={Boolean(planSuppTag)}>
-									{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}
+									{glueInlineMiddots(fill(ov.planCardHeading, { year: newestPlan.fiscal_year }))}
 								</InlinePart>
 								{planSuppTag && (
 									<>

@@ -84,7 +84,7 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, INLINE_SEP, tokenize } from "../lib/text.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	buildTopicPartsSupplementNotice,
@@ -507,11 +507,11 @@ const yearsModel = prepareTopicYears(topic, locale, colorSlot);
 
 const compositionNoteText =
 	yearsModel.compositionChanges.length > 0
-		? `${tp.compositionSummaryPrefix} ${yearsModel.compositionChanges.map((c) => `${c.year} (${c.diffText})`).join(" · ")}`
+		? `${tp.compositionSummaryPrefix} ${yearsModel.compositionChanges.map((c) => `${c.year} (${c.diffText})`).join(INLINE_SEP)}`
 		: undefined;
 const emptyBarsNoteText =
 	yearsModel.missingYearNotes.length > 0
-		? `${tp.emptyBarChartNotePrefix} ${yearsModel.missingYearNotes.map((m) => `${m.year} – ${m.reason}`).join(" · ")}`
+		? `${tp.emptyBarChartNotePrefix} ${yearsModel.missingYearNotes.map((m) => `${m.year} – ${m.reason}`).join(INLINE_SEP)}`
 		: undefined;
 
 const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({

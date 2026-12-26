@@ -5,7 +5,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, glossaryAnchor } from "../i18n/routes.ts";
-import { fill } from "./text.ts";
+import { fill, glueInlineMiddots } from "./text.ts";
 
 export interface TermPopoverData {
 	/** Unique DOM id for the native popover element. */
@@ -333,7 +333,7 @@ export function claimTermPopover(
 }
 
 const LEADING_TERM_PUNCT_RE = /[([„“"]+$/;
-const TRAILING_TERM_PUNCT_RE = /^[.,;:!?)\]}“”"]+/;
+const TRAILING_TERM_PUNCT_RE = /^(?:[.,;:!?)\]}“”"]+|[ \u00A0]·)+/;
 
 /**
  * Split plain text into text and Term segments, annotating ONLY the first
@@ -348,12 +348,13 @@ export function annotateTextWithTerms(
 	allowedTermIds?: ReadonlySet<GlossaryTermId>,
 ): TermTextSegment[] {
 	if (!text) return [];
+	const sourceText = glueInlineMiddots(text);
 	const { regex, byLowerPhrase } = matchers[tracker.locale];
 	regex.lastIndex = 0;
 	const segments: TermTextSegment[] = [];
 	let cursor = 0;
 
-	for (const match of text.matchAll(regex)) {
+	for (const match of sourceText.matchAll(regex)) {
 		const matchedText = match[0];
 		const start = match.index ?? 0;
 		const termId = byLowerPhrase.get(matchedText.toLowerCase());
@@ -364,7 +365,7 @@ export function annotateTextWithTerms(
 		const popover = claimTermPopover(termId, matchedText, tracker);
 		if (!popover) continue;
 
-		let before = start > cursor ? text.slice(cursor, start) : "";
+		let before = start > cursor ? sourceText.slice(cursor, start) : "";
 		const leadMatch = LEADING_TERM_PUNCT_RE.exec(before);
 		if (leadMatch) {
 			popover.leadingPunct = leadMatch[0];
@@ -375,9 +376,9 @@ export function annotateTextWithTerms(
 		}
 
 		let nextCursor = start + matchedText.length;
-		const trailMatch = TRAILING_TERM_PUNCT_RE.exec(text.slice(nextCursor));
+		const trailMatch = TRAILING_TERM_PUNCT_RE.exec(sourceText.slice(nextCursor));
 		if (trailMatch) {
-			popover.trailingPunct = trailMatch[0];
+			popover.trailingPunct = trailMatch[0].replace(/ ·/g, "\u00A0·");
 			nextCursor += trailMatch[0].length;
 		}
 
@@ -385,8 +386,8 @@ export function annotateTextWithTerms(
 		cursor = nextCursor;
 	}
 
-	if (cursor < text.length) {
-		segments.push({ kind: "text", value: text.slice(cursor) });
+	if (cursor < sourceText.length) {
+		segments.push({ kind: "text", value: sourceText.slice(cursor) });
 	}
 	return segments;
 }
