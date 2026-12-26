@@ -283,7 +283,7 @@ def _build_comparison_row(
     return row
 
 
-def _extract_unit_metric_pages(
+def _extract_unit_metric_evidence(
     detail: Mapping[str, Any] | None,
     *,
     plan_year: int,
@@ -414,6 +414,23 @@ def _extract_unit_metric_pages(
             min(sls) if sls else None,
         )
     return out
+
+
+def _extract_unit_metric_pages(
+    detail: Mapping[str, Any] | None,
+    *,
+    plan_year: int,
+    is_whole_budget: bool = False,
+    profile: StateProfile,
+) -> dict[str, tuple[int | None, int | None]]:
+    """Extract per-metric ``(original_page, supplement_page)`` from all tables of a unit detail."""
+    evidence = _extract_unit_metric_evidence(
+        detail,
+        plan_year=plan_year,
+        is_whole_budget=is_whole_budget,
+        profile=profile,
+    )
+    return {key: (orig_p, supp_p) for key, (orig_p, supp_p, _osl, _ssl) in evidence.items()}
 
 
 def _make_named_change(
@@ -1241,7 +1258,7 @@ def _compute_plan_supplement_summary(
     overall_detail = load_unit(plan_year, overall_unit_slug) if overall_unit_slug else None
     overall_result_row_by_key = dict(profile.overall_result.summary_fields)
     financial_row_by_key = dict(profile.partial_financial.summary_fields)
-    overall_unit_pages = _extract_unit_metric_pages(
+    overall_unit_pages = _extract_unit_metric_evidence(
         overall_detail,
         plan_year=plan_year,
         is_whole_budget=overall_unit_uses_muster_1,
@@ -1661,7 +1678,7 @@ def _compute_plan_supplement_summary(
             isinstance(u_obj_meta, Mapping) and u_obj_meta.get("level") == OVERALL_PLAN_UNIT.level
         )
         u_detail_for_pages = _get_unit_detail(slug)
-        u_metric_pages = _extract_unit_metric_pages(
+        u_metric_pages = _extract_unit_metric_evidence(
             u_detail_for_pages,
             plan_year=plan_year,
             is_whole_budget=is_overall_form_unit,
