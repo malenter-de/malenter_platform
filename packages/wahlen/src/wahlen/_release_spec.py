@@ -424,6 +424,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         key=("ars", "slug"),
         normalize_row=_norm_election,
         sort_key=lambda r: (str(r[0]), r[3], int(r[4]), str(r[1])),
+        allow_empty=True,
         references=(
             TableReference(
                 ("ars", "slug", "primary_source_id"),

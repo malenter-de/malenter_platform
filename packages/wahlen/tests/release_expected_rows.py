@@ -102,6 +102,7 @@ def assert_m2_complete_release_rows(
                 release_dir / "api" / "v1" / "elections" / ars / "elections" / f"{slug}.json"
             ).read_text(encoding="utf-8")
         )
+        assert elecs[slug]["result_status"] == api_doc["election"]["result_status"]
         assert sorted(
             (r["contest_kind"], r["printed_name"]) for r in opts_list if r["election_slug"] == slug
         ) == sorted((c["kind"], o["printed_name"]) for c in api_doc["result"] for o in c["options"])
@@ -404,3 +405,48 @@ def assert_share_and_negative_rows(release_dir: Path, *, ars: str) -> None:
     assert pq_map[(total_key, 1)]["printed_share"] == Decimal("62.500000")
     assert pq_map[(unit_key, 2)]["votes"] == -1
     assert pq_map[(unit_key, 2)]["negative_note"] == "Correction from returning officer notice"
+
+    # M2: municipality_part units carry <ars>:<slug>:part:<n>, area_key=<ars>, empty number/place_slug.
+    part_units = [
+        r for r in _read_csv(release_dir / "units.csv") if r["election_slug"] == "kreiswahl-2013"
+    ]
+    assert part_units == [
+        {
+            "ars": ars,
+            "election_slug": "kreiswahl-2013",
+            "unit_key": f"{ars}:kreiswahl-2013:part:1",
+            "area_key": ars,
+            "unit_position": "1",
+            "is_printed_total": "false",
+            "kind": "municipality_part",
+            "postal_mode": "included",
+            "number": "",
+            "printed_name": "Musterhausen WK 1 bis 4",
+            "place_slug": "",
+            "place_comparable": "",
+            "place_break_reason_de": "",
+            "place_break_reason_en": "",
+            "place_evidence_de": "",
+            "place_evidence_en": "",
+            "source_ref": "kw13.xlsx:row 2",
+        },
+        {
+            "ars": ars,
+            "election_slug": "kreiswahl-2013",
+            "unit_key": f"{ars}:kreiswahl-2013:part:2",
+            "area_key": ars,
+            "unit_position": "2",
+            "is_printed_total": "false",
+            "kind": "municipality_part",
+            "postal_mode": "included",
+            "number": "",
+            "printed_name": "Musterhausen WK 5 bis 8",
+            "place_slug": "",
+            "place_comparable": "",
+            "place_break_reason_de": "",
+            "place_break_reason_en": "",
+            "place_evidence_de": "",
+            "place_evidence_en": "",
+            "source_ref": "kw13.xlsx:row 3",
+        },
+    ]

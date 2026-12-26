@@ -11,10 +11,7 @@ Knows no municipality.
 
 from __future__ import annotations
 
-import contextlib
-import shutil
 import sys
-import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -56,6 +53,7 @@ from wahlen._release_spec import DATASET_ID, RELEASE_EXPORTS
 from wahlen._release_verify import (
     compute_active_positions_by_slug,
     filter_active_release_rows,
+    verify_declared_elections_loaded,
     verify_declared_sources_loaded,
     verify_loaded_matches_instance,
 )
@@ -98,18 +96,14 @@ class _WahlenPreState:
     declared_source_keys: list[str]
     declared_order: dict[str, tuple[str, ...]]
     validator: ContractValidator
-    out_dir: Path | None
     unit_keys: dict[int, str] = field(default_factory=dict)
-    release_id: int | None = None
-    api_staging_dir: Path | None = None
-    created_dataset_dir: Path | None = None
+    answers: tuple[tuple[str, str, Mapping[str, Any]], ...] = ()
     api_file_count: int = 0
     omitted_coming_notice: str | None = None
 
 
 def _build_release_spec(
     *,
-    out_dir: Path | None,
     spec_path: Path | None,
 ) -> tuple[
     DatasetReleaseSpec[_WahlenPreState, tuple[PublisherLicenseSummary, ...], WahlenReleaseResult],
@@ -132,7 +126,6 @@ def _build_release_spec(
             declared_source_keys=source_keys,
             declared_order=order_map,
             validator=validator,
-            out_dir=out_dir,
         )
         state_box.clear()
         state_box.append(pre)
@@ -163,7 +156,6 @@ def _build_release_spec(
         pre_state: _WahlenPreState | None,
     ) -> None:
         assert pre_state is not None
-        pre_state.release_id = release_id
         rel_row = cur.execute(
             "SELECT label, released_at, licence FROM published.release WHERE release_id = %s",
             (release_id,),
@@ -176,6 +168,15 @@ def _build_release_spec(
         as_of_date = rel_at.date()
         cfg = pre_state.cfg
         ars = cfg.area.ars
+
+        q_params = (ars, pre_state.declared_slugs)
+        raw_elections = cur.execute(sql.SELECT_LOADED_ELECTIONS_SQL, q_params).fetchall()
+        if not raw_elections:
+            raise ReleaseError(
+                f"No loaded primary elections found for area {ars} ({cfg.area.name}); "
+                "load election files before releasing."
+            )
+        verify_declared_elections_loaded(cfg=cfg, loaded_elections=raw_elections)
 
         gap_rows = build_gap_rows(release_id, ars, cfg.gaps)
         if gap_rows:
@@ -200,7 +201,6 @@ def _build_release_spec(
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
 
         active_by_slug = compute_active_positions_by_slug(inputs)
-        q_params = (ars, pre_state.declared_slugs)
         raw_options = cur.execute(sql.SELECT_LOADED_OPTIONS_SQL, q_params).fetchall()
         raw_votes = cur.execute(sql.SELECT_LOADED_VOTES_SQL, q_params).fetchall()
         raw_seats = cur.execute(sql.SELECT_LOADED_SEATS_SQL, q_params).fetchall()
@@ -216,36 +216,13 @@ def _build_release_spec(
         verify_loaded_matches_instance(
             cfg=cfg,
             inputs=inputs,
-            loaded_by_table={**loaded_by_table, "options": active_options},
+            loaded_by_table={
+                **loaded_by_table,
+                "elections": raw_elections,
+                "options": active_options,
+            },
             active_by_slug=active_by_slug,
         )
-
-        cur.executemany(
-            sql.INSERT_OPTION_SQL,
-            [(release_id, str(r[0]).strip(), *r[1:]) for r in active_options],
-        )
-        if active_votes:
-            cur.executemany(
-                sql.INSERT_VOTE_SQL,
-                [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
-            )
-        if active_seats:
-            cur.executemany(
-                sql.INSERT_SEAT_SQL,
-                [
-                    (
-                        release_id,
-                        str(r[1]).strip(),
-                        str(r[2]),
-                        str(r[3]),
-                        int(r[4]),
-                        int(r[5]),
-                        _opt_unit_key(r[0]),
-                        *r[6:12],
-                    )
-                    for r in active_seats
-                ],
-            )
 
         release_meta = ReleaseMeta(
             label=label,
@@ -276,18 +253,62 @@ def _build_release_spec(
         ) as exc:
             raise ReleaseError(str(exc)) from exc
 
+        pre_state.answers = tuple(answers)
         pre_state.api_file_count = len(answers)
-        if pre_state.out_dir is not None:
-            dataset_dir = pre_state.out_dir / DATASET_ID
-            target_dir = dataset_dir / label
-            if target_dir.exists():
-                raise ReleaseError(f"Release output directory already exists: {target_dir}")
-            if not dataset_dir.exists():
-                dataset_dir.mkdir(parents=True, exist_ok=True)
-                pre_state.created_dataset_dir = dataset_dir
-            api_tmp = Path(tempfile.mkdtemp(prefix=f".{label}.api-tmp-", dir=dataset_dir))
-            pre_state.api_staging_dir = api_tmp
-            write_frozen_answers(answers, api_tmp, validator=pre_state.validator)
+
+        cur.executemany(
+            sql.INSERT_ELECTION_SQL,
+            [
+                (
+                    release_id,
+                    str(r[0]).strip(),
+                    str(r[1]),
+                    r[2],
+                    r[3],
+                    r[4],
+                    r[5],
+                    r[6],
+                    r[7],
+                    prepared_data.elections_by_slug[str(r[1])].result_status,
+                    *r[9:],
+                )
+                for r in raw_elections
+            ],
+        )
+        cur.executemany(
+            sql.INSERT_OPTION_SQL,
+            [(release_id, str(r[0]).strip(), *r[1:]) for r in active_options],
+        )
+        if active_votes:
+            cur.executemany(
+                sql.INSERT_VOTE_SQL,
+                [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
+            )
+        if active_seats:
+            cur.executemany(
+                sql.INSERT_SEAT_SQL,
+                [
+                    (
+                        release_id,
+                        str(r[1]).strip(),
+                        str(r[2]),
+                        str(r[3]),
+                        int(r[4]),
+                        int(r[5]),
+                        _opt_unit_key(r[0]),
+                        *r[6:12],
+                    )
+                    for r in active_seats
+                ],
+            )
+
+    def after_stage(staging_dir: Path, pre_state: _WahlenPreState | None) -> None:
+        assert pre_state is not None
+        write_frozen_answers(
+            pre_state.answers,
+            staging_dir / "api",
+            validator=pre_state.validator,
+        )
 
     def _unit_key(uid: Any) -> str:
         return state_box[0].unit_keys[int(uid)]
@@ -298,18 +319,11 @@ def _build_release_spec(
     tables = (
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["elections"],
-            select_loaded_sql=sql.SELECT_LOADED_ELECTIONS_SQL,
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
             insert_published_sql=sql.INSERT_ELECTION_SQL,
             select_published_sql=sql.SELECT_PUB_ELECTION_SQL,
-            to_published_row=lambda rid, r: (rid, str(r[0]).strip(), *r[1:]),
-            select_loaded_params=lambda inst, pre: (
-                inst.area.ars,
-                pre.declared_slugs if pre else [],
-            ),
-            empty_rows_message=lambda ars, name: (
-                f"No loaded primary elections found for area {ars} ({name}); "
-                "load election files before releasing."
-            ),
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
         ),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["options"],
@@ -486,6 +500,7 @@ def _build_release_spec(
         ),
         before_transaction=before_transaction,
         after_insert=after_insert,
+        after_stage=after_stage,
     )
     return spec, state_box
 
@@ -502,57 +517,18 @@ def release(
     spec_tables_dir: Path | None = None,
 ) -> WahlenReleaseResult:
     """Run one transactional ``wahlen`` release via :mod:`malenter.release`."""
-    spec, state_box = _build_release_spec(out_dir=out_dir, spec_path=spec_path)
-    try:
-        result = spec.release(
-            connection,
-            instance,
-            released_by=released_by,
-            out_dir=out_dir,
-            note=note,
-            released_at=released_at,
-            spec_tables_dir=spec_tables_dir,
-        )
-    except Exception as exc:
-        if state_box:
-            pre = state_box[0]
-            committed = False
-            if pre.release_id is not None:
-                with contextlib.suppress(Exception), connection.cursor() as cur:
-                    committed = (
-                        cur.execute(
-                            "SELECT 1 FROM core.release WHERE id = %s",
-                            (pre.release_id,),
-                        ).fetchone()
-                        is not None
-                    )
-            if committed:
-                if pre.api_staging_dir is not None:
-                    raise ReleaseError(
-                        f"{exc} Staged api/ was also kept at {pre.api_staging_dir}."
-                    ) from exc
-                raise
-            if pre.api_staging_dir is not None:
-                shutil.rmtree(pre.api_staging_dir, ignore_errors=True)
-            if pre.created_dataset_dir is not None and pre.created_dataset_dir.is_dir():
-                with contextlib.suppress(OSError):
-                    pre.created_dataset_dir.rmdir()
-        raise
-
-    if state_box:
-        pre = state_box[0]
-        if pre.api_staging_dir is not None and result.out_dir is not None:
-            target_api = result.out_dir / "api"
-            try:
-                pre.api_staging_dir.rename(target_api)
-            except OSError as exc:
-                raise ReleaseError(
-                    f"Release {result.label} committed (id {result.release_id}), "
-                    f"but moving staged api/ from {pre.api_staging_dir} to {target_api} "
-                    f"failed: {exc}. Staged api/ kept at {pre.api_staging_dir}."
-                ) from exc
-        if pre.omitted_coming_notice is not None:
-            print(pre.omitted_coming_notice, file=sys.stderr)
+    spec, state_box = _build_release_spec(spec_path=spec_path)
+    result = spec.release(
+        connection,
+        instance,
+        released_by=released_by,
+        out_dir=out_dir,
+        note=note,
+        released_at=released_at,
+        spec_tables_dir=spec_tables_dir,
+    )
+    if state_box and state_box[0].omitted_coming_notice is not None:
+        print(state_box[0].omitted_coming_notice, file=sys.stderr)
     return result
 
 

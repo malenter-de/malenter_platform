@@ -65,6 +65,7 @@ def build_unit_keys(unit_rows: Sequence[Sequence[Any]]) -> dict[int, str]:
     unit_keys: dict[int, str] = {}
     used_per_election: dict[str, set[str]] = {}
     total_counts: dict[str, int] = {}
+    part_counts: dict[str, int] = {}
 
     for row in unit_rows:
         uid = int(row[0])
@@ -78,6 +79,10 @@ def build_unit_keys(unit_rows: Sequence[Sequence[Any]]) -> dict[int, str]:
             count = total_counts.get(slug, 0) + 1
             total_counts[slug] = count
             candidate = f"{ars}:{slug}:total" if count == 1 else f"{ars}:{slug}:total:{count}"
+        elif kind == "municipality_part":
+            count = part_counts.get(slug, 0) + 1
+            part_counts[slug] = count
+            candidate = f"{ars}:{slug}:part:{count}"
         else:
             candidate = area_key
             if candidate in seen:

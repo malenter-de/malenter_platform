@@ -265,19 +265,43 @@ def prepare_and_load_share_and_negative(
     *,
     register_fn: Callable[[], None],
 ) -> None:
-    """Load a single council election holding share-only votes and a negative vote with note."""
+    """Load council share/negative votes and a municipality_part district election."""
     sources_toml = bundle.instance_dir / "elections" / "sources.toml"
     parts = sources_toml.read_text(encoding="utf-8").split("[[election]]\n")
+    part_sha = "8" * 64
+    part_block = (
+        "\n[[election]]\n"
+        'slug = "kreiswahl-2013"\n'
+        'kind = "district_council"\n'
+        "date = 2013-05-26\n"
+        "round = 1\n"
+        'title = { de = "Kreiswahl 2013", en = "County council election 2013" }\n\n'
+        "[[election.source]]\n"
+        'id = "ni-kw-2013"\n'
+        'role = "primary"\n'
+        'publisher = "Landeswahlleitung Niedersachsen"\n'
+        'title = "Amtliches Ergebnis ni-kw-2013"\n'
+        'official_url = "https://example.invalid/ni/ni-kw-2013.xlsx"\n'
+        f'sha256 = "{part_sha}"\n'
+        'retrieved_on = "2026-12-25"\n'
+        'licence = "DL-DE-BY-2.0"\n'
+        'channel = "official"\n'
+        'format = "state_workbook"\n'
+        'file = "kw13.xlsx"\n'
+    )
     sources_toml.write_text(
         parts[0]
-        + "".join("[[election]]\n" + b for b in parts[1:] if '"gemeinderatswahl-2021"' in b),
+        + "".join("[[election]]\n" + b for b in parts[1:] if '"gemeinderatswahl-2021"' in b)
+        + part_block,
         encoding="utf-8",
     )
     places_toml = bundle.instance_dir / "elections" / "places.toml"
     places_toml.write_text(
         places_toml.read_text(encoding="utf-8")
         + '\n[[unresolved]]\nelection = "gemeinderatswahl-2021"\n'
-        'reason = { de = "Test.", en = "Test." }\n',
+        'reason = { de = "Test.", en = "Test." }\n'
+        '\n[[unresolved]]\nelection = "kreiswahl-2013"\n'
+        'reason = { de = "Nur Gemeindeteile.", en = "Municipality parts only." }\n',
         encoding="utf-8",
     )
     register_fn()
@@ -360,6 +384,81 @@ def prepare_and_load_share_and_negative(
         source_decl=decl,
         filename="grw21.xlsx",
         sha256=decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+
+    part_decl = _decl_for(cfg, "ni-kw-2013")
+    part_inp = ElectionInput(
+        slug="kreiswahl-2013",
+        kind="district_council",
+        election_date=date(2013, 5, 26),
+        round=1,
+        title=BilingualText("Kreiswahl 2013", "County council election 2013"),
+        result_status="final",
+        contests=(
+            ContestRow(
+                "single",
+                1,
+                (
+                    OptionRow(1, "list", "CDU", "CDU", "CDU"),
+                    OptionRow(2, "list", "SPD", "SPD", "SPD"),
+                ),
+                votes_per_voter=1,
+            ),
+        ),
+        units=(
+            UnitRow(
+                area_key=bundle.ars,
+                number="",
+                printed_name="Musterhausen WK 1 bis 4",
+                kind="municipality_part",
+                postal_mode="included",
+                source_ref="kw13.xlsx:row 2",
+                contests=(
+                    UnitContestRow(
+                        contest_kind="single",
+                        contest_position=1,
+                        turnout=TurnoutRow(entitled=300, voters=200, invalid=2, valid=198),
+                        votes=(
+                            VoteRow(option_position=1, votes=110),
+                            VoteRow(option_position=2, votes=88),
+                        ),
+                    ),
+                ),
+            ),
+            UnitRow(
+                area_key=bundle.ars,
+                number="",
+                printed_name="Musterhausen WK 5 bis 8",
+                kind="municipality_part",
+                postal_mode="included",
+                source_ref="kw13.xlsx:row 3",
+                contests=(
+                    UnitContestRow(
+                        contest_kind="single",
+                        contest_position=1,
+                        turnout=TurnoutRow(entitled=250, voters=170, invalid=1, valid=169),
+                        votes=(
+                            VoteRow(option_position=1, votes=90),
+                            VoteRow(option_position=2, votes=79),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        printed_totals=(),
+        notes=(),
+        sources=(part_decl.meta,),
+    )
+    load_election_input(
+        conn,
+        part_inp,
+        cfg=cfg,
+        publisher_source=bundle.publisher_source,
+        source_decl=part_decl,
+        filename="kw13.xlsx",
+        sha256=part_decl.meta.sha256,
         file_bytes=2048,
         fetched_at="2026-12-25",
     )

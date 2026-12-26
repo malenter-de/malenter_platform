@@ -446,15 +446,15 @@ def test_l1_post_commit_rename_failure_preserves_staged_api(
     with pytest.raises(ReleaseError, match="committed to the database") as exc_info:
         release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
 
-    # DB release is committed, and BOTH staged data dir and staged api dir must remain on disk.
+    # DB release is committed, and the single unified staging dir keeps both data files and api/.
     assert len(conn.core_releases) == 1
     ds_dir = out_root / "wahlen"
     data_staged = [p for p in ds_dir.iterdir() if p.name.startswith(".2026-12-26.1.tmp-")]
-    api_staged = [p for p in ds_dir.iterdir() if p.name.startswith(".2026-12-26.1.api-tmp-")]
     assert len(data_staged) == 1
-    assert len(api_staged) == 1
-    assert (api_staged[0] / "v1" / "elections.json").is_file()
-    assert str(api_staged[0]) in str(exc_info.value)
+    assert (data_staged[0] / "manifest.json").is_file()
+    assert (data_staged[0] / "api" / "v1" / "elections.json").is_file()
+    assert not list(ds_dir.glob("*.api-tmp-*"))
+    assert str(data_staged[0]) in str(exc_info.value)
 
 
 def test_l4_rebuild_compare_ignores_db_load_version_counter(

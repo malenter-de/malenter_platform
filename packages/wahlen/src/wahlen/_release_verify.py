@@ -7,14 +7,31 @@ from datetime import date
 from typing import Any
 
 from election_files import ElectionKind
+from malenter.instance import InstanceConfigError
 from malenter.release import ReleaseError
 from wahlen._load_db import _place_comparability_for
+from wahlen._release_rows import utc_date
 from wahlen.aggregate import active_positions_map
 from wahlen.instance import ElectionsInstanceConfig
+from wahlen.load_source import load_publisher_source
 from wahlen.math_rules import gap_between
 from wahlen.model import ElectionInput
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, resolve_election_places
+
+
+def _opt_clean_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _reload_hint(root: Any) -> str:
+    return (
+        f"Load or reload them with `just wahlen-load --instance {root} --source <publisher> "
+        f"--fetched-at <YYYY-MM-DD> <file>` (or `just pipeline --instance {root}`)."
+    )
 
 
 def verify_declared_sources_loaded(
@@ -22,9 +39,9 @@ def verify_declared_sources_loaded(
     cfg: ElectionsInstanceConfig,
     loaded_sources: Sequence[Sequence[Any]],
 ) -> None:
-    """Refuse release when any declared election/source in ``sources.toml`` is missing or outdated."""
-    loaded_map: dict[tuple[str, str], tuple[str, str]] = {
-        (str(r[1]), str(r[2])): (str(r[8]).strip(), str(r[4])) for r in loaded_sources
+    """Refuse release when any declared source or publisher metadata is missing or outdated."""
+    loaded_map: dict[tuple[str, str], Sequence[Any]] = {
+        (str(r[1]), str(r[2])): r for r in loaded_sources
     }
     missing: list[str] = []
     outdated: list[str] = []
@@ -32,20 +49,122 @@ def verify_declared_sources_loaded(
     for decl in cfg.elections:
         for src in decl.sources:
             key = (decl.slug, src.meta.id)
-            loaded = loaded_map.get(key)
-            if loaded is None:
+            row = loaded_map.get(key)
+            if row is None:
                 missing.append(f"{src.meta.id} ({decl.slug})")
                 continue
-            stored_sha, stored_role = loaded
+            stored_role = str(row[4])
+            stored_publisher = str(row[5]).strip()
+            stored_title = str(row[6]).strip()
+            stored_url = str(row[7]).strip()
+            stored_sha = str(row[8]).strip()
+            stored_retrieved = utc_date(row[9])
+            stored_licence = _opt_clean_str(row[10])
+            stored_channel = str(row[11])
+
+            mismatches: list[str] = []
             if stored_sha != src.meta.sha256:
-                outdated.append(
-                    f"{src.meta.id} ({decl.slug}: db sha256 {stored_sha[:12]} != "
-                    f"sources.toml {src.meta.sha256[:12]})"
+                mismatches.append(f"sha256 {stored_sha[:12]} != {src.meta.sha256[:12]}")
+            if stored_role != src.meta.role:
+                mismatches.append(f"role {stored_role!r} != {src.meta.role!r}")
+            if stored_publisher != src.meta.publisher:
+                mismatches.append(f"publisher {stored_publisher!r} != {src.meta.publisher!r}")
+            if stored_title != src.meta.title:
+                mismatches.append(f"title {stored_title!r} != {src.meta.title!r}")
+            if stored_url != src.meta.official_url:
+                mismatches.append(f"official_url {stored_url!r} != {src.meta.official_url!r}")
+            if stored_retrieved != src.meta.retrieved_on:
+                mismatches.append(
+                    f"retrieved_on {stored_retrieved.isoformat()} != {src.meta.retrieved_on.isoformat()}"
                 )
-            elif stored_role != src.meta.role:
-                outdated.append(
-                    f"{src.meta.id} ({decl.slug}: db role {stored_role!r} != {src.meta.role!r})"
-                )
+            if stored_licence != src.meta.licence:
+                mismatches.append(f"licence {stored_licence!r} != {src.meta.licence!r}")
+            if stored_channel != src.meta.channel:
+                mismatches.append(f"channel {stored_channel!r} != {src.meta.channel!r}")
+            if mismatches:
+                outdated.append(f"{src.meta.id} ({decl.slug}: " + ", ".join(mismatches) + ")")
+
+    checked_publishers: set[str] = set()
+    for row in loaded_sources:
+        core_id = str(row[3]).strip()
+        if core_id in checked_publishers:
+            continue
+        checked_publishers.add(core_id)
+        try:
+            pub = load_publisher_source(cfg.root, core_id)
+        except InstanceConfigError as exc:
+            outdated.append(f"publisher {core_id} (cannot read sources/{core_id}.toml: {exc})")
+            continue
+        stored_pub_mismatches: list[str] = []
+        if str(row[15]).strip() != pub.title:
+            stored_pub_mismatches.append(f"title {str(row[15]).strip()!r} != {pub.title!r}")
+        if str(row[5]).strip() != pub.publisher:
+            stored_pub_mismatches.append(f"publisher {str(row[5]).strip()!r} != {pub.publisher!r}")
+        if str(row[16]).strip() != pub.address:
+            stored_pub_mismatches.append(f"address {str(row[16]).strip()!r} != {pub.address!r}")
+        if _opt_clean_str(row[17]) != pub.licence:
+            stored_pub_mismatches.append(f"licence {_opt_clean_str(row[17])!r} != {pub.licence!r}")
+        if _opt_clean_str(row[18]) != pub.terms:
+            stored_pub_mismatches.append(f"terms {_opt_clean_str(row[18])!r} != {pub.terms!r}")
+        if stored_pub_mismatches:
+            outdated.append(
+                f"publisher {core_id} (sources/{core_id}.toml: "
+                + ", ".join(stored_pub_mismatches)
+                + ")"
+            )
+
+    if not missing and not outdated:
+        return
+
+    parts: list[str] = []
+    if missing:
+        parts.append("not loaded in database: " + ", ".join(missing))
+    if outdated:
+        parts.append("outdated against instance configuration: " + ", ".join(outdated))
+    raise ReleaseError(
+        "Cannot release elections; declared source(s) "
+        + "; ".join(parts)
+        + ". "
+        + _reload_hint(cfg.root)
+    )
+
+
+def verify_declared_elections_loaded(
+    *,
+    cfg: ElectionsInstanceConfig,
+    loaded_elections: Sequence[Sequence[Any]],
+) -> None:
+    """Refuse release when any declared election's metadata in ``sources.toml`` drifted."""
+    loaded_map: dict[str, Sequence[Any]] = {str(r[1]): r for r in loaded_elections}
+    missing: list[str] = []
+    outdated: list[str] = []
+
+    for decl in cfg.elections:
+        row = loaded_map.get(decl.slug)
+        if row is None:
+            missing.append(decl.slug)
+            continue
+        mismatches: list[str] = []
+        if str(row[2]) != decl.kind:
+            mismatches.append(f"kind {str(row[2])!r} != {decl.kind!r}")
+        if utc_date(row[3]) != decl.election_date:
+            mismatches.append(
+                f"election_date {utc_date(row[3]).isoformat()} != {decl.election_date.isoformat()}"
+            )
+        if int(row[4]) != decl.round:
+            mismatches.append(f"round {int(row[4])} != {decl.round}")
+        if str(row[5]) != decl.title.de:
+            mismatches.append(f"title {str(row[5])!r} != {decl.title.de!r}")
+        if str(row[6]) != decl.title.en:
+            mismatches.append(f"title_en {str(row[6])!r} != {decl.title.en!r}")
+        exp_note_de = None if decl.note is None else decl.note.de
+        exp_note_en = None if decl.note is None else decl.note.en
+        if _opt_clean_str(row[11]) != exp_note_de:
+            mismatches.append(f"note_de {_opt_clean_str(row[11])!r} != {exp_note_de!r}")
+        if _opt_clean_str(row[12]) != exp_note_en:
+            mismatches.append(f"note_en {_opt_clean_str(row[12])!r} != {exp_note_en!r}")
+        if mismatches:
+            outdated.append(f"{decl.slug} (" + ", ".join(mismatches) + ")")
 
     if not missing and not outdated:
         return
@@ -56,10 +175,10 @@ def verify_declared_sources_loaded(
     if outdated:
         parts.append("outdated against elections/sources.toml: " + ", ".join(outdated))
     raise ReleaseError(
-        "Cannot release elections; declared source(s) "
+        "Cannot release elections; declared election(s) "
         + "; ".join(parts)
-        + f". Load or reload them with `just wahlen-load --instance {cfg.root} --source <publisher> "
-        f"--fetched-at <YYYY-MM-DD> <file>` (or `just pipeline --instance {cfg.root}`)."
+        + ". "
+        + _reload_hint(cfg.root)
     )
 
 
