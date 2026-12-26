@@ -39,7 +39,7 @@ from termine.ics import (
     ical_status_for_occurrence,
     render_ics_calendar,
 )
-from termine.ics_verify import verify_ics_bytes
+from termine.ics_verify import verify_ics_against_published_rows, verify_ics_bytes
 from termine.rss import RssDateItem, render_feed_rss
 from termine.upload import FileUploader, UploadReport, sync_published_files
 
@@ -230,7 +230,15 @@ def build_published_files(
         tombstones_by_feed[tb.feed_slug].append(tb)
 
     # 2. Per-feed .ics and .xml files.
-    ics_to_verify: list[tuple[str, bytes, list[IcsEventSpec]]] = []
+    ics_to_verify: list[
+        tuple[
+            str,
+            bytes,
+            list[IcsEventSpec],
+            list[PublishedDateRow],
+            list[PublishedTombstoneRow],
+        ]
+    ] = []
     for feed in sorted(data.feeds, key=lambda f: (f.position, f.slug)):
         feed_dates = dates_by_feed.get(feed.slug, [])
         feed_tombs = tombstones_by_feed.get(feed.slug, [])
@@ -265,7 +273,7 @@ def build_published_files(
             dtstamp=stamp,
             zone=zone,
         )
-        ics_to_verify.append((ics_path, ics_bytes, specs))
+        ics_to_verify.append((ics_path, ics_bytes, specs, feed_dates, feed_tombs))
         files[ics_path] = ics_bytes
 
         rss_path = f"abo/{feed.slug}.xml"
@@ -281,7 +289,7 @@ def build_published_files(
         )
 
     # 3. Single-event .ics files for shown events and redirect aliases for joined events.
-    event_ics_by_pub: dict[str, tuple[bytes, list[IcsEventSpec]]] = {}
+    event_ics_by_pub: dict[str, tuple[bytes, list[IcsEventSpec], list[PublishedDateRow]]] = {}
     for event_pub in sorted(dates_by_event):
         ev_rows = dates_by_event[event_pub]
         ev_specs = [
@@ -303,25 +311,33 @@ def build_published_files(
             zone=zone,
         )
         ev_path = f"termin/{event_pub}.ics"
-        ics_to_verify.append((ev_path, ev_bytes, ev_specs))
+        ics_to_verify.append((ev_path, ev_bytes, ev_specs, ev_rows, []))
         files[ev_path] = ev_bytes
-        event_ics_by_pub[event_pub] = (ev_bytes, ev_specs)
+        event_ics_by_pub[event_pub] = (ev_bytes, ev_specs, ev_rows)
 
     redirect_count = 0
     for red in sorted(data.redirects, key=lambda r: r.joined_public_id):
         shown_entry = event_ics_by_pub.get(red.shown_public_id)
         if shown_entry is None:
             continue
-        shown_bytes, shown_specs = shown_entry
+        shown_bytes, shown_specs, shown_rows = shown_entry
         red_path = f"termin/{red.joined_public_id}.ics"
         # Joined event's public_id serves the shown event under the shown event's UID.
-        ics_to_verify.append((red_path, shown_bytes, shown_specs))
+        ics_to_verify.append((red_path, shown_bytes, shown_specs, shown_rows, []))
         files[red_path] = shown_bytes
         redirect_count += 1
 
     # 4. Read back EVERY .ics with independent parsers BEFORE handing any file on.
-    for path_label, ics_bytes, specs in ics_to_verify:
+    for path_label, ics_bytes, specs, date_rows, tombstone_rows in ics_to_verify:
         verify_ics_bytes(ics_bytes, specs, zone=zone, path_label=path_label)
+        verify_ics_against_published_rows(
+            ics_bytes,
+            date_rows=date_rows,
+            tombstone_rows=tombstone_rows,
+            portal_domain=portal_domain,
+            zone=zone,
+            path_label=path_label,
+        )
 
     return PublishedBundle(
         files=files,

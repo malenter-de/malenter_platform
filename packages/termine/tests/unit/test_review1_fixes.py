@@ -58,13 +58,31 @@ class _FakePublishedCursor:
 
     def execute(self, query: str, params: tuple[Any, ...] = ()) -> _FakePublishedCursor:
         q = " ".join(query.split())
-        if "FROM published.release" in q and "ORDER BY released_at DESC" in q:
+        if "FROM published.release" in q and "release_id <> %s" in q:
+            ds_id, ars, cur_rel = str(params[0]), str(params[1]), int(params[2])
+            older = [
+                r for r in self._releases if ds_id == "termine" and r[3] == ars and r[0] != cur_rel
+            ]
+            self._rows = [(older[-1][0],)] if older else []
+        elif "FROM published.release" in q and "ORDER BY released_at DESC" in q:
             ds_id = str(params[0])
             if ds_id != "termine" or not self._releases:
                 self._rows = []
             else:
                 rel_id, label, rel_at, ars, _comp = self._releases[-1]
                 self._rows = [(rel_id, "termine", label, rel_at, "CC-BY-4.0", ars, "Neubach", None)]
+        elif "SELECT DISTINCT slug FROM published.termine_feed" in q:
+            rel_id = int(params[0])
+            comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
+            self._rows = [(str(r[2]),) for r in comp.feeds]
+        elif "SELECT DISTINCT event_public_id FROM published.termine_date" in q:
+            rel_id = int(params[0])
+            comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
+            self._rows = [(str(r[1]),) for r in comp.dates]
+        elif "SELECT DISTINCT joined_public_id FROM published.termine_redirect" in q:
+            rel_id = int(params[0])
+            comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
+            self._rows = [(str(r[1]),) for r in comp.redirects]
         elif "FROM published.termine_date" in q and "WHERE release_id = %s" in q:
             rel_id = int(params[0])
             comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
@@ -85,39 +103,6 @@ class _FakePublishedCursor:
             rel_id = int(params[0])
             comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
             self._rows = list(comp.redirects)
-        elif "SELECT DISTINCT slug FROM published.termine_feed" in q:
-            ars, cur_rel = str(params[0]), int(params[1])
-            slugs = sorted(
-                {
-                    str(r[2])
-                    for rid, _lbl, _at, r_ars, comp in self._releases
-                    if rid != cur_rel and r_ars == ars
-                    for r in comp.feeds
-                }
-            )
-            self._rows = [(s,) for s in slugs]
-        elif "SELECT DISTINCT event_public_id FROM published.termine_date" in q:
-            ars, cur_rel = str(params[0]), int(params[1])
-            pubs = sorted(
-                {
-                    str(r[1])
-                    for rid, _lbl, _at, r_ars, comp in self._releases
-                    if rid != cur_rel and r_ars == ars
-                    for r in comp.dates
-                }
-            )
-            self._rows = [(p,) for p in pubs]
-        elif "SELECT DISTINCT joined_public_id FROM published.termine_redirect" in q:
-            ars, cur_rel = str(params[0]), int(params[1])
-            pubs = sorted(
-                {
-                    str(r[1])
-                    for rid, _lbl, _at, r_ars, comp in self._releases
-                    if rid != cur_rel and r_ars == ars
-                    for r in comp.redirects
-                }
-            )
-            self._rows = [(p,) for p in pubs]
         else:
             msg = f"Unexpected SQL in fake published cursor: {q}"
             raise AssertionError(msg)

@@ -15,13 +15,21 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import icalendar
 
 from termine._ics_wire_parser import WireIcsError, parse_wire_ics
+from termine.answers import PublishedDateRow, PublishedTombstoneRow
 from termine.ics import IcsEventSpec, normalize_ical_text
+
+_RAW_STATUS_TO_ICAL: dict[str, str] = {
+    "confirmed": "CONFIRMED",
+    "tentative": "TENTATIVE",
+    "cancelled": "CANCELLED",
+    "withdrawn": "CANCELLED",
+}
 
 
 class IcsVerificationError(ValueError):
@@ -197,3 +205,187 @@ def verify_ics_bytes(
 
     wire_parsed = parse_with_wire_parser(ics_bytes, zone=zone)
     _compare_parsed("wire-rfc5545", wire_parsed, expected_norm, path_label)
+
+
+@dataclass(frozen=True, slots=True)
+class _RowExpectedEvent:
+    """Published-row projection compared independently against parsed ``.ics`` events."""
+
+    uid: str
+    recurrence_id: tuple[str, str] | None
+    start: tuple[str, str]
+    end: tuple[str, str] | None
+    status: str
+    sequence: int
+    summary: str
+    location: str | None
+
+
+def _row_temporal_fields(
+    *,
+    series: bool,
+    original_starts_on: date,
+    original_start_time: time | None,
+    starts_on: date,
+    starts_at: datetime | None,
+    ends_at: datetime | None,
+    ends_on: date | None,
+    tz: ZoneInfo,
+) -> tuple[tuple[str, str] | None, tuple[str, str], tuple[str, str] | None]:
+    rec_id: tuple[str, str] | None = None
+    if series:
+        if original_start_time is not None:
+            rec_id = _normalize_temporal(
+                datetime.combine(original_starts_on, original_start_time, tzinfo=tz), tz
+            )
+        else:
+            rec_id = ("date", original_starts_on.isoformat())
+
+    if starts_at is not None:
+        start = _normalize_temporal(starts_at, tz)
+        end = _normalize_temporal(ends_at, tz) if ends_at is not None else None
+    else:
+        start = ("date", starts_on.isoformat())
+        if ends_on is not None and ends_on >= starts_on:
+            end = ("date", (ends_on + timedelta(days=1)).isoformat())
+        else:
+            end = None
+    return (rec_id, start, end)
+
+
+def _published_date_to_expected(
+    row: PublishedDateRow,
+    *,
+    portal_domain: str,
+    tz: ZoneInfo,
+    path_label: str,
+) -> _RowExpectedEvent:
+    ical_status = _RAW_STATUS_TO_ICAL.get(row.status)
+    if ical_status is None:
+        msg = f"{path_label}: unknown published status {row.status!r} for {row.event_public_id!r}"
+        raise IcsVerificationError(msg)
+    rec_id, start, end = _row_temporal_fields(
+        series=row.series,
+        original_starts_on=row.original_starts_on,
+        original_start_time=row.original_start_time,
+        starts_on=row.starts_on,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        ends_on=row.ends_on,
+        tz=tz,
+    )
+    location: str | None = None
+    if row.place_name is not None:
+        raw_loc = (
+            f"{row.place_name}, {row.place_address}" if row.place_address else row.place_name
+        ).strip()
+        location = normalize_ical_text(raw_loc) if raw_loc else None
+    return _RowExpectedEvent(
+        uid=f"{row.event_public_id}@{portal_domain}",
+        recurrence_id=rec_id,
+        start=start,
+        end=end,
+        status=ical_status,
+        sequence=row.sequence,
+        summary=normalize_ical_text(row.title),
+        location=location,
+    )
+
+
+def _published_tombstone_to_expected(
+    row: PublishedTombstoneRow,
+    *,
+    portal_domain: str,
+    tz: ZoneInfo,
+) -> _RowExpectedEvent:
+    rec_id, start, end = _row_temporal_fields(
+        series=row.series,
+        original_starts_on=row.original_starts_on,
+        original_start_time=row.original_start_time,
+        starts_on=row.starts_on,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        ends_on=row.ends_on,
+        tz=tz,
+    )
+    return _RowExpectedEvent(
+        uid=f"{row.event_public_id}@{portal_domain}",
+        recurrence_id=rec_id,
+        start=start,
+        end=end,
+        status="CANCELLED",
+        sequence=row.sequence,
+        summary=normalize_ical_text(row.title),
+        location=None,
+    )
+
+
+def _compare_parsed_to_rows(
+    parser_name: str,
+    actual: Sequence[ParsedIcsEvent],
+    expected: Sequence[_RowExpectedEvent],
+    path_label: str,
+) -> None:
+    if len(actual) != len(expected):
+        msg = (
+            f"{path_label}: {parser_name} read {len(actual)} VEVENT(s), "
+            f"published rows expect {len(expected)}"
+        )
+        raise IcsVerificationError(msg)
+
+    projected = [
+        _RowExpectedEvent(
+            uid=ev.uid,
+            recurrence_id=ev.recurrence_id,
+            start=ev.start,
+            end=ev.end,
+            status=ev.status,
+            sequence=ev.sequence,
+            summary=ev.summary,
+            location=ev.location,
+        )
+        for ev in actual
+    ]
+
+    def _key(item: _RowExpectedEvent) -> tuple[str, tuple[str, str] | None, tuple[str, str]]:
+        return (item.uid, item.recurrence_id, item.start)
+
+    for act, exp in zip(sorted(projected, key=_key), sorted(expected, key=_key), strict=True):
+        if act != exp:
+            msg = (
+                f"{path_label}: {parser_name} published-row mismatch on UID={exp.uid!r}: "
+                f"actual={act!r} != expected={exp!r}"
+            )
+            raise IcsVerificationError(msg)
+
+
+def verify_ics_against_published_rows(
+    ics_bytes: bytes,
+    *,
+    date_rows: Sequence[PublishedDateRow],
+    tombstone_rows: Sequence[PublishedTombstoneRow],
+    portal_domain: str,
+    zone: str = "Europe/Berlin",
+    path_label: str = "<ics>",
+) -> None:
+    """Independently cross-check ``ics_bytes`` directly against raw ``published.*`` rows.
+
+    Does not depend on ``termine.publish`` or ``termine.ics.ical_status_for_occurrence``,
+    so a mapping defect between ``PublishedDateRow`` and ``IcsEventSpec`` is caught before
+    any file of the run is handed on.
+    """
+    tz = ZoneInfo(zone)
+    expected = [
+        _published_date_to_expected(row, portal_domain=portal_domain, tz=tz, path_label=path_label)
+        for row in date_rows
+    ]
+    expected.extend(
+        _published_tombstone_to_expected(row, portal_domain=portal_domain, tz=tz)
+        for row in tombstone_rows
+    )
+
+    ical_parsed = parse_with_icalendar(ics_bytes, zone=zone)
+    _compare_parsed_to_rows("icalendar", ical_parsed, expected, path_label)
+
+    wire_parsed = parse_with_wire_parser(ics_bytes, zone=zone)
+    _compare_parsed_to_rows("wire-rfc5545", wire_parsed, expected, path_label)
