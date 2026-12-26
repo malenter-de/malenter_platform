@@ -263,12 +263,18 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		y: number;
 	}
 
+	const nr = radii.length;
 	const slots: RawSlot[] = [];
-	for (let rIdx = 0; rIdx < radii.length; rIdx++) {
+	for (let rIdx = 0; rIdx < nr; rIdx++) {
 		const radius = radii[rIdx];
 		const count = rowCounts[rIdx];
+		// Half-step cell angles stagger concentric rows naturally; a tiny inner-row
+		// angle offset (<= 0.5 deg, < 0.5 px) eliminates exact angle ties across
+		// rows while keeping the outer ring exactly symmetric around PI/2.
+		const rowShift = (nr - 1 - rIdx) * 0.0031;
 		for (let i = 0; i < count; i++) {
-			const angle = count === 1 ? Math.PI / 2 : Math.PI - (i / (count - 1)) * Math.PI;
+			const base = Math.PI - ((i + 0.5) / count) * Math.PI;
+			const angle = Math.min(Math.PI - 0.001, Math.max(0.001, base + rowShift));
 			slots.push({
 				radius,
 				angle,
@@ -278,16 +284,8 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		}
 	}
 
-	// Sort left-to-right (descending angle from PI to 0). At equal angles
-	// (such as both feet at PI and 0), order symmetrically outward: outer ring
-	// first on the left half and inner ring first on the right half (so the
-	// outer ring is first from the right end for the last group). Every group's
-	// seats stay contiguous and the outermost seat below each arc belongs to it.
-	const ANGLE_EPS = 1e-9;
-	slots.sort((a, b) => {
-		if (Math.abs(b.angle - a.angle) > ANGLE_EPS) return b.angle - a.angle;
-		return a.angle >= Math.PI / 2 - ANGLE_EPS ? b.radius - a.radius : a.radius - b.radius;
-	});
+	// Sort strictly left-to-right (descending angle from PI to 0).
+	slots.sort((a, b) => b.angle - a.angle || b.radius - a.radius);
 
 	// Pick mark radius from minimum pairwise seat distance so marks never collide.
 	let minDist = 36;
@@ -302,7 +300,6 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 	const markRadius = round2(Math.min(10.5, Math.max(4.2, minDist * 0.34)));
 
 	// Assign seats to groups sequentially in API order.
-	const outerRadius = radii[radii.length - 1];
 	const assignedSeats: HemicycleSeat[] = [];
 	const groupAngles: Array<{
 		groupIndex: number;
@@ -320,17 +317,11 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		const shape = groupShapeAt(gIdx);
 		let allMaxAngle = -Infinity;
 		let allMinAngle = Infinity;
-		let outerMaxAngle = -Infinity;
-		let outerMinAngle = Infinity;
 
 		for (let k = 0; k < group.seats && cursor < slots.length; k++) {
 			const slot = slots[cursor];
 			if (slot.angle > allMaxAngle) allMaxAngle = slot.angle;
 			if (slot.angle < allMinAngle) allMinAngle = slot.angle;
-			if (Math.abs(slot.radius - outerRadius) <= ANGLE_EPS) {
-				if (slot.angle > outerMaxAngle) outerMaxAngle = slot.angle;
-				if (slot.angle < outerMinAngle) outerMinAngle = slot.angle;
-			}
 			assignedSeats.push({
 				index: cursor,
 				groupIndex: gIdx,
@@ -348,20 +339,19 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		}
 
 		if (allMaxAngle >= allMinAngle) {
-			const hasOuter = outerMaxAngle >= outerMinAngle;
 			groupAngles.push({
 				groupIndex: gIdx,
 				groupName: group.name,
 				partyKey: group.party_key,
 				seats: group.seats,
 				shape,
-				maxAngle: hasOuter ? outerMaxAngle : allMaxAngle,
-				minAngle: hasOuter ? outerMinAngle : allMinAngle,
+				maxAngle: allMaxAngle,
+				minAngle: allMinAngle,
 			});
 		}
 	}
 
-	// Build non-overlapping outer arcs anchored to each group's outermost seats.
+	// Build non-overlapping outer arcs strictly covering each group's seat interval.
 	const ARC_GAP = 0.015;
 	const SINGLE_PAD = 0.04;
 	const rawArcs = groupAngles.map((g, i) => {
@@ -369,17 +359,11 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		const next = i < groupAngles.length - 1 ? groupAngles[i + 1] : null;
 		const boundStart = prev ? (prev.minAngle + g.maxAngle) / 2 : Math.min(Math.PI, g.maxAngle + SINGLE_PAD);
 		const boundEnd = next ? (g.minAngle + next.maxAngle) / 2 : Math.max(0, g.minAngle - SINGLE_PAD);
-		const halfSpan = Math.max(0, (boundStart - boundEnd) / 2);
-		const gapStart = prev ? Math.min(ARC_GAP, halfSpan * 0.35) : 0;
-		const gapEnd = next ? Math.min(ARC_GAP, halfSpan * 0.35) : 0;
+		const gapStart = prev ? Math.min(ARC_GAP, Math.max(0, (boundStart - g.maxAngle) * 0.5)) : 0;
+		const gapEnd = next ? Math.min(ARC_GAP, Math.max(0, (g.minAngle - boundEnd) * 0.5)) : 0;
 
-		let startAngle = boundStart - gapStart;
-		let endAngle = boundEnd + gapEnd;
-		if (startAngle < endAngle) {
-			const center = (g.maxAngle + g.minAngle) / 2;
-			startAngle = Math.min(Math.PI, center + 0.025);
-			endAngle = Math.max(0, center - 0.025);
-		}
+		const startAngle = boundStart - gapStart;
+		const endAngle = boundEnd + gapEnd;
 		const midAngle = (startAngle + endAngle) / 2;
 		const lines = wrapLabelLines(g.groupName, g.seats);
 		const side: "left" | "right" = midAngle >= Math.PI / 2 ? "left" : "right";
@@ -438,15 +422,15 @@ export function computeHemicycleLayout(seats: Seats): HemicycleLayout {
 		};
 	});
 
-	// Majority marker positioned strictly at the number `seats.majority` from the API.
+	// Majority marker placed strictly between seat (majority - 1) and seat (majority)
+	// so `majority - 1` seats lie strictly to its left and reaching the next seat crosses it.
 	const clampedMaj = Math.min(Math.max(seats.majority, 1), Math.max(total, 1));
 	let majAngle = Math.PI / 2;
 	if (assignedSeats.length >= 2) {
-		const idx = clampedMaj - 1;
-		if (2 * (clampedMaj - 1) === total && idx > 0) {
-			majAngle = (assignedSeats[idx - 1].angle + assignedSeats[idx].angle) / 2;
+		if (clampedMaj <= 1) {
+			majAngle = Math.min(Math.PI, assignedSeats[0].angle + 0.02);
 		} else {
-			majAngle = assignedSeats[idx].angle;
+			majAngle = (assignedSeats[clampedMaj - 2].angle + assignedSeats[clampedMaj - 1].angle) / 2;
 		}
 	}
 
