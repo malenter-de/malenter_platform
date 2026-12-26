@@ -343,7 +343,7 @@ wahlen_election.round :: Ballot round (`1` for the main election, `2` for a run-
 wahlen_election.title :: Official German name of the election.
 wahlen_election.title_en :: English name of the election shown in answers.
 wahlen_election.coverage :: Finest spatial and content coverage available in this release.
-wahlen_election.result_status :: Result status reported by the primary reading.
+wahlen_election.result_status :: Effective result status matching `api/` (adopts `final` from an agreeing second source when the primary is `unstated`; per-file status is in `published.wahlen_source`).
 wahlen_election.runs_after_slug :: Slug of the preceding election of the same kind used for comparisons; null for the first election or when a documented gap intervenes.
 wahlen_election.primary_source_id :: Identifier of the primary source file matching `published.wahlen_source.source_id`.
 wahlen_election.note_de :: Optional reader-facing German note on this election; null when none applies.
@@ -374,19 +374,19 @@ wahlen_place.place_slug :: Stable lowercase slug of the place used in portal add
 wahlen_place.area_key :: Natural `local` key in `core.area` (`<ars>:<place_slug>`).
 wahlen_place.name :: Display name of the place as residents know it.
 wahlen_place.position :: 1-based display order of the place in lists.
-wahlen_unit :: One counted unit of a released election (polling district, postal district or printed total) together with its place assignment and comparability notes.
+wahlen_unit :: One counted unit of a released election (polling district, postal district, municipality part or printed total) together with its place assignment and comparability notes.
 wahlen_unit.release_id :: The release the row belongs to.
 wahlen_unit.ars :: The municipality's 12-digit regional key.
 wahlen_unit.election_slug :: Election slug matching `published.wahlen_election.slug`.
-wahlen_unit.unit_key :: Stable natural key of the unit within this release (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts, `<ars>:<slug>:total[:occ]` for printed totals).
-wahlen_unit.area_key :: Natural key in `core.area` (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts, `<ars>` for printed municipality totals).
+wahlen_unit.unit_key :: Stable natural key of the unit within this release (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts, `<ars>:<slug>:part:<n>` for municipality parts, `<ars>:<slug>:total[:occ]` for printed totals).
+wahlen_unit.area_key :: Natural key in `core.area` (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts, `<ars>` for municipality parts and printed totals).
 wahlen_unit.unit_position :: 1-based order of the unit in the primary reading.
 wahlen_unit.is_printed_total :: True when the source printed this row as a total rather than a district.
 wahlen_unit.kind :: Kind of counted unit.
 wahlen_unit.postal_mode :: How postal votes relate to this unit; null for postal units and when the source does not state postal coverage.
-wahlen_unit.number :: Unit number as printed in the source; null for a printed total without a number.
+wahlen_unit.number :: Unit number as printed in the source; null for a municipality part or a printed total without a number.
 wahlen_unit.printed_name :: Unit name or polling room as printed in the source; null when unstated.
-wahlen_unit.place_slug :: Place slug matching `published.wahlen_place.place_slug`; null for postal units, printed totals or elections declared unresolved for places.
+wahlen_unit.place_slug :: Place slug matching `published.wahlen_place.place_slug`; null for postal units, municipality parts, printed totals or elections declared unresolved for places.
 wahlen_unit.place_comparable :: Whether the place assignment is comparable with the preceding election of the same kind; null when `place_slug` is null.
 wahlen_unit.place_break_reason_de :: German explanation why the place is not comparable with the preceding election; null when comparable or when `place_slug` is null.
 wahlen_unit.place_break_reason_en :: English explanation why the place is not comparable with the preceding election; null when comparable or when `place_slug` is null.

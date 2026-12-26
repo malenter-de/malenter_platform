@@ -1,7 +1,8 @@
 table: published.wahlen_unit
 description: >-
-  One counted unit of a released election (polling district, postal district or
-  printed total) together with its place assignment and comparability notes.
+  One counted unit of a released election (polling district, postal district,
+  municipality part or printed total) together with its place assignment and
+  comparability notes.
 primary_key: [release_id, ars, election_slug, unit_key]
 columns:
   - name: release_id
@@ -19,12 +20,13 @@ columns:
     description: >-
       Stable natural key of the unit within this release
       (`<ars>:<slug>:<polling|postal>:<number>[:occ]` for districts,
+      `<ars>:<slug>:part:<n>` for municipality parts,
       `<ars>:<slug>:total[:occ]` for printed totals).
   - name: area_key
     type: text
     description: >-
       Natural key in `core.area` (`<ars>:<slug>:<polling|postal>:<number>[:occ]`
-      for districts, `<ars>` for printed municipality totals).
+      for districts, `<ars>` for municipality parts and printed totals).
   - name: unit_position
     type: integer
     description: 1-based order of the unit in the primary reading.
@@ -46,7 +48,9 @@ columns:
   - name: number
     type: text
     nullable: true
-    description: Unit number as printed in the source; null for a printed total without a number.
+    description: >-
+      Unit number as printed in the source; null for a municipality part or a
+      printed total without a number.
   - name: printed_name
     type: text
     nullable: true
@@ -56,7 +60,8 @@ columns:
     nullable: true
     description: >-
       Place slug matching `published.wahlen_place.place_slug`; null for postal
-      units, printed totals or elections declared unresolved for places.
+      units, municipality parts, printed totals or elections declared unresolved
+      for places.
   - name: place_comparable
     type: boolean
     nullable: true

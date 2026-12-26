@@ -37,7 +37,10 @@ columns:
     codes: [districts, municipality, seats_only, share_only, none]
   - name: result_status
     type: text
-    description: Result status reported by the primary reading.
+    description: >-
+      Effective result status matching `api/` (adopts `final` from an agreeing
+      second source when the primary is `unstated`; per-file status is in
+      `published.wahlen_source`).
     codes: [preliminary, final, corrected, unstated]
   - name: runs_after_slug
     type: text

@@ -93,7 +93,7 @@ One row per election. Key: `(ars, slug)`. Order: `(ars, election_date, round, sl
 | `title` | `text` | — | Official German name of the election. |
 | `title_en` | `text` | — | English name of the election shown in answers. |
 | `coverage` | `text` | — | Finest coverage available (`districts`, `municipality`, `seats_only`, `share_only`, `none`). |
-| `result_status` | `text` | — | Status reported by the primary reading (`preliminary`, `final`, `corrected`, `unstated`). |
+| `result_status` | `text` | — | Effective status matching `api/` (`preliminary`, `final`, `corrected`, `unstated`; adopts `final` from an agreeing second source when the primary is `unstated`; each file's own status is in `sources.csv`). |
 | `runs_after_slug` | `text` | — | Preceding election slug of the same kind for comparisons; empty for the first election or across a gap. |
 | `primary_source_id` | `text` | — | Primary source identifier matching `sources.csv`. |
 | `note_de` | `text` | — | Optional German reader note; empty when none applies. |
@@ -143,15 +143,15 @@ One row per counted unit of an election. Key: `(ars, election_slug, unit_key)`. 
 |---|---|---|---|
 | `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
 | `election_slug` | `text` | — | Election slug matching `elections.csv`. |
-| `unit_key` | `text` | — | Stable natural key (`<ars>:<slug>:<polling\|postal>:<number>[:occ]` or `<ars>:<slug>:total[:occ]`). |
-| `area_key` | `text` | — | Natural key in `core.area` (same as `unit_key` for districts, `<ars>` for printed totals). |
+| `unit_key` | `text` | — | Stable natural key (`<ars>:<slug>:<polling\|postal>:<number>[:occ]` for districts, `<ars>:<slug>:part:<n>` for municipality parts, or `<ars>:<slug>:total[:occ]` for printed totals). |
+| `area_key` | `text` | — | Natural key in `core.area` (same as `unit_key` for districts, `<ars>` for municipality parts and printed totals). |
 | `unit_position` | `integer` | `position` | 1-based order of the unit in the primary reading. |
 | `is_printed_total` | `boolean` | — | True when the source printed this row as a total rather than a district. |
 | `kind` | `text` | — | Kind of unit (`ballot_box`, `postal`, `municipality_part`, `total`). |
 | `postal_mode` | `text` | — | Postal coverage (`included`, `separate`, `excluded`); empty for postal units or when unstated. |
-| `number` | `text` | — | Unit number as printed; empty for a printed total without a number. |
+| `number` | `text` | — | Unit number as printed; empty for a municipality part or a printed total without a number. |
 | `printed_name` | `text` | — | Unit name or polling room as printed; empty when unstated. |
-| `place_slug` | `text` | — | Place slug matching `places.csv`; empty for postal units, totals or unresolved elections. |
+| `place_slug` | `text` | — | Place slug matching `places.csv`; empty for postal units, municipality parts, totals or unresolved elections. |
 | `place_comparable` | `boolean` | — | Whether the place assignment is comparable with the preceding election; empty when `place_slug` is empty. |
 | `place_break_reason_de` | `text` | — | German break reason when not comparable; empty when comparable or `place_slug` is empty. |
 | `place_break_reason_en` | `text` | — | English break reason when not comparable; empty when comparable or `place_slug` is empty. |
