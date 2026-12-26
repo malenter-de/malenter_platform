@@ -617,11 +617,15 @@ test("hh-arch-portal L4 (unit): importing routes.ts without a valid [portal] ins
 		const env = { ...process.env, HAUSHALT_INSTANCE_FILE: bareInst };
 		delete env.HAUSHALT_API_DIR;
 		delete env.HAUSHALT_ARS;
-		const res = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(routesUrl)});`], {
-			cwd: os.tmpdir(),
-			env,
-			encoding: "utf8",
-		});
+		const res = spawnSync(
+			process.execPath,
+			["--input-type=module", "-e", `await import(${JSON.stringify(routesUrl)});`],
+			{
+				cwd: os.tmpdir(),
+				env,
+				encoding: "utf8",
+			},
+		);
 		assert.notEqual(res.status, 0, "importing routes.ts without [portal] must exit non-zero");
 		assert.match(
 			`${res.stdout}\n${res.stderr}`,

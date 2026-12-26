@@ -73,6 +73,7 @@ import {
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { unitGapSentence } from "../lib/sum-sentence.ts";
 import {
 	buildSourceSupplementItems,
 	collectPageSupplements,
@@ -151,7 +152,7 @@ let droppedOriginalTable: ReturnType<typeof prepareIncomeDroppedOriginalTable> =
 let incomeKindSuppNotice: SupplementNoticeData | null = null;
 let taxOverviewSourceNote: string | null = null;
 let accountsPlanDiffNote: string | null = null;
-let unitGapNote: string | null = null;
+let unitGapText: string | null = null;
 let unreportedNote: string | null = null;
 let planTruncatedLabelNote: string | null = null;
 let unitProvenanceLinks: { label: string; labelLang?: string; href: string; pagesText: string }[] = [];
@@ -254,20 +255,11 @@ if (useAccountsMode && currentAccounts) {
 		});
 	}
 
-	if (
-		!(Boolean(currentKind.tax_overview_source) && currentKind.check.status === "rounding") &&
-		currentKind.check.accounts_sum_eur !== null &&
-		currentKind.check.printed_row_eur !== null &&
-		currentKind.check.gap_eur !== null &&
-		currentKind.check.gap_eur !== 0
-	) {
-		unitGapNote = fill(inc.unitGapNote, {
-			row,
-			accountsExact: formatEuroExact(currentKind.check.accounts_sum_eur, locale),
-			unitRowExact: formatEuroExact(currentKind.check.printed_row_eur, locale),
-			gapExact: formatEuroExact(Math.abs(currentKind.check.gap_eur), locale),
-		});
-	}
+	unitGapText = unitGapSentence(currentKind.check, {
+		row,
+		hasTaxOverviewSource: Boolean(currentKind.tax_overview_source),
+		locale,
+	});
 
 	if (currentKind.check.unreported_count > 0) {
 		unreportedNote = fill(
@@ -566,9 +558,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					);
 				})()}
 
-			{unitGapNote && (
+			{unitGapText && (
 				<p class="income-note income-gap-note" data-income-unit-gap-note>
-					{unitGapNote}
+					{unitGapText}
 				</p>
 			)}
 

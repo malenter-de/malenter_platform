@@ -182,14 +182,14 @@ test("sumSentence is the single place across all of src/ formatting any sum-deta
 		const leaf = fullKey.split(".").pop();
 		if (nonRowSumAllowlist.has(fullKey)) continue;
 		// Allow prose in method/data/glossary pages; enforce every explorer/income/accounts row-sum template lives in sum-sentence.ts.
-		if (fullKey.startsWith("pages.method.") || fullKey.startsWith("pages.data.") || fullKey.startsWith("pages.glossary.")) {
+		if (
+			fullKey.startsWith("pages.method.") ||
+			fullKey.startsWith("pages.data.") ||
+			fullKey.startsWith("pages.glossary.")
+		) {
 			continue;
 		}
-		if (
-			fullKey.startsWith("explorer.") ||
-			fullKey.startsWith("income.") ||
-			fullKey.startsWith("accountsItems.")
-		) {
+		if (fullKey.startsWith("explorer.") || fullKey.startsWith("income.") || fullKey.startsWith("accountsItems.")) {
 			assert.ok(
 				sumSentenceSrc.includes(leaf),
 				`copy key "${fullKey}" contains sum wording ("ergeben"/"add up") and must be owned by src/lib/sum-sentence.ts`,

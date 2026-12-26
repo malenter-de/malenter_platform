@@ -68,7 +68,7 @@ import {
 } from "./items-course.ts";
 import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { rowPlainName } from "./row-blocks.ts";
-import { sumSentence } from "./sum-sentence.ts";
+import { sumSentence, unitGapSentence } from "./sum-sentence.ts";
 import {
 	type DroppedOriginalItemRowView,
 	type DroppedOriginalItemsTableModel,
@@ -1273,20 +1273,11 @@ export function prepareDistrictStateLeviesView(params: {
 					page: block.tax_overview_source.page,
 				})
 			: null;
-		const gapNote =
-			!(Boolean(block.tax_overview_source) && block.check.status === "rounding") &&
-			block.check.accounts_sum_eur !== null &&
-			block.check.printed_row_eur !== null &&
-			block.check.gap_eur !== null &&
-			block.check.gap_eur !== 0 &&
-			block.row !== null
-				? fill(inc.unitGapNote, {
-						row: block.row,
-						accountsExact: formatAmtExact(block.check.accounts_sum_eur),
-						unitRowExact: formatAmtExact(block.check.printed_row_eur),
-						gapExact: formatAmtExact(Math.abs(block.check.gap_eur)),
-					})
-				: null;
+		const gapNote = unitGapSentence(block.check, {
+			row: block.row,
+			hasTaxOverviewSource: Boolean(block.tax_overview_source),
+			locale,
+		});
 		const unreportedNote =
 			block.check.unreported_count > 0
 				? fill(block.check.unreported_count === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {
