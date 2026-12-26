@@ -265,14 +265,28 @@ origin (`[portals.wahlen].site`), imprint and privacy links come from
 
 ### 6.1 Make the data release
 
-Freeze the checked answers locally with `just elections-freeze`, then package
+Freeze the checked answers locally with `just elections-freeze` (passing the
+archive root that `instances/malente/elections/sources.toml` is relative to, as
+in [packages/wahlen/README.md](../../packages/wahlen/README.md)), then package
 them into a deterministic `wahlen-release.tar.gz` containing `api/v1/` and
 `SHA256SUMS`:
 
 ```bash
-just elections-freeze --instance malente --archive ~/datasets --out _workspace/wahlen-release
+just elections-freeze \
+  --instance instances/malente \
+  --archive ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
+  --out _workspace/wahlen-release
 just wahlen-release _workspace/wahlen-release
 ```
+
+`just elections-freeze` derives the default release label from the newest
+`retrieved_on` date in `sources.toml` (`<YYYY-MM-DD>.1`) and uses that date as
+`--released-at`. When cutting a second or corrected release from unchanged
+sources, pass an explicit `--release-label` (for example
+`--release-label 2026-12-26.2`) so `gh release create` gets a fresh tag, and
+pass `--released-at <YYYY-MM-DD>T00:00:00Z` when freezing on a later day so
+past coming elections are omitted (see
+[elections-records.md](elections-records.md)).
 
 `just wahlen-release <folder> [out-file]` validates every JSON answer against
 `spec/api/wahlen.openapi.yaml`, checks release-label consistency, writes the
@@ -325,7 +339,8 @@ The workflow:
    [scripts/deploy-upload.sh](../../scripts/deploy-upload.sh), which invokes
    [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
    directly, requires verified TLS, passes the password only via `LFTP_PASSWORD`,
-   and refuses any non-empty target folder without `_astro/`.
+   and refuses any non-empty target folder that does not carry both `_astro/`
+   and `.portal-id` matching `wahlen` (preventing a cross-portal overwrite).
 5. Runs [scripts/check-live-portal.mjs](../../scripts/check-live-portal.mjs)
    (read-only, sequential, neutral User-Agent) against `[portals.wahlen].site`
    to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
