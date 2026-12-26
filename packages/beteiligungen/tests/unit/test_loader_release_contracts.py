@@ -2794,3 +2794,100 @@ def test_r3_l4b_single_document_multi_overview_conflict_counts_distinct_document
     assert len(checks) == 1
     assert "2 readings in 1 document" in checks[0].note
     assert "2 documents" not in checks[0].note
+
+
+def test_r4_l4_printed_basis_beats_inferred_basis_and_flows_into_answer(tmp_path: Path) -> None:
+    """R4 LOW-4: a reading with a printed basis label beats an inferred one and basis_inferred reaches answers."""
+    instance, org_config, source = _setup_transfer_instance(tmp_path)
+    db = _InMemoryHoldingsDB()
+    conn = db.connection()
+
+    # Earlier document has a printed actual label (basis_inferred=False);
+    # later document has an unlabelled column inferred as actual (basis_inferred=True).
+    printed_reading = HoldingsReading(
+        document_kind="annual_accounts",
+        document_year=2023,
+        pages=30,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2023,
+                metric="result",
+                basis="actual",
+                value=Decimal("150000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="annex44_overview",
+                page=15,
+                basis_inferred=False,
+            ),
+        ),
+    )
+    inferred_reading = HoldingsReading(
+        document_kind="budget_plan",
+        document_year=2027,
+        pages=40,
+        facts=(
+            HoldingsFact(
+                printed_name="Verbundwerk GmbH",
+                section="III. Gesellschaften",
+                fiscal_year=2023,
+                metric="result",
+                basis="actual",
+                value=Decimal("120000"),
+                unit="EUR",
+                precision_eur=1000,
+                overview="nr13_overview",
+                page=20,
+                basis_inferred=True,
+            ),
+        ),
+    )
+
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=printed_reading,
+        filename="ja_2023.pdf",
+        sha256="1" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/ja_2023.pdf",
+        document_title="Jahresabschluss 2023",
+    )
+    load_holdings_reading(
+        conn,
+        instance=instance,
+        org_config=org_config,
+        source=source,
+        reading=inferred_reading,
+        filename="plan_2027.pdf",
+        sha256="2" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-26",
+        official_url="https://nord.example.invalid/plan_2027.pdf",
+        document_title="Haushaltsplan 2027",
+    )
+
+    rel = release(
+        conn,
+        instance,
+        released_by="tester",
+        out_dir=tmp_path / "rel_l4_basis",
+        released_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    )
+    verbund = get_organisation(conn, "991620000001", "verbundwerk-gmbh", release=rel.label)
+    fact = verbund["facts"][0]
+    assert fact["value"] == "150000"
+    assert fact["basis_inferred"] is False
+    by_sha = {r["document_sha256"]: r for r in fact["readings"]}
+    assert by_sha["1" * 64]["basis_inferred"] is False
+    assert by_sha["2" * 64]["basis_inferred"] is True
+
+    written = freeze_release(
+        conn, tmp_path / "api_l4_basis", release=rel.label, spec_path=SPEC_API_PATH
+    )
+    assert len(written) == 10

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields, replace
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from budget_pdf.holdings import read_holdings_pages
+from budget_pdf import text as budget_pdf_text
+from budget_pdf.holdings import read_holdings_overviews, read_holdings_pages
 from budget_pdf.text import Line, Page, Word
 from haushaltsrecht import SCHLESWIG_HOLSTEIN, HoldingsOverviewForm
 
@@ -718,3 +720,264 @@ def test_r3_l3c_every_holdings_overview_form_field_is_consumed_by_reader() -> No
     ).read_text(encoding="utf-8")
     unread = [f.name for f in fields(HoldingsOverviewForm) if f"form.{f.name}" not in holdings_src]
     assert unread == [], f"Unused HoldingsOverviewForm fields: {unread}"
+
+
+def test_r4_m2_value_row_above_name_line_attaches_name_and_nameless_row_raises() -> None:
+    """R4 MED-2: value line slightly above its '1) Name' line attaches the name; truly nameless row raises."""
+    # Part A: mirrors JA 2025 p. 35 where superscript '2' pushes the value line 0.6pt above '1) Kurverwaltung'
+    lines = [
+        _line([_w(72, "4.4", 720), _w(90, "Übersicht über die Sondervermögen", 720)]),
+        _line([_w(336, "2022", 621), _w(374, "2023", 621), _w(412, "2024", 621)]),
+        _line([_w(451, "Jahr", 616), _w(479, "in", 616), _w(487, "TEUR", 616)]),
+        _line(
+            [
+                _w(140, "1", 603),
+                _w(230, "2", 603),
+                _w(268, "3", 603),
+                _w(305, "4", 603),
+                _w(343, "5", 603),
+                _w(381, "6", 603),
+                _w(419, "7", 603),
+                _w(494, "8", 603),
+            ]
+        ),
+        _line([_w(74, "I.", 593), _w(80, "Sondervermögen", 593)]),
+        _line(
+            [
+                Word("2", 132.8, 136.0, 586.2, 590.7),  # raised footnote digit
+                _w(246, "-", 582.9, height=6.9),
+                _w(284, "-", 582.9, height=6.9),
+                _w(322, "-", 582.9, height=6.9),
+                _w(346, "-306", 582.9, height=6.9),
+                _w(384, "-135", 582.9, height=6.9),
+                _w(435, "-", 582.9, height=6.9),
+                _w(458, "2023", 582.9, height=6.9),
+                _w(497, "-134", 582.9, height=6.9),
+            ]
+        ),
+        _line([_w(74, "1)", 582.3, height=6.9), _w(83, "Badebetrieb", 582.3, height=6.9)]),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=35, lines=lines)],
+        document_kind="annual_accounts",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    by_key = {(f.printed_name, f.fiscal_year, f.metric): f.value for f in reading.facts}
+    assert by_key[("Badebetrieb", 2022, "holder_payment")] == Decimal("-306000")
+    assert by_key[("Badebetrieb", 2023, "holder_payment")] == Decimal("-135000")
+    assert by_key[("Badebetrieb", 2023, "result")] == Decimal("-134000")
+
+    # Part B: a value row with no name anywhere near it raises ValueError naming the page
+    nameless_lines = lines[:-1]
+    with pytest.raises(ValueError, match=r"page 35"):
+        read_holdings_pages(
+            [Page(number=35, lines=nameless_lines)],
+            document_kind="annual_accounts",
+            document_year=2025,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+
+
+def test_r4_l3a_unparsed_overview_heading_lands_in_skipped() -> None:
+    """R4 LOW-3: a recognised overview heading whose table yields nothing is recorded in skipped."""
+    unknown_layout_page = Page(
+        number=42,
+        lines=[
+            _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+            _line([_w(72, "Unbekanntes Tabellenlayout ohne Spaltennummern", 680)]),
+        ],
+    )
+    reading = read_holdings_pages(
+        [unknown_layout_page],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert reading.facts == ()
+    assert any(pno == 42 for pno, _reason in reading.skipped)
+
+
+def test_r4_l3b_mixed_units_in_table_header_raises() -> None:
+    """R4 LOW-3: a table header mixing 'in EUR' and 'in TEUR' is refused with a sentence naming the page."""
+    mixed_unit_lines = [
+        _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+        _line([_w(324, "2023", 635), _w(361, "2024", 635), _w(397, "2025", 635)]),
+        _line([_w(215, "in", 625), _w(228, "EUR", 625), _w(330, "in", 625), _w(343, "TEUR", 625)]),
+        _line(
+            [
+                _w(138, "1", 611),
+                _w(223, "2", 611),
+                _w(259, "3", 611),
+                _w(295, "4", 611),
+                _w(331, "5", 611),
+                _w(367, "6", 611),
+                _w(403, "7", 611),
+            ]
+        ),
+        _line([_w(74, "III.", 598), _w(90, "Gesellschaften", 598)]),
+        _line([_w(74, "Musterwerke GmbH", 580), _w(222, "25.000", 580), _w(335, "10", 580)]),
+    ]
+    with pytest.raises(ValueError, match=r"page 14.*unit|mixed|conflicting"):
+        read_holdings_pages(
+            [Page(number=14, lines=mixed_unit_lines)],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+
+
+def test_r4_l3c_nr14_printed_zero_result_is_emitted_as_fact() -> None:
+    """R4 LOW-3: a printed 0 result in Nr. 14 is emitted as a fact; 0 beside non-zero opposite row is not duplicated."""
+    lines = [
+        _line([_w(50, "§ 6 Abs. 1 Nr. 14 GemHVO", 760)]),
+        _line([_w(140, "Übersicht über die Finanzlage", 730)]),
+        _line([_w(270, "in", 715), _w(285, "TEUR", 715)]),
+        _line(
+            [
+                _w(60, "lfd-Nr", 694),
+                Word("Alpha GmbH", 320.0, 370.0, 694.0, 703.0),
+                Word("Beta GmbH", 410.0, 460.0, 694.0, 703.0),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "2.", 660),
+                _w(100, "einen Jahresüberschuss 2023 (Plan)", 660),
+                Word("0", 355, 365, 660, 669),
+                Word("95", 445, 460, 660, 669),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "3.", 640),
+                _w(100, "einen Jahresfehlbetrag 2023 (Plan)", 640),
+                Word("-", 355, 365, 640, 649),
+                Word("0", 445, 460, 640, 649),
+            ]
+        ),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=66, lines=lines)],
+        document_kind="budget_plan",
+        document_year=2023,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    results = [
+        (f.printed_name, f.fiscal_year, f.value) for f in reading.facts if f.metric == "result"
+    ]
+    assert ("Alpha GmbH", 2023, Decimal("0")) in results
+    assert results.count(("Beta GmbH", 2023, Decimal("95000"))) == 1
+    assert ("Beta GmbH", 2023, Decimal("0")) not in results
+
+
+def test_r4_l4_unlabelled_year_column_marks_basis_inferred() -> None:
+    """R4 LOW-4: unlabelled budget-plan year columns set basis_inferred=True; labelled/accounts set False."""
+    nr13_plan_page = Page(
+        number=10,
+        lines=[
+            _line([_w(72, "§ 6 Abs. 1 Nr. 13 GemHVO", 720)]),
+            _line([_w(324, "2023", 635), _w(361, "2024", 635), _w(397, "2025", 635)]),
+            _line([_w(215, "in", 625), _w(228, "TEUR", 625)]),
+            _line(
+                [
+                    _w(138, "1", 611),
+                    _w(223, "2", 611),
+                    _w(259, "3", 611),
+                    _w(295, "4", 611),
+                    _w(331, "5", 611),
+                    _w(367, "6", 611),
+                    _w(403, "7", 611),
+                ]
+            ),
+            _line([_w(74, "III.", 598), _w(90, "Gesellschaften", 598)]),
+            _line(
+                [
+                    _w(74, "Musterwerke GmbH", 580),
+                    _w(222, "500", 580),
+                    _w(263, "500", 580),
+                    _w(292, "100%", 580),
+                    _w(335, "10", 580),
+                    _w(371, "20", 580),
+                    _w(407, "30", 580),
+                ]
+            ),
+        ],
+    )
+    plan_reading = read_holdings_pages(
+        [nr13_plan_page],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    pay_2023 = next(
+        f for f in plan_reading.facts if f.metric == "holder_payment" and f.fiscal_year == 2023
+    )
+    assert pay_2023.basis == "actual"
+    assert pay_2023.basis_inferred is True
+
+    # Explicitly labelled Nr. 15 columns carry basis_inferred=False
+    nr15_labelled_page = Page(
+        number=11,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465), _w(295, "Plan", 465)]),
+            _line([_w(220, "2023", 452), _w(295, "2025", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line([_w(50, "Musterwerke GmbH", 345), _w(227, "500", 345), _w(299, "600", 345)]),
+        ],
+    )
+    nr15_reading = read_holdings_pages(
+        [nr15_labelled_page],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert all(f.basis_inferred is False for f in nr15_reading.facts)
+
+
+def test_r4_l6_entry_point_read_holdings_overviews_and_no_dead_find_pages(
+    tmp_path: Path,
+    plan_pdf: Callable[[Path, list[Page], str], Path],
+) -> None:
+    """R4 LOW-6 & LOW-7: read_holdings_overviews runs in unit tier; find_pages_matching_tokens is removed."""
+    assert not hasattr(budget_pdf_text, "find_pages_matching_tokens")
+    text_src = (Path(__file__).resolve().parents[2] / "src" / "budget_pdf" / "text.py").read_text(
+        encoding="utf-8"
+    )
+    assert "holdings overview" not in text_src.lower()
+
+    page = Page(
+        number=1,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 15 GemHVO", 530)]),
+            _line([_w(220, "Ist", 465), _w(295, "Plan", 465)]),
+            _line([_w(220, "2023", 452), _w(295, "2025", 452)]),
+            _line(
+                [
+                    _w(84, "1", 394),
+                    _w(227, "2", 394),
+                    _w(299, "3", 394),
+                    _w(371, "4", 394),
+                    _w(442, "5", 394),
+                ]
+            ),
+            _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+            _line([_w(50, "Musterwerke GmbH", 345), _w(227, "500", 345), _w(299, "600", 345)]),
+        ],
+    )
+    pdf_path = plan_pdf(tmp_path / "holdings_sample.pdf", [page], "unicode")
+    reading = read_holdings_overviews(
+        pdf_path, document_kind="budget_plan", document_year=2025, state="SH"
+    )
+    assert reading.pages == 1
+    assert len(reading.facts) == 2
