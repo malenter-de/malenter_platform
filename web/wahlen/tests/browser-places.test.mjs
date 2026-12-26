@@ -296,7 +296,7 @@ test("Decision 5: wrapped text links keep their trailing arrow with the last wor
 	}
 });
 
-test("Decision 7: district number never breaks away from its word in the membership table at 1280 px", async (t) => {
+test("Decision 7: district number never breaks away from its word in the membership table even when column is squeezed", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -311,19 +311,45 @@ test("Decision 7: district number never breaks away from its word in the members
 				const textNode = td.firstChild;
 				if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
 				const text = textNode.textContent;
-				const match = text.match(/^(Wahlbezirke?\u00A0\\d+)/);
+				const match = text.match(/^(Wahlbezirke?\\s+\\d+)/);
 				if (!match) continue;
-				const range = document.createRange();
-				range.setStart(textNode, 0);
-				range.setEnd(textNode, match[1].length);
-				const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
-				out.push({ text, token: match[1], lineCount: rects.length });
+
+				// Squeeze a probe cell to 5.5rem (narrow enough that a breaking ASCII space wraps).
+				const probe = document.createElement("div");
+				probe.style.width = "5.5rem";
+				probe.style.font = getComputedStyle(td).font;
+				probe.textContent = text;
+				document.body.append(probe);
+				const rActual = document.createRange();
+				rActual.setStart(probe.firstChild, 0);
+				rActual.setEnd(probe.firstChild, match[1].length);
+				const actualLines = [...rActual.getClientRects()].filter((r) => r.width > 0 && r.height > 0).length;
+
+				probe.textContent = text.replace(/\\s+/g, " ");
+				const rControl = document.createRange();
+				rControl.setStart(probe.firstChild, 0);
+				rControl.setEnd(probe.firstChild, match[1].length);
+				const controlLines = [...rControl.getClientRects()].filter((r) => r.width > 0 && r.height > 0).length;
+				probe.remove();
+
+				const rLive = document.createRange();
+				rLive.setStart(textNode, 0);
+				rLive.setEnd(textNode, match[1].length);
+				const liveLines = [...rLive.getClientRects()].filter((r) => r.width > 0 && r.height > 0).length;
+
+				out.push({ text, token: match[1], liveLines, actualLines, controlLines });
 			}
 			return out;
 		})()`);
-		assert.ok(cells.length > 0, `${route}: expected district cells with NBSP-joined number`);
+		assert.ok(cells.length > 0, `${route}: expected district cells`);
 		for (const cell of cells) {
-			assert.equal(cell.lineCount, 1, `${route}: "${cell.token}" broke across ${cell.lineCount} lines`);
+			assert.ok(cell.controlLines >= 2, `${route}: squeezed control with ASCII space must wrap to prove test validity`);
+			assert.equal(
+				cell.actualLines,
+				1,
+				`${route}: "${cell.token}" broke across ${cell.actualLines} lines when squeezed`,
+			);
+			assert.equal(cell.liveLines, 1, `${route}: "${cell.token}" broke across ${cell.liveLines} lines at 1280 px`);
 		}
 	}
 });
