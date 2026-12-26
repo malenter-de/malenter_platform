@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES, read_workbook_sheets
 from election_files.federal import read_federal_zip
@@ -11,6 +12,7 @@ from election_files.headerless import HeaderlessLayout
 from election_files.municipal_table import is_municipal_seat_table, read_municipal_table
 from election_files.reading import ElectionFileError, Reading
 from election_files.state_workbook import read_state_workbook
+from election_files.wahlen_sh_companion import CompanionMap
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
@@ -20,6 +22,7 @@ def read_election_file(
     *,
     key: str | None = None,
     companion: Path | None = None,
+    companion_map: CompanionMap | Mapping[str, Any] | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
@@ -51,6 +54,7 @@ def read_election_file(
         return read_wahlen_sh_csv(
             path,
             companion=companion,
+            companion_map=companion_map,
             key=key,
             publisher_url=publisher_url,
             max_member_bytes=sheet_limit,

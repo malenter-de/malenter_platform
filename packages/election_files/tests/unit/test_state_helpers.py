@@ -218,3 +218,80 @@ def test_normalize_stat_association_key_cross_county_and_cities() -> None:
     assert normalize_stat_association_key("100", ags="99001000") is None
     assert normalize_stat_association_key("0100", ags="99001000") is None
     assert normalize_stat_association_key("00", ags="99077042") is None
+
+
+def test_unknown_column_error_preserves_sentence_when_reinstantiated() -> None:
+    from election_files import UnknownColumnError
+
+    for err in (
+        UnknownColumnError("XYZ", member="table.xlsx:Daten"),
+        UnknownColumnError("A'B", member="data.csv"),
+        UnknownColumnError("Mystery"),
+        UnknownColumnError(""),
+    ):
+        rebuilt = UnknownColumnError(str(err))
+        assert type(rebuilt) is UnknownColumnError
+        assert str(rebuilt) == str(err)
+        assert rebuilt.heading == err.heading
+        assert rebuilt.member == err.member
+
+
+def test_companion_map_from_dict_round_trips_all_scopes() -> None:
+    from election_files.wahlen_sh_companion import (
+        CompanionMap,
+        CompanionOption,
+        companion_map_from_dict,
+    )
+
+    raw = {
+        "filename": "comp.xlsx",
+        "scope": "global",
+        "election_kind": "state",
+        "mixed_kreisfreie": False,
+        "year": 2022,
+        "state_prefix": "990",
+        "global_codes": {
+            "D1": {
+                "printed_name": "ALP",
+                "printed_short": "ALP",
+                "kind": "list",
+                "shared_names": [],
+            }
+        },
+        "scoped_codes": {
+            "99077042": {
+                "D2": {
+                    "printed_name": "A; B",
+                    "printed_short": None,
+                    "kind": "group",
+                    "shared_names": ["A", "B"],
+                }
+            }
+        },
+        "wk_overrides": {
+            "3": {
+                "D1": {
+                    "printed_name": "Override Cand",
+                    "printed_short": "Override Cand",
+                    "kind": "candidate",
+                    "shared_names": [],
+                }
+            }
+        },
+        "area_names": {"99077042": "Neuburg"},
+        "notes": [{"code": "companion_remark", "message": "Note", "source_ref": "comp.xlsx"}],
+    }
+    cmap = companion_map_from_dict(raw)
+    assert isinstance(cmap, CompanionMap)
+    assert cmap.resolve("D1", constituency="03") == CompanionOption(
+        printed_name="Override Cand",
+        printed_short="Override Cand",
+        kind="candidate",
+    )
+    assert cmap.resolve("D1", constituency="04") == CompanionOption(
+        printed_name="ALP",
+        printed_short="ALP",
+        kind="list",
+    )
+    assert cmap.area_names == {"99077042": "Neuburg"}
+    assert len(cmap.notes) == 1 and cmap.notes[0].code == "companion_remark"
