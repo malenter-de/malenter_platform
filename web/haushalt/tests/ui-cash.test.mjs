@@ -29,6 +29,7 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { glossaryTermIds } from "../src/i18n/routes.ts";
 import {
+	extractUnitCarryoverLine,
 	prepareAccountsStatementTables,
 	prepareCarryoverModel,
 	prepareOperatingPaymentsModel,
@@ -58,14 +59,26 @@ function escapeRe(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Whole-number boundary check so `12` never matches inside `120000`. */
+/** Strip tags, scripts, styles, and attributes (including data: URIs) to leave visible text only. */
+function visibleText(html) {
+	return html
+		.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&nbsp;", " ")
+		.replaceAll("&amp;", "&")
+		.replaceAll("&lt;", "<")
+		.replaceAll("&gt;", ">")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&#39;", "'")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/** Whole-number boundary check on visible text (DE grouped euro or signed value). */
 function hasExactAmount(text, val) {
 	const plain = formatEuroPlain(val, "de");
-	const ascii = String(val);
-	return (
-		new RegExp(`(?<!\\d)${escapeRe(plain)}(?!\\d)`).test(text) ||
-		new RegExp(`(?<!\\d)${escapeRe(ascii)}(?!\\d)`).test(text)
-	);
+	return new RegExp(`(?<!\\d)${escapeRe(plain)}(?!\\d)`).test(text);
 }
 
 function decodeCsvDataUri(href) {
@@ -442,6 +455,185 @@ test("review_1 L2 (unit): prepareOperatingPaymentsModel summary rows carry row=n
 	}
 });
 
+test("review_2 H2 (unit): whole-budget carry-over line names every itemised and row-level amount and survives item-only accounts", async () => {
+	const gh = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"), "utf8"),
+	);
+	const acc2025 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
+	);
+	const acc2024 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
+	);
+
+	// 2025 carries 18,500 (row-level result) AND 62,000 (item-level financial 7851000).
+	const line25 = extractUnitCarryoverLine(gh, 2025, "de", acc2025);
+	assert.ok(line25, "H2: expected 2025 carry-over line");
+	assert.match(line25, /18\.500/, `H2: 2025 line must include 18.500: ${line25}`);
+	assert.match(line25, /62\.000/, `H2: 2025 line must include item-level 62.000: ${line25}`);
+
+	// 2024 carries 12,000 (row-level result) AND 85,000 (item-level financial 7851000) — each once.
+	const line24 = extractUnitCarryoverLine(gh, 2024, "de", acc2024);
+	assert.ok(line24, "H2: expected 2024 carry-over line");
+	assert.match(line24, /12\.000/, `H2: 2024 line must include 12.000: ${line24}`);
+	assert.equal((line24.match(/85\.000/g) ?? []).length, 1, `H2: 2024 line must include 85.000 once: ${line24}`);
+
+	// When EVERY carry-over is item-level, the line must still survive.
+	const itemOnlyAcc = structuredClone(acc2025);
+	for (const r of itemOnlyAcc.result) {
+		r.amounts[3] = null;
+		for (const it of r.items) it.amounts[3] = 0;
+	}
+	const itemOnlyLine = extractUnitCarryoverLine(gh, 2025, "de", itemOnlyAcc);
+	assert.notEqual(itemOnlyLine, null, "H2: whole-budget line must survive when every carry-over is item-level");
+	assert.match(itemOnlyLine, /62\.000/, `H2: item-only line must name 62.000: ${itemOnlyLine}`);
+});
+
+test("review_2 H3 (unit): operating payments sentence distinguishes accounts, provisional result and plan, and never says equal sums differ", async () => {
+	const gh = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"), "utf8"),
+	);
+	const acc2024 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
+	);
+	const budgetJson = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const acc2024Summary = budgetJson.years.find((y) => y.fiscal_year === 2024)?.accounts ?? null;
+
+	// Provisional result column (role: "actual", isAccounts: false) must NEVER say "geplant" / "planned".
+	for (const [locale, forbiddenRe, requiredRe] of [
+		["de", /\bgeplant/i, /vorläufig/i],
+		["en", /\bplanned\b/i, /provisional/i],
+	]) {
+		const mProv = prepareOperatingPaymentsModel({
+			accounts: null,
+			wholeBudgetUnit: gh,
+			col: { fiscalYear: 2024, role: "actual" },
+			fiscalYear: 2024,
+			resultEur: 400_000,
+			isAccounts: false,
+			locale,
+		});
+		assert.ok(mProv, `H3 (${locale}): expected provisional model`);
+		assert.doesNotMatch(
+			mProv.sentence,
+			forbiddenRe,
+			`H3 (${locale}): provisional must not say planned: ${mProv.sentence}`,
+		);
+		assert.match(
+			mProv.sentence,
+			requiredRe,
+			`H3 (${locale}): provisional must name provisional result: ${mProv.sentence}`,
+		);
+
+		// Equal sums (resultEur === operatingBalanceEur) must NEVER say "weicht ... ab" / "differs from".
+		const mProvEq = prepareOperatingPaymentsModel({
+			accounts: null,
+			wholeBudgetUnit: gh,
+			col: { fiscalYear: 2024, role: "actual" },
+			fiscalYear: 2024,
+			resultEur: mProv.operatingBalanceEur,
+			isAccounts: false,
+			locale,
+		});
+		assert.ok(mProvEq, `H3 (${locale}): expected provisional equal-sums model`);
+		assert.doesNotMatch(
+			mProvEq.sentence,
+			forbiddenRe,
+			`H3 (${locale}): equal provisional must not say planned: ${mProvEq.sentence}`,
+		);
+		assert.doesNotMatch(
+			mProvEq.sentence,
+			/weicht|differs/i,
+			`H3 (${locale}): equal provisional sums must never say differs: ${mProvEq.sentence}`,
+		);
+
+		const mAccEq = prepareOperatingPaymentsModel({
+			accounts: acc2024,
+			accountsFinancialSummary: acc2024Summary?.financial ?? null,
+			wholeBudgetUnit: null,
+			col: { fiscalYear: 2024, role: "actual" },
+			fiscalYear: 2024,
+			resultEur: acc2024Summary?.financial?.operating ?? 0,
+			isAccounts: true,
+			locale,
+		});
+		assert.ok(mAccEq, `H3 (${locale}): expected accounts equal-sums model`);
+		assert.doesNotMatch(
+			mAccEq.sentence,
+			/weicht|differs/i,
+			`H3 (${locale}): equal accounts sums must never say differs: ${mAccEq.sentence}`,
+		);
+
+		const mPlanEq = prepareOperatingPaymentsModel({
+			accounts: null,
+			wholeBudgetUnit: gh,
+			col: { fiscalYear: 2026, role: "plan" },
+			fiscalYear: 2026,
+			resultEur: 900_000,
+			isAccounts: false,
+			locale,
+		});
+		assert.ok(mPlanEq, `H3 (${locale}): expected plan model`);
+		const mPlanEqExact = prepareOperatingPaymentsModel({
+			accounts: null,
+			wholeBudgetUnit: gh,
+			col: { fiscalYear: 2026, role: "plan" },
+			fiscalYear: 2026,
+			resultEur: mPlanEq.operatingBalanceEur,
+			isAccounts: false,
+			locale,
+		});
+		assert.doesNotMatch(
+			mPlanEqExact?.sentence ?? "",
+			/weicht|differs/i,
+			`H3 (${locale}): equal plan sums must never say differs: ${mPlanEqExact?.sentence}`,
+		);
+	}
+});
+
+test("review_2 M1 (unit): provisional result column in cash series is labelled vorläufiges Ergebnis / provisional result as its own series", async () => {
+	const plan2026 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const actualYears = plan2026.cash_check.columns
+		.filter((c) => c.role === "actual" && c.comparable)
+		.map((c) => c.fiscal_year);
+	assert.ok(actualYears.length > 0, "M1 setup: fixture plan 2026 must have a comparable actual column");
+
+	for (const [locale, expectedRe] of [
+		["de", /vorläufiges Ergebnis/i],
+		["en", /provisional result/i],
+	]) {
+		const m = prepareCashHistoryModel(
+			{
+				budget: {},
+				accountsByYear: new Map(),
+				plansByYear: new Map([[2026, plan2026]]),
+				wholeBudgetUnitsByPlanYear: new Map(),
+			},
+			locale,
+		);
+		assert.ok(m, `M1 (${locale}): expected cash model`);
+		const row = m.rows.find((r) => r.year === actualYears[0]);
+		assert.ok(row, `M1 (${locale}): expected row for ${actualYears[0]}`);
+		assert.equal(
+			row.seriesKind,
+			"provisional",
+			`M1 (${locale}): ${actualYears[0]} must have seriesKind="provisional", got "${row.seriesKind}" ("${row.statusLabel}")`,
+		);
+		assert.match(
+			row.statusLabel,
+			expectedRe,
+			`M1 (${locale}): statusLabel must name provisional result: "${row.statusLabel}"`,
+		);
+		const provSeries = m.chart.series.find((s) => s.id === "provisional");
+		assert.ok(
+			provSeries?.points.some((p) => p.year === actualYears[0]),
+			`M1 (${locale}): provisional column must sit in its own chart series`,
+		);
+	}
+});
+
 test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-end verification on extended fixture-accounts", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
@@ -665,8 +857,8 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					`${gh2024}: H2 annual-accounts table must not claim a check that never happened`,
 				);
 			}
-			// H3: whole-budget accounts page source block must cite & link annual accounts 2024, no provisional caveat,
-			// and NO picture on the page may be labelled "vorläufiges Ergebnis" / "provisional result".
+			// H3 (review_1) + H1 (review_2): whole-budget accounts page keeps its rings, comparison, column chart and unit links
+			// labelled with their plan basis, while hero totals, accounts tables and source block cite annual accounts.
 			const sourceCol24 =
 				html24.match(/<div\b[^>]*class="source-col"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/section>/i)?.[1] ?? "";
 			assert.ok(
@@ -678,15 +870,92 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				/vorläufige[sn]?\s+Ist-Ergebnis|provisional actual result/i,
 				`${gh2024}: H3 source block must not call accounts page provisional actual result`,
 			);
-			for (const picMatch of html24.matchAll(
-				/<section\b[^>]*class="[^"]*picture-section[^"]*"[^>]*>([\s\S]*?)<\/section>/gi,
-			)) {
-				assert.doesNotMatch(
-					picMatch[1],
-					/vorläufiges Ergebnis|provisional result/i,
-					`${gh2024}: H3 no picture on whole-budget accounts page may be labelled provisional`,
+			const heroSec24 =
+				html24.match(/<section\b[^>]*class="[^"]*\bhero\b[^"]*"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				heroSec24,
+				/vorläufiges Ergebnis|provisional result/i,
+				`${gh2024}: hero totals strip must show annual accounts, not provisional result`,
+			);
+
+			// Review 2 H1: both 2024 and 2025 whole-budget accounts pages keep rings, ring/bars switch, CompareTable+CSV,
+			// column chart, sub-unit links, and split-basis notes matching the year's page.
+			const gh2025 = locale === "de" ? "/2025/einheit/gesamthaushalt/" : "/en/2025/unit/gesamthaushalt/";
+			const html25 = await readFile(routeToDistFile(distDir, gh2025), "utf8");
+			for (const [ghRoute, ghHtml, expChildSlug, expBasisRe] of [
+				[gh2024, html24, "produktbudget-11101", /45\s*€|€45/],
+				[gh2025, html25, "produktbudget-11101", /geplant|planned/i],
+			]) {
+				const partsSec = ghHtml.match(/<section\b[^>]*data-unit-parts-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.ok(partsSec.length > 0, `${ghRoute}: review_2 H1 must keep data-unit-parts-section`);
+				assert.match(partsSec, /class="[^"]*\bring-svg\b/, `${ghRoute}: review_2 H1 parts section must keep ring SVG`);
+				assert.match(
+					partsSec,
+					/name="picture-unit-parts-/,
+					`${ghRoute}: review_2 H1 parts section must keep ring/bars switch`,
 				);
+				assert.match(
+					partsSec,
+					/data-compare-table|compare-unavailable/,
+					`${ghRoute}: review_2 H1 must keep parts comparison table`,
+				);
+				assert.ok(
+					partsSec.includes(expChildSlug),
+					`${ghRoute}: review_2 H1 must keep child unit links (${expChildSlug})`,
+				);
+				assert.match(
+					visibleText(partsSec),
+					expBasisRe,
+					`${ghRoute}: review_2 H1 parts section must carry basis/split-difference note`,
+				);
+
+				const kindSec = ghHtml.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.ok(kindSec.length > 0, `${ghRoute}: review_2 H1 must keep expense-kinds ring section`);
+				assert.match(
+					kindSec,
+					/class="[^"]*\bring-svg\b/,
+					`${ghRoute}: review_2 H1 expense-kinds section must keep ring SVG`,
+				);
+
+				assert.match(ghHtml, /id="unit-chart-heading"/, `${ghRoute}: review_2 H1 must keep UnitColumnsChart`);
 			}
+
+			// Review 2 H2 & M2: whole-budget carry-over line on BOTH 2024 and 2025 lists itemised + row-level amounts.
+			const coLine24 = visibleText(html24.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.ok(coLine24.length > 0, `${gh2024}: missing data-unit-carryover-line`);
+			assert.ok(
+				coLine24.includes(formatEuroPlain(85_000, locale)) && coLine24.includes(formatEuroPlain(12_000, locale)),
+				`${gh2024}: review_2 H2 carry-over line must include both 85,000 and 12,000, got "${coLine24}"`,
+			);
+			const coLine25 = visibleText(html25.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.ok(coLine25.length > 0, `${gh2025}: missing data-unit-carryover-line`);
+			assert.ok(
+				coLine25.includes(formatEuroPlain(62_000, locale)) && coLine25.includes(formatEuroPlain(18_500, locale)),
+				`${gh2025}: review_2 H2 carry-over line must include both 62,000 and 18,500, got "${coLine25}"`,
+			);
+
+			// Review 2 H3: built provisional year (/2023/ & /en/2023/) operating sentence never says planned and never says equal sums differ.
+			const y23Route = locale === "de" ? "/2023/" : "/en/2023/";
+			const y23Html = await readFile(routeToDistFile(distDir, y23Route), "utf8");
+			const y23OpSent = visibleText(
+				y23Html.match(/<p\b[^>]*data-operating-payments-sentence[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+			);
+			assert.ok(y23OpSent.length > 0, `${y23Route}: missing operating payments sentence`);
+			assert.doesNotMatch(
+				y23OpSent,
+				locale === "de" ? /\bgeplant/i : /\bplanned\b/i,
+				`${y23Route}: review_2 H3 provisional operating sentence must never say planned: "${y23OpSent}"`,
+			);
+			assert.match(
+				y23OpSent,
+				locale === "de" ? /vorläufig/i : /provisional/i,
+				`${y23Route}: review_2 H3 provisional operating sentence must say provisional: "${y23OpSent}"`,
+			);
+			assert.doesNotMatch(
+				y23OpSent,
+				/weicht|differs/i,
+				`${y23Route}: review_2 H3 equal sums (460,000 == 460,000) must never say differs: "${y23OpSent}"`,
+			);
 
 			// 2026 has non-zero row 24 -> rows 23 and 24 appear visible (not folded as empty).
 			const html26 = await readFile(routeToDistFile(distDir, gh2026), "utf8");
@@ -754,6 +1023,20 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			);
 			assert.ok(briefTxt.length <= 9_000, `${briefPath}: exceeds 9,000 chars (${briefTxt.length})`);
 			assert.ok(invBriefTxt.length <= 9_000, `${invBriefPath}: exceeds 9,000 chars (${invBriefTxt.length})`);
+			// Review 2 H2: investments brief must include EVERY carried-over amount (itemised 85k & 62k as well as 12k & 18.5k).
+			const isEnBrief = invBriefPath.startsWith("/en/");
+			for (const [amt, label] of [
+				[85_000, "2024 investment carryover 85,000"],
+				[12_000, "2024 result carryover 12,000"],
+				[62_000, "2025 investment carryover 62,000"],
+				[18_500, "2025 result carryover 18,500"],
+			]) {
+				const expectedStr = formatEuroPlain(amt, isEnBrief ? "en" : "de");
+				assert.ok(
+					invBriefTxt.includes(expectedStr),
+					`${invBriefPath}: review_2 H2 must include ${label} (${expectedStr})`,
+				);
+			}
 		}
 		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
 		assert.match(llmsTxt, /cash balance|Kassenbestand/i, "llms.txt must name cash");
@@ -763,9 +1046,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			"llms.txt must name carried-over money",
 		);
 
-		// ---- Req 7 & M4: Per-owner, whole-number-bounded coverage test ----
+		// ---- Req 7 & M2: Per-block visible-text coverage test with pinned exact omission allowlist ----
 		// Every released whole-budget amount, carryover amount, cash_check figure, and previous_year diff
-		// must appear on the specific page or CSV that owns it (not as an arbitrary substring elsewhere).
+		// must appear in the VISIBLE TEXT of the exact block that owns it (never via HTML attributes or data: URIs).
 		const pageHtmlCache = new Map();
 		const getPageHtml = async (routePath) => {
 			if (!pageHtmlCache.has(routePath)) {
@@ -773,8 +1056,39 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			}
 			return pageHtmlCache.get(routePath);
 		};
+		const extractAccountsTablesText = (html) => {
+			const blocks = [
+				...html.matchAll(
+					/<div\b[^>]*data-accounts-whole-table="[^"]+"[^>]*>([\s\S]*?)<\/div>\s*(?=<div\b|<h3\b|<\/div>)/gi,
+				),
+			].map((m) => visibleText(m[1]));
+			return blocks.join(" ");
+		};
+		const extractPlanTablesText = (html) => {
+			const withoutAccounts = html.replace(
+				/<div\b[^>]*data-accounts-whole-table="[^"]+"[^>]*>[\s\S]*?<\/div>\s*(?=<div\b|<h3\b|<\/div>)/gi,
+				" ",
+			);
+			const tablesCol =
+				withoutAccounts.match(/<div\b[^>]*class="tables-col"[^>]*>([\s\S]*?)<div\b[^>]*class="source-col"/i)?.[1] ?? "";
+			return visibleText(tablesCol);
+		};
 
-		// Intentional-omission allowlist (may ONLY shrink — stale entries fail the test!).
+		// Pinned exact omission allowlist (may ONLY shrink — any unpinned or stale entry fails).
+		const PINNED_OMISSION_KEYS = [
+			"accounts:2024:col1:unfilled",
+			"accounts:2024:financial:row29:carryover:0",
+			"accounts:2024:result:row1:item4012000:carryover:0",
+			"accounts:2024:result:row1:item4013000:carryover:0",
+			"accounts:2024:result:row1:item4021000:carryover:0",
+			"accounts:2025:financial:row29:carryover:0",
+			"accounts:2025:prev_year_rows",
+			"accounts:2025:result:row1:item4012000:carryover:0",
+			"accounts:2025:result:row1:item4013000:carryover:0",
+			"accounts:2025:result:row1:item4021000:carryover:0",
+			"plan:2025:cash_check:not_comparable",
+			"plan:2026:cash_check:superseded_by_accounts",
+		];
 		const INTENTIONAL_OMISSIONS = new Map([
 			[
 				"accounts:2024:col1:unfilled",
@@ -801,20 +1115,41 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				"Plan 2026 historical columns (2024, 2025) are superseded in #kasse by released annual accounts for those years",
 			],
 		]);
+		assert.deepEqual(
+			[...INTENTIONAL_OMISSIONS.keys()].sort(),
+			PINNED_OMISSION_KEYS,
+			"M2: intentional omission allowlist keys must match pinned list exactly",
+		);
 		const usedOmissions = new Set();
 		const missingAmounts = [];
 
 		const trendDeHtml = await getPageHtml("/verlauf/");
-		const trendCashSection = trendDeHtml.slice(trendDeHtml.indexOf('id="kasse"'), trendDeHtml.indexOf('id="steuern"'));
+		const trendCashSectionRaw = trendDeHtml.slice(
+			trendDeHtml.indexOf('id="kasse"'),
+			trendDeHtml.indexOf('id="steuern"'),
+		);
+		const trendCashTableText = visibleText(
+			trendCashSectionRaw.match(/<details\b[^>]*data-years-cash-table[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "",
+		);
 		const dataDeHtml = await getPageHtml("/daten/");
+		const dataChecksTableText = visibleText(
+			dataDeHtml.match(/<table\b[^>]*data-accounts-checks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "",
+		);
 
-		// 1. Annual accounts: rows, items, carryovers, cash_check, and previous_year diffs on their owning pages.
+		// 1. Annual accounts: rows, items, carryovers, cash_check, and previous_year diffs in their exact owning blocks.
 		for (const accYear of [2024, 2025]) {
 			const acc = JSON.parse(
 				await readFile(path.join(accountsApiRoot, `v1/budget/999990000000/accounts/${accYear}.json`), "utf8"),
 			);
 			const ghHtml = await getPageHtml(`/${accYear}/einheit/gesamthaushalt/`);
+			const ghAccountsText = extractAccountsTablesText(ghHtml);
+			const ghCarryoverLineText = visibleText(
+				ghHtml.match(/<p\b[^>]*data-unit-carryover-line[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+			);
 			const invHtml = await getPageHtml(`/${accYear}/investitionen/`);
+			const invCarryoverText = visibleText(
+				invHtml.match(/<section\b[^>]*data-carryover-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "",
+			);
 			const cols = acc.columns;
 			for (const stmt of ["result", "financial"]) {
 				for (const row of acc[stmt]) {
@@ -835,21 +1170,21 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 								usedOmissions.add(`accounts:${accYear}:${stmt}:row${row.row}:carryover:0`);
 								continue;
 							}
-							if (!hasExactAmount(invHtml, amt)) {
+							if (!hasExactAmount(invCarryoverText, amt)) {
 								missingAmounts.push(
-									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing on /${accYear}/investitionen/`,
+									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing in [data-carryover-section] on /${accYear}/investitionen/`,
 								);
 							}
-							if (!hasExactAmount(ghHtml, amt)) {
+							if (!hasExactAmount(ghCarryoverLineText, amt)) {
 								missingAmounts.push(
-									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing on /${accYear}/einheit/gesamthaushalt/`,
+									`accounts/${accYear} ${stmt} row ${row.row} carryover ${amt} missing in [data-unit-carryover-line] on /${accYear}/einheit/gesamthaushalt/`,
 								);
 							}
 							continue;
 						}
-						if (!hasExactAmount(ghHtml, amt)) {
+						if (!hasExactAmount(ghAccountsText, amt)) {
 							missingAmounts.push(
-								`accounts/${accYear} ${stmt} row ${row.row} col ${col.role}/${col.fiscal_year}: ${amt} missing on /${accYear}/einheit/gesamthaushalt/`,
+								`accounts/${accYear} ${stmt} row ${row.row} col ${col.role}/${col.fiscal_year}: ${amt} missing in [data-accounts-whole-table] on /${accYear}/einheit/gesamthaushalt/`,
 							);
 						}
 					}
@@ -871,21 +1206,21 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 									usedOmissions.add(`accounts:${accYear}:${stmt}:row${row.row}:item${item.item}:carryover:0`);
 									continue;
 								}
-								if (!hasExactAmount(invHtml, amt)) {
+								if (!hasExactAmount(invCarryoverText, amt)) {
 									missingAmounts.push(
-										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing on /${accYear}/investitionen/`,
+										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing in [data-carryover-section] on /${accYear}/investitionen/`,
 									);
 								}
-								if (!hasExactAmount(ghHtml, amt)) {
+								if (!hasExactAmount(ghCarryoverLineText, amt)) {
 									missingAmounts.push(
-										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing on /${accYear}/einheit/gesamthaushalt/`,
+										`accounts/${accYear} ${stmt} item ${item.item} carryover ${amt} missing in [data-unit-carryover-line] on /${accYear}/einheit/gesamthaushalt/`,
 									);
 								}
 								continue;
 							}
-							if (!hasExactAmount(ghHtml, amt)) {
+							if (!hasExactAmount(ghAccountsText, amt)) {
 								missingAmounts.push(
-									`accounts/${accYear} ${stmt} row ${row.row} item ${item.item} col ${col.role}/${col.fiscal_year}: ${amt} missing on /${accYear}/einheit/gesamthaushalt/`,
+									`accounts/${accYear} ${stmt} row ${row.row} item ${item.item} col ${col.role}/${col.fiscal_year}: ${amt} missing in [data-accounts-whole-table] on /${accYear}/einheit/gesamthaushalt/`,
 								);
 							}
 						}
@@ -903,9 +1238,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					["opening_eur", cc.opening_eur],
 					["closing_eur", cc.closing_eur],
 				]) {
-					if (v !== null && v !== undefined && !hasExactAmount(trendCashSection, v)) {
+					if (v !== null && v !== undefined && !hasExactAmount(trendCashTableText, v)) {
 						missingAmounts.push(
-							`accounts/${accYear} cash_check ${cc.fiscal_year} ${k}: ${v} missing in /verlauf/#kasse`,
+							`accounts/${accYear} cash_check ${cc.fiscal_year} ${k}: ${v} missing in [data-years-cash-table] on /verlauf/#kasse`,
 						);
 					}
 				}
@@ -913,6 +1248,9 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			const prev = acc.checks.previous_year;
 			if (prev && !prev.matches) {
 				const priorYearHtml = await getPageHtml(`/${prev.prior_year}/`);
+				const priorRestatementText = visibleText(
+					priorYearHtml.match(/<p\b[^>]*data-previous-year-restatement[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "",
+				);
 				for (const [k, cents] of [
 					["income_diff_cents", prev.income_diff_cents],
 					["expenses_diff_cents", prev.expenses_diff_cents],
@@ -920,19 +1258,21 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 				]) {
 					if (!cents) continue;
 					const eurFormatted = (Math.abs(cents) / 100).toFixed(2).replace(".", ",");
-					if (!priorYearHtml.includes(eurFormatted)) {
+					if (!priorRestatementText.includes(eurFormatted)) {
 						missingAmounts.push(
-							`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing on /${prev.prior_year}/`,
+							`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing in [data-previous-year-restatement] on /${prev.prior_year}/`,
 						);
 					}
-					if (!dataDeHtml.includes(eurFormatted)) {
-						missingAmounts.push(`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing on /daten/`);
+					if (!dataChecksTableText.includes(eurFormatted)) {
+						missingAmounts.push(
+							`accounts/${accYear} previous_year ${k} (${eurFormatted}) missing in [data-accounts-checks-table] on /daten/`,
+						);
 					}
 				}
 			}
 		}
 
-		// 2. Plan cash_check columns across plans 2025 & 2026 -> checked in /verlauf/#kasse.
+		// 2. Plan cash_check columns across plans 2025 & 2026 -> checked in [data-years-cash-table] visible text.
 		for (const py of [2025, 2026]) {
 			const planObj = JSON.parse(
 				await readFile(path.join(accountsApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"),
@@ -951,14 +1291,16 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					["opening_eur", cc.opening_eur],
 					["closing_eur", cc.closing_eur],
 				]) {
-					if (v !== null && v !== undefined && !hasExactAmount(trendCashSection, v)) {
-						missingAmounts.push(`plan/${py} cash_check ${cc.fiscal_year} ${k}: ${v} missing in /verlauf/#kasse`);
+					if (v !== null && v !== undefined && !hasExactAmount(trendCashTableText, v)) {
+						missingAmounts.push(
+							`plan/${py} cash_check ${cc.fiscal_year} ${k}: ${v} missing in [data-years-cash-table] on /verlauf/#kasse`,
+						);
 					}
 				}
 			}
 		}
 
-		// 3. Whole-budget `gesamthaushalt` unit table amounts across plans 2025 & 2026 -> checked on their owning unit pages.
+		// 3. Whole-budget `gesamthaushalt` unit table amounts across plans 2025 & 2026 -> checked in plan tables visible text.
 		for (const [py, owningRoute] of [
 			[2025, "/2025/einheit/gesamthaushalt/"],
 			[2026, "/2026/einheit/gesamthaushalt/"],
@@ -969,15 +1311,15 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					"utf8",
 				),
 			);
-			const owningHtml = await getPageHtml(owningRoute);
+			const owningPlanTablesText = extractPlanTablesText(await getPageHtml(owningRoute));
 			for (const tbl of gh.tables) {
 				for (const line of tbl.lines) {
 					for (let ci = 0; ci < tbl.columns.length; ci++) {
 						const amt = line.amounts[ci];
 						if (amt === null || amt === undefined) continue;
-						if (!hasExactAmount(owningHtml, amt)) {
+						if (!hasExactAmount(owningPlanTablesText, amt)) {
 							missingAmounts.push(
-								`plan/${py} gesamthaushalt ${tbl.statement} row ${line.row} col ${ci}: ${amt} missing on ${owningRoute}`,
+								`plan/${py} gesamthaushalt ${tbl.statement} row ${line.row} col ${ci}: ${amt} missing in plan tables visible text on ${owningRoute}`,
 							);
 						}
 					}
@@ -988,140 +1330,203 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 		assert.deepEqual(
 			missingAmounts,
 			[],
-			`Released whole-budget / carryover amounts missing from their owning pages:\n${missingAmounts.join("\n")}`,
+			`Released whole-budget / carryover amounts missing from their owning blocks:\n${missingAmounts.join("\n")}`,
 		);
-		const staleOmissions = [...INTENTIONAL_OMISSIONS.keys()].filter((k) => !usedOmissions.has(k));
 		assert.deepEqual(
-			staleOmissions,
-			[],
-			`Stale intentional-omission allowlist entries (allowlist may only shrink):\n${staleOmissions.join("\n")}`,
+			[...usedOmissions].sort(),
+			PINNED_OMISSION_KEYS,
+			"M2: used omissions must match pinned allowlist exactly (no unpinned additions, no stale entries)",
 		);
 
-		// ---- Live Chromium verification: 320 px WCAG 1.4.12 text spacing, zero overlap, sign-break check + axe ----
+		// ---- Live Chromium verification: 320 px WCAG 1.4.12 + 375 px + M4 cash chart label sizes/gaps + L3 DE/EN axe ----
 		const chrome = findHeadlessChrome();
-		if (chrome) {
-			const srv = await startDistServer(distDir);
-			const browser = await launchCdpBrowser(chrome);
-			const axeBundle = await loadAxeCoreSource();
-			try {
-				const checkRoutes = [
-					"/verlauf/",
-					"/en/trend/",
-					"/2024/",
-					"/en/2024/",
-					"/2024/investitionen/",
-					"/en/2024/investments/",
-					"/2024/einheit/gesamthaushalt/",
-					"/en/2024/unit/gesamthaushalt/",
-					"/2026/einheit/gesamthaushalt/",
-					"/en/2026/unit/gesamthaushalt/",
-					"/fragen/",
-					"/en/questions/",
-				];
-				for (const route of checkRoutes) {
-					await browser.setViewport(320, 800);
-					await browser.goto(`${srv.origin}${route}`);
-					// Inject WCAG 1.4.12 text spacing and verify zero overflow, zero sign-breaks, and zero pairwise overlap.
-					const layout = await browser.eval(`(() => {
+		assert.ok(chrome, "L3: headless Chromium must be available for browser checks");
+		const axeBundle = await loadAxeCoreSource();
+		assert.ok(axeBundle?.source, "L3: axe-core bundle must be present (never skip silently)");
+		const srv = await startDistServer(distDir);
+		const browser = await launchCdpBrowser(chrome);
+		try {
+			const checkRoutes = [
+				"/verlauf/",
+				"/en/trend/",
+				"/2024/",
+				"/en/2024/",
+				"/2024/investitionen/",
+				"/en/2024/investments/",
+				"/2024/einheit/gesamthaushalt/",
+				"/en/2024/unit/gesamthaushalt/",
+				"/2026/einheit/gesamthaushalt/",
+				"/en/2026/unit/gesamthaushalt/",
+				"/fragen/",
+				"/en/questions/",
+			];
+			const measureViewport = async (route, width, injectTextSpacing) => {
+				await browser.setViewport(width, 800);
+				await browser.goto(`${srv.origin}${route}`);
+				return browser.eval(`(() => {
+					if (${injectTextSpacing}) {
 						const styleEl = document.createElement("style");
 						styleEl.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
 						document.head.appendChild(styleEl);
 						void document.body.offsetHeight;
+					}
 
-						const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-						const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-						const signBreaks = [];
-						let n;
-						while ((n = walker.nextNode())) {
-							const p = n.parentElement;
-							if (!p || p.closest("script,style,svg,[hidden],.sr-only")) continue;
-							const style = getComputedStyle(p);
-							if (style.display === "none" || style.visibility === "hidden") continue;
-							const txt = n.nodeValue || "";
-							for (let i = 0; i < txt.length - 1; i++) {
-								if (txt[i] !== "\\u2212" && txt[i] !== "+") continue;
-								let j = i + 1;
-								while (j < txt.length && txt[j] === "\\u2060") j++;
-								if (j >= txt.length) continue;
-								if (!/[€\\d]/.test(txt[j])) continue;
-								const r1 = document.createRange(); r1.setStart(n, i); r1.setEnd(n, i + 1);
-								const r2 = document.createRange(); r2.setStart(n, j); r2.setEnd(n, j + 1);
-								const b1 = r1.getBoundingClientRect();
-								const b2 = r2.getBoundingClientRect();
-								if (b1.width > 0 && b2.width > 0 && Math.abs(b1.top - b2.top) > 2) {
-									signBreaks.push(txt.slice(Math.max(0, i - 6), Math.min(txt.length, j + 10)));
-								}
+					const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+					const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+					const signBreaks = [];
+					let n;
+					while ((n = walker.nextNode())) {
+						const p = n.parentElement;
+						if (!p || p.closest("script,style,svg,[hidden],.sr-only")) continue;
+						const style = getComputedStyle(p);
+						if (style.display === "none" || style.visibility === "hidden") continue;
+						const txt = n.nodeValue || "";
+						for (let i = 0; i < txt.length - 1; i++) {
+							if (txt[i] !== "\\u2212" && txt[i] !== "+") continue;
+							let j = i + 1;
+							while (j < txt.length && txt[j] === "\\u2060") j++;
+							if (j >= txt.length) continue;
+							if (!/[€\\d]/.test(txt[j])) continue;
+							const r1 = document.createRange(); r1.setStart(n, i); r1.setEnd(n, i + 1);
+							const r2 = document.createRange(); r2.setStart(n, j); r2.setEnd(n, j + 1);
+							const b1 = r1.getBoundingClientRect();
+							const b2 = r2.getBoundingClientRect();
+							if (b1.width > 0 && b2.width > 0 && Math.abs(b1.top - b2.top) > 2) {
+								signBreaks.push(txt.slice(Math.max(0, i - 6), Math.min(txt.length, j + 10)));
 							}
-						}
-
-						// Check pairwise overlap between visible direct text blocks (h1-h3, p, summary) inside main.
-						const blocks = [...document.querySelectorAll("main h1, main h2, main h3, main p, main summary")]
-							.filter((el) => {
-								if (el.closest("[hidden],.sr-only,details:not([open]) > :not(summary)")) return false;
-								const cs = getComputedStyle(el);
-								if (cs.display === "none" || cs.visibility === "hidden") return false;
-								const r = el.getBoundingClientRect();
-								return r.width > 2 && r.height > 2;
-							})
-							.map((el) => ({ tag: el.tagName, text: (el.textContent || "").trim().slice(0, 30), r: el.getBoundingClientRect(), el }));
-						const overlaps = [];
-						for (let i = 0; i < blocks.length; i++) {
-							for (let j = i + 1; j < blocks.length; j++) {
-								const a = blocks[i];
-								const b = blocks[j];
-								if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-								const dx = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-								const dy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-								if (dx > 2 && dy > 2) {
-									overlaps.push(a.tag + ":" + a.text + " <-> " + b.tag + ":" + b.text);
-								}
-							}
-						}
-						return { overflow, signBreaks, overlaps };
-					})()`);
-					assert.ok(layout.overflow <= 1, `${route} at 320px (WCAG 1.4.12): horizontal overflow ${layout.overflow}px`);
-					assert.deepEqual(
-						layout.signBreaks,
-						[],
-						`${route} at 320px (WCAG 1.4.12): sign broke from amount: ${layout.signBreaks.join(", ")}`,
-					);
-					assert.deepEqual(
-						layout.overlaps,
-						[],
-						`${route} at 320px (WCAG 1.4.12): overlapping blocks: ${layout.overlaps.slice(0, 5).join("; ")}`,
-					);
-				}
-
-				// Run axe-core on changed page kinds at 1280px light & dark.
-				if (axeBundle) {
-					for (const route of [
-						"/verlauf/",
-						"/en/trend/",
-						"/2024/",
-						"/2024/investitionen/",
-						"/2024/einheit/gesamthaushalt/",
-					]) {
-						await browser.setViewport(1280, 900);
-						await browser.goto(`${srv.origin}${route}`);
-						await browser.eval(axeBundle.source);
-						for (const theme of ["light", "dark"]) {
-							await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-							const axeRes = await browser.eval(
-								`axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })`,
-							);
-							const violations = axeRes.violations ?? [];
-							assert.deepEqual(
-								violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`),
-								[],
-								`${route} (${theme}): axe violations`,
-							);
 						}
 					}
-				}
-			} finally {
-				await browser.close();
-				await srv.close();
+
+					const blocks = [...document.querySelectorAll("main h1, main h2, main h3, main p, main summary")]
+						.filter((el) => {
+							if (el.closest("[hidden],.sr-only,details:not([open]) > :not(summary)")) return false;
+							const cs = getComputedStyle(el);
+							if (cs.display === "none" || cs.visibility === "hidden") return false;
+							const r = el.getBoundingClientRect();
+							return r.width > 2 && r.height > 2;
+						})
+						.map((el) => ({ tag: el.tagName, text: (el.textContent || "").trim().slice(0, 30), r: el.getBoundingClientRect(), el }));
+					const overlaps = [];
+					for (let i = 0; i < blocks.length; i++) {
+						for (let j = i + 1; j < blocks.length; j++) {
+							const a = blocks[i];
+							const b = blocks[j];
+							if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+							const dx = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+							const dy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+							if (dx > 2 && dy > 2) {
+								overlaps.push(a.tag + ":" + a.text + " <-> " + b.tag + ":" + b.text);
+							}
+						}
+					}
+					return { overflow, signBreaks, overlaps };
+				})()`);
+			};
+			for (const route of checkRoutes) {
+				const layout320 = await measureViewport(route, 320, true);
+				assert.ok(
+					layout320.overflow <= 1,
+					`${route} at 320px (WCAG 1.4.12): horizontal overflow ${layout320.overflow}px`,
+				);
+				assert.deepEqual(
+					layout320.signBreaks,
+					[],
+					`${route} at 320px (WCAG 1.4.12): sign broke from amount: ${layout320.signBreaks.join(", ")}`,
+				);
+				assert.deepEqual(
+					layout320.overlaps,
+					[],
+					`${route} at 320px (WCAG 1.4.12): overlapping blocks: ${layout320.overlaps.slice(0, 5).join("; ")}`,
+				);
 			}
+			// L3: also verify 375 px phone viewport across core routes.
+			for (const route of [
+				"/verlauf/",
+				"/en/trend/",
+				"/2024/",
+				"/2024/investitionen/",
+				"/2024/einheit/gesamthaushalt/",
+				"/en/2024/unit/gesamthaushalt/",
+			]) {
+				const layout375 = await measureViewport(route, 375, false);
+				assert.ok(layout375.overflow <= 1, `${route} at 375px: horizontal overflow ${layout375.overflow}px`);
+				assert.deepEqual(layout375.signBreaks, [], `${route} at 375px: sign broke from amount`);
+				assert.deepEqual(layout375.overlaps, [], `${route} at 375px: overlapping blocks`);
+			}
+
+			// M4: Cash chart labels at 320 px must be >= 12 px rendered (matching neighbours),
+			// and neighbouring year labels must stay >= 3 px apart across 320, 335, 350, 359, 375, 390, 415 px.
+			for (const width of [320, 335, 350, 359, 375, 390, 415]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${srv.origin}/verlauf/?m4=${width}#kasse`);
+				const m4 = await browser.eval(`(() => {
+					const svg = document.querySelector("#kasse .cash-svg-narrow");
+					if (!svg) return null;
+					const svgRect = svg.getBoundingClientRect();
+					const vb = svg.viewBox.baseVal;
+					const scale = vb && vb.width > 0 ? svgRect.width / vb.width : 1;
+					const yearTicks = [...svg.querySelectorAll("text.year-tick")].map((el) => {
+						const r = el.getBoundingClientRect();
+						const fs = Number.parseFloat(getComputedStyle(el).fontSize) || 0;
+						return { text: (el.textContent || "").trim(), left: r.left, right: r.right, height: r.height, renderedFontPx: fs * scale };
+					});
+					const yTicks = [...svg.querySelectorAll("text.y-tick")].map((el) => {
+						const r = el.getBoundingClientRect();
+						const fs = Number.parseFloat(getComputedStyle(el).fontSize) || 0;
+						return { text: (el.textContent || "").trim(), height: r.height, renderedFontPx: fs * scale };
+					});
+					const minGap = yearTicks.slice(1).reduce((min, cur, i) => Math.min(min, cur.left - yearTicks[i].right), Infinity);
+					return { yearTicks, yTicks, minGap, scale };
+				})()`);
+				assert.ok(m4 && m4.yearTicks.length >= 2, `M4 (${width}px): expected narrow cash SVG with year ticks`);
+				if (width === 320) {
+					const minYearPx = Math.min(...m4.yearTicks.map((t) => t.renderedFontPx));
+					const minYPx = Math.min(...m4.yTicks.map((t) => t.renderedFontPx));
+					assert.ok(
+						minYearPx >= 11.8 && minYPx >= 11.8,
+						`M4 (320px): cash chart rendered label size must be >= 12px (matching neighbours), got year=${minYearPx.toFixed(1)}px y=${minYPx.toFixed(1)}px`,
+					);
+				}
+				assert.ok(
+					m4.minGap >= 3,
+					`M4 (${width}px): neighbouring year labels in cash chart must be >= 3px apart, got ${m4.minGap.toFixed(1)}px`,
+				);
+			}
+
+			// L3: Run axe-core on BOTH German and English changed page kinds at 1280px light & dark.
+			for (const route of [
+				"/verlauf/",
+				"/en/trend/",
+				"/2024/",
+				"/en/2024/",
+				"/2024/investitionen/",
+				"/en/2024/investments/",
+				"/2024/einheit/gesamthaushalt/",
+				"/en/2024/unit/gesamthaushalt/",
+				"/daten/",
+				"/en/data/",
+				"/fragen/",
+				"/en/questions/",
+			]) {
+				await browser.setViewport(1280, 900);
+				await browser.goto(`${srv.origin}${route}`);
+				await browser.eval(axeBundle.source);
+				for (const theme of ["light", "dark"]) {
+					await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+					const axeRes = await browser.eval(
+						`axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })`,
+					);
+					const violations = axeRes.violations ?? [];
+					assert.deepEqual(
+						violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`),
+						[],
+						`${route} (${theme}): axe violations`,
+					);
+				}
+			}
+		} finally {
+			await browser.close();
+			await srv.close();
 		}
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
