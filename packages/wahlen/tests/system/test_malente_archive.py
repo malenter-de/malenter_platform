@@ -200,3 +200,19 @@ def test_malente_archive_sandboxed_readings_equal_direct_readings(
             cli_reading = reading_from_json(captured.out)
             direct_reading = read_election_file(fpath, key=MALENTE_ARS, companion=comp)
             assert cli_reading == direct_reading, fpath.name
+
+
+@pytest.mark.timeout(300)
+def test_malente_archive_unkeyed_federal_zips_match_direct_readings(
+    federal_archive: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """M1: reading whole federal ZIPs without --key behind the sandbox equals direct reading."""
+    _ = sandbox_worker_if_no_bwrap
+    by_name = {p.name: p for p in federal_archive.rglob("*.zip")}
+    for zip_name in ("btw25_wbz.zip", "ew24_wbz.zip"):
+        assert zip_name in by_name, f"missing {zip_name} in {federal_archive}"
+        zip_path = by_name[zip_name]
+        direct = read_election_file(zip_path, key=None)
+        sandboxed = read_election_file_sandboxed(zip_path, key=None)
+        assert sandboxed == direct, zip_name

@@ -20,6 +20,14 @@ from malenter._sandbox_codec import to_json_data
 from malenter.intake import IntakeException, preflight_file
 from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits, run_reader_in_sandbox
 
+# Unkeyed whole-country Bundeswahlleiterin ZIPs hold ~95,000 units and serialize
+# to up to ~524 MiB of typed JSON (~3.6 GiB RSS for btw21_wbz.zip). Keyed reads
+# (including ``wahlen freeze``) and all non-federal files stay on DEFAULT_LIMITS.
+_UNKEYED_FEDERAL_LIMITS = SandboxLimits(
+    memory_bytes=6 * 1024 * 1024 * 1024,
+    max_output_bytes=768 * 1024 * 1024,
+)
+
 
 def read_federal_zip_sandboxed(
     path: Path,
@@ -28,7 +36,7 @@ def read_federal_zip_sandboxed(
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits = DEFAULT_LIMITS,
+    limits: SandboxLimits | None = None,
 ) -> Reading:
     """Read one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox``."""
     kwargs: dict[str, Any] = {
@@ -37,6 +45,11 @@ def read_federal_zip_sandboxed(
     }
     if max_member_bytes is not None:
         kwargs["max_member_bytes"] = max_member_bytes
+    effective_limits = (
+        limits
+        if limits is not None
+        else (_UNKEYED_FEDERAL_LIMITS if key is None else DEFAULT_LIMITS)
+    )
     return run_reader_in_sandbox(
         path,
         "election_files.federal:read_federal_zip",
@@ -45,7 +58,7 @@ def read_federal_zip_sandboxed(
         kwargs=kwargs,
         exceptions=intake_exceptions,
         error_types=(ElectionFileError,),
-        limits=limits,
+        limits=effective_limits,
     )
 
 
@@ -58,7 +71,7 @@ def read_election_file_sandboxed(
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits = DEFAULT_LIMITS,
+    limits: SandboxLimits | None = None,
 ) -> Reading:
     """Read any supported election file (``.zip``, ``.csv``, ``.xls``, ``.xlsx``) in ``bwrap``.
 
@@ -78,6 +91,8 @@ def read_election_file_sandboxed(
             limits=limits,
         )
 
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+
     if suffix in {".xls", ".xlsx"}:
         kind = "xls" if suffix == ".xls" else "xlsx"
         sheet_kwargs: dict[str, Any] = {
@@ -95,7 +110,7 @@ def read_election_file_sandboxed(
             kwargs=sheet_kwargs,
             exceptions=intake_exceptions,
             error_types=(ElectionFileError,),
-            limits=limits,
+            limits=effective_limits,
         )
 
     if suffix == ".csv":
@@ -117,7 +132,7 @@ def read_election_file_sandboxed(
             kwargs=comp_kwargs,
             exceptions=intake_exceptions,
             error_types=(ElectionFileError,),
-            limits=limits,
+            limits=effective_limits,
         )
         csv_kwargs: dict[str, Any] = {
             "companion_map": to_json_data(companion_map),
@@ -135,7 +150,7 @@ def read_election_file_sandboxed(
             kwargs=csv_kwargs,
             exceptions=intake_exceptions,
             error_types=(ElectionFileError,),
-            limits=limits,
+            limits=effective_limits,
         )
 
     # Let parent preflight refuse missing files and unsupported suffixes consistently.
