@@ -361,12 +361,22 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 					`${route} print-from-dark: SVG text "${entry.text}" contrast ${entry.ratio}:1 < 4.5:1 against white`,
 				);
 			}
+			if (route === "/abstimmungen/") {
+				const adjustments = await browser.eval(
+					`[...document.querySelectorAll(".dv-bar-fill, .dv-swatch")].map((el) => getComputedStyle(el).printColorAdjust)`,
+				);
+				assert.ok(adjustments.length >= 8, "expected direct-vote bars and swatches in print");
+				assert.ok(
+					adjustments.every((val) => val === "exact"),
+					`M1: direct-vote bars and swatches must preserve patterns in print (print-color-adjust: ${[...new Set(adjustments)]})`,
+				);
+			}
 		} finally {
 			await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 		}
 	}
 
-	// Forced colours (light & dark)
+	// Forced colours (light & dark): overflow, axe, text readability, and preserved bar/swatch patterns.
 	for (const scheme of ["light", "dark"]) {
 		await browser.send("Emulation.setEmulatedMedia", {
 			media: "screen",
@@ -378,10 +388,30 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 		try {
 			for (const route of checkRoutes) {
 				await browser.goto(`${server.origin}${route}`);
-				const overflow = await browser.eval(
-					"document.documentElement.scrollWidth > document.documentElement.clientWidth",
-				);
-				assert.equal(overflow, false, `${route} (forced-colors ${scheme}): horizontal overflow`);
+				await runAxe(`${route} (forced-colors ${scheme})`, { skip: ["color-contrast"] });
+				const fc = await browser.eval(`(() => {
+					const lum = (rgb) => rgb.match(/[\\d.]+/g).slice(0, 3).map(Number)
+						.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+						.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+					const canvas = lum(getComputedStyle(document.body).backgroundColor);
+					const unreadable = [...document.querySelectorAll("body *")]
+						.filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+						.filter((el) => el.checkVisibility() && getComputedStyle(el).forcedColorAdjust === "auto" && !el.closest("script,style,noscript,svg"))
+						.map((el) => [el.outerHTML.slice(0, 80), lum(getComputedStyle(el).color)])
+						.map(([html, fg]) => [html, (Math.max(fg, canvas) + 0.05) / (Math.min(fg, canvas) + 0.05)])
+						.filter(([, ratio]) => ratio < 4.5);
+					const dvPreserved = [...document.querySelectorAll(".dv-bar-fill, .dv-swatch")].every(
+						(el) => getComputedStyle(el).forcedColorAdjust === "none",
+					);
+					return {
+						overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+						unreadable,
+						dvPreserved,
+					};
+				})()`);
+				assert.equal(fc.overflow, false, `${route} (forced-colors ${scheme}): horizontal overflow`);
+				assert.deepEqual(fc.unreadable, [], `${route} (forced-colors ${scheme}): text below 4.5:1`);
+				assert.equal(fc.dvPreserved, true, `${route} (forced-colors ${scheme}): direct-vote bar/swatch patterns lost`);
 			}
 		} finally {
 			await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
