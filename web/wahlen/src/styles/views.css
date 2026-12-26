@@ -355,12 +355,11 @@
 	transform: rotate(90deg);
 }
 
-.compare-table-inner {
+.compare-table-fold > .table-wrap {
 	min-width: 0;
 	max-width: 100%;
-	padding-top: 0.55rem;
-	padding-bottom: 0.5rem;
-	border-top: 1px solid var(--arbo-hairline);
+	margin-top: 0.55rem;
+	margin-bottom: 0.5rem;
 }
 
 .compare-cell-party {

@@ -287,51 +287,49 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 			{seriesModel.compareTableRows.length > 0 && (
 				<details class="compare-table-fold" data-compare-table>
 					<summary class="compare-table-summary">{compareTableLabel}</summary>
-					<div class="compare-table-inner">
-						<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
-						<section class="table-wrap" tabindex="0" aria-label={compareTableLabel}>
-							<table class="data-table compare-table tnum">
-								<thead>
-									<tr>
-										<th scope="col">{t.history.colParty}</th>
-										<th scope="col">{t.place.compareColLevel}</th>
-										{seriesModel.compareTableColumns.map((year) => (
-											<th scope="col" class="col-num">
-												{year}
-											</th>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+					<section class="table-wrap" tabindex="0" aria-label={compareTableLabel}>
+						<table class="data-table compare-table tnum">
+							<thead>
+								<tr>
+									<th scope="col">{t.history.colParty}</th>
+									<th scope="col">{t.place.compareColLevel}</th>
+									{seriesModel.compareTableColumns.map((year) => (
+										<th scope="col" class="col-num">
+											{year}
+										</th>
+									))}
+								</tr>
+							</thead>
+							<tbody>
+								{seriesModel.compareTableRows.map((row) => (
+									<tr
+										class:list={row.level === "municipality" ? "is-municipality-row" : "is-place-row"}
+										data-compare-row={row.id}
+									>
+										<th scope="row" class="compare-cell-party">
+											<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+											<span
+												lang={dataLang}
+												title={row.partyFullName !== row.partyShortName ? row.partyFullName : undefined}
+											>
+												{row.partyShortName}
+											</span>
+										</th>
+										<td class="compare-cell-level" lang={dataLang}>
+											{row.levelLabel}
+										</td>
+										{row.cells.map((cell) => (
+											<td class="cell-num">
+												<span class="cell-share">{cell.shareText}</span>
+												<span class="cell-votes">{cell.votesText}</span>
+											</td>
 										))}
 									</tr>
-								</thead>
-								<tbody>
-									{seriesModel.compareTableRows.map((row) => (
-										<tr
-											class:list={row.level === "municipality" ? "is-municipality-row" : "is-place-row"}
-											data-compare-row={row.id}
-										>
-											<th scope="row" class="compare-cell-party">
-												<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
-												<span
-													lang={dataLang}
-													title={row.partyFullName !== row.partyShortName ? row.partyFullName : undefined}
-												>
-													{row.partyShortName}
-												</span>
-											</th>
-											<td class="compare-cell-level" lang={dataLang}>
-												{row.levelLabel}
-											</td>
-											{row.cells.map((cell) => (
-												<td class="cell-num">
-													<span class="cell-share">{cell.shareText}</span>
-													<span class="cell-votes">{cell.votesText}</span>
-												</td>
-											))}
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</section>
-					</div>
+								))}
+							</tbody>
+						</table>
+					</section>
 				</details>
 			)}
 
