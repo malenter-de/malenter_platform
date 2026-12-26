@@ -3744,30 +3744,79 @@ def find_holdings_overview_violations(
                         violations=violations,
                     )
 
-    # 2. Direct _parse_german_decimal calls outside _parse_cell_decimal in holdings.py
+    # 2. Direct _parse_german_decimal calls + renamed year-lag/inferred-actual patterns in holdings.py
     holdings_py = root / "packages/budget_pdf/src/budget_pdf/holdings.py"
     if holdings_py.is_file():
         rel_path = holdings_py.relative_to(root).as_posix()
         tree = ast.parse(holdings_py.read_text(encoding="utf-8"), filename=rel_path)
 
+        def _is_doc_year_sub(node: ast.AST) -> bool:
+            return (
+                isinstance(node, ast.BinOp)
+                and isinstance(node.op, ast.Sub)
+                and isinstance(node.left, ast.Name)
+                and node.left.id == "document_year"
+            )
+
         def _walk_holdings(node: ast.AST, fn_name: str | None) -> None:
             current_fn = (
                 node.name if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn_name
             )
-            if (
-                isinstance(node, ast.Call)
-                and _node_ident_name(node.func) == "_parse_german_decimal"
-                and current_fn not in {"_parse_cell_decimal", "_parse_german_decimal"}
-            ):
-                _record_holdings_hit(
-                    rel_path=rel_path,
-                    lineno=node.lineno,
-                    rule="silent-decimal-drop",
-                    detail="call _parse_cell_decimal so unparseable cell tokens raise instead of dropping silently",
-                    allowed_exceptions=allowed_exceptions,
-                    matched_allowlist=matched_allowlist,
-                    violations=violations,
-                )
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                fn_strings = {
+                    sub.value
+                    for sub in ast.walk(node)
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+                }
+                if "actual" in fn_strings:
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.Compare) and (
+                            _is_doc_year_sub(sub.left)
+                            or any(_is_doc_year_sub(c) for c in sub.comparators)
+                        ):
+                            _record_holdings_hit(
+                                rel_path=rel_path,
+                                lineno=sub.lineno,
+                                rule="unlabelled-actual-inference",
+                                detail="comparing a year against document_year - N to infer 'actual' is forbidden; emit basis='unstated'",
+                                allowed_exceptions=allowed_exceptions,
+                                matched_allowlist=matched_allowlist,
+                                violations=violations,
+                            )
+            if isinstance(node, ast.Call):
+                call_name = _node_ident_name(node.func)
+                if call_name == "_parse_german_decimal" and current_fn not in {
+                    "_parse_cell_decimal",
+                    "_parse_german_decimal",
+                }:
+                    _record_holdings_hit(
+                        rel_path=rel_path,
+                        lineno=node.lineno,
+                        rule="silent-decimal-drop",
+                        detail="call _parse_cell_decimal so unparseable cell tokens raise instead of dropping silently",
+                        allowed_exceptions=allowed_exceptions,
+                        matched_allowlist=matched_allowlist,
+                        violations=violations,
+                    )
+                if call_name == "HoldingsFact" and current_fn != "_parse_nr16_subtables":
+                    kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg is not None}
+                    basis_node = kw_map.get("basis")
+                    inf_node = kw_map.get("basis_inferred")
+                    if (
+                        isinstance(basis_node, ast.Constant)
+                        and basis_node.value == "actual"
+                        and isinstance(inf_node, ast.Constant)
+                        and inf_node.value is True
+                    ):
+                        _record_holdings_hit(
+                            rel_path=rel_path,
+                            lineno=node.lineno,
+                            rule="unlabelled-actual-inference",
+                            detail="HoldingsFact(basis='actual', basis_inferred=True) is forbidden outside _parse_nr16_subtables",
+                            allowed_exceptions=allowed_exceptions,
+                            matched_allowlist=matched_allowlist,
+                            violations=violations,
+                        )
             for child in ast.iter_child_nodes(node):
                 _walk_holdings(child, current_fn)
 
