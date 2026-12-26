@@ -2107,7 +2107,21 @@ def _collect_header_column_markers(
     ignored_anchors: Sequence[_ColAnchor] = (),
 ) -> dict[str, list[str]]:
     """Collect column-header footnote markers and attach each to its closest column anchor."""
+    all_anchors = [*anchors, *ignored_anchors]
+    anchor_keys = {a.key for a in anchors}
+
+    def _closest_anchor_key(target_x: float) -> str | None:
+        best_key: str | None = None
+        best_dist = max_dist
+        for anchor in all_anchors:
+            dist = abs(target_x - anchor.centre)
+            if dist < best_dist:
+                best_dist = dist
+                best_key = anchor.key
+        return best_key
+
     raw_markers: list[tuple[str, float]] = []
+    open_parens_by_col: dict[str, int] = {}
     for hline in header_lines:
         kept_hw, sup_hw = _filter_superscripts_with_markers(hline.words)
         non_marker_hw = [w for w in kept_hw if not _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text)]
@@ -2120,14 +2134,18 @@ def _collect_header_column_markers(
         for idx_w, w in enumerate(kept_hw):
             if w.x0 < first_val_x:
                 continue
+            col_key = _closest_anchor_key(w.centre)
             if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text):
-                # Ignore closing-parenthesis digits like `(Sp. 2 bis 8)` or wrapped `bis 8)` in headers.
+                # Ignore closing-parenthesis digits like `(Summe Spalte 2 bis / 8)` in column headers.
                 if w.text.endswith(")"):
-                    open_parens = sum(
+                    line_open = sum(
                         prev.text.count("(") - prev.text.count(")") for prev in kept_hw[:idx_w]
                     )
                     prev_word = kept_hw[idx_w - 1].text.lower() if idx_w > 0 else ""
-                    if open_parens > 0 or prev_word in {"bis", "und", "-", "–", "—"}:
+                    col_open = open_parens_by_col.get(col_key, 0) if col_key is not None else 0
+                    if col_open > 0 or line_open > 0 or prev_word in {"bis", "und", "-", "–", "—"}:
+                        if col_key is not None and col_open > 0:
+                            open_parens_by_col[col_key] = max(0, col_open - w.text.count(")"))
                         continue
                 mk = _norm_fn_marker(w.text)
                 if mk is not None:
@@ -2142,21 +2160,16 @@ def _collect_header_column_markers(
                     else:
                         raw_markers.append((mk, w.centre))
             else:
+                if col_key is not None and ("(" in w.text or ")" in w.text):
+                    delta = w.text.count("(") - w.text.count(")")
+                    open_parens_by_col[col_key] = max(0, open_parens_by_col.get(col_key, 0) + delta)
                 star_m = re.search(r"(\*+)$", w.text)
                 if star_m is not None:
                     raw_markers.append((star_m.group(1), w.centre))
 
     col_fn_markers: dict[str, list[str]] = {}
-    all_anchors = [*anchors, *ignored_anchors]
-    anchor_keys = {a.key for a in anchors}
     for mk, target_x in raw_markers:
-        best_key: str | None = None
-        best_dist = max_dist
-        for anchor in all_anchors:
-            dist = abs(target_x - anchor.centre)
-            if dist < best_dist:
-                best_dist = dist
-                best_key = anchor.key
+        best_key = _closest_anchor_key(target_x)
         if best_key is not None and best_key in anchor_keys:
             bucket = col_fn_markers.setdefault(best_key, [])
             if mk not in bucket:
