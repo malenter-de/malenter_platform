@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from malenter.instance import load_instance
+from malenter.pipeline import compare_releases
 from malenter.release import ReleaseError
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
@@ -405,3 +406,92 @@ def test_m4_license_prints_declared_terms_only_and_malente_sources_declare_terms
     assert "With source attribution, unaltered." in lic
     assert "publisher open reuse terms" not in lic
     assert "no SPDX stated" not in lic
+
+
+def test_l1_post_commit_rename_failure_preserves_staged_api(
+    tmp_path: Path,
+    invented_municipality: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L1: if commit_staged_dir rename fails after DB commit, staged api/ must be kept, not deleted."""
+    conn = FakeWahlenReleaseConn()
+    _load_all_musterhausen(invented_municipality, conn)
+    inst = load_instance(invented_municipality.instance_dir)
+    out_root = tmp_path / "out"
+    ts = datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC)
+
+    orig_rename = Path.rename
+
+    def _fail_release_rename(self: Path, target: Path) -> Path:
+        if self.name.startswith(".2026-12-26.1.tmp-"):
+            raise OSError("simulated rename failure after commit")
+        return orig_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", _fail_release_rename)
+    with pytest.raises(ReleaseError, match="committed to the database") as exc_info:
+        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+
+    # DB release is committed, and BOTH staged data dir and staged api dir must remain on disk.
+    assert len(conn.core_releases) == 1
+    ds_dir = out_root / "wahlen"
+    data_staged = [p for p in ds_dir.iterdir() if p.name.startswith(".2026-12-26.1.tmp-")]
+    api_staged = [p for p in ds_dir.iterdir() if p.name.startswith(".2026-12-26.1.api-tmp-")]
+    assert len(data_staged) == 1
+    assert len(api_staged) == 1
+    assert (api_staged[0] / "v1" / "elections.json").is_file()
+    assert str(api_staged[0]) in str(exc_info.value)
+
+
+def test_l4_rebuild_compare_ignores_db_load_version_counter(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """L4: loading twice with two reader labels then rebuilding into empty DB compares identical."""
+    cfg = load_elections_instance(invented_municipality.instance_dir)
+    src_decl = _decl_for(cfg, "ni-grw-2021")
+    ts = datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC)
+
+    # Original DB: loaded once with reader v1, then updated with reader v2 -> load_version = 2.
+    conn_orig = FakeWahlenReleaseConn()
+    conn_orig.register_dataset("wahlen", "CC-BY-4.0")
+    for reader in ("municipal_table:1.0", "municipal_table:2.0"):
+        load_election_input(
+            conn_orig,
+            invented_municipality.council,
+            cfg=cfg,
+            publisher_source=invented_municipality.publisher_source,
+            source_decl=src_decl,
+            filename="grw21.xlsx",
+            sha256=src_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+            reader=reader,
+        )
+    inst = load_instance(invented_municipality.instance_dir)
+    r_base = release(conn_orig, inst, released_by="op", out_dir=tmp_path / "base", released_at=ts)
+
+    # Fresh empty DB rebuild: loaded once with current reader v2 -> load_version = 1.
+    conn_rebuild = FakeWahlenReleaseConn()
+    conn_rebuild.register_dataset("wahlen", "CC-BY-4.0")
+    load_election_input(
+        conn_rebuild,
+        invented_municipality.council,
+        cfg=cfg,
+        publisher_source=invented_municipality.publisher_source,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+        reader="municipal_table:2.0",
+    )
+    r_new = release(
+        conn_rebuild, inst, released_by="op", out_dir=tmp_path / "rebuild", released_at=ts
+    )
+    assert r_base.out_dir is not None and r_new.out_dir is not None
+
+    comparisons = compare_releases({"wahlen": r_base.out_dir}, {"wahlen": r_new.out_dir})
+    assert comparisons
+    assert all(c.identical for c in comparisons), [
+        (c.filename, c.difference) for c in comparisons if not c.identical
+    ]
