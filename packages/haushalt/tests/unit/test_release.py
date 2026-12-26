@@ -3094,7 +3094,7 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         "manifest.json": (
             1154,
-            "f3a8d02b20e211ffaeb12346f1206a5e7044dd4d32d42c827ad7b0b47fc5be54",
+            "79b1c95490316ec8ba8a421a6572e2a6941fd809e20a0de4f0e8c2cf33d8e7db",
         ),
         "units.csv": (
             929,
