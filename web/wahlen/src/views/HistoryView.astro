@@ -30,7 +30,13 @@ const heading = fill(t.history.heading, {
 	kind: t.kinds[history.kind],
 	municipality: catalogue.area.name,
 });
-const narrowExtraCount = model.unfoldedSeries.slice(5).length;
+const narrowExtraCount = model.unfoldedSeries.slice(6).length;
+const narrowMoreLabel =
+	narrowExtraCount === 1
+		? t.chart.narrowMoreToggleSingular
+		: narrowExtraCount > 1
+			? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount })
+			: "";
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -97,9 +103,7 @@ const trailItems = [
 					})}
 					foldedToggleLabel={fill(t.chart.foldedPartiesToggle, { count: model.foldedSeries.length })}
 					foldedAriaLabel={t.chart.foldedPartiesAria}
-					narrowMoreToggleLabel={
-						narrowExtraCount > 0 ? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount }) : ""
-					}
+					narrowMoreToggleLabel={narrowMoreLabel}
 					breaksHeading={t.chart.breaksHeading}
 					foldedPartyHeader={t.chart.partyColumn}
 					dataLang={dataLang}

@@ -141,6 +141,7 @@ export const en: Copy = {
 		foldedPartiesToggle: "Expand other ({count} smaller parties)",
 		foldedPartiesAria: "History of smaller parties folded under Other",
 		narrowMoreToggle: "Show {count} more parties in chart",
+		narrowMoreToggleSingular: "Show 1 more party in chart",
 		partyColumn: "Party",
 		emptySeries: "No time-series points are included in this release for this view.",
 	},

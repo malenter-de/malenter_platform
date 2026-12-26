@@ -36,6 +36,7 @@ interface Props {
 	yUnit?: string;
 	compact?: boolean;
 	paired?: boolean;
+	hideBreaksPanel?: boolean;
 	forceYMax?: number;
 	timelineDates?: readonly string[];
 	foldedToggleLabel?: string;
@@ -55,6 +56,7 @@ const {
 	yUnit = "%",
 	compact = false,
 	paired = false,
+	hideBreaksPanel = false,
 	forceYMax,
 	timelineDates,
 	foldedToggleLabel = "",
@@ -80,20 +82,20 @@ const WIDE_OPTS = $derived({
 	timelineDates,
 });
 
-const NARROW_LIMIT = 5;
+const NARROW_LIMIT = 6;
 const narrowPrimarySeries = $derived(series.length > NARROW_LIMIT && !paired ? series.slice(0, NARROW_LIMIT) : series);
 const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? series.slice(NARROW_LIMIT) : []);
 
 const NARROW_OPTS = $derived({
 	width: 320,
-	height: compact ? 168 : paired ? 176 : 226,
+	height: compact ? 168 : paired ? 176 : 236,
 	padLeft: 28,
-	padRight: 126,
+	padRight: 142,
 	padTop: 24,
 	padBottom: 26,
 	minLabelGap: 17,
 	minTickGap: 34,
-	maxLabelChars: 10,
+	maxLabelChars: 11,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
@@ -109,11 +111,12 @@ const foldedWideLayout = $derived(
 				width: 680,
 				height: 210,
 				padLeft: 34,
-				padRight: 176,
-				padTop: 22,
+				padRight: 192,
+				padTop: 24,
 				padBottom: 28,
 				minLabelGap: 17,
 				minTickGap: 36,
+				maxLabelChars: 16,
 				yMaxFloor: 10,
 				timelineDates,
 			})
@@ -123,13 +126,14 @@ const foldedNarrowLayout = $derived(
 	showFoldedChart
 		? computeLineChartLayout(foldedSeries, {
 				width: 320,
-				height: 200,
+				height: 210,
 				padLeft: 28,
-				padRight: 118,
-				padTop: 22,
+				padRight: 142,
+				padTop: 24,
 				padBottom: 26,
 				minLabelGap: 17,
 				minTickGap: 34,
+				maxLabelChars: 10,
 				yMaxFloor: 10,
 				timelineDates,
 			})
@@ -142,11 +146,12 @@ const narrowExtraLayout = $derived(
 				width: 320,
 				height: 176,
 				padLeft: 28,
-				padRight: 118,
-				padTop: 22,
+				padRight: 142,
+				padTop: 24,
 				padBottom: 26,
 				minLabelGap: 17,
 				minTickGap: 34,
+				maxLabelChars: 10,
 				yMaxFloor: 20,
 				forceYMax,
 				timelineDates,
@@ -281,7 +286,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 		</details>
 	{/if}
 
-	{#if wideLayout.breaks.length > 0}
+	{#if !hideBreaksPanel && wideLayout.breaks.length > 0}
 		<div class="breaks-panel" data-chart-breaks>
 			{#if breaksHeading}
 				<p class="breaks-heading">{breaksHeading}</p>

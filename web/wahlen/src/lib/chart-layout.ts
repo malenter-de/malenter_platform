@@ -461,9 +461,13 @@ export function computeLineChartLayout(
 		const lastPoint = layoutPoints[layoutPoints.length - 1] ?? null;
 		if (lastPoint) {
 			const yearSuffix = latestDate && lastPoint.date !== latestDate ? `(${lastPoint.year})` : null;
+			const maxForLabel =
+				options.maxLabelChars !== undefined && yearSuffix
+					? Math.max(6, options.maxLabelChars - 3)
+					: options.maxLabelChars;
 			pendingLabels.push({
 				seriesIndex: sIdx,
-				name: clipLabel(s.label, options.maxLabelChars),
+				name: clipLabel(s.label, maxForLabel),
 				valueText: lastPoint.valueText,
 				yearSuffix,
 				anchorX: lastPoint.x,

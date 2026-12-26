@@ -119,7 +119,12 @@
 
 .line-chart-block .chart-svg-narrow .end-label,
 .line-chart-block .chart-svg-narrow-extra .end-label {
-	font-size: 10.5px;
+	font-size: 9.8px;
+}
+
+.line-chart-block .chart-svg-narrow .end-label-year,
+.line-chart-block .chart-svg-narrow-extra .end-label-year {
+	font-size: 9px;
 }
 
 .line-chart-block .end-label-name {

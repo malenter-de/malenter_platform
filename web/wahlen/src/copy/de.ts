@@ -147,6 +147,7 @@ export const de = {
 		foldedPartiesToggle: "Übrige ({count} kleinere Parteien) aufklappen",
 		foldedPartiesAria: "Verlauf kleinerer Parteien unter Übrige",
 		narrowMoreToggle: "Weitere {count} Parteien im Diagramm anzeigen",
+		narrowMoreToggleSingular: "Weitere 1 Partei im Diagramm anzeigen",
 		partyColumn: "Partei",
 		emptySeries: "Für diese Ansicht liegen in dieser Veröffentlichung keine Zeitreihenpunkte vor.",
 	},

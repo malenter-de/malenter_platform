@@ -82,7 +82,13 @@ const trailItems = [
 ];
 
 const isDefaultActiveKind = resolvedKind === defaultKind;
-const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(5).length : 0;
+const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(6).length : 0;
+const narrowMoreLabel =
+	narrowExtraCount === 1
+		? t.chart.narrowMoreToggleSingular
+		: narrowExtraCount > 1
+			? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount })
+			: "";
 ---
 
 <section class="section" data-place-detail={placeDetail.slug}>
@@ -174,9 +180,7 @@ const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(5).lengt
 						})}
 						foldedToggleLabel={fill(t.chart.foldedPartiesToggle, { count: seriesModel.foldedSeries.length })}
 						foldedAriaLabel={t.chart.foldedPartiesAria}
-						narrowMoreToggleLabel={
-							narrowExtraCount > 0 ? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount }) : ""
-						}
+						narrowMoreToggleLabel={narrowMoreLabel}
 						breaksHeading={t.chart.breaksHeading}
 						foldedPartyHeader={t.chart.partyColumn}
 						dataLang={dataLang}
@@ -236,6 +240,7 @@ const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(5).lengt
 						<LineChart
 							series={pair.series}
 							paired={true}
+							hideBreaksPanel={true}
 							timelineDates={seriesModel.timelineDates}
 							ariaLabel={pair.ariaLabel}
 							breaksHeading={t.chart.breaksHeading}
@@ -283,7 +288,13 @@ const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(5).lengt
 
 					<dl class="pe-figures tnum">
 						<div class="pe-stat">
-							<dt>{t.place.colBallotBox}</dt>
+							<dt>
+								{row.basis === "ballot_box"
+									? t.election.turnoutBallotBoxLabel
+									: row.basis === "all"
+										? t.election.turnoutPercentLabel
+										: t.election.colVoters}
+							</dt>
 							<dd>
 								<strong>{row.primaryPercentText}</strong>
 								{row.votersOfEntitledText && <span class="pe-sub"> ({row.votersOfEntitledText})</span>}
