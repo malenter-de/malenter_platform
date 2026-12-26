@@ -70,7 +70,9 @@ def make_test_source(
         terms_info=SourceTerms(
             licence=licence,
             read_on=date(2026, 12, 25),
-            note=f"Public calendar of {name}.",
+            note=f"Internal operator note for {name}.",
+            note_de=f"Öffentlicher Kalender von {name} (Fakten und Link).",
+            note_en=f"Public calendar of {name} (facts and link).",
         ),
         toml_path=Path(f"/virtual/{source_id}.toml"),
         release=SourceRelease(by="Tester", on=date(2026, 12, 25)) if released else None,

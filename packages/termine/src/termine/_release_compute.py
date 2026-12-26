@@ -28,7 +28,7 @@ from termine.checks import (
     is_coming_occurrence,
 )
 from termine.feeds import FeedsCatalog, match_occurrence_feeds
-from termine.licences import resolve_event_licence
+from termine.licences import format_bilingual_terms, resolve_event_licence
 from termine.sources import CalendarSource
 from termine.status import STALE_AFTER_HOURS
 
@@ -135,15 +135,6 @@ def quantize_coord(value: float | Decimal | None) -> Decimal | None:
         return None
     dec = value if isinstance(value, Decimal) else Decimal(str(value))
     return dec.quantize(_COORD_QUANT)
-
-
-def format_bilingual_terms(source: CalendarSource) -> tuple[str, str]:
-    """Build German and English source-terms notes from ``source.terms_info``."""
-    info = source.terms_info
-    date_iso = info.read_on.isoformat()
-    de = info.note_de if info.note_de else f"{info.note} (geprüft am {date_iso})"
-    en = info.note_en if info.note_en else f"{info.note} (checked {date_iso})"
-    return (de, en)
 
 
 def source_kind_for_format(fmt: str) -> str:

@@ -23,6 +23,7 @@ from malenter.release import (
     DEFAULT_PROJECT_NAME,
     DatasetReleaseSpec,
     PreparedDatasetRelease,
+    ReleaseError,
     ReleaseTableExport,
     ReleaseTableSpec,
     SourceRow,
@@ -32,7 +33,7 @@ from malenter.release import (
     render_license_text as _render_shared_license_text,
 )
 from termine._match_views import get_joined_events, get_occurrence_places
-from termine._release_compute import compute_published_rows
+from termine._release_compute import compute_published_rows, format_bilingual_terms
 from termine._release_db import (
     DATASET_ID,
     DATE_COLUMNS,
@@ -215,6 +216,11 @@ def _build_release_spec(
         )
         portal_site, portal_domain = load_termine_portal_site(instance.root)
         released_sources = {sid: src for sid, src in all_sources.items() if src.release is not None}
+        for src in released_sources.values():
+            try:
+                format_bilingual_terms(src)
+            except ValueError as exc:
+                raise ReleaseError(str(exc)) from exc
         return _ReleasePreState(
             instance=instance,
             released_sources=released_sources,

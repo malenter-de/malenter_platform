@@ -27,9 +27,9 @@ default_category = "kirche"
 [terms]
 licence = "none stated"          # SPDX identifier, "none stated", or "per-item" (last two map to NULL in core.source.licence)
 read_on = 2026-12-25
-note = "..."
-note_de = "..."                  # optional German terms note shown in sources.json (defaults to note + date)
-note_en = "..."                  # optional English terms note shown in sources.json (defaults to note + date)
+note = "..."                     # internal operator note (never published)
+note_de = "..."                  # German reader terms shown in sources.json (required when [release] is set)
+note_en = "..."                  # English reader terms shown in sources.json (required when [release] is set)
 asked_on = 2027-01-04            # optional
 answer = "..."                   # optional; what the publisher replied
 

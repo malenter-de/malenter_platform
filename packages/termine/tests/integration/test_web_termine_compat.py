@@ -150,7 +150,11 @@ def _mk_source(
         feeds=("alles", cat),
         default_category=cat,
         terms_info=SourceTerms(
-            licence=licence, read_on=date(2026, 12, 25), note=f"Calendar of {name}."
+            licence=licence,
+            read_on=date(2026, 12, 25),
+            note=f"Calendar of {name}.",
+            note_de=f"Öffentlicher Kalender von {name}.",
+            note_en=f"Public calendar of {name}.",
         ),
         toml_path=Path(f"/virtual/{sid}.toml"),
         release=SourceRelease(by="Tester", on=date(2026, 12, 25)),
