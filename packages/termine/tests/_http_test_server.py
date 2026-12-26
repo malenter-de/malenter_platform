@@ -146,6 +146,7 @@ class MockResponse:
     body: bytes = b""
     headers: dict[str, str] | None = None
     delay_seconds: float = 0.0
+    trickle_chunk_delay: float = 0.0
 
 
 class LocalHttpServer:
@@ -211,9 +212,15 @@ class LocalHttpServer:
                 self.end_headers()
                 if body:
                     try:
-                        self.wfile.write(body)
-                        self.wfile.flush()
-                    except BrokenPipeError, ConnectionResetError:
+                        if resp.trickle_chunk_delay > 0:
+                            for idx in range(len(body)):
+                                self.wfile.write(body[idx : idx + 1])
+                                self.wfile.flush()
+                                time.sleep(resp.trickle_chunk_delay)
+                        else:
+                            self.wfile.write(body)
+                            self.wfile.flush()
+                    except BrokenPipeError, ConnectionResetError, OSError:
                         return
 
             def do_GET(self) -> None:
