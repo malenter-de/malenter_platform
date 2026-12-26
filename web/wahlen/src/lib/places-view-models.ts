@@ -66,6 +66,22 @@ export interface PairedComparisonModel {
 	readonly ariaLabel: string;
 }
 
+export interface CompareTableRow {
+	readonly id: string;
+	readonly partyKey: string;
+	readonly partyShortName: string;
+	readonly partyFullName: string;
+	readonly colourClass: string;
+	readonly level: "place" | "municipality";
+	readonly levelLabel: string;
+	readonly cells: readonly {
+		readonly shareText: string;
+		readonly votesText: string;
+		readonly rawShare: number | null;
+		readonly rawVotes: number | null;
+	}[];
+}
+
 export interface PlaceSeriesModel {
 	readonly kind: ElectionKind;
 	readonly contest: PartySeries["contest"];
@@ -79,6 +95,10 @@ export interface PlaceSeriesModel {
 	readonly foldedTableColumns: readonly string[];
 	readonly foldedTableRows: readonly FoldedTableRow[];
 	readonly pairedComparisons: readonly PairedComparisonModel[];
+	readonly compareTableColumns: readonly string[];
+	readonly compareTableRows: readonly CompareTableRow[];
+	readonly compareCsvHref: string;
+	readonly compareCsvFileName: string;
 	readonly csvHref: string;
 	readonly csvFileName: string;
 }
@@ -330,6 +350,59 @@ export function buildPlaceSeriesModel(
 		};
 	});
 
+	const compareTableRows: CompareTableRow[] = [];
+	const buildCompareCells = (series: PartySeries) => {
+		const bySlug = new Map(series.points.map((pt) => [pt.election, pt]));
+		return timelineElections.map((e) => {
+			const pt = bySlug.get(e.slug);
+			return {
+				shareText: formatSharePercent(pt?.share_percent, pt?.votes, locale),
+				votesText: formatCount(pt?.votes, locale),
+				rawShare: pt?.share_percent ?? null,
+				rawVotes: pt?.votes ?? null,
+			};
+		});
+	};
+	for (const placeSeries of unfoldedRaw) {
+		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
+		compareTableRows.push({
+			id: `cmp-place:${placeSeries.party.key}`,
+			partyKey: placeSeries.party.key,
+			partyShortName: placeSeries.party.short_name,
+			partyFullName: placeSeries.party.name,
+			colourClass,
+			level: "place",
+			levelLabel: placeDetail.name,
+			cells: buildCompareCells(placeSeries),
+		});
+		const muniSeries = muniByPartyKey.get(placeSeries.party.key);
+		if (muniSeries) {
+			compareTableRows.push({
+				id: `cmp-muni:${muniSeries.party.key}`,
+				partyKey: muniSeries.party.key,
+				partyShortName: muniSeries.party.short_name,
+				partyFullName: muniSeries.party.name,
+				colourClass: "compare-municipality",
+				level: "municipality",
+				levelLabel: placeDetail.area.name,
+				cells: buildCompareCells(muniSeries),
+			});
+		}
+	}
+
+	const compareCsvHeaders = [
+		t.history.colParty,
+		t.election.csvColPartyKey,
+		t.place.compareColLevel,
+		...timelineElections.flatMap((e) => [`${e.year} (%)`, `${e.year} (${t.election.votesUnit})`]),
+	];
+	const compareCsvRows = compareTableRows.map((r) => [
+		r.partyFullName,
+		r.partyKey,
+		r.levelLabel,
+		...r.cells.flatMap((c) => [c.rawShare, c.rawVotes]),
+	]);
+
 	const csvHeaders = [
 		t.history.colParty,
 		t.election.csvColPartyKey,
@@ -351,6 +424,10 @@ export function buildPlaceSeriesModel(
 		locale === "de"
 			? `ort-${placeDetail.slug}-${kindEntry.kind}${contestSuffix}.csv`
 			: `place-${placeDetail.slug}-${kindEntry.kind}${contestSuffix}.csv`;
+	const compareCsvFileName =
+		locale === "de"
+			? `vergleich-${placeDetail.slug}-${kindEntry.kind}${contestSuffix}.csv`
+			: `comparison-${placeDetail.slug}-${kindEntry.kind}${contestSuffix}.csv`;
 
 	return {
 		kind: kindEntry.kind,
@@ -365,6 +442,10 @@ export function buildPlaceSeriesModel(
 		foldedTableColumns: foldedTable.columns,
 		foldedTableRows: foldedTable.rows,
 		pairedComparisons,
+		compareTableColumns: timelineElections.map((e) => e.year),
+		compareTableRows,
+		compareCsvHref: csvDataHref(serializeCsv({ headers: compareCsvHeaders, rows: compareCsvRows })),
+		compareCsvFileName,
 		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
 		csvFileName,
 	};

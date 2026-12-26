@@ -176,6 +176,9 @@ export const de = {
 		compareLead:
 			"Dieselbe Partei im Ort (durchgezogene Linie) neben der ganzen Gemeinde (gestrichelt) auf derselben Zählgrundlage.",
 		compareAria: "{party}: {place} im Vergleich zu {municipality}",
+		compareTableToggle: "Alle Vergleichszahlen als Tabelle ({place} und {municipality})",
+		compareColLevel: "Ebene",
+		csvDownloadCompare: "Vergleich {place} neben {municipality} als CSV herunterladen",
 		postalContextLabel: "Briefwahlanteil (mit Wahlschein) in {municipality}:",
 		postalContextLink: "Wahlbeteiligung und Briefwahl ansehen",
 		electionsHeading: "Alle Wahlen in {place}",

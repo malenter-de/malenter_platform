@@ -166,7 +166,10 @@ test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares
 	const distDir = ensureFixtureDist();
 	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
 
-	const compareBlock = oberdorfDe.match(/data-place-compare[\s\S]*?<\/section>/)?.[0] ?? "";
+	const compareStart = oberdorfDe.indexOf("data-place-compare");
+	const electionsStart = oberdorfDe.indexOf("data-place-elections");
+	assert.ok(compareStart >= 0 && electionsStart > compareStart, "Expected comparison section before elections section");
+	const compareBlock = oberdorfDe.slice(compareStart, electionsStart);
 	assert.match(compareBlock, /data-compare-table/, "Comparison section must include an accessible data table");
 	assert.match(
 		compareBlock,

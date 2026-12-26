@@ -171,6 +171,9 @@ export const en: Copy = {
 		compareLead:
 			"The same party in this place (solid line) beside the whole municipality (dashed) on the same counting basis.",
 		compareAria: "{party}: {place} compared with {municipality}",
+		compareTableToggle: "All comparison figures as a table ({place} and {municipality})",
+		compareColLevel: "Level",
+		csvDownloadCompare: "Download comparison {place} beside {municipality} as CSV",
 		postalContextLabel: "Polling-card (postal) share in {municipality}:",
 		postalContextLink: "View turnout and postal share",
 		electionsHeading: "All elections in {place}",
