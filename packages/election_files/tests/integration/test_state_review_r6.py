@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -370,3 +371,27 @@ def test_negative_turnout_names_file_csv(tmp_path: Path) -> None:
         read_election_file(p, key="990770042042", companion=_write_csv_companion(tmp_path))
     msg = str(exc_info.value)
     assert "neg_csv.csv" in msg and "line 2" in msg
+
+
+def test_zip_part_case(tmp_path: Path) -> None:
+    """L3: XLSX whose worksheet ZIP member differs in case must be refused, not skip XML checks."""
+    src = write_minimal_xlsx(
+        tmp_path / "formula_ctrl.xlsx",
+        [("S", _party_wb_rows(["ALP", "BVP", "CVP"]), _BASE_MERGES, {(5, 15): "1+22"})],
+    )
+    with pytest.raises(ElectionFileError, match="Formula"):
+        read_election_file(src, state_prefix="990")
+
+    mutated = tmp_path / "case.xlsx"
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(mutated, "w") as zout:
+        for name in zin.namelist():
+            out_name = (
+                name.replace("sheet1.xml", "Sheet1.xml")
+                if name.startswith("xl/worksheets")
+                else name
+            )
+            zout.writestr(out_name, zin.read(name))
+
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(mutated, state_prefix="990")
+    assert "case.xlsx" in str(exc_info.value)
