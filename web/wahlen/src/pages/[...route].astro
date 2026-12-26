@@ -253,7 +253,9 @@ const methodModel =
 	{page.view === "history" && activeHistory && (
 		<HistoryView locale={locale} catalogue={catalogue} history={activeHistory} activeContest={activeSeriesContest} />
 	)}
-	{page.view === "turnout" && <TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} />}
+	{page.view === "turnout" && (
+		<TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} detailsBySlug={detailsBySlug} />
+	)}
 	{page.view === "council" && council && <CouncilView locale={locale} catalogue={catalogue} council={council} />}
 	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
 	{page.view === "directVotes" && directVotes && (

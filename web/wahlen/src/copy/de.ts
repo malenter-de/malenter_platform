@@ -270,6 +270,7 @@ export const de = {
 		colTurnout: "Beteiligung",
 		colWithCard: "Mit Wahlschein",
 		colValid: "Gültig",
+		colValidNote: "Hinweis gültige Stimmen",
 		colInvalid: "Ungültig",
 		csvDownload: "Wahlbeteiligung als CSV herunterladen",
 		historyLinksHeading: "Stimmenverlauf nach Wahlart",

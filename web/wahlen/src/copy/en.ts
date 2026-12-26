@@ -266,6 +266,7 @@ export const en: Copy = {
 		colTurnout: "Turnout",
 		colWithCard: "Polling card",
 		colValid: "Valid",
+		colValidNote: "Valid votes note",
 		colInvalid: "Invalid",
 		csvDownload: "Download turnout table as CSV",
 		historyLinksHeading: "Results over time by election kind",

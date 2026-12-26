@@ -6,7 +6,7 @@ import LineChart from "../components/LineChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, TurnoutHistory } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, TurnoutHistory } from "../lib/api/client.ts";
 import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
 import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
@@ -18,12 +18,13 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	turnoutHistory: TurnoutHistory;
+	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 }
 
-const { locale, catalogue, turnoutHistory } = Astro.props;
+const { locale, catalogue, turnoutHistory, detailsBySlug } = Astro.props;
 const t = copy[locale];
 
-const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale);
+const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBySlug);
 const publishedKinds = publishedElectionKinds(catalogue);
 const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
 const termTracker = createPageTermTracker(locale, "turnout");
@@ -147,7 +148,16 @@ const trailItems = [
 									<span class="cell-share">{row.withCardPercentText}</span>
 									<span class="cell-votes">{row.withCardCountText}</span>
 								</td>
-								<td class="cell-num">{row.validText}</td>
+								<td class="cell-num" data-valid-derived={row.validDerived ? "true" : undefined}>
+									{row.validDerived ? (
+										<>
+											<span class="cell-share">{row.validText}</span>
+											<span class="cell-votes turnout-derived">{t.election.validAddedUpNote}</span>
+										</>
+									) : (
+										row.validText
+									)}
+								</td>
 								<td class="cell-num">{row.invalidText}</td>
 							</tr>
 						))}
@@ -216,6 +226,11 @@ const trailItems = [
 	font-size: 0.92rem;
 	font-weight: 620;
 	color: var(--muted);
+}
+
+.turnout-derived {
+	color: var(--area-text);
+	font-weight: 560;
 }
 
 @media print {

@@ -217,8 +217,8 @@ test("populated release build: folded <details data-more-files> opens without sc
 		const detail = JSON.parse(await readFile(electionPath, "utf8"));
 		detail.notes = [
 			{
-				de: "Die amtliche Tabelle weist die gültigen Stimmen nicht getrennt aus; der gezeigte Wert ist die Summe der ausgezählten Wahlvorschläge.",
-				en: "The official table does not state valid votes separately; the figure shown is the sum of the reported options.",
+				de: "Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
+				en: "The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
 			},
 		];
 		await writeFile(electionPath, JSON.stringify(detail, null, 2), "utf8");
@@ -250,7 +250,12 @@ test("populated release build: folded <details data-more-files> opens without sc
 		for (const theme of ["light", "dark"]) {
 			for (const width of [320, 1280]) {
 				await browser.setViewport(width, 900);
-				for (const route of ["/daten/", "/wahl/gemeindewahl-2023/", "/en/election/gemeindewahl-2023/"]) {
+				for (const route of [
+					"/daten/",
+					"/wahl/gemeindewahl-2023/",
+					"/en/election/gemeindewahl-2023/",
+					"/wahlbeteiligung/",
+				]) {
 					await browser.goto(`${tmpServer.origin}${route}`);
 					if (theme === "dark") {
 						await browser.eval(`document.documentElement.dataset.theme = "dark"`);
