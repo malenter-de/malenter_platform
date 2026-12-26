@@ -22,13 +22,14 @@ import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatShare
 import { distinctSeriesContests, electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
 import { buildFoldedSeriesTable, partySeriesToChartInput } from "./places-view-models.ts";
-import { buildWideSeriesCsvHref, resolveSeriesBases } from "./series-tables.ts";
+import { buildWideSeriesCsvHref, resolveSeriesBases, timelineColumnLabels } from "./series-tables.ts";
 import { gapMissingLabel } from "./view-models.ts";
 
 export interface HistoryElectionColumn {
 	readonly slug: string;
 	readonly date: string;
 	readonly year: string;
+	readonly label: string;
 	readonly title: string;
 	readonly href: string | null;
 	readonly basis: Basis;
@@ -158,7 +159,7 @@ export function buildHistoryViewModel(
 	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
 	const partyMap = indexParties(catalogue.parties);
 
-	const columns: HistoryElectionColumn[] = history.turnout.points.map((pt) => {
+	const rawColumns = history.turnout.points.map((pt) => {
 		const ref = electionBySlug.get(pt.election);
 		return {
 			slug: pt.election,
@@ -170,6 +171,8 @@ export function buildHistoryViewModel(
 			basisLabel: t.basisShort[pt.turnout.basis],
 		};
 	});
+	const colLabels = timelineColumnLabels(rawColumns, locale);
+	const columns: HistoryElectionColumn[] = rawColumns.map((col, idx) => ({ ...col, label: colLabels[idx] }));
 	const timelineDates = columns.map((c) => c.date);
 
 	const bases = new Set<Basis>();

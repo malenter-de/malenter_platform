@@ -14,7 +14,27 @@ export interface TimelineElectionInfo {
 	readonly slug: string;
 	readonly date: string;
 	readonly year: string;
+	readonly label: string;
 	readonly basis: Basis;
+}
+
+/** Build unique column labels for a timeline (year alone, or date when a year repeats). */
+export function timelineColumnLabels(
+	items: readonly { readonly date: string; readonly year: string }[],
+	locale: Locale,
+): string[] {
+	const seenYears = new Set<string>();
+	const duplicateYears = new Set<string>();
+	for (const item of items) {
+		if (seenYears.has(item.year)) duplicateYears.add(item.year);
+		else seenYears.add(item.year);
+	}
+	return items.map((item) => {
+		if (!duplicateYears.has(item.year)) return item.year;
+		const [y, m, d] = item.date.split("-");
+		if (!y || !m || !d) return item.date;
+		return locale === "de" ? `${d}.${m}.${y}` : item.date;
+	});
 }
 
 export interface CompareTableCell {
@@ -98,11 +118,11 @@ export function buildWideSeriesCsvHref(params: {
 	const headers = params.basisSummary.hasMixedBases
 		? [
 				...params.prefixHeaders,
-				...params.timeline.flatMap((e) => [`${e.year} (%)`, `${e.year} (${votesUnit})`, `${e.year} (${basisCol})`]),
+				...params.timeline.flatMap((e) => [`${e.label} (%)`, `${e.label} (${votesUnit})`, `${e.label} (${basisCol})`]),
 			]
 		: [
 				...params.prefixHeaders,
-				...params.timeline.flatMap((e) => [`${e.year} (%)`, `${e.year} (${votesUnit})`]),
+				...params.timeline.flatMap((e) => [`${e.label} (%)`, `${e.label} (${votesUnit})`]),
 				basisCol,
 			];
 

@@ -141,10 +141,10 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 								<th scope="col" class="col-num">
 									{col.href ? (
 										<a class="inline-link" href={col.href}>
-											{col.year}
+											{col.label}
 										</a>
 									) : (
-										col.year
+										col.label
 									)}
 									{model.hasMixedBases && <span class="col-basis-sub">{col.basisLabel}</span>}
 								</th>

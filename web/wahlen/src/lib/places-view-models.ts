@@ -35,6 +35,7 @@ import {
 	type CompareTableRow,
 	resolveSeriesBases,
 	type TimelineElectionInfo,
+	timelineColumnLabels,
 } from "./series-tables.ts";
 import type { StrongestEntry } from "./view-models.ts";
 
@@ -238,12 +239,12 @@ function summarizeSeriesBasis(
 /** Build a compact folded-parties table aligned to the kind's election columns. */
 export function buildFoldedSeriesTable(
 	foldedList: readonly PartySeries[],
-	electionsInOrder: readonly { readonly slug: string; readonly year: string }[],
+	electionsInOrder: readonly { readonly slug: string; readonly year: string; readonly label?: string }[],
 	parties: readonly Party[],
 	locale: Locale,
 ): { columns: string[]; rows: FoldedTableRow[] } {
 	const partyMap = indexParties(parties);
-	const columns = electionsInOrder.map((e) => e.year);
+	const columns = electionsInOrder.map((e) => e.label ?? e.year);
 	const rows: FoldedTableRow[] = foldedList.map((s) => {
 		const ptBySlug = new Map(s.points.map((pt) => [pt.election, pt]));
 		return {
@@ -286,11 +287,16 @@ export function buildPlaceSeriesModel(
 	const muniByPartyKey = new Map(contestMuniSeries.map((s) => [s.party.key, s]));
 	const partyMap = indexParties(parties);
 
-	const timelineElections: TimelineElectionInfo[] = kindEntry.turnout.points.map((pt) => ({
+	const rawTimeline = kindEntry.turnout.points.map((pt) => ({
 		slug: pt.election,
 		date: pt.date,
 		year: isoYear(pt.date),
 		basis: pt.turnout.basis,
+	}));
+	const labels = timelineColumnLabels(rawTimeline, locale);
+	const timelineElections: TimelineElectionInfo[] = rawTimeline.map((item, idx) => ({
+		...item,
+		label: labels[idx],
 	}));
 	const timelineDates = timelineElections.map((e) => e.date);
 
@@ -423,7 +429,7 @@ export function buildPlaceSeriesModel(
 		foldedTableColumnBases: placeBasisSummary.hasMixedBases ? placeBasisSummary.columnBases : [],
 		foldedTableRows: foldedTable.rows,
 		pairedComparisons,
-		compareTableColumns: timelineElections.map((e) => e.year),
+		compareTableColumns: timelineElections.map((e) => e.label),
 		compareTableColumnBases: compareBasisSummary.hasMixedBases ? compareBasisSummary.columnBases : [],
 		compareTableRows,
 		compareCsvHref,
