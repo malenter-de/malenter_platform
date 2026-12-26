@@ -127,7 +127,8 @@ export const en: Copy = {
 		noElections: "No election results are included in this release yet.",
 		latestNoVotes: "No vote counts are included in this release for this election.",
 		turnoutAll: "{percent} voted: {voters} of {entitled} entitled voters.",
-		turnoutUnknown: "{percent} voted: {voters} of {entitled} entitled voters ({basis}).",
+		turnoutUnknown:
+			"{voters} voters counted; overall turnout is withheld because the source does not state whether postal votes are included.",
 		turnoutWithoutPostal: "{voters} voters counted ({basis}); overall turnout cannot be stated.",
 		turnoutBallotBox: "{percent} voted at the ballot box ({voters} of {entitled} entitled voters).",
 		turnoutFallback: "Turnout is not stated in the official source.",
@@ -239,6 +240,8 @@ export const en: Copy = {
 		postalLead: "Share of entitled voters issued a polling card over the years according to the official files.",
 		postalAria: "Share of entitled voters with a polling card in {municipality} by election kind",
 		withoutOverallNote: "Without an overall turnout figure (postal votes omitted in source): {kinds}.",
+		withheldUnknownBasisNote:
+			"Without an overall turnout figure (the source does not state whether postal votes are included): {kinds}.",
 		withoutTurnoutNote: "The source states no turnout figure for this election kind: {kinds}.",
 		noPostalSeries: "No polling-card figures are reported in this release.",
 		tableHeading: "All elections at a glance",
@@ -389,6 +392,7 @@ export const en: Copy = {
 			"Arithmetic checks: {failed} of {count} checks failed; {partial} partially compared; {notCompared} not compared.",
 		checkPartialLabel: "partially compared",
 		checkNotComparedLabel: "not compared",
+		checkFailedLabel: "failed",
 		checkNames: {
 			second_source: "Second source",
 			units_equal_total: "Sum of polling districts",
@@ -413,6 +417,7 @@ export const en: Copy = {
 		licencePrefix: "Licence:",
 		licenceUnknown: "no licence stated",
 		licenceOtherOpen: "open to use on the terms of the publisher",
+		licenceOtherClosed: "no open licence (rights reserved by the publisher)",
 		openOfficial: "Open official file on {host}",
 		foldSummary: "{count} official sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",

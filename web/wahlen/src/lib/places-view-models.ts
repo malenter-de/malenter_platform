@@ -480,11 +480,7 @@ export function buildPlaceElectionRows(
 				: electionPath(locale, ref.slug);
 		const to = chosen.turnout;
 		const primaryPct =
-			to.basis === "ballot_box"
-				? to.ballot_box_percent
-				: to.basis === "all" || to.basis === "unknown"
-					? to.turnout_percent
-					: null;
+			to.basis === "ballot_box" ? to.ballot_box_percent : to.basis === "all" ? to.turnout_percent : null;
 		const votersOfEntitledText =
 			to.voters !== null && to.entitled !== null
 				? fill(t.place.votersOfEntitled, {

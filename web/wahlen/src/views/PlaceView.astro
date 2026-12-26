@@ -418,7 +418,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 							<dt>
 								{row.basis === "ballot_box"
 									? t.election.turnoutBallotBoxLabel
-									: row.basis === "all" || row.basis === "unknown"
+									: row.basis === "all"
 										? t.election.turnoutPercentLabel
 										: t.election.colVoters}
 							</dt>

@@ -133,7 +133,8 @@ export const de = {
 		noElections: "In dieser Veröffentlichung sind noch keine Wahlergebnisse enthalten.",
 		latestNoVotes: "Für diese Wahl liegen in dieser Veröffentlichung keine Stimmenzahlen vor.",
 		turnoutAll: "{percent} haben gewählt: {voters} von {entitled} Wahlberechtigten.",
-		turnoutUnknown: "{percent} haben gewählt: {voters} von {entitled} Wahlberechtigten ({basis}).",
+		turnoutUnknown:
+			"{voters} Wählerinnen und Wähler gezählt; Gesamtbeteiligung bleibt offen, da die Quelle zur Briefwahl nichts angibt.",
 		turnoutWithoutPostal: "{voters} Wählerinnen und Wähler gezählt ({basis}); Gesamtbeteiligung nicht ausweisbar.",
 		turnoutBallotBox: "{percent} an der Urne gewählt ({voters} von {entitled} Wahlberechtigten).",
 		turnoutFallback: "Wahlbeteiligung laut amtlicher Datei nicht ausgewiesen.",
@@ -244,6 +245,8 @@ export const de = {
 		postalLead: "Anteil der Wahlberechtigten mit erteiltem Wahlschein laut amtlicher Datei über die Jahre.",
 		postalAria: "Anteil der Wahlberechtigten mit Wahlschein in {municipality} nach Wahlart",
 		withoutOverallNote: "Ohne ausgewiesene Gesamtbeteiligung (Briefwahl fehlt in der Quelle): {kinds}.",
+		withheldUnknownBasisNote:
+			"Ohne ausgewiesene Gesamtbeteiligung (die Quelle gibt nicht an, ob Briefwahl enthalten ist): {kinds}.",
 		withoutTurnoutNote: "Für diese Wahlart weist die Quelle keine Wahlbeteiligung aus: {kinds}.",
 		noPostalSeries: "Für keine veröffentlichte Wahl liegen Angaben zu Wahlscheinen vor.",
 		tableHeading: "Alle Wahlen im Überblick",
@@ -399,6 +402,7 @@ export const de = {
 			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {partial} teilweise verglichen; {notCompared} nicht verglichen.",
 		checkPartialLabel: "teilweise verglichen",
 		checkNotComparedLabel: "nicht verglichen",
+		checkFailedLabel: "nicht bestanden",
 		checkNames: {
 			second_source: "Zweitquelle",
 			units_equal_total: "Summe der Wahlbezirke",
@@ -423,6 +427,7 @@ export const de = {
 		licencePrefix: "Lizenz:",
 		licenceUnknown: "keine Lizenz angegeben",
 		licenceOtherOpen: "offen nutzbar nach den Bedingungen des Herausgebers",
+		licenceOtherClosed: "keine freie Lizenz (Rechte beim Herausgeber)",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
 		foldSummary: "{count} amtliche Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",

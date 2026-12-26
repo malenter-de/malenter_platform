@@ -442,6 +442,19 @@ const methodBody = !activeContest
 			<p>{methodBody}</p>
 			{activeContest && <p>{t.election.methodComparisonNote}</p>}
 			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+			{failedChecks.length > 0 && (
+				<ul class="method-checks-notes" data-checks-failed>
+					{failedChecks.map((chk) => {
+						const r = checkReason(chk);
+						return (
+							<li>
+								<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkFailedLabel})
+								{r ? <>: {r.foreignLang ? <span lang="en">{r.text}</span> : r.text}</> : ""}
+							</li>
+						);
+					})}
+				</ul>
+			)}
 			{partialChecks.length > 0 && (
 				<ul class="method-checks-notes" data-checks-partial>
 					{partialChecks.map((chk) => {

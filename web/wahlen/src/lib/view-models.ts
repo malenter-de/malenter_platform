@@ -242,12 +242,9 @@ export function formatHomeTurnoutLine(contest: ContestResult, locale: Locale): s
 			entitled: formatCount(to.entitled, locale),
 		});
 	}
-	if (to.basis === "unknown" && to.turnout_percent !== null && to.voters !== null && to.entitled !== null) {
+	if (to.basis === "unknown" && to.voters !== null) {
 		return fill(t.home.turnoutUnknown, {
-			percent: formatPercent(to.turnout_percent, locale),
 			voters: formatCount(to.voters, locale),
-			entitled: formatCount(to.entitled, locale),
-			basis: t.basisShort[to.basis],
 		});
 	}
 	if (to.basis === "ballot_box" && to.ballot_box_percent !== null && to.voters !== null && to.entitled !== null) {
@@ -354,7 +351,7 @@ function buildTurnoutCells(
 	const primaryPct =
 		rowBasis === "ballot_box"
 			? (to?.ballot_box_percent ?? null)
-			: rowBasis === "all" || rowBasis === "unknown"
+			: rowBasis === "all"
 				? (to?.turnout_percent ?? null)
 				: null;
 	return {
