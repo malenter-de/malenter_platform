@@ -18,7 +18,7 @@ import type {
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, isoYear } from "./format.ts";
+import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
 import { distinctSeriesContests, electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
 import { buildFoldedSeriesTable, partySeriesToChartInput } from "./places-view-models.ts";
@@ -192,7 +192,7 @@ export function buildHistoryViewModel(
 			cells: columns.map((col) => {
 				const pt = bySlug.get(col.slug);
 				return {
-					shareText: formatPercent(pt?.share_percent, locale),
+					shareText: formatSharePercent(pt?.share_percent, pt?.votes, locale),
 					votesText: formatCount(pt?.votes, locale),
 					rawShare: pt?.share_percent ?? null,
 					rawVotes: pt?.votes ?? null,

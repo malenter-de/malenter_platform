@@ -62,6 +62,32 @@ test("buildHistoryViewModel builds lines, full party/election table, and CSV wit
 	assert.match(munModel.gaps[0].note, /2013 bis 2018/);
 });
 
+test("history and election share displays render '< 0,1 %' / '< 0.1 %' for 0.0 with votes > 0 while CSV keeps raw 0", async () => {
+	const { catalogue, federalHistory } = await loadFixture();
+	const mutated = structuredClone(federalHistory);
+	const folded = mutated.series.find((s) => s.contest === "second_vote" && s.folded);
+	assert.ok(folded);
+	folded.points[0].share_percent = 0;
+	folded.points[0].votes = 2;
+
+	const deModel = buildHistoryViewModel(mutated, "second_vote", catalogue, "de");
+	const colIdx = deModel.columns.findIndex((c) => c.slug === folded.points[0].election);
+	assert.ok(colIdx >= 0);
+	const deRow = deModel.rows.find((r) => r.partyKey === folded.party.key);
+	assert.equal(deRow?.cells[colIdx].shareText, "<\u00A00,1\u00A0%");
+	assert.equal(deRow?.cells[colIdx].rawShare, 0);
+	const deFoldedRow = deModel.foldedTableRows.find((r) => r.id === `${folded.contest}:${folded.party.key}`);
+	assert.equal(deFoldedRow?.cells[colIdx].shareText, "<\u00A00,1\u00A0%");
+	const deChartPt = deModel.foldedSeries.find((s) => s.id === `${folded.contest}:${folded.party.key}`)?.points[0];
+	assert.equal(deChartPt?.valueText, "<\u00A00,1\u00A0%");
+	const csv = decodeURIComponent(deModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.ok(csv.includes(",0,2"), "CSV must keep raw 0 share figure");
+
+	const enModel = buildHistoryViewModel(mutated, "second_vote", catalogue, "en");
+	const enRow = enModel.rows.find((r) => r.partyKey === folded.party.key);
+	assert.equal(enRow?.cells[colIdx].shareText, "<\u00A00.1\u00A0%");
+});
+
 test("buildTurnoutViewModel separates kinds without overall turnout, builds postal chart, table and CSV", async () => {
 	const { catalogue, turnoutHistory } = await loadFixture();
 	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de");

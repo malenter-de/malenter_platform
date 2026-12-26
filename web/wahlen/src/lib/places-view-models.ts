@@ -20,7 +20,14 @@ import type {
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatIsoDate, formatPercent, isoYear, readableUnitNumber } from "./format.ts";
+import {
+	formatCount,
+	formatIsoDate,
+	formatPercent,
+	formatSharePercent,
+	isoYear,
+	readableUnitNumber,
+} from "./format.ts";
 import { distinctSeriesContests, electionPath, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import type { StrongestEntry } from "./view-models.ts";
@@ -163,7 +170,7 @@ export function partySeriesToChartInput(
 			election: pt.election,
 			date: pt.date,
 			value: pt.share_percent,
-			valueText: formatPercent(pt.share_percent, locale),
+			valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
 			joined: pt.joined,
 			breakReason: pt.break_reason ? pt.break_reason[locale] : null,
 		})),
@@ -217,7 +224,7 @@ export function buildFoldedSeriesTable(
 			cells: electionsInOrder.map((e) => {
 				const pt = ptBySlug.get(e.slug);
 				return {
-					shareText: formatPercent(pt?.share_percent, locale),
+					shareText: formatSharePercent(pt?.share_percent, pt?.votes, locale),
 					votesText: formatCount(pt?.votes, locale),
 				};
 			}),
@@ -279,7 +286,7 @@ export function buildPlaceSeriesModel(
 					election: pt.election,
 					date: pt.date,
 					value: pt.share_percent,
-					valueText: formatPercent(pt.share_percent, locale),
+					valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
 					joined: pt.joined,
 					breakReason: pt.break_reason ? pt.break_reason[locale] : null,
 				})),
@@ -296,7 +303,7 @@ export function buildPlaceSeriesModel(
 					election: pt.election,
 					date: pt.date,
 					value: pt.share_percent,
-					valueText: formatPercent(pt.share_percent, locale),
+					valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
 					joined: pt.joined,
 					breakReason: pt.break_reason ? pt.break_reason[locale] : null,
 				})),
@@ -389,7 +396,7 @@ export function buildPlaceElectionRows(
 
 		const strongest: StrongestEntry[] = leading.options.slice(0, 3).map((opt) => ({
 			label: opt.printed_short ?? opt.printed_name,
-			shareText: formatPercent(opt.share_percent, locale),
+			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText: formatCount(opt.votes, locale),
 			colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 		}));

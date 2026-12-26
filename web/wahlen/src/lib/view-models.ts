@@ -17,7 +17,14 @@ import type {
 	UnitResult,
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
-import { formatCount, formatPercent, formatPoints, formatSignedCount, readableUnitNumber } from "./format.ts";
+import {
+	formatCount,
+	formatPercent,
+	formatPoints,
+	formatSharePercent,
+	formatSignedCount,
+	readableUnitNumber,
+} from "./format.ts";
 import { contestOrdinalInKind, pickLeadingContestIndex, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
@@ -197,7 +204,7 @@ export function buildBarItems(
 			fullName: opt.printed_name,
 			colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 			sharePercent: opt.share_percent,
-			shareText: formatPercent(opt.share_percent, locale),
+			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText,
 			votesUnit,
 			comparisonText,
@@ -217,7 +224,7 @@ export function buildStrongestThree(
 	if (!contest) return [];
 	return contest.options.slice(0, 3).map((opt) => ({
 		label: opt.printed_short ?? opt.printed_name,
-		shareText: formatPercent(opt.share_percent, locale),
+		shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 		votesText: formatCount(opt.votes, locale),
 		colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 	}));
@@ -258,7 +265,7 @@ function buildPlaceCells(
 	return columns.map((col) => {
 		const match = byKey.get(col.key);
 		return {
-			shareText: formatPercent(match?.share_percent, locale),
+			shareText: formatSharePercent(match?.share_percent, match?.votes, locale),
 			votesText: formatCount(match?.votes, locale),
 			rawShare: match?.share_percent ?? null,
 			rawVotes: match?.votes ?? null,
