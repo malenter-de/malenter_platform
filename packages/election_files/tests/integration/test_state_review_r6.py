@@ -261,3 +261,112 @@ def test_csv_duplicate_code_one_empty(tmp_path: Path) -> None:
         read_election_file(csv_path, key="990770042042", companion=_write_csv_companion(tmp_path))
     msg = str(exc_info.value)
     assert "dup_code_empty.csv" in msg and "D1" in msg
+
+
+def _municipal_table_rows(*, include_summary: bool = False) -> list[list[object]]:
+    rows: list[list[object]] = [
+        ["Endgültige Ergebnisse der Gemeindewahlen in Testland am 6. Mai 2018"],
+        ["", "", "", "", "", "", "", "", "", "", "", "", 1, "ALP", "Partei", 2, "BVP", "Partei"],
+        [
+            "Lfd. Nr",
+            "Ämterschlüssel",
+            "Gemeinde / Amt",
+            "Gemeindekennziffer",
+            "Gemeindename",
+            "Regulär zu vergebende Sitze",
+            "Tatsächlich vergebene Sitze",
+            "Wahlberechtigte",
+            "Wähler insgesamt",
+            "Darunter Briefwähler",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "Stimmen",
+            "Mandate Frauen",
+            "Mandate Männer",
+            "Stimmen",
+            "Mandate Frauen",
+            "Mandate Männer",
+        ],
+    ]
+    if include_summary:
+        rows.append(
+            [
+                "Testland gesamt",
+                "",
+                "",
+                "",
+                "",
+                11,
+                11,
+                300,
+                175,
+                35,
+                2,
+                173,
+                100,
+                3,
+                3,
+                73,
+                2,
+                3,
+            ]
+        )
+    rows.append(
+        [
+            1,
+            "7742",
+            "Amt Test",
+            "99077042",
+            "Neuburg",
+            11,
+            11,
+            300,
+            175,
+            35,
+            2,
+            173,
+            100,
+            3,
+            3,
+            73,
+            2,
+            3,
+        ]
+    )
+    return rows
+
+
+def test_negative_turnout_names_file_workbook(tmp_path: Path) -> None:
+    """L2: negative turnout in state workbook must name filename and row."""
+    rows = _party_wb_rows(["ALP", "BVP", "CVP"])
+    rows[4][11] = -2
+    p = write_minimal_xlsx(tmp_path / "neg_wb.xlsx", [("S", rows, _BASE_MERGES, None)])
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(p, state_prefix="990")
+    msg = str(exc_info.value)
+    assert "neg_wb.xlsx" in msg and "row 5" in msg
+
+
+def test_negative_turnout_names_file_municipal_table(tmp_path: Path) -> None:
+    """L2: negative turnout in municipal table must name filename and row."""
+    rows = _municipal_table_rows()
+    rows[3][10] = -2
+    p = write_minimal_xlsx(tmp_path / "neg_mt.xlsx", [("Daten", rows, None, None)])
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(p)
+    msg = str(exc_info.value)
+    assert "neg_mt.xlsx" in msg and "row 4" in msg
+
+
+def test_negative_turnout_names_file_csv(tmp_path: Path) -> None:
+    """L2: negative turnout in portal CSV must name filename and line."""
+    p = tmp_path / "neg_csv.csv"
+    p.write_text(
+        _CSV_HEADER_PREFIX
+        + "D1;D2\n990770042042;99077004204201;77042001;STIMMBEZIRK;400;50;200;45;-5;195;100;95\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_election_file(p, key="990770042042", companion=_write_csv_companion(tmp_path))
+    msg = str(exc_info.value)
+    assert "neg_csv.csv" in msg and "line 2" in msg
