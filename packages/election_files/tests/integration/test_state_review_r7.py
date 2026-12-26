@@ -186,3 +186,41 @@ def test_l4_municipal_table_refuses_short_key_on_municipality_row(tmp_path: Path
     p = write_minimal_xlsx(tmp_path / "mt_short_key.xlsx", [("Daten", rows, None, None)])
     with pytest.raises(ElectionFileError, match="Gemeindekennziffer"):
         read_election_file(p)
+
+
+def test_l6_unit_election_kind_is_null_when_identical_to_reading_kind(tmp_path: Path) -> None:
+    """L6: unit.election_kind must be null whenever reading.election.kind already states it."""
+    mt_path = write_minimal_xlsx(
+        tmp_path / "mt_kind.xlsx",
+        [
+            (
+                "Daten",
+                _mt_rows([[1, 1055028, "Norddorf", 3, 3, 100, 50, 10, 1, 49, 49, 1, 2]]),
+                None,
+                None,
+            )
+        ],
+    )
+    mt_reading = read_election_file(mt_path)
+    assert mt_reading.election.kind == "municipal_council"
+    assert all(u.election_kind is None for u in mt_reading.printed_totals)
+
+    wb_rows: list[list[object]] = [
+        ["Endgültige Ergebnisse der Kommunalwahlen in Testland 2018"],
+        _WB_HEADING,
+        _WB_CODES,
+        ["01000001", "Stadt Test", 260, 40, 300, 30, 150, 2, 148, 90, 58],
+        ["77042001", "Neuburg", 260, 40, 300, 30, 150, 2, 148, 90, 58],
+    ]
+    wb_path = write_minimal_xlsx(tmp_path / "kw_mixed.xlsx", [("T", wb_rows, None, None)])
+    full = read_election_file(wb_path, state_prefix="990")
+    assert full.election.kind is None
+    assert {u.election_kind for u in full.units} == {"municipal_council", "district_council"}
+
+    single_muni = read_election_file(wb_path, key="99077042", state_prefix="990")
+    assert single_muni.election.kind == "district_council"
+    assert all(u.election_kind is None for u in single_muni.units)
+
+    single_city = read_election_file(wb_path, key="99001000", state_prefix="990")
+    assert single_city.election.kind == "municipal_council"
+    assert all(u.election_kind is None for u in single_city.units)
