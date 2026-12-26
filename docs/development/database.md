@@ -312,8 +312,8 @@ its check status (`exact`, `rounding`, `sums_only`, `unchecked`, `failed`,
 `incomplete`); form-free readings receive `sums_only` or `unchecked` (never
 `exact`), and the release decides what is published.
 
-If upgrading from revision `0030` to `0031` aborts because an existing
-`core.document` carries pre-`0031` `haushalt.load` rows under more than one
+If upgrading from revision `0031` to `0032` aborts because an existing
+`core.document` carries pre-`0032` `haushalt.load` rows under more than one
 `plan_year` (a superseded wrong-year load from before two-year budgets), inspect
 its loads as the database owner (`SELECT id, plan_year, loaded_at FROM
 haushalt.load WHERE document_id = <id> ORDER BY loaded_at, id`) and delete the

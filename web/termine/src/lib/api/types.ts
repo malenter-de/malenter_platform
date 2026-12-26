@@ -1,5 +1,5 @@
-// Domain types derived strictly from the generated OpenAPI draft contract
-// (`spec/draft/termine/termine.openapi.yaml` -> `schema.d.ts`).
+// Domain types derived strictly from the generated OpenAPI contract
+// (`spec/api/termine.openapi.yaml` -> `schema.d.ts`).
 
 import type { components } from "./schema.d.ts";
 

@@ -1504,6 +1504,58 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.termine_date", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_date (
+                        release_id, ars, event_public_id, slot_key, original_starts_on,
+                        title, starts_on, series, status, category, feeds,
+                        source_id, source_name, source_url, further_sources,
+                        corrected, read_by_model, sequence, updated_at
+                    ) VALUES (
+                        %s, '999990000001', '00000000-0000-5000-8000-000000000010',
+                        '2027-01-10', '2027-01-10', 'Probe', '2027-01-10', false, %s,
+                        'vereine', ARRAY['alles']::text[], 'src', 'Source',
+                        'https://example.invalid/', '[]'::jsonb, ARRAY[]::text[],
+                        false, 0, now()
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.termine_feed", "feed_group"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_feed (
+                        release_id, ars, position, slug, title_de, title_en,
+                        description_de, description_en, feed_group, ics_url, rss_url, ahead
+                    ) VALUES (
+                        %s, '999990000001', 0, 'alles', 'Alles', 'All',
+                        'Alle Termine', 'All dates', %s,
+                        'https://example.invalid/abo/alles.ics',
+                        'https://example.invalid/abo/alles.xml', 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.termine_source", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.termine_source (
+                        release_id, ars, source_id, name, homepage, kind,
+                        terms_de, terms_en, stale, ahead
+                    ) VALUES (
+                        %s, '999990000001', 'src', 'Source', 'https://example.invalid/',
+                        %s, 'Hinweis', 'Note', false, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (
@@ -2658,9 +2710,9 @@ def test_migration_0025_caveat_check_and_group_columns(database_url: str) -> Non
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
-    """Revision 0031 backfills internal and published tables and supports two-year documents."""
-    db.upgrade(database_url, "0030")
+def test_migration_0032_two_year_current_load_and_item_kind_backfill(database_url: str) -> None:
+    """Revision 0032 backfills internal and published tables and supports two-year documents."""
+    db.upgrade(database_url, "0031")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -2737,12 +2789,12 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
                 (pt1[0], 4, 35, "35a", False, False, "Einzahlungen"),
             ],
         )
-        # Seed a full release at 0030 (LOW-2): document, amounts, dropped item,
+        # Seed a full release at 0031 (LOW-2): document, amounts, dropped item,
         # held-back table, correction, cash_check, and caveat_check.
         rel_row = conn.execute(
             """
             INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
-            VALUES ('haushalt', '2026-12-25.1', now(), 'test', 'pre-0031 release')
+            VALUES ('haushalt', '2026-12-25.1', now(), 'test', 'pre-0032 release')
             RETURNING id
             """
         ).fetchone()
@@ -2816,7 +2868,7 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
         )
         conn.commit()
 
-    db.upgrade(database_url, "0031")
+    db.upgrade(database_url, "0032")
     with psycopg.connect(database_url) as conn:
         # 1. Verify internal haushalt.line backfill.
         lines = conn.execute(
@@ -2870,7 +2922,7 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
             (rel_id,),
         ).fetchall() == [(2026, "d" * 64)]
 
-        # 5. After 0031, a two-year document keeps both plan years in haushalt.current_load.
+        # 5. After 0032, a two-year document keeps both plan years in haushalt.current_load.
         doc2 = conn.execute(
             """
             INSERT INTO core.document
@@ -2905,20 +2957,20 @@ def test_migration_0031_two_year_current_load_and_item_kind_backfill(database_ur
             (doc2[0],),
         ).fetchall()
         assert cur_loads == [(2026, l26[0]), (2027, l27[0])]
-        # Remove the post-0031 second-year load before testing the 0030 downgrade + re-upgrade
-        # roundtrip, since 0031's MED-1 guard intentionally refuses pre-0031 multi-year documents.
+        # Remove the post-0032 second-year load before testing the 0031 downgrade + re-upgrade
+        # roundtrip, since 0032's MED-1 guard intentionally refuses pre-0032 multi-year documents.
         conn.execute("DELETE FROM haushalt.load WHERE id = %s", (l27[0],))
         conn.commit()
 
-    db.downgrade(database_url, "0030")
-    db.upgrade(database_url, "0031")
+    db.downgrade(database_url, "0031")
+    db.upgrade(database_url, "0032")
 
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database_url: str) -> None:
-    """MED-1: upgrading 0030->0031 refuses to silently revive a pre-0031 wrong-year load."""
-    db.upgrade(database_url, "0030")
+def test_migration_0032_aborts_on_preexisting_multi_year_document_loads(database_url: str) -> None:
+    """MED-1: upgrading 0031->0032 refuses to silently revive a pre-0032 wrong-year load."""
+    db.upgrade(database_url, "0031")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -3011,7 +3063,7 @@ def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database
         conn.commit()
 
     with pytest.raises(Exception, match="Haushaltsplan_2026\\.pdf"):
-        db.upgrade(database_url, "0031")
+        db.upgrade(database_url, "0032")
 
     # The cleanup docs/development/database.md prescribes, statement by statement.
     guide = (Path(__file__).resolve().parents[4] / "docs/development/database.md").read_text(
@@ -3025,14 +3077,14 @@ def test_migration_0031_aborts_on_preexisting_multi_year_document_loads(database
         conn.execute(sql)
         left = conn.execute("SELECT plan_year FROM haushalt.load").fetchall()
     assert left == [(2026,)]
-    db.upgrade(database_url, "0031")
+    db.upgrade(database_url, "0032")
 
 
 @pytest.mark.system
 @pytest.mark.timeout(30)
-def test_migration_0031_fails_with_sentence_on_undecidable_item_no(database_url: str) -> None:
-    """Revision 0031 aborts with a clear sentence if an existing item_no cannot be classified."""
-    db.upgrade(database_url, "0030")
+def test_migration_0032_fails_with_sentence_on_undecidable_item_no(database_url: str) -> None:
+    """Revision 0032 aborts with a clear sentence if an existing item_no cannot be classified."""
+    db.upgrade(database_url, "0031")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
@@ -3099,4 +3151,4 @@ def test_migration_0031_fails_with_sentence_on_undecidable_item_no(database_url:
         conn.commit()
 
     with pytest.raises(Exception, match="cannot decide item_kind"):
-        db.upgrade(database_url, "0031")
+        db.upgrade(database_url, "0032")

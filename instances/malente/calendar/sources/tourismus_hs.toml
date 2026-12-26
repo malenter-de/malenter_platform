@@ -17,6 +17,9 @@ default_category = "veranstaltungen"
 licence = "per-item"
 read_on = 2026-12-25
 note = "Keyless destination.one JSON endpoint; per-item licences (27 CC BY-SA, 1 CC BY-NC-ND, 1 without on 2026-12-25) are kept on each row. Facts and link only, no descriptions or pictures."
+# Reader-facing German/English terms shown on the public sources page.
+note_de = "Öffentliche Veranstaltungsdatenbank; die Lizenz jedes einzelnen Termins bleibt am Eintrag erhalten, ohne Beschreibungen oder Bilder zu übernehmen."
+note_en = "Public events database; each entry keeps its own licence, taking facts and link only without copying descriptions or pictures."
 
 # [release] is added once Kyell signs off this source individually.
 

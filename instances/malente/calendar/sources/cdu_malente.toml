@@ -16,6 +16,9 @@ default_category = "parteien"
 licence = "none stated"
 read_on = 2026-12-25
 note = "Public party events calendar (robots.txt Crawl-delay: 10); no UID and no LOCATION in feed, times verified as true UTC against the web page. Facts only."
+# Reader-facing German/English terms shown on the public sources page.
+note_de = "Öffentlicher Veranstaltungskalender; es werden nur Fakten (Titel, Zeit und Link) übernommen."
+note_en = "Public events calendar; facts only (title, time and link)."
 
 # [release] is added once Kyell signs off this source individually.
 

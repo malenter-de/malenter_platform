@@ -1,9 +1,11 @@
-# Calendar store contract (`termine`)
+# Calendar store and publishing contract (`termine`)
 
 Active contract implemented by `packages/termine`, promoted from
 [spec/draft/termine/README.md](draft/termine/README.md). Database table
 declarations live in [spec/tables/](tables/), the neutral feed reading in
-[spec/readings/event_feeds.md](readings/event_feeds.md).
+[spec/readings/event_feeds.md](readings/event_feeds.md), the public file API in
+[spec/api/termine.openapi.yaml](api/termine.openapi.yaml), and the release file
+layout in [spec/release/termine/README.md](release/termine/README.md).
 
 ## A source's declaration
 
@@ -25,7 +27,9 @@ default_category = "kirche"
 [terms]
 licence = "none stated"          # SPDX identifier, "none stated", or "per-item" (last two map to NULL in core.source.licence)
 read_on = 2026-12-25
-note = "..."
+note = "..."                     # internal operator note (never published)
+note_de = "..."                  # German reader terms shown in sources.json (required when [release] is set)
+note_en = "..."                  # English reader terms shown in sources.json (required when [release] is set)
 asked_on = 2027-01-04            # optional
 answer = "..."                   # optional; what the publisher replied
 
@@ -256,3 +260,153 @@ brackets.
   event as well) updates `termine.event.updated_at`, and neither `load` nor
   `match` ever moves `termine.event.updated_at` backwards. `status` reports the number of shown events, joined events,
   and places not found.
+
+
+## The feeds and publishing
+
+### `feeds.toml`
+
+`instances/<instance>/calendar/feeds.toml` names every feed, its group, its
+title and description in both languages, and its inclusion/exclusion rules:
+
+```toml
+[[feed]]
+slug = "alles"
+group = "all"                    # all | topic | village
+title = { de = "Alles in Neubach", en = "All in Neubach" }
+description = { de = "...", en = "..." }
+exclude_feeds = ["kreistag"]     # optional; evaluated in topological order (cycles refused)
+
+[[feed]]
+slug = "rathaus"
+group = "topic"
+title = { de = "Rathaus und Politik", en = "Town hall and politics" }
+description = { de = "...", en = "..." }
+categories = ["rathaus"]         # optional; slugs from categories.toml
+
+[[feed]]
+slug = "altbach"
+group = "village"
+title = { de = "Altbach", en = "Altbach" }
+description = { de = "...", en = "..." }
+areas = ["altbach"]              # optional; village slugs from instance.toml [[area.localities]]
+sources = []                     # optional; source ids from calendar/sources/*.toml
+```
+
+Validation refuses unknown keys, duplicate slugs, invalid slugs or groups,
+missing German/English titles or descriptions, references to undeclared
+categories, areas, sources or feeds, self-exclusion, cycles in
+`exclude_feeds`, and any source whose `feeds` list contains no feed able to
+match its `default_category`. A feed matches an occurrence when every
+non-empty positive selector (`categories`, `areas`, `sources`) matches (or all
+occurrences when none is set), no feed listed in `exclude_feeds` matches, and
+— for `group = "all"` feeds — the source's own `feeds` declaration lists that
+feed's slug (so a district source with `feeds = ["kreistag"]` never enters
+`alles` even if a category rule reclassifies one of its items).
+
+### Release gating and `published.termine_*`
+
+- Only sources carrying a `[release]` table in their declaration are published;
+  without `[release]`, nothing of the source reaches `published.source`,
+  `published.termine_*`, any generated file or any count. Taking `[release]`
+  back removes the source's rows on the next release and removes its managed
+  files on the next upload.
+- Releases write `published.termine_date`, `published.termine_feed`,
+  `published.termine_source`, `published.termine_redirect` and
+  `published.termine_feed_tombstone` through `malenter.release` under
+  `malenter_release`; the read API, `malenter.freeze`, and feed publishing read
+  exclusively from `published.*` under `malenter_api` rights and never touch
+  `termine.*`.
+
+### Published files
+
+| Address | Holds |
+|---|---|
+| `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
+| `/abo/<feed>.xml` | RSS 2.0: what was added or changed in the last 30 days |
+| `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event's dates under their own `UID`) |
+| `/api/v1/dates.json` | every published date with event, place, village, feeds, source, further sources, change, licence and optional `redirects` pairs |
+| `/api/v1/feeds.json` | the feeds with upcoming counts |
+| `/api/v1/sources.json` | the released sources with terms, last good reading, staleness and upcoming counts |
+
+JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.openapi.yaml).
+
+### iCalendar format, identity, places, joins and licences
+
+- **Calendar header:** `VTIMEZONE` (for the instance timezone, default
+  `Europe/Berlin`), `X-WR-CALNAME`, `REFRESH-INTERVAL;VALUE=DURATION:PT1H`, and
+  `X-PUBLISHED-TTL:PT1H`. Long lines are folded by UTF-8 bytes (max 75 octets
+  per physical line, never splitting a multi-byte character), with CRLF line
+  endings and RFC 5545 text escaping.
+- **Identity and updates:** every date carries a `UID` of its own,
+  `<public_id>-<slot>@<portal domain>`: the event, and the slot its source first
+  listed the date under (`20270401T190000`, or `20270401` for a date without a
+  time). The domain comes from `[portals.termine].site`. Series are unfolded, so
+  no `VEVENT` carries `RRULE` or `RECURRENCE-ID`. **Why:** dates that share a
+  `UID` need a master with a rule; without one, several calendar programs drop
+  them or show the first alone. A moved date keeps its slot, therefore its
+  `UID`, and increments `SEQUENCE`; a date does not change when its event gains
+  a second one. A `withdrawn` date goes out as `STATUS:CANCELLED` with a higher
+  `SEQUENCE` and a note in `DESCRIPTION` that the source no longer lists it.
+- **New to a subscriber:** a date that is published for the first time, or again
+  after a join was undone, is as new as the release, however long ago its source
+  changed it (`LAST-MODIFIED`, RSS). A series that reaches the far edge of the
+  feed's window is no news.
+- **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
+  `DTEND` only where known (exclusive `+1 day` for multi-day `VALUE=DATE`),
+  `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (the event's
+  portal page `/termin/<public_id>/`; a council meeting links to its
+  `source.url` in the council system because agenda-publication status is not
+  yet tracked by the calendar dataset), and a bilingual `DESCRIPTION` of our
+  own naming the source and address, every joined source with its name and
+  address, and the licence where required.
+- **Places:** every date's place comes solely from `termine.get_occurrence_places`.
+  A `not_found` result emits the printed text as `LOCATION` and as `place.name`
+  in `dates.json`, with no address, no village, no `GEO`, no village-feed
+  membership, and never the event's place.
+- **Joined events:** an event with `joined_into` is never published as an entry
+  of its own in any feed or JSON list. The shown event names every joined
+  released source with its name and address in `dates.json` (`further_sources`)
+  and in `DESCRIPTION`. The joined event's `public_id` stays an address:
+  `/termin/<joined public_id>.ics` holds the shown event's dates under their
+  own `UID`, and `dates.json` includes the optional `redirects` pair
+  `{"from": "<joined public_id>", "to": "<shown public_id>"}`. When a
+  previously published occurrence disappears from a feed because its event was
+  joined, it goes out in that feed as `STATUS:CANCELLED` with a higher
+  `SEQUENCE` for as long as its date remains inside the feed's window,
+  **unless** the shown event is present in that same feed with the same start
+  (in which case the duplicate cancellation is suppressed). Undoing a join
+  publishes both events again under their own `public_id` with a higher
+  `SEQUENCE` than the cancellation so subscribers revive the existing entry
+  rather than seeing a duplicate.
+- **Licences:** every event whose row or source carries an explicit licence
+  keeps that licence on the row and in `DESCRIPTION` / RSS whenever attribution
+  or share-alike applies. A row under `CC-BY-SA-4.0` or `CC-BY-NC-ND-4.0`
+  never receives the dataset's licence (`CC-BY-4.0`).
+
+### Verification and upload
+
+- **Second independent parser:** before any file of a publish run is written or
+  uploaded, every `.ics` file is read back by an independent iCalendar parser
+  and compared against the expected events (count, `UID`,
+  start, end, status, summary, description, location, sequence). A single
+  difference aborts the run and hands on no file.
+- **Change detection:** a file is written and uploaded only if its content
+  differs without `DTSTAMP` (for `.ics`) or without `written_at` (for `.json`);
+  a second run without changes writes and uploads nothing.
+- **Two uploads write into one directory:** the feeds' upload owns `/abo/`,
+  `/termin/*.ics` and `/api/v1/`; the page's upload owns everything else,
+  `.htaccess` included. Uploads write whole files under a temporary name and
+  rename atomically, refuse symlinks within owned paths, never touch paths
+  outside the owned prefixes, and never delete any file that this program did
+  not previously write. What it wrote before is what the target's own state
+  file (`--state`) names, written before the first file goes out and again at
+  the end, so an interrupted run is known too. Without a state file it is
+  derived from every other `published.termine_*` release of the same
+  municipality, not from the last alone: a release whose publish run was
+  skipped or aborted leaves older files on the target. A retracted source or a
+  removed feed therefore loses its files on the next upload that succeeds.
+  The web host answers
+  `http://` with 301 to the same path on `https://`, because some apps turn
+  `webcal://` into `http://` first (a hosting/web-server rule outside
+  `packages/termine`).

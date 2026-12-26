@@ -1,5 +1,5 @@
-// Generate or verify TypeScript types from the draft calendar OpenAPI contract:
-// - spec/draft/termine/termine.openapi.yaml -> src/lib/api/schema.d.ts
+// Generate or verify TypeScript types from the calendar OpenAPI contract:
+// - spec/api/termine.openapi.yaml -> src/lib/api/schema.d.ts
 // Runs openapi-typescript and formats the output with Biome so committed files
 // stay byte-identical to a fresh generation and pass `biome check`.
 
@@ -13,7 +13,7 @@ const binDir = path.resolve(pkgRoot, "node_modules/.bin");
 
 const CONTRACTS = [
 	{
-		specPath: path.resolve(pkgRoot, "../../spec/draft/termine/termine.openapi.yaml"),
+		specPath: path.resolve(pkgRoot, "../../spec/api/termine.openapi.yaml"),
 		outPath: path.resolve(pkgRoot, "src/lib/api/schema.d.ts"),
 	},
 ];

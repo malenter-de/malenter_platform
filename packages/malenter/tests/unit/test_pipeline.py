@@ -1943,7 +1943,12 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
 ) -> None:
     """python -m malenter datasets and dataset <id> <step> use the manifest registry."""
     assert malenter_cli.main(["datasets"]) == 0
-    assert capsys.readouterr().out.splitlines() == ["haushalt", "bevoelkerung", "finanzstatistik"]
+    assert capsys.readouterr().out.splitlines() == [
+        "haushalt",
+        "bevoelkerung",
+        "finanzstatistik",
+        "termine",
+    ]
 
     assert malenter_cli.main(["datasets", "--packages"]) == 0
     pkg_lines = capsys.readouterr().out.splitlines()
@@ -1951,6 +1956,7 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
         "haushalt",
         "bevoelkerung",
         "finanzstatistik",
+        "termine",
     ]
 
     # dataset <id> <step> forwards flags verbatim (including --help) to the declared module.

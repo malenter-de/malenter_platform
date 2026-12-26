@@ -16,6 +16,9 @@ default_category = "vereine"
 licence = "none stated"
 read_on = 2026-12-25
 note = "Public village association calendar; facts only. End times over 30 days (wrong year or multi-month entries) are dropped by single-date checks."
+# Reader-facing German/English terms shown on the public sources page.
+note_de = "Öffentlicher Vereinskalender; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
+note_en = "Public village association calendar; facts only (title, time, place and link)."
 
 # [release] is added once Kyell signs off this source individually.
 

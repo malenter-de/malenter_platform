@@ -21,6 +21,9 @@ default_category = "veranstaltungen"
 licence = "none stated"
 read_on = 2026-12-25
 note = "Public municipal events Atom feed (no robots.txt, no reuse terms on imprint); empty on 2026-12-25. Kept on format='page', lane='proposal' until Atom or the /veranstaltungen iCalendar link is wired. Facts only."
+# Reader-facing German/English terms shown on the public sources page.
+note_de = "Öffentlicher Veranstaltungskalender der Gemeinde; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
+note_en = "Public municipal events calendar; facts only (title, time, place and link)."
 
 # [release] is added once Kyell signs off this source individually.
 

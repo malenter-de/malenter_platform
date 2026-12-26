@@ -158,6 +158,19 @@ export interface components {
 			source: string;
 			number: string;
 		};
+		/** @description Redirect pair from a joined event's lasting identifier to the shown event. */
+		EventRedirect: {
+			/**
+			 * Format: uuid
+			 * @description The joined event's `public_id`.
+			 */
+			from: string;
+			/**
+			 * Format: uuid
+			 * @description The shown event's `public_id`.
+			 */
+			to: string;
+		};
 		/** @description One single date. A series is one entry per date, all with the same `event`. */
 		CalendarDate: {
 			/**
@@ -217,6 +230,8 @@ export interface components {
 			/** @description SPDX id of the file. */
 			licence: string;
 			dates: components["schemas"]["CalendarDate"][];
+			/** @description Optional redirect pairs for joined events whose lasting identifier leads to a shown event. */
+			redirects?: components["schemas"]["EventRedirect"][];
 		};
 		Feed: {
 			slug: string;

@@ -1902,6 +1902,7 @@ version = "0.1.0"
 source = { editable = "packages/termine" }
 dependencies = [
     { name = "event-feeds" },
+    { name = "icalendar" },
     { name = "malenter-platform" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dateutil" },
@@ -1910,6 +1911,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "event-feeds", editable = "packages/event_feeds" },
+    { name = "icalendar", specifier = ">=7.0" },
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "python-dateutil", specifier = ">=2.9" },
