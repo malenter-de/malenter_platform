@@ -860,7 +860,7 @@ span.other-swatch {
 		fill: CanvasText;
 	}
 
-	#main svg :is(.cash-marker.is-plan, .cash-marker.is-original_plan) {
+	#main svg :is(.cash-marker.is-provisional, .cash-marker.is-plan, .cash-marker.is-original_plan) {
 		fill: Canvas;
 	}
 

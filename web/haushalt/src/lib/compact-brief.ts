@@ -1868,11 +1868,7 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 		const acc = inp.accountsByYear.get(yr);
 		const coModel = acc ? prepareCarryoverModel(acc, locale, { statementFilter: "all" }) : null;
 		if (!coModel || coModel.entries.length === 0) continue;
-		const rowSummaries = coModel.entries
-			.filter((e) => e.item === null)
-			.map((e) => `${e.label}: ${clean(e.amountExact)}`);
-		const fallbackSummaries = coModel.entries.map((e) => `${e.label}: ${clean(e.amountExact)}`);
-		const listed = (rowSummaries.length > 0 ? rowSummaries : fallbackSummaries).join("; ");
+		const listed = coModel.entries.map((e) => `${e.label}: ${clean(e.amountExact)}`).join("; ");
 		carryoverLines.push(
 			`- ${fill(cb.secCarryoverYearLine, { year: yr, path: investmentsRoute(locale, yr, "default"), items: listed })}`,
 		);

@@ -194,11 +194,10 @@ const accountsSummary = useAccountsAtUnit ? (ctx.entry.accounts ?? null) : null;
 const accountsWholeTables = accounts ? prepareAccountsStatementTables(accounts, locale, accountsSummary) : [];
 
 const unitIsActual = useAccountsAtUnit || ctx.isPartsActual;
-const unitIsProvisional = useAccountsAtUnit
-	? false
-	: ctx.entry.parts_figure_kind !== undefined
-		? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
-		: unitIsActual;
+const partsIsActual = ctx.isPartsActual;
+const partsIsProvisional =
+	ctx.entry.parts_figure_kind !== undefined ? isPreliminaryFigureKind(ctx.entry.parts_figure_kind) : partsIsActual;
+const unitIsProvisional = useAccountsAtUnit ? false : partsIsProvisional;
 const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
@@ -315,7 +314,7 @@ const deptNodeCaveatCol = deptUnitNode
 	: null;
 const unitCaveat = findCaveatUnit(caveatsPayload, sourcePlanYear, slug);
 const deptPartsCompare =
-	!useAccountsAtUnit && deptRedirectsHere && deptIndex && deptUnitNode
+	deptRedirectsHere && deptIndex && deptUnitNode
 		? preparePartsCompare(
 				compView,
 				deptIndex,
@@ -331,7 +330,7 @@ const deptPartsCompare =
 			)
 		: null;
 const deptPartsExplorer =
-	!useAccountsAtUnit && deptRedirectsHere && deptIndex && deptUnitNode
+	deptRedirectsHere && deptIndex && deptUnitNode
 		? (() => {
 				const base = prepareLevelExplorer(
 					deptIndex,
@@ -341,12 +340,14 @@ const deptPartsExplorer =
 					"department",
 					ctx.column,
 					ctx.subpageView,
-					unitIsActual,
+					partsIsActual,
 					deptPartsCompare?.hasComparable ? deptPartsCompare.rows : null,
 					ctx.view,
-					null,
+					useAccountsAtUnit && ctx.isAccountsOnlyActual ? (accountsSummary?.totals.expenses ?? null) : null,
 					areasEn,
 					taskIndex,
+					partsIsProvisional,
+					!unitIsProvisional,
 				);
 				const childMetaById = new Map<string, string>();
 				for (const childNode of deptIndex.childrenByParent.get(deptUnitNode.id) ?? []) {
@@ -381,24 +382,26 @@ const sameYearTaskLabel = fill(
 );
 const canonicalInvView = canonicalInvestmentsView(ctx.entry, ctx.view);
 const investmentsHref = investmentsRoute(locale, fiscalYear, canonicalInvView);
+const planExplainProps = prepareExplainProps(
+	unitNode,
+	primaryIndex,
+	locale,
+	fiscalYear,
+	primaryLens,
+	"explain-heading",
+	ctx.column,
+	ctx.subpageView,
+	partsIsActual,
+	investmentsHref,
+	areasEn,
+	taskIndex,
+	partsIsProvisional,
+);
 const explainProps =
 	useAccountsAtUnit && accounts && accountsSummary
 		? prepareAccountsExplainProps(accounts, accountsSummary, locale, "explain-heading", investmentsHref)
-		: prepareExplainProps(
-				unitNode,
-				primaryIndex,
-				locale,
-				fiscalYear,
-				primaryLens,
-				"explain-heading",
-				ctx.column,
-				ctx.subpageView,
-				unitIsActual,
-				investmentsHref,
-				areasEn,
-				taskIndex,
-				unitIsProvisional,
-			);
+		: planExplainProps;
+const unitKindComposition = planExplainProps?.composition ?? null;
 const lowerInvestmentsLine =
 	useAccountsAtUnit && accountsSummary
 		? prepareAccountsInvestmentsLine(accountsSummary, fiscalYear, investmentsHref, locale)
@@ -415,24 +418,22 @@ const lowerInvestmentsLine =
 			: null;
 const unitCarryoverLine = extractUnitCarryoverLine(detail, fiscalYear, locale, accounts);
 const unitDisplayName = normalizePrintedLabel(detail.unit.name);
-const unitKindExplorer = useAccountsAtUnit
-	? null
-	: prepareUnitKindExplorer(
-			unitNode,
-			primaryIndex,
-			unitDisplayName,
-			locale,
-			fiscalYear,
-			primaryLens,
-			ctx.column,
-			ctx.subpageView,
-			ctx.view,
-			areasEn,
-			unitIsActual,
-			taskIndex,
-			hasUnitPartsSection ? "#bild-arten-rest" : "#rest",
-		);
-const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
+const unitKindExplorer = prepareUnitKindExplorer(
+	unitNode,
+	primaryIndex,
+	unitDisplayName,
+	locale,
+	fiscalYear,
+	primaryLens,
+	ctx.column,
+	ctx.subpageView,
+	ctx.view,
+	areasEn,
+	partsIsActual,
+	taskIndex,
+	hasUnitPartsSection ? "#bild-arten-rest" : "#rest",
+);
+const hasUnitPictureSection = unitKindComposition !== null;
 const hasPrimaryPictureSection = hasUnitPartsSection || hasUnitPictureSection;
 const nodeFigures = unitNode?.figures ?? [];
 const activeFig = getColumnFigure(nodeFigures, ctx.column);
@@ -440,6 +441,32 @@ const activeIncome = useAccountsAtUnit && accountsSummary ? accountsSummary.tota
 const activeExpenses =
 	useAccountsAtUnit && accountsSummary ? accountsSummary.totals.expenses : (activeFig?.expenses ?? null);
 const activeResult = useAccountsAtUnit && accountsSummary ? accountsSummary.totals.result : (activeFig?.result ?? null);
+const deptPartsPlanExpenses = deptUnitNode ? getColumnExpenses(deptUnitNode, ctx.column) : 0;
+const unitAccountsPlanDiffAbs =
+	useAccountsAtUnit && !ctx.isAccountsOnlyActual && activeExpenses !== null && deptPartsPlanExpenses !== activeExpenses
+		? Math.abs(activeExpenses - deptPartsPlanExpenses)
+		: 0;
+const unitAccountsPlanDiffNote =
+	unitAccountsPlanDiffAbs > 0 && activeExpenses !== null
+		? fill(t.lensView.accountsPlanDiffNote.department, {
+				year: fiscalYear,
+				sourcePlanYear,
+				planExact: formatEuroExact(deptPartsPlanExpenses, locale),
+				accountsExact: formatEuroExact(activeExpenses, locale),
+				diffExact: formatEuroExact(unitAccountsPlanDiffAbs, locale),
+			})
+		: null;
+const unitAccountsPlanOnlyNote =
+	useAccountsAtUnit && ctx.isAccountsOnlyActual
+		? fill(t.lensView.accountsPlanOnlyNote, { year: fiscalYear, sourcePlanYear })
+		: null;
+const partsBasisTracker = createSectionTermTracker(locale, `unit-parts-basis-${fiscalYear}-${slug}`);
+const unitAccountsPlanDiffSegments = unitAccountsPlanDiffNote
+	? annotateTextWithTerms(unitAccountsPlanDiffNote, partsBasisTracker)
+	: undefined;
+const unitAccountsPlanOnlySegments = unitAccountsPlanOnlyNote
+	? annotateTextWithTerms(unitAccountsPlanOnlyNote, partsBasisTracker)
+	: undefined;
 const hasColFigures =
 	(useAccountsAtUnit && accountsSummary !== null) ||
 	(activeFig !== undefined && (activeIncome !== null || activeExpenses !== null || activeResult !== null));
@@ -587,20 +614,16 @@ const shareSentenceKind =
 		: "none";
 
 // Build chart data from the unit's result plan figures, marking the view's column.
-// On whole-budget accounts years, omit the plan-provisional column chart so no
-// picture on the page mixes provisional plan columns with annual accounts (H3).
-const chartColumns = useAccountsAtUnit
-	? []
-	: nodeFigures.map((fig) => ({
-			fiscalYear: fig.fiscal_year,
-			role: fig.role,
-			roleLabel: t.rolesShort[fig.role],
-			income: fig.income,
-			incomeShort: fig.income !== null ? formatEuroShort(fig.income, locale) : null,
-			expenses: fig.expenses,
-			expensesShort: fig.expenses !== null ? formatEuroShort(fig.expenses, locale) : null,
-			isActive: fig.fiscal_year === ctx.column.fiscalYear && fig.role === ctx.column.role,
-		}));
+const chartColumns = nodeFigures.map((fig) => ({
+	fiscalYear: fig.fiscal_year,
+	role: fig.role,
+	roleLabel: t.rolesShort[fig.role],
+	income: fig.income,
+	incomeShort: fig.income !== null ? formatEuroShort(fig.income, locale) : null,
+	expenses: fig.expenses,
+	expensesShort: fig.expenses !== null ? formatEuroShort(fig.expenses, locale) : null,
+	isActive: fig.fiscal_year === ctx.column.fiscalYear && fig.role === ctx.column.role,
+}));
 
 const chartYearsSummary = chartColumns.map((c) => `${c.fiscalYear} (${t.roles[c.role]})`).join(", ");
 const chartAltSentence = fill(unitCopy.chartAltSentence, {
@@ -1145,6 +1168,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 						) : null,
 					)}
 				</h2>
+				{unitAccountsPlanDiffNote && (
+					<p class="accounts-breakdown-note" data-accounts-plan-diff-note>
+						{unitAccountsPlanDiffSegments ? (
+							<TermText segments={unitAccountsPlanDiffSegments} />
+						) : (
+							unitAccountsPlanDiffNote
+						)}
+					</p>
+				)}
 				<LevelExplorer
 					blockId={PICTURE_ANCHOR}
 					showPictureSwitch={true}
@@ -1157,6 +1189,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 					centreAmountExact={deptPartsExplorer.centreAmountExact}
 					centreLabel={deptPartsExplorer.centreLabel}
 					centreLabelLang={deptPartsExplorer.centreLabelLang}
+					centreSecondary={deptPartsExplorer.centreSecondary}
 					parentHref={deptPartsExplorer.parentHref}
 					parentLabel={deptPartsExplorer.parentLabel}
 					parentLabelLang={deptPartsExplorer.parentLabelLang}
@@ -1171,6 +1204,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
 					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				/>
+				{unitAccountsPlanOnlyNote && (
+					<p class="accounts-breakdown-note" data-accounts-plan-only-note>
+						{unitAccountsPlanOnlySegments ? (
+							<TermText segments={unitAccountsPlanOnlySegments} />
+						) : (
+							unitAccountsPlanOnlyNote
+						)}
+					</p>
+				)}
 				{unitPageSupplementNotice && (
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
 				)}
@@ -1281,7 +1323,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 		</section>
 	)}
 
-	{explainProps?.composition && (
+	{unitKindComposition && (
 		<section
 			id={!hasUnitPartsSection && !unitKindExplorer ? PICTURE_ANCHOR : undefined}
 			class="section rule-top picture-section"
@@ -1290,11 +1332,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 		>
 			<div class="wrap section-stack">
 				<h2 id="unit-picture-heading" class="display-md">
-					{explainProps.composition.heading}
+					{unitKindComposition.heading}
 				</h2>
-				{explainProps.composition.introSegments && (
+				{unitKindComposition.introSegments && (
 					<p class="unit-picture-intro" data-unit-picture-intro>
-						{explainProps.composition.introSegments.map((seg) =>
+						{unitKindComposition.introSegments.map((seg) =>
 							seg.kind === "text" ? (
 								seg.value
 							) : seg.kind === "term" ? (
@@ -1335,9 +1377,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 						ringNote={unitKindExplorer.ringNote}
 					/>
 				) : (
-					explainProps.composition.emptyNote && (
+					unitKindComposition.emptyNote && (
 						<p class="unit-picture-empty" data-unit-picture-empty>
-							{explainProps.composition.emptyNote}
+							{unitKindComposition.emptyNote}
 						</p>
 					)
 				)}
@@ -1347,12 +1389,12 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{!hasUnitPartsSection && pageCorrections.below && (
 					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
 				)}
-				{explainProps.composition.zeroOmittedNote && (
+				{unitKindComposition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
 						<summary class="unit-zero-summary">
-							{explainProps.composition.zeroOmittedSummary ?? explainProps.composition.zeroOmittedNote}
+							{unitKindComposition.zeroOmittedSummary ?? unitKindComposition.zeroOmittedNote}
 						</summary>
-						<p class="unit-zero-note">{explainProps.composition.zeroOmittedNote}</p>
+						<p class="unit-zero-note">{unitKindComposition.zeroOmittedNote}</p>
 					</details>
 				)}
 				{!hasUnitPartsSection && topicBacklinks.length > 0 && (
@@ -1989,6 +2031,13 @@ const unitChartSuppTag = unitChartSupplementNotice
 .section-head {
 	display: grid;
 	gap: 0.35rem;
+}
+
+.accounts-breakdown-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .child-units {

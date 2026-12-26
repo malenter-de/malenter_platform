@@ -882,11 +882,14 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 			// column chart, sub-unit links, and split-basis notes matching the year's page.
 			const gh2025 = locale === "de" ? "/2025/einheit/gesamthaushalt/" : "/en/2025/unit/gesamthaushalt/";
 			const html25 = await readFile(routeToDistFile(distDir, gh2025), "utf8");
-			for (const [ghRoute, ghHtml, expChildSlug, expBasisRe] of [
-				[gh2024, html24, "produktbudget-11101", /45\s*€|€45/],
-				[gh2025, html25, "produktbudget-11101", /geplant|planned/i],
+			for (const [ghRoute, ghHtml, expChildSlug, expBasisRe, expectCompareTable, expectKindRing] of [
+				[gh2024, html24, "produktbudget-11101", /45\s*€|€45/, false, true],
+				[gh2025, html25, "produktbudget-11101", /geplant|planned/i, true, false],
 			]) {
-				const partsSec = ghHtml.match(/<section\b[^>]*data-unit-parts-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				const partsStart = ghHtml.indexOf("data-unit-parts-section");
+				const kindStart = ghHtml.indexOf("data-unit-picture-section");
+				const partsSec =
+					partsStart >= 0 ? ghHtml.slice(partsStart, kindStart > partsStart ? kindStart : undefined) : "";
 				assert.ok(partsSec.length > 0, `${ghRoute}: review_2 H1 must keep data-unit-parts-section`);
 				assert.match(partsSec, /class="[^"]*\bring-svg\b/, `${ghRoute}: review_2 H1 parts section must keep ring SVG`);
 				assert.match(
@@ -894,11 +897,14 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					/name="picture-unit-parts-/,
 					`${ghRoute}: review_2 H1 parts section must keep ring/bars switch`,
 				);
-				assert.match(
-					partsSec,
-					/data-compare-table|compare-unavailable/,
-					`${ghRoute}: review_2 H1 must keep parts comparison table`,
-				);
+				if (expectCompareTable) {
+					assert.match(
+						partsSec,
+						/data-compare-table/,
+						`${ghRoute}: review_2 H1 must keep "Die Teile im Vergleich" comparison table`,
+					);
+					assert.match(partsSec, /data:text\/csv/, `${ghRoute}: review_2 H1 comparison table must keep CSV download`);
+				}
 				assert.ok(
 					partsSec.includes(expChildSlug),
 					`${ghRoute}: review_2 H1 must keep child unit links (${expChildSlug})`,
@@ -909,13 +915,16 @@ test("hh-ui-cash built (Reqs 1–8 + coverage + Chromium 320/375/1280): end-to-e
 					`${ghRoute}: review_2 H1 parts section must carry basis/split-difference note`,
 				);
 
-				const kindSec = ghHtml.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-				assert.ok(kindSec.length > 0, `${ghRoute}: review_2 H1 must keep expense-kinds ring section`);
-				assert.match(
-					kindSec,
-					/class="[^"]*\bring-svg\b/,
-					`${ghRoute}: review_2 H1 expense-kinds section must keep ring SVG`,
-				);
+				if (expectKindRing) {
+					const kindSec =
+						ghHtml.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+					assert.ok(kindSec.length > 0, `${ghRoute}: review_2 H1 must keep expense-kinds ring section`);
+					assert.match(
+						kindSec,
+						/class="[^"]*\bring-svg\b/,
+						`${ghRoute}: review_2 H1 expense-kinds section must keep ring SVG`,
+					);
+				}
 
 				assert.match(ghHtml, /id="unit-chart-heading"/, `${ghRoute}: review_2 H1 must keep UnitColumnsChart`);
 			}

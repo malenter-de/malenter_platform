@@ -3502,17 +3502,23 @@ export const en: Copy = {
 		answerAccounts: "At the end of {year}, the cash balance was {amount} according to the annual accounts.",
 		answerAccountsAndPlan:
 			"At the end of {accountsYear}, the cash balance was {accountsAmount} according to the annual accounts; the {planLabel} plans {planAmount} for the end of {planYear}.",
+		answerProvisional:
+			"At the end of {year}, the cash balance was {amount} according to the provisional result ({planLabel}).",
+		answerProvisionalAndPlan:
+			"At the end of {provYear}, the cash balance was {provAmount} according to the provisional result ({provPlanLabel}); the {planLabel} plans {planAmount} for the end of {planYear}.",
 		answerPlanOnly: "The {planLabel} plans a cash balance of {planAmount} at the end of {planYear}.",
 		negativePlanNote:
 			"A negative planned cash balance is not long-term debt: on paper the municipality would then need a cash loan, though a budget plan is no forecast of the bank account.",
 		chartTitle: "Year-end cash balance ({firstYear}–{lastYear})",
 		chartAltPrefix: "Course of the year-end cash balance ({firstYear} to {lastYear}, not adjusted for inflation):",
 		legendAccounts: "Annual accounts",
+		legendProvisional: "Provisional result (plan)",
 		legendPlanInForce: "Plan (in force)",
 		legendOriginalPlan: "based on the original plan",
 		legendZeroLine: "€0 (below this requires a cash loan)",
 		pointAlt: "{year} ({status}): {amount}",
 		statusAccounts: "Annual accounts",
+		statusProvisional: "Provisional result (plan {planYear})",
 		statusPlan: "Plan {planYear}",
 		statusPlanSupp: "Plan {planYear} (incl. {ordinal} supplement)",
 		statusOriginalPlan: "based on the original plan {planYear}",
@@ -3589,8 +3595,16 @@ export const en: Copy = {
 		heading: "Operating payments compared with the annual result",
 		sentenceAccounts:
 			"The {year} annual result ({result}) differs from the operating cash balance ({operatingBalance}) because the result also includes non-cash entries such as depreciation and provisions.",
+		sentenceAccountsEqual:
+			"The {year} annual result and the operating cash balance match ({result}); the result can otherwise also include non-cash entries such as depreciation and provisions.",
+		sentenceProvisional:
+			"The provisional {year} result ({result}) differs from the provisional operating cash balance ({operatingBalance}) because the result also includes non-cash entries such as depreciation and provisions.",
+		sentenceProvisionalEqual:
+			"The provisional {year} result and the provisional operating cash balance match ({result}); the result can otherwise also include non-cash entries such as depreciation and provisions.",
 		sentencePlan:
 			"The planned {year} result ({result}) differs from the planned operating cash balance ({operatingBalance}) because the result plan also includes non-cash entries such as depreciation and provisions.",
+		sentencePlanEqual:
+			"The planned {year} result and the planned operating cash balance match ({result}); the result plan can otherwise also include non-cash entries such as depreciation and provisions.",
 		sentenceNoResult:
 			"The operating cash balance is {operatingBalance} in {year}; the result plan additionally includes non-cash entries such as depreciation.",
 		detailsSummary: "Show operating receipts and payments as a table",

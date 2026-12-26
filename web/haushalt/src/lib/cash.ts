@@ -33,7 +33,7 @@ import {
 import { getLatestSupplement } from "./supplements.ts";
 import { fill } from "./text.ts";
 
-export type CashSeriesKind = "accounts" | "plan" | "original_plan";
+export type CashSeriesKind = "accounts" | "provisional" | "plan" | "original_plan";
 
 export interface CashPoint {
 	year: number;
@@ -107,6 +107,7 @@ export interface CashChartModel {
 	breakYears: number[];
 	breaks: CashBreakNote[];
 	legendAccounts: string;
+	legendProvisional: string;
 	legendPlanInForce: string;
 	legendOriginalPlan: string;
 	legendZeroLine: string;
@@ -491,6 +492,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		}
 	}
 
+	const provisionalPoints: CashPoint[] = [];
 	const planInForcePoints: CashPoint[] = [];
 	const originalPlanPoints: CashPoint[] = [];
 	const planRows: CashTableRow[] = [];
@@ -536,9 +538,12 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 			const col = byYear.get(yr);
 			if (!col || col.closing_eur === null) continue;
 			addSource(newestComparablePlan.document.sha256, docLabel);
-			const isOrig = col.basis === "original_plan";
-			const seriesKind: CashSeriesKind = isOrig ? "original_plan" : "plan";
-			const statusLabel = formatPlanStatusLabel(newestComparablePlan, col.basis, locale);
+			const isProvisional = col.role === "actual";
+			const isOrig = !isProvisional && col.basis === "original_plan";
+			const seriesKind: CashSeriesKind = isProvisional ? "provisional" : isOrig ? "original_plan" : "plan";
+			const statusLabel = isProvisional
+				? fill(c.statusProvisional, { planYear })
+				: formatPlanStatusLabel(newestComparablePlan, col.basis, locale);
 			const rows44 = extractCashRowsFromUnit(wholeUnit, col);
 			const hasBreak = planBreakToYears.has(yr) || col.rolls_forward_from_prev === false;
 			if (hasBreak) breakYearsSet.add(yr);
@@ -557,7 +562,8 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				markAlt: fill(c.pointAlt, { year: yr, status: statusLabel, amount: displayExact }),
 				breakBefore: hasBreak,
 			};
-			if (isOrig) originalPlanPoints.push(point);
+			if (isProvisional) provisionalPoints.push(point);
+			else if (isOrig) originalPlanPoints.push(point);
 			else planInForcePoints.push(point);
 
 			planRows.push({
@@ -582,11 +588,14 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		}
 	}
 
-	const allPoints = [...accountsPoints, ...planInForcePoints, ...originalPlanPoints].sort((a, b) => a.year - b.year);
+	const allPoints = [...accountsPoints, ...provisionalPoints, ...planInForcePoints, ...originalPlanPoints].sort(
+		(a, b) => a.year - b.year,
+	);
 	const allRows = [...accountsRows, ...planRows].sort((a, b) => a.year - b.year);
 	if (allPoints.length === 0 && nonComparableNotes.length === 0) return null;
 
 	const latestAccountsPoint = accountsPoints.length > 0 ? accountsPoints[accountsPoints.length - 1] : null;
+	const latestProvisionalPoint = provisionalPoints.length > 0 ? provisionalPoints[provisionalPoints.length - 1] : null;
 	// Prefer the newest in-force plan point for the headline answer; fall back to original_plan if no in-force plan exists.
 	const latestPlanPoint =
 		planInForcePoints.length > 0
@@ -608,6 +617,21 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		answerSentence = fill(c.answerAccounts, {
 			year: latestAccountsPoint.year,
 			amount: latestAccountsPoint.displayShort,
+		});
+	} else if (latestProvisionalPoint && latestPlanPoint) {
+		answerSentence = fill(c.answerProvisionalAndPlan, {
+			provYear: latestProvisionalPoint.year,
+			provPlanLabel: latestProvisionalPoint.docLabel,
+			provAmount: latestProvisionalPoint.displayShort,
+			planLabel: latestPlanPoint.docLabel,
+			planYear: latestPlanPoint.year,
+			planAmount: latestPlanPoint.displayShort,
+		});
+	} else if (latestProvisionalPoint) {
+		answerSentence = fill(c.answerProvisional, {
+			year: latestProvisionalPoint.year,
+			planLabel: latestProvisionalPoint.docLabel,
+			amount: latestProvisionalPoint.displayShort,
 		});
 	} else if (latestPlanPoint) {
 		answerSentence = fill(c.answerPlanOnly, {
@@ -676,6 +700,9 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	if (accountsPoints.length > 0) {
 		series.push({ id: "accounts", label: c.legendAccounts, points: accountsPoints });
 	}
+	if (provisionalPoints.length > 0) {
+		series.push({ id: "provisional", label: c.legendProvisional, points: provisionalPoints });
+	}
 	if (planInForcePoints.length > 0) {
 		series.push({ id: "plan", label: c.legendPlanInForce, points: planInForcePoints });
 	}
@@ -697,6 +724,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 		breakYears: [...breakYearsSet].sort((a, b) => a - b),
 		breaks,
 		legendAccounts: c.legendAccounts,
+		legendProvisional: c.legendProvisional,
 		legendPlanInForce: c.legendPlanInForce,
 		legendOriginalPlan: c.legendOriginalPlan,
 		legendZeroLine: c.legendZeroLine,

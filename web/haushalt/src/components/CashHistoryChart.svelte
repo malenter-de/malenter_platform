@@ -24,8 +24,8 @@ const { idPrefix, model, fixedWidth = 760, fixedPadLeft = 84, fixedPadRight = 32
 
 const DESKTOP_HEIGHT = 256;
 const NARROW_WIDTH = 492;
-const NARROW_HEIGHT = 252;
-const NARROW_PAD_RIGHT = 34;
+const NARROW_HEIGHT = 264;
+const NARROW_PAD_RIGHT = 36;
 
 function splitSegments(points: readonly CashPoint[], breakYears: ReadonlySet<number>): CashPoint[][] {
 	const segments: CashPoint[][] = [];
@@ -49,8 +49,8 @@ function buildLayout(isNarrow: boolean) {
 	const height = isNarrow ? NARROW_HEIGHT : DESKTOP_HEIGHT;
 	const padLeft = isNarrow ? SHARED_NARROW_PAD_LEFT : fixedPadLeft;
 	const padRight = isNarrow ? NARROW_PAD_RIGHT : fixedPadRight;
-	const padTop = 26;
-	const padBottom = isNarrow ? 44 : 40;
+	const padTop = isNarrow ? 32 : 26;
+	const padBottom = isNarrow ? 48 : 40;
 
 	const years = model.years;
 	const minYear = years[0] ?? 0;
@@ -72,7 +72,7 @@ function buildLayout(isNarrow: boolean) {
 		isZero: yt.value === 0,
 	}));
 
-	const minTickGapPx = isNarrow ? 56 : 52;
+	const minTickGapPx = isNarrow ? 76 : 52;
 	const xTicks: { year: number; x: number }[] = [];
 	const lastYear = years[years.length - 1];
 	const lastX = lastYear !== undefined ? Math.round(xScale(lastYear) * 10) / 10 : 0;
@@ -153,6 +153,8 @@ const descId = $derived(`${idPrefix}-desc`);
 						<line x1="1" x2="23" y1="6" y2="6" class={`leg-line is-${s.id}`} />
 						{#if s.id === "original_plan"}
 							<polygon class="cash-marker is-original_plan" points="12,1.8 16.2,6 12,10.2 7.8,6" />
+						{:else if s.id === "provisional"}
+							<rect class="cash-marker is-provisional" x="8.6" y="2.6" width="6.8" height="6.8" />
 						{:else if s.id === "plan"}
 							<circle class="cash-marker is-plan" cx="12" cy="6" r="3.4" />
 						{:else}
@@ -228,6 +230,8 @@ const descId = $derived(`${idPrefix}-desc`);
 									class="cash-marker is-original_plan"
 									points={`${pt.x},${pt.y - 5} ${pt.x + 5},${pt.y} ${pt.x},${pt.y + 5} ${pt.x - 5},${pt.y}`}
 								/>
+							{:else if s.id === "provisional"}
+								<rect class="cash-marker is-provisional" x={pt.x - 4} y={pt.y - 4} width="8" height="8" />
 							{:else if s.id === "plan"}
 								<circle class="cash-marker is-plan" cx={pt.x} cy={pt.y} r="4.2" />
 								<circle class="cash-plan-halo" cx={pt.x} cy={pt.y} r="7.2" fill="none" />
@@ -297,6 +301,8 @@ const descId = $derived(`${idPrefix}-desc`);
 									class="cash-marker is-original_plan"
 									points={`${pt.x},${pt.y - 4.4} ${pt.x + 4.4},${pt.y} ${pt.x},${pt.y + 4.4} ${pt.x - 4.4},${pt.y}`}
 								/>
+							{:else if s.id === "provisional"}
+								<rect class="cash-marker is-provisional" x={pt.x - 3.6} y={pt.y - 3.6} width="7.2" height="7.2" />
 							{:else if s.id === "plan"}
 								<circle class="cash-marker is-plan" cx={pt.x} cy={pt.y} r="3.6" />
 								<circle class="cash-plan-halo" cx={pt.x} cy={pt.y} r="6.4" fill="none" />
@@ -367,6 +373,10 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-width: 2.25;
 }
 
+.leg-line.is-provisional {
+	stroke-dasharray: 4 2.5;
+}
+
 .leg-line.is-plan {
 	stroke-dasharray: 5 3;
 }
@@ -399,19 +409,6 @@ const descId = $derived(`${idPrefix}-desc`);
 	display: none;
 }
 
-@media (max-width: 43.74rem) {
-	.cash-svg-desktop {
-		display: none;
-	}
-	.cash-svg-narrow {
-		display: block;
-	}
-	.cash-svg-narrow .y-tick,
-	.cash-svg-narrow .year-tick {
-		font-size: 16.5px;
-	}
-}
-
 .cash-negative-band {
 	fill: var(--surface-2);
 	opacity: 0.65;
@@ -440,6 +437,10 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-linejoin: round;
 }
 
+.cash-path.is-provisional {
+	stroke-dasharray: 4 3;
+}
+
 .cash-path.is-plan {
 	stroke-dasharray: 6 4;
 }
@@ -453,6 +454,12 @@ const descId = $derived(`${idPrefix}-desc`);
 	fill: var(--hh-whole);
 	stroke: var(--surface);
 	stroke-width: 1.5;
+}
+
+.cash-marker.is-provisional {
+	fill: var(--surface);
+	stroke: var(--hh-whole);
+	stroke-width: 2;
 }
 
 .cash-marker.is-plan {
@@ -483,5 +490,47 @@ const descId = $derived(`${idPrefix}-desc`);
 	fill: var(--muted);
 	font-size: 11px;
 	font-weight: 700;
+}
+
+@media (max-width: 47.99rem) {
+	.cash-chart {
+		padding: 0.7rem 0.55rem;
+	}
+
+	.chart-legend {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+}
+
+@media (max-width: 43.74rem) {
+	.cash-svg-desktop {
+		display: none;
+	}
+	.cash-svg-narrow {
+		display: block;
+	}
+	.cash-svg-narrow text {
+		font-size: 12px;
+	}
+}
+
+@media (max-width: 34.99rem) {
+	.cash-svg-narrow text {
+		font-size: 16px;
+	}
+}
+
+@media (max-width: 25.99rem) {
+	.cash-svg-narrow text {
+		font-size: 20px;
+	}
+}
+
+@media (max-width: 22.49rem) {
+	.cash-svg-narrow text {
+		font-size: 23px;
+	}
 }
 </style>

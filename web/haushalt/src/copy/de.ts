@@ -3624,17 +3624,22 @@ export const de = {
 		answerAccounts: "Ende {year} lagen laut Jahresabschluss {amount} in der Kasse.",
 		answerAccountsAndPlan:
 			"Ende {accountsYear} lagen laut Jahresabschluss {accountsAmount} in der Kasse; der {planLabel} plant für Ende {planYear} {planAmount}.",
+		answerProvisional: "Ende {year} lagen laut vorläufigem Ergebnis ({planLabel}) {amount} in der Kasse.",
+		answerProvisionalAndPlan:
+			"Ende {provYear} lagen laut vorläufigem Ergebnis ({provPlanLabel}) {provAmount} in der Kasse; der {planLabel} plant für Ende {planYear} {planAmount}.",
 		answerPlanOnly: "Der {planLabel} plant für Ende {planYear} {planAmount} in der Kasse.",
 		negativePlanNote:
 			"Ein negativer geplanter Kassenbestand ist keine langfristige Schuld: Die Gemeinde bräuchte dann rechnerisch einen Kassenkredit; ein Plan ist allerdings keine Kontoprognose.",
 		chartTitle: "Kassenbestand am Jahresende ({firstYear}–{lastYear})",
 		chartAltPrefix: "Verlauf des Kassenbestands am Jahresende ({firstYear} bis {lastYear}, nicht preisbereinigt):",
 		legendAccounts: "Jahresabschluss",
+		legendProvisional: "vorläufiges Ergebnis (Plan)",
 		legendPlanInForce: "Plan (gültig)",
 		legendOriginalPlan: "beruht auf dem ursprünglichen Plan",
 		legendZeroLine: "0 € (darunter Kassenkreditbedarf)",
 		pointAlt: "{year} ({status}): {amount}",
 		statusAccounts: "Jahresabschluss",
+		statusProvisional: "vorläufiges Ergebnis (Plan {planYear})",
 		statusPlan: "Plan {planYear}",
 		statusPlanSupp: "Plan {planYear} (inkl. {ordinal} Nachtrag)",
 		statusOriginalPlan: "beruht auf dem ursprünglichen Plan {planYear}",
@@ -3712,8 +3717,16 @@ export const de = {
 		heading: "Laufende Zahlungen im Vergleich zum Ergebnis",
 		sentenceAccounts:
 			"Das Jahresergebnis {year} ({result}) weicht vom Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnis auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentenceAccountsEqual:
+			"Das Jahresergebnis {year} und der Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnis stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
+		sentenceProvisional:
+			"Das vorläufige Ergebnis {year} ({result}) weicht vom vorläufigen Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnis auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentenceProvisionalEqual:
+			"Das vorläufige Ergebnis {year} und der vorläufige Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnis stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
 		sentencePlan:
 			"Das geplante Ergebnis {year} ({result}) weicht vom geplanten Saldo der laufenden Ein- und Auszahlungen ({operatingBalance}) ab, weil im Ergebnisplan auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen stecken.",
+		sentencePlanEqual:
+			"Das geplante Ergebnis {year} und der geplante Saldo der laufenden Ein- und Auszahlungen stimmen überein ({result}); im Ergebnisplan stehen sonst auch Buchungen ohne Geldfluss wie Abschreibungen und Rückstellungen.",
 		sentenceNoResult:
 			"Der Saldo der laufenden Ein- und Auszahlungen liegt {year} bei {operatingBalance}; im Ergebnisplan stehen zusätzlich Buchungen ohne Geldfluss wie Abschreibungen.",
 		detailsSummary: "Laufende Ein- und Auszahlungen als Tabelle anzeigen",

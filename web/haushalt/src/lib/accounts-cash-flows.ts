@@ -178,8 +178,9 @@ export function prepareCarryoverModel(
 }
 
 /**
- * Build one plain carryover line for a single budget unit page whenever any of
- * its tables carries a non-zero `carryover` column (zero is omitted everywhere).
+ * Build one plain carryover line for the whole-budget unit page from the
+ * released annual accounts (zero is omitted everywhere; single-unit carryover
+ * lines wait for per-unit carryover data in the API).
  */
 export function extractUnitCarryoverLine(
 	detail: UnitDetail,
@@ -187,43 +188,18 @@ export function extractUnitCarryoverLine(
 	locale: Locale,
 	accounts?: AnnualAccounts | null,
 ): string | null {
+	if (!detail.unit.is_whole_budget || !accounts) return null;
 	const co = copy[locale].carryover;
-	if (detail.unit.is_whole_budget && accounts) {
-		const model = prepareCarryoverModel(accounts, locale, { statementFilter: "all" });
-		if (!model) return null;
-		if (model.printedTotalExact) {
-			return fill(co.unitLineWithTotal, { year: fiscalYear, total: model.printedTotalExact });
-		}
-		const rowItems = model.entries.filter((e) => e.item === null).map((e) => `${e.label}: ${e.amountExact}`);
-		if (rowItems.length === 0) return null;
-		return fill(co.unitLineItems, { year: fiscalYear, items: rowItems.join("; ") });
+	const model = prepareCarryoverModel(accounts, locale, { statementFilter: "all" });
+	if (!model) return null;
+	if (model.printedTotalExact) {
+		return fill(co.unitLineWithTotal, { year: fiscalYear, total: model.printedTotalExact });
 	}
-
-	let printedTotal: number | null = null;
-	const parts: string[] = [];
-	for (const tbl of detail.tables) {
-		const ci = tbl.columns.findIndex(
-			(c) => c.role === "carryover" && (c.fiscal_year === fiscalYear || c.fiscal_year === null),
-		);
-		if (ci < 0) continue;
-		for (const line of tbl.lines) {
-			if (line.item !== null) continue;
-			const val = line.amounts[ci];
-			if (val === null || val === undefined || val === 0) continue;
-			if (line.total) {
-				if (printedTotal === null) printedTotal = val;
-			} else {
-				parts.push(`${normalizePrintedLabel(line.label)}: ${formatEuroExact(val, locale)}`);
-			}
-		}
-	}
-	if (printedTotal !== null) {
-		return fill(co.unitLineWithTotal, { year: fiscalYear, total: formatEuroExact(printedTotal, locale) });
-	}
-	if (parts.length > 0) {
-		return fill(co.unitLineItems, { year: fiscalYear, items: parts.join("; ") });
-	}
-	return null;
+	// `prepareCarryoverModel` already emits leaf items when a row is itemised and
+	// row-level entries otherwise, so every carried-over amount appears once.
+	const items = model.entries.map((e) => `${e.label}: ${e.amountExact}`);
+	if (items.length === 0) return null;
+	return fill(co.unitLineItems, { year: fiscalYear, items: items.join("; ") });
 }
 
 export interface PreviousYearRestatement {
@@ -463,14 +439,34 @@ export function prepareOperatingPaymentsModel(params: {
 
 	const operatingBalanceShort = formatEuroShort(operatingBalanceEur, locale);
 	const operatingBalanceExact = formatEuroExact(operatingBalanceEur, locale);
+	const columnKind: "accounts" | "provisional" | "plan" = isAccounts
+		? "accounts"
+		: col.role === "actual"
+			? "provisional"
+			: "plan";
+	const sumsMatch = resultEur !== null && resultEur === operatingBalanceEur;
+	const sentenceTemplate =
+		resultEur === null
+			? op.sentenceNoResult
+			: columnKind === "accounts"
+				? sumsMatch
+					? op.sentenceAccountsEqual
+					: op.sentenceAccounts
+				: columnKind === "provisional"
+					? sumsMatch
+						? op.sentenceProvisionalEqual
+						: op.sentenceProvisional
+					: sumsMatch
+						? op.sentencePlanEqual
+						: op.sentencePlan;
 	const sentence =
 		resultEur !== null
-			? fill(isAccounts ? op.sentenceAccounts : op.sentencePlan, {
+			? fill(sentenceTemplate, {
 					year: fiscalYear,
 					result: formatEuroExact(resultEur, locale),
 					operatingBalance: operatingBalanceExact,
 				})
-			: fill(op.sentenceNoResult, {
+			: fill(sentenceTemplate, {
 					year: fiscalYear,
 					operatingBalance: operatingBalanceExact,
 				});
