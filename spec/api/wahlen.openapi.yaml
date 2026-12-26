@@ -392,12 +392,17 @@ components:
               name: {type: string}
               passed:
                 type: [boolean, "null"]
-                description: "True when passed, false when failed (accepted), or null when not compared (with status 'not_compared' and reason in note)."
+                description: "True when passed (including partial comparisons with status 'partial'), false when failed (accepted), or null when not compared (with status 'not_compared')."
               status:
                 type: string
-                enum: [passed, failed, not_compared]
-                description: "Explicit check outcome; present when a check could not be compared."
-              note: {type: [string, "null"]}
+                enum: [passed, partial, failed, not_compared]
+                description: "Explicit check outcome; present when a check is partial or could not be compared."
+              note:
+                type: [string, "null"]
+                description: "Technical diagnostic summary; null when passed without caveat."
+              reason:
+                description: "Reader-facing explanation in both languages when a check is partial, not compared, or accepted failed."
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         sources: {type: array, minItems: 1, items: {$ref: "#/components/schemas/Source"}}
     SeriesPoint:
       type: object
@@ -777,7 +782,7 @@ components:
       required: [election, unit_kind, unit_number, postal_mode, place, contest, option, party_key, votes, source_id, source_ref]
       properties:
         election: {type: string}
-        unit_kind: {type: string, enum: [ballot_box, postal, total]}
+        unit_kind: {type: string, enum: [ballot_box, postal, municipality_part, total]}
         unit_number: {type: string}
         postal_mode: {type: [string, "null"], enum: [included, separate, excluded, null]}
         place: {type: [string, "null"]}

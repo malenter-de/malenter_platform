@@ -388,14 +388,17 @@ export interface components {
 			notes?: components["schemas"]["Text"][];
 			checks: {
 				name: string;
-				/** @description True when passed, false when failed (accepted), or null when not compared (with status 'not_compared' and reason in note). */
+				/** @description True when passed (including partial comparisons with status 'partial'), false when failed (accepted), or null when not compared (with status 'not_compared'). */
 				passed: boolean | null;
 				/**
-				 * @description Explicit check outcome; present when a check could not be compared.
+				 * @description Explicit check outcome; present when a check is partial or could not be compared.
 				 * @enum {string}
 				 */
-				status?: "passed" | "failed" | "not_compared";
+				status?: "passed" | "partial" | "failed" | "not_compared";
+				/** @description Technical diagnostic summary; null when passed without caveat. */
 				note: string | null;
+				/** @description Reader-facing explanation in both languages when a check is partial, not compared, or accepted failed. */
+				reason?: components["schemas"]["Text"] | null;
 			}[];
 			sources: components["schemas"]["Source"][];
 		};
@@ -717,7 +720,7 @@ export interface components {
 		ResultRow: {
 			election: string;
 			/** @enum {string} */
-			unit_kind: "ballot_box" | "postal" | "total";
+			unit_kind: "ballot_box" | "postal" | "municipality_part" | "total";
 			unit_number: string;
 			/** @enum {string|null} */
 			postal_mode: "included" | "separate" | "excluded" | null;
