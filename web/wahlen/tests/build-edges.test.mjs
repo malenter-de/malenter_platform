@@ -278,10 +278,10 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 	}
 });
 
-test("L5: not_compared check is shown as not compared with its reason in DE and EN, never failed", async () => {
+test("L4 & L5: partial and not_compared checks render bilingual reasons in DE and EN, never passed-all or failed", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-l5-not-compared-"));
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l4-l5-checks-"));
 	const apiDir = path.join(tmpBase, "api");
 	const outDir = path.join(tmpBase, "dist");
 	try {
@@ -290,40 +290,69 @@ test("L5: not_compared check is shown as not compared with its reason in DE and 
 
 		const euPath = path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json");
 		const eu = JSON.parse(await readFile(euPath, "utf8"));
-		const reason = "not compared: wsh-2024 single: different counting basis (primary all vs second without_postal)";
+		const notCompNote =
+			"not compared: wsh-2024 single: different counting basis (primary all vs second without_postal)";
+		const notCompReason = {
+			de: "Zweitquelle wsh-2024 nicht verglichen: unterschiedliche Zählgrundlage (Hauptquelle mit Briefwahl, Zweitquelle ohne Briefwahl).",
+			en: "Second source wsh-2024 not compared: different counting basis (primary includes postal votes, second omits postal votes).",
+		};
 		eu.checks = [
 			...eu.checks,
 			{
 				name: "second_source",
 				passed: null,
 				status: "not_compared",
-				note: reason,
+				note: notCompNote,
+				reason: notCompReason,
 			},
 		];
 		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
 
+		const btwPath = path.join(apiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json");
+		const btw = JSON.parse(await readFile(btwPath, "utf8"));
+		btw.checks = [
+			...btw.checks,
+			{
+				name: "second_source",
+				passed: true,
+				status: "partial",
+				note: "partial: municipality total only",
+				reason: {
+					de: "Mit der Zweitquelle nur auf Ebene des Gemeinde-Gesamtergebnisses verglichen.",
+					en: "Compared against the second source at municipality-total level only.",
+				},
+			},
+		];
+		await writeFile(btwPath, JSON.stringify(btw, null, 2), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
-		assert.equal(res.status, 0, `L5 build failed:\n${res.stdout}\n${res.stderr}`);
+		assert.equal(res.status, 0, `L4/L5 build failed:\n${res.stdout}\n${res.stderr}`);
 
 		const deHtml = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
 		const deMethod = deHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.doesNotMatch(deMethod, /nicht bestanden/, "L5 DE: must not count not_compared as failed");
 		assert.match(deMethod, /nicht verglichen/i, "L5 DE: must say nicht verglichen");
-		assert.match(
-			deMethod,
-			/different counting basis \(primary all vs second without_postal\)/,
-			"L5 DE: must render the not_compared reason",
-		);
+		assert.match(deMethod, /unterschiedliche Zählgrundlage/, "L4 DE: must render German reason");
+		assert.doesNotMatch(deMethod, /different counting basis/, "L4 DE: must not leak English note when reason exists");
 
 		const enHtml = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
 		const enMethod = enHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.doesNotMatch(enMethod, /\bfailed\b/i, "L5 EN: must not count not_compared as failed");
 		assert.match(enMethod, /not compared/i, "L5 EN: must say not compared");
-		assert.match(
-			enMethod,
-			/different counting basis \(primary all vs second without_postal\)/,
-			"L5 EN: must render the not_compared reason",
-		);
+		assert.match(enMethod, /different counting basis/, "L4 EN: must render English reason");
+
+		const btwDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+		const btwDeMethod = btwDe.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(btwDeMethod, /alle \d+ Prüfungen bestanden/, "L4 DE: partial check must not say all passed");
+		assert.match(btwDeMethod, /teilweise verglichen/, "L4 DE: must label partial comparison");
+		assert.match(btwDeMethod, /data-checks-partial/, "L4 DE: must render partial check list");
+		assert.match(btwDeMethod, /Ebene des Gemeinde-Gesamtergebnisses/, "L4 DE: must show German partial reason");
+
+		const btwEn = await readFile(path.join(outDir, "en/election/bundestagswahl-2025/index.html"), "utf8");
+		const btwEnMethod = btwEn.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(btwEnMethod, /all \d+ checks passed/i, "L4 EN: partial check must not say all passed");
+		assert.match(btwEnMethod, /partially compared/i, "L4 EN: must label partial comparison");
+		assert.match(btwEnMethod, /municipality-total level only/, "L4 EN: must show English partial reason");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

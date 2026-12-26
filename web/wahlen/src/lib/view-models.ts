@@ -46,6 +46,7 @@ export interface StrongestEntry {
 	label: string;
 	shareText: string;
 	votesText: string;
+	hasVotes: boolean;
 	colourClass: string;
 }
 
@@ -226,6 +227,7 @@ export function buildStrongestThree(
 		label: opt.printed_short ?? opt.printed_name,
 		shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 		votesText: formatCount(opt.votes, locale),
+		hasVotes: opt.votes !== null,
 		colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 	}));
 }
@@ -238,6 +240,14 @@ export function formatHomeTurnoutLine(contest: ContestResult, locale: Locale): s
 			percent: formatPercent(to.turnout_percent, locale),
 			voters: formatCount(to.voters, locale),
 			entitled: formatCount(to.entitled, locale),
+		});
+	}
+	if (to.basis === "unknown" && to.turnout_percent !== null && to.voters !== null && to.entitled !== null) {
+		return fill(t.home.turnoutUnknown, {
+			percent: formatPercent(to.turnout_percent, locale),
+			voters: formatCount(to.voters, locale),
+			entitled: formatCount(to.entitled, locale),
+			basis: t.basisShort[to.basis],
 		});
 	}
 	if (to.basis === "ballot_box" && to.ballot_box_percent !== null && to.voters !== null && to.entitled !== null) {
@@ -344,7 +354,7 @@ function buildTurnoutCells(
 	const primaryPct =
 		rowBasis === "ballot_box"
 			? (to?.ballot_box_percent ?? null)
-			: rowBasis === "all"
+			: rowBasis === "all" || rowBasis === "unknown"
 				? (to?.turnout_percent ?? null)
 				: null;
 	return {

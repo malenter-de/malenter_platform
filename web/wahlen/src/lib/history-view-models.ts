@@ -134,6 +134,9 @@ export interface HomeTurnoutSummary {
 
 function summarizeBasis(bases: ReadonlySet<Basis>, locale: Locale): { basisLabel: string; hasMixedBases: boolean } {
 	const t = copy[locale];
+	if (bases.size === 0) {
+		return { basisLabel: "", hasMixedBases: false };
+	}
 	if (bases.size === 1) {
 		const [only] = bases;
 		return { basisLabel: t.basis[only], hasMixedBases: false };
@@ -178,6 +181,9 @@ export function buildHistoryViewModel(
 	const bases = new Set<Basis>();
 	for (const s of contestSeries) {
 		for (const pt of s.points) bases.add(pt.basis);
+	}
+	if (bases.size === 0) {
+		for (const col of columns) bases.add(col.basis);
 	}
 	const { basisLabel, hasMixedBases } = summarizeBasis(bases, locale);
 	const basisSummary = resolveSeriesBases(columns, contestSeries, locale);
