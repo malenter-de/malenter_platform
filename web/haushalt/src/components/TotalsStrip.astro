@@ -349,4 +349,43 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		line-height: 1.18;
 	}
 }
+
+/* From 360 px up to tablet width the English per-resident line ("€291 per resident")
+   is short enough to stand under the amount, beside the label, on every card of a
+   non-supplemented strip (including the result card so all cards in the strip keep
+   the same two-column arrangement), keeping the ring high on the page. */
+@media (min-width: 22.5rem) and (max-width: 47.99rem) {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-rows: auto auto;
+		align-items: baseline;
+		gap: 0.02rem 0.45rem;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card dt {
+		grid-column: 1;
+		grid-row: 1 / span 2;
+		align-self: start;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-amount,
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-missing {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: end;
+		text-align: right;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-per-capita {
+		grid-column: 2;
+		grid-row: 2;
+		justify-self: end;
+		text-align: right;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-bridge {
+		grid-column: 1 / -1;
+	}
+}
 </style>
