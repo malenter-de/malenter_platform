@@ -2759,3 +2759,237 @@ def test_glyph_repaired_page_without_sum_proof_is_listed_unreadable() -> None:
     )
     nr2_tbl = next(t for t in r_nr2.tables if t.schedule == "loans_nr2")
     assert nr2_tbl.check_status == "exact"
+
+
+def test_nr4_row_2_4_matches_own_key_and_3_10_keeps_full_wrapped_label() -> None:
+    """Review 3 L1 + L7: Nr. 4 row 2.4 maps to special_items_non_amortisable; 3.10 keeps full wrapped label."""
+    profile = get_state_profile("SH")
+    page = Page(
+        number=32,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 4 GemHVO", 760)]),
+            _line(
+                [_w(50, "Stand der Sonderrücklage, der Sonderposten und der Rückstellungen", 740)]
+            ),
+            _line([_w(250, "in TEUR", 720)]),
+            _line(
+                [
+                    _w(50, "1", 700),
+                    _w(120, "2", 700),
+                    _w(250, "3", 700),
+                    _w(300, "4", 700),
+                    _w(350, "5", 700),
+                    _w(400, "6", 700),
+                    _w(450, "7", 700),
+                    _w(500, "8", 700),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "2.3", 660),
+                    _w(80, "aufzulösende Beiträge", 660),
+                    _w(250, "100", 660),
+                    _w(300, "100", 660),
+                    _w(350, "100", 660),
+                    _w(400, "0", 660),
+                    _w(450, "10", 660),
+                    _w(500, "90", 660),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "2.4", 640),
+                    _w(80, "nicht aufzulösende Beiträge", 640),
+                    _w(250, "50", 640),
+                    _w(300, "50", 640),
+                    _w(350, "50", 640),
+                    _w(400, "5", 640),
+                    _w(450, "0", 640),
+                    _w(500, "55", 640),
+                ]
+            ),
+            _line([_w(80, "Rückstellungen für", 590)]),
+            _line([_w(80, "Verbindlichkeiten für im", 579)]),
+            _line([_w(80, "Haushaltsjahr empfangene", 568)]),
+            _line(
+                [
+                    _w(50, "3.10", 557),
+                    _w(80, "Lieferungen und Leistungen, für", 557),
+                    _w(250, "100", 557),
+                    _w(300, "218", 557),
+                    _w(350, "0", 557),
+                    _w(400, "0", 557),
+                    _w(450, "0", 557),
+                    _w(500, "0", 557),
+                ]
+            ),
+            _line([_w(80, "die keine Rechnung vorliegt und", 546)]),
+            _line([_w(80, "der Rechnungsbetrag nicht", 535)]),
+            _line([_w(80, "bekannt ist", 524)]),
+            _line(
+                [
+                    _w(50, "3.11", 511),
+                    _w(80, "Sonstige Rückstellungen", 511),
+                    _w(250, "0", 511),
+                    _w(300, "0", 511),
+                    _w(350, "0", 511),
+                    _w(400, "0", 511),
+                    _w(450, "0", 511),
+                    _w(500, "0", 511),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [page], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    nr4 = next(t for t in reading.tables if t.schedule == "reserves_provisions_nr4")
+    keys = {r.row_key for r in nr4.rows}
+    assert "special_items_contributions" in keys
+    assert "special_items_contributions_non_dissolving" in keys
+    row_310 = next(r for r in nr4.rows if r.row_key == "provisions_outstanding_invoices")
+    assert row_310.printed_label is not None
+    assert "Rückstellungen für" in row_310.printed_label
+    assert "bekannt ist" in row_310.printed_label
+
+
+def test_tolerant_propagates_non_refusal_value_error_ve_memo_and_nr2_labels_and_basis_inferred(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 3 L2, L7, L11: tolerant catches only ScheduleRefusalError; VE/Nr.2 labels; basis_inferred."""
+    import budget_pdf.schedules as sched_mod
+
+    profile = get_state_profile("SH")
+
+    # L11: annual_accounts without printed 'Ist' infers basis='actual' with basis_inferred=True
+    nr17_form = profile.schedule_form("total_debt_nr17")
+    basis, inferred = sched_mod._infer_basis(
+        "2025", 2025, 2025, nr17_form, document_kind="annual_accounts"
+    )
+    assert basis == "actual"
+    assert inferred is True
+
+    # L7: Nr. 2 col 6 per-resident column distinguishes itself from col 5 ('EUR / Ew.')
+    nr2_page = Page(
+        number=31,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
+            _line(
+                [
+                    _w(181, "Stand", 658),
+                    _w(207, "am", 658),
+                    _w(237, "+", 658),
+                    _w(245, "Kredit-", 658),
+                ]
+            ),
+            _line(
+                [
+                    _w(102, "Haushaltsjahre", 652),
+                    _w(290, "-", 652),
+                    _w(295, "Tilgung", 652),
+                    _w(352, "Stand", 652),
+                    _w(378, "am", 652),
+                    _w(393, "31.12.", 652),
+                ]
+            ),
+            _line(
+                [
+                    _w(188, "TEUR", 623),
+                    _w(241, "TEUR", 623),
+                    _w(294, "TEUR", 623),
+                    _w(347, "TEUR", 623),
+                    _w(391, "EUR", 623),
+                    _w(412, "/", 623),
+                    _w(417, "Ew.", 623),
+                ]
+            ),
+            _line(
+                [
+                    _w(132, "1", 612),
+                    _w(198, "2", 612),
+                    _w(251, "3", 612),
+                    _w(304, "4", 612),
+                    _w(357, "5", 612),
+                    _w(410, "6", 612),
+                ]
+            ),
+            _line(
+                [
+                    _w(102, "Ist 2024", 590),
+                    _w(190, "10.000", 590),
+                    _w(245, "2.000", 590),
+                    _w(298, "1.000", 590),
+                    _w(350, "11.000", 590),
+                    _w(402, "1.050", 590),
+                ]
+            ),
+        ],
+    )
+    r_nr2 = read_schedules_pages(
+        [nr2_page], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    nr2_tbl = next(t for t in r_nr2.tables if t.schedule == "loans_nr2")
+    per_res_row = next(r for r in nr2_tbl.rows if r.row_key == "loans_per_resident_printed")
+    assert per_res_row.printed_label is not None
+    assert "EUR / Ew." in per_res_row.printed_label
+
+    # L7: VE memo row appends trailing continuation line ('Kreditaufnahmen (ohne Umschuldungskredite)')
+    ve_page = Page(
+        number=11,
+        lines=[
+            _line([_w(50, "§ 1 Abs. 2 Nr. 4 GemHVO", 723)]),
+            _line([_w(400, "in TEUR", 639)]),
+            _line([_w(250, "2027", 615), _w(350, "2028", 615)]),
+            _line([_w(100, "1", 597), _w(255, "2", 597), _w(355, "3", 597)]),
+            _line([_w(50, "Summe:", 466), _w(250, "7.729", 466), _w(350, "100", 466)]),
+            _line([_w(50, "Nachrichtlich:", 445)]),
+            _line(
+                [
+                    _w(50, "In der mittelfristigen Finanzplanung vorgesehene", 435),
+                    _w(250, "7.520", 435),
+                    _w(350, "17.301", 435),
+                ]
+            ),
+            _line([_w(50, "Kreditaufnahmen (ohne Umschuldungskredite)", 426)]),
+        ],
+    )
+    r_ve = read_schedules_pages(
+        [ve_page], document_kind="supplementary_budget", document_year=2026, profile=profile
+    )
+    ve_tbl = next(t for t in r_ve.tables if t.schedule == "ve_maturities")
+    memo_row = next(r for r in ve_tbl.rows if r.row_key == "memo_planned_borrowing")
+    assert memo_row.printed_label is not None
+    assert "Kreditaufnahmen (ohne Umschuldungskredite)" in memo_row.printed_label
+
+    # L2b: VE change-only supplement page with memo row must not raise KeyError on col_meta[ckey]
+    ve_chg_only = Page(
+        number=12,
+        lines=[
+            _line([_w(50, "§ 1 Abs. 2 Nr. 4 GemHVO", 723)]),
+            _line([_w(400, "in TEUR", 639)]),
+            _line([_w(250, "2027", 615), _w(350, "2028", 615)]),
+            _line([_w(250, "Nachtrag +/-", 605), _w(350, "Nachtrag +/-", 605)]),
+            _line([_w(100, "1", 590), _w(255, "2", 590), _w(355, "3", 590)]),
+            _line([_w(50, "Summe:", 466), _w(250, "406", 466), _w(350, "693", 466)]),
+            _line([_w(50, "Nachrichtlich:", 445)]),
+            _line([_w(50, "Kreditaufnahmen", 435), _w(250, "7.520", 435), _w(350, "17.301", 435)]),
+        ],
+    )
+    r_ve_chg = read_schedules_pages(
+        [ve_chg_only], document_kind="supplementary_budget", document_year=2026, profile=profile
+    )
+    assert any(t.schedule == "ve_maturities" for t in r_ve_chg.tables)
+
+    # L2a: tolerant=True catches ScheduleRefusalError ONLY; a programming ValueError propagates!
+    def _boom(*_a: object, **_kw: object) -> object:
+        raise ValueError("internal bug: unexpected parse failure")
+
+    monkeypatch.setattr(sched_mod, "_parse_year_rows_numbered_cols", _boom)
+    with pytest.raises(ValueError, match="internal bug"):
+        read_schedules_pages(
+            [nr2_page],
+            document_kind="budget_plan",
+            document_year=2026,
+            profile=profile,
+            tolerant=True,
+        )
