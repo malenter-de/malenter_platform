@@ -351,6 +351,16 @@ roads = { topic = "strassen" }
 sport = { codes = ["4.2.1", "4.2.4"] }
 culture = { codes = ["2.6", "2.7", "2.8"] }
 
+# Stable row-key mappings for dynamic schedule rows whose printed labels were
+# reworded across budget years (package code holds no municipality-specific names).
+[schedule_row_keys.credit_like_nr9]
+"Leasing KFZ Polo Trendline" = "leasing_kfz_oh_gm41"
+"Leasing KFZ Polo Trendline OH-GM41" = "leasing_kfz_oh_gm41"
+"Leasing KFZ Polo Trendline GM 41" = "leasing_kfz_oh_gm41"
+"Leasing KFZ Skoda Octavia OH-GM210" = "leasing_kfz_oh_gm210"
+"Leasing KFZ Polo Trendline GM 210" = "leasing_kfz_oh_gm210"
+"Leasing KFZ GM 210" = "leasing_kfz_oh_gm210"
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

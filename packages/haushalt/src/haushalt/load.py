@@ -668,6 +668,7 @@ def map_reading(
     *,
     profile: StateProfile,
     plan_year: int | None = None,
+    schedule_row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> MappedReading:
     """Convert a core :class:`malenter.reading.Reading` into database-ready rows.
 
@@ -795,7 +796,11 @@ def map_reading(
         )
 
     mapped_tax_overviews = map_tax_overviews(filtered_reading, profile=profile)
-    mapped_schedules = map_schedules(filtered_reading.schedules, profile=profile)
+    mapped_schedules = map_schedules(
+        filtered_reading.schedules,
+        profile=profile,
+        row_key_aliases=schedule_row_key_aliases,
+    )
     mapped_schedules_unreadable = tuple(
         {
             "page": int(u.page),
@@ -1256,7 +1261,12 @@ def load_reading(
             raise LoadError(msg)
     else:
         version = parser_version
-    mapped = map_reading(reading, profile=instance.profile, plan_year=plan_year)
+    mapped = map_reading(
+        reading,
+        profile=instance.profile,
+        plan_year=plan_year,
+        schedule_row_key_aliases=instance.schedule_row_key_map(),
+    )
     if mapped.supplement is not None and state_doc.kind == "annual_accounts":
         msg = (
             f"{filename} reads as supplementary budget {mapped.supplement}, "

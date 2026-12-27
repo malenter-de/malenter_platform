@@ -258,10 +258,26 @@ def _int_eur(val: Decimal, unit: str) -> int | None:
     return int(val.quantize(Decimal("1")))
 
 
+def _resolve_row_key_alias(
+    schedule: str,
+    row_key: str,
+    printed_label: str | None,
+    row_key_aliases: Mapping[str, Mapping[str, str]] | None,
+) -> str:
+    if not row_key_aliases or not printed_label:
+        return row_key
+    sched_map = row_key_aliases.get(schedule)
+    if not sched_map:
+        return row_key
+    norm = " ".join(printed_label.split()).lower()
+    return sched_map.get(norm, row_key)
+
+
 def map_schedules(
     tables: Sequence[ScheduleTable],
     *,
     profile: StateProfile,
+    row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> tuple[MappedScheduleTable, ...]:
     """Validate and map reader :class:`ScheduleTable` objects for database loading."""
     mapped: list[MappedScheduleTable] = []
@@ -278,9 +294,12 @@ def map_schedules(
         rows_by_key: dict[str, list[Any]] = {}
         row_meta: dict[str, tuple[int, str | None, str | None, bool, int | None, int | None]] = {}
         for cell in tbl.rows:
-            if cell.row_key not in rows_by_key:
-                rows_by_key[cell.row_key] = []
-                row_meta[cell.row_key] = (
+            resolved_key = _resolve_row_key_alias(
+                tbl.schedule, cell.row_key, cell.printed_label, row_key_aliases
+            )
+            if resolved_key not in rows_by_key:
+                rows_by_key[resolved_key] = []
+                row_meta[resolved_key] = (
                     cell.row_order,
                     cell.printed_label,
                     cell.section,
@@ -288,7 +307,7 @@ def map_schedules(
                     cell.page,
                     cell.source_line,
                 )
-            rows_by_key[cell.row_key].append(cell)
+            rows_by_key[resolved_key].append(cell)
 
         ordered_keys = sorted(rows_by_key, key=lambda k: (row_meta[k][0], k))
         mapped_rows: list[MappedScheduleRow] = []
@@ -791,6 +810,7 @@ def reconcile_schedules(
     | None = None,
     financial_statement_redemption: Mapping[tuple[int, str], tuple[Decimal, str, int | None]]
     | None = None,
+    row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> ReconciledSchedules:
     """Reconcile all loaded statutory schedules and produce every release-time proof check.
 
@@ -843,6 +863,9 @@ def reconcile_schedules(
         )
         for row in tbl.rows:
             row_pos += 1
+            resolved_rkey = _resolve_row_key_alias(
+                tbl.schedule, row.row_key, row.printed_label, row_key_aliases
+            )
             pub_rows.append(
                 PublishedScheduleRowMeta(
                     position=row_pos,
@@ -852,7 +875,7 @@ def reconcile_schedules(
                     source_supplement=tbl.source_supplement,
                     document_sha256=tbl.document_sha256,
                     row_order=row.position,
-                    row_key=row.row_key,
+                    row_key=resolved_rkey,
                     printed_label=row.printed_label,
                     section=row.section,
                     is_total=row.is_total,
@@ -864,7 +887,7 @@ def reconcile_schedules(
                 raw_amounts.append(
                     {
                         "schedule": tbl.schedule,
-                        "row_key": row.row_key,
+                        "row_key": resolved_rkey,
                         "printed_label": row.printed_label,
                         "section": row.section,
                         "is_total": row.is_total,

@@ -5638,6 +5638,7 @@ def release(
                 profile=instance.profile,
                 financial_statement_borrowing=fs_borrowing,
                 financial_statement_redemption=fs_redemption,
+                row_key_aliases=instance.schedule_row_key_map(),
             )
             _insert_published_schedules(
                 cur,
