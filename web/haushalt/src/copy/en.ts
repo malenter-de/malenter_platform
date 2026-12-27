@@ -3692,9 +3692,13 @@ export const en: Copy = {
 			explainer:
 				"Equity is not money in the bank, but the accounting difference between what the municipality owns (such as buildings and roads) and what it owes.",
 			provisionsWithPensions:
-				"In addition, the municipality reports {totalAmount} in provisions for the end of {year} – money it will have to pay later, above all for pensions ({pensionsAmount}).",
+				"In addition, the {year} annual accounts report {totalAmount} in provisions – money the municipality will have to pay later, above all for pensions ({pensionsAmount}).",
 			provisionsTotalOnly:
-				"In addition, the municipality reports {totalAmount} in provisions for the end of {year} – money it will have to pay later, above all for pensions.",
+				"In addition, the {year} annual accounts report {totalAmount} in provisions – money the municipality will have to pay later, above all for pensions.",
+			provisionsPlannedWithPensions:
+				"In addition, the municipality plans {totalAmount} in provisions for the end of {year} ({doc}) – money it will have to pay later, above all for pensions ({pensionsAmount}).",
+			provisionsPlannedTotalOnly:
+				"In addition, the municipality plans {totalAmount} in provisions for the end of {year} ({doc}) – money it will have to pay later, above all for pensions.",
 			chartTitle: "Year-end equity ({firstYear}–{lastYear})",
 			chartAlt:
 				"Year-end equity from audited annual accounts ({firstYear} to {lastYear}, not adjusted for inflation): from {firstAmount} ({firstYear}) to {lastAmount} ({lastYear}).",

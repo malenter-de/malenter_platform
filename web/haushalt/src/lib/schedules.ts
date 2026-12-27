@@ -831,32 +831,57 @@ export function prepareReservesSectionModel(
 	}
 
 	// Provisions sentence from `reserves_provisions_nr4` (`provisions_total` closing_stock).
+	// Prefer audited annual-accounts figures; any non-actual or post-audited plan figure is worded as planned.
 	let provisionsSentence: string | null = null;
 	const provSched = findSchedule(schedules, "reserves_provisions_nr4");
 	const provTotalMap = pointsByFiscalYear(findSeries(provSched, "provisions_total", "closing_stock"));
 	const provPensionsMap = pointsByFiscalYear(findSeries(provSched, "provisions_pensions", "closing_stock"));
-	const provYears = [...provTotalMap.entries()]
-		.filter(([, pt]) => isUsablePoint(pt))
+	const auditedEquityYears = usableTotalYears.filter((yr) => eqTotalMap.get(yr)?.status === "actual");
+	const lastAuditedEqYear =
+		auditedEquityYears.length > 0 ? auditedEquityYears[auditedEquityYears.length - 1] : Number.NEGATIVE_INFINITY;
+	const usableProvEntries = [...provTotalMap.entries()].filter(([, pt]) => isUsablePoint(pt));
+	const auditedProvYears = usableProvEntries
+		.filter(([yr, pt]) => pt.status === "actual" && pt.source_kind === "annual_accounts" && yr <= lastAuditedEqYear)
 		.map(([yr]) => yr)
 		.sort((a, b) => b - a);
-	const newestProvYear = provYears[0];
-	if (newestProvYear !== undefined) {
-		const totalPt = provTotalMap.get(newestProvYear);
+	const allProvYears = usableProvEntries.map(([yr]) => yr).sort((a, b) => b - a);
+	const chosenProvYear = auditedProvYears[0] ?? allProvYears[0];
+	if (chosenProvYear !== undefined) {
+		const totalPt = provTotalMap.get(chosenProvYear);
 		if (isUsablePoint(totalPt)) {
 			addPointSource(totalPt);
-			const pensionsPt = provPensionsMap.get(newestProvYear);
+			const isAuditedProv =
+				totalPt.status === "actual" && totalPt.source_kind === "annual_accounts" && chosenProvYear <= lastAuditedEqYear;
+			const pensionsPt = provPensionsMap.get(chosenProvYear);
 			const pensionsAmt = isUsablePoint(pensionsPt) && pensionsPt.amount_eur > 0 ? pensionsPt.amount_eur : null;
-			provisionsSentence =
-				pensionsAmt !== null
-					? fill(rc.provisionsWithPensions, {
-							year: newestProvYear,
-							totalAmount: formatEuroShort(totalPt.amount_eur, locale),
-							pensionsAmount: formatEuroShort(pensionsAmt, locale),
-						})
-					: fill(rc.provisionsTotalOnly, {
-							year: newestProvYear,
-							totalAmount: formatEuroShort(totalPt.amount_eur, locale),
-						});
+			const docLabel = formatScheduleDocLabel(totalPt, locale);
+			if (isAuditedProv) {
+				provisionsSentence =
+					pensionsAmt !== null
+						? fill(rc.provisionsWithPensions, {
+								year: chosenProvYear,
+								totalAmount: formatEuroShort(totalPt.amount_eur, locale),
+								pensionsAmount: formatEuroShort(pensionsAmt, locale),
+							})
+						: fill(rc.provisionsTotalOnly, {
+								year: chosenProvYear,
+								totalAmount: formatEuroShort(totalPt.amount_eur, locale),
+							});
+			} else {
+				provisionsSentence =
+					pensionsAmt !== null
+						? fill(rc.provisionsPlannedWithPensions, {
+								year: chosenProvYear,
+								doc: docLabel,
+								totalAmount: formatEuroShort(totalPt.amount_eur, locale),
+								pensionsAmount: formatEuroShort(pensionsAmt, locale),
+							})
+						: fill(rc.provisionsPlannedTotalOnly, {
+								year: chosenProvYear,
+								doc: docLabel,
+								totalAmount: formatEuroShort(totalPt.amount_eur, locale),
+							});
+			}
 		}
 	}
 

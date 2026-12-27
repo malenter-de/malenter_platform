@@ -3818,9 +3818,13 @@ export const de = {
 			explainer:
 				"Eigenkapital ist kein Geld auf dem Konto, sondern der rechnerische Unterschied zwischen dem Vermögen der Gemeinde (wie Gebäuden und Straßen) und ihren Schulden und Verpflichtungen.",
 			provisionsWithPensions:
-				"Daneben weist die Gemeinde für Ende {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss, vor allem für Pensionen ({pensionsAmount}).",
+				"Daneben weist die Gemeinde im Jahresabschluss {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss, vor allem für Pensionen ({pensionsAmount}).",
 			provisionsTotalOnly:
-				"Daneben weist die Gemeinde für Ende {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss, vor allem für Pensionen.",
+				"Daneben weist die Gemeinde im Jahresabschluss {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss, vor allem für Pensionen.",
+			provisionsPlannedWithPensions:
+				"Daneben plant die Gemeinde laut {doc} für Ende {year} {totalAmount} an Rückstellungen ein – Geld, das sie später zahlen muss, vor allem für Pensionen ({pensionsAmount}).",
+			provisionsPlannedTotalOnly:
+				"Daneben plant die Gemeinde laut {doc} für Ende {year} {totalAmount} an Rückstellungen ein – Geld, das sie später zahlen muss, vor allem für Pensionen.",
 			chartTitle: "Eigenkapital am Jahresende ({firstYear}–{lastYear})",
 			chartAlt:
 				"Eigenkapital am Jahresende laut Jahresabschlüssen ({firstYear} bis {lastYear}, nicht preisbereinigt): von {firstAmount} ({firstYear}) auf {lastAmount} ({lastYear}).",
