@@ -3119,7 +3119,7 @@ def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: P
         '<script lang="ts">\n'
         'import { scaleLinear } from "d3-scale";\n'
         'import type { S } from "../lib/statement.ts";\n'
-        'import { formatEuroPlain } from "../lib/format.ts";\n'
+        'import { fill } from "../lib/text.ts";\n'
         'import Other from "./Other.svelte";\n'
         "</script>\n",
         encoding="utf-8",

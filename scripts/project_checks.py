@@ -3628,15 +3628,22 @@ def check_core_dataset_names() -> None:
         sys.exit(1)
 
 
-_COMPONENT_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_COMPONENT_IMPORT_CODE_SUFFIXES = frozenset(
+    {".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".astro", ".svelte", ".css"}
+)
 _COMPONENT_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
 _COMPONENT_REQUIRE_RE = re.compile(r"""\brequire\s*\(\s*["'`]([^"'`]+)["'`]\s*\)""")
+_COMPONENT_JSDOC_BLOCK_RE = re.compile(r"/\*\*[\s\S]*?\*/")
+_COMPONENT_JSDOC_IMPORT_RE = re.compile(
+    r"""(?:\bimport\s*\(\s*["']([^"']+)["']\s*\)|@import\b[^\n*]*\bfrom\s+["']([^"']+)["'])"""
+)
+# Pure neutral helpers reachable from web/haushalt/src/components/. Every file
+# in this set is itself scanned so no transitive import of api/ or a dataset
+# module can slip through a helper.
 _COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
     {
-        "web/haushalt/src/lib/format.ts",
         "web/haushalt/src/lib/text.ts",
         "web/haushalt/src/lib/label-rows.ts",
-        "web/haushalt/src/lib/terms.ts",
         "web/haushalt/src/lib/colours.ts",
         "web/haushalt/src/lib/licences.ts",
         "web/haushalt/src/lib/search-core.js",
@@ -3730,6 +3737,11 @@ def find_component_import_violations(
     if statement_file.is_file():
         scan_targets.append((statement_file, False, False))
 
+    for helper_rel in sorted(_COMPONENT_NEUTRAL_HELPER_PATHS):
+        helper_file = root / helper_rel
+        if helper_file.is_file():
+            scan_targets.append((helper_file, False, False))
+
     for file_path, allow_components_and_styles, allow_statement_shape in scan_targets:
         rel_path = file_path.relative_to(root).as_posix()
         try:
@@ -3741,6 +3753,12 @@ def find_component_import_violations(
         for req_match in _COMPONENT_REQUIRE_RE.finditer(code_text):
             lineno = code_text.count("\n", 0, req_match.start()) + 1
             specs.append((lineno, req_match.group(1)))
+        for block_match in _COMPONENT_JSDOC_BLOCK_RE.finditer(raw_text):
+            block_start = block_match.start()
+            for jsdoc_match in _COMPONENT_JSDOC_IMPORT_RE.finditer(block_match.group(0)):
+                spec = next(g for g in jsdoc_match.groups() if g is not None)
+                lineno = raw_text.count("\n", 0, block_start + jsdoc_match.start()) + 1
+                specs.append((lineno, spec))
 
         file_violations: list[str] = []
         for lineno, spec in sorted(specs):
@@ -3888,6 +3906,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "web/haushalt/src/components/**",
         "web/haushalt/src/lib/statement.ts",
+        *sorted(_COMPONENT_NEUTRAL_HELPER_PATHS),
     ],
 }
 TYPE_TARGETS: list[Path] = []
