@@ -3804,11 +3804,11 @@ export const de = {
 			sentenceAuditedOnly:
 				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss).",
 			questionFigureAuditedPerResPlanned:
-				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einw.); {plannedYear} (Plan): {plannedAmount}",
+				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einwohnerin und Einwohner); {plannedYear} (Plan): {plannedAmount}",
 			questionFigureAuditedNoPerResPlanned:
 				"{auditedYear} (Jahresabschluss): {auditedAmount}; {plannedYear} (Plan): {plannedAmount}",
 			questionFigureAuditedPerResOnly:
-				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einw.)",
+				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einwohnerin und Einwohner)",
 			questionFigureAuditedOnly: "{auditedYear} (Jahresabschluss): {auditedAmount}",
 			questionBodyPlannedCash:
 				"Der Stand für {plannedYear} gilt nur, wenn alles wie geplant gebaut und geliehen wird. Davon wären {plannedCashAmount} kurzfristige Kassenkredite.",

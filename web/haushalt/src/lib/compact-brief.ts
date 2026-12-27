@@ -655,6 +655,38 @@ function buildSectionSplittableFiles(
 	return [...chunks, indexFile];
 }
 
+/** The licence and attribution lines of every release a brief quotes. */
+function renderLicenceLines(ctx: BriefCtx): string[] {
+	const { locale, cb } = ctx;
+	const { budget, population, financeStats } = ctx.inp;
+	const lic = resolveLicence(budget.release.licence);
+	const lines: string[] = [
+		`- ${cb.metaLicence}: ${fill(cb.metaLicenceLine, { licence: lic.name[locale], url: lic.url, municipality: budget.area.name, releaseLabel: budget.release.label })}`,
+	];
+	if (population) {
+		const pLic = resolveLicence(population.source.licence);
+		lines.push(
+			`- ${cb.metaPopulationAttribution}: ${fill(cb.metaPopulationAttributionLine, { publisher: population.source.publisher, licence: pLic.name[locale], url: pLic.url, releaseLabel: population.release.label })}`,
+		);
+	}
+	if (financeStats) {
+		const seenFsSrc = new Set<string>();
+		const srcParts: string[] = [];
+		for (const s of financeStats.sources) {
+			const entry = `${s.publisher} (${resolveLicence(s.licence).name[locale]})`;
+			if (!seenFsSrc.has(entry)) {
+				seenFsSrc.add(entry);
+				srcParts.push(entry);
+			}
+		}
+		const src = srcParts.join("; ");
+		lines.push(
+			`- ${cb.metaFinanceStatsAttribution}: ${fill(cb.metaFinanceStatsAttributionLine, { sources: src || financeStats.release.licence, releaseLabel: financeStats.release.label })}`,
+		);
+	}
+	return lines;
+}
+
 // ── File 1: Overview (all fiscal years, cash balance, one-sentence debt/equity summary, gaps, sources, links; stays ONE file) ──
 
 function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFile[]): CompactBriefFile[] {
@@ -801,34 +833,12 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 			.map((f) => `- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`),
 	];
 
-	const lic = resolveLicence(budget.release.licence);
 	const sourcesBlockLines: string[] = [
 		`## ${cb.sourcesHeading}`,
 		"",
 		`- ${cb.metaStatus}: ${fill(cb.metaStatusText, { municipality: budget.area.name, documentsUrl: ctx.documentsUrl })}`,
-		`- ${cb.metaLicence}: ${fill(cb.metaLicenceLine, { licence: lic.name[locale], url: lic.url, municipality: budget.area.name, releaseLabel: budget.release.label })}`,
+		...renderLicenceLines(ctx),
 	];
-	if (population) {
-		const pLic = resolveLicence(population.source.licence);
-		sourcesBlockLines.push(
-			`- ${cb.metaPopulationAttribution}: ${fill(cb.metaPopulationAttributionLine, { publisher: population.source.publisher, licence: pLic.name[locale], url: pLic.url, releaseLabel: population.release.label })}`,
-		);
-	}
-	if (financeStats) {
-		const seenFsSrc = new Set<string>();
-		const srcParts: string[] = [];
-		for (const s of financeStats.sources) {
-			const entry = `${s.publisher} (${resolveLicence(s.licence).name[locale]})`;
-			if (!seenFsSrc.has(entry)) {
-				seenFsSrc.add(entry);
-				srcParts.push(entry);
-			}
-		}
-		const src = srcParts.join("; ");
-		sourcesBlockLines.push(
-			`- ${cb.metaFinanceStatsAttribution}: ${fill(cb.metaFinanceStatsAttributionLine, { sources: src || financeStats.release.licence, releaseLabel: financeStats.release.label })}`,
-		);
-	}
 	sourcesBlockLines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", ...otherFileLinksLines);
 
 	const blocks: SectionBlock[] = [
@@ -1129,7 +1139,11 @@ function renderDebtFiles(ctx: BriefCtx): CompactBriefFile[] {
 				contentTags: ["debt"],
 			});
 		}
-		blocks.push(...reservesBlock);
+		blocks.push(...reservesBlock, {
+			label: cb.overviewSections.sources,
+			lines: [`## ${cb.sourcesHeading}`, "", ...renderLicenceLines(ctx), ""],
+			contentTags: ["sources"],
+		});
 		return blocks;
 	};
 

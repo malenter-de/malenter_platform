@@ -3677,11 +3677,11 @@ export const en: Copy = {
 			sentenceAuditedOnly:
 				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts).",
 			questionFigureAuditedPerResPlanned:
-				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per res.); {plannedYear} (plan): {plannedAmount}",
+				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per resident); {plannedYear} (plan): {plannedAmount}",
 			questionFigureAuditedNoPerResPlanned:
 				"{auditedYear} (annual accounts): {auditedAmount}; {plannedYear} (plan): {plannedAmount}",
 			questionFigureAuditedPerResOnly:
-				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per res.)",
+				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per resident)",
 			questionFigureAuditedOnly: "{auditedYear} (annual accounts): {auditedAmount}",
 			questionBodyPlannedCash:
 				"The {plannedYear} figure holds only if everything is built and borrowed as planned. That includes {plannedCashAmount} in short-term cash loans.",

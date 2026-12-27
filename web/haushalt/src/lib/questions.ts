@@ -1574,7 +1574,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			id: "ruecklagen-gemeindewerke",
 			question: fill(q.q12.question, { municipality }),
 			figure: reservesModel.answerSentence,
-			body: worksGap.sentence,
+			body: `${reservesModel.explainerSentence} ${worksGap.sentence}`,
 			links: [
 				{
 					href: trendReservesRoute(locale),

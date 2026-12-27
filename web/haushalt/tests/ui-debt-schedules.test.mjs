@@ -37,6 +37,7 @@ import { compile as svelteCompile } from "svelte/compiler";
 import { render as svelteRender } from "svelte/server";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
+import { resolveLicence } from "../src/lib/licences.ts";
 import { prepareQuestionsPageModel } from "../src/lib/questions.ts";
 import {
 	buildCoreDebtSummary,
@@ -1339,6 +1340,7 @@ test("Review 1 L1 (unit): Q2 body does not repeat the planned total already show
 		const summary = buildCoreDebtSummary(populated, locale, "Musterstadt");
 		assert.ok(summary?.plannedShort);
 		assert.ok(summary.questionFigure.includes(summary.plannedShort), `${locale}: Q2 figure states planned total`);
+		assert.doesNotMatch(summary.questionFigure, /Einw\.|per res\./, `${locale}: Q2 figure abbreviates nothing`);
 		assert.ok(
 			!summary.questionBody.includes(summary.plannedShort),
 			`${locale}: Q2 body must not repeat planned total ${summary.plannedShort} already in Q2 figure`,
@@ -1539,6 +1541,10 @@ test("Session H1 (unit): reserves gap adapts when #ruecklagen exists, Q12 answer
 		assert.ok(
 			q12Pop.links.some((l) => l.href.endsWith("#ruecklagen")),
 			`${locale}: Q12 must link to #ruecklagen`,
+		);
+		assert.ok(
+			q12Pop.body.startsWith(reserves.explainerSentence),
+			`${locale}: Q12 must say that equity is no money in the bank`,
 		);
 		assert.doesNotMatch(
 			q12Pop.body,
@@ -1806,6 +1812,16 @@ test("Session S3 (unit): dedicated haushalt-schulden.txt / en/budget-debt.txt to
 			debtFile.text.includes("7.299.543") || debtFile.text.includes("7,299,543"),
 			`${locale}: debt brief holds reserves table`,
 		);
+		for (const [source, licence] of [
+			["budget", budget.release.licence],
+			["population", population.source.licence],
+			...financeStats.sources.map((source) => ["finance statistics", source.licence]),
+		]) {
+			assert.ok(
+				debtFile.text.includes(resolveLicence(licence).name[locale]),
+				`${locale}: debt brief names the licence of the ${source} figures`,
+			);
+		}
 	}
 });
 
