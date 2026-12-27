@@ -118,7 +118,7 @@
 
 .strip-dot {
 	fill: var(--wa-party-color);
-	fill-opacity: 0.68;
+	fill-opacity: 0.85;
 	stroke: var(--surface);
 	stroke-width: 1.5;
 }
@@ -205,7 +205,7 @@
 	height: 0.68rem;
 	border-radius: 999px;
 	background: var(--muted);
-	opacity: 0.72;
+	opacity: 0.85;
 }
 
 .strip-legend-stroke {
