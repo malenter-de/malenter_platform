@@ -43,8 +43,8 @@ columns:
     description: "Verbatim empty-notice text printed when `is_empty_notice` is true; null otherwise."
   - name: check_status
     type: text
-    description: "Outcome of recomputing every printed sum and roll-forward inside the schedule table."
-    codes: [exact, rounding, failed, incomplete, empty_notice]
+    description: "Outcome of recomputing every printed sum and roll-forward inside the schedule table (`unchecked` when no printed sum exists to prove; `empty_notice` only when a statutory empty notice is printed)."
+    codes: [exact, rounding, failed, incomplete, unchecked, empty_notice]
   - name: check_notes
     type: text
     nullable: true

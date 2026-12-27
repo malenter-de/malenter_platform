@@ -53,7 +53,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `footnotes` | `dict[str, str]` | Footnote markers mapped to verbatim footnote text printed below the table |
 | `problems` | `str[]` | Reader-detected structural or completeness problems |
 | `notes` | `str[]` | Non-blocking reader notes |
-| `check_status` | `"exact" \| "rounding" \| "failed" \| "incomplete" \| "empty_notice"` | Overall arithmetic and completeness verdict for this schedule table |
+| `check_status` | `"exact" \| "rounding" \| "failed" \| "incomplete" \| "unchecked" \| "empty_notice"` | Overall arithmetic and completeness verdict for this schedule table (`unchecked` when the table carries rows or printed headers without any printed total to prove; `empty_notice` only when the page prints a statutory empty notice such as `Fehlanzeige`) |
 
 ## `ScheduleRow`
 

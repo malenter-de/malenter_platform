@@ -3210,7 +3210,7 @@ export interface components {
 		/** @enum {string} */
 		ScheduleUnit: "EUR" | "EUR_per_resident" | "percent" | "FTE";
 		/** @enum {string} */
-		SchedulePointStatus: "actual" | "preliminary" | "plan" | "supplement" | "unstated";
+		SchedulePointStatus: "actual" | "preliminary" | "plan" | "supplement" | "unstated" | "withdrawn";
 		/** @description Provenance and check summary of one released statutory schedule table in a single document. */
 		ScheduleTableSummary: {
 			/** @enum {string} */
@@ -3224,7 +3224,7 @@ export interface components {
 			is_empty_notice: boolean;
 			empty_notice_text: string | null;
 			/** @enum {string} */
-			check_status: "exact" | "rounding" | "failed" | "incomplete" | "empty_notice";
+			check_status: "exact" | "rounding" | "failed" | "incomplete" | "unchecked" | "empty_notice";
 			check_notes: string | null;
 			footnotes: {
 				[key: string]: string;
@@ -3249,10 +3249,10 @@ export interface components {
 			source_line: number | null;
 			footnote: string | null;
 		};
-		/** @description Explicit mark on a series point where the definition, accounting regime, scope, or opening-balance continuity changes. */
+		/** @description Explicit mark on a series point where the definition, accounting regime, scope, forecast presence, or opening-balance continuity changes. */
 		ScheduleDefinitionChange: {
 			/** @enum {string} */
-			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change";
+			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change" | "withdrawn_forecast";
 			note: string;
 			note_en: string;
 		};
@@ -3268,7 +3268,7 @@ export interface components {
 			basis_inferred: boolean;
 			basis_note?: string | null;
 			basis_note_en?: string | null;
-			amount: string;
+			amount: string | null;
 			amount_eur: number | null;
 			precision_eur: number | null;
 			source_schedule?: string;
@@ -3287,7 +3287,7 @@ export interface components {
 		ScheduleSeriesBreak: {
 			fiscal_year: number | null;
 			/** @enum {string} */
-			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change";
+			kind: "accounting_regime" | "opening_balance_break" | "scope_change" | "definition_change" | "withdrawn_forecast";
 			note: string;
 			note_en: string;
 		};
@@ -3327,7 +3327,17 @@ export interface components {
 			fiscal_year: number | null;
 			as_of_date: string | null;
 			/** @enum {string} */
-			status: "exact" | "rounding" | "plan_vs_actual" | "plan_revision" | "diff" | "failed" | "break" | "ok" | "empty";
+			status:
+				| "exact"
+				| "rounding"
+				| "plan_vs_actual"
+				| "plan_revision"
+				| "unstated_revision"
+				| "diff"
+				| "failed"
+				| "break"
+				| "ok"
+				| "empty";
 			expected_amount: string | null;
 			observed_amount: string | null;
 			diff_amount: string | null;

@@ -6914,7 +6914,7 @@ components:
       enum: [EUR, EUR_per_resident, percent, FTE]
     SchedulePointStatus:
       type: string
-      enum: [actual, preliminary, plan, supplement, unstated]
+      enum: [actual, preliminary, plan, supplement, unstated, withdrawn]
     ScheduleTableSummary:
       type: object
       description: Provenance and check summary of one released statutory schedule table in a single document.
@@ -6950,7 +6950,7 @@ components:
         empty_notice_text: {type: [string, "null"]}
         check_status:
           type: string
-          enum: [exact, rounding, failed, incomplete, empty_notice]
+          enum: [exact, rounding, failed, incomplete, unchecked, empty_notice]
         check_notes: {type: [string, "null"]}
         footnotes:
           type: object
@@ -6994,13 +6994,13 @@ components:
         footnote: {type: [string, "null"]}
     ScheduleDefinitionChange:
       type: object
-      description: Explicit mark on a series point where the definition, accounting regime, scope, or opening-balance continuity changes.
+      description: Explicit mark on a series point where the definition, accounting regime, scope, forecast presence, or opening-balance continuity changes.
       additionalProperties: false
       required: [kind, note, note_en]
       properties:
         kind:
           type: string
-          enum: [accounting_regime, opening_balance_break, scope_change, definition_change]
+          enum: [accounting_regime, opening_balance_break, scope_change, definition_change, withdrawn_forecast]
         note: {type: string, minLength: 1}
         note_en: {type: string, minLength: 1}
     ScheduleSeriesPoint:
@@ -7043,7 +7043,11 @@ components:
         basis_inferred: {type: boolean}
         basis_note: {type: [string, "null"]}
         basis_note_en: {type: [string, "null"]}
-        amount: {type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$"}
+        amount:
+          oneOf:
+            - type: string
+              pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+            - {type: "null"}
         amount_eur: {type: [integer, "null"]}
         precision_eur: {type: [integer, "null"]}
         source_schedule: {type: string, minLength: 1}
@@ -7072,7 +7076,7 @@ components:
         fiscal_year: {type: [integer, "null"]}
         kind:
           type: string
-          enum: [accounting_regime, opening_balance_break, scope_change, definition_change]
+          enum: [accounting_regime, opening_balance_break, scope_change, definition_change, withdrawn_forecast]
         note: {type: string, minLength: 1}
         note_en: {type: string, minLength: 1}
     ScheduleSeries:
@@ -7172,7 +7176,7 @@ components:
             - {type: "null"}
         status:
           type: string
-          enum: [exact, rounding, plan_vs_actual, plan_revision, diff, failed, break, ok, empty]
+          enum: [exact, rounding, plan_vs_actual, plan_revision, unstated_revision, diff, failed, break, ok, empty]
         expected_amount:
           type: [string, "null"]
           pattern: "^-?[0-9]+(\\.[0-9]+)?$"

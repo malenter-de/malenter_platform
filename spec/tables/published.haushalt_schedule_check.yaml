@@ -37,8 +37,8 @@ columns:
     description: "Balance date checked, where applicable."
   - name: status
     type: text
-    description: "Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `plan_revision`, `diff`, `failed`, `break`, `ok`, or `empty`."
-    codes: [exact, rounding, plan_vs_actual, plan_revision, diff, failed, break, ok, empty]
+    description: "Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `plan_revision`, `unstated_revision`, `diff`, `failed`, `break`, `ok`, or `empty`."
+    codes: [exact, rounding, plan_vs_actual, plan_revision, unstated_revision, diff, failed, break, ok, empty]
   - name: expected_amount
     type: numeric(18,4)
     nullable: true
