@@ -936,7 +936,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 									cashModel.rows.map((r) => [
 										`${r.year}`,
 										r.seriesKind === "accounts" ? r.docLabel : r.statusLabel,
-										r.row48 !== null ? fmtEuro(r.row48, locale, dash) : dash,
+										r.closingBalance !== null ? fmtEuro(r.closingBalance, locale, dash) : dash,
 										r.note ?? dash,
 									]),
 									dash,

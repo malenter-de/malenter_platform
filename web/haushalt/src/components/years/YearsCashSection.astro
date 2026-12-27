@@ -19,11 +19,11 @@ interface Props {
 	noteAccountsDetailMissing: string;
 	colYear: string;
 	colStatus: string;
-	colRow44: string;
-	colRow45: string;
-	colRow46: string;
-	colRow47: string;
-	colRow48: string;
+	colChange: string;
+	colOpeningBalance: string;
+	colOtherOutflows: string;
+	colOtherInflows: string;
+	colClosingBalance: string;
 	colNote: string;
 	notCollectedWord: string;
 	csvLabel: string;
@@ -45,11 +45,11 @@ const {
 	noteAccountsDetailMissing,
 	colYear,
 	colStatus,
-	colRow44,
-	colRow45,
-	colRow46,
-	colRow47,
-	colRow48,
+	colChange,
+	colOpeningBalance,
+	colOtherOutflows,
+	colOtherInflows,
+	colClosingBalance,
 	colNote,
 	notCollectedWord,
 	csvLabel,
@@ -143,19 +143,19 @@ const {
 										<th scope="col">{colYear}</th>
 										<th scope="col">{colStatus}</th>
 										<th scope="col" class="num">
-											{colRow44}
+											{colChange}
 										</th>
 										<th scope="col" class="num">
-											{colRow45}
+											{colOpeningBalance}
 										</th>
 										<th scope="col" class="num">
-											{colRow46}
+											{colOtherOutflows}
 										</th>
 										<th scope="col" class="num">
-											{colRow47}
+											{colOtherInflows}
 										</th>
 										<th scope="col" class="num">
-											{colRow48}
+											{colClosingBalance}
 										</th>
 										<th scope="col">{colNote}</th>
 									</tr>
@@ -165,20 +165,20 @@ const {
 										<tr data-cash-row-year={row.year} data-cash-row-source={row.seriesKind}>
 											<th scope="row">{row.year}</th>
 											<td class="source-col">{row.seriesKind === "accounts" ? row.docLabel : row.statusLabel}</td>
-											<td class={`num${row.row44Text === null ? " muted-cell" : ""}`}>
-												{row.row44Text ?? notCollectedWord}
+											<td class={`num${row.changeText === null ? " muted-cell" : ""}`}>
+												{row.changeText ?? notCollectedWord}
 											</td>
-											<td class={`num${row.row45Text === null ? " muted-cell" : ""}`}>
-												{row.row45Text ?? notCollectedWord}
+											<td class={`num${row.openingBalanceText === null ? " muted-cell" : ""}`}>
+												{row.openingBalanceText ?? notCollectedWord}
 											</td>
-											<td class={`num${row.row46Text === null ? " muted-cell" : ""}`}>
-												{row.row46Text ?? notCollectedWord}
+											<td class={`num${row.otherOutflowsText === null ? " muted-cell" : ""}`}>
+												{row.otherOutflowsText ?? notCollectedWord}
 											</td>
-											<td class={`num${row.row47Text === null ? " muted-cell" : ""}`}>
-												{row.row47Text ?? notCollectedWord}
+											<td class={`num${row.otherInflowsText === null ? " muted-cell" : ""}`}>
+												{row.otherInflowsText ?? notCollectedWord}
 											</td>
-											<td class={`num${row.row48Text === null ? " muted-cell" : ""}`}>
-												<strong>{row.row48Text ?? notCollectedWord}</strong>
+											<td class={`num${row.closingBalanceText === null ? " muted-cell" : ""}`}>
+												<strong>{row.closingBalanceText ?? notCollectedWord}</strong>
 											</td>
 											<td class={`break-col${row.note ? "" : " muted-cell"}`}>{row.note ?? notCollectedWord}</td>
 										</tr>

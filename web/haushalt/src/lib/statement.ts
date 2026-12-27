@@ -1033,16 +1033,16 @@ export interface CashTableRow {
 	docSha256: string;
 	docHref: string;
 	docLabel: string;
-	row44: number | null;
-	row45: number | null;
-	row46: number | null;
-	row47: number | null;
-	row48: number | null;
-	row44Text: string | null;
-	row45Text: string | null;
-	row46Text: string | null;
-	row47Text: string | null;
-	row48Text: string | null;
+	change: number | null;
+	openingBalance: number | null;
+	otherOutflows: number | null;
+	otherInflows: number | null;
+	closingBalance: number | null;
+	changeText: string | null;
+	openingBalanceText: string | null;
+	otherOutflowsText: string | null;
+	otherInflowsText: string | null;
+	closingBalanceText: string | null;
 	note: string | null;
 }
 

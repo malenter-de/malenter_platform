@@ -148,21 +148,21 @@ function formatPlanStatusLabel(plan: Plan, basis: CashCheckColumn["basis"], loca
 	return fill(c.statusPlan, { planYear });
 }
 
-interface CashRows44To48 {
-	row44: number | null;
-	row45: number | null;
-	row46: number | null;
-	row47: number | null;
-	row48: number | null;
+interface CashLineValues {
+	change: number | null;
+	openingBalance: number | null;
+	otherOutflows: number | null;
+	otherInflows: number | null;
+	closingBalance: number | null;
 }
 
-function extractCashRowsFromUnit(unit: UnitDetail | undefined, colCheck: CashCheckColumn): CashRows44To48 {
-	const out: CashRows44To48 = {
-		row44: null,
-		row45: colCheck.opening_eur,
-		row46: null,
-		row47: null,
-		row48: colCheck.closing_eur,
+function extractCashRowsFromUnit(unit: UnitDetail | undefined, colCheck: CashCheckColumn): CashLineValues {
+	const out: CashLineValues = {
+		change: null,
+		openingBalance: colCheck.opening_eur,
+		otherOutflows: null,
+		otherInflows: null,
+		closingBalance: colCheck.closing_eur,
 	};
 	if (!unit) return out;
 	const finTable = unit.tables.find((tbl) => tbl.statement === "financial");
@@ -174,22 +174,22 @@ function extractCashRowsFromUnit(unit: UnitDetail | undefined, colCheck: CashChe
 	for (const line of finTable.lines) {
 		if (line.item !== null || line.block !== "cash") continue;
 		const val = line.amounts[colIdx] ?? null;
-		if (line.slug_en === CASH_SLUG_CHANGE) out.row44 = val;
-		else if (line.slug_en === CASH_SLUG_OPENING && val !== null) out.row45 = val;
-		else if (line.slug_en === CASH_SLUG_OTHER_OUT) out.row46 = val;
-		else if (line.slug_en === CASH_SLUG_OTHER_IN) out.row47 = val;
-		else if (line.slug_en === CASH_SLUG_CLOSING && val !== null) out.row48 = val;
+		if (line.slug_en === CASH_SLUG_CHANGE) out.change = val;
+		else if (line.slug_en === CASH_SLUG_OPENING && val !== null) out.openingBalance = val;
+		else if (line.slug_en === CASH_SLUG_OTHER_OUT) out.otherOutflows = val;
+		else if (line.slug_en === CASH_SLUG_OTHER_IN) out.otherInflows = val;
+		else if (line.slug_en === CASH_SLUG_CLOSING && val !== null) out.closingBalance = val;
 	}
 	return out;
 }
 
-function extractCashRowsFromAccounts(acc: AnnualAccounts, colCheck: CashCheckColumn): CashRows44To48 {
-	const out: CashRows44To48 = {
-		row44: null,
-		row45: colCheck.opening_eur,
-		row46: null,
-		row47: null,
-		row48: colCheck.closing_eur,
+function extractCashRowsFromAccounts(acc: AnnualAccounts, colCheck: CashCheckColumn): CashLineValues {
+	const out: CashLineValues = {
+		change: null,
+		openingBalance: colCheck.opening_eur,
+		otherOutflows: null,
+		otherInflows: null,
+		closingBalance: colCheck.closing_eur,
 	};
 	const colIdx = acc.columns.findIndex(
 		(col) => col.column === colCheck.column || (col.fiscal_year === colCheck.fiscal_year && col.role === colCheck.role),
@@ -198,11 +198,11 @@ function extractCashRowsFromAccounts(acc: AnnualAccounts, colCheck: CashCheckCol
 	for (const line of acc.financial) {
 		if (line.block !== "cash") continue;
 		const val = line.amounts[colIdx] ?? null;
-		if (line.slug_en === CASH_SLUG_CHANGE) out.row44 = val;
-		else if (line.slug_en === CASH_SLUG_OPENING && val !== null) out.row45 = val;
-		else if (line.slug_en === CASH_SLUG_OTHER_OUT) out.row46 = val;
-		else if (line.slug_en === CASH_SLUG_OTHER_IN) out.row47 = val;
-		else if (line.slug_en === CASH_SLUG_CLOSING && val !== null) out.row48 = val;
+		if (line.slug_en === CASH_SLUG_CHANGE) out.change = val;
+		else if (line.slug_en === CASH_SLUG_OPENING && val !== null) out.openingBalance = val;
+		else if (line.slug_en === CASH_SLUG_OTHER_OUT) out.otherOutflows = val;
+		else if (line.slug_en === CASH_SLUG_OTHER_IN) out.otherInflows = val;
+		else if (line.slug_en === CASH_SLUG_CLOSING && val !== null) out.closingBalance = val;
 	}
 	return out;
 }
@@ -360,16 +360,16 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 			docSha256: acc.document.sha256,
 			docHref: dataDocumentRoute(locale, acc.document.sha256),
 			docLabel,
-			row44: rows44.row44,
-			row45: rows44.row45,
-			row46: rows44.row46,
-			row47: rows44.row47,
-			row48: rows44.row48,
-			row44Text: rows44.row44 !== null ? formatEuroPlain(rows44.row44, locale) : null,
-			row45Text: rows44.row45 !== null ? formatEuroPlain(rows44.row45, locale) : null,
-			row46Text: rows44.row46 !== null ? formatEuroPlain(rows44.row46, locale) : null,
-			row47Text: rows44.row47 !== null ? formatEuroPlain(rows44.row47, locale) : null,
-			row48Text: rows44.row48 !== null ? formatEuroPlain(rows44.row48, locale) : null,
+			change: rows44.change,
+			openingBalance: rows44.openingBalance,
+			otherOutflows: rows44.otherOutflows,
+			otherInflows: rows44.otherInflows,
+			closingBalance: rows44.closingBalance,
+			changeText: rows44.change !== null ? formatEuroPlain(rows44.change, locale) : null,
+			openingBalanceText: rows44.openingBalance !== null ? formatEuroPlain(rows44.openingBalance, locale) : null,
+			otherOutflowsText: rows44.otherOutflows !== null ? formatEuroPlain(rows44.otherOutflows, locale) : null,
+			otherInflowsText: rows44.otherInflows !== null ? formatEuroPlain(rows44.otherInflows, locale) : null,
+			closingBalanceText: rows44.closingBalance !== null ? formatEuroPlain(rows44.closingBalance, locale) : null,
 			note: null,
 		});
 	}
@@ -474,16 +474,16 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 				docSha256: newestComparablePlan.document.sha256,
 				docHref: dataDocumentRoute(locale, newestComparablePlan.document.sha256),
 				docLabel,
-				row44: rows44.row44,
-				row45: rows44.row45,
-				row46: rows44.row46,
-				row47: rows44.row47,
-				row48: rows44.row48,
-				row44Text: rows44.row44 !== null ? formatEuroPlain(rows44.row44, locale) : null,
-				row45Text: rows44.row45 !== null ? formatEuroPlain(rows44.row45, locale) : null,
-				row46Text: rows44.row46 !== null ? formatEuroPlain(rows44.row46, locale) : null,
-				row47Text: rows44.row47 !== null ? formatEuroPlain(rows44.row47, locale) : null,
-				row48Text: rows44.row48 !== null ? formatEuroPlain(rows44.row48, locale) : null,
+				change: rows44.change,
+				openingBalance: rows44.openingBalance,
+				otherOutflows: rows44.otherOutflows,
+				otherInflows: rows44.otherInflows,
+				closingBalance: rows44.closingBalance,
+				changeText: rows44.change !== null ? formatEuroPlain(rows44.change, locale) : null,
+				openingBalanceText: rows44.openingBalance !== null ? formatEuroPlain(rows44.openingBalance, locale) : null,
+				otherOutflowsText: rows44.otherOutflows !== null ? formatEuroPlain(rows44.otherOutflows, locale) : null,
+				otherInflowsText: rows44.otherInflows !== null ? formatEuroPlain(rows44.otherInflows, locale) : null,
+				closingBalanceText: rows44.closingBalance !== null ? formatEuroPlain(rows44.closingBalance, locale) : null,
 				note: isOrig ? c.noteOriginalPlan : null,
 			});
 		}
@@ -572,7 +572,7 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	const hasNegativeValues = allPoints.some((p) => p.value < 0);
 	const hasOriginalPlanStretch = originalPlanPoints.length > 0;
 	const hasAccountsMissingDetailRows = accountsRows.some(
-		(r) => r.row44 === null || r.row46 === null || r.row47 === null,
+		(r) => r.change === null || r.otherOutflows === null || r.otherInflows === null,
 	);
 
 	const years = [...new Set(allPoints.map((p) => p.year))].sort((a, b) => a - b);
@@ -692,11 +692,11 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	const csvRows = allRows.map((r) => [
 		String(r.year),
 		r.statusLabel,
-		r.row44 !== null ? String(r.row44) : "",
-		r.row45 !== null ? String(r.row45) : "",
-		r.row46 !== null ? String(r.row46) : "",
-		r.row47 !== null ? String(r.row47) : "",
-		r.row48 !== null ? String(r.row48) : "",
+		r.change !== null ? String(r.change) : "",
+		r.openingBalance !== null ? String(r.openingBalance) : "",
+		r.otherOutflows !== null ? String(r.otherOutflows) : "",
+		r.otherInflows !== null ? String(r.otherInflows) : "",
+		r.closingBalance !== null ? String(r.closingBalance) : "",
 		r.note ?? "",
 	]);
 	const csvText = `\uFEFF${[csvHeaders, ...csvRows].map((row) => row.map(escapeCsvCell).join(",")).join("\r\n")}\r\n`;
