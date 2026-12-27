@@ -24,7 +24,8 @@ columns:
     description: "Stable semantic row key declared on the state's schedule form."
   - name: printed_label
     type: text
-    description: "Row label as printed in the source document."
+    nullable: true
+    description: "Row or column label as printed in the source document; null when a header cannot be assembled cleanly without fragments."
   - name: section
     type: text
     nullable: true
@@ -39,11 +40,11 @@ columns:
   - name: basis
     type: text
     nullable: true
-    description: "Whether the cell is an actual figure, a plan/forecast figure, or a supplement column; null where not applicable."
-    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
+    description: "Whether the cell is an actual figure, a plan/forecast figure, an unstated figure (`unstated`), or a supplement column; null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
   - name: basis_inferred
     type: boolean
-    description: "True when `basis` was inferred from year lag rather than printed explicitly on the table."
+    description: "True when `basis` was inferred rather than printed explicitly on the table."
   - name: fiscal_year
     type: integer
     nullable: true

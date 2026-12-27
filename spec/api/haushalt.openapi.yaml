@@ -965,11 +965,12 @@ components:
         reason: {type: string, minLength: 1}
     UnreadableSchedulePage:
       type: object
-      description: One statutory schedule page that could not be read, naming its schedule key (or `unknown`) and reason.
+      description: One statutory schedule page (or undecodable page span) that could not be read, naming its schedule key (or `unknown`) and reason.
       additionalProperties: false
       required: [page, schedule, reason]
       properties:
         page: {type: integer, minimum: 1}
+        page_end: {type: [integer, "null"], minimum: 1}
         schedule: {type: string, minLength: 1}
         reason: {type: string, minLength: 1}
     SupplementRef:
@@ -6913,7 +6914,7 @@ components:
       enum: [EUR, EUR_per_resident, percent, FTE]
     SchedulePointStatus:
       type: string
-      enum: [actual, preliminary, plan, supplement]
+      enum: [actual, preliminary, plan, supplement, unstated]
     ScheduleTableSummary:
       type: object
       description: Provenance and check summary of one released statutory schedule table in a single document.
@@ -6976,11 +6977,12 @@ components:
         status: {$ref: "#/components/schemas/SchedulePointStatus"}
         basis:
           type: [string, "null"]
-          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
         basis_inferred: {type: boolean}
         amount: {type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$"}
         amount_eur: {type: [integer, "null"]}
         precision_eur: {type: [integer, "null"]}
+        source_schedule: {type: string, minLength: 1}
         source_kind:
           type: string
           enum: [budget_plan, supplementary_budget, annual_accounts]
@@ -7037,11 +7039,14 @@ components:
         status: {$ref: "#/components/schemas/SchedulePointStatus"}
         basis:
           type: [string, "null"]
-          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
         basis_inferred: {type: boolean}
+        basis_note: {type: [string, "null"]}
+        basis_note_en: {type: [string, "null"]}
         amount: {type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$"}
         amount_eur: {type: [integer, "null"]}
         precision_eur: {type: [integer, "null"]}
+        source_schedule: {type: string, minLength: 1}
         source_kind:
           type: string
           enum: [budget_plan, supplementary_budget, annual_accounts]
@@ -7086,7 +7091,9 @@ components:
       properties:
         row_key: {type: string, minLength: 1}
         column_meaning: {$ref: "#/components/schemas/ScheduleColumnMeaning"}
-        printed_label: {type: string}
+        printed_label: {type: [string, "null"]}
+        label_de: {type: [string, "null"]}
+        label_en: {type: [string, "null"]}
         section: {type: [string, "null"]}
         is_total: {type: boolean}
         unit: {$ref: "#/components/schemas/ScheduleUnit"}
@@ -7199,15 +7206,15 @@ components:
         other_page: {type: [integer, "null"], minimum: 1}
         observed_basis:
           type: [string, "null"]
-          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
         expected_basis:
           type: [string, "null"]
-          enum: [actual, plan, supplement_previous, supplement_change, supplement_new, null]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
         note: {type: [string, "null"]}
         note_en: {type: [string, "null"]}
     ScheduleUnreadableEntry:
       type: object
-      description: One statutory schedule page that could not be read in a released document.
+      description: One statutory schedule page (or undecodable page span) that could not be read in a released document.
       additionalProperties: false
       required: [plan_year, supplement, document_sha256, title, page, schedule, reason]
       properties:
@@ -7216,6 +7223,7 @@ components:
         document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         title: {type: string, minLength: 1}
         page: {type: integer, minimum: 1}
+        page_end: {type: [integer, "null"], minimum: 1}
         schedule: {type: string, minLength: 1}
         reason: {type: string, minLength: 1}
     DebtPerResidentPoint:

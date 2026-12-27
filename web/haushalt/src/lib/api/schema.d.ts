@@ -563,9 +563,10 @@ export interface components {
 			page: number;
 			reason: string;
 		};
-		/** @description One statutory schedule page that could not be read, naming its schedule key (or `unknown`) and reason. */
+		/** @description One statutory schedule page (or undecodable page span) that could not be read, naming its schedule key (or `unknown`) and reason. */
 		UnreadableSchedulePage: {
 			page: number;
+			page_end?: number | null;
 			schedule: string;
 			reason: string;
 		};
@@ -3209,7 +3210,7 @@ export interface components {
 		/** @enum {string} */
 		ScheduleUnit: "EUR" | "EUR_per_resident" | "percent" | "FTE";
 		/** @enum {string} */
-		SchedulePointStatus: "actual" | "preliminary" | "plan" | "supplement";
+		SchedulePointStatus: "actual" | "preliminary" | "plan" | "supplement" | "unstated";
 		/** @description Provenance and check summary of one released statutory schedule table in a single document. */
 		ScheduleTableSummary: {
 			/** @enum {string} */
@@ -3233,11 +3234,12 @@ export interface components {
 		ScheduleObservation: {
 			status: components["schemas"]["SchedulePointStatus"];
 			/** @enum {string|null} */
-			basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			basis: "actual" | "plan" | "unstated" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
 			basis_inferred: boolean;
 			amount: string;
 			amount_eur: number | null;
 			precision_eur: number | null;
+			source_schedule?: string;
 			/** @enum {string} */
 			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
 			source_plan_year: number;
@@ -3262,11 +3264,14 @@ export interface components {
 			maturity_open_ended: boolean;
 			status: components["schemas"]["SchedulePointStatus"];
 			/** @enum {string|null} */
-			basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			basis: "actual" | "plan" | "unstated" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
 			basis_inferred: boolean;
+			basis_note?: string | null;
+			basis_note_en?: string | null;
 			amount: string;
 			amount_eur: number | null;
 			precision_eur: number | null;
+			source_schedule?: string;
 			/** @enum {string} */
 			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
 			source_plan_year: number;
@@ -3290,7 +3295,9 @@ export interface components {
 		ScheduleSeries: {
 			row_key: string;
 			column_meaning: components["schemas"]["ScheduleColumnMeaning"];
-			printed_label: string;
+			printed_label: string | null;
+			label_de?: string | null;
+			label_en?: string | null;
 			section: string | null;
 			is_total: boolean;
 			unit: components["schemas"]["ScheduleUnit"];
@@ -3337,19 +3344,34 @@ export interface components {
 			other_document_sha256: string | null;
 			other_page: number | null;
 			/** @enum {string|null} */
-			observed_basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			observed_basis:
+				| "actual"
+				| "plan"
+				| "unstated"
+				| "supplement_previous"
+				| "supplement_change"
+				| "supplement_new"
+				| null;
 			/** @enum {string|null} */
-			expected_basis: "actual" | "plan" | "supplement_previous" | "supplement_change" | "supplement_new" | null;
+			expected_basis:
+				| "actual"
+				| "plan"
+				| "unstated"
+				| "supplement_previous"
+				| "supplement_change"
+				| "supplement_new"
+				| null;
 			note: string | null;
 			note_en: string | null;
 		};
-		/** @description One statutory schedule page that could not be read in a released document. */
+		/** @description One statutory schedule page (or undecodable page span) that could not be read in a released document. */
 		ScheduleUnreadableEntry: {
 			plan_year: number;
 			supplement: number | null;
 			document_sha256: string;
 			title: string;
 			page: number;
+			page_end?: number | null;
 			schedule: string;
 			reason: string;
 		};

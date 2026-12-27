@@ -19,11 +19,11 @@ columns:
   - name: basis
     type: text
     nullable: true
-    description: "Whether the cell is an actual figure, a plan/forecast figure, or a supplement column (`supplement_previous`, `supplement_change`, `supplement_new`); null where not applicable."
-    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
+    description: "Whether the cell is an actual figure, a plan/forecast figure, an unstated figure (`unstated`, where a non-accounts document prints no plan/actual label), or a supplement column (`supplement_previous`, `supplement_change`, `supplement_new`); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
   - name: basis_inferred
     type: boolean
-    description: "True when `basis` was inferred from year lag rather than printed explicitly on the table."
+    description: "True when `basis` was inferred rather than printed explicitly on the table."
   - name: fiscal_year
     type: integer
     nullable: true

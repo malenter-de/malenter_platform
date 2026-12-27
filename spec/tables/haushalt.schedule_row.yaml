@@ -19,7 +19,8 @@ columns:
     description: "Stable semantic key of the row declared on the state's schedule form (or deterministic slug for dynamic rows such as individual leases)."
   - name: printed_label
     type: text
-    description: "Row label as printed in the source document."
+    nullable: true
+    description: "Row or column label as printed in the source document; null when a header cannot be assembled cleanly without fragments."
   - name: section
     type: text
     nullable: true

@@ -100,13 +100,13 @@ columns:
   - name: observed_basis
     type: text
     nullable: true
-    description: "Basis of the observed figure (`actual`, `plan`, or supplement column); null where not applicable."
-    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
+    description: "Basis of the observed figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
   - name: expected_basis
     type: text
     nullable: true
-    description: "Basis of the expected/reference figure (`actual`, `plan`, or supplement column); null where not applicable."
-    codes: [actual, plan, supplement_previous, supplement_change, supplement_new]
+    description: "Basis of the expected/reference figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
   - name: note
     type: text
     nullable: true

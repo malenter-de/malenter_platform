@@ -61,12 +61,12 @@ Providing both or neither raises `ValueError` at construction time.
 |---|---|---|
 | `schedule` | `str` | Statutory schedule key from `StateProfile` |
 | `row_key` | `str` | Stable semantic row key from `StateProfile` (or deterministic item slug for dynamic schedules such as lease contracts) |
-| `printed_label` | `str` | Row label as printed on the page |
+| `printed_label` | `str \| null` | Row or column label as printed on the page, or `null` when a column header cannot be assembled safely without fragments |
 | `row_order` | `int` | 1-based printed order of the row within the schedule |
 | `is_total` | `bool` | Whether the row is a printed total or subtotal |
 | `column_meaning` | `str` | Semantic meaning of the column (`opening_stock`, `closing_stock`, `stock_at_date`, `inflow`, `outflow`, `addition`, `withdrawal`, `change`, `change_pct`, `plan`, `actual`, `maturity_lt_1y`, `maturity_1_5y`, `maturity_gt_5y`, `maturity_year`, `per_resident_printed`, `carryover_authorisation`, `memo_borrowing`) |
-| `basis` | `"actual" \| "plan" \| "supplement_previous" \| "supplement_change" \| "supplement_new" \| null` | Basis of the figure, or `null` where not applicable |
-| `basis_inferred` | `bool` | `true` when `basis` was inferred from year lag rather than printed explicitly |
+| `basis` | `"actual" \| "plan" \| "unstated" \| "supplement_previous" \| "supplement_change" \| "supplement_new" \| null` | Basis of the figure (`unstated` when a non-accounts document prints a year without a plan/actual label), or `null` where not applicable |
+| `basis_inferred` | `bool` | `true` when `basis` was inferred from explicit document structure rather than printed on the row/column |
 | `fiscal_year` | `int \| null` | Fiscal year the figure refers to (`null` when not tied to one fiscal year) |
 | `as_of_date` | `str \| null` | ISO date `YYYY-MM-DD` when the column prints a balance date (for example `2025-12-31` or `2026-01-01`), or `null` |
 | `maturity_year` | `int \| null` | Target maturity year for commitment-maturity schedules, or `null` |
@@ -74,7 +74,8 @@ Providing both or neither raises `ValueError` at construction time.
 | `amount` | `str` (exact decimal) | Exact decimal value scaled to `unit` |
 | `unit` | `"EUR" \| "EUR_per_resident" \| "percent" \| "FTE"` | Unit of `amount` |
 | `precision_eur` | `int \| null` | Source rounding step in euros (`1`, `1000`, `10000`, etc.), or `null` for non-monetary units |
-| `page` | `int \| null` | 1-based PDF page (mutually exclusive with `source_line`) |
+| `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
+| `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `section` | `str \| null` | Optional section heading under which the row stands |
 | `footnote_marks` | `str[]` | Footnote markers attached to the row or column |
@@ -91,7 +92,8 @@ Providing both or neither raises `ValueError` at construction time.
 | `computed_value` | `str` (exact decimal) | Value recomputed from printed component rows/columns |
 | `tolerance` | `str` (exact decimal) | Allowed rounding tolerance for the table's printed precision |
 | `status` | `"exact" \| "rounding" \| "failed"` | Arithmetic check verdict |
-| `page` | `int \| null` | 1-based PDF page (mutually exclusive with `source_line`) |
+| `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
+| `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `note` | `str \| null` | Optional diagnostic note |
 
@@ -101,5 +103,6 @@ Providing both or neither raises `ValueError` at construction time.
 |---|---|---|
 | `schedule` | `str` | Schedule key whose heading matched, or `unknown` for an undecodable/scanned candidate page |
 | `reason` | `str` | Plain reason why the page could not be read |
-| `page` | `int \| null` | 1-based PDF page (mutually exclusive with `source_line`) |
+| `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
+| `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
