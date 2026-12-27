@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -82,19 +81,8 @@ ARCHIVE_DOCS: tuple[tuple[str, str, int, int | None], ...] = (
 )
 
 
-def _archive_dir() -> Path:
-    raw = os.environ.get("BUDGET_PDF_ARCHIVE")  # noqa: TID251 test gate for local archive
-    if not raw:
-        pytest.skip("BUDGET_PDF_ARCHIVE names no archive of the budget documents")
-    path = Path(raw)
-    if not path.is_dir():
-        pytest.skip(f"BUDGET_PDF_ARCHIVE does not exist: {path}")
-    return path
-
-
-def test_real_archive_schedules_map_reconcile_answer_and_validate() -> None:
+def test_real_archive_schedules_map_reconcile_answer_and_validate(archive: Path) -> None:
     """Review 3 M4: full 17-PDF schedule pipeline from reader through OpenAPI-validated answer."""
-    archive = _archive_dir()
     by_name = {p.name: p for p in archive.rglob("*.pdf")}
     inst = load_instance(INSTANCE_DIR)
     profile = inst.profile

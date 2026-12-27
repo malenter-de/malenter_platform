@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -447,3 +448,19 @@ def test_manifest_without_release_is_valid_and_rejects_compare_or_freeze(tmp_pat
     assert list(validator.iter_errors(tomllib.loads(bad_frz_text)))
     with pytest.raises(datasets.DatasetRegistryError, match="freeze"):
         datasets.load_dataset_manifest(bad_frz)
+
+
+def test_only_a_conftest_reads_the_variable_of_an_archive() -> None:
+    """``just test-archive`` keeps the tests that ask for a declared archive fixture.
+
+    A test that reads the variable itself is skipped by ``just test`` and deselected by
+    ``just test-archive``: it runs under no command at all.
+    """
+    reads = re.compile(r"""environ(?:\.get\(|\[)\s*["'][A-Z_]*ARCHIVE["']""")
+    repo = Path(__file__).resolve().parents[4]
+    found = [
+        path.relative_to(repo).as_posix()
+        for path in sorted(repo.glob("packages/*/tests/**/*.py"))
+        if path.name != "conftest.py" and reads.search(path.read_text(encoding="utf-8"))
+    ]
+    assert found == []

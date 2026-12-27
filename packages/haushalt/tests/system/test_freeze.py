@@ -198,7 +198,11 @@ def test_answers_and_freeze_against_published_under_malenter_api(
         check=False,
     )
     assert run.returncode == 0, run.stderr
-    assert run.stderr == ""
+    # No population is released here, and the freeze says so; it says nothing else.
+    assert run.stderr.splitlines() == [
+        f"warning: no released population answer for {sample_release.release.ars}; "
+        "debt_per_resident series will be empty"
+    ]
     assert str(len(expected_by_path)) in run.stdout
 
     actual_files = {p.relative_to(cli_dir).as_posix() for p in cli_dir.rglob("*.json")}
