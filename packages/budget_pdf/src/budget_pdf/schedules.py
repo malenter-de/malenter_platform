@@ -1251,10 +1251,13 @@ def _parse_dynamic_rows_year_cols(
     year_line_idx: int | None = None
     year_words: list[tuple[int, Word]] = []
     for i, line in enumerate(notice_lines):
-        yrs = [(int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)]
-        if len(yrs) >= 3:
+        yrs = sorted(
+            ((int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)),
+            key=lambda pair: pair[1].centre,
+        )
+        if len(yrs) >= 3 or (len(yrs) == 2 and yrs[1][0] - yrs[0][0] == 1):
             year_line_idx = i
-            year_words = sorted(yrs, key=lambda pair: pair[1].centre)
+            year_words = yrs
             break
     if year_line_idx is None:
         if notice is not None:
@@ -1279,7 +1282,17 @@ def _parse_dynamic_rows_year_cols(
     )
     max_dist = max(24.0, col_spacing * 0.62)
 
-    # Skip optional sub-header lines (e.g. `Beginn Ende in EUR ...` or `2020 2021 ...` units)
+    # Determine left label boundary before optional date-range columns (e.g. Beginn / Ende)
+    label_max_x = first_val_x
+    if form.date_column_tokens:
+        for hline in lines[max(0, year_line_idx - 1) : year_line_idx + 2]:
+            for w in hline.words:
+                if w.x0 < first_val_x and any(
+                    tok in w.text.lower() for tok in form.date_column_tokens
+                ):
+                    label_max_x = min(label_max_x, w.x0 - 8.0)
+
+    # Skip optional sub-header lines (e.g. `Grund`, `Beginn Ende in EUR ...`)
     body_start = year_line_idx + 1
     while body_start < len(lines):
         low = _norm_ws(lines[body_start].text).lower()
@@ -1295,10 +1308,11 @@ def _parse_dynamic_rows_year_cols(
     body_lines = lines[body_start:]
     footnotes = _collect_footnotes(body_lines, form)
 
-    # Collect entries; handle both inline (label + numbers) and split (numbers on line above label)
-    entries: list[tuple[str, dict[int, tuple[Decimal, str]]]] = []
-    pending_nums: dict[int, tuple[Decimal, str]] | None = None
-    pending_label: list[str] = []
+    # Collect numeric lines and standalone label lines, then attach each standalone label
+    # line to its vertically nearest numeric row (handles inline, label-below, and
+    # centered 3-line blocks uniformly across layouts).
+    num_rows: list[tuple[float, list[tuple[float, str]], dict[int, tuple[Decimal, str]]]] = []
+    standalone_labels: list[tuple[float, str]] = []
 
     for line in body_lines:
         if _is_stop_heading(line, form):
@@ -1308,7 +1322,7 @@ def _parse_dynamic_rows_year_cols(
         # Strip standalone `€` words while preserving numbers
         filtered = [w for w in _filter_superscripts(line.words) if w.text not in {"€", "EUR"}]
         clean_words = _join_adjacent_numeric_words(filtered)
-        left_words = [w for w in clean_words if w.x0 < first_val_x]
+        left_words = [w for w in clean_words if w.x0 < label_max_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
@@ -1324,38 +1338,25 @@ def _parse_dynamic_rows_year_cols(
                 if parsed is not None:
                     vals[int(ckey)] = (parsed, w.text)
 
-        if vals and label_clean:
-            if pending_nums is not None:
-                lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
-                entries.append((lbl, pending_nums))
-                pending_nums = None
-                pending_label = []
-            full_lbl = _norm_ws(" ".join([*pending_label, label_clean]))
-            pending_label = []
-            entries.append((full_lbl, vals))
-        elif vals and not label_clean:
-            if pending_nums is not None:
-                lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
-                entries.append((lbl, pending_nums))
-                pending_label = []
-            if pending_label:
-                entries.append((_norm_ws(" ".join(pending_label)), vals))
-                pending_label = []
-            else:
-                pending_nums = vals
+        if vals:
+            parts: list[tuple[float, str]] = [(line.y0, label_clean)] if label_clean else []
+            num_rows.append((line.y0, parts, vals))
         elif label_clean:
-            if pending_nums is not None:
-                entries.append((label_clean, pending_nums))
-                pending_nums = None
-            else:
-                pending_label.append(label_clean)
+            standalone_labels.append((line.y0, label_clean))
 
-    if pending_nums is not None:
-        lbl = _norm_ws(" ".join(pending_label)) or f"item_{len(entries) + 1}"
-        entries.append((lbl, pending_nums))
-
-    if not entries:
+    if not num_rows:
         return None
+
+    for lbl_y, lbl_txt in standalone_labels:
+        nearest_idx = min(range(len(num_rows)), key=lambda i: abs(num_rows[i][0] - lbl_y))
+        if abs(num_rows[nearest_idx][0] - lbl_y) <= 12.0:
+            num_rows[nearest_idx][1].append((lbl_y, lbl_txt))
+
+    entries: list[tuple[str, dict[int, tuple[Decimal, str]]]] = []
+    for idx_r, (_ny, parts, vals) in enumerate(num_rows, start=1):
+        ordered_parts = [txt for _y, txt in sorted(parts, key=lambda item: -item[0])]
+        lbl = _norm_ws(" ".join(ordered_parts)) or f"item_{idx_r}"
+        entries.append((lbl, vals))
 
     out_rows: list[ScheduleRow] = []
     seen_slugs: dict[str, int] = {}

@@ -129,6 +129,7 @@ class StatutoryScheduleForm:
     cross_schedule_priority: int = 0
     # State-language header/section/column classification tokens consumed by budget_pdf.schedules.
     header_skip_tokens: tuple[str, ...] = ()
+    date_column_tokens: tuple[str, ...] = ()
     memo_section_token: str | None = "nachrichtlich"
     total_row_token: str | None = "summe"
     skip_column_tokens: tuple[str, ...] = ()
@@ -622,6 +623,7 @@ SH_CREDIT_LIKE_NR9_FORM = StatutoryScheduleForm(
         ("übersicht über die kreditähnlichen rechtsgeschäfte",),
     ),
     header_skip_tokens=(
+        "grund",
         "beginn",
         "ende",
         "vertrags",
@@ -630,6 +632,7 @@ SH_CREDIT_LIKE_NR9_FORM = StatutoryScheduleForm(
         "in teur",
         "gesamt",
     ),
+    date_column_tokens=("beginn", "ende"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     footer_line_patterns=_SH_COMMON_FOOTER_PATTERNS,
