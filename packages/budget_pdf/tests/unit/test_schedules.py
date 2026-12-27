@@ -2450,7 +2450,15 @@ def test_refusal_reasons_use_typed_schedule_refusal_error_without_english_string
         lines=[
             _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
             _line([_w(50, "in Mrd. EUR", 740)]),
-            _line([_w(50, "1", 710), _w(150, "2", 710), _w(220, "3", 710), _w(290, "4", 710)]),
+            _line(
+                [
+                    _w(50, "1", 710),
+                    _w(150, "2", 710),
+                    _w(220, "3", 710),
+                    _w(290, "4", 710),
+                    _w(360, "5", 710),
+                ]
+            ),
         ],
     )
     with pytest.raises(ScheduleRefusalError) as exc_unit:
@@ -2462,7 +2470,7 @@ def test_refusal_reasons_use_typed_schedule_refusal_error_without_english_string
             tolerant=False,
         )
     assert exc_unit.value.reason_code == "unknown_unit"
-    assert "Mrd. EUR" in exc_unit.value.detail_de
+    assert "mrd. eur" in exc_unit.value.detail_de.lower()
 
     # 2. Conflicting units raises ScheduleRefusalError with reason_code='conflicting_units'
     mixed_unit_page = Page(
@@ -2470,7 +2478,15 @@ def test_refusal_reasons_use_typed_schedule_refusal_error_without_english_string
         lines=[
             _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
             _line([_w(50, "in TEUR", 740), _w(200, "in Mio. EUR", 740)]),
-            _line([_w(50, "1", 710), _w(150, "2", 710), _w(220, "3", 710), _w(290, "4", 710)]),
+            _line(
+                [
+                    _w(50, "1", 710),
+                    _w(150, "2", 710),
+                    _w(220, "3", 710),
+                    _w(290, "4", 710),
+                    _w(360, "5", 710),
+                ]
+            ),
         ],
     )
     with pytest.raises(ScheduleRefusalError) as exc_mix:
