@@ -1936,3 +1936,21 @@ def test_printed_labels_on_real_geometry_nr2_nr17_and_annex42_and_null_fallback(
     inv_row = next(r for r in t_ax.rows if r.row_key == "investment_loans")
     assert inv_row.printed_label is not None
     assert "Verbindlichkeiten aus Krediten für Investitionen" in inv_row.printed_label
+
+
+def test_unreadable_coded_block_reports_page_span_with_page_end() -> None:
+    """Finding 9: multi-page coded-font blocks expose both page and page_end on ScheduleUnreadable."""
+    profile = get_state_profile("SH")
+    pages = [
+        Page(number=8, lines=[_line([_w(50, "Schlussbilanz 2019", 720)])]),
+        Page(number=9, lines=[], unknown=50, repaired=0),
+        Page(number=10, lines=[], unknown=50, repaired=0),
+        Page(number=11, lines=[], unknown=50, repaired=0),
+        Page(number=12, lines=[_line([_w(50, "Anlagenspiegel", 720)])]),
+    ]
+    reading = read_schedules_pages(
+        pages, document_kind="annual_accounts", document_year=2019, profile=profile
+    )
+    liab_u = next(u for u in reading.unreadable if u.schedule == "liabilities_maturity")
+    assert liab_u.page == 9
+    assert liab_u.page_end == 11

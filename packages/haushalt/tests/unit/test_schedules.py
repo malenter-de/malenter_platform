@@ -2180,3 +2180,38 @@ def test_promoted_point_and_debt_per_resident_name_source_schedule(
     dpr_2021 = next(p for p in dpr_series["points"] if p["fiscal_year"] == 2021)
     assert dpr_2021["schedule"] == "debt_overview_report"
     assert dpr_2021["page"] == 57
+
+
+def test_unreadable_page_end_propagates_to_schedules_and_documents_answers(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Finding 9: page_end on an unreadable span propagates to getSchedules and documents."""
+    profile = get_state_profile("SH")
+    rec = reconcile_schedules((), profile=profile)
+    doc0 = replace(
+        sample_release.documents[0],
+        schedules_unreadable=(
+            {
+                "page": 9,
+                "page_end": 52,
+                "schedule": "liabilities_maturity",
+                "reason": "Nicht lesbar auf den Seiten 9–52.",
+            },
+        ),
+    )
+    enriched = replace(
+        sample_release,
+        documents=(doc0, *sample_release.documents[1:]),
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    ars = sample_release.release.ars
+    answer = build_schedules_answer(enriched, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+    assert answer["unreadable"][0]["page"] == 9
+    assert answer["unreadable"][0]["page_end"] == 52
