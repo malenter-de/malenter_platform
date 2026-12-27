@@ -565,4 +565,26 @@ test("M1/M2: every glossary phrase in running text inside <main> is linked on it
 	for (const id of ["quorum", "gueltige-stimmen"]) {
 		assert.match(dvHtml, new RegExp(`data-term="${id}"`), `/abstimmungen/ must link ${id}`);
 	}
+
+	// M1 (Review 1): hardcode "Pp." / "pp" (not imported from terms.ts) and assert the first bar
+	// comparison in DE and EN links prozentpunkte and is not preceded by an unlinked Pp./pp.
+	for (const [rel, unitRe] of [
+		["wahl/bundestagswahl-2025/index.html", /\bPp\./],
+		["en/election/bundestagswahl-2025/index.html", /\bpp\b/],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+		const firstComp = main.match(/<p[^>]*data-bar-comparison[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
+		assert.ok(firstComp.length > 0, `${rel}: missing data-bar-comparison`);
+		assert.match(
+			firstComp,
+			/class="wa-term-keep"[^>]*>[\s\S]*?data-term="prozentpunkte"/,
+			`${rel}: first bar comparison must wrap number + Pp./pp in .wa-term-keep with data-term="prozentpunkte"`,
+		);
+		const stream = extractRunningTextWithTermMarkers(main);
+		const markerIdx = stream.indexOf("\uE000TERM:prozentpunkte\uE001");
+		assert.ok(markerIdx >= 0, `${rel}: missing prozentpunkte term marker in running text`);
+		const beforeMarker = stream.slice(0, markerIdx);
+		assert.doesNotMatch(beforeMarker, unitRe, `${rel}: unlinked Pp./pp appeared before data-term="prozentpunkte"`);
+	}
 });
