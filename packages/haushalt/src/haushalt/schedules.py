@@ -1517,17 +1517,14 @@ def reconcile_schedules(
         fs_kind = "actual" if a.basis == "actual" else "plan"
         doc_key = (a.source_plan_year, a.source_supplement or 0, a.fiscal_year, fs_kind)
         if (a.schedule, a.row_key) in core_loan_borrowing_keys and a.column_meaning == "inflow":
-            fs_ref = (
-                borr_by_plan.get(doc_key)
-                if borr_by_plan
-                else borr_map.get((a.fiscal_year, fs_kind))
-            )
-            if (
-                fs_ref is None
-                and a.source_kind == "annual_accounts"
-                and (a.fiscal_year, fs_kind) in borr_map
-            ):
-                fs_ref = borr_map[(a.fiscal_year, fs_kind)]
+            if fs_kind == "actual":
+                fs_ref = borr_map.get((a.fiscal_year, "actual"))
+            else:
+                fs_ref = (
+                    borr_by_plan.get(doc_key)
+                    if borr_by_plan
+                    else borr_map.get((a.fiscal_year, "plan"))
+                )
             if fs_ref is not None:
                 fs_amt, fs_sha, fs_page = fs_ref
                 _emit_fs_flow_check(
@@ -1540,15 +1537,14 @@ def reconcile_schedules(
                     fs_page=fs_page,
                 )
         elif (a.schedule, a.row_key) in core_loan_redemption_keys and a.column_meaning == "outflow":
-            fs_ref = (
-                red_by_plan.get(doc_key) if red_by_plan else red_map.get((a.fiscal_year, fs_kind))
-            )
-            if (
-                fs_ref is None
-                and a.source_kind == "annual_accounts"
-                and (a.fiscal_year, fs_kind) in red_map
-            ):
-                fs_ref = red_map[(a.fiscal_year, fs_kind)]
+            if fs_kind == "actual":
+                fs_ref = red_map.get((a.fiscal_year, "actual"))
+            else:
+                fs_ref = (
+                    red_by_plan.get(doc_key)
+                    if red_by_plan
+                    else red_map.get((a.fiscal_year, "plan"))
+                )
             if fs_ref is not None:
                 fs_amt, fs_sha, fs_page = fs_ref
                 _emit_fs_flow_check(
