@@ -2398,3 +2398,130 @@ def test_ve_matrix_supplement_classifies_columns_from_form_tokens_and_separates_
     assert by_basis[(2027, "supplement_previous")] == ("maturity_year", Decimal("200000"))
     assert by_basis[(2027, "supplement_change")] == ("change", Decimal("50000"))
     assert by_basis[(2027, "supplement_new")] == ("maturity_year", Decimal("250000"))
+
+
+def test_nr17_does_not_hardcode_million_default_when_form_omits_default_unit() -> None:
+    """Review 2 L3: Nr. 17 reader must not default to 1_000_000 when form.default_unit_eur is None."""
+    from dataclasses import replace
+
+    sh_nr17 = get_state_profile("SH").schedule_form("total_debt_nr17")
+    form_no_default = replace(sh_nr17, default_unit_eur=None)
+
+    # Horizontal layout (columns 1..14) with no printed monetary unit header
+    col_xs = [60 + i * 32 for i in range(14)]
+    horizontal_page = Page(
+        number=70,
+        lines=[
+            _line([_w(50, "Nr. 17 Übersicht über die Gesamtverschuldung", 760)]),
+            _line([_w(col_xs[i], str(i + 1), 720) for i in range(14)]),
+            _line(
+                [
+                    _w(col_xs[0], "2024", 690),
+                    _w(col_xs[1], "15", 690),
+                    _w(col_xs[8], "15", 690),
+                    _w(col_xs[13], "15", 690),
+                ]
+            ),
+        ],
+    )
+    rows, _checks, unit_eur, _footnotes = parse_nr17_schedule_page(
+        horizontal_page,
+        start_idx=0,
+        document_kind="budget_plan",
+        document_year=2024,
+        form=form_no_default,
+    )
+    assert unit_eur == 1
+    core_2024 = next(r for r in rows if r.row_key == "core_loans" and r.fiscal_year == 2024)
+    assert core_2024.amount == Decimal("15")
+
+
+def test_refusal_reasons_use_typed_schedule_refusal_error_without_english_string_matching() -> None:
+    """Review 2 L6: parser refusals carry typed reason_code and German detail_de."""
+    from budget_pdf.schedules import _format_refusal_reason_de
+    from malenter.schedule_reading import ScheduleRefusalError
+
+    profile = get_state_profile("SH")
+    nr17_form = profile.schedule_form("total_debt_nr17")
+
+    # 1. Unknown unit raises ScheduleRefusalError with reason_code='unknown_unit'
+    bad_unit_page = Page(
+        number=12,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
+            _line([_w(50, "in Mrd. EUR", 740)]),
+            _line([_w(50, "1", 710), _w(150, "2", 710), _w(220, "3", 710), _w(290, "4", 710)]),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_unit:
+        read_schedules_pages(
+            [bad_unit_page],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=profile,
+            tolerant=False,
+        )
+    assert exc_unit.value.reason_code == "unknown_unit"
+    assert "Mrd. EUR" in exc_unit.value.detail_de
+
+    # 2. Conflicting units raises ScheduleRefusalError with reason_code='conflicting_units'
+    mixed_unit_page = Page(
+        number=13,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
+            _line([_w(50, "in TEUR", 740), _w(200, "in Mio. EUR", 740)]),
+            _line([_w(50, "1", 710), _w(150, "2", 710), _w(220, "3", 710), _w(290, "4", 710)]),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_mix:
+        read_schedules_pages(
+            [mixed_unit_page],
+            document_kind="budget_plan",
+            document_year=2025,
+            profile=profile,
+            tolerant=False,
+        )
+    assert exc_mix.value.reason_code == "conflicting_units"
+    assert "widersprüchliche Geldeinheiten" in exc_mix.value.detail_de
+
+    # 3. Transposed Nr. 17 numeric row without row number/unit raises ScheduleRefusalError
+    bad_row_page = Page(
+        number=71,
+        lines=[
+            _line([_w(50, "Nr. 17 Übersicht über die Gesamtverschuldung", 760)]),
+            _line([_w(240, "2022", 720), _w(300, "2023", 720), _w(360, "2024", 720)]),
+            _line(
+                [
+                    _w(50, "Unbekannte Zeile ohne Nummer", 690),
+                    _w(240, "1,20", 690),
+                    _w(300, "1,40", 690),
+                    _w(360, "1,50", 690),
+                ]
+            ),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_row:
+        parse_nr17_schedule_page(
+            bad_row_page,
+            start_idx=0,
+            document_kind="budget_plan",
+            document_year=2024,
+            form=nr17_form,
+        )
+    assert exc_row.value.reason_code == "missing_row_unit"
+    assert "Datenzeile ohne Zeilennummer" in exc_row.value.detail_de
+
+    # 4. Formatter reads detail_de directly and does NOT parse English prose from plain ValueError
+    typed_exc = ScheduleRefusalError(
+        "opaque internal text",
+        reason_code="custom_refusal",
+        detail_de="benutzerdefinierte deutsche Begründung.",
+    )
+    assert (
+        _format_refusal_reason_de("§ 6 Abs. 1 Nr. 2 GemHVO SH", 9, typed_exc)
+        == "§ 6 Abs. 1 Nr. 2 GemHVO SH auf Seite 9 nicht lesbar: benutzerdefinierte deutsche Begründung."
+    )
+    plain_exc = ValueError("unknown monetary unit 'X' with duplicate stray cells")
+    plain_msg = _format_refusal_reason_de("§ 6 Abs. 1 Nr. 2 GemHVO SH", 9, plain_exc)
+    assert "unbekannte Geldeinheit" not in plain_msg
+    assert "Tabellenstruktur konnte nicht eindeutig geprüft werden." in plain_msg

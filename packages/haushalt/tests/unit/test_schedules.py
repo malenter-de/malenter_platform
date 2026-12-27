@@ -4541,3 +4541,49 @@ def test_ve_plan_year_rows_do_not_emit_false_definition_change(
     ser = next(s for s in ve_out["series"] if s["row_key"] == "ve_plan_2024")
     assert ser["breaks"] == []
     assert all(p["definition_change"] is None for p in ser["points"])
+
+
+def test_map_schedules_raises_typed_schedule_refusal_error() -> None:
+    """Review 2 L6: map_schedules raises ScheduleRefusalError with German detail_de."""
+    from malenter.schedule_reading import ScheduleRefusalError
+
+    profile = get_state_profile("SH")
+    dup_row = ScheduleRow(
+        schedule="loans_nr2",
+        row_key="loans_closing",
+        printed_label="Stand am 31.12.",
+        row_order=1,
+        column_meaning="closing_stock",
+        amount=Decimal("1000"),
+        unit="EUR",
+        basis="plan",
+        fiscal_year=2025,
+        as_of_date="2025-12-31",
+        precision_eur=1000,
+        page=10,
+    )
+    dup_tbl = ScheduleTable(
+        schedule="loans_nr2",
+        legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+        title="Nr. 2",
+        pages=(10,),
+        unit_eur=1000,
+        rows=(dup_row, dup_row),
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_dup:
+        map_schedules((dup_tbl,), profile=profile)
+    assert exc_dup.value.reason_code == "duplicate_cell"
+    assert "doppelte Tabellenzelle" in exc_dup.value.detail_de
+
+    unknown_tbl = ScheduleTable(
+        schedule="undeclared_schedule_xyz",
+        legal_reference="§ 99",
+        title="Unbekannt",
+        pages=(11,),
+        unit_eur=1,
+        rows=(),
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_unk:
+        map_schedules((unknown_tbl,), profile=profile)
+    assert exc_unk.value.reason_code == "undeclared_schedule"
+    assert "unbekannte Pflichtübersicht" in exc_unk.value.detail_de
