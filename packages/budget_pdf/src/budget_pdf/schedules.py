@@ -2346,14 +2346,27 @@ def _parse_numbered_section_rows_cols(
                 last_row_indices = []
                 last_row_y = None
             elif left_text and not (section_re is not None and section_re.fullmatch(left_text)):
-                # Trailing continuation lines below a wrapped numeric row (e.g. lowercase
-                # clause continuation of row 3.10) attach to the just-emitted row rather than
+                # Trailing continuation lines below a wrapped numeric row (e.g. row 3.10 wrapping
+                # across lines below the numbers) attach to the just-emitted row rather than
                 # bleeding into the next row's pending label.
+                prev_lbl_tail = (
+                    out_rows[last_row_indices[0]].printed_label or "" if last_row_indices else ""
+                )
+                prev_toks = prev_lbl_tail.split()
+                prev_last = prev_toks[-1] if prev_toks else ""
+                prev_incomplete = bool(
+                    last_row_indices
+                    and (
+                        len(prev_toks) <= 1
+                        or prev_lbl_tail.endswith((",", "-"))
+                        or (prev_last[:1].islower() and prev_last not in {"ist", "sind"})
+                    )
+                )
                 if (
                     last_row_indices
                     and last_row_y is not None
                     and abs(last_row_y - line.y0) <= 15.0
-                    and left_text[:1].islower()
+                    and (left_text[:1].islower() or prev_incomplete)
                 ):
                     for r_idx in last_row_indices:
                         prev_lbl = out_rows[r_idx].printed_label or ""
@@ -2363,6 +2376,11 @@ def _parse_numbered_section_rows_cols(
                         )
                     last_row_y = line.y0
                 else:
+                    if pending_code is not None:
+                        # A blank coded row above (e.g. 3.9 with no values) does not own
+                        # wrapped heading lines that precede the next row (e.g. 3.10).
+                        pending_code = None
+                        pending_label_parts = []
                     pending_label_parts.append(left_text)
                     pending_last_y = line.y0
                     last_row_indices = []
@@ -2371,26 +2389,28 @@ def _parse_numbered_section_rows_cols(
 
         if code_m:
             row_code = code_m.group(1)
+            rest_after_code = left_text[code_m.end() :].strip()
             if (
                 pending_code is None
                 and pending_label_parts
                 and pending_last_y is not None
                 and abs(pending_last_y - line.y0) <= 15.0
             ):
-                rest_after_code = left_text[code_m.end() :].strip()
                 row_label = _norm_ws(" ".join([row_code, *pending_label_parts, rest_after_code]))
             else:
                 row_label = left_text
+            match_label = left_text if rest_after_code else row_label
         else:
             row_code = pending_code
             row_label = _norm_ws(" ".join([*pending_label_parts, left_text]))
+            match_label = row_label
         pending_code = None
         pending_label_parts = []
         pending_last_y = None
 
         # Match by label_tokens FIRST (longest token match, breaking ties by code) so both
         # duplicate printed codes (Plan 2022 p.18) and substring pairs (2.3 vs 2.4) map right!
-        matched = _match_row_spec(row_code, row_label.lower(), form.rows, prefer_label_first=True)
+        matched = _match_row_spec(row_code, match_label.lower(), form.rows, prefer_label_first=True)
         if matched is None:
             last_row_indices = []
             last_row_y = None
@@ -3934,6 +3954,7 @@ def read_schedules(
     document_kind: str,
     document_year: int,
     state: str,
+    tolerant: bool = False,
 ) -> ScheduleReading:
     """Read all statutory schedules from a PDF file using ``state``'s profile."""
     profile = get_state_profile(state)
@@ -3965,6 +3986,7 @@ def read_schedules(
         document_kind=document_kind,
         document_year=document_year,
         profile=profile,
+        tolerant=tolerant,
     )
     return ScheduleReading(
         tables=reading.tables,
