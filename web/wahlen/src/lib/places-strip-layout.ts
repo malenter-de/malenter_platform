@@ -27,6 +27,7 @@ export interface StripRowInput {
 export interface PlacesStripLayoutOptions {
 	readonly mode: "wide" | "narrow";
 	readonly width: number;
+	readonly defaultPlaceSlug?: string;
 }
 
 export interface LayoutStripDot {
@@ -39,6 +40,7 @@ export interface LayoutStripDot {
 	readonly labelX: number;
 	readonly labelY: number;
 	readonly hitPath: string;
+	readonly isInitialTabStop: boolean;
 	readonly ariaLabel: string;
 }
 
@@ -296,6 +298,26 @@ export function computePlacesStripLayout(
 	const plotTop = 4;
 	let cursorY = plotTop;
 
+	let tabStopRowId: string | null = null;
+	let tabStopPlaceSlug: string | null = null;
+	if (options.defaultPlaceSlug) {
+		for (const row of rowsInput) {
+			if (row.dots.some((d) => d.placeSlug === options.defaultPlaceSlug)) {
+				tabStopRowId = row.id;
+				tabStopPlaceSlug = options.defaultPlaceSlug;
+				break;
+			}
+		}
+	}
+	if (!tabStopRowId) {
+		for (const row of rowsInput) {
+			if (row.dots.length > 0) {
+				tabStopRowId = row.id;
+				break;
+			}
+		}
+	}
+
 	const overlayAcc = new Map<string, LayoutStripOverlayPoint[]>(placeOrder.map((slug) => [slug, []]));
 
 	const rows: LayoutStripRow[] = rowsInput.map((row, idx) => {
@@ -352,7 +374,7 @@ export function computePlacesStripLayout(
 		let minX = Number.POSITIVE_INFINITY;
 		let maxX = Number.NEGATIVE_INFINITY;
 		const earlierPoints: Array<{ cx: number; cy: number }> = [];
-		const layoutDots: LayoutStripDot[] = placed.map(({ dot, dy }) => {
+		const layoutDots: LayoutStripDot[] = placed.map(({ dot, dy }, dotIdx) => {
 			const cy = round1(rowCenterY + dy);
 			if (dot.cx < minX) minX = dot.cx;
 			if (dot.cx > maxX) maxX = dot.cx;
@@ -360,6 +382,8 @@ export function computePlacesStripLayout(
 			const labelX = round1(Math.max(plotLeft + halfLabelW, Math.min(options.width - halfLabelW - 2, dot.cx)));
 			const hitPath = buildDotHitPath(dot.cx, hitR, rowBandTop, rowBandBottom, holeR, earlierPoints);
 			earlierPoints.push({ cx: dot.cx, cy });
+			const isInitialTabStop =
+				row.id === tabStopRowId && (tabStopPlaceSlug !== null ? dot.placeSlug === tabStopPlaceSlug : dotIdx === 0);
 
 			const overlayList = overlayAcc.get(dot.placeSlug);
 			if (overlayList) {
@@ -384,6 +408,7 @@ export function computePlacesStripLayout(
 				labelX,
 				labelY,
 				hitPath,
+				isInitialTabStop,
 				ariaLabel: dot.ariaLabel,
 			};
 		});

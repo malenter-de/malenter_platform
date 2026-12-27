@@ -22,8 +22,20 @@ const ct = $derived(copy[locale].charts);
 const placeOrder = $derived(model.places.map((p) => p.slug));
 const selectId = $derived(`${model.idPrefix}-select`);
 
-const wideLayout = $derived(computePlacesStripLayout(model.rows, placeOrder, { mode: "wide", width: 780 }));
-const narrowLayout = $derived(computePlacesStripLayout(model.rows, placeOrder, { mode: "narrow", width: 320 }));
+const wideLayout = $derived(
+	computePlacesStripLayout(model.rows, placeOrder, {
+		mode: "wide",
+		width: 780,
+		defaultPlaceSlug: model.defaultPlaceSlug,
+	}),
+);
+const narrowLayout = $derived(
+	computePlacesStripLayout(model.rows, placeOrder, {
+		mode: "narrow",
+		width: 320,
+		defaultPlaceSlug: model.defaultPlaceSlug,
+	}),
+);
 </script>
 
 {#snippet renderStripSvg(layout: PlacesStripLayout, cssClass: string, descId: string)}
@@ -118,18 +130,18 @@ const narrowLayout = $derived(computePlacesStripLayout(model.rows, placeOrder, {
 		</g>
 
 		<g class="strip-hit-layer" data-strip-hit-layer>
-			{#each layout.rows as row, rowIdx (row.id)}
-				{#each row.dots as dot, dotIdx (dot.placeSlug)}
+			{#each layout.rows as row (row.id)}
+				{#each row.dots as dot (dot.placeSlug)}
 					{@const isDefault = dot.placeSlug === model.defaultPlaceSlug}
-					{@const isTabStop = rowIdx === 0 && (model.defaultPlaceSlug ? isDefault : dotIdx === 0)}
 					<!-- biome-ignore lint/a11y/useSemanticElements: SVG dot hit target inside <svg> cannot be an HTML <button> -->
 					<g
 						class="strip-dot-hit"
 						role="button"
-						tabindex={isTabStop ? 0 : -1}
+						tabindex={dot.isInitialTabStop ? 0 : -1}
 						aria-pressed={isDefault ? "true" : "false"}
 						aria-label={dot.ariaLabel}
 						data-strip-dot={dot.placeSlug}
+						data-strip-row={row.id}
 					>
 						<path class="strip-hit-area" d={dot.hitPath} fill-rule="evenodd" />
 						<circle class="strip-hit-focus" cx={dot.cx} cy={dot.cy} r={layout.focusR} aria-hidden="true" />
