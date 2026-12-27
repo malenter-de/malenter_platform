@@ -223,12 +223,36 @@ export interface ScheduleDebtYearRecord {
 	municipalEntEur: number | null;
 }
 
+export interface ScheduleDebtEnterpriseRecord {
+	year: number;
+	publicInstPt: ScheduleSeriesPoint | null;
+	publicInstEur: number | null;
+	municipalEntPt: ScheduleSeriesPoint | null;
+	municipalEntEur: number | null;
+}
+
+export interface ScheduleEnterpriseFootnote {
+	target: "public_institutions_gt50" | "municipal_enterprises";
+	text: string;
+}
+
+export interface RawScheduleBreak {
+	year: number;
+	kind: string;
+	note: string;
+	noteEn: string;
+}
+
 export interface ExtractedScheduleDebt {
 	firstAuditedYear: number;
 	lastAuditedYear: number;
 	firstPlannedYear: number | null;
 	lastPlannedYear: number | null;
 	years: readonly ScheduleDebtYearRecord[];
+	/** Enterprise figures printed for years before `firstAuditedYear` (M1). */
+	preAuditedEnterprises: readonly ScheduleDebtEnterpriseRecord[];
+	/** Documented breaks and `definition_change` markers on `core_loans` / `cash_loans` (M2). */
+	rawScheduleBreaks: readonly RawScheduleBreak[];
 	hasPublicInst: boolean;
 	hasMunicipalEnt: boolean;
 	hasPublicInstFootnote: boolean;
@@ -238,6 +262,36 @@ export interface ExtractedScheduleDebt {
 	coreLoansPrintedLabel: string | null;
 	cashLoansPrintedLabel: string | null;
 	enterpriseFootnotes: readonly string[];
+	enterpriseFootnoteEntries: readonly ScheduleEnterpriseFootnote[];
+}
+
+function collectRawSeriesBreaks(seriesList: readonly (ScheduleSeries | null)[]): RawScheduleBreak[] {
+	const out: RawScheduleBreak[] = [];
+	const seen = new Set<string>();
+	for (const ser of seriesList) {
+		if (!ser) continue;
+		for (const brk of ser.breaks ?? []) {
+			if (brk.fiscal_year === null) continue;
+			const note = brk.note.trim();
+			const noteEn = brk.note_en.trim();
+			if (!note && !noteEn) continue;
+			const key = `${brk.fiscal_year}:${brk.kind}:${note}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push({ year: brk.fiscal_year, kind: brk.kind, note, noteEn });
+		}
+		for (const pt of ser.points) {
+			if (pt.fiscal_year === null || !pt.definition_change) continue;
+			const note = pt.definition_change.note.trim();
+			const noteEn = pt.definition_change.note_en.trim();
+			if (!note && !noteEn) continue;
+			const key = `${pt.fiscal_year}:${pt.definition_change.kind}:${note}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push({ year: pt.fiscal_year, kind: pt.definition_change.kind, note, noteEn });
+		}
+	}
+	return out.sort((a, b) => a.year - b.year);
 }
 
 /** Extract audited and planned core-budget debt rows and separated enterprise rows from `total_debt_nr17`. */
@@ -278,22 +332,64 @@ export function extractScheduleDebtData(
 	}
 	const sortedYears = [...allYearsSet].sort((a, b) => a - b);
 
+	const preAuditedYearsSet = new Set<number>();
+	for (const map of [pubInstMap, munEntMap]) {
+		for (const yr of map.keys()) {
+			if (yr < firstAuditedYear) preAuditedYearsSet.add(yr);
+		}
+	}
+	const sortedPreAuditedYears = [...preAuditedYearsSet].sort((a, b) => a - b);
+
 	const years: ScheduleDebtYearRecord[] = [];
+	const preAuditedEnterprises: ScheduleDebtEnterpriseRecord[] = [];
 	const footnoteSeen = new Set<string>();
+	const footnoteEntrySeen = new Set<string>();
 	const enterpriseFootnotes: string[] = [];
+	const enterpriseFootnoteEntries: ScheduleEnterpriseFootnote[] = [];
 	let hasPublicInstFootnote = false;
 	let hasMunicipalEntFootnote = false;
 
-	const collectFootnote = (raw: string | null | undefined, target: "pub" | "mun") => {
+	const collectFootnote = (
+		raw: string | null | undefined,
+		target: "public_institutions_gt50" | "municipal_enterprises",
+	) => {
 		if (!raw?.trim()) return;
 		const norm = normalizeFootnoteText(raw);
 		if (!norm) return;
-		if (target === "pub") hasPublicInstFootnote = true;
+		if (target === "public_institutions_gt50") hasPublicInstFootnote = true;
 		else hasMunicipalEntFootnote = true;
+		const entryKey = `${target}:${norm}`;
+		if (!footnoteEntrySeen.has(entryKey)) {
+			footnoteEntrySeen.add(entryKey);
+			enterpriseFootnoteEntries.push({ target, text: norm });
+		}
 		if (footnoteSeen.has(norm)) return;
 		footnoteSeen.add(norm);
 		enterpriseFootnotes.push(norm);
 	};
+
+	for (const yr of sortedPreAuditedYears) {
+		const pubPt = pubInstMap.get(yr) ?? null;
+		const munPt = munEntMap.get(yr) ?? null;
+		const publicInstEur = isUsablePoint(pubPt) ? pubPt.amount_eur : null;
+		const municipalEntEur = isUsablePoint(munPt) ? munPt.amount_eur : null;
+		collectFootnote(munPt?.footnote, "municipal_enterprises");
+		collectFootnote(pubPt?.footnote, "public_institutions_gt50");
+		if (
+			publicInstEur !== null ||
+			municipalEntEur !== null ||
+			pubPt?.status === "withdrawn" ||
+			munPt?.status === "withdrawn"
+		) {
+			preAuditedEnterprises.push({
+				year: yr,
+				publicInstPt: pubPt,
+				publicInstEur,
+				municipalEntPt: munPt,
+				municipalEntEur,
+			});
+		}
+	}
 
 	for (const yr of sortedYears) {
 		const isPlanned = yr > lastAuditedYear;
@@ -312,8 +408,8 @@ export function extractScheduleDebtData(
 		const publicInstEur = isUsablePoint(pubPt) ? pubPt.amount_eur : null;
 		const municipalEntEur = isUsablePoint(munPt) ? munPt.amount_eur : null;
 
-		collectFootnote(munPt?.footnote, "mun");
-		collectFootnote(pubPt?.footnote, "pub");
+		collectFootnote(munPt?.footnote, "municipal_enterprises");
+		collectFootnote(pubPt?.footnote, "public_institutions_gt50");
 
 		if (
 			coreLoansEur !== null ||
@@ -339,14 +435,20 @@ export function extractScheduleDebtData(
 	}
 
 	const plannedYears = years.filter((r) => r.kind === "planned" && r.coreSumEur !== null).map((r) => r.year);
+	const rawScheduleBreaks = collectRawSeriesBreaks([coreSeries, cashSeries]);
 	return {
 		firstAuditedYear,
 		lastAuditedYear,
 		firstPlannedYear: plannedYears.length > 0 ? Math.min(...plannedYears) : null,
 		lastPlannedYear: plannedYears.length > 0 ? Math.max(...plannedYears) : null,
 		years,
-		hasPublicInst: years.some((r) => r.publicInstEur !== null),
-		hasMunicipalEnt: years.some((r) => r.municipalEntEur !== null || r.municipalEntPt?.status === "withdrawn"),
+		preAuditedEnterprises,
+		rawScheduleBreaks,
+		hasPublicInst:
+			years.some((r) => r.publicInstEur !== null) || preAuditedEnterprises.some((r) => r.publicInstEur !== null),
+		hasMunicipalEnt:
+			years.some((r) => r.municipalEntEur !== null || r.municipalEntPt?.status === "withdrawn") ||
+			preAuditedEnterprises.some((r) => r.municipalEntEur !== null || r.municipalEntPt?.status === "withdrawn"),
 		hasPublicInstFootnote,
 		hasMunicipalEntFootnote,
 		publicInstPrintedLabel: pubInstSeries?.printed_label ?? null,
@@ -354,7 +456,22 @@ export function extractScheduleDebtData(
 		coreLoansPrintedLabel: coreSeries?.printed_label ?? null,
 		cashLoansPrintedLabel: cashSeries?.printed_label ?? null,
 		enterpriseFootnotes,
+		enterpriseFootnoteEntries,
 	};
+}
+
+/** Format enterprise footnotes with prefix and target column name (L8). */
+export function formatEnterpriseFootnotes(extracted: ExtractedScheduleDebt, locale: Locale): string[] {
+	if (extracted.enterpriseFootnoteEntries.length === 0) return [];
+	const dc = copy[locale].schedules.debt;
+	const pubLabel = resolveScheduleRowLabel("public_institutions_gt50", extracted.publicInstPrintedLabel, locale).label;
+	const munLabel = resolveScheduleRowLabel("municipal_enterprises", extracted.municipalEntPrintedLabel, locale).label;
+	return extracted.enterpriseFootnoteEntries.map((entry) =>
+		fill(dc.enterpriseFootnoteWithColumn, {
+			column: entry.target === "public_institutions_gt50" ? pubLabel : munLabel,
+			note: entry.text,
+		}),
+	);
 }
 
 export interface CoreDebtPerResidentMatch {
@@ -431,10 +548,24 @@ export function buildCoreDebtSummary(
 		};
 	}
 
-	const plannedRowsWithSum = extracted.years.filter(
-		(r) => r.kind === "planned" && r.coreSumEur !== null && r.coreLoansEur !== null && r.cashLoansEur !== null,
+	// L5: check the actual last planned year; if it lacks a core part (`coreSumEur === null`),
+	// omit the plan half rather than silently naming an earlier year as the end of the plan.
+	// M2: never compare audited and planned figures across a documented break between them.
+	const allPlannedRows = extracted.years.filter(
+		(r) => r.kind === "planned" && (r.coreLoansEur !== null || r.cashLoansEur !== null),
 	);
-	const lastPlanned = plannedRowsWithSum[plannedRowsWithSum.length - 1] ?? null;
+	const finalPlannedRow = allPlannedRows[allPlannedRows.length - 1] ?? null;
+	const hasCrossingBreak =
+		finalPlannedRow !== null &&
+		extracted.rawScheduleBreaks.some((b) => b.year > newestAudited.year && b.year <= finalPlannedRow.year);
+	const lastPlanned =
+		finalPlannedRow !== null &&
+		!hasCrossingBreak &&
+		finalPlannedRow.coreSumEur !== null &&
+		finalPlannedRow.coreLoansEur !== null &&
+		finalPlannedRow.cashLoansEur !== null
+			? finalPlannedRow
+			: null;
 
 	const auditedShort = formatEuroShort(newestAudited.coreSumEur, locale);
 	const auditedExact = formatEuroExact(newestAudited.coreSumEur, locale);
@@ -810,41 +941,101 @@ export function prepareReservesSectionModel(
 		.filter((v): v is number => typeof v === "number");
 	const eqLabel = resolveScheduleRowLabel("equity_total", eqTotalSeries?.printed_label, locale).label;
 
-	const chartSeries: HistorySeries = {
-		id: "equity_total",
-		label: eqLabel,
-		unitLabel: fsCopy.units.EUR,
-		colorSlot: "neutral",
-		colorShade: shadeForRank(0),
-		lineStyle: isLastAudited ? "solid" : "dashed",
-		markerShape: "circle",
-		seriesKind: isLastAudited ? "accounts" : "plan",
-		connectLine: true,
-		breakYears: eqBreakYears,
-		gapYears: yearsAsc.filter((y) => !isUsablePoint(eqTotalMap.get(y))),
-		points: yearsAsc.map((year) => {
-			const pt = eqTotalMap.get(year);
-			if (isUsablePoint(pt)) {
-				const fmt = formatStatValue(pt.amount_eur, "EUR", locale, { shortEur: true });
+	// L7: when audited and planned equity appear in one series, split them into a solid audited
+	// series and a separate dashed plan series so planned points are never drawn as audited accounts.
+	const auditedEqYears = usableTotalYears.filter((y) => {
+		const pt = eqTotalMap.get(y);
+		return pt !== undefined && isAuditedEqPt(pt);
+	});
+	const plannedEqYears = usableTotalYears.filter((y) => {
+		const pt = eqTotalMap.get(y);
+		return pt !== undefined && !isAuditedEqPt(pt);
+	});
+	const hasAuditedEq = auditedEqYears.length > 0;
+	const hasPlannedEq = plannedEqYears.length > 0;
+	const allGapYears = yearsAsc.filter((y) => !isUsablePoint(eqTotalMap.get(y)));
+	const panelSeries: HistorySeries[] = [];
+
+	if (hasAuditedEq) {
+		panelSeries.push({
+			id: hasPlannedEq ? "equity_total_audited" : "equity_total",
+			label: hasPlannedEq ? dev.accountsLegend : eqLabel,
+			unitLabel: fsCopy.units.EUR,
+			colorSlot: "neutral",
+			colorShade: shadeForRank(0),
+			lineStyle: "solid",
+			markerShape: "circle",
+			seriesKind: "accounts",
+			connectLine: true,
+			breakYears: eqBreakYears,
+			gapYears: allGapYears,
+			points: yearsAsc.map((year) => {
+				const pt = eqTotalMap.get(year);
+				if (isUsablePoint(pt) && isAuditedEqPt(pt)) {
+					const fmt = formatStatValue(pt.amount_eur, "EUR", locale, { shortEur: true });
+					return {
+						year,
+						value: pt.amount_eur,
+						display: fmt.display,
+						exact: fmt.exact,
+						markAlt: `${eqLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+					};
+				}
+				const isGap = !isUsablePoint(pt);
 				return {
 					year,
-					value: pt.amount_eur,
-					display: fmt.display,
-					exact: fmt.exact,
-					...(!isAuditedEqPt(pt) ? { isPlan: true } : {}),
-					markAlt: `${eqLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+					value: null,
+					display: null,
+					exact: null,
+					...(isGap ? { isGap: true } : {}),
+					markAlt: isGap
+						? `${eqLabel}, ${fill(copy[locale].development.missingYearAlt, { year })}`
+						: `${eqLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 				};
-			}
-			return {
-				year,
-				value: null,
-				display: null,
-				exact: null,
-				isGap: true,
-				markAlt: `${eqLabel}, ${fill(copy[locale].development.missingYearAlt, { year })}`,
-			};
-		}),
-	};
+			}),
+		});
+	}
+
+	if (hasPlannedEq) {
+		panelSeries.push({
+			id: hasAuditedEq ? "equity_total_planned" : "equity_total",
+			label: hasAuditedEq ? dev.planLegend : eqLabel,
+			unitLabel: fsCopy.units.EUR,
+			colorSlot: "neutral",
+			colorShade: shadeForRank(0),
+			lineStyle: "dashed",
+			markerShape: "circle",
+			seriesKind: "plan",
+			connectLine: true,
+			breakYears: eqBreakYears,
+			gapYears: hasAuditedEq ? [] : allGapYears,
+			points: yearsAsc.map((year) => {
+				const pt = eqTotalMap.get(year);
+				if (isUsablePoint(pt) && !isAuditedEqPt(pt)) {
+					const fmt = formatStatValue(pt.amount_eur, "EUR", locale, { shortEur: true });
+					return {
+						year,
+						value: pt.amount_eur,
+						display: fmt.display,
+						exact: fmt.exact,
+						isPlan: true,
+						markAlt: `${eqLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+					};
+				}
+				const isGap = !hasAuditedEq && !isUsablePoint(pt);
+				return {
+					year,
+					value: null,
+					display: null,
+					exact: null,
+					...(isGap ? { isGap: true } : {}),
+					markAlt: isGap
+						? `${eqLabel}, ${fill(copy[locale].development.missingYearAlt, { year })}`
+						: `${eqLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+				};
+			}),
+		});
+	}
 
 	const chartAlt = canCompare
 		? fill(rc.chartAlt, {
@@ -956,6 +1147,9 @@ export function prepareReservesSectionModel(
 		}
 	}
 
+	const reservesTableCaption =
+		hasAuditedEq && hasPlannedEq ? rc.tableCaptionMixed : hasPlannedEq ? rc.tableCaptionPlanned : rc.tableCaption;
+
 	return {
 		sectionId: "ruecklagen",
 		heading: rc.heading,
@@ -973,20 +1167,20 @@ export function prepareReservesSectionModel(
 					unitLabel: fsCopy.units.EUR,
 					yTicks: buildEuroTicks(eqVals, locale),
 					breaks: dedupBreakMarkers(eqBreaks, firstYear, lastYear),
-					gapYears: chartSeries.gapYears,
-					series: [chartSeries],
+					gapYears: allGapYears,
+					series: panelSeries,
 				},
 			],
 			breakNotes: eqBreaks,
-			hasPlanMarkers: !isLastAudited,
-			hasAccountsSeries: isLastAudited,
-			hasGapLabels: chartSeries.gapYears.length > 0,
+			hasPlanMarkers: hasPlannedEq,
+			hasAccountsSeries: hasAuditedEq,
+			hasGapLabels: allGapYears.length > 0,
 		},
 		columns,
 		tableTitle: rc.tableTitle,
 		tableSummary: rc.tableSummary,
 		tableRegionLabel: rc.tableRegionLabel,
-		tableCaption: rc.tableCaption,
+		tableCaption: reservesTableCaption,
 		tableRows,
 		sources: [...sourcesBySha.values()],
 		csvHref: buildCsvHref(csvHeaders, csvRows),
@@ -1090,7 +1284,15 @@ export function prepareScheduleDebtSection(params: {
 		(b) => statFirstYear !== null && b.year > statFirstYear && b.year < extracted.firstAuditedYear,
 	);
 
-	// 2. Source-change break at `firstAuditedYear` when official statistics precede schedules.
+	const preEntByYear = new Map(extracted.preAuditedEnterprises.map((r) => [r.year, r]));
+	const preEntFirstYear = extracted.preAuditedEnterprises.length > 0 ? extracted.preAuditedEnterprises[0].year : null;
+	const debtFirstYear = Math.min(
+		statFirstYear ?? extracted.firstAuditedYear,
+		preEntFirstYear ?? extracted.firstAuditedYear,
+	);
+	const debtLastYear = extracted.lastPlannedYear ?? extracted.lastAuditedYear;
+
+	// 2. Source-change break at `firstAuditedYear` + API-documented schedule breaks / definition changes (M2).
 	const sourceChangeBreaks: DocumentedSeriesBreak[] =
 		hasStatSegment && statLastYear !== null
 			? [
@@ -1106,7 +1308,18 @@ export function prepareScheduleDebtSection(params: {
 				]
 			: [];
 
-	const allBreaks = mergeBreakNotes([statBreaks, sourceChangeBreaks]);
+	const scheduleBreaks: DocumentedSeriesBreak[] = extracted.rawScheduleBreaks
+		.filter((b) => b.year >= extracted.firstAuditedYear && b.year > debtFirstYear && b.year <= debtLastYear)
+		.map((b) => ({
+			year: b.year,
+			kind: b.kind,
+			label: dev.breakShortLabel,
+			text: (locale === "en" ? b.noteEn || b.note : b.note || b.noteEn).trim(),
+		}))
+		.filter((b) => b.text.length > 0);
+	const scheduleBreakYears = [...new Set(scheduleBreaks.map((b) => b.year))];
+
+	const allBreaks = mergeBreakNotes([statBreaks, sourceChangeBreaks, scheduleBreaks]);
 	const breaksByYear = new Map<number, string[]>();
 	for (const bn of allBreaks) {
 		const list = breaksByYear.get(bn.year) ?? [];
@@ -1119,6 +1332,11 @@ export function prepareScheduleDebtSection(params: {
 		seenBreakYear.add(bn.year);
 		return true;
 	});
+	// 1-based break numbers matching `HistoryChart.svelte`'s `<li id="${idPrefix}-break-${num}">` (S2).
+	const breakNumByYear = new Map<number, number>();
+	chartBreakNotes.forEach((bn, idx) => {
+		breakNumByYear.set(bn.year, idx + 1);
+	});
 
 	// 3. Build the single core-budget debt chart panel (stats -> break -> audited -> planned).
 	const schedByYear = new Map(extracted.years.map((r) => [r.year, r]));
@@ -1128,8 +1346,6 @@ export function prepareScheduleDebtSection(params: {
 		if (r.coreSumEur !== null) allPlottedVals.push(r.coreSumEur);
 	}
 
-	const debtFirstYear = statFirstYear ?? extracted.firstAuditedYear;
-	const debtLastYear = extracted.lastPlannedYear ?? extracted.lastAuditedYear;
 	const debtYearsAsc: number[] = [];
 	for (let y = debtFirstYear; y <= debtLastYear; y++) debtYearsAsc.push(y);
 	const axisYears = yearsAsc.length > 0 ? yearsAsc : debtYearsAsc;
@@ -1210,7 +1426,7 @@ export function prepareScheduleDebtSection(params: {
 		markerShape: "circle",
 		seriesKind: "accounts",
 		connectLine: true,
-		breakYears: [],
+		breakYears: scheduleBreakYears,
 		gapYears: [],
 		points: auditedSeriesPoints,
 	});
@@ -1227,7 +1443,7 @@ export function prepareScheduleDebtSection(params: {
 			markerShape: "circle",
 			seriesKind: "plan",
 			connectLine: true,
-			breakYears: [],
+			breakYears: scheduleBreakYears,
 			gapYears: [],
 			points: axisYears.map((year) => {
 				const row = schedByYear.get(year);
@@ -1328,10 +1544,14 @@ export function prepareScheduleDebtSection(params: {
 			: { state: "not_collected" };
 
 	const scheduleSourcesBySha = new Map<string, { sortKey: number; item: DebtScheduleSourceLink }>();
-	const addSchedSource = (pt: ScheduleSeriesPoint | null) => {
-		if (!pt?.document_sha256 || scheduleSourcesBySha.has(pt.document_sha256)) return;
+	const enterpriseSourcesBySha = new Map<string, { sortKey: number; item: DebtScheduleSourceLink }>();
+	const addSourceToMap = (
+		map: Map<string, { sortKey: number; item: DebtScheduleSourceLink }>,
+		pt: ScheduleSeriesPoint | null,
+	) => {
+		if (!pt?.document_sha256 || map.has(pt.document_sha256)) return;
 		const kindOrder = pt.source_kind === "annual_accounts" ? 0 : pt.source_kind === "budget_plan" ? 1 : 2;
-		scheduleSourcesBySha.set(pt.document_sha256, {
+		map.set(pt.document_sha256, {
 			sortKey: pt.source_plan_year * 10 + kindOrder,
 			item: {
 				sha256: pt.document_sha256,
@@ -1340,11 +1560,35 @@ export function prepareScheduleDebtSection(params: {
 			},
 		});
 	};
+	const addSchedSource = (pt: ScheduleSeriesPoint | null) => addSourceToMap(scheduleSourcesBySha, pt);
+	const addEnterpriseSource = (pt: ScheduleSeriesPoint | null) => {
+		addSourceToMap(scheduleSourcesBySha, pt);
+		addSourceToMap(enterpriseSourcesBySha, pt);
+	};
+
+	const entCell = (val: number | null, pt: ScheduleSeriesPoint | null | undefined): HistoryCell => {
+		if (val !== null) return eurCell(val);
+		if (pt?.status === "withdrawn") return { state: "not_collected", alt: dc.withdrawnAlt };
+		return { state: "not_collected" };
+	};
+
+	const buildRowBreakRefs = (year: number): { num: number; label: string }[] => {
+		const num = breakNumByYear.get(year);
+		if (num === undefined) return [];
+		return [{ num, label: fill(dc.tableBreakRef, { num }) }];
+	};
 
 	const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => {
 		const isStatYear = year < extracted.firstAuditedYear;
 		if (isStatYear) {
 			const stPt = statPtMap.get(year);
+			const preEnt = preEntByYear.get(year);
+			if (preEnt?.publicInstPt && (preEnt.publicInstEur !== null || preEnt.publicInstPt.status === "withdrawn")) {
+				addEnterpriseSource(preEnt.publicInstPt);
+			}
+			if (preEnt?.municipalEntPt && (preEnt.municipalEntEur !== null || preEnt.municipalEntPt.status === "withdrawn")) {
+				addEnterpriseSource(preEnt.municipalEntPt);
+			}
 			const sumCell: HistoryCell =
 				stPt !== undefined
 					? eurCell(Math.round(readPointExactNumber(stPt)))
@@ -1352,13 +1596,15 @@ export function prepareScheduleDebtSection(params: {
 						? { state: "missing" }
 						: { state: "not_collected" };
 			const cells: HistoryCell[] = [{ state: "not_collected" }, { state: "not_collected" }, sumCell];
-			if (extracted.hasPublicInst) cells.push({ state: "not_collected" });
-			if (extracted.hasMunicipalEnt) cells.push({ state: "not_collected" });
+			if (extracted.hasPublicInst) cells.push(entCell(preEnt?.publicInstEur ?? null, preEnt?.publicInstPt));
+			if (extracted.hasMunicipalEnt) cells.push(entCell(preEnt?.municipalEntEur ?? null, preEnt?.municipalEntPt));
+			const breakRefs = buildRowBreakRefs(year);
 			return {
 				year,
-				statusLabel: dc.statusStats,
+				statusLabel: stPt !== undefined || statGapSet.has(year) ? dc.statusStats : "",
 				cells,
 				breakNotes: breaksByYear.get(year) ?? [],
+				...(breakRefs.length > 0 ? { breakRefs } : {}),
 			};
 		}
 
@@ -1366,8 +1612,12 @@ export function prepareScheduleDebtSection(params: {
 		const refPt = rec?.coreLoansPt ?? rec?.cashLoansPt ?? rec?.publicInstPt ?? rec?.municipalEntPt ?? null;
 		if (rec?.coreLoansPt) addSchedSource(rec.coreLoansPt);
 		if (rec?.cashLoansPt) addSchedSource(rec.cashLoansPt);
-		if (rec?.publicInstPt) addSchedSource(rec.publicInstPt);
-		if (rec?.municipalEntPt) addSchedSource(rec.municipalEntPt);
+		if (rec?.publicInstPt && (rec.publicInstEur !== null || rec.publicInstPt.status === "withdrawn")) {
+			addEnterpriseSource(rec.publicInstPt);
+		}
+		if (rec?.municipalEntPt && (rec.municipalEntEur !== null || rec.municipalEntPt.status === "withdrawn")) {
+			addEnterpriseSource(rec.municipalEntPt);
+		}
 
 		const statusLabel = refPt
 			? rec?.kind === "audited"
@@ -1376,12 +1626,6 @@ export function prepareScheduleDebtSection(params: {
 			: "";
 		const statusHref = refPt?.document_sha256 ? dataDocumentRoute(locale, refPt.document_sha256) : undefined;
 
-		const entCell = (val: number | null, pt: ScheduleSeriesPoint | null | undefined): HistoryCell => {
-			if (val !== null) return eurCell(val);
-			if (pt?.status === "withdrawn") return { state: "not_collected", alt: dc.withdrawnAlt };
-			return { state: "not_collected" };
-		};
-
 		const cells: HistoryCell[] = [
 			eurCell(rec?.coreLoansEur ?? null),
 			eurCell(rec?.cashLoansEur ?? null),
@@ -1389,6 +1633,7 @@ export function prepareScheduleDebtSection(params: {
 		];
 		if (extracted.hasPublicInst) cells.push(entCell(rec?.publicInstEur ?? null, rec?.publicInstPt));
 		if (extracted.hasMunicipalEnt) cells.push(entCell(rec?.municipalEntEur ?? null, rec?.municipalEntPt));
+		const breakRefs = buildRowBreakRefs(year);
 
 		return {
 			year,
@@ -1396,6 +1641,7 @@ export function prepareScheduleDebtSection(params: {
 			...(statusHref ? { statusHref } : {}),
 			cells,
 			breakNotes: breaksByYear.get(year) ?? [],
+			...(breakRefs.length > 0 ? { breakRefs } : {}),
 		};
 	});
 
@@ -1413,10 +1659,39 @@ export function prepareScheduleDebtSection(params: {
 		const isStatYear = year < extracted.firstAuditedYear;
 		if (isStatYear) {
 			const stPt = statPtMap.get(year);
-			const row = [String(year), dc.statusStats, "", "", stPt ? formatExactCsvValue(stPt) : ""];
-			if (extracted.hasPublicInst) row.push("");
-			if (extracted.hasMunicipalEnt) row.push("");
-			if (enterpriseColCount > 0) row.push("");
+			const preEnt = preEntByYear.get(year);
+			const row = [
+				String(year),
+				stPt !== undefined || statGapSet.has(year) ? dc.statusStats : "",
+				"",
+				"",
+				stPt ? formatExactCsvValue(stPt) : "",
+			];
+			if (extracted.hasPublicInst) {
+				row.push(
+					preEnt?.publicInstEur !== null && preEnt?.publicInstEur !== undefined ? String(preEnt.publicInstEur) : "",
+				);
+			}
+			if (extracted.hasMunicipalEnt) {
+				row.push(
+					preEnt?.municipalEntEur !== null && preEnt?.municipalEntEur !== undefined
+						? String(preEnt.municipalEntEur)
+						: "",
+				);
+			}
+			if (enterpriseColCount > 0) {
+				const entDocs = new Set<string>();
+				if (preEnt?.publicInstPt && (preEnt.publicInstEur !== null || preEnt.publicInstPt.status === "withdrawn")) {
+					entDocs.add(formatScheduleDocLabel(preEnt.publicInstPt, locale));
+				}
+				if (
+					preEnt?.municipalEntPt &&
+					(preEnt.municipalEntEur !== null || preEnt.municipalEntPt.status === "withdrawn")
+				) {
+					entDocs.add(formatScheduleDocLabel(preEnt.municipalEntPt, locale));
+				}
+				row.push([...entDocs].join("; "));
+			}
 			if (hasAnyBreaks) row.push((breaksByYear.get(year) ?? []).join(" | "));
 			return row;
 		}
@@ -1459,6 +1734,10 @@ export function prepareScheduleDebtSection(params: {
 
 	const sourceKeys = hasStatSegment && debtTotalSeries && financeStats ? [debtTotalSeries.source_key] : [];
 
+	const enterpriseSources = [...enterpriseSourcesBySha.values()]
+		.sort((a, b) => a.sortKey - b.sortKey)
+		.map((e) => e.item);
+
 	return {
 		heading: dev.q1Heading,
 		sentence: summary.sentence,
@@ -1472,7 +1751,11 @@ export function prepareScheduleDebtSection(params: {
 					id: "debt-eur",
 					unitLabel: fsCopy.units.EUR,
 					yTicks: buildEuroTicks(allPlottedVals, locale),
-					breaks: dedupBreakMarkers([...statBreaks, ...sourceChangeBreaks], axisMinYear, axisMaxYear),
+					breaks: dedupBreakMarkers(
+						[...statBreaks, ...sourceChangeBreaks, ...scheduleBreaks],
+						axisMinYear,
+						axisMaxYear,
+					),
 					gapYears: statGaps,
 					series: panelSeries,
 				},
@@ -1487,12 +1770,10 @@ export function prepareScheduleDebtSection(params: {
 		columns,
 		columnGroups,
 		statusColLabel: statusHeaderLabel,
-		enterpriseFootnotes:
-			extracted.enterpriseFootnotes.length > 0
-				? extracted.enterpriseFootnotes.map((fn) => `${dc.enterpriseFootnotePrefix} ${fn}`)
-				: [],
+		enterpriseFootnotes: formatEnterpriseFootnotes(extracted, locale),
 		maturity,
 		scheduleSources: [...scheduleSourcesBySha.values()].sort((a, b) => a.sortKey - b.sortKey).map((e) => e.item),
+		...(enterpriseSources.length > 0 ? { enterpriseSourcesPrefix: dc.enterpriseSourcesPrefix, enterpriseSources } : {}),
 		tableTitle: dev.q1TableTitle,
 		tableRegionLabel: dev.q1TableRegion,
 		tableCaption: enterpriseColCount > 0 ? dc.tableCaption : dc.tableCaptionNoEnterprises,

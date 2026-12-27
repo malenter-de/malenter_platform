@@ -1002,6 +1002,8 @@ export interface DebtHistoryTableRow {
 	statusHref?: string;
 	cells: readonly HistoryCell[];
 	breakNotes: readonly string[];
+	/** Compact numbered break references ("Bruch 1" / "Break 1") pointing to the chart's break list below. */
+	breakRefs?: readonly { num: number; label: string }[];
 }
 
 export interface DebtMaturityBucket {
@@ -1055,6 +1057,9 @@ export interface DebtHistorySection {
 	maturity?: DebtMaturityModel | null;
 	/** Optional document links for budget schedules alongside external finance-statistics publishers. */
 	scheduleSources?: readonly DebtScheduleSourceLink[];
+	/** Optional source line naming the documents municipal enterprise columns come from (S4). */
+	enterpriseSourcesPrefix?: string;
+	enterpriseSources?: readonly DebtScheduleSourceLink[];
 	tableTitle: string;
 	tableRegionLabel: string;
 	tableCaption: string;

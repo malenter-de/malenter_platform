@@ -323,6 +323,17 @@
 	color: var(--muted);
 }
 
+[data-years-overview-page] .dev-table .break-col-compact {
+	white-space: nowrap;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+[data-years-overview-page] [data-dev-table="debt"] .dev-table th,
+[data-years-overview-page] [data-dev-table="debt"] .dev-table td {
+	padding: 0.42rem 0.48rem;
+}
+
 [data-years-overview-page] .muted-cell,
 [data-years-overview-page] .dash,
 [data-years-overview-page] .diff-pct,

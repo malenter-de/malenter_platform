@@ -78,6 +78,7 @@ const {
 
 const scheduleSources = debt.scheduleSources ?? [];
 const hasScheduleSources = scheduleSources.length > 0;
+const enterpriseSources = debt.enterpriseSources ?? [];
 const columnGroups = debt.columnGroups ?? [];
 const hasColumnGroups = columnGroups.length > 0;
 const enterpriseFootnotes = debt.enterpriseFootnotes ?? [];
@@ -322,8 +323,15 @@ const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 										];
 									})}
 									{debt.hasAnyBreaks && (
-										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
-											{row.breakNotes.length > 0 ? (
+										<td
+											class={`${hasScheduleSources ? "break-col-compact" : "break-col"}${row.breakNotes.length > 0 ? "" : " muted-cell"}`}
+										>
+											{row.breakRefs && row.breakRefs.length > 0 ? (
+												row.breakRefs.map((ref, refIdx) => [
+													refIdx > 0 ? ", " : null,
+													<span aria-describedby={`${idPrefix}-break-${ref.num}`}>{ref.label}</span>,
+												])
+											) : row.breakNotes.length > 0 ? (
 												joinInlineParts(row.breakNotes)
 											) : (
 												<>
@@ -343,6 +351,16 @@ const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 						{note}
 					</p>
 				))}
+				{enterpriseSources.length > 0 && debt.enterpriseSourcesPrefix && (
+					<p class="section-source-line" data-debt-enterprise-sources>
+						<span class="source-prefix">{debt.enterpriseSourcesPrefix}</span>{" "}
+						{enterpriseSources.map((src, idx) => [
+							idx > 0 ? ", " : null,
+							// biome-ignore format: single-line <a> avoids spurious JSX whitespace before punctuation
+							<a class="source-doc-link" href={src.href}>{src.label}</a>,
+						])}
+					</p>
+				)}
 				<p class="csv-row">
 					<a class="csv-link" href={debt.csvHref} download={debt.csvFileName} data-dev-csv="debt">
 						{csvLabel}

@@ -45,6 +45,7 @@ export function questionAnchor(locale: Locale, id: QuestionId): string {
 /** Topic identifiers for the split plain-text budget briefs. */
 export type BriefTopicId =
 	| "overview"
+	| "debt"
 	| "taxes"
 	| "tasks"
 	| "topics"
@@ -56,6 +57,7 @@ export type BriefTopicId =
 /** Plain route slug per brief topic and language (after `haushalt-` / `budget-`). */
 export const briefTopicPart = {
 	overview: { de: "kompakt", en: "brief" },
+	debt: { de: "schulden", en: "debt" },
 	taxes: { de: "steuern", en: "taxes" },
 	tasks: { de: "aufgaben", en: "tasks" },
 	topics: { de: "themen", en: "topics" },

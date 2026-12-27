@@ -978,7 +978,8 @@ test("Req 1, 3, 4, 5, 6, 7, 9, 10 (unit): development, maturity, reserves, third
 		schedules: populated,
 	});
 	assert.ok(devPop.debt);
-	assert.equal(devPop.lastYear, 2029, "shared axis extends to last planned debt year");
+	assert.equal(devPop.lastYear, 2024, "L2: shared axis for taxes/rates/district stays at its own end year");
+	assert.equal(devPop.debt.chart.years.at(-1), 2029, "L2: debt chart's own axis extends to last planned debt year");
 	assert.equal(devPop.debt.chart.panels.length, 1, "single core-budget debt line panel");
 	const debtPanel = devPop.debt.chart.panels[0];
 	assert.ok(

@@ -935,6 +935,7 @@ check_brief_file() {
 BRIEF_SEEN=""
 BRIEF_QUEUE=("/haushalt-kompakt.txt" "/en/budget-brief.txt")
 DE_REQUIRED_BRIEFS=(
+	"/haushalt-schulden.txt"
 	"/haushalt-steuern.txt"
 	"/haushalt-aufgaben.txt"
 	"/haushalt-themen.txt"
@@ -943,6 +944,7 @@ DE_REQUIRED_BRIEFS=(
 	"/haushalt-begriffe.txt"
 )
 EN_REQUIRED_BRIEFS=(
+	"/en/budget-debt.txt"
 	"/en/budget-taxes.txt"
 	"/en/budget-tasks.txt"
 	"/en/budget-topics.txt"

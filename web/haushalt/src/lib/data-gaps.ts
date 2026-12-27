@@ -45,8 +45,10 @@ export function buildDataGaps(params: {
 	documents: readonly Document[];
 	financeStats: FinanceStats | null;
 	locale: Locale;
+	/** True when `#ruecklagen` is built from released schedules; narrows the reserves gap to the full balance sheet (H1). */
+	hasReserves?: boolean;
 }): readonly DataGapItem[] {
-	const { documents, financeStats, locale } = params;
+	const { documents, financeStats, locale, hasReserves = false } = params;
 	const g = copy[locale].dataGaps;
 
 	const docsLink: DataGapLink | null =
@@ -63,11 +65,13 @@ export function buildDataGaps(params: {
 			(s) => s.key === "wegweiser_finances" || /wegweiser/i.test(s.title) || /wegweiser/i.test(s.address),
 		) ?? null;
 
+	const reservesEntry = hasReserves ? g.items.balanceSheetOnly : g.items.reserves;
+
 	return [
 		{
 			id: "reserves",
-			title: g.items.reserves.title,
-			sentence: g.items.reserves.sentence,
+			title: reservesEntry.title,
+			sentence: reservesEntry.sentence,
 			link: docsLink,
 		},
 		{

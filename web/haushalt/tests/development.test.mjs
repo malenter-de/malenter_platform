@@ -1022,18 +1022,21 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		}
 
 		const briefDeOverview = await readFile(path.join(distFull, "haushalt-kompakt.txt"), "utf8");
+		const briefDeDebt = await readFile(path.join(distFull, "haushalt-schulden.txt"), "utf8");
 		const briefDeTaxes = await readFile(path.join(distFull, "haushalt-steuern.txt"), "utf8");
 		assert.ok(briefDeOverview.length <= 9000);
+		assert.ok(briefDeDebt.length <= 9000);
 		assert.ok(briefDeTaxes.length <= 9000);
-		assert.ok(briefDeOverview.includes("/verlauf/#schulden"));
+		assert.ok(briefDeOverview.includes("/haushalt-schulden.txt"));
+		assert.ok(briefDeDebt.includes("/verlauf/#schulden"));
 		assert.ok(briefDeTaxes.includes("/verlauf/#steuersaetze"));
 		assert.ok(briefDeTaxes.includes("425 auf 600 Prozent"));
 		// M1: compact briefs must name affected series on break entries (never series-less "2010: ..." / "2025: ...")
-		const overviewBreakLine = briefDeOverview.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
+		const debtBreakLine = briefDeDebt.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
 		assert.match(
-			overviewBreakLine,
+			debtBreakLine,
 			/2016\s*\([^)]+\):/,
-			`M1: haushalt-kompakt.txt debt breaks must name affected series, got: ${overviewBreakLine}`,
+			`M1: haushalt-schulden.txt debt breaks must name affected series, got: ${debtBreakLine}`,
 		);
 		const taxesBreakLine = briefDeTaxes.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
 		assert.match(
@@ -1779,9 +1782,12 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 		const overview = briefs.find((b) => b.topic === "overview");
 		assert.ok(overview, `${locale}: missing overview brief`);
 		assert.ok(overview.chars <= 9000, `${locale}: overview brief exceeds 9000 chars (${overview.chars})`);
+		const debtBrief = briefs.find((b) => b.topic === "debt" && !b.isIndex);
+		assert.ok(debtBrief, `${locale}: missing debt brief`);
+		assert.ok(debtBrief.chars <= 9000, `${locale}: debt brief exceeds 9000 chars (${debtBrief.chars})`);
 		// M1 (review 3): debt table MUST keep every year (2006..2024), never drop years to make room for break prose
 		const debtTableYears = new Set(
-			[...overview.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
+			[...debtBrief.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
 		);
 		for (let yr = 2006; yr <= 2024; yr++) {
 			assert.ok(
@@ -1789,8 +1795,8 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 				`${locale}: M1 debt table dropped year ${yr} (kept only: ${[...debtTableYears].sort().join(", ")})`,
 			);
 		}
-		const breakLine = overview.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
-		assert.ok(breakLine, `${locale}: missing breaks line in overview brief`);
+		const breakLine = debtBrief.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
+		assert.ok(breakLine, `${locale}: missing breaks line in debt brief`);
 		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 			assert.match(
 				breakLine,
@@ -1837,8 +1843,11 @@ test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concis
 		const overview = briefs.find((b) => b.topic === "overview");
 		assert.ok(overview, `${locale}: missing overview brief`);
 		assert.ok(overview.chars <= 9000, `${locale}: overview ${overview.chars} must fit <= 9000`);
+		const debtBrief = briefs.find((b) => b.topic === "debt" && !b.isIndex);
+		assert.ok(debtBrief, `${locale}: missing debt brief`);
+		assert.ok(debtBrief.chars <= 9000, `${locale}: debt brief ${debtBrief.chars} must fit <= 9000`);
 		const debtTableYears = new Set(
-			[...overview.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
+			[...debtBrief.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
 		);
 		for (const yr of [2009, 2010, 2016, 2019, 2020, 2022, 2023, 2024]) {
 			assert.ok(
@@ -1846,8 +1855,8 @@ test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concis
 				`${locale}: M1 debt table must keep year ${yr} (kept: ${[...debtTableYears].sort().join(", ")})`,
 			);
 		}
-		const breakLine = overview.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
-		assert.ok(breakLine, `${locale}: missing breaks line in overview`);
+		const breakLine = debtBrief.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
+		assert.ok(breakLine, `${locale}: missing breaks line in debt brief`);
 		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 			assert.match(
 				breakLine,

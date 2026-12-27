@@ -234,6 +234,10 @@ const cashTermTracker = createSectionTermTracker(locale, "years-cash");
 const reservesTermTracker = createSectionTermTracker(locale, "years-reserves");
 
 const breaksIntroSegments = devModel ? annotateTextWithTerms(dev.breaksIntro, heroTermTracker) : undefined;
+const debtBreaksIntroSegments =
+	debtSection?.chart.hasAccountsSeries && debtSection.chart.hasPlanMarkers
+		? annotateTextWithTerms(t.schedules.debt.breaksAndPlanIntro, debtTermTracker)
+		: breaksIntroSegments;
 const debtSentenceSegments =
 	debtSection && (debtSection.scheduleSources?.length ?? 0) > 0
 		? annotateTextWithTerms(debtSection.sentence, debtTermTracker)
@@ -667,7 +671,7 @@ const invSupplementShortTag =
 				}
 				dataHref={routes.data[locale]}
 				dataLinkLabel={t.source.dataLinkLabel}
-				breaksIntroSegments={breaksIntroSegments}
+				breaksIntroSegments={debtBreaksIntroSegments}
 				tableSummary={fill(dev.tableSummary, { title: debtSection.tableTitle })}
 				colYear={dev.colYear}
 				colBreak={dev.colBreak}

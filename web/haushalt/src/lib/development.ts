@@ -396,7 +396,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 	const overviewBreaks = extractBudgetHistoryBreaks(budgetHistory?.breaks, locale);
 
-	// 1. Collect one shared continuous year axis spanning both datasets shown on the page.
+	// 1. Collect one shared continuous year axis for the official-statistics charts (taxes, tax rates, district).
+	// Schedule debt's future planned years stay on `#schulden` alone so other charts end where their own data end (L2).
 	const extractedScheduleDebt = extractScheduleDebtData(input.schedules);
 	const allYears: number[] = [];
 	if (history.year_span.years.length > 0) {
@@ -406,12 +407,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		for (const pt of ln.overview_results) allYears.push(pt.fiscal_year);
 		for (const pt of ln.overview_plans) allYears.push(pt.fiscal_year);
 		for (const pt of ln.accounts_results) allYears.push(pt.fiscal_year);
-	}
-	if (extractedScheduleDebt) {
-		allYears.push(extractedScheduleDebt.firstAuditedYear, extractedScheduleDebt.lastAuditedYear);
-		if (extractedScheduleDebt.lastPlannedYear !== null) {
-			allYears.push(extractedScheduleDebt.lastPlannedYear);
-		}
 	}
 
 	const budgetYears = (budget.years ?? []).map((fy) => fy.fiscal_year);
@@ -491,6 +486,15 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// Draw the single primary per-resident series chosen by `finanzstatistik`.
 	const drawnPerResSeries = primaryDebtPerRes;
 
+	const debtAxisYears: number[] = (() => {
+		if (!extractedScheduleDebt) return yearsAsc;
+		const debtEnd = Math.max(lastYear, extractedScheduleDebt.lastPlannedYear ?? extractedScheduleDebt.lastAuditedYear);
+		const debtStart = yearsAsc.length > 0 ? firstYear : extractedScheduleDebt.firstAuditedYear;
+		const out: number[] = [];
+		for (let y = debtStart; y <= debtEnd; y++) out.push(y);
+		return out;
+	})();
+
 	let debtSection: DebtHistorySection | null = extractedScheduleDebt
 		? prepareScheduleDebtSection({
 				schedules: input.schedules,
@@ -498,7 +502,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				debtTotalSeries: debtTotal,
 				documents: input.documents ?? [],
 				municipality,
-				yearsAsc,
+				yearsAsc: debtAxisYears,
 				locale,
 			})
 		: null;

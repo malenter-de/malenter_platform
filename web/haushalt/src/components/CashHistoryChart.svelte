@@ -9,7 +9,7 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import { SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
+import { assignBreakLabelRows, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
 import type { CashChartModel, CashPoint } from "../lib/statement.ts";
 
 interface Props {
@@ -46,10 +46,10 @@ function splitSegments(points: readonly CashPoint[], breakYears: ReadonlySet<num
 
 function buildLayout(isNarrow: boolean) {
 	const width = isNarrow ? NARROW_WIDTH : fixedWidth;
-	const height = isNarrow ? NARROW_HEIGHT : DESKTOP_HEIGHT;
+	const baseHeight = isNarrow ? NARROW_HEIGHT : DESKTOP_HEIGHT;
 	const padLeft = isNarrow ? SHARED_NARROW_PAD_LEFT : fixedPadLeft;
 	const padRight = isNarrow ? NARROW_PAD_RIGHT : fixedPadRight;
-	const padTop = isNarrow ? 32 : 26;
+	const basePadTop = isNarrow ? 32 : 26;
 	const padBottom = isNarrow ? 48 : 40;
 
 	const years = model.years;
@@ -59,6 +59,20 @@ function buildLayout(isNarrow: boolean) {
 	const xScale = scaleLinear()
 		.domain([minYear, xDomainMax])
 		.range([padLeft + (years.length === 1 ? (width - padLeft - padRight) / 2 : 0), width - padRight]);
+
+	const breakRowStep = isNarrow ? 18 : 14;
+	const rawBreaks = (model.breaks ?? [])
+		.filter((brk) => years.includes(brk.toYear))
+		.map((brk) => {
+			const xTo = xScale(brk.toYear);
+			const xFrom = years.includes(brk.fromYear) ? xScale(brk.fromYear) : xTo - 24;
+			const x = Math.round(((xFrom + xTo) / 2) * 10) / 10;
+			return { ...brk, id: brk.number, x, text: String(brk.number) };
+		});
+	const breakRowLayout = assignBreakLabelRows(rawBreaks, isNarrow ? 14 : 9, isNarrow ? 4 : 3);
+	const extraBreakHeight = breakRowLayout.rowCount > 1 ? (breakRowLayout.rowCount - 1) * breakRowStep : 0;
+	const padTop = basePadTop + extraBreakHeight;
+	const height = baseHeight + extraBreakHeight;
 
 	const yScale = scaleLinear()
 		.domain([model.yMin, model.yMax])
@@ -111,14 +125,10 @@ function buildLayout(isNarrow: boolean) {
 		return { ...s, segmentPaths, plottedPoints };
 	});
 
-	const renderedBreaks = (model.breaks ?? [])
-		.filter((brk) => years.includes(brk.toYear))
-		.map((brk) => {
-			const xTo = xScale(brk.toYear);
-			const xFrom = years.includes(brk.fromYear) ? xScale(brk.fromYear) : xTo - 24;
-			const x = Math.round(((xFrom + xTo) / 2) * 10) / 10;
-			return { ...brk, x };
-		});
+	const renderedBreaks = breakRowLayout.items.map((brk) => ({
+		...brk,
+		labelY: padTop - 8 - brk.row * breakRowStep,
+	}));
 
 	return {
 		width,
@@ -211,7 +221,7 @@ const descId = $derived(`${idPrefix}-desc`);
 				<g class="cash-break" data-cash-break-line={brk.number}>
 					<title>{brk.text}</title>
 					<line x1={brk.x} x2={brk.x} y1={layout.padTop} y2={layout.plotBottom} class="cash-break-line" />
-					<text class="break-num tnum" x={brk.x} y={layout.padTop - 8} text-anchor="middle">
+					<text class="break-num tnum" x={brk.x} y={brk.labelY} text-anchor="middle">
 						{brk.number}
 					</text>
 				</g>
@@ -282,7 +292,7 @@ const descId = $derived(`${idPrefix}-desc`);
 				<g class="cash-break">
 					<title>{brk.text}</title>
 					<line x1={brk.x} x2={brk.x} y1={narrowLayout.padTop} y2={narrowLayout.plotBottom} class="cash-break-line" />
-					<text class="break-num tnum" x={brk.x} y={narrowLayout.padTop - 8} text-anchor="middle">
+					<text class="break-num tnum" x={brk.x} y={brk.labelY} text-anchor="middle">
 						{brk.number}
 					</text>
 				</g>

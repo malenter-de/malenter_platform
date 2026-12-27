@@ -9,7 +9,7 @@
 // Imports no catalogue or formatter.
 
 import { scaleLinear } from "d3-scale";
-import { SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
+import { assignBreakLabelRows, SHARED_NARROW_PAD_LEFT, splitStepSegments } from "../lib/label-rows.ts";
 import type {
 	ChartBreakMarker,
 	ChartBreakNote,
@@ -74,9 +74,9 @@ function buildStepLayout(isNarrow: boolean) {
 			: Math.max(76, Math.ceil(maxTickLen * 13.5) + 14)
 		: (fixedPadLeft ?? 80);
 	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 24) : (fixedPadRight ?? 32);
-	const padTop = breaks.length > 0 || sourceTransition ? (isNarrow ? 48 : 40) : isNarrow ? 28 : 24;
+	const basePadTop = breaks.length > 0 || sourceTransition ? (isNarrow ? 48 : 40) : isNarrow ? 28 : 24;
 	const padBottom = isNarrow ? (isAligned ? 48 : 42) : 44;
-	const height = isNarrow ? (isAligned ? 254 : 218) : 244;
+	const baseHeight = isNarrow ? (isAligned ? 254 : 218) : 244;
 	const width = isNarrow
 		? isAligned
 			? NARROW_ALIGNED_WIDTH
@@ -97,6 +97,42 @@ function buildStepLayout(isNarrow: boolean) {
 	const xScale = scaleLinear()
 		.domain([minYear, maxYear === minYear ? minYear + 1 : maxYear])
 		.range([padLeft, width - padRight]);
+
+	const visibleBreakNotes = breakNotes
+		.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim())
+		.map((n, idx) => ({ num: idx + 1, year: n.year, text: n.text }));
+	const visibleNumByYear = new Map<number, number>();
+	for (const n of visibleBreakNotes) {
+		if (!visibleNumByYear.has(n.year)) visibleNumByYear.set(n.year, n.num);
+	}
+
+	const labelCharW = isNarrow ? (isAligned ? 16 : 12.5) : 8.5;
+	const rawBreakLines = breaks
+		.filter((b) => b.year > minYear && b.year <= maxYear)
+		.map((b) => {
+			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
+			const num = visibleNumByYear.get(b.year) ?? null;
+			const shownText = num !== null ? String(num) : b.label;
+			const halfW = Math.ceil((shownText.length * labelCharW) / 2) + 4;
+			const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
+			return { id: b.year, year: b.year, num, label: b.label, x, labelX, text: shownText, anchor: "middle" as const };
+		});
+	const breakRowStep = isNarrow ? 18 : 14;
+	const breakRowLayout = assignBreakLabelRows(rawBreakLines, labelCharW, isNarrow ? 4 : 3);
+	const extraBreakHeight = breakRowLayout.rowCount > 1 ? (breakRowLayout.rowCount - 1) * breakRowStep : 0;
+	const padTop = basePadTop + extraBreakHeight;
+	const height = baseHeight + extraBreakHeight;
+	const breakBaseY = 22 + extraBreakHeight;
+	const breakLines = breakRowLayout.items.map((item) => ({
+		year: item.year,
+		num: item.num,
+		label: item.label,
+		x: item.x,
+		labelX: item.labelX,
+		labelY: breakBaseY - item.row * breakRowStep,
+		anchor: item.anchor,
+	}));
+
 	const yScale = scaleLinear()
 		.domain([minVal, maxVal === minVal ? minVal + 10 : maxVal])
 		.range([height - padBottom, padTop]);
@@ -204,26 +240,6 @@ function buildStepLayout(isNarrow: boolean) {
 			plottedPoints,
 		};
 	});
-
-	const visibleBreakNotes = breakNotes
-		.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim())
-		.map((n, idx) => ({ num: idx + 1, year: n.year, text: n.text }));
-	const visibleNumByYear = new Map<number, number>();
-	for (const n of visibleBreakNotes) {
-		if (!visibleNumByYear.has(n.year)) visibleNumByYear.set(n.year, n.num);
-	}
-
-	const labelCharW = isNarrow ? (isAligned ? 16 : 12.5) : 8.5;
-	const breakLines = breaks
-		.filter((b) => b.year > minYear && b.year <= maxYear)
-		.map((b) => {
-			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
-			const num = visibleNumByYear.get(b.year) ?? null;
-			const shownText = num !== null ? String(num) : b.label;
-			const halfW = Math.ceil((shownText.length * labelCharW) / 2) + 4;
-			const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
-			return { year: b.year, num, label: b.label, x, labelX, anchor: "middle" as const };
-		});
 
 	const sourceLine =
 		sourceYear !== null && sourceTransition && !breakLines.some((b) => b.year === sourceYear)
@@ -339,14 +355,20 @@ const descId = $derived(`${idPrefix}-desc`);
 						<text
 							class="step-break-label tnum"
 							x={brk.labelX}
-							y={22}
+							y={brk.labelY}
 							text-anchor={brk.anchor}
 							data-break-badge={brk.num}
 						>
 							{brk.num}
 						</text>
 					{:else}
-						<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor} data-decision-mark={brk.year}>
+						<text
+							class="step-break-label"
+							x={brk.labelX}
+							y={brk.labelY}
+							text-anchor={brk.anchor}
+							data-decision-mark={brk.year}
+						>
 							{brk.label}
 						</text>
 					{/if}
@@ -434,11 +456,11 @@ const descId = $derived(`${idPrefix}-desc`);
 					class="step-break-line"
 				/>
 				{#if brk.num !== null}
-					<text class="step-break-label tnum" x={brk.labelX} y={22} text-anchor={brk.anchor}>
+					<text class="step-break-label tnum" x={brk.labelX} y={brk.labelY} text-anchor={brk.anchor}>
 						{brk.num}
 					</text>
 				{:else}
-					<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor}>
+					<text class="step-break-label" x={brk.labelX} y={brk.labelY} text-anchor={brk.anchor}>
 						{brk.label}
 					</text>
 				{/if}

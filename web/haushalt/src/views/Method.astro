@@ -13,6 +13,7 @@ import {
 	getCaveats,
 	getFinanceStats,
 	getPopulation,
+	getSchedules,
 	listDocuments,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -21,6 +22,7 @@ import { buildFinanceStatsMethodBody } from "../lib/finance-stats.ts";
 import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
 import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaMethodBody } from "../lib/population.ts";
+import { prepareReservesSectionModel } from "../lib/schedules.ts";
 import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -36,12 +38,13 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
-const [budget, docList, caveatsPayload, population, financeStats] = await Promise.all([
+const [budget, docList, caveatsPayload, population, financeStats, schedules] = await Promise.all([
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
 	getCaveats(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	getSchedules(selected.area.ars),
 ]);
 
 // Collect applied supplementary budgets per plan year for direct links on /methode/.
@@ -82,10 +85,12 @@ const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_acco
 const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
 const hasAccounts = accountsPayloads.length > 0;
 const hasPopulation = population !== null;
+const hasReserves = prepareReservesSectionModel(schedules, docList.documents, locale) !== null;
 const dataGaps = buildDataGaps({
 	documents: docList.documents,
 	financeStats,
 	locale,
+	hasReserves,
 });
 
 const methodSections = (() => {
