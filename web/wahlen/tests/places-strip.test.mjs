@@ -137,3 +137,18 @@ test("pickLatestPlaceStripElection finds latest election of the active kind/cont
 	const muni = pickLatestPlaceStripElection(placeDetail, "municipal_council", "single", details);
 	assert.equal(muni?.detail.election.slug, "gemeindewahl-2023");
 });
+
+test("M1: pickLatestPlaceStripElection picks the chronologically latest election across all kinds, not kinds[0]", async () => {
+	const placeDetail = await loadFixtureJson("places/oberdorf.json");
+	const btw21 = await loadFixtureJson("elections/bundestagswahl-2021.json");
+	const gem23 = await loadFixtureJson("elections/gemeindewahl-2023.json");
+	const details = new Map([
+		[btw21.election.slug, btw21],
+		[gem23.election.slug, gem23],
+	]);
+
+	// federal is kinds[0], but gemeindewahl-2023 (2023-05-14) is newer than bundestagswahl-2021 (2021-09-26).
+	const latest = pickLatestPlaceStripElection(placeDetail, undefined, undefined, details);
+	assert.equal(latest?.detail.election.slug, "gemeindewahl-2023");
+	assert.equal(latest?.contest.kind, "single");
+});
