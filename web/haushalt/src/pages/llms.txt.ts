@@ -45,6 +45,7 @@ import {
 	getPopulation,
 	getPopulationReleaseFileList,
 	getReleaseFileList,
+	getSchedules,
 	getTaxOverview,
 	getTopics,
 	type LensId,
@@ -82,6 +83,7 @@ export const GET: APIRoute = async ({ site }) => {
 		docList,
 		releaseFiles,
 		taxOverview,
+		schedules,
 		population,
 		populationFiles,
 		financeStats,
@@ -92,6 +94,7 @@ export const GET: APIRoute = async ({ site }) => {
 		listDocuments(ars),
 		getReleaseFileList(),
 		getTaxOverview(ars),
+		getSchedules(ars),
 		getPopulation(ars, selected.area.name),
 		getPopulationReleaseFileList(),
 		getFinanceStats(ars, selected.area.name),
@@ -135,6 +138,8 @@ export const GET: APIRoute = async ({ site }) => {
 	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
 	const apiTaxOverviewUrl =
 		taxOverview !== null ? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "tax-overview")) : null;
+	const apiSchedulesUrl =
+		schedules !== null ? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "schedules")) : null;
 	const apiAccountsUrl =
 		sampleAccountsYear !== null
 			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "accounts", sampleAccountsYear))
@@ -542,6 +547,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
 		`- ${totalHeldBack > 0 ? t.apiDocumentsLabel : t.apiDocumentsLabelNoHeldBack}: ${apiDocumentsUrl}`,
 		...(apiTaxOverviewUrl ? [`- ${t.apiTaxOverviewLabel}: ${apiTaxOverviewUrl}`] : []),
+		...(apiSchedulesUrl ? [`- ${t.apiSchedulesLabel}: ${apiSchedulesUrl}`] : []),
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
 			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),

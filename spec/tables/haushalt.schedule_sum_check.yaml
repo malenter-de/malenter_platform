@@ -1,0 +1,50 @@
+table: haushalt.schedule_sum_check
+description: >-
+  One recomputed arithmetic check (printed total, subtotal, roll-forward, or
+  year-on-year change) performed while reading a statutory schedule table.
+primary_key: [id]
+unique: [[schedule_table_id, check_kind, subject]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: schedule_table_id
+    type: integer
+    description: The schedule table the check belongs to.
+    references: haushalt.schedule_table.id
+  - name: check_kind
+    type: text
+    description: "Kind of printed-sum or roll-forward rule verified."
+    codes: [rollforward, vertical_sum, horizontal_sum, total_debt_i, total_debt_ii, yoy_change]
+  - name: subject
+    type: text
+    description: "Deterministic key naming the checked row, column, or year."
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: "Fiscal year checked, where applicable."
+  - name: printed_value
+    type: numeric(18,4)
+    description: "Value printed in the document, scaled to euros (or percent)."
+  - name: computed_value
+    type: numeric(18,4)
+    description: "Value recomputed from the printed component terms."
+  - name: tolerance
+    type: numeric(18,4)
+    description: "Rounding tolerance allowed for the table's printed precision."
+  - name: status
+    type: text
+    description: "Outcome of comparing `printed_value` with `computed_value` within `tolerance`."
+    codes: [exact, rounding, failed]
+  - name: page
+    type: integer
+    nullable: true
+    description: "1-based PDF page where the checked figure stands (mutually exclusive with `source_line`)."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based file line where the checked figure stands (mutually exclusive with `page`)."
+  - name: note
+    type: text
+    nullable: true
+    description: "Optional diagnostic note recorded by the reader."

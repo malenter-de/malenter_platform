@@ -34,6 +34,10 @@ from haushaltsrecht.forms import (
     Rule,
     UnnumberedTotalRule,
 )
+from haushaltsrecht.schedule_forms import (
+    SH_STATUTORY_SCHEDULE_FORMS,
+    StatutoryScheduleForm,
+)
 from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
     ACCOUNTS_RESULT_FORM,
@@ -139,17 +143,9 @@ class HoldingsOverviewForm:
     nr16_title_tokens: tuple[str, ...] = ()
     nr17_title_tokens: tuple[str, ...] = ()
     annex44_year_header_tokens: tuple[str, ...] = ()
-    # Statutory Nr. 17 row/column indices for municipality-wide debt totals
+    # Statutory Nr. 17 row/column indices mapped to holdings metrics (sum rules live on StatutoryScheduleForm)
     nr17_horizontal_metrics: tuple[tuple[int, str], ...] = ()
-    nr17_horizontal_total_i_cols: tuple[int, ...] = ()
-    nr17_horizontal_total_i_col: int | None = None
-    nr17_horizontal_total_ii_extra_cols: tuple[int, ...] = ()
-    nr17_horizontal_total_ii_col: int | None = None
     nr17_transposed_metrics: tuple[tuple[int, str], ...] = ()
-    nr17_transposed_total_i_rows: tuple[int, ...] = ()
-    nr17_transposed_total_i_row: int | None = None
-    nr17_transposed_total_ii_extra_rows: tuple[int, ...] = ()
-    nr17_transposed_total_ii_row: int | None = None
     statute_heading_tokens: tuple[str, ...] = ()
     toc_markers: tuple[str, ...] = ()
     memo_prefixes: tuple[str, ...] = ()
@@ -158,7 +154,6 @@ class HoldingsOverviewForm:
     # Ordered (unit_token, scale_eur) pairs from most specific to least specific
     unit_scale_tokens: tuple[tuple[str, int], ...] = ()
     default_table_scale_eur: int = 1
-    default_nr17_scale_eur: int = 1
     # Regex patterns (case-insensitive) matching running page footers on overview/raster pages
     footer_line_patterns: tuple[str, ...] = ()
     # Leading column-number tokens identifying numbered table header rows (e.g. `1 2 3 4`)
@@ -238,20 +233,12 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         (9, "total_debt_i"),
         (14, "total_debt_ii"),
     ),
-    nr17_horizontal_total_i_cols=(2, 3, 4, 5, 6, 7, 8),
-    nr17_horizontal_total_i_col=9,
-    nr17_horizontal_total_ii_extra_cols=(11, 12, 13),
-    nr17_horizontal_total_ii_col=14,
     nr17_transposed_metrics=(
         (1, "total_debt_core"),
         (2, "total_debt_cash"),
         (8, "total_debt_i"),
         (13, "total_debt_ii"),
     ),
-    nr17_transposed_total_i_rows=(1, 2, 3, 4, 5, 6, 7),
-    nr17_transposed_total_i_row=8,
-    nr17_transposed_total_ii_extra_rows=(10, 11, 12),
-    nr17_transposed_total_ii_row=13,
     statute_heading_tokens=("§", "gemhvo"),
     toc_markers=("inhaltsverzeichnis",),
     memo_prefixes=("nachrichtlich:", "ist:", "soll:"),
@@ -287,7 +274,6 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         ("€", 1),
     ),
     default_table_scale_eur=1_000,
-    default_nr17_scale_eur=1_000_000,
     footer_line_patterns=(
         r"^erstellt\s+am\b.*",
         r"^seite\s+\d+.*",
@@ -422,6 +408,27 @@ class StateProfile:
     organisation_kind_labels_de: Mapping[str, str] = MappingProxyType({})
     organisation_kind_labels_en: Mapping[str, str] = MappingProxyType({})
     holdings_overview_form: HoldingsOverviewForm | None = None
+    schedule_forms: Mapping[str, StatutoryScheduleForm] = MappingProxyType({})
+
+    def schedule_form(self, key: str) -> StatutoryScheduleForm:
+        """Return the statutory schedule form definition for ``key``."""
+        form = self.schedule_forms.get(key)
+        if form is None:
+            allowed = ", ".join(sorted(self.schedule_forms))
+            msg = (
+                f"Unknown statutory schedule {key!r} for state profile {self.code!r}; "
+                f"expected one of ({allowed})."
+            )
+            raise KeyError(msg)
+        return form
+
+    def schedule_forms_for_document_kind(
+        self, document_kind: str
+    ) -> tuple[StatutoryScheduleForm, ...]:
+        """Return every statutory schedule form applicable to ``document_kind``."""
+        return tuple(
+            form for form in self.schedule_forms.values() if document_kind in form.document_kinds
+        )
 
     def organisation_kind_label(self, kind: str, *, lang: str = "de") -> str:
         """Return the statutory label this state's law uses for neutral organisation ``kind``."""
@@ -1065,6 +1072,7 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     organisation_kind_labels_de=SH_ORGANISATION_KIND_LABELS_DE,
     organisation_kind_labels_en=SH_ORGANISATION_KIND_LABELS_EN,
     holdings_overview_form=SH_HOLDINGS_OVERVIEW_FORM,
+    schedule_forms=SH_STATUTORY_SCHEDULE_FORMS,
 )
 
 # Plain lookup table of every state profile; no plug-in system or dynamic registry.

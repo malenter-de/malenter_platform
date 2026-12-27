@@ -32,6 +32,12 @@ from haushalt.kinds import (
     supplemental_financing_rows,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.schedules import (
+    PublishedScheduleAmountRow,
+    PublishedScheduleCheckRow,
+    PublishedScheduleRowMeta,
+    PublishedScheduleTableRow,
+)
 from haushalt.statement_checks import (
     AccountsColumnCheckRow,
     CashCheckRow,
@@ -178,6 +184,7 @@ class DocumentRow:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     source_lines: int | None = None
 
 
@@ -528,6 +535,10 @@ class PublishedRelease:
     lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
     cash_checks: tuple[CashCheckRow, ...] = ()
     accounts_column_checks: tuple[AccountsColumnCheckRow, ...] = ()
+    schedule_tables: tuple[PublishedScheduleTableRow, ...] = ()
+    schedule_rows: tuple[PublishedScheduleRowMeta, ...] = ()
+    schedule_amounts: tuple[PublishedScheduleAmountRow, ...] = ()
+    schedule_checks: tuple[PublishedScheduleCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -691,6 +702,7 @@ def _load_release_scoped(
     include_lens_unit_checks: bool = False,
     include_cash_checks: bool = False,
     include_accounts_column_checks: bool = False,
+    include_schedules: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -701,7 +713,8 @@ def _load_release_scoped(
             """
             SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables,
                    held_back, supplement, source_date,
-                   tax_overview_unreadable, skipped_pages, outlined_pages, source_lines
+                   tax_overview_unreadable, skipped_pages, outlined_pages, source_lines,
+                   schedules_unreadable
             FROM published.haushalt_document
             WHERE release_id = %s
             ORDER BY plan_year DESC, fetched_at DESC, sha256 ASC
@@ -820,6 +833,7 @@ def _load_release_scoped(
                 supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
                 source_date=None if len(r) <= 10 else r[10],
                 tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
+                schedules_unreadable=_parse_json_page_list(r[15]) if len(r) > 15 else (),
                 skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
                 outlined_pages=(tuple(int(p) for p in r[13]) if len(r) > 13 and r[13] else ()),
                 source_lines=None if len(r) <= 14 or r[14] is None else int(r[14]),
@@ -1593,6 +1607,166 @@ def _load_release_scoped(
                     for r in slot_rows
                 )
 
+        schedule_tables: tuple[PublishedScheduleTableRow, ...] = ()
+        schedule_rows: tuple[PublishedScheduleRowMeta, ...] = ()
+        schedule_amounts: tuple[PublishedScheduleAmountRow, ...] = ()
+        schedule_checks: tuple[PublishedScheduleCheckRow, ...] = ()
+        if include_schedules:
+            from decimal import Decimal as _Decimal
+
+            st_rows = cur.execute(
+                """
+                SELECT position, schedule, legal_reference, title, source_kind,
+                       source_plan_year, source_supplement, document_sha256,
+                       pages, source_lines, unit_eur, is_empty_notice,
+                       empty_notice_text, check_status, check_notes, footnotes
+                FROM published.haushalt_schedule
+                WHERE release_id = %s AND ars = %s
+                ORDER BY position ASC
+                """,
+                (release_obj.release_id, release_obj.ars),
+            ).fetchall()
+            schedule_tables = tuple(
+                PublishedScheduleTableRow(
+                    position=int(r[0]),
+                    schedule=str(r[1]),
+                    legal_reference=str(r[2]),
+                    title=str(r[3]),
+                    source_kind=str(r[4]),
+                    source_plan_year=int(r[5]),
+                    source_supplement=None if r[6] is None else int(r[6]),
+                    document_sha256=str(r[7]).strip(),
+                    pages=tuple(int(p) for p in (r[8] or ())),
+                    source_lines=tuple(int(ln) for ln in (r[9] or ())),
+                    unit_eur=None if r[10] is None else int(r[10]),
+                    is_empty_notice=bool(r[11]),
+                    empty_notice_text=None if r[12] is None else str(r[12]),
+                    check_status=str(r[13]),
+                    check_notes=None if r[14] is None else str(r[14]),
+                    footnotes=(
+                        json.loads(r[15])
+                        if isinstance(r[15], str)
+                        else (dict(r[15]) if isinstance(r[15], Mapping) else {})
+                    ),
+                )
+                for r in st_rows
+            )
+            sr_rows = cur.execute(
+                """
+                SELECT position, schedule, source_kind, source_plan_year, source_supplement,
+                       document_sha256, row_order, row_key, printed_label, section,
+                       is_total, page, source_line
+                FROM published.haushalt_schedule_row
+                WHERE release_id = %s AND ars = %s
+                ORDER BY position ASC
+                """,
+                (release_obj.release_id, release_obj.ars),
+            ).fetchall()
+            schedule_rows = tuple(
+                PublishedScheduleRowMeta(
+                    position=int(r[0]),
+                    schedule=str(r[1]),
+                    source_kind=str(r[2]),
+                    source_plan_year=int(r[3]),
+                    source_supplement=None if r[4] is None else int(r[4]),
+                    document_sha256=str(r[5]).strip(),
+                    row_order=int(r[6]),
+                    row_key=str(r[7]),
+                    printed_label=None if r[8] is None else str(r[8]),
+                    section=None if r[9] is None else str(r[9]),
+                    is_total=bool(r[10]),
+                    page=None if r[11] is None else int(r[11]),
+                    source_line=None if r[12] is None else int(r[12]),
+                )
+                for r in sr_rows
+            )
+            sa_rows = cur.execute(
+                """
+                SELECT position, schedule, row_key, printed_label, section, is_total,
+                       column_meaning, basis, basis_inferred, fiscal_year, as_of_date,
+                       maturity_year, maturity_open_ended, amount, unit, precision_eur,
+                       source_kind, source_plan_year, source_supplement, document_sha256,
+                       page, source_line, selected, footnote
+                FROM published.haushalt_schedule_amount
+                WHERE release_id = %s AND ars = %s
+                ORDER BY position ASC
+                """,
+                (release_obj.release_id, release_obj.ars),
+            ).fetchall()
+            schedule_amounts = tuple(
+                PublishedScheduleAmountRow(
+                    position=int(r[0]),
+                    schedule=str(r[1]),
+                    row_key=str(r[2]),
+                    printed_label=None if r[3] is None else str(r[3]),
+                    section=None if r[4] is None else str(r[4]),
+                    is_total=bool(r[5]),
+                    column_meaning=str(r[6]),
+                    basis=None if r[7] is None else str(r[7]),
+                    basis_inferred=bool(r[8]),
+                    fiscal_year=None if r[9] is None else int(r[9]),
+                    as_of_date=r[10],
+                    maturity_year=None if r[11] is None else int(r[11]),
+                    maturity_open_ended=bool(r[12]),
+                    amount=_Decimal(r[13]),
+                    unit=str(r[14]),
+                    precision_eur=None if r[15] is None else int(r[15]),
+                    source_kind=str(r[16]),
+                    source_plan_year=int(r[17]),
+                    source_supplement=None if r[18] is None else int(r[18]),
+                    document_sha256=str(r[19]).strip(),
+                    page=None if r[20] is None else int(r[20]),
+                    source_line=None if r[21] is None else int(r[21]),
+                    selected=bool(r[22]),
+                    footnote=None if r[23] is None else str(r[23]),
+                )
+                for r in sa_rows
+            )
+            sc_rows = cur.execute(
+                """
+                SELECT position, schedule, check_kind, subject, fiscal_year, as_of_date,
+                       status, expected_amount, observed_amount, diff_amount, tolerance,
+                       unit, source_kind, source_plan_year, source_supplement,
+                       document_sha256, page, source_line, other_schedule,
+                       other_document_sha256, other_page, observed_basis, expected_basis,
+                       note, note_en
+                FROM published.haushalt_schedule_check
+                WHERE release_id = %s AND ars = %s
+                ORDER BY position ASC
+                """,
+                (release_obj.release_id, release_obj.ars),
+            ).fetchall()
+            schedule_checks = tuple(
+                PublishedScheduleCheckRow(
+                    position=int(r[0]),
+                    schedule=str(r[1]),
+                    check_kind=str(r[2]),
+                    subject=str(r[3]),
+                    fiscal_year=None if r[4] is None else int(r[4]),
+                    as_of_date=r[5],
+                    status=str(r[6]),
+                    expected_amount=None if r[7] is None else _Decimal(r[7]),
+                    observed_amount=None if r[8] is None else _Decimal(r[8]),
+                    diff_amount=None if r[9] is None else _Decimal(r[9]),
+                    tolerance=None if r[10] is None else _Decimal(r[10]),
+                    unit=None if r[11] is None else str(r[11]),
+                    source_kind=None if r[12] is None else str(r[12]),
+                    source_plan_year=None if r[13] is None else int(r[13]),
+                    source_supplement=None if r[14] is None else int(r[14]),
+                    document_sha256=None if r[15] is None else str(r[15]).strip(),
+                    page=None if r[16] is None else int(r[16]),
+                    source_line=None if r[17] is None else int(r[17]),
+                    other_schedule=None if r[18] is None else str(r[18]),
+                    other_document_sha256=None if r[19] is None else str(r[19]).strip(),
+                    other_page=None if r[20] is None else int(r[20]),
+                    observed_basis=None if r[21] is None else str(r[21]),
+                    expected_basis=None if r[22] is None else str(r[22]),
+                    note=None if r[23] is None else str(r[23]),
+                    note_en=None if r[24] is None else str(r[24]),
+                )
+                for r in sc_rows
+            )
+
     return PublishedRelease(
         release=release_obj,
         documents=documents,
@@ -1613,6 +1787,10 @@ def _load_release_scoped(
         lens_unit_checks=lens_unit_checks,
         cash_checks=cash_checks,
         accounts_column_checks=accounts_column_checks,
+        schedule_tables=schedule_tables,
+        schedule_rows=schedule_rows,
+        schedule_amounts=schedule_amounts,
+        schedule_checks=schedule_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1665,6 +1843,7 @@ def load_release(
         include_lens_unit_checks=True,
         include_cash_checks=True,
         include_accounts_column_checks=True,
+        include_schedules=True,
         include_topics=True,
         plan_year=None,
     )
@@ -2055,6 +2234,8 @@ def _document_dict(
     if include_page_diagnostics:
         if doc.tax_overview_unreadable:
             out["tax_overview_unreadable"] = [dict(item) for item in doc.tax_overview_unreadable]
+        if doc.schedules_unreadable:
+            out["schedules_unreadable"] = [dict(item) for item in doc.schedules_unreadable]
         if doc.skipped_pages:
             out["skipped_pages"] = [dict(item) for item in doc.skipped_pages]
         if doc.outlined_pages:

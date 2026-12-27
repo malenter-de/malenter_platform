@@ -74,6 +74,20 @@ def format_summary(result: LoadResult) -> str:
             f"page {p} ({reason})" for p, reason in result.tax_overview_unreadable
         )
         diagnostics.append(f"unreadable tax overview: {pages_desc}")
+    if result.schedules_unreadable:
+        sched_desc = ", ".join(
+            (
+                f"{u.get('schedule', 'unknown')} "
+                + (
+                    f"page {u['page']}{'-' + str(u['page_end']) if u.get('page_end') is not None else ''}"
+                    if u.get("page") is not None
+                    else "no page"
+                )
+                + f" ({u.get('reason', '')})"
+            )
+            for u in result.schedules_unreadable
+        )
+        diagnostics.append(f"unreadable schedules: {sched_desc}")
     if result.skipped_pages:
         if len(result.skipped_pages) <= 5:
             skipped_desc = ", ".join(f"page {p} ({reason})" for p, reason in result.skipped_pages)

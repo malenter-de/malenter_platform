@@ -56,6 +56,8 @@ args = [
   "{release}",
   "--out",
   "{api_out}",
+  "--population-api-dir",
+  "{out}",
 ]
 
 [commands.proof]
@@ -75,7 +77,7 @@ args = [
 [compare]
 required = ["amounts.csv"]
 optional = ["units.csv"]
-when_in_baseline = ["tax_overview.csv"]
+when_in_baseline = ["tax_overview.csv", "schedule_tables.csv", "schedules.csv", "schedule_checks.csv"]
 
 [[test_archives]]
 env = "BUDGET_PDF_ARCHIVE"

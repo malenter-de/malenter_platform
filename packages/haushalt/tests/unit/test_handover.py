@@ -49,6 +49,7 @@ from haushalt.load import (
     resolve_reader,
 )
 from haushalt.release import AMOUNTS_COLUMNS, DOCUMENTS_COLUMNS, write_release_files
+from haushalt.schedules import reconcile_schedules
 from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
 from haushalt.structure import (
     TableAmount,
@@ -919,6 +920,7 @@ def test_two_year_budget_filters_by_plan_year_and_stands_side_by_side_in_api(
         supplement_checks=compute_supplement_checks(base_rel, context=sctx),
         caveat_checks=cav_checks,
         lens_unit_checks=compute_lens_unit_checks(base_rel),
+        schedule_checks=reconcile_schedules((), profile=SCHLESWIG_HOLSTEIN).checks,
     )
 
     assert len(cash_checks) == 2
@@ -2799,7 +2801,7 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
     )
     assert "source_lines" in pub_doc_sql
     assert pub_doc_params[6] == 0  # pages = 0 for line-based document
-    assert pub_doc_params[-1] == 50  # loaded.source_lines, not MAX(source_line)=12
+    assert pub_doc_params[15] == 50  # loaded.source_lines, not MAX(source_line)=12
     assert not any("SELECT MAX(l.source_line)" in s for s, _ in executed_rel)
 
     # 3. When loaded.source_lines is None (legacy row), _insert_published_plan falls back to MAX(source_line).
@@ -2835,7 +2837,7 @@ def test_low5_r3_document_source_lines_preserves_reading_file_line_count() -> No
         (s, p) for s, p in executed_fb if "INSERT INTO published.haushalt_document" in s
     )
     assert fb_params[6] == 0
-    assert fb_params[-1] == 12
+    assert fb_params[15] == 12
 
 
 def test_low6_r3_two_year_document_title_is_stable_across_both_loads() -> None:

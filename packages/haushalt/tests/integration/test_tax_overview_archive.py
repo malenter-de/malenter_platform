@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -76,16 +75,6 @@ def _find_pdf(archive: Path, filename: str) -> Path | None:
         return direct
     matches = sorted(archive.rglob(filename))
     return matches[0] if matches else None
-
-
-def _archive_dir() -> Path:
-    raw = os.environ.get("BUDGET_PDF_ARCHIVE")  # noqa: TID251 test gate for local archive
-    if not raw:
-        pytest.skip("BUDGET_PDF_ARCHIVE names no archive of the budget documents")
-    path = Path(raw)
-    if not path.is_dir():
-        pytest.skip(f"BUDGET_PDF_ARCHIVE does not exist: {path}")
-    return path
 
 
 def _sha256(path: Path) -> str:
@@ -177,9 +166,8 @@ def _extract_accounts_single_items(
     return by_year
 
 
-def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> None:
+def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement(archive: Path) -> None:
     """All archived plans + 2026 supplement + 2019–2025 accounts reconcile and validate."""
-    archive = _archive_dir()
     loaded_tables: list[LoadedTaxOverviewTable] = []
     for year, filename in PLANS:
         pdf = _find_pdf(archive, filename)
@@ -417,9 +405,10 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
         assert val["amount_eur"] == expected_eur
 
 
-def test_archive_annual_accounts_override_mislabeled_2024_without_corrections_toml() -> None:
+def test_archive_annual_accounts_override_mislabeled_2024_without_corrections_toml(
+    archive: Path,
+) -> None:
     """Even without corrections.toml, annual accounts catch and override 1st supp 2026's 'Ergebnis 2024'."""
-    archive = _archive_dir()
     supp_pdf = _find_pdf(
         archive, "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"
     )

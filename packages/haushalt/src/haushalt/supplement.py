@@ -162,6 +162,7 @@ class LoadedSupplement:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
     source_lines: int | None = None
 
@@ -260,6 +261,7 @@ class AppliedSupplement:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
     source_lines: int | None = None
 
@@ -3376,6 +3378,7 @@ def apply_supplements(
                 skipped_pages=supp.skipped_pages,
                 outlined_pages=supp.outlined_pages,
                 tax_overview_unreadable=supp.tax_overview_unreadable,
+                schedules_unreadable=supp.schedules_unreadable,
                 source_lines=supp.source_lines,
             )
         )

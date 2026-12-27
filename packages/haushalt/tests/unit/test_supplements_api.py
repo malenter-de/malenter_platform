@@ -38,6 +38,7 @@ pytestmark = pytest.mark.unit
 
 def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
     from haushalt.answers import compute_lens_unit_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.statement_checks import (
         compute_accounts_column_checks,
         compute_cash_checks,
@@ -54,6 +55,7 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         lens_unit_checks=compute_lens_unit_checks(rel),
         cash_checks=compute_cash_checks(rel),
         accounts_column_checks=compute_accounts_column_checks(rel),
+        schedule_checks=reconcile_schedules((), profile=rel.profile).checks,
     )
 
 

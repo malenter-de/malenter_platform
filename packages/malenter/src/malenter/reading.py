@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from malenter.schedule_reading import ScheduleTable, ScheduleUnreadable
+
 ITEM_KINDS: frozenset[str] = frozenset({"account", "product", "subrow"})
 SUBROW = re.compile(r"^(\d{1,2})([a-f])$")
 
@@ -283,6 +285,8 @@ class Reading:
     outlined: list[int] = field(default_factory=list)
     tax_overviews: list[TaxOverviewTable] = field(default_factory=list)
     tax_overview_unreadable: list[tuple[int, str]] = field(default_factory=list)
+    schedules: list[ScheduleTable] = field(default_factory=list)
+    schedules_unreadable: list[ScheduleUnreadable] = field(default_factory=list)
     pages: int = 0
     repaired: int = 0
     unknown: int = 0

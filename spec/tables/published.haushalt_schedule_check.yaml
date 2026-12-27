@@ -1,0 +1,117 @@
+table: published.haushalt_schedule_check
+description: >-
+  Release-time proof and verification checks for statutory budget schedules:
+  recomputed printed sums and roll-forwards, cross-document same-date stock
+  comparisons, borrowing and redemption comparisons against the released
+  financial statement, third-party-money opening-vs-prior-closing roll-forward
+  checks, and a release-level summary row confirming schedule checks ran.
+primary_key: [release_id, ars, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the check belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: "The municipality's regional key."
+  - name: position
+    type: integer
+    description: "Deterministic 1-based order of the check within the release."
+  - name: schedule
+    type: text
+    description: "Statutory schedule key checked, or `release` for the release-level summary check."
+  - name: check_kind
+    type: text
+    description: "Kind of proof check performed."
+    codes: [printed_sum, cross_document_stock, financial_statement_borrowing, financial_statement_redemption, third_party_rollforward, release_summary]
+  - name: subject
+    type: text
+    description: "Deterministic key naming the checked row, column, year, or pair of observations."
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: "Fiscal year checked, where applicable."
+  - name: as_of_date
+    type: date
+    nullable: true
+    description: "Balance date checked, where applicable."
+  - name: status
+    type: text
+    description: "Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `plan_revision`, `unstated_revision`, `diff`, `failed`, `break`, `ok`, or `empty`."
+    codes: [exact, rounding, plan_vs_actual, plan_revision, unstated_revision, diff, failed, break, ok, empty]
+  - name: expected_amount
+    type: numeric(18,4)
+    nullable: true
+    description: "Reference amount (recomputed sum, winning audited stock, financial-statement figure, or prior year's closing balance)."
+  - name: observed_amount
+    type: numeric(18,4)
+    nullable: true
+    description: "Observed printed amount being checked (printed total, preliminary plan figure, schedule figure, or current year's opening balance)."
+  - name: diff_amount
+    type: numeric(18,4)
+    nullable: true
+    description: "Signed difference `observed_amount - expected_amount`."
+  - name: tolerance
+    type: numeric(18,4)
+    nullable: true
+    description: "Allowed rounding tolerance for this comparison."
+  - name: unit
+    type: text
+    nullable: true
+    description: "Unit of the compared amounts (`EUR`, `EUR_per_resident`, `percent`, or `FTE`); null on summary rows."
+    codes: [EUR, EUR_per_resident, percent, FTE]
+  - name: source_kind
+    type: text
+    nullable: true
+    description: "Source document kind of the observed figure; null on release-level summary rows."
+    codes: [budget_plan, supplementary_budget, annual_accounts]
+  - name: source_plan_year
+    type: integer
+    nullable: true
+    description: "Plan or closing year of the observed figure's document; null on summary rows."
+  - name: source_supplement
+    type: smallint
+    nullable: true
+    description: "Supplement number of the observed figure's document, where applicable."
+  - name: document_sha256
+    type: char(64)
+    nullable: true
+    description: "SHA-256 of the observed figure's source document."
+  - name: page
+    type: integer
+    nullable: true
+    description: "1-based PDF page of the observed figure."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based file line of the observed figure."
+  - name: other_schedule
+    type: text
+    nullable: true
+    description: "Counterpart schedule key or `financial_statement` for cross-document / statement comparisons."
+  - name: other_document_sha256
+    type: char(64)
+    nullable: true
+    description: "SHA-256 of the counterpart document in cross-document or statement comparisons."
+  - name: other_page
+    type: integer
+    nullable: true
+    description: "1-based PDF page of the counterpart figure."
+  - name: observed_basis
+    type: text
+    nullable: true
+    description: "Basis of the observed figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
+  - name: expected_basis
+    type: text
+    nullable: true
+    description: "Basis of the expected/reference figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
+  - name: note
+    type: text
+    nullable: true
+    description: "German plain-language note explaining a discrepancy, failed sum, or opening-balance break."
+  - name: note_en
+    type: text
+    nullable: true
+    description: "English plain-language note explaining a discrepancy, failed sum, or opening-balance break."

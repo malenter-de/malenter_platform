@@ -30,6 +30,8 @@ both or neither is a validation error at construction time (`ValueError`).
 | `outlined` | `int[]` | 1-based page numbers whose text is drawn as vector outlines without a decoded statement |
 | `tax_overviews` | `TaxOverviewTable[]` | Preliminary-report tax overview tables (§ 6 Abs. 1 Nr. 1 GemHVO), where present |
 | `tax_overview_unreadable` | `(int, str)[]` | `(page, reason)` entries for tax-overview headings without readable table text |
+| `schedules` | `ScheduleTable[]` | Statutory budget schedule tables (debt, reserves, maturities, cash-flow memos, and future schedules; see [`schedule_reading.md`](schedule_reading.md)), where present |
+| `schedules_unreadable` | `ScheduleUnreadable[]` | Recognised or candidate statutory schedule pages whose table text could not be read (raster scans, embedded images, undecodable coded fonts) |
 | `pages` | `int` | Total number of pages in a page-based document (`0` for line-based files) |
 | `source_lines` | `int` | Total number of lines in a line-based file (`0` for page-based documents) |
 | `repaired` | `int` | Count of repaired font glyphs (PDF readers; `0` otherwise) |

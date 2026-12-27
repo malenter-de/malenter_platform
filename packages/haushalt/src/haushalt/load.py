@@ -22,6 +22,7 @@ from typing import Any
 import psycopg
 
 from haushalt.instance import InstanceConfig, SourceConfig
+from haushalt.schedules import MappedScheduleTable, map_schedules
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
 from haushaltsrecht import StateProfile
 from malenter.intake import IntakeError, IntakeException
@@ -45,6 +46,7 @@ from malenter.reading import (
     validate_evidence,
 )
 from malenter.sandbox import SandboxError, run_reader_in_sandbox
+from malenter.schedule_reading import ScheduleRefusalError
 from malenter.statement_checks import Verdict, check
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
@@ -214,6 +216,8 @@ class MappedReading:
     supplement: int | None = None
     tax_overviews: tuple[MappedTaxOverviewTable, ...] = ()
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
+    schedules: tuple[MappedScheduleTable, ...] = ()
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     other_plan_years: tuple[int, ...] = ()
@@ -252,6 +256,8 @@ class LoadResult:
     amends_load_id: int | None = None
     tax_overview_tables: int = 0
     tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
+    schedule_tables: int = 0
+    schedules_unreadable: tuple[dict[str, Any], ...] = ()
     skipped_pages: tuple[tuple[int, str], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     other_plan_years: tuple[int, ...] = ()
@@ -663,6 +669,7 @@ def map_reading(
     *,
     profile: StateProfile,
     plan_year: int | None = None,
+    schedule_row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> MappedReading:
     """Convert a core :class:`malenter.reading.Reading` into database-ready rows.
 
@@ -693,6 +700,8 @@ def map_reading(
             outlined=reading.outlined,
             tax_overviews=reading.tax_overviews,
             tax_overview_unreadable=reading.tax_overview_unreadable,
+            schedules=reading.schedules,
+            schedules_unreadable=reading.schedules_unreadable,
             pages=reading.pages,
             source_lines=reading.source_lines,
         )
@@ -788,12 +797,49 @@ def map_reading(
         )
 
     mapped_tax_overviews = map_tax_overviews(filtered_reading, profile=profile)
+    mapped_schedules_list: list[MappedScheduleTable] = []
+    refused_schedules_unreadable: list[dict[str, Any]] = []
+    for sched_tbl in filtered_reading.schedules:
+        try:
+            mapped_schedules_list.extend(
+                map_schedules(
+                    (sched_tbl,),
+                    profile=profile,
+                    row_key_aliases=schedule_row_key_aliases,
+                )
+            )
+        except ScheduleRefusalError as exc:
+            first_page = sched_tbl.pages[0] if sched_tbl.pages else None
+            detail_de = exc.detail_de
+            where_de = f"auf Seite {first_page}" if first_page is not None else "ohne Seitenangabe"
+            refused_schedules_unreadable.append(
+                {
+                    "page": None if first_page is None else int(first_page),
+                    "schedule": sched_tbl.schedule,
+                    "reason": f"{sched_tbl.legal_reference} {where_de} nicht lesbar: {detail_de}",
+                }
+            )
+    mapped_schedules = tuple(mapped_schedules_list)
+    mapped_schedules_unreadable = (
+        *(
+            {
+                "page": None if u.page is None else int(u.page),
+                **({"page_end": int(u.page_end)} if u.page_end is not None else {}),
+                "schedule": u.schedule,
+                "reason": u.reason,
+            }
+            for u in filtered_reading.schedules_unreadable
+        ),
+        *refused_schedules_unreadable,
+    )
     return MappedReading(
         units=mapped_units,
         tables=tuple(mapped_tables),
         supplement=supplement,
         tax_overviews=mapped_tax_overviews,
         tax_overview_unreadable=tuple(filtered_reading.tax_overview_unreadable),
+        schedules=mapped_schedules,
+        schedules_unreadable=mapped_schedules_unreadable,
         skipped_pages=tuple(filtered_reading.skipped),
         outlined_pages=tuple(filtered_reading.outlined),
         other_plan_years=other_plan_years,
@@ -1022,6 +1068,129 @@ def _insert_tax_overviews(
             )
 
 
+def _insert_schedules(
+    cur: psycopg.Cursor[Any],
+    load_id: int,
+    schedules: Sequence[MappedScheduleTable],
+) -> None:
+    if not schedules:
+        return
+    for table in schedules:
+        t_row = cur.execute(
+            """
+            INSERT INTO haushalt.schedule_table (
+                load_id, schedule, legal_reference, title, pages, source_lines,
+                unit_eur, is_empty_notice, empty_notice_text,
+                check_status, check_notes, footnotes
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+            RETURNING id
+            """,
+            (
+                load_id,
+                table.schedule,
+                table.legal_reference,
+                table.title,
+                list(table.pages),
+                list(table.source_lines),
+                table.unit_eur,
+                table.is_empty_notice,
+                table.empty_notice_text,
+                table.check_status,
+                table.check_notes,
+                table.footnotes_json,
+            ),
+        ).fetchone()
+        if t_row is None:
+            msg = "INSERT INTO haushalt.schedule_table did not return an id"
+            raise RuntimeError(msg)
+        table_id = int(t_row[0])
+
+        for row in table.rows:
+            r_row = cur.execute(
+                """
+                INSERT INTO haushalt.schedule_row (
+                    schedule_table_id, position, row_key, printed_label,
+                    section, is_total, page, source_line
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    table_id,
+                    row.position,
+                    row.row_key,
+                    row.printed_label,
+                    row.section,
+                    row.is_total,
+                    row.page,
+                    row.source_line,
+                ),
+            ).fetchone()
+            if r_row is None:
+                msg = "INSERT INTO haushalt.schedule_row did not return an id"
+                raise RuntimeError(msg)
+            row_id = int(r_row[0])
+            if row.amounts:
+                cur.executemany(
+                    """
+                    INSERT INTO haushalt.schedule_amount (
+                        schedule_row_id, column_meaning, basis, basis_inferred,
+                        fiscal_year, as_of_date, maturity_year, maturity_open_ended,
+                        amount, unit, precision_eur, footnote_marks, page, source_line
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    [
+                        (
+                            row_id,
+                            amt.column_meaning,
+                            amt.basis,
+                            amt.basis_inferred,
+                            amt.fiscal_year,
+                            amt.as_of_date,
+                            amt.maturity_year,
+                            amt.maturity_open_ended,
+                            amt.amount,
+                            amt.unit,
+                            amt.precision_eur,
+                            list(amt.footnote_marks),
+                            amt.page,
+                            amt.source_line,
+                        )
+                        for amt in row.amounts
+                    ],
+                )
+
+        if table.sum_checks:
+            cur.executemany(
+                """
+                INSERT INTO haushalt.schedule_sum_check (
+                    schedule_table_id, check_kind, subject, fiscal_year,
+                    printed_value, computed_value, tolerance, status,
+                    page, source_line, note
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        table_id,
+                        chk.check_kind,
+                        chk.subject,
+                        chk.fiscal_year,
+                        chk.printed_value,
+                        chk.computed_value,
+                        chk.tolerance,
+                        chk.status,
+                        chk.page,
+                        chk.source_line,
+                        chk.note,
+                    )
+                    for chk in table.sum_checks
+                ],
+            )
+
+
 def load_reading(
     connection: psycopg.Connection[Any],
     reading: Reading,
@@ -1113,7 +1282,12 @@ def load_reading(
             raise LoadError(msg)
     else:
         version = parser_version
-    mapped = map_reading(reading, profile=instance.profile, plan_year=plan_year)
+    mapped = map_reading(
+        reading,
+        profile=instance.profile,
+        plan_year=plan_year,
+        schedule_row_key_aliases=instance.schedule_row_key_map(),
+    )
     if mapped.supplement is not None and state_doc.kind == "annual_accounts":
         msg = (
             f"{filename} reads as supplementary budget {mapped.supplement}, "
@@ -1192,9 +1366,10 @@ def load_reading(
             INSERT INTO haushalt.load (
                 document_id, area_id, plan_year, parser, parser_version,
                 supplement, amends_load_id,
-                skipped_pages, outlined_pages, tax_overview_unreadable
+                skipped_pages, outlined_pages, tax_overview_unreadable,
+                schedules_unreadable
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb)
             RETURNING id
             """,
             (
@@ -1208,6 +1383,7 @@ def load_reading(
                 json.dumps([{"page": p, "reason": r} for p, r in mapped.skipped_pages]),
                 list(mapped.outlined_pages),
                 json.dumps([{"page": p, "reason": r} for p, r in mapped.tax_overview_unreadable]),
+                json.dumps(list(mapped.schedules_unreadable), ensure_ascii=False),
             ),
         ).fetchone()
         if load_row is None:
@@ -1220,6 +1396,7 @@ def load_reading(
         inserted_lines = _insert_lines(cur, table_ids, mapped.tables)
         _insert_amounts(cur, inserted_lines)
         _insert_tax_overviews(cur, load_id, mapped.tax_overviews)
+        _insert_schedules(cur, load_id, mapped.schedules)
 
     return LoadResult(
         load_id=load_id,
@@ -1235,6 +1412,8 @@ def load_reading(
         amends_load_id=amends_load_id,
         tax_overview_tables=len(mapped.tax_overviews),
         tax_overview_unreadable=mapped.tax_overview_unreadable,
+        schedule_tables=len(mapped.schedules),
+        schedules_unreadable=mapped.schedules_unreadable,
         skipped_pages=mapped.skipped_pages,
         outlined_pages=mapped.outlined_pages,
         other_plan_years=mapped.other_plan_years,

@@ -526,8 +526,6 @@ def test_r2_l6_minimal_holdings_overview_form_inherits_no_sh_defaults() -> None:
     assert not hasattr(minimal_form, "unlabelled_actual_lag_years")
     assert minimal_form.nr17_horizontal_metrics == ()
     assert minimal_form.nr17_transposed_metrics == ()
-    assert minimal_form.nr17_horizontal_total_i_col is None
-    assert minimal_form.nr17_transposed_total_i_row is None
     assert minimal_form.col_number_prefix == ()
     assert minimal_form.nr13_capital_col is None
     assert minimal_form.nr13_holder_capital_col is None

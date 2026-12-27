@@ -148,6 +148,45 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/schedules:
+    get:
+      operationId: getSchedules
+      tags: [budget]
+      summary: Statutory budget schedules (debt, reserves, maturities, cash-flow memos), their series and release checks.
+      description: >-
+        The statutory schedules outside the core result and financial
+        statements — loans (§ 6 (1) no. 2 GemHVO), total municipal debt
+        (no. 17), liabilities by remaining term (annex 4.2), credit-like
+        leases (no. 9), commitment maturities (§ 1 (2) no. 4), reserves,
+        special items and provisions (no. 4), five-year equity and reserves,
+        the accounts-report debt overview, third-party money held, and the
+        cash-flow memo redemption split — reconciled across all released
+        plans, supplementary budgets and annual accounts. Each schedule
+        exposes oldest-first series per row key with status, source document,
+        kept alternative observations (`others`), and definition/continuity
+        breaks; audited annual accounts win over preliminary plan figures
+        while keeping the other readable. Every recomputed printed sum,
+        cross-document stock comparison, financial-statement borrowing and
+        redemption comparison, and third-party-money opening-vs-closing
+        check is carried under `checks`. Unlike `finanzstatistik` (whose
+        per-resident debt reports the scope of debt and the population
+        denominator of the external source each series names), `debt_per_resident`
+        divides the municipality's own statutory schedule debt (audited
+        accounts before plan) by the platform's released `bevoelkerung`
+        population answer (`GET /v1/population/{ars}`, 31 December of the
+        preceding year).
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The reconciled statutory schedules, series, checks, unreadable pages and per-resident debt metadata.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatutorySchedules"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/accounts/{fiscal_year}:
     get:
       operationId: getAccounts
@@ -907,6 +946,15 @@ components:
             non-empty and omitted on embedded document summaries in plan, unit,
             budget, accounts, and supplement answers.
           items: {type: integer, minimum: 1}
+        schedules_unreadable:
+          type: array
+          description: >-
+            Statutory schedule pages detected on load whose table text could
+            not be read (raster scans, embedded images, or undecodable coded
+            fonts); included on `listDocuments` when non-empty and omitted on
+            embedded document summaries in plan, unit, budget, accounts, and
+            supplement answers.
+          items: {$ref: "#/components/schemas/UnreadableSchedulePage"}
     UnreadablePage:
       type: object
       description: One document page that the reader identified by heading or title but could not read, with its reason.
@@ -914,6 +962,16 @@ components:
       required: [page, reason]
       properties:
         page: {type: integer, minimum: 1}
+        reason: {type: string, minLength: 1}
+    UnreadableSchedulePage:
+      type: object
+      description: One statutory schedule page (or undecodable page span) that could not be read, naming its schedule key (or `unknown`) and reason.
+      additionalProperties: false
+      required: [page, schedule, reason]
+      properties:
+        page: {type: [integer, "null"], minimum: 1}
+        page_end: {type: [integer, "null"], minimum: 1}
+        schedule: {type: string, minLength: 1}
         reason: {type: string, minLength: 1}
     SupplementRef:
       type: object
@@ -6830,6 +6888,463 @@ components:
         series:
           type: array
           items: {$ref: "#/components/schemas/CaveatSeriesNode"}
+    ScheduleColumnMeaning:
+      type: string
+      enum:
+        - opening_stock
+        - closing_stock
+        - stock_at_date
+        - inflow
+        - outflow
+        - addition
+        - withdrawal
+        - change
+        - change_pct
+        - plan
+        - actual
+        - maturity_lt_1y
+        - maturity_1_5y
+        - maturity_gt_5y
+        - maturity_year
+        - per_resident_printed
+        - carryover_authorisation
+        - memo_borrowing
+    ScheduleUnit:
+      type: string
+      enum: [EUR, EUR_per_resident, percent, FTE]
+    SchedulePointStatus:
+      type: string
+      enum: [actual, preliminary, plan, supplement, unstated, withdrawn]
+    ScheduleTableSummary:
+      type: object
+      description: Provenance and check summary of one released statutory schedule table in a single document.
+      additionalProperties: false
+      required:
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - pages
+        - source_lines
+        - unit_eur
+        - is_empty_notice
+        - empty_notice_text
+        - check_status
+        - check_notes
+        - footnotes
+      properties:
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts]
+        source_plan_year: {type: integer}
+        supplement: {type: [integer, "null"], minimum: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        pages:
+          type: array
+          items: {type: integer, minimum: 1}
+        source_lines:
+          type: array
+          items: {type: integer, minimum: 1}
+        unit_eur: {type: [integer, "null"]}
+        is_empty_notice: {type: boolean}
+        empty_notice_text: {type: [string, "null"]}
+        check_status:
+          type: string
+          enum: [exact, rounding, failed, incomplete, unchecked, empty_notice]
+        check_notes: {type: [string, "null"]}
+        footnotes:
+          type: object
+          additionalProperties: {type: string}
+    ScheduleObservation:
+      type: object
+      description: One alternative (non-selected) observation kept readable beside the winning value for the same series point.
+      additionalProperties: false
+      required:
+        - status
+        - basis
+        - basis_inferred
+        - amount
+        - amount_eur
+        - precision_eur
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - source_line
+        - footnote
+      properties:
+        status: {$ref: "#/components/schemas/SchedulePointStatus"}
+        basis:
+          type: [string, "null"]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
+        basis_inferred: {type: boolean}
+        amount: {type: string, pattern: "^-?[0-9]+(\\.[0-9]+)?$"}
+        amount_eur: {type: [integer, "null"]}
+        precision_eur: {type: [integer, "null"]}
+        source_schedule: {type: string, minLength: 1}
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts]
+        source_plan_year: {type: integer}
+        supplement: {type: [integer, "null"], minimum: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: [integer, "null"], minimum: 1}
+        source_line: {type: [integer, "null"], minimum: 1}
+        footnote: {type: [string, "null"]}
+    ScheduleDefinitionChange:
+      type: object
+      description: Explicit mark on a series point where the definition, accounting regime, scope, forecast presence, or opening-balance continuity changes.
+      additionalProperties: false
+      required: [kind, note, note_en]
+      properties:
+        kind:
+          type: string
+          enum: [accounting_regime, opening_balance_break, scope_change, definition_change, withdrawn_forecast]
+        note: {type: string, minLength: 1}
+        note_en: {type: string, minLength: 1}
+    ScheduleSeriesPoint:
+      type: object
+      description: One chronological point in a statutory schedule row series (oldest first).
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - as_of_date
+        - maturity_year
+        - maturity_open_ended
+        - status
+        - basis
+        - basis_inferred
+        - amount
+        - amount_eur
+        - precision_eur
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - source_line
+        - footnote
+        - others
+        - definition_change
+      properties:
+        fiscal_year: {type: [integer, "null"]}
+        as_of_date:
+          oneOf:
+            - type: string
+              format: date
+            - {type: "null"}
+        maturity_year: {type: [integer, "null"]}
+        maturity_open_ended: {type: boolean}
+        status: {$ref: "#/components/schemas/SchedulePointStatus"}
+        basis:
+          type: [string, "null"]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
+        basis_inferred: {type: boolean}
+        basis_note: {type: [string, "null"]}
+        basis_note_en: {type: [string, "null"]}
+        amount:
+          oneOf:
+            - type: string
+              pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+            - {type: "null"}
+        amount_eur: {type: [integer, "null"]}
+        precision_eur: {type: [integer, "null"]}
+        source_schedule: {type: string, minLength: 1}
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts]
+        source_plan_year: {type: integer}
+        supplement: {type: [integer, "null"], minimum: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: [integer, "null"], minimum: 1}
+        source_line: {type: [integer, "null"], minimum: 1}
+        footnote: {type: [string, "null"]}
+        others:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleObservation"}
+        definition_change:
+          oneOf:
+            - {$ref: "#/components/schemas/ScheduleDefinitionChange"}
+            - {type: "null"}
+    ScheduleSeriesBreak:
+      type: object
+      description: Documented definition or continuity break within one schedule series, oldest first.
+      additionalProperties: false
+      required: [fiscal_year, kind, note, note_en]
+      properties:
+        fiscal_year: {type: [integer, "null"]}
+        kind:
+          type: string
+          enum: [accounting_regime, opening_balance_break, scope_change, definition_change, withdrawn_forecast]
+        note: {type: string, minLength: 1}
+        note_en: {type: string, minLength: 1}
+    ScheduleSeries:
+      type: object
+      description: One multi-year series for a statutory schedule row key and column meaning, oldest first.
+      additionalProperties: false
+      required:
+        - row_key
+        - column_meaning
+        - printed_label
+        - section
+        - is_total
+        - unit
+        - points
+        - breaks
+      properties:
+        row_key: {type: string, minLength: 1}
+        column_meaning: {$ref: "#/components/schemas/ScheduleColumnMeaning"}
+        printed_label: {type: [string, "null"]}
+        label_de: {type: [string, "null"]}
+        label_en: {type: [string, "null"]}
+        section: {type: [string, "null"]}
+        is_total: {type: boolean}
+        unit: {$ref: "#/components/schemas/ScheduleUnit"}
+        points:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleSeriesPoint"}
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleSeriesBreak"}
+    StatutorySchedule:
+      type: object
+      description: One statutory budget schedule across all released documents holding it.
+      additionalProperties: false
+      required:
+        - key
+        - legal_reference
+        - title
+        - tables
+        - series
+      properties:
+        key: {type: string, minLength: 1}
+        legal_reference: {type: string, minLength: 1}
+        title: {type: string}
+        tables:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleTableSummary"}
+        series:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleSeries"}
+    ScheduleCheck:
+      type: object
+      description: One release-time proof or verification check stored in `published.haushalt_schedule_check`.
+      additionalProperties: false
+      required:
+        - schedule
+        - check_kind
+        - subject
+        - fiscal_year
+        - as_of_date
+        - status
+        - expected_amount
+        - observed_amount
+        - diff_amount
+        - tolerance
+        - unit
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - source_line
+        - other_schedule
+        - other_document_sha256
+        - other_page
+        - observed_basis
+        - expected_basis
+        - note
+        - note_en
+      properties:
+        schedule: {type: string, minLength: 1}
+        check_kind:
+          type: string
+          enum:
+            - printed_sum
+            - cross_document_stock
+            - financial_statement_borrowing
+            - financial_statement_redemption
+            - third_party_rollforward
+            - release_summary
+        subject: {type: string, minLength: 1}
+        fiscal_year: {type: [integer, "null"]}
+        as_of_date:
+          oneOf:
+            - type: string
+              format: date
+            - {type: "null"}
+        status:
+          type: string
+          enum: [exact, rounding, plan_vs_actual, plan_revision, unstated_revision, diff, failed, break, ok, empty]
+        expected_amount:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+        observed_amount:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+        diff_amount:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+        tolerance:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+(\\.[0-9]+)?$"
+        unit:
+          oneOf:
+            - {$ref: "#/components/schemas/ScheduleUnit"}
+            - {type: "null"}
+        source_kind:
+          type: [string, "null"]
+          enum: [budget_plan, supplementary_budget, annual_accounts, null]
+        source_plan_year: {type: [integer, "null"]}
+        supplement: {type: [integer, "null"], minimum: 1}
+        document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+        page: {type: [integer, "null"], minimum: 1}
+        source_line: {type: [integer, "null"], minimum: 1}
+        other_schedule: {type: [string, "null"]}
+        other_document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+        other_page: {type: [integer, "null"], minimum: 1}
+        observed_basis:
+          type: [string, "null"]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
+        expected_basis:
+          type: [string, "null"]
+          enum: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new, null]
+        note: {type: [string, "null"]}
+        note_en: {type: [string, "null"]}
+    ScheduleUnreadableEntry:
+      type: object
+      description: One statutory schedule page (or undecodable page span) that could not be read in a released document.
+      additionalProperties: false
+      required: [plan_year, supplement, document_sha256, title, page, schedule, reason]
+      properties:
+        plan_year: {type: integer}
+        supplement: {type: [integer, "null"], minimum: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        title: {type: string, minLength: 1}
+        page: {type: [integer, "null"], minimum: 1}
+        page_end: {type: [integer, "null"], minimum: 1}
+        schedule: {type: string, minLength: 1}
+        reason: {type: string, minLength: 1}
+    DebtPerResidentPoint:
+      type: object
+      description: One year's debt per resident computed from statutory schedule debt and the platform's released population answer (`GET /v1/population/{ars}`).
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - as_of_date
+        - status
+        - debt_eur
+        - residents
+        - population_reference_date
+        - population_basis
+        - population_is_fallback_date
+        - debt_per_resident_eur
+        - debt_per_resident_exact
+        - printed_per_resident_eur
+        - schedule
+        - document_sha256
+        - page
+        - population_official_url
+        - population_sha256
+      properties:
+        fiscal_year: {type: integer}
+        as_of_date: {type: string, format: date}
+        status: {$ref: "#/components/schemas/SchedulePointStatus"}
+        debt_eur: {type: integer}
+        residents: {type: integer, minimum: 1}
+        population_reference_date: {type: string, format: date}
+        population_basis: {type: [string, "null"]}
+        population_is_fallback_date: {type: boolean}
+        debt_per_resident_eur: {type: integer}
+        debt_per_resident_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        printed_per_resident_eur: {type: [string, "null"], pattern: "^-?[0-9]+(\\.[0-9]+)?$"}
+        schedule: {type: string, minLength: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: [integer, "null"], minimum: 1}
+        population_official_url: {type: string, format: uri}
+        population_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+    DebtPerResidentSeries:
+      type: object
+      description: Multi-year debt-per-resident series for one debt scope (`investment_loans` or `total_debt_i`), oldest first.
+      additionalProperties: false
+      required: [key, label_de, label_en, points]
+      properties:
+        key:
+          type: string
+          enum: [investment_loans, total_debt_i]
+        label_de: {type: string, minLength: 1}
+        label_en: {type: string, minLength: 1}
+        points:
+          type: array
+          items: {$ref: "#/components/schemas/DebtPerResidentPoint"}
+    DebtPerResidentSection:
+      type: object
+      description: >-
+        Per-resident debt computed using the platform's released population
+        answer (`GET /v1/population/{ars}`). Unlike `finanzstatistik` (whose
+        per-resident debt reports the scope of debt and the population
+        denominator of the external source each series names), this figure divides
+        the municipality's own statutory schedule debt (audited accounts
+        before plan) by the platform's released `bevoelkerung` population
+        answer on 31 December of the preceding year.
+      additionalProperties: false
+      required:
+        - population_dataset
+        - population_endpoint
+        - population_release
+        - denominator_rule
+        - finanzstatistik_difference
+        - series
+      properties:
+        population_dataset: {type: string, const: bevoelkerung}
+        population_endpoint: {type: string, minLength: 1}
+        population_release:
+          oneOf:
+            - {$ref: "#/components/schemas/Release"}
+            - {type: "null"}
+        denominator_rule: {type: string, enum: [prior_year_end]}
+        finanzstatistik_difference:
+          type: string
+          minLength: 1
+          description: One-sentence explanation of how budget schedule debt per resident differs from `finanzstatistik` per-resident debt.
+        note:
+          type: [string, "null"]
+          description: Optional German notice when no population answer was available at freeze time or earlier debt years predated the earliest released population figure.
+        note_en:
+          type: [string, "null"]
+          description: English rendering of `note`.
+        series:
+          type: array
+          items: {$ref: "#/components/schemas/DebtPerResidentSeries"}
+    StatutorySchedules:
+      type: object
+      description: Read-API answer for `GET /v1/budget/{ars}/schedules`.
+      additionalProperties: false
+      required:
+        - release
+        - area
+        - schedules
+        - checks
+        - unreadable
+        - debt_per_resident
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        schedules:
+          type: array
+          items: {$ref: "#/components/schemas/StatutorySchedule"}
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleCheck"}
+        unreadable:
+          type: array
+          items: {$ref: "#/components/schemas/ScheduleUnreadableEntry"}
+        debt_per_resident: {$ref: "#/components/schemas/DebtPerResidentSection"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.

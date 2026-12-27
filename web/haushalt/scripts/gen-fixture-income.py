@@ -32,6 +32,7 @@ from haushalt.instance import (
     parse_questions_table,
     parse_topics_toml,
 )
+from haushalt.schedules import FINANZSTATISTIK_DIFFERENCE_SENTENCE
 from haushalt.series import (
     build_comparisons_answer_from_loaders,
     build_flow_answer_from_loaders,
@@ -892,6 +893,57 @@ def enrich_api_dir(
                     "getInvestments", f"/v1/budget/{ars}/investments/{fy}", inv_answer
                 )
             _write_json(ars_dir / "investments" / f"{fy}.json", inv_answer)
+
+        # Preserve any richer committed schedules.json while ensuring every fixture has a valid one.
+        schedules_path = ars_dir / "schedules.json"
+        if schedules_path.is_file():
+            schedules_answer = _read_json(schedules_path)
+        else:
+            schedules_answer = {
+                "release": release,
+                "area": area,
+                "schedules": [],
+                "checks": [
+                    {
+                        "schedule": "release",
+                        "check_kind": "release_summary",
+                        "subject": "release",
+                        "fiscal_year": None,
+                        "as_of_date": None,
+                        "status": "empty",
+                        "expected_amount": None,
+                        "observed_amount": None,
+                        "diff_amount": None,
+                        "tolerance": None,
+                        "unit": None,
+                        "source_kind": None,
+                        "source_plan_year": None,
+                        "supplement": None,
+                        "document_sha256": None,
+                        "page": None,
+                        "source_line": None,
+                        "other_schedule": None,
+                        "other_document_sha256": None,
+                        "other_page": None,
+                        "observed_basis": None,
+                        "expected_basis": None,
+                        "note": "Keine gesetzlichen Übersichten in diesem Release enthalten.",
+                        "note_en": "No statutory schedule tables present in this release.",
+                    }
+                ],
+                "unreadable": [],
+                "debt_per_resident": {
+                    "population_dataset": "bevoelkerung",
+                    "population_endpoint": f"/v1/population/{ars}",
+                    "population_release": None,
+                    "denominator_rule": "prior_year_end",
+                    "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
+                    "series": [],
+                },
+            }
+        if validator is not None:
+            validator.validate("getSchedules", f"/v1/budget/{ars}/schedules", schedules_answer)
+        _write_json(schedules_path, schedules_answer)
 
 
 def main(argv: list[str] | None = None) -> int:

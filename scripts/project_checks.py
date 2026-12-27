@@ -2490,6 +2490,7 @@ ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
         "malenter.reading",
         "malenter.statement_checks",
         "malenter.holdings_reading",
+        "malenter.schedule_reading",
     }
 )
 
@@ -2516,7 +2517,11 @@ ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
         "InvalidFrameworkCodeError",
         "RowBlock",
         "Rule",
+        "ScheduleColumnSpec",
+        "ScheduleRowSpec",
+        "ScheduleSumRule",
         "StateProfile",
+        "StatutoryScheduleForm",
         "TaxOverviewLineSpec",
         "UnknownStateError",
         "get_state_profile",
@@ -2546,6 +2551,11 @@ CORE_HANDOVER_SYMBOLS: frozenset[str] = frozenset(
         "Item",
         "Reading",
         "Row",
+        "ScheduleCheck",
+        "ScheduleReading",
+        "ScheduleRow",
+        "ScheduleTable",
+        "ScheduleUnreadable",
         "SubRow",
         "Table",
         "TaxOverviewColumn",
@@ -3208,6 +3218,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
     "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
+    "budget_pdf.schedules": frozenset({"read_schedules"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
@@ -3756,6 +3767,330 @@ def check_core_dataset_names() -> None:
         sys.exit(1)
 
 
+_SCHEDULE_READER_REL = "packages/budget_pdf/src/budget_pdf/schedules.py"
+_TABLE_PRIMITIVES_REL = "packages/budget_pdf/src/budget_pdf/_table_primitives.py"
+
+# Function names that belong exclusively in budget_pdf.schedules so there is
+# only one Nr. 17 / statutory-schedule reader in the entire repository.
+_SCHEDULE_READER_EXCLUSIVE_FUNCS: frozenset[str] = frozenset(
+    {
+        "_parse_nr17",
+        "_parse_nr17_horizontal",
+        "_parse_nr17_transposed",
+        "_sum_check_nr17",
+        "parse_nr17_schedule_page",
+        "read_schedules",
+        "read_schedules_pages",
+    }
+)
+
+# Statutory schedule legal references and state-specific heading phrases that
+# belong solely in packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py.
+_FORBIDDEN_SCHEDULE_FORM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("§ 6 Abs. 1 Nr. 2", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*2\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 4", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*4\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 9", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*9\b", re.IGNORECASE)),
+    ("§ 6 Abs. 1 Nr. 17", re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*17\b", re.IGNORECASE)),
+    ("§ 1 Abs. 2 Nr. 4", re.compile(r"§\s*1\s*Abs\.\s*2\s*Nr\.\s*4\b", re.IGNORECASE)),
+    ("§ 51 Abs. 3 Nr. 3", re.compile(r"§\s*51\s*Abs\.\s*3\s*Nr\.\s*3\b", re.IGNORECASE)),
+    ("Verbindlichkeitenspiegel", re.compile(r"\bVerbindlichkeitenspiegel\b", re.IGNORECASE)),
+    ("Rücklagenentwicklung", re.compile(r"\bRücklagenentwicklung\b", re.IGNORECASE)),
+    ("Schuldenübersicht", re.compile(r"\bSchuldenübersicht\b", re.IGNORECASE)),
+    ("Fremde Finanzmittel", re.compile(r"\bFremde\s+Finanzmittel\b", re.IGNORECASE)),
+    ("kameral", re.compile(r"\bkameral", re.IGNORECASE)),
+)
+
+# Shrink-only allowlist for Schedule Forms violations: (rel_path, rule_name) -> reason.
+ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/haushalt/src/haushalt/answers.py",
+        "kameral",
+    ): "Pre-existing tax_overview cameralistic-regime break wording (outside hh-debt); shrink-only.",
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "kameral",
+    ): "Pre-existing tax_overview cameralistic-regime basis classifier (outside hh-debt); shrink-only.",
+}
+
+
+_HOLDINGS_READER_REL = "packages/budget_pdf/src/budget_pdf/holdings.py"
+
+
+def _schedule_form_reader_literals() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """Collect state-form keys, codes, and tokens that must never appear in schedules.py."""
+    from haushaltsrecht.schedule_forms import SH_STATUTORY_SCHEDULE_FORMS
+
+    layout_names = {form.layout.lower() for form in SH_STATUTORY_SCHEDULE_FORMS.values()}
+    literals: set[str] = set()
+    for form in SH_STATUTORY_SCHEDULE_FORMS.values():
+        if form.key.lower() not in layout_names:
+            literals.add(form.key.lower())
+        if form.dynamic_row_key_prefix and form.dynamic_row_key_prefix != "plan_":
+            literals.add(form.dynamic_row_key_prefix.lower())
+        for tok in (
+            *form.supplement_heading_tokens,
+            *form.open_ended_year_tokens,
+            *form.continuation_stop_tokens,
+            *form.empty_notice_tokens,
+            *form.exclude_tokens,
+        ):
+            if len(tok) >= 4:
+                literals.add(tok.lower())
+        for tok, scale in form.unit_scale_tokens:
+            if scale > 1 and len(tok) >= 4:
+                literals.add(tok.lower())
+        if form.memo_section_name and len(form.memo_section_name) >= 4:
+            literals.add(form.memo_section_name.lower())
+        for row in form.rows:
+            if len(row.key) >= 6:
+                literals.add(row.key.lower())
+            if row.semantic_role and len(row.semantic_role) >= 6:
+                literals.add(row.semantic_role.lower())
+            if row.code and len(row.code) >= 3 and not row.code.isdigit():
+                literals.add(row.code.lower())
+            for tok in row.label_tokens:
+                if len(tok) >= 6:
+                    literals.add(tok.lower())
+
+    compiled: list[tuple[str, re.Pattern[str]]] = []
+    for lit in sorted(literals):
+        esc = re.escape(lit)
+        if lit.endswith("_"):
+            pat = re.compile(rf"(?<![a-z0-9äöüß_]){esc}")
+        else:
+            pat = re.compile(rf"(?<![a-z0-9äöüß_]){esc}(?![a-z0-9äöüß_])")
+        compiled.append((lit, pat))
+    return tuple(compiled)
+
+
+def _schedule_form_keys_patterns() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """Collect state-form schedule keys that must not be hardcoded in holdings.py."""
+    from haushaltsrecht.schedule_forms import SH_STATUTORY_SCHEDULE_FORMS
+
+    return tuple(
+        (
+            k.lower(),
+            re.compile(rf"(?<![a-z0-9äöüß_]){re.escape(k.lower())}(?![a-z0-9äöüß_])"),
+        )
+        for k in sorted(SH_STATUTORY_SCHEDULE_FORMS)
+    )
+
+
+def _iter_runtime_string_values(tree: ast.AST, docstring_ids: set[int]) -> list[tuple[int, str]]:
+    """Return ``(lineno, text)`` for every non-docstring string literal and f-string template."""
+    out: list[tuple[int, str]] = []
+    joined_part_ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            parts: list[str] = []
+            for v in node.values:
+                if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    joined_part_ids.add(id(v))
+                    parts.append(v.value)
+                else:
+                    parts.append(" ")
+            template = "".join(parts)
+            if template.strip():
+                out.append((node.lineno, template))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstring_ids
+            and id(node) not in joined_part_ids
+        ):
+            out.append((node.lineno, node.value))
+    return out
+
+
+def _docstring_constant_ids(tree: ast.AST) -> set[int]:
+    """Return ``id()`` of AST string constants serving as module/class/function docstrings."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            ids.add(id(node.body[0].value))
+    return ids
+
+
+def find_schedule_form_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_SCHEDULE_FORM_EXCEPTIONS,
+) -> list[str]:
+    """Refuse duplicate Nr. 17/schedule parsers and state-law schedule definitions outside haushaltsrecht."""
+    violations: list[str] = []
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_SCHEDULE_FORM_EXCEPTIONS[{key!r}] has an empty reason")
+
+    matched_allowlist: set[tuple[str, str]] = set()
+    reader_form_literals = _schedule_form_reader_literals()
+    form_key_patterns = _schedule_form_keys_patterns()
+    packages_dir = root / "packages"
+    if packages_dir.is_dir():
+        # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
+        # (including nested functions and class methods).
+        for py_file in sorted(packages_dir.glob("*/src/**/*.py")):
+            rel_path = py_file.relative_to(root).as_posix()
+            if rel_path == _SCHEDULE_READER_REL:
+                continue
+            try:
+                tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name in _SCHEDULE_READER_EXCLUSIVE_FUNCS
+                ):
+                    allow_key = (rel_path, node.name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        violations.append(
+                            f"{rel_path}:{node.lineno}: defines {node.name!r} outside "
+                            f"{_SCHEDULE_READER_REL}; keep one shared statutory schedule reader"
+                        )
+
+        # 1b. Refuse duplicate definitions or redundant re-exports of symbols defined in
+        # budget_pdf/_table_primitives.py anywhere else inside budget_pdf.
+        prim_path = root / _TABLE_PRIMITIVES_REL
+        if prim_path.is_file():
+            try:
+                prim_tree = ast.parse(
+                    prim_path.read_text(encoding="utf-8"), filename=_TABLE_PRIMITIVES_REL
+                )
+            except SyntaxError:
+                prim_tree = None
+            if prim_tree is not None:
+                prim_defs: set[str] = {
+                    node.name
+                    for node in prim_tree.body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                }
+                bpdf_dir = packages_dir / "budget_pdf" / "src" / "budget_pdf"
+                if bpdf_dir.is_dir():
+                    for py_file in sorted(bpdf_dir.rglob("*.py")):
+                        rel_path = py_file.relative_to(root).as_posix()
+                        if rel_path == _TABLE_PRIMITIVES_REL:
+                            continue
+                        try:
+                            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+                        except SyntaxError:
+                            continue
+                        for node in ast.walk(tree):
+                            if (
+                                isinstance(
+                                    node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                                )
+                                and node.name in prim_defs
+                            ):
+                                violations.append(
+                                    f"{rel_path}:{node.lineno}: duplicates {node.name!r} from "
+                                    f"{_TABLE_PRIMITIVES_REL}; import the shared helper instead"
+                                )
+                            elif (
+                                isinstance(node, ast.ImportFrom)
+                                and node.module is not None
+                                and node.module.endswith("_table_primitives")
+                            ):
+                                for alias in node.names:
+                                    if alias.asname == alias.name:
+                                        violations.append(
+                                            f"{rel_path}:{node.lineno}: re-exports {alias.name!r} "
+                                            f"from {_TABLE_PRIMITIVES_REL}; import directly without re-export"
+                                        )
+
+        # 2. Refuse hardcoded statutory schedule headings/legal refs in budget_pdf or haushalt,
+        # and refuse state-form row codes / label tokens inside budget_pdf/schedules.py itself.
+        for pkg in ("budget_pdf", "haushalt"):
+            src_dir = packages_dir / pkg / "src" / pkg
+            if not src_dir.is_dir():
+                continue
+            for py_file in sorted(src_dir.rglob("*.py")):
+                rel_path = py_file.relative_to(root).as_posix()
+                text = py_file.read_text(encoding="utf-8")
+                try:
+                    tree = ast.parse(text, filename=rel_path)
+                except SyntaxError:
+                    continue
+                docstring_ids = _docstring_constant_ids(tree)
+                for lineno, raw_val in _iter_runtime_string_values(tree, docstring_ids):
+                    # Unescape regex-escaped dots (`792\.\.5`) so regex literals cannot hide codes
+                    norm_val = raw_val.replace(r"\.", ".")
+                    for label, pattern in _FORBIDDEN_SCHEDULE_FORM_PATTERNS:
+                        if pattern.search(norm_val) is None:
+                            continue
+                        allow_key = (rel_path, label)
+                        if allow_key in allowed_exceptions:
+                            matched_allowlist.add(allow_key)
+                        else:
+                            violations.append(
+                                f"{rel_path}:{lineno}: hardcodes statutory schedule rule "
+                                f"{label!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                            )
+                    if rel_path == _SCHEDULE_READER_REL:
+                        low_val = norm_val.lower()
+                        for form_lit, lit_re in reader_form_literals:
+                            if lit_re.search(low_val) is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes state-form literal "
+                                    f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                                )
+                        if re.search(r"\bmalente\b", low_val) is not None:
+                            violations.append(
+                                f"{rel_path}:{lineno}: hardcodes municipality name 'Malente'; "
+                                "keep schedule reader municipality-agnostic"
+                            )
+                    elif rel_path == _HOLDINGS_READER_REL:
+                        low_val = norm_val.lower()
+                        for form_key, key_re in form_key_patterns:
+                            if key_re.search(low_val) is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes state-form key "
+                                    f"{form_key!r}; look up the form by layout on StateProfile.schedule_forms"
+                                )
+                    elif pkg == "budget_pdf" and rel_path not in {
+                        "packages/budget_pdf/src/budget_pdf/plans.py",
+                        "packages/budget_pdf/src/budget_pdf/accounts.py",
+                        "packages/budget_pdf/src/budget_pdf/outlines.py",
+                        "packages/budget_pdf/src/budget_pdf/tax_overview.py",
+                        "packages/budget_pdf/src/budget_pdf/text.py",
+                        "packages/budget_pdf/src/budget_pdf/_table_primitives.py",
+                    }:
+                        low_val = norm_val.lower()
+                        for form_lit, lit_re in reader_form_literals:
+                            if lit_re.search(low_val) is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes state-form literal "
+                                    f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                                )
+                if rel_path == _SCHEDULE_READER_REL:
+                    for node in ast.walk(tree):
+                        if (
+                            isinstance(node, ast.Constant)
+                            and type(node.value) is int
+                            and (2018 <= node.value <= 2035 or node.value == 1_000_000)
+                        ):
+                            violations.append(
+                                f"{rel_path}:{node.lineno}: hardcodes fixed year or million unit "
+                                f"integer {node.value}; derive years from documents and units from StateProfile"
+                            )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_SCHEDULE_FORM_EXCEPTIONS entry {stale_key[0]} ({stale_key[1]!r}) — "
+            "remove it so the list only shrinks"
+        )
+    return violations
+
+
 _COMPONENT_IMPORT_CODE_SUFFIXES = frozenset(
     {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".astro", ".svelte", ".css"}
 )
@@ -4212,6 +4547,16 @@ def find_holdings_overview_violations(
     return violations
 
 
+def check_schedule_forms() -> None:
+    """Gate stage enforcing one statutory schedule reader and state-law schedule forms in haushaltsrecht."""
+    violations = find_schedule_form_violations(PROJECT_ROOT)
+    if violations:
+        print("statutory schedule form or parser boundary violated:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 def check_holdings_overviews() -> None:
     """Gate stage refusing holdings-overview regressions removed by ``bt-overviews``."""
     violations = find_holdings_overview_violations(PROJECT_ROOT)
@@ -4226,6 +4571,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
+    ("Schedule Forms", check_schedule_forms),
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
     ("Safe Intake", check_safe_intake),
@@ -4240,6 +4586,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
+    "Schedule Forms": "repo",
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
     "Safe Intake": "repo",
@@ -4279,6 +4626,11 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/budget_pdf/src/**/*.py",
         "web/*/src/**",
         "web/haushalt/tests/helpers/row-meta.json",
+    ],
+    "Schedule Forms": [
+        "scripts/project_checks.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py",
+        "packages/*/src/**/*.py",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",

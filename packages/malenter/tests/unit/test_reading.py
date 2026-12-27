@@ -445,3 +445,124 @@ def test_low7_r3_table_has_no_pdf_parser_state_fields() -> None:
     field_names = {f.name for f in dataclasses.fields(Table)}
     assert "last" not in field_names
     assert "row" not in field_names
+
+
+def test_schedule_reading_validation_and_sandbox_codec_roundtrip() -> None:
+    """ScheduleReading validates invariants and round-trips strictly through _sandbox_codec."""
+    from decimal import Decimal
+
+    from malenter.schedule_reading import (
+        ScheduleCheck,
+        ScheduleReading,
+        ScheduleRow,
+        ScheduleTable,
+        ScheduleUnreadable,
+    )
+
+    reading = ScheduleReading(
+        tables=(
+            ScheduleTable(
+                schedule="loans_nr2",
+                legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO-Doppik SH",
+                title="Übersicht über die Entwicklung der Verbindlichkeiten aus Krediten",
+                unit_eur=1000,
+                pages=(14,),
+                check_status="exact",
+                rows=(
+                    ScheduleRow(
+                        schedule="loans_nr2",
+                        row_key="year_2025",
+                        printed_label="Soll - 2025",
+                        row_order=1,
+                        column_meaning="closing_stock",
+                        amount=Decimal("12345000"),
+                        unit="EUR",
+                        basis="plan",
+                        fiscal_year=2025,
+                        as_of_date="2025-12-31",
+                        page=14,
+                    ),
+                ),
+                checks=(
+                    ScheduleCheck(
+                        schedule="loans_nr2",
+                        check_kind="rollforward",
+                        subject="year_2025",
+                        printed_value=Decimal("12345000"),
+                        computed_value=Decimal("12345000"),
+                        tolerance=Decimal("1000"),
+                        status="exact",
+                        fiscal_year=2025,
+                        page=14,
+                    ),
+                ),
+            ),
+        ),
+        unreadable=(
+            ScheduleUnreadable(
+                schedule="ve_maturities",
+                page=71,
+                reason="Page without extractable text layer (scan).",
+            ),
+        ),
+        pages=80,
+    )
+    encoded = dumps_typed(reading)
+    decoded = loads_typed(encoded, ScheduleReading)
+    assert decoded == reading
+
+    # Also round-trips when embedded inside Reading
+    full_reading = Reading(
+        tables=[],
+        schedules=list(reading.tables),
+        schedules_unreadable=list(reading.unreadable),
+    )
+    assert loads_typed(dumps_typed(full_reading), Reading) == full_reading
+
+    # Invalid column_meaning / basis / unit / status / evidence rejected
+    with pytest.raises(ValueError, match="column_meaning"):
+        ScheduleRow(
+            schedule="loans_nr2",
+            row_key="r",
+            printed_label="L",
+            row_order=1,
+            column_meaning="bogus",
+            amount=Decimal("10"),
+            page=1,
+        )
+    with pytest.raises(ValueError, match="basis"):
+        ScheduleRow(
+            schedule="loans_nr2",
+            row_key="r",
+            printed_label="L",
+            row_order=1,
+            column_meaning="closing_stock",
+            amount=Decimal("10"),
+            basis="bogus",
+            page=1,
+        )
+    with pytest.raises(ValueError, match="exactly one of page or source_line"):
+        ScheduleRow(
+            schedule="loans_nr2",
+            row_key="r",
+            printed_label="L",
+            row_order=1,
+            column_meaning="closing_stock",
+            amount=Decimal("10"),
+        )
+    with pytest.raises(ValueError, match="status"):
+        ScheduleCheck(
+            schedule="loans_nr2",
+            check_kind="rollforward",
+            subject="r",
+            printed_value=Decimal("1"),
+            computed_value=Decimal("1"),
+            tolerance=Decimal("0"),
+            status="bogus",
+            page=1,
+        )
+    with pytest.raises(ValueError, match="exactly one of page or source_line"):
+        ScheduleUnreadable(
+            schedule="ve_maturities",
+            reason="unreadable",
+        )

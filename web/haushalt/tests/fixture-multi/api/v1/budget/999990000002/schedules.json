@@ -1,0 +1,49 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000002",
+		"name": "Nachbardorf"
+	},
+	"schedules": [],
+	"checks": [
+		{
+			"schedule": "release",
+			"check_kind": "release_summary",
+			"subject": "release",
+			"fiscal_year": null,
+			"as_of_date": null,
+			"status": "empty",
+			"expected_amount": null,
+			"observed_amount": null,
+			"diff_amount": null,
+			"tolerance": null,
+			"unit": null,
+			"source_kind": null,
+			"source_plan_year": null,
+			"supplement": null,
+			"document_sha256": null,
+			"page": null,
+			"source_line": null,
+			"other_schedule": null,
+			"other_document_sha256": null,
+			"other_page": null,
+			"observed_basis": null,
+			"expected_basis": null,
+			"note": "Keine gesetzlichen Übersichten in diesem Release enthalten.",
+			"note_en": "No statutory schedule tables present in this release."
+		}
+	],
+	"unreadable": [],
+	"debt_per_resident": {
+		"population_dataset": "bevoelkerung",
+		"population_endpoint": "/v1/population/999990000002",
+		"population_release": null,
+		"denominator_rule": "prior_year_end",
+		"finanzstatistik_difference": "Budget schedule debt per resident divides the municipality's own statutory schedule debt (audited accounts before plan) by the platform's released bevoelkerung population on 31 December of the preceding year, whereas finanzstatistik reports the external statistical office's own official debt scope and denominator.",
+		"series": []
+	}
+}

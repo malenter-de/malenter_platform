@@ -968,6 +968,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -990,6 +991,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         lens_unit_checks=compute_lens_unit_checks(rel),
         cash_checks=compute_cash_checks(rel),
         accounts_column_checks=compute_accounts_column_checks(rel),
+        schedule_checks=reconcile_schedules((), profile=rel.profile).checks,
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1160,6 +1162,7 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
 
     actual_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    schedules_rel = f"v1/budget/{ars}/schedules.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
@@ -1171,7 +1174,7 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        {tax_overview_rel, schedules_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
         | income_rels
         | series_year_rels
     )
@@ -1287,6 +1290,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -1309,6 +1313,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         lens_unit_checks=compute_lens_unit_checks(rel),
         cash_checks=compute_cash_checks(rel),
         accounts_column_checks=compute_accounts_column_checks(rel),
+        schedule_checks=reconcile_schedules((), profile=rel.profile).checks,
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)

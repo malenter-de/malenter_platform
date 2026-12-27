@@ -10,6 +10,12 @@ from haushaltsrecht.profiles import (
     UnknownStateError,
     get_state_profile,
 )
+from haushaltsrecht.schedule_forms import (
+    ScheduleColumnSpec,
+    ScheduleRowSpec,
+    ScheduleSumRule,
+    StatutoryScheduleForm,
+)
 from haushaltsrecht.state_forms import (
     FormRowSpec,
     InvalidFrameworkCodeError,
@@ -29,7 +35,11 @@ __all__ = [
     "InvalidFrameworkCodeError",
     "RowBlock",
     "Rule",
+    "ScheduleColumnSpec",
+    "ScheduleRowSpec",
+    "ScheduleSumRule",
     "StateProfile",
+    "StatutoryScheduleForm",
     "TaxOverviewLineSpec",
     "UnknownStateError",
     "framework_area_codes",

@@ -3091,6 +3091,144 @@ def test_package_imports_isolates_beteiligungen_haushalt_and_reader(tmp_path: Pa
             target.unlink()
 
 
+def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_law_literal(
+    tmp_path: Path,
+) -> None:
+    """Schedule Forms gate passes on repo and turns red on duplicate Nr. 17 parser or hardcoded law."""
+    mod = _load_project_checks()
+    assert mod.find_schedule_form_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Schedule Forms" in stage_names
+    assert "Schedule Forms" in mod.STAGE_INPUTS
+    assert set(mod.ALLOWED_SCHEDULE_FORM_EXCEPTIONS) == {
+        ("packages/haushalt/src/haushalt/answers.py", "kameral"),
+        ("packages/haushalt/src/haushalt/tax_overview.py", "kameral"),
+    }
+    assert all(reason.strip() for reason in mod.ALLOWED_SCHEDULE_FORM_EXCEPTIONS.values())
+    assert mod.ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS == {}
+
+    # 1. Duplicate Nr. 17 parser in holdings.py -> red
+    holdings_file = tmp_path / "packages/budget_pdf/src/budget_pdf/holdings.py"
+    holdings_file.parent.mkdir(parents=True)
+    holdings_file.write_text("def _parse_nr17(page):\n    return [], []\n", encoding="utf-8")
+    v1 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("_parse_nr17" in v and "holdings.py" in v for v in v1), v1
+    holdings_file.unlink()
+
+    # 2. Hardcoded schedule heading in haushalt -> red
+    hh_file = tmp_path / "packages/haushalt/src/haushalt/bad_sched.py"
+    hh_file.parent.mkdir(parents=True)
+    hh_file.write_text('HEADING = "Verbindlichkeitenspiegel"\n', encoding="utf-8")
+    v2 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("Verbindlichkeitenspiegel" in v and "bad_sched.py" in v for v in v2), v2
+    hh_file.unlink()
+
+    # 3. Finding 8: hardcoded Nr. 17 or 'kameral' outside haushaltsrecht -> red
+    nr17_bad = tmp_path / "packages/haushalt/src/haushalt/bad_nr17.py"
+    nr17_bad.write_text('REF = "§ 6 Abs. 1 Nr. 17"\n', encoding="utf-8")
+    v3 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("Nr. 17" in v and "bad_nr17.py" in v for v in v3), v3
+    nr17_bad.unlink()
+
+    kam_bad = tmp_path / "packages/haushalt/src/haushalt/bad_kameral.py"
+    kam_bad.write_text('IS_OLD = "kameral" in note.lower()\n', encoding="utf-8")
+    v4 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("kameral" in v and "bad_kameral.py" in v for v in v4), v4
+    kam_bad.unlink()
+
+    # 4. Finding 6: form code / label_token literals inside budget_pdf/schedules.py -> red
+    sched_file = tmp_path / "packages/budget_pdf/src/budget_pdf/schedules.py"
+    sched_file.write_text('CODE = "792..5"\n', encoding="utf-8")
+    v5 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("792..5" in v and "schedules.py" in v for v in v5), v5
+
+    sched_file.write_text('TOK = "ordentliche tilgung"\n', encoding="utf-8")
+    v6 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v and "schedules.py" in v for v in v6), v6
+
+    # 5. Clean synthetic tree -> green
+    sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
+    assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []
+
+    # 6. Finding 6: form tokens inside longer literals, regexes, or f-strings -> red
+    sched_file.write_text('MSG = "Keine Angaben — Fehlanzeige"\n', encoding="utf-8")
+    v7 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("fehlanzeige" in v.lower() and "schedules.py" in v for v in v7), v7
+
+    sched_file.write_text('import re\nPAT = re.compile(r"ordentliche tilgung")\n', encoding="utf-8")
+    v8 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v.lower() and "schedules.py" in v for v in v8), v8
+
+    sched_file.write_text('def f(y: int) -> str:\n    return f"ve_total:{y}"\n', encoding="utf-8")
+    v9 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ve_total" in v.lower() and "schedules.py" in v for v in v9), v9
+
+    sched_file.write_text('def f(y: int) -> str:\n    return f"ve_plan_{y}"\n', encoding="utf-8")
+    v10 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ve_plan_" in v.lower() and "schedules.py" in v for v in v10), v10
+
+    sched_file.write_text('UNIT = "in TEUR"\n', encoding="utf-8")
+    v11 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("teur" in v.lower() and "schedules.py" in v for v in v11), v11
+
+    holdings_file.write_text('KEY = "total_debt_nr17"\n', encoding="utf-8")
+    v12 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("total_debt_nr17" in v.lower() and "holdings.py" in v for v in v12), v12
+    holdings_file.unlink()
+
+    # 7. Review 1 M2 & L2: duplicate helper from _table_primitives.py, redundant re-export,
+    # and nested/method duplicate schedule parser -> red
+    prim_file = tmp_path / "packages/budget_pdf/src/budget_pdf/_table_primitives.py"
+    prim_file.write_text(
+        "class _ColAnchor:\n    pass\n\ndef _precision_from_token(raw: str) -> int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    sched_file.write_text(
+        "def _precision_from_token(raw: str) -> int:\n    return 2\n", encoding="utf-8"
+    )
+    v13 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("_precision_from_token" in v and "schedules.py" in v for v in v13), v13
+
+    sched_file.write_text(
+        "from budget_pdf._table_primitives import _ColAnchor as _ColAnchor\n",
+        encoding="utf-8",
+    )
+    v14 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("_ColAnchor" in v and "schedules.py" in v for v in v14), v14
+    sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
+
+    nested_file = tmp_path / "packages/beteiligungen/src/beteiligungen/sneaky.py"
+    nested_file.parent.mkdir(parents=True)
+    nested_file.write_text(
+        "class Reader:\n    def _parse_nr17(self, page):\n        return []\n",
+        encoding="utf-8",
+    )
+    v15 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("_parse_nr17" in v and "sneaky.py" in v for v in v15), v15
+    nested_file.unlink()
+    prim_file.unlink()
+
+    # 8. Review 3 L8: form literals in sibling budget_pdf modules, municipality names,
+    # hardcoded budget years, and hardcoded million fallbacks in schedules.py -> red
+    sibling_file = tmp_path / "packages/budget_pdf/src/budget_pdf/helper.py"
+    sibling_file.write_text('MSG = "ordentliche tilgung"\n', encoding="utf-8")
+    v16 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v.lower() and "helper.py" in v for v in v16), v16
+    sibling_file.unlink()
+
+    sched_file.write_text('NAME = "Malente"\n', encoding="utf-8")
+    v17 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("malente" in v.lower() and "schedules.py" in v for v in v17), v17
+
+    sched_file.write_text("YEAR = 2024\n", encoding="utf-8")
+    v18 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("2024" in v and "schedules.py" in v for v in v18), v18
+
+    sched_file.write_text("SCALE = form.default_unit_eur or 1_000_000\n", encoding="utf-8")
+    v19 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("1000000" in v or "1_000_000" in v for v in v19), v19
+
+
 def test_component_imports_stage_passes_on_repository() -> None:
     """Component Imports passes on the repository with zero allowlist exceptions."""
     mod = _load_project_checks()

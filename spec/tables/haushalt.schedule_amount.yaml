@@ -1,0 +1,64 @@
+table: haushalt.schedule_amount
+description: >-
+  One numeric cell of a loaded statutory schedule row, keyed by its column
+  meaning, basis, year/date, and maturity metadata.
+primary_key: [id]
+unique: [[schedule_row_id, column_meaning, basis, fiscal_year, as_of_date, maturity_year, maturity_open_ended]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: schedule_row_id
+    type: integer
+    description: The schedule row the amount belongs to.
+    references: haushalt.schedule_row.id
+  - name: column_meaning
+    type: text
+    description: "Semantic meaning of the column declared on the state's schedule form."
+    codes: [opening_stock, closing_stock, stock_at_date, inflow, outflow, addition, withdrawal, change, change_pct, plan, actual, maturity_lt_1y, maturity_1_5y, maturity_gt_5y, maturity_year, per_resident_printed, carryover_authorisation, memo_borrowing]
+  - name: basis
+    type: text
+    nullable: true
+    description: "Whether the cell is an actual figure, a plan/forecast figure, an unstated figure (`unstated`, where a non-accounts document prints no plan/actual label), or a supplement column (`supplement_previous`, `supplement_change`, `supplement_new`); null where not applicable."
+    codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
+  - name: basis_inferred
+    type: boolean
+    description: "True when `basis` was inferred rather than printed on the table. False for annual accounts: the kind of the document says that their figures are actual."
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: "Fiscal year the figure refers to; null when not tied to a single fiscal year."
+  - name: as_of_date
+    type: date
+    nullable: true
+    description: "Balance date (`YYYY-MM-DD`) when the column states a stock at a specific date; null otherwise."
+  - name: maturity_year
+    type: integer
+    nullable: true
+    description: "Target maturity year for commitment-maturity schedules; null otherwise."
+  - name: maturity_open_ended
+    type: boolean
+    description: "True when `maturity_year` denotes an open-ended bucket (`YYYYff`)."
+  - name: amount
+    type: numeric(18,4)
+    description: "Exact numeric value scaled to `unit`."
+  - name: unit
+    type: text
+    description: "Unit of `amount`: `EUR`, `EUR_per_resident`, `percent`, or `FTE`."
+    codes: [EUR, EUR_per_resident, percent, FTE]
+  - name: precision_eur
+    type: integer
+    nullable: true
+    description: "Rounding step of `amount` in euros (`1`, `1000`, `10000`, etc.); null for non-monetary units."
+    unit: EUR
+  - name: footnote_marks
+    type: text[]
+    description: "Footnote markers attached to the row or column."
+  - name: page
+    type: integer
+    nullable: true
+    description: "1-based PDF page where the amount stands (mutually exclusive with `source_line`)."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based file line where the amount stands (mutually exclusive with `page`)."

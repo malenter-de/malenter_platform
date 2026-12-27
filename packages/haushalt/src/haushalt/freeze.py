@@ -13,6 +13,7 @@ writing, and writes deterministic UTF-8 JSON with sorted keys.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Mapping, Sequence
@@ -42,6 +43,7 @@ from haushalt.answers import (
 from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
 from haushalt.instance import InstanceConfigError, load_instance
+from haushalt.schedules import build_schedules_answer
 from haushalt.series import (
     ReleaseSeriesContext,
     build_comparisons_answer,
@@ -58,6 +60,7 @@ from malenter.freeze import (
     YAML_ERROR,
     ContractValidationError,
     ContractValidator,
+    format_iso_utc,
     resolve_default_spec,
     write_frozen_answers,
 )
@@ -292,6 +295,7 @@ def build_frozen_answers(
     *,
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
+    population_by_ars: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen operation answer for ``data``.
 
@@ -581,6 +585,19 @@ def build_frozen_answers(
                 )
             )
         require_statement_checks(data)
+        pop_answer = population_by_ars.get(ars) if population_by_ars is not None else None
+        answers.append(
+            (
+                "getSchedules",
+                f"/v1/budget/{ars}/schedules",
+                build_schedules_answer(
+                    data,
+                    ars,
+                    require_stored_checks=True,
+                    population=pop_answer,
+                ),
+            )
+        )
 
     if warnings is not None:
         warnings.extend(found_warnings)
@@ -589,6 +606,119 @@ def build_frozen_answers(
             _LOGGER.warning("%s", mismatch.format_warning())
 
     return answers
+
+
+def _release_label_sort_key(label: str) -> tuple[str, int]:
+    """Sort release labels ``YYYY-MM-DD.N`` numerically by counter, newest last."""
+    date_part, sep, counter = label.rpartition(".")
+    if sep and counter.isdigit():
+        return (date_part, int(counter))
+    return (label, 0)
+
+
+def _find_latest_population_file(root_dir: Path, ars: str) -> Path | None:
+    """Locate ``v1/population/<ars>.json`` directly or under ``<root>/bevoelkerung/<latest>/api``."""
+    direct = root_dir / "v1" / "population" / f"{ars}.json"
+    if direct.is_file():
+        return direct
+    bev_dir = root_dir / "bevoelkerung"
+    if bev_dir.is_dir():
+        candidates = [
+            (p.name, p / "api" / "v1" / "population" / f"{ars}.json")
+            for p in bev_dir.iterdir()
+            if p.is_dir() and (p / "api" / "v1" / "population" / f"{ars}.json").is_file()
+        ]
+        if candidates:
+            candidates.sort(key=lambda item: _release_label_sort_key(item[0]))
+            return candidates[-1][1]
+    return None
+
+
+def _load_frozen_population(
+    api_dir: Path | None,
+    ars: str,
+    *,
+    out_dir: Path | None = None,
+) -> Mapping[str, Any] | None:
+    search_roots: list[Path] = []
+    if api_dir is not None:
+        search_roots.append(api_dir)
+    if out_dir is not None:
+        if out_dir not in search_roots:
+            search_roots.append(out_dir)
+        # Sibling release root when out_dir is <out>/haushalt/<label>/api
+        if out_dir.name == "api" and len(out_dir.parents) >= 3:
+            sibling_root = out_dir.parents[2]
+            if sibling_root not in search_roots:
+                search_roots.append(sibling_root)
+    for root in search_roots:
+        pop_path = _find_latest_population_file(root, ars)
+        if pop_path is not None:
+            parsed = json.loads(pop_path.read_text(encoding="utf-8"))
+            if isinstance(parsed, Mapping):
+                return parsed
+    return None
+
+
+def _load_published_population(
+    conn: psycopg.Connection[Any],
+    ars: str,
+) -> Mapping[str, Any] | None:
+    """Read the latest released ``bevoelkerung`` population for ``ars`` from ``published.*``.
+
+    Relies on the published table contract in
+    ``spec/tables/published.bevoelkerung_population.yaml`` (primary key
+    ``(release_id, ars, reference_date)``) and touches only ``published.release``
+    and ``published.bevoelkerung_population`` (both granted to ``malenter_api``)
+    so standalone ``just budget-freeze`` can populate ``debt_per_resident``
+    without importing the ``bevoelkerung`` package.
+    """
+    with conn.cursor() as cur:
+        rel_row = cur.execute(
+            """
+            SELECT release_id, dataset_id, label, released_at, licence, ars, area_name, note
+            FROM published.release
+            WHERE dataset_id = 'bevoelkerung' AND ars = %s
+            ORDER BY released_at DESC, release_id DESC
+            LIMIT 1
+            """,
+            (ars,),
+        ).fetchone()
+        if rel_row is None:
+            return None
+        pop_release_id = int(rel_row[0])
+        fig_rows = cur.execute(
+            """
+            SELECT reference_date, residents, basis, official_url, sha256
+            FROM published.bevoelkerung_population
+            WHERE release_id = %s AND ars = %s
+            ORDER BY reference_date ASC
+            """,
+            (pop_release_id, ars),
+        ).fetchall()
+    if not fig_rows:
+        return None
+    released_at = rel_row[3]
+    released_at_str = (
+        format_iso_utc(released_at) if hasattr(released_at, "isoformat") else str(released_at)
+    )
+    return {
+        "release": {
+            "label": str(rel_row[2]),
+            "released_at": released_at_str,
+            "licence": str(rel_row[4]),
+        },
+        "figures": [
+            {
+                "reference_date": (r[0].isoformat() if hasattr(r[0], "isoformat") else str(r[0])),
+                "residents": int(r[1]),
+                "basis": None if r[2] is None else str(r[2]),
+                "official_url": str(r[3]),
+                "sha256": str(r[4]).strip(),
+            }
+            for r in fig_rows
+        ],
+    }
 
 
 def freeze_release(
@@ -600,6 +730,8 @@ def freeze_release(
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
     profile: StateProfile | None = None,
+    population_api_dir: Path | None = None,
+    population_by_ars: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[Path]:
     """Validate and write every frozen answer of a release to ``out_dir``.
 
@@ -633,10 +765,26 @@ def freeze_release(
             raise ValueError(msg)
         data = load_release(source, release=release, profile=profile)
     found_warnings: list[AccountsItemsMismatch] = []
+    pop_map: dict[str, Mapping[str, Any]] = (
+        dict(population_by_ars) if population_by_ars is not None else {}
+    )
+    if data.release.ars not in pop_map:
+        loaded_pop = _load_frozen_population(population_api_dir, data.release.ars, out_dir=out_dir)
+        if loaded_pop is None and not isinstance(source, PublishedRelease):
+            loaded_pop = _load_published_population(source, data.release.ars)
+        if loaded_pop is not None:
+            pop_map[data.release.ars] = loaded_pop
+        elif data.schedule_amounts:
+            print(
+                f"warning: no released population answer for {data.release.ars}; "
+                "debt_per_resident series will be empty",
+                file=sys.stderr,
+            )
     answers = build_frozen_answers(
         data,
         product_areas=product_areas,
         warnings=found_warnings,
+        population_by_ars=pop_map or None,
     )
     _verify_answer_blocks(answers, profile=data.profile)
     written = write_frozen_answers(
@@ -684,6 +832,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
+    parser.add_argument(
+        "--population-api-dir",
+        type=Path,
+        default=None,
+        help="Optional frozen API directory holding v1/population/<ars>.json for debt per resident.",
+    )
     return parser
 
 
@@ -712,6 +866,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 release=args.release,
                 spec_path=spec_path,
                 profile=profile,
+                population_api_dir=args.population_api_dir,
             )
     except (
         config.ConfigError,

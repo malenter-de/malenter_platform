@@ -56,3 +56,6 @@ columns:
     type: integer
     nullable: true
     description: "Number of lines in a line-based source file (CSV, spreadsheet); null for PDF documents."
+  - name: schedules_unreadable
+    type: jsonb
+    description: "JSON array of `{page, page_end?, schedule, reason}` entries where a statutory schedule page had no readable table text or undecodable coded fonts."

@@ -33,6 +33,7 @@ def test_every_frozen_answer_validates_against_contract(
         "getBudget",
         "listDocuments",
         "getTaxOverview",
+        "getSchedules",
         "getTopics",
         "getSeries",
         "getSupplements",
@@ -56,7 +57,8 @@ def test_every_frozen_answer_validates_against_contract(
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
     # + 5 getIncome (2023..2027)
     # + 4*3 comparisons/flow/investments (2023..2026) = 12
-    assert len(answers) == 41
+    # + 1 getSchedules = 42
+    assert len(answers) == 42
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -96,13 +98,14 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 41
+    assert len(written) == 42
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
     assert f"v1/budget/{ars}.json" in rel_paths
     assert f"v1/budget/{ars}/documents.json" in rel_paths
     assert f"v1/budget/{ars}/tax-overview.json" in rel_paths
+    assert f"v1/budget/{ars}/schedules.json" in rel_paths
     assert f"v1/budget/{ars}/topics.json" in rel_paths
     assert f"v1/budget/{ars}/series.json" in rel_paths
     assert f"v1/budget/{ars}/caveats.json" in rel_paths
@@ -491,6 +494,105 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         (0,),
         [],
         [],
+        [
+            (
+                t.position,
+                t.schedule,
+                t.legal_reference,
+                t.title,
+                t.source_kind,
+                t.source_plan_year,
+                t.source_supplement,
+                f"{t.document_sha256} ",
+                list(t.pages),
+                list(t.source_lines),
+                t.unit_eur,
+                t.is_empty_notice,
+                t.empty_notice_text,
+                t.check_status,
+                t.check_notes,
+                dict(t.footnotes) if t.footnotes else None,
+            )
+            for t in sample_release.schedule_tables
+        ],
+        [
+            (
+                r.position,
+                r.schedule,
+                r.source_kind,
+                r.source_plan_year,
+                r.source_supplement,
+                f"{r.document_sha256} ",
+                r.row_order,
+                r.row_key,
+                r.printed_label,
+                r.section,
+                r.is_total,
+                r.page,
+                r.source_line,
+            )
+            for r in sample_release.schedule_rows
+        ],
+        [
+            (
+                a.position,
+                a.schedule,
+                a.row_key,
+                a.printed_label,
+                a.section,
+                a.is_total,
+                a.column_meaning,
+                a.basis,
+                a.basis_inferred,
+                a.fiscal_year,
+                a.as_of_date,
+                a.maturity_year,
+                a.maturity_open_ended,
+                a.amount,
+                a.unit,
+                a.precision_eur,
+                a.source_kind,
+                a.source_plan_year,
+                a.source_supplement,
+                f"{a.document_sha256} ",
+                a.page,
+                a.source_line,
+                a.selected,
+                a.footnote,
+            )
+            for a in sample_release.schedule_amounts
+        ],
+        [
+            (
+                c.position,
+                c.schedule,
+                c.check_kind,
+                c.subject,
+                c.fiscal_year,
+                c.as_of_date,
+                c.status,
+                c.expected_amount,
+                c.observed_amount,
+                c.diff_amount,
+                c.tolerance,
+                c.unit,
+                c.source_kind,
+                c.source_plan_year,
+                c.source_supplement,
+                c.document_sha256,
+                c.page,
+                c.source_line,
+                c.other_schedule,
+                c.other_document_sha256,
+                c.other_page,
+                c.observed_basis,
+                c.expected_basis,
+                c.note,
+                c.note_en,
+            )
+            for c in sample_release.schedule_checks
+        ],
+        None,  # _load_published_population: no released population row in this unit fixture
     ]
 
     class _FakeCursor:
@@ -950,6 +1052,7 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
         ).encode("utf-8")
         actual[rel] = hashlib.sha256(re_encoded).hexdigest()
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    schedules_rel = f"v1/budget/{ars}/schedules.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
@@ -961,7 +1064,7 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        {tax_overview_rel, schedules_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
         | income_rels
         | series_year_rels
     )

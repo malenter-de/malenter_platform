@@ -471,6 +471,14 @@ class InstanceConfig:
     units: UnitsConfig = UnitsConfig()
     questions: tuple[QuestionSlotConfig, ...] = ()
     intake_exceptions: tuple[IntakeException, ...] = ()
+    schedule_row_keys: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+
+    def schedule_row_key_map(self) -> dict[str, dict[str, str]]:
+        """Return ``{schedule: {normalised_printed_label: stable_row_key}}``."""
+        return {
+            sched: {lbl.strip().lower(): key for lbl, key in pairs}
+            for sched, pairs in self.schedule_row_keys
+        }
 
 
 @dataclass(frozen=True)
@@ -1407,6 +1415,38 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
     questions = parse_questions_table(raw, path)
     intake_exceptions = parse_intake_exceptions(raw, path)
+    schedule_row_keys: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+    if "schedule_row_keys" in raw:
+        srk_raw = raw["schedule_row_keys"]
+        if not isinstance(srk_raw, Mapping):
+            raise _field_error(path, "schedule_row_keys", "must be a table")
+        for skey_raw, mapping_raw in sorted(srk_raw.items()):
+            skey = str(skey_raw).strip()
+            if profile.schedule_forms and skey not in profile.schedule_forms:
+                raise _field_error(
+                    path,
+                    f"schedule_row_keys.{skey}",
+                    f"unknown schedule for state {profile.code!r}",
+                )
+            if not isinstance(mapping_raw, Mapping):
+                raise _field_error(path, f"schedule_row_keys.{skey}", "must be a table")
+            pairs: list[tuple[str, str]] = []
+            for printed_raw, target_raw in mapping_raw.items():
+                printed = " ".join(str(printed_raw).split())
+                if not printed:
+                    raise _field_error(
+                        path, f"schedule_row_keys.{skey}", "printed label must not be empty"
+                    )
+                if not isinstance(target_raw, str) or not re.fullmatch(
+                    r"[a-z0-9_]+", target_raw.strip()
+                ):
+                    raise _field_error(
+                        path,
+                        f"schedule_row_keys.{skey}.{printed}",
+                        "target row_key must be a lowercase slug ([a-z0-9_]+)",
+                    )
+                pairs.append((printed, target_raw.strip()))
+            schedule_row_keys.append((skey, tuple(pairs)))
 
     return InstanceConfig(
         root=instance_dir,
@@ -1437,6 +1477,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         units=UnitsConfig(moved=tuple(moved_units), buildings=tuple(building_units)),
         questions=questions,
         intake_exceptions=intake_exceptions,
+        schedule_row_keys=tuple(schedule_row_keys),
     )
 
 

@@ -370,8 +370,10 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             _insert_cash_checks,
             _insert_caveat_checks,
             _insert_lens_unit_checks,
+            _insert_published_schedules,
             _insert_supplement_checks,
         )
+        from haushalt.schedules import ReconciledSchedules, reconcile_schedules
         from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
         from haushalt.supplements_api import compute_supplement_checks
 
@@ -398,6 +400,22 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_caveat_checks(cur, release_id=rel.release_id, checks=cav_checks)
         lu_checks = sample.lens_unit_checks or compute_lens_unit_checks(enriched_sample)
         _insert_lens_unit_checks(cur, release_id=rel.release_id, checks=lu_checks)
+        sched_reconciled = (
+            ReconciledSchedules(
+                tables=sample.schedule_tables,
+                rows=sample.schedule_rows,
+                amounts=sample.schedule_amounts,
+                checks=sample.schedule_checks,
+            )
+            if sample.schedule_checks
+            else reconcile_schedules((), profile=sample.profile)
+        )
+        _insert_published_schedules(
+            cur,
+            release_id=rel.release_id,
+            ars=rel.ars,
+            reconciled=sched_reconciled,
+        )
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -908,6 +926,7 @@ def build_sample_release() -> PublishedRelease:
     from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
+    from haushalt.schedules import reconcile_schedules
     from haushalt.series import (
         compute_flow_checks,
         compute_investment_checks,
@@ -932,10 +951,88 @@ def build_sample_release() -> PublishedRelease:
         accounts_column_checks=acc_col_checks,
         profile=base.profile,
     )
+    from datetime import date as _date
+    from decimal import Decimal as _Decimal
+
+    from haushalt.schedules import (
+        LoadedScheduleAmount,
+        LoadedScheduleCheck,
+        LoadedScheduleRow,
+        LoadedScheduleTable,
+    )
+
+    sample_plan_doc = next(
+        (d for d in base.documents if d.kind == "budget_plan"),
+        base.documents[0],
+    )
+    sample_sched = LoadedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=base.profile.schedule_form("loans_nr2").legal_reference,
+        title="Übersicht über die Verbindlichkeiten aus Krediten",
+        source_kind=sample_plan_doc.kind,
+        source_plan_year=sample_plan_doc.plan_year,
+        source_supplement=sample_plan_doc.supplement,
+        document_sha256=sample_plan_doc.sha256,
+        pages=(14,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand der Verbindlichkeiten am 31.12.",
+                section=None,
+                is_total=False,
+                page=14,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=sample_plan_doc.plan_year,
+                        as_of_date=_date(sample_plan_doc.plan_year, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=_Decimal("20000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(
+            LoadedScheduleCheck(
+                check_kind="rollforward",
+                subject=f"rollforward:{sample_plan_doc.plan_year}",
+                fiscal_year=sample_plan_doc.plan_year,
+                printed_value=_Decimal("20000000"),
+                computed_value=_Decimal("20000000"),
+                tolerance=_Decimal("1000"),
+                status="exact",
+                page=14,
+                source_line=None,
+                note=None,
+            ),
+        ),
+    )
+    reconciled_sched = reconcile_schedules((sample_sched,), profile=base.profile)
     enriched = replace(
         base,
         cash_checks=cash_checks,
         accounts_column_checks=acc_col_checks,
+        schedule_tables=reconciled_sched.tables,
+        schedule_rows=reconciled_sched.rows,
+        schedule_amounts=reconciled_sched.amounts,
+        schedule_checks=reconciled_sched.checks,
     )
     return replace(
         enriched,

@@ -38,6 +38,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,12 @@ from haushalt.freeze import freeze_release
 from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
+from haushalt.schedules import (
+    PublishedScheduleAmountRow,
+    PublishedScheduleCheckRow,
+    PublishedScheduleRowMeta,
+    PublishedScheduleTableRow,
+)
 from haushalt.structure import ResultTotals
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
@@ -121,6 +128,10 @@ class _InMemoryReleaseDB:
         self._tables: dict[int, list[tuple[Any, ...]]] = {}
         self._lines: dict[int, list[tuple[Any, ...]]] = {}
         self._figures: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_tables: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_rows: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_amounts: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_sum_checks: dict[int, list[tuple[Any, ...]]] = {}
         self.published_documents: list[tuple[Any, ...]] = []
         self.published_units: list[tuple[Any, ...]] = []
         self.published_amounts: list[tuple[Any, ...]] = []
@@ -137,6 +148,10 @@ class _InMemoryReleaseDB:
         self.published_lens_unit_checks: list[tuple[Any, ...]] = []
         self.published_cash_checks: list[tuple[Any, ...]] = []
         self.published_accounts_column_checks: list[tuple[Any, ...]] = []
+        self.published_schedules: list[tuple[Any, ...]] = []
+        self.published_schedule_rows: list[tuple[Any, ...]] = []
+        self.published_schedule_amounts: list[tuple[Any, ...]] = []
+        self.published_schedule_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -146,6 +161,8 @@ class _InMemoryReleaseDB:
         next_unit_id = 1
         next_table_id = 1
         next_line_id = 1
+        next_sched_table_id = 1
+        next_sched_row_id = 1
         for (
             load_id,
             plan_year,
@@ -268,6 +285,78 @@ class _InMemoryReleaseDB:
             table_rows.sort(key=lambda r: (r[1], r[2], r[3], r[0]))
             self._tables[load_id] = table_rows
 
+            sched_tbl_rows: list[tuple[Any, ...]] = []
+            for st in mapped.schedules:
+                stid = next_sched_table_id
+                next_sched_table_id += 1
+                sched_tbl_rows.append(
+                    (
+                        stid,
+                        st.schedule,
+                        st.legal_reference,
+                        st.title,
+                        list(st.pages),
+                        list(st.source_lines),
+                        st.unit_eur,
+                        st.is_empty_notice,
+                        st.empty_notice_text,
+                        st.check_status,
+                        st.check_notes,
+                        st.footnotes_json,
+                    )
+                )
+                s_rows: list[tuple[Any, ...]] = []
+                for sr in st.rows:
+                    srid = next_sched_row_id
+                    next_sched_row_id += 1
+                    s_rows.append(
+                        (
+                            srid,
+                            sr.position,
+                            sr.row_key,
+                            sr.printed_label,
+                            sr.section,
+                            sr.is_total,
+                            sr.page,
+                            sr.source_line,
+                        )
+                    )
+                    self._schedule_amounts[srid] = [
+                        (
+                            sa.column_meaning,
+                            sa.basis,
+                            sa.basis_inferred,
+                            sa.fiscal_year,
+                            sa.as_of_date,
+                            sa.maturity_year,
+                            sa.maturity_open_ended,
+                            sa.amount,
+                            sa.unit,
+                            sa.precision_eur,
+                            list(sa.footnote_marks),
+                            sa.page,
+                            sa.source_line,
+                        )
+                        for sa in sr.amounts
+                    ]
+                self._schedule_rows[stid] = s_rows
+                self._schedule_sum_checks[stid] = [
+                    (
+                        sc.check_kind,
+                        sc.subject,
+                        sc.fiscal_year,
+                        sc.printed_value,
+                        sc.computed_value,
+                        sc.tolerance,
+                        sc.status,
+                        sc.page,
+                        sc.source_line,
+                        sc.note,
+                    )
+                    for sc in st.sum_checks
+                ]
+            self._schedule_tables[load_id] = sched_tbl_rows
+
     @property
     def info(self) -> Any:
         class _Info:
@@ -312,6 +401,14 @@ class _InMemoryReleaseDB:
                     db._rows = list(db._units[int(params[0])])
                 elif "FROM haushalt.plan_table" in sql and "JOIN haushalt.line" not in sql:
                     db._rows = list(db._tables[int(params[0])])
+                elif "FROM haushalt.schedule_table" in sql:
+                    db._rows = list(db._schedule_tables.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_row" in sql:
+                    db._rows = list(db._schedule_rows.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_amount" in sql:
+                    db._rows = list(db._schedule_amounts.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_sum_check" in sql:
+                    db._rows = list(db._schedule_sum_checks.get(int(params[0]), ()))
                 elif "a.amount_cents IS NOT NULL" in sql:
                     db._rows = []
                 elif "LEFT JOIN haushalt.amount" in sql:
@@ -509,6 +606,14 @@ class _InMemoryReleaseDB:
                     db.published_cash_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_accounts_column_check" in sql:
                     db.published_accounts_column_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_schedule_row" in sql:
+                    db.published_schedule_rows.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_schedule_amount" in sql:
+                    db.published_schedule_amounts.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_schedule_check" in sql:
+                    db.published_schedule_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_schedule" in sql:
+                    db.published_schedules.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -860,6 +965,114 @@ class _InMemoryReleaseDB:
             )
             for r in sorted(self.published_question_slots, key=lambda x: str(x[2]))
         )
+        schedule_tables = tuple(
+            PublishedScheduleTableRow(
+                position=int(r[2]),
+                schedule=str(r[3]),
+                legal_reference=str(r[4]),
+                title=str(r[5]),
+                source_kind=str(r[6]),
+                source_plan_year=int(r[7]),
+                source_supplement=None if r[8] is None else int(r[8]),
+                document_sha256=str(r[9]),
+                pages=_parse_ints(r[10]),
+                source_lines=_parse_ints(r[11]),
+                unit_eur=None if r[12] is None else int(r[12]),
+                is_empty_notice=bool(r[13]),
+                empty_notice_text=None if r[14] is None else str(r[14]),
+                check_status=str(r[15]),
+                check_notes=None if r[16] is None else str(r[16]),
+                footnotes=(
+                    dict(json.loads(r[17])) if isinstance(r[17], str) else dict(r[17] or {})
+                ),
+            )
+            for r in self.published_schedules
+        )
+        schedule_rows = tuple(
+            PublishedScheduleRowMeta(
+                position=int(r[2]),
+                schedule=str(r[3]),
+                source_kind=str(r[4]),
+                source_plan_year=int(r[5]),
+                source_supplement=None if r[6] is None else int(r[6]),
+                document_sha256=str(r[7]),
+                row_order=int(r[8]),
+                row_key=str(r[9]),
+                printed_label=None if r[10] is None else str(r[10]),
+                section=None if r[11] is None else str(r[11]),
+                is_total=bool(r[12]),
+                page=None if r[13] is None else int(r[13]),
+                source_line=None if r[14] is None else int(r[14]),
+            )
+            for r in self.published_schedule_rows
+        )
+        schedule_amounts = tuple(
+            PublishedScheduleAmountRow(
+                position=int(r[2]),
+                schedule=str(r[3]),
+                row_key=str(r[4]),
+                printed_label=None if r[5] is None else str(r[5]),
+                section=None if r[6] is None else str(r[6]),
+                is_total=bool(r[7]),
+                column_meaning=str(r[8]),
+                basis=None if r[9] is None else str(r[9]),
+                basis_inferred=bool(r[10]),
+                fiscal_year=None if r[11] is None else int(r[11]),
+                as_of_date=r[12],
+                maturity_year=None if r[13] is None else int(r[13]),
+                maturity_open_ended=bool(r[14]),
+                amount=r[15] if isinstance(r[15], Decimal) else Decimal(str(r[15])),
+                unit=str(r[16]),
+                precision_eur=None if r[17] is None else int(r[17]),
+                source_kind=str(r[18]),
+                source_plan_year=int(r[19]),
+                source_supplement=None if r[20] is None else int(r[20]),
+                document_sha256=str(r[21]),
+                page=None if r[22] is None else int(r[22]),
+                source_line=None if r[23] is None else int(r[23]),
+                selected=bool(r[24]),
+                footnote=None if r[25] is None else str(r[25]),
+            )
+            for r in self.published_schedule_amounts
+        )
+        schedule_checks = tuple(
+            PublishedScheduleCheckRow(
+                position=int(r[2]),
+                schedule=str(r[3]),
+                check_kind=str(r[4]),
+                subject=str(r[5]),
+                fiscal_year=None if r[6] is None else int(r[6]),
+                as_of_date=r[7],
+                status=str(r[8]),
+                expected_amount=None
+                if r[9] is None
+                else (r[9] if isinstance(r[9], Decimal) else Decimal(str(r[9]))),
+                observed_amount=None
+                if r[10] is None
+                else (r[10] if isinstance(r[10], Decimal) else Decimal(str(r[10]))),
+                diff_amount=None
+                if r[11] is None
+                else (r[11] if isinstance(r[11], Decimal) else Decimal(str(r[11]))),
+                tolerance=None
+                if r[12] is None
+                else (r[12] if isinstance(r[12], Decimal) else Decimal(str(r[12]))),
+                unit=None if r[13] is None else str(r[13]),
+                source_kind=None if r[14] is None else str(r[14]),
+                source_plan_year=None if r[15] is None else int(r[15]),
+                source_supplement=None if r[16] is None else int(r[16]),
+                document_sha256=None if r[17] is None else str(r[17]),
+                page=None if r[18] is None else int(r[18]),
+                source_line=None if r[19] is None else int(r[19]),
+                other_schedule=None if r[20] is None else str(r[20]),
+                other_document_sha256=None if r[21] is None else str(r[21]),
+                other_page=None if r[22] is None else int(r[22]),
+                observed_basis=None if r[23] is None else str(r[23]),
+                expected_basis=None if r[24] is None else str(r[24]),
+                note=None if r[25] is None else str(r[25]),
+                note_en=None if r[26] is None else str(r[26]),
+            )
+            for r in self.published_schedule_checks
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -885,6 +1098,10 @@ class _InMemoryReleaseDB:
             lens_unit_checks=lens_unit_checks,
             cash_checks=cash_checks,
             accounts_column_checks=accounts_column_checks,
+            schedule_tables=schedule_tables,
+            schedule_rows=schedule_rows,
+            schedule_amounts=schedule_amounts,
+            schedule_checks=schedule_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),

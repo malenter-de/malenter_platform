@@ -11,6 +11,9 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   units.csv                          published.haushalt_unit, without release_id
   documents.csv                      published.haushalt_document, without release_id
   tax_overview.csv                   published.haushalt_tax_overview, without release_id (written when present)
+  schedule_tables.csv                published.haushalt_schedule, without release_id (written when present)
+  schedules.csv                      published.haushalt_schedule_amount, without release_id (written when present)
+  schedule_checks.csv                published.haushalt_schedule_check, without release_id (written when present)
   datapackage.json                   a Frictionless Data Package describing the CSV files,
                                      field descriptions from spec/tables/
   api/                               the answers of the application's read API for this release,
@@ -307,6 +310,36 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   `haushalt.freeze` refuses a release missing `published.haushalt_cash_check`
   or `published.haushalt_accounts_column_check`, and the portal refuses to
   build from frozen answers lacking them.
+- **Statutory schedules (`schedule_tables.csv`, `schedules.csv`,
+  `schedule_checks.csv`, and `getSchedules`):** statutory schedules outside the core result/financial
+  statements (loans § 6 (1) no. 2, total municipal debt no. 17, liabilities
+  by remaining term annex 4.2, credit-like leases no. 9, commitment maturities
+  § 1 (2) no. 4, reserves/special items/provisions no. 4, five-year equity and
+  reserves, accounts-report debt overview, third-party money held, and
+  cash-flow memo redemption split) live in their own tables
+  (`published.haushalt_schedule`, `published.haushalt_schedule_row`,
+  `published.haushalt_schedule_amount`, and `published.haushalt_schedule_check`,
+  migration `0039`) and never enter `amounts.csv`, `amounts.parquet`, or
+  existing statement answers. Every printed sum and roll-forward is
+  recomputed, same-date stocks are compared across all documents printing
+  them (audited annual accounts win `selected = true` over preliminary plan
+  figures while keeping the other readable), borrowing and redemption are
+  compared against the released financial statement, and third-party-money
+  opening balances are checked against the prior year's closing balance
+  without bridging gaps. Unreadable schedule pages (scans, embedded images,
+  undecodable coded fonts) are persisted on `published.haushalt_document`
+  (`schedules_unreadable`) and listed in `manifest.json` (`schedules_unreadable`).
+  When schedules are present, `schedule_tables.csv`, `schedules.csv`, and
+  `schedule_checks.csv` are exported alongside `datapackage.json`. In `api/`,
+  `getSchedules` (`/v1/budget/{ars}/schedules.json`) returns every schedule with oldest-first
+  series per row key, stored checks, unreadable pages, and the
+  `debt_per_resident` section citing the platform's population answer
+  (`GET /v1/population/{ars}`). `haushalt.release` refuses to cut a release
+  from pre-0039 loads lacking `schedules_unreadable` (`schedules_unreadable IS
+  NULL`), `haushalt.freeze` refuses a release missing the `release_summary`
+  marker in `published.haushalt_schedule_check` (both instructing the operator
+  to load, release, and freeze again), and the portal refuses to build from a
+  frozen folder missing `schedules.json` or its checks.
 
 ## Versioning and address stability
 

@@ -143,7 +143,7 @@ could not be read, by name). The rest follows in this order:
 |---|---|
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | The pages of the enterprises on the budget's own components, through the shared shape of a statement (`web/haushalt/src/lib/statement.ts`) |
-| `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
+| `hh-debt-ui` | The pages for the schedules that are data now (`/schedules`): debt, reserves and maturities, the third-party money the municipality holds, loans repaid by kind |
 | `hh-projects` | The single investments with their amounts per year |
 | `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
 | `hh-balance` | Balance sheets since 2019, first the fixed assets by class over the years |
