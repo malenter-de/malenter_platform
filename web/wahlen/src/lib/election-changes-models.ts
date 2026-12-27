@@ -184,6 +184,25 @@ export function buildElectionChangesModel(params: {
 			};
 		}
 
+		// Points mode where points is null but votes is numeric: never plot votes on
+		// the points scale and never draw null as zero, yet still surface the vote change.
+		if (scaleMode === "points" && vts !== null) {
+			const votesText = `${formatSignedCount(vts, locale)} ${t.election.votesUnit}`;
+			if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale]);
+			return {
+				id: `ec-${idx}`,
+				shortName,
+				fullName: opt.printed_name,
+				colourClass,
+				value: null,
+				primaryText: votesText,
+				secondaryText: "",
+				status: "votes_only",
+				statusWord: votesText,
+				ariaLabel: fill(ct.ecBarAriaSingle, { party: shortName, value: votesText }),
+			};
+		}
+
 		const reasonObj = opt.comparison.reason;
 		const status: ElectionChangeStatus = isNewPartyReason(reasonObj) ? "new" : "not_stated";
 		const statusWord = status === "new" ? ct.glSlotNew : ct.glSlotNotStated;

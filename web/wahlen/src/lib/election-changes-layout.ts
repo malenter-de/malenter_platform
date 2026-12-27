@@ -4,7 +4,7 @@
 // coordinates, symmetric axis ticks, bar paths, and non-overlapping labels.
 // Never reads raw vote/share API fields or imports api/client.ts.
 
-export type ElectionChangeStatus = "value" | "new" | "not_stated";
+export type ElectionChangeStatus = "value" | "votes_only" | "new" | "not_stated";
 
 export interface ElectionChangeRowInput {
 	readonly id: string;

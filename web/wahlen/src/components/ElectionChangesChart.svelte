@@ -136,9 +136,23 @@ const narrowLayout = $derived(
 							height={row.statusPillH}
 							rx="4"
 						/>
-						<text class="ec-status-word" x={row.valueX} y={row.valueY} text-anchor="middle">{row.statusWord}</text>
+						<text
+							class="ec-status-word"
+							class:tnum={row.status === "votes_only"}
+							x={row.valueX}
+							y={row.valueY}
+							text-anchor="middle"
+						>
+							{row.statusWord}
+						</text>
 					{:else}
-						<text class="ec-status-word" x={row.valueX} y={row.valueY} text-anchor={row.valueAnchor}>
+						<text
+							class="ec-status-word"
+							class:tnum={row.status === "votes_only"}
+							x={row.valueX}
+							y={row.valueY}
+							text-anchor={row.valueAnchor}
+						>
 							{row.statusWord}
 						</text>
 					{/if}
