@@ -1404,33 +1404,42 @@ def _match_row_spec(
     """Match a row against ``specs`` by code and/or label tokens."""
     code_norm = code.strip().lower().rstrip(".") if code is not None else None
     if prefer_label_first:
-        label_hits: list[tuple[int, int, int, ScheduleRowSpec]] = []
-        for idx, spec in enumerate(specs, start=1):
-            if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
-                code_match = (
-                    1
-                    if code_norm is not None
-                    and spec.code is not None
-                    and spec.code.strip().lower().rstrip(".") == code_norm
-                    else 0
-                )
-                tok_len = sum(len(tok) for tok in spec.label_tokens)
-                label_hits.append((tok_len, code_match, -idx, spec))
+        label_hits: list[tuple[int, ScheduleRowSpec]] = [
+            (idx, spec)
+            for idx, spec in enumerate(specs, start=1)
+            if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens)
+        ]
         if label_hits:
-            _tok_len, _cm, neg_idx, best_spec = max(label_hits)
-            return (-neg_idx, best_spec)
+            # 1. Exact code + label match always wins (e.g. `2.4 nicht aufzulösende Beiträge`).
+            if code_norm is not None:
+                for idx, spec in label_hits:
+                    if spec.code is not None and spec.code.strip().lower().rstrip(".") == code_norm:
+                        return (idx, spec)
+            # 2. Drop any match whose tokens are strictly shadowed as substrings of another match
+            # (e.g. `aufzulösende beiträge` shadowed by `nicht aufzulösende beiträge`), preserving
+            # form declaration order for unrelated multi-token hits.
+            filtered = [
+                (idx, spec)
+                for idx, spec in label_hits
+                if not any(
+                    other_spec is not spec
+                    and all(
+                        any(
+                            tok in otok and len(otok) > len(tok) for otok in other_spec.label_tokens
+                        )
+                        for tok in spec.label_tokens
+                    )
+                    for _oidx, other_spec in label_hits
+                )
+            ]
+            return (filtered or label_hits)[0]
     if code_norm is not None:
         for idx, spec in enumerate(specs, start=1):
             if spec.code is not None and spec.code.strip().lower().rstrip(".") == code_norm:
                 return (idx, spec)
-    label_hits_fb: list[tuple[int, int, ScheduleRowSpec]] = []
     for idx, spec in enumerate(specs, start=1):
         if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
-            tok_len = sum(len(tok) for tok in spec.label_tokens)
-            label_hits_fb.append((tok_len, -idx, spec))
-    if label_hits_fb:
-        _tok_len, neg_idx, best_spec = max(label_hits_fb)
-        return (-neg_idx, best_spec)
+            return (idx, spec)
     return None
 
 
