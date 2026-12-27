@@ -279,7 +279,7 @@ test("16-election 50-year layout thins ticks cleanly, marks extremes in dense mo
 	);
 });
 
-test("isNewPartyReason classifies new-entry reasons and never false-matches 'gibt nicht an'", () => {
+test("isNewPartyReason classifies unambiguous new-entry reasons only and never over-claims", () => {
 	assert.equal(
 		isNewPartyReason({
 			de: "Trat bei der vorherigen Wahl nicht an.",
@@ -287,12 +287,13 @@ test("isNewPartyReason classifies new-entry reasons and never false-matches 'gib
 		}),
 		true,
 	);
+	// L5: "keine Stimmen ... oder nicht angetreten" is ambiguous and must NOT be labelled "neu".
 	assert.equal(
 		isNewPartyReason({
 			de: "Bei der vorherigen Wahl keine Stimmen in Erlenhagen oder nicht angetreten.",
 			en: "No votes in Erlenhagen in the previous election, or did not stand.",
 		}),
-		true,
+		false,
 	);
 	assert.equal(
 		isNewPartyReason({

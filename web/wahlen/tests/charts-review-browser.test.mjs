@@ -215,3 +215,95 @@ test("M2: Gains & Losses bar values and missing statuses reach the browser acces
 	assert.match(combined, /2025/, `M2: CDU AX name/description must include bar year 2025, got: "${combined}"`);
 	assert.match(combined, /\+3,0/, `M2: CDU AX name/description must include bar value +3,0, got: "${combined}"`);
 });
+
+test("L1: Gains & Losses SVG text renders at >= 11 px across 320, 390, 768, and 1280 px", async () => {
+	for (const width of [320, 390, 768, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/verlauf/bundestag/`);
+		const minFont = await browser.eval(`(() => {
+			let minPx = Infinity;
+			let offender = null;
+			for (const svg of document.querySelectorAll('[data-gl-unit-panel="pp"] svg.gl-svg')) {
+				const vb = svg.viewBox.baseVal;
+				const rect = svg.getBoundingClientRect();
+				if (rect.width <= 0 || vb.width <= 0) continue;
+				const scale = rect.width / vb.width;
+				for (const t of svg.querySelectorAll("text")) {
+					if (t.classList.contains("gl-absent-dot") || getComputedStyle(t).display === "none") continue;
+					const px = parseFloat(getComputedStyle(t).fontSize) * scale;
+					if (px < minPx) {
+						minPx = px;
+						offender = { text: t.textContent.trim(), cls: t.getAttribute("class"), px: Number(px.toFixed(2)) };
+					}
+				}
+			}
+			return { minPx: Number(minPx.toFixed(2)), offender };
+		})()`);
+		assert.ok(
+			minFont.minPx >= 11,
+			`L1: Gains & Losses text at ${width}px rendered at ${minFont.minPx}px (< 11px): ${JSON.stringify(minFont.offender)}`,
+		);
+	}
+});
+
+test("L2, L3, L4: mouse leave restores clicked year, readout names wrap without ellipsis, and stepper preserves focus", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+
+	// L2: click 2017, hover over 2025 while moving toward readout link, then pointerleave SVG -> restores 2017.
+	const afterLeave = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-chart-scope]");
+		const svg = scope.querySelector('[data-chart-unit-panel="share"] .chart-svg-wide');
+		svg.querySelector('[data-chart-year-target="bundestagswahl-2017"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		svg.querySelector('[data-chart-year-target="bundestagswahl-2025"]').dispatchEvent(new PointerEvent("pointerenter", { bubbles: true, pointerType: "mouse" }));
+		const previewKey = scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
+		svg.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse" }));
+		const restoredKey = scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
+		const linkHref = scope.querySelector("[data-chart-readout].is-active a.readout-link")?.getAttribute("href") ?? "";
+		return { previewKey, restoredKey, linkHref };
+	})()`);
+	assert.equal(afterLeave.previewKey, "bundestagswahl-2025", "Mouse hover previews hovered year");
+	assert.equal(afterLeave.restoredKey, "bundestagswahl-2017", "L2: Pointer leave restores clicked year");
+	assert.match(afterLeave.linkHref, /bundestagswahl-2017/, "L2: Readout link still targets clicked election");
+
+	// L4: focus prev step button and step all the way to earliest election -> focus stays on sibling step button, not BODY.
+	const focusAfterDisable = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-chart-scope]");
+		const nextBtn = scope.querySelector("[data-chart-step='next']");
+		const prevBtn = scope.querySelector("[data-chart-step='prev']");
+		// Ensure we start at latest (2025), then focus prev and step to first (2017).
+		while (!nextBtn.disabled) nextBtn.click();
+		prevBtn.focus();
+		while (!prevBtn.disabled) prevBtn.click();
+		return {
+			prevDisabled: prevBtn.disabled,
+			activeTag: document.activeElement?.tagName,
+			activeStep: document.activeElement?.getAttribute("data-chart-step") ?? null,
+		};
+	})()`);
+	assert.equal(focusAfterDisable.prevDisabled, true);
+	assert.notEqual(
+		focusAfterDisable.activeTag,
+		"BODY",
+		"L4: Keyboard focus must not fall to BODY when step button disables",
+	);
+	assert.equal(focusAfterDisable.activeStep, "next", "L4: Focus should move to the enabled sibling step button");
+
+	// L3: readout party names wrap instead of clipping with text-overflow: ellipsis.
+	await browser.setViewport(768, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const nameWrap = await browser.eval(`(() => {
+		const names = [...document.querySelectorAll("[data-chart-readout].is-active .readout-name")];
+		return names.map((el) => ({
+			text: el.textContent.trim(),
+			textOverflow: getComputedStyle(el).textOverflow,
+			whiteSpace: getComputedStyle(el).whiteSpace,
+			clipped: el.scrollWidth > el.clientWidth + 1,
+		}));
+	})()`);
+	assert.ok(nameWrap.length >= 4);
+	for (const item of nameWrap) {
+		assert.notEqual(item.textOverflow, "ellipsis", `L3: Readout party name "${item.text}" must not clip with ellipsis`);
+		assert.equal(item.clipped, false, `L3: Readout party name "${item.text}" must not clip horizontally`);
+	}
+});
