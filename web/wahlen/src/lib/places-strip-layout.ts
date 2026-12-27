@@ -38,6 +38,7 @@ export interface LayoutStripDot {
 	readonly cy: number;
 	readonly labelX: number;
 	readonly labelY: number;
+	readonly hitPath: string;
 	readonly ariaLabel: string;
 }
 
@@ -86,6 +87,7 @@ export interface PlacesStripLayout {
 	readonly axisTickY: number;
 	readonly dotR: number;
 	readonly selectedR: number;
+	readonly focusR: number;
 	readonly hitR: number;
 	readonly xMax: number;
 	readonly ticks: readonly { readonly value: number; readonly x: number; readonly label: string }[];
@@ -147,6 +149,103 @@ function choosePercentScale(maxVal: number, narrow: boolean): { xMax: number; st
 	return { xMax: 100, step: 20 };
 }
 
+type Pt = readonly [number, number];
+
+/** Clip a convex polygon to an axis-aligned rectangle [x0, x1] x [y0, y1]. */
+function clipPolyToRect(poly: readonly Pt[], x0: number, x1: number, y0: number, y1: number): Pt[] {
+	const clipEdge = (pts: readonly Pt[], inside: (p: Pt) => boolean, intersect: (a: Pt, b: Pt) => Pt): Pt[] => {
+		if (pts.length === 0) return [];
+		const out: Pt[] = [];
+		for (let i = 0; i < pts.length; i++) {
+			const cur = pts[i];
+			const prev = pts[(i + pts.length - 1) % pts.length];
+			const curIn = inside(cur);
+			const prevIn = inside(prev);
+			if (curIn) {
+				if (!prevIn) out.push(intersect(prev, cur));
+				out.push(cur);
+			} else if (prevIn) {
+				out.push(intersect(prev, cur));
+			}
+		}
+		return out;
+	};
+
+	const lerpX = (a: Pt, b: Pt, x: number): Pt => {
+		const t = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
+		return [x, a[1] + t * (b[1] - a[1])];
+	};
+	const lerpY = (a: Pt, b: Pt, y: number): Pt => {
+		const t = b[1] === a[1] ? 0 : (y - a[1]) / (b[1] - a[1]);
+		return [a[0] + t * (b[0] - a[0]), y];
+	};
+
+	let cur = [...poly];
+	cur = clipEdge(
+		cur,
+		(p) => p[0] >= x0,
+		(a, b) => lerpX(a, b, x0),
+	);
+	cur = clipEdge(
+		cur,
+		(p) => p[0] <= x1,
+		(a, b) => lerpX(a, b, x1),
+	);
+	cur = clipEdge(
+		cur,
+		(p) => p[1] >= y0,
+		(a, b) => lerpY(a, b, y0),
+	);
+	cur = clipEdge(
+		cur,
+		(p) => p[1] <= y1,
+		(a, b) => lerpY(a, b, y1),
+	);
+	return cur;
+}
+
+function buildDiscPolygon(cx: number, cy: number, r: number, sides = 12): Pt[] {
+	const pts: Pt[] = [];
+	for (let i = 0; i < sides; i++) {
+		const a = (2 * Math.PI * i) / sides;
+		pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+	}
+	return pts;
+}
+
+/**
+ * Build an even-odd hit path covering the row's full height (>= 44 px rendered)
+ * and >= 24 px rendered width around (cx, cy), with pairwise-disjoint circular
+ * cutouts over every earlier dot's visible disc so tapping any visible dot
+ * centre always selects that exact place.
+ */
+function buildDotHitPath(
+	cx: number,
+	hitHalfW: number,
+	bandTop: number,
+	bandBottom: number,
+	holeR: number,
+	earlierDots: readonly { cx: number; cy: number }[],
+): string {
+	let x0 = round1(cx - hitHalfW);
+	const x1 = round1(cx + hitHalfW);
+	// Avoid placing an earlier dot centre on the exact left boundary of this hit box.
+	while (earlierDots.some((d) => Math.abs(d.cx - x0) <= 1)) {
+		x0 = round1(x0 - 2);
+	}
+	const parts: string[] = [`M${x0} ${bandTop}H${x1}V${bandBottom}H${x0}Z`];
+
+	for (const prev of earlierDots) {
+		if (prev.cx + holeR <= x0 || prev.cx - holeR >= x1) continue;
+		if (prev.cy + holeR <= bandTop || prev.cy - holeR >= bandBottom) continue;
+		const clipped = clipPolyToRect(buildDiscPolygon(prev.cx, prev.cy, holeR), x0, x1, bandTop, bandBottom);
+		if (clipped.length < 3) continue;
+		const seg = clipped.map((p, idx) => `${idx === 0 ? "M" : "L"}${round1(p[0])} ${round1(p[1])}`).join("");
+		parts.push(`${seg}Z`);
+	}
+	return parts.join("");
+}
+
 /** Compute shared-scale dot strip geometry with countable beeswarm stacking. */
 export function computePlacesStripLayout(
 	rowsInput: readonly StripRowInput[],
@@ -186,8 +285,10 @@ export function computePlacesStripLayout(
 
 	const dotR = isWide ? 6 : 5;
 	const selectedR = isWide ? 8 : 6.6;
-	const hitR = isWide ? 13 : 12;
+	const focusR = round1(selectedR + 4);
+	const hitR = 16;
 	const minSep = dotR * 2.15;
+	const holeR = dotR + 0.2;
 	const slotStep = dotR * 0.55;
 	const nameLineStep = isWide ? 18 : 18;
 	const labelBand = isWide ? 18 : 20;
@@ -232,8 +333,9 @@ export function computePlacesStripLayout(
 			placed.push({ dot, dy: finalDy });
 		}
 
-		const strokeHalf = round1(Math.max(isWide ? 13 : 11, maxAbsDy + dotR + 2));
-		const minNameHalf = nameLines.length > 1 ? 19 : 10;
+		const rowBandTop = cursorY;
+		const strokeHalf = round1(Math.max(14, maxAbsDy + dotR + 2));
+		const minNameHalf = nameLines.length > 1 ? 19 : 14;
 		const halfBody = Math.max(strokeHalf, minNameHalf);
 		const rowCenterY = round1(cursorY + labelBand + halfBody);
 		const labelY = round1(rowCenterY - strokeHalf - 6);
@@ -244,16 +346,20 @@ export function computePlacesStripLayout(
 				? round1(rowCenterY + 5)
 				: round1(rowCenterY - ((nameLines.length - 1) * nameLineStep) / 2 + 5);
 		const nameLineYs = nameLines.map((_, lineIdx) => round1(nameY + lineIdx * nameLineStep));
-		cursorY = round1(rowCenterY + halfBody + rowGap);
+		const rowBandBottom = round1(rowCenterY + halfBody + rowGap);
+		cursorY = rowBandBottom;
 
 		let minX = Number.POSITIVE_INFINITY;
 		let maxX = Number.NEGATIVE_INFINITY;
+		const earlierPoints: Array<{ cx: number; cy: number }> = [];
 		const layoutDots: LayoutStripDot[] = placed.map(({ dot, dy }) => {
 			const cy = round1(rowCenterY + dy);
 			if (dot.cx < minX) minX = dot.cx;
 			if (dot.cx > maxX) maxX = dot.cx;
 			const halfLabelW = Math.ceil((weightedUnits(dot.shareText) * (isWide ? 7.6 : 7.8)) / 2) + 3;
 			const labelX = round1(Math.max(plotLeft + halfLabelW, Math.min(options.width - halfLabelW - 2, dot.cx)));
+			const hitPath = buildDotHitPath(dot.cx, hitR, rowBandTop, rowBandBottom, holeR, earlierPoints);
+			earlierPoints.push({ cx: dot.cx, cy });
 
 			const overlayList = overlayAcc.get(dot.placeSlug);
 			if (overlayList) {
@@ -277,6 +383,7 @@ export function computePlacesStripLayout(
 				cy,
 				labelX,
 				labelY,
+				hitPath,
 				ariaLabel: dot.ariaLabel,
 			};
 		});
@@ -333,6 +440,7 @@ export function computePlacesStripLayout(
 		axisTickY,
 		dotR,
 		selectedR,
+		focusR,
 		hitR,
 		xMax,
 		ticks,

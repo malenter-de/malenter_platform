@@ -131,7 +131,8 @@ const narrowLayout = $derived(computePlacesStripLayout(model.rows, placeOrder, {
 						aria-label={dot.ariaLabel}
 						data-strip-dot={dot.placeSlug}
 					>
-						<circle class="strip-hit-circle" cx={dot.cx} cy={dot.cy} r={layout.hitR} />
+						<path class="strip-hit-area" d={dot.hitPath} fill-rule="evenodd" />
+						<circle class="strip-hit-focus" cx={dot.cx} cy={dot.cy} r={layout.focusR} aria-hidden="true" />
 						<title>{dot.ariaLabel}</title>
 					</g>
 				{/each}

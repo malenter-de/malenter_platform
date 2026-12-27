@@ -165,14 +165,19 @@
 	outline: none;
 }
 
-.strip-hit-circle {
+.strip-hit-area {
 	fill: transparent;
 }
 
-.strip-dot-hit:focus-visible .strip-hit-circle {
+.strip-hit-focus {
+	fill: transparent;
+	pointer-events: none;
+}
+
+.strip-dot-hit:focus-visible .strip-hit-focus {
 	stroke: var(--arbo-focus);
 	stroke-width: 2;
-	fill: oklch(from var(--arbo-focus) l c h / 0.12);
+	fill: oklch(from var(--arbo-focus) l c h / 0.14);
 }
 
 /* Keep SVG text >= 11 px rendered on 320 px screens. */
