@@ -4797,3 +4797,99 @@ def test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality(database_ur
         conn.commit()
     db.downgrade(database_url, "0033")
     db.upgrade(database_url, "0034")
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0039_statutory_schedules_upgrade_downgrade_empty_and_filled(
+    database_url: str,
+) -> None:
+    """Revision 0039 upgrades cleanly from 0038 on empty and filled DBs and downgrades cleanly."""
+    # 1. Empty database: 0038 -> 0039 -> 0038 -> 0039
+    db.upgrade(database_url, "0038")
+    db.upgrade(database_url, "0039")
+    with psycopg.connect(database_url) as conn:
+        for tbl in (
+            ("haushalt", "schedule_table"),
+            ("haushalt", "schedule_row"),
+            ("haushalt", "schedule_amount"),
+            ("haushalt", "schedule_sum_check"),
+            ("published", "haushalt_schedule"),
+            ("published", "haushalt_schedule_row"),
+            ("published", "haushalt_schedule_amount"),
+            ("published", "haushalt_schedule_check"),
+        ):
+            assert conn.execute(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = %s AND table_name = %s",
+                tbl,
+            ).fetchone() == (1,), tbl
+    db.downgrade(database_url, "0038")
+
+    # 2. Filled pre-0039 database: create a pre-0039 load, upgrade 0038 -> 0039, verify pre-0039
+    # load stays intact with schedules_unreadable IS NULL, then populate all 8 new tables and downgrade.
+    with psycopg.connect(database_url) as conn:
+        area_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000039', '999990000039', 'Testort 0039') "
+            "RETURNING id"
+        ).fetchone()
+        assert area_id is not None
+        source_id = conn.execute(
+            "INSERT INTO core.source (name, url, licence) "
+            "VALUES ('test-0039', 'https://example.invalid/0039', 'CC-BY-4.0') RETURNING id"
+        ).fetchone()
+        assert source_id is not None
+        doc_id = conn.execute(
+            "INSERT INTO core.document (source_id, area_id, title, sha256, bytes, mime_type, fetched_at) "
+            "VALUES (%s, %s, 'Plan 2026', %s, 100, 'application/pdf', now()) RETURNING id",
+            (source_id[0], area_id[0], "a" * 64),
+        ).fetchone()
+        assert doc_id is not None
+        load_id = conn.execute(
+            "INSERT INTO haushalt.load (document_id, area_id, kind, plan_year, reader_version, pages) "
+            "VALUES (%s, %s, 'budget_plan', 2026, '0.1', 50) RETURNING id",
+            (doc_id[0], area_id[0]),
+        ).fetchone()
+        assert load_id is not None
+        conn.commit()
+
+    db.upgrade(database_url, "0039")
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            "SELECT id, schedules_unreadable FROM haushalt.current_load WHERE id = %s",
+            (load_id[0],),
+        ).fetchone()
+        assert row == (load_id[0], None)
+
+        st_id = conn.execute(
+            "INSERT INTO haushalt.schedule_table "
+            "(load_id, schedule, legal_reference, title, pages, check_status) "
+            "VALUES (%s, 'loans_nr2', '§ 6 Abs. 1 Nr. 2 GemHVO SH', 'Nr. 2', ARRAY[31], 'unchecked') "
+            "RETURNING id",
+            (load_id[0],),
+        ).fetchone()
+        assert st_id is not None
+        sr_id = conn.execute(
+            "INSERT INTO haushalt.schedule_row "
+            "(schedule_table_id, position, row_key, printed_label, is_total, page) "
+            "VALUES (%s, 1, 'loans_closing', NULL, false, 31) RETURNING id",
+            (st_id[0],),
+        ).fetchone()
+        assert sr_id is not None
+        conn.execute(
+            "INSERT INTO haushalt.schedule_amount "
+            "(schedule_row_id, column_meaning, basis, basis_inferred, fiscal_year, amount, unit, page) "
+            "VALUES (%s, 'closing_stock', 'unstated', false, 2026, 1000, 'EUR', 31)",
+            (sr_id[0],),
+        )
+        conn.execute(
+            "INSERT INTO haushalt.schedule_sum_check "
+            "(schedule_table_id, check_kind, subject, printed_value, computed_value, tolerance, status, page) "
+            "VALUES (%s, 'rollforward', 'rollforward:2026', 1000, 1000, 1000, 'exact', 31)",
+            (st_id[0],),
+        )
+        conn.commit()
+
+    db.downgrade(database_url, "0038")
+    db.upgrade(database_url, "0039")

@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 
 from budget_pdf.schedules import read_schedules
+from budget_pdf.text import read_pages
+from haushaltsrecht import get_state_profile
 
 pytestmark = pytest.mark.integration
 
@@ -66,17 +68,21 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         ("Jahresabschluss_2024_ohne_Teilrechnungen.pdf", "annual_accounts", 2024),
         ("Jahresabschluss_2025_ohne_Teilrechnungen.pdf", "annual_accounts", 2025),
     )
+    profile = get_state_profile(state)
+    # Use the production tolerant=True path across all 17 archived documents.
     readings = {
         fname: read_schedules(
             by_name[fname],
             document_kind=kind,
             document_year=yr,
             state=state,
+            tolerant=True,
         )
         for fname, kind, yr in archive_docs
     }
 
-    # 1. Budget plan 2026: all 6 plan schedules read cleanly
+    # 1. Budget plan 2026: 5 schedules read cleanly; cash_flow_memo on glyph-repaired pp. 101-102
+    # carries no recomputed sums and is listed unreadable (Brief Req. 7 / Review 3 M2).
     r_p26 = readings["Haushaltsplan_2026.pdf"]
     p26_by_key = {t.schedule: t for t in r_p26.tables}
     assert {
@@ -85,13 +91,18 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         "reserves_provisions_nr4",
         "credit_like_nr9",
         "total_debt_nr17",
-        "cash_flow_memo",
     } <= set(p26_by_key)
+    assert "cash_flow_memo" not in p26_by_key
+    assert any(
+        u.schedule == "cash_flow_memo" and u.page == 101 and u.page_end == 102
+        for u in r_p26.unreadable
+    ), r_p26.unreadable
     for k, tbl in p26_by_key.items():
-        if tbl.checks:
-            assert tbl.check_status in {"exact", "rounding"}, f"Plan 2026 {k}: {tbl.check_status}"
-        else:
+        if k == "credit_like_nr9":
             assert tbl.check_status == "unchecked", f"Plan 2026 {k}: {tbl.check_status}"
+        else:
+            assert tbl.checks, f"Plan 2026 {k} must have recomputed sum checks"
+            assert tbl.check_status in {"exact", "rounding"}, f"Plan 2026 {k}: {tbl.check_status}"
 
     # 2. 1st Supplement 2026: catches real -4 TEUR roll-forward error in Nr. 4 (row 3.7)
     r_n26 = readings[
@@ -169,10 +180,7 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     # 5. Annual accounts 2021 via production read_tables path (kind & year inferred, matching CLI):
     # coded-font schedules point into their coded section blocks (annex >= p. 9, report >= p. 55).
     from budget_pdf.plans import read_tables
-    from budget_pdf.text import read_pages
-    from haushaltsrecht import get_state_profile
 
-    profile = get_state_profile(state)
     full_ja21 = read_tables(
         read_pages(by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"]),
         profile=profile,
@@ -229,13 +237,30 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     tp_opening_by_yr: dict[int, Decimal] = {}
     tp_closing_by_yr: dict[int, Decimal] = {}
 
+    # Every non-empty table of a sum-checked schedule must produce >= 1 check (never `unchecked`).
+    sum_checked_schedules = {
+        "loans_nr2",
+        "total_debt_nr17",
+        "liabilities_maturity",
+        "ve_maturities",
+        "reserves_provisions_nr4",
+        "equity_reserves_5yr",
+        "debt_overview_report",
+        "third_party_funds_memo",
+    }
+
     for fname, kind, yr in archive_docs:
         reading = readings[fname]
         for u in reading.unreadable:
             unreadable_counts[u.schedule] += 1
         for tbl in reading.tables:
             read_counts[tbl.schedule] += 1
-            if not tbl.checks and not tbl.is_empty_notice and tbl.check_status != "incomplete":
+            if tbl.schedule in sum_checked_schedules and not tbl.is_empty_notice:
+                assert tbl.checks, f"{fname} {tbl.schedule}: expected sum checks, got 0"
+                assert tbl.check_status in {"exact", "rounding", "failed"}, (
+                    f"{fname} {tbl.schedule}: unexpected status={tbl.check_status}"
+                )
+            elif not tbl.checks and not tbl.is_empty_notice and tbl.check_status != "incomplete":
                 assert tbl.check_status == "unchecked", (
                     f"{fname} {tbl.schedule}: 0 checks but status={tbl.check_status}"
                 )
@@ -269,6 +294,9 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         read_counts["debt_overview_report"] == 4 and unreadable_counts["debt_overview_report"] == 3
     )
     assert read_counts["third_party_funds_memo"] == 7
+    assert sum(read_counts.values()) == 73
+    assert sum(unreadable_counts.values()) == 12
+    assert unreadable_counts["cash_flow_memo"] == 1
 
     tp_breaks = [
         yr
@@ -277,14 +305,27 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     ]
     assert len(tp_breaks) == 6, (tp_opening_by_yr, tp_closing_by_yr)
 
-    # Finding 3: printed labels on real Plan 2026 Nr. 2, Plan 2026 Nr. 17, and JA 2025 Annex 4.2
+    # Finding 3 & Review 3 L7: printed labels on real Plan 2026 Nr. 2, Nr. 4, Nr. 17, 1. Nachtrag 2026 VE, and JA 2025 Annex 4.2
     nr2_labels = {r.row_key: r.printed_label for r in p26_by_key["loans_nr2"].rows}
     assert nr2_labels["loans_closing"] is not None
     assert "Stand am" in nr2_labels["loans_closing"] and "31.12." in nr2_labels["loans_closing"]
+    assert nr2_labels["loans_per_resident_printed"] is not None
+    assert "EUR / Ew." in nr2_labels["loans_per_resident_printed"]
     for lbl in nr2_labels.values():
         assert lbl is None or (
             "TEUR" not in lbl and "Entwicklung" not in lbl and "Verbindlichkeiten" not in lbl
         ), nr2_labels
+
+    nr4_p26_labels = {
+        r.row_key: r.printed_label for r in p26_by_key["reserves_provisions_nr4"].rows
+    }
+    assert nr4_p26_labels["provisions_outstanding_invoices"] is not None
+    assert "Rückstellungen für" in nr4_p26_labels["provisions_outstanding_invoices"]
+    assert "bekannt ist" in nr4_p26_labels["provisions_outstanding_invoices"]
+
+    ve_n26_labels = {r.row_key: r.printed_label for r in n26_by_key["ve_maturities"].rows}
+    assert ve_n26_labels["memo_planned_borrowing"] is not None
+    assert "Kreditaufnahmen (ohne Umschuldungskredite)" in ve_n26_labels["memo_planned_borrowing"]
 
     nr17_labels = {r.row_key: r.printed_label for r in p26_by_key["total_debt_nr17"].rows}
     assert nr17_labels["total_debt_i"] == "Gesamt I (Summe Zeilen 1 bis 7)"
