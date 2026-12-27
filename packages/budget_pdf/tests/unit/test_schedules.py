@@ -1293,3 +1293,154 @@ def test_credit_like_nr9_keeps_split_labels_and_month_year_dates_aligned() -> No
     assert by_lbl_2021["Leasing KFZ Skoda Octavia OH-GM49"] == Decimal("849.66")
     assert by_lbl_2021["Leasing KFZ Skoda Octavia OH-GM210"] == Decimal("1021.02")
     assert by_lbl_2021["Leasing KFZ Polo Trendline OH-GM41"] == Decimal("1556.52")
+
+
+def test_debt_overview_without_unit_header_infers_thousand_eur_and_reads_abweichung() -> None:
+    """Finding 4: unlabelled T€ debt overview rescales via same-document explicit annex and reads Abweichung."""
+    profile = get_state_profile("SH")
+    annex_pg = Page(
+        number=52,
+        lines=[
+            _line([_w(50, "4.2 Verbindlichkeitenübersicht", 760)]),
+            _line([_w(240, "in EUR", 745)]),
+            _line(
+                [
+                    _w(240, "1", 725),
+                    _w(300, "2", 725),
+                    _w(360, "3", 725),
+                    _w(420, "4", 725),
+                    _w(480, "5", 725),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "4.2 Verbindlichkeiten aus Krediten für Investitionen", 700),
+                    _w(240, "17.056.693,87", 700),
+                    _w(300, "1.000.000,00", 700),
+                    _w(360, "4.000.000,00", 700),
+                    _w(420, "12.056.693,87", 700),
+                    _w(480, "12.044.294,84", 700),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "4.3 Verbindlichkeiten aus Krediten zur Liquiditätssicherung", 685),
+                    _w(240, "1.500.000,00", 685),
+                    _w(300, "1.500.000,00", 685),
+                    _w(360, "0,00", 685),
+                    _w(420, "0,00", 685),
+                    _w(480, "4.500.000,00", 685),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "4.7 Sonstige Verbindlichkeiten", 670),
+                    _w(240, "2.416.973,21", 670),
+                    _w(300, "2.416.973,21", 670),
+                    _w(360, "0,00", 670),
+                    _w(420, "0,00", 670),
+                    _w(480, "2.012.927,51", 670),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Summe Verbindlichkeiten", 650),
+                    _w(240, "20.973.667,08", 650),
+                    _w(300, "4.916.973,21", 650),
+                    _w(360, "4.000.000,00", 650),
+                    _w(420, "12.056.693,87", 650),
+                    _w(480, "18.557.222,35", 650),
+                ]
+            ),
+        ],
+    )
+    report_pg = Page(
+        number=75,
+        lines=[
+            _line(
+                [
+                    _w(
+                        72,
+                        "Der folgenden Schuldenübersicht sind die Veränderungen zu entnehmen:",
+                        723.8,
+                    )
+                ]
+            ),
+            _line(
+                [
+                    _w(246, "Buchwert", 695.5),
+                    _w(310, "Buchwert", 695.5),
+                    _w(368, "Abweichung", 695.5),
+                    _w(431, "Veränderung", 695.5),
+                ]
+            ),
+            _line([_w(123, "Bilanzposition", 689.7)]),
+            _line(
+                [
+                    _w(243, "31.12.2021", 683.9),
+                    _w(307, "31.12.2022", 683.9),
+                    _w(385, "2022", 683.9),
+                    _w(444, "2022", 683.9),
+                    _w(469, "%", 683.9),
+                ]
+            ),
+            _line(
+                [
+                    _w(74, "Verbindlichkeiten gesamt", 664.5),
+                    _w(267, "18.557", 664.5),
+                    _w(332, "20.974", 664.5),
+                    _w(402, "2.416", 664.5),
+                    _w(466, "13,02", 664.5),
+                ]
+            ),
+            _line(
+                [
+                    _w(74, "davon aus Krediten für Investitionen", 650.0),
+                    _w(267, "12.044", 650.0),
+                    _w(332, "17.057", 650.0),
+                    _w(402, "5.012", 650.0),
+                    _w(466, "41,61", 650.0),
+                ]
+            ),
+            _line(
+                [
+                    _w(74, "davon aus Kassenkrediten", 635.5),
+                    _w(273, "4.500", 635.5),
+                    _w(337, "1.500", 635.5),
+                    _w(399, "-3.000", 635.5),
+                    _w(463, "-66,67", 635.5),
+                ]
+            ),
+            _line(
+                [
+                    _w(74, "davon andere Verbindlichkeiten", 620.9),
+                    _w(273, "2.013", 620.9),
+                    _w(337, "2.417", 620.9),
+                    _w(410, "404", 620.9),
+                    _w(466, "20,07", 620.9),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [annex_pg, report_pg],
+        document_kind="annual_accounts",
+        document_year=2022,
+        profile=profile,
+    )
+    tbl = next(t for t in reading.tables if t.schedule == "debt_overview_report")
+    assert tbl.unit_eur == 1000
+    assert tbl.check_status in {"exact", "rounding"}
+    tot_2022 = next(
+        r
+        for r in tbl.rows
+        if r.row_key == "total_liabilities"
+        and r.column_meaning == "stock_at_date"
+        and r.as_of_date == "2022-12-31"
+    )
+    assert tot_2022.amount == Decimal("20974000")
+    assert tot_2022.precision_eur == 1000
+    chg_2022 = next(
+        r for r in tbl.rows if r.row_key == "total_liabilities" and r.column_meaning == "change"
+    )
+    assert chg_2022.amount == Decimal("2416000")

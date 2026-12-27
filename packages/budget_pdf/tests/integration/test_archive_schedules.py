@@ -172,3 +172,26 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert [(u.schedule, u.page) for u in r_ja21.unreadable] == [
         (u.schedule, u.page) for u in full_ja21.schedules_unreadable
     ]
+
+    # 6. Annual accounts 2022: unlabelled T€ debt overview rescales via explicit annex and reads Abweichung
+    r_ja22 = read_schedules(
+        by_name["Jahresabschluss_2022_ohne_Teilrechnungen.pdf"],
+        document_kind="annual_accounts",
+        document_year=2022,
+        state=state,
+    )
+    debt22 = next(t for t in r_ja22.tables if t.schedule == "debt_overview_report")
+    assert debt22.unit_eur == 1000
+    assert debt22.check_status in {"exact", "rounding"}
+    tot22 = next(
+        r
+        for r in debt22.rows
+        if r.row_key == "total_liabilities"
+        and r.column_meaning == "stock_at_date"
+        and r.as_of_date == "2022-12-31"
+    )
+    assert tot22.amount == Decimal("20974000")
+    chg22 = next(
+        r for r in debt22.rows if r.row_key == "total_liabilities" and r.column_meaning == "change"
+    )
+    assert chg22.amount == Decimal("2416000")

@@ -1169,3 +1169,102 @@ def test_load_published_population_from_db_connection_fallback(
     load_contract_validator(haushalt_openapi_spec).validate(
         "getSchedules", f"/v1/budget/{ars}/schedules", answer
     )
+
+
+def test_reconcile_rejects_thousandfold_unit_mismatch_between_audited_stocks() -> None:
+    """Finding 4: ~1000x same-date delta between two audited stocks stops release instead of storing diff."""
+    profile = get_state_profile("SH")
+    ja22 = LoadedScheduleTable(
+        schedule="debt_overview_report",
+        legal_reference=profile.schedule_form("debt_overview_report").legal_reference,
+        title="Schuldenübersicht 2022",
+        source_kind="annual_accounts",
+        source_plan_year=2022,
+        source_supplement=None,
+        document_sha256="e" * 64,
+        pages=(75,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_liabilities",
+                printed_label="Verbindlichkeiten gesamt",
+                section=None,
+                is_total=True,
+                page=75,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2022,
+                        as_of_date=date(2022, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("20974"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=75,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    ja23 = LoadedScheduleTable(
+        schedule="debt_overview_report",
+        legal_reference=profile.schedule_form("debt_overview_report").legal_reference,
+        title="Schuldenübersicht 2023",
+        source_kind="annual_accounts",
+        source_plan_year=2023,
+        source_supplement=None,
+        document_sha256="f" * 64,
+        pages=(55,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_liabilities",
+                printed_label="Verbindlichkeiten gesamt",
+                section=None,
+                is_total=True,
+                page=55,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2022,
+                        as_of_date=date(2022, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("20973667.08"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=55,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    with pytest.raises(ValueError, match=r"1000|unit"):
+        reconcile_schedules((ja22, ja23), profile=profile)
