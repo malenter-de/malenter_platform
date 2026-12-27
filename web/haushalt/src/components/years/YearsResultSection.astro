@@ -157,7 +157,8 @@ const {
 				)}
 			</p>
 		)}
-		{leadPerCapitaParts && leadPerCapitaParts.length > 0 ? "" : null}
+		{/* Preserve baseline inter-paragraph whitespace under Astro compressHTML: true (review_2 F4 / review_1 L4). */
+		leadPerCapitaParts && leadPerCapitaParts.length > 0 ? "" : null}
 
 		{newestYearNote && (
 			<p class="trend-newest-note" data-trend-newest-note={newestYearNote.kind}>

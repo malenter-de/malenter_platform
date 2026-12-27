@@ -1020,14 +1020,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 							{perCapitaNote.fallbackDateLine}
 						</p>
 					)}
-					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
-						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					{!hasPrimaryPictureSection && unitStatement.notices?.supplement && (
+						<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					{unitStatement.notices?.correctionsAbove && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsAbove}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
-					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && unitStatement.notices?.correctionsBelow && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsBelow}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
 				</>
 			) : (
@@ -1035,14 +1043,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 					<p class="no-result-note">
 						{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
 					</p>
-					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
-						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					{!hasPrimaryPictureSection && unitStatement.notices?.supplement && (
+						<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					{unitStatement.notices?.correctionsAbove && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsAbove}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
-					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && unitStatement.notices?.correctionsBelow && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsBelow}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
 				</>
 			)}
@@ -1127,7 +1143,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 			{!hasPrimaryPictureSection && perCapitaNote && (
 				<PerCapitaNote
 					fallbackDateLine={perCapitaNote.fallbackDateLine}
-					censusBreak={perCapitaNote.censusBreak}
+					censusBreak={unitStatement.notices?.censusBreak ?? null}
 					showFallbackDate={!hasColFigures}
 				/>
 			)}
@@ -1171,11 +1187,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 						)}
 					</p>
 				)}
-				{unitPageSupplementNotice && (
-					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
+				{unitStatement.notices?.supplement && (
+					<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-parts" fold={true} />
 				)}
-				{pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+				{unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-hero"
+						pageYear={fiscalYear}
+					/>
 				)}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
@@ -1244,7 +1264,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{perCapitaNote && (
 					<PerCapitaNote
 						fallbackDateLine={perCapitaNote.fallbackDateLine}
-						censusBreak={perCapitaNote.censusBreak}
+						censusBreak={unitStatement.notices?.censusBreak ?? null}
 						showFallbackDate={!hasColFigures}
 					/>
 				)}
@@ -1317,11 +1337,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 						</p>
 					)
 				)}
-				{!hasUnitPartsSection && unitPageSupplementNotice && (
-					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-picture" fold={true} />
+				{!hasUnitPartsSection && unitStatement.notices?.supplement && (
+					<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-picture" fold={true} />
 				)}
-				{!hasUnitPartsSection && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+				{!hasUnitPartsSection && unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-hero"
+						pageYear={fiscalYear}
+					/>
 				)}
 				{unitKindComposition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
@@ -1391,7 +1415,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{!hasUnitPartsSection && perCapitaNote && (
 					<PerCapitaNote
 						fallbackDateLine={perCapitaNote.fallbackDateLine}
-						censusBreak={perCapitaNote.censusBreak}
+						censusBreak={unitStatement.notices?.censusBreak ?? null}
 						showFallbackDate={!hasColFigures}
 					/>
 				)}
@@ -1655,8 +1679,12 @@ const unitChartSuppTag = unitChartSupplementNotice
 						</div>
 					);
 				})}
-				{!hasPrimaryPictureSection && preparedTables.length > 0 && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" pageYear={fiscalYear} />
+				{!hasPrimaryPictureSection && preparedTables.length > 0 && unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-tables"
+						pageYear={fiscalYear}
+					/>
 				)}
 			</div>
 

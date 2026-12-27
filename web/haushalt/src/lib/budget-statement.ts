@@ -1,10 +1,17 @@
 // Pure budget dataset adapter into the neutral `StatementView` shape (`./statement.ts`).
 //
 // Touches no filesystem and makes no network calls. Each function takes
-// prepared budget answers and returns a complete `StatementView` whose
-// sections (`totals`, `parts`, `course`, `courseTable`, `compare`, `tables`,
-// `notices`, `sources`) pass directly to the shared components under
-// `src/components/`.
+// prepared budget answers and returns a `StatementView` whose populated
+// sections pass directly to the shared components under `src/components/`:
+// - `adaptBudgetYearsStatement`: `subject`, `year`, `basis`, `course`,
+//   `courseTable`, `notices`, `sources`.
+// - `adaptBudgetLevelStatement`: `subject`, `year`, `basis`, `totals`,
+//   `parts`, optional `compare`, `notices`, and optional `sources`.
+// - `adaptBudgetUnitStatement`: `subject`, `year`, `basis`, `totals`,
+//   optional `parts`/`compare` (redirected department units), `tables` (the
+//   plan's statement tables; on a whole-budget accounts year `basis` reflects
+//   the hero accounts totals while the annual accounts tables render above
+//   the plan tables), `notices`, and optional `sources`.
 //
 // An author adding the next dataset (such as municipal enterprises) can follow
 // this module as the template: one pure adapter per dataset producing
@@ -227,11 +234,12 @@ export interface BudgetLevelStatementInput {
 	correctionsBelow?: FoldableCorrectionDisclosure | null;
 	supplementNotice?: SupplementNoticeData | null;
 	censusBreak?: PerCapitaCensusBreakProps | null;
+	sources?: readonly SourceCard[];
 }
 
 /**
  * Adapt prepared budget level answers (`totals`, `explorer`, `partsCompare`,
- * notices) into a complete `StatementView` for a lens node page.
+ * notices, optional sources) into a `StatementView` for a lens node page.
  */
 export function adaptBudgetLevelStatement(input: BudgetLevelStatementInput): StatementView {
 	const {
@@ -287,6 +295,7 @@ export function adaptBudgetLevelStatement(input: BudgetLevelStatementInput): Sta
 			supplement: input.supplementNotice ?? null,
 			censusBreak: input.censusBreak ?? null,
 		},
+		...(input.sources !== undefined ? { sources: input.sources } : {}),
 	};
 }
 
@@ -347,11 +356,12 @@ export interface BudgetUnitStatementInput {
 	correctionsBelow?: FoldableCorrectionDisclosure | null;
 	supplementNotice?: SupplementNoticeData | null;
 	censusBreak?: PerCapitaCensusBreakProps | null;
+	sources?: readonly SourceCard[];
 }
 
 /**
  * Adapt a budget unit's prepared answers (`UnitDetail` tables, totals,
- * optional department-level parts/compare, notices) into a complete
+ * optional department-level parts/compare, notices, optional sources) into a
  * `StatementView`.
  */
 export function adaptBudgetUnitStatement(input: BudgetUnitStatementInput): StatementView {
@@ -497,5 +507,6 @@ export function adaptBudgetUnitStatement(input: BudgetUnitStatementInput): State
 			supplement: input.supplementNotice ?? null,
 			censusBreak: input.censusBreak ?? null,
 		},
+		...(input.sources !== undefined ? { sources: input.sources } : {}),
 	};
 }
