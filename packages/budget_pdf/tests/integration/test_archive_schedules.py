@@ -234,6 +234,8 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
 
     read_counts: Counter[str] = Counter()
     unreadable_counts: Counter[str] = Counter()
+    failed_sums: set[tuple[str, int, str, str]] = set()
+    printed_labels: dict[tuple[str, str], set[str | None]] = {}
     tp_opening_by_yr: dict[int, Decimal] = {}
     tp_closing_by_yr: dict[int, Decimal] = {}
 
@@ -255,6 +257,11 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
             unreadable_counts[u.schedule] += 1
         for tbl in reading.tables:
             read_counts[tbl.schedule] += 1
+            failed_sums |= {
+                (kind, yr, tbl.schedule, c.subject) for c in tbl.checks if c.status == "failed"
+            }
+            for row in tbl.rows:
+                printed_labels.setdefault((tbl.schedule, row.row_key), set()).add(row.printed_label)
             if tbl.schedule in sum_checked_schedules and not tbl.is_empty_notice:
                 assert tbl.checks, f"{fname} {tbl.schedule}: expected sum checks, got 0"
                 assert tbl.check_status in {"exact", "rounding", "failed"}, (
@@ -280,6 +287,38 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
                 f"{fname} {tbl.schedule} p.{tbl.pages}: missing sum-rule totals "
                 f"{missing_totals} (status={tbl.check_status})"
             )
+
+    # Every sum that fails is a misprint of the document, checked against the page. A new one is
+    # a fault of the reader until somebody has looked.
+    assert failed_sums == {
+        (
+            "supplementary_budget",
+            2026,
+            "reserves_provisions_nr4",
+            "provisions_litigation:rollforward",
+        ),
+        ("supplementary_budget", 2026, "reserves_provisions_nr4", "provisions_total:rollforward"),
+        ("annual_accounts", 2023, "liabilities_maturity", "total_liabilities:horizontal"),
+        ("annual_accounts", 2023, "liabilities_maturity", "total_liabilities:maturity_lt_1y"),
+        ("annual_accounts", 2023, "liabilities_maturity", "total_liabilities:maturity_1_5y"),
+        ("annual_accounts", 2023, "liabilities_maturity", "total_liabilities:maturity_gt_5y"),
+        ("annual_accounts", 2024, "liabilities_maturity", "investment_loans_private:horizontal"),
+        ("annual_accounts", 2024, "liabilities_maturity", "investment_loans:maturity_gt_5y"),
+        ("annual_accounts", 2024, "liabilities_maturity", "total_liabilities:opening_stock"),
+        ("annual_accounts", 2025, "liabilities_maturity", "total_liabilities:horizontal"),
+        ("annual_accounts", 2025, "liabilities_maturity", "total_liabilities:maturity_gt_5y"),
+    }
+    for (schedule, row_key), labels in printed_labels.items():
+        assert not any(
+            text and (text.endswith((" von", "*")) or text == "bis") for text in labels
+        ), (
+            schedule,
+            row_key,
+            labels,
+        )
+    assert printed_labels["reserves_provisions_nr4", "provisions_pensions"] == {
+        "3.1 Pensionsrückstellungen"
+    }
 
     assert read_counts["loans_nr2"] == 9
     assert read_counts["total_debt_nr17"] == 8

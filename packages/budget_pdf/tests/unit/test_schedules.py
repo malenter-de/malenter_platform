@@ -2861,13 +2861,13 @@ def test_tolerant_propagates_non_refusal_value_error_ve_memo_and_nr2_labels_and_
 
     profile = get_state_profile("SH")
 
-    # L11: annual_accounts without printed 'Ist' infers basis='actual' with basis_inferred=True
+    # Annual accounts print no 'Ist': their figures are actual by the kind of document, not inferred
     nr17_form = profile.schedule_form("total_debt_nr17")
     basis, inferred = sched_mod._infer_basis(
         "2025", 2025, 2025, nr17_form, document_kind="annual_accounts"
     )
     assert basis == "actual"
-    assert inferred is True
+    assert inferred is False
 
     # L7: Nr. 2 col 6 per-resident column distinguishes itself from col 5 ('EUR / Ew.')
     nr2_page = Page(

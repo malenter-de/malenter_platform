@@ -250,7 +250,7 @@ def _infer_basis(
         if re.search(rf"\b{re.escape(tok)}\b", low):
             return ("plan", False)
     if document_kind == "annual_accounts":
-        return ("actual", True)
+        return ("actual", False)
     if fiscal_year is not None:
         return ("unstated", False)
     return (None, False)
@@ -426,6 +426,14 @@ def _join_dehyphenated(parts: Sequence[str]) -> str:
     return _norm_ws(joined)
 
 
+# German words that never open or close a complete row label; no term of a state's law.
+_LABEL_CONNECTORS = frozenset({"und", "oder", "bis"})
+_LABEL_OPEN_ENDINGS = frozenset({"von", "für", "aus", "nach", "der", "die", "des", "mit"})
+# A footnote mark printed as a superscript: one or two digits glued to a word or a closing bracket.
+_LABEL_LETTERS_RE = re.compile(r"[^a-zäöüß]")
+_LABEL_FOOTNOTE_MARK_RE = re.compile(r"(?<=[a-zäöüß)])\d{1,2}(?=\s|$)")
+
+
 def _is_safe_printed_label(text: str | None) -> bool:
     """Return True when ``text`` is a clean, non-fragment printed label."""
     if text is None:
@@ -437,11 +445,48 @@ def _is_safe_printed_label(text: str | None) -> bool:
         return False
     if cleaned.count("(") != cleaned.count(")"):
         return False
-    if cleaned.startswith((")", "und ", "bis ", "oder ")):
+    if cleaned.startswith(")") or cleaned.endswith("("):
         return False
-    if cleaned.endswith((" bis", " und", " oder", "(")):
+    words = cleaned.lower().split()
+    if words[0] in _LABEL_CONNECTORS or words[-1] in _LABEL_CONNECTORS | _LABEL_OPEN_ENDINGS:
         return False
     return not re.fullmatch(r"[\d\s.,/+-]+", cleaned)
+
+
+def _clean_printed_label(label: str | None, required_tokens: Sequence[str] = ()) -> str | None:
+    """Return the printed row label without footnote marks, or None when only a fragment is left.
+
+    ``required_tokens`` are the form's own label tokens of a row whose label is assembled from
+    several header lines: a label that lacks one of them lost a line.
+    """
+    if label is None:
+        return None
+    cleaned = _norm_ws(_LABEL_FOOTNOTE_MARK_RE.sub("", label.replace("*", "")))
+    if not _is_safe_printed_label(cleaned):
+        return None
+    letters = _LABEL_LETTERS_RE.sub("", cleaned.lower())
+    if any(_LABEL_LETTERS_RE.sub("", tok.lower()) not in letters for tok in required_tokens):
+        return None
+    return cleaned
+
+
+def _with_clean_labels(table: ScheduleTable, form: StatutoryScheduleForm) -> ScheduleTable:
+    """Apply :func:`_clean_printed_label` to every row of a table whose rows the form names."""
+    if form.layout in {"dynamic_rows_year_cols", "ve_matrix"}:
+        return table
+    tokens = (
+        {spec.key: spec.label_tokens for spec in form.rows} if form.layout == "nr17_dual" else {}
+    )
+    return replace(
+        table,
+        rows=tuple(
+            replace(
+                row,
+                printed_label=_clean_printed_label(row.printed_label, tokens.get(row.row_key, ())),
+            )
+            for row in table.rows
+        ),
+    )
 
 
 def _is_unit_only_header_line(words: Sequence[Word], form: StatutoryScheduleForm) -> bool:
@@ -2323,10 +2368,21 @@ def _parse_numbered_section_rows_cols(
     pending_last_y: float | None = None
     last_row_indices: list[int] = []
     last_row_y: float | None = None
+    in_section_heading = False
+    section_no_re = re.compile(form.section_number_pattern) if form.section_number_pattern else None
 
     for line in body_lines:
         if _is_stop_heading(line, form):
             break
+        if section_no_re is not None and section_no_re.fullmatch(_norm_ws(line.text)):
+            # A section number on a line of its own (`3`) stands in the middle of its wrapped
+            # heading: what precedes it and what follows up to the next coded row is no row label.
+            in_section_heading = True
+            pending_code = None
+            pending_label_parts = []
+            last_row_indices = []
+            last_row_y = None
+            continue
         if _is_footer_line(line, form, drop_single_letter=True) or _is_footnote_line(
             line, form, check_hints=True
         ):
@@ -2347,6 +2403,10 @@ def _parse_numbered_section_rows_cols(
         )
 
         code_m = code_re.match(left_text) if code_re is not None else None
+        if code_m or cells:
+            in_section_heading = False
+        elif in_section_heading:
+            continue
         if not cells:
             if code_m:
                 pending_code = code_m.group(1)
@@ -3571,7 +3631,7 @@ def read_schedules_pages(
                 continue
 
             if table is not None:
-                table = _check_required_rows(table, form)
+                table = _with_clean_labels(_check_required_rows(table, form), form)
                 if existing is None or (existing.is_empty_notice and not table.is_empty_notice):
                     if form.key not in tables_by_key:
                         table_order.append(form.key)

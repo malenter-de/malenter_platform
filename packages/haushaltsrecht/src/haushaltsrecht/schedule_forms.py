@@ -146,6 +146,8 @@ class StatutoryScheduleForm:
     total_row_token: str | None = "summe"
     row_code_pattern: str | None = None
     section_heading_pattern: str | None = None
+    # A section number that stands on a line of its own beside its wrapped heading.
+    section_number_pattern: str | None = None
     supplement_heading_tokens: tuple[str, ...] = ()
     open_ended_year_tokens: tuple[str, ...] = ()
     continuation_stop_tokens: tuple[str, ...] = ()
@@ -790,6 +792,7 @@ SH_RESERVES_PROVISIONS_NR4_FORM = StatutoryScheduleForm(
     default_unit_eur=1_000,
     row_code_pattern=r"^(\d+\.\d{1,2})\b",
     section_heading_pattern=r"[123]\s+\S+",
+    section_number_pattern=r"[123]",
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
         ScheduleColumnSpec(
