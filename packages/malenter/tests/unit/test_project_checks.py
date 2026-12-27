@@ -3148,6 +3148,32 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
     assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []
 
+    # 6. Finding 6: form tokens inside longer literals, regexes, or f-strings -> red
+    sched_file.write_text('MSG = "Keine Angaben — Fehlanzeige"\n', encoding="utf-8")
+    v7 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("fehlanzeige" in v.lower() and "schedules.py" in v for v in v7), v7
+
+    sched_file.write_text('import re\nPAT = re.compile(r"ordentliche tilgung")\n', encoding="utf-8")
+    v8 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v.lower() and "schedules.py" in v for v in v8), v8
+
+    sched_file.write_text('def f(y: int) -> str:\n    return f"ve_total:{y}"\n', encoding="utf-8")
+    v9 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ve_total" in v.lower() and "schedules.py" in v for v in v9), v9
+
+    sched_file.write_text('def f(y: int) -> str:\n    return f"ve_plan_{y}"\n', encoding="utf-8")
+    v10 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ve_plan_" in v.lower() and "schedules.py" in v for v in v10), v10
+
+    sched_file.write_text('UNIT = "in TEUR"\n', encoding="utf-8")
+    v11 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("teur" in v.lower() and "schedules.py" in v for v in v11), v11
+
+    holdings_file.write_text('KEY = "total_debt_nr17"\n', encoding="utf-8")
+    v12 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("total_debt_nr17" in v.lower() and "holdings.py" in v for v in v12), v12
+    holdings_file.unlink()
+
 
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
