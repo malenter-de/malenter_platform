@@ -2215,3 +2215,175 @@ def test_unreadable_page_end_propagates_to_schedules_and_documents_answers(
     )
     assert answer["unreadable"][0]["page"] == 9
     assert answer["unreadable"][0]["page_end"] == 52
+
+
+def test_instance_schedule_row_key_mapping_unifies_reworded_lease_series(
+    sample_release: PublishedRelease,
+) -> None:
+    """Finding 8: instance.toml maps reworded dynamic lease labels to one stable row_key."""
+    from haushalt.instance import load_instance
+
+    repo_root = Path(__file__).resolve().parents[4]
+    inst = load_instance(repo_root / "instances" / "malente")
+    aliases = inst.schedule_row_key_map()
+    nr9_aliases = aliases.get("credit_like_nr9", {})
+    assert (
+        nr9_aliases["leasing kfz polo trendline"]
+        == nr9_aliases["leasing kfz polo trendline oh-gm41"]
+    )
+    assert (
+        nr9_aliases["leasing kfz polo trendline"] == nr9_aliases["leasing kfz polo trendline gm 41"]
+    )
+    stable_polo = nr9_aliases["leasing kfz polo trendline"]
+
+    profile = inst.profile
+    t20 = ScheduleTable(
+        schedule="credit_like_nr9",
+        legal_reference=profile.schedule_form("credit_like_nr9").legal_reference,
+        title="Nr. 9",
+        pages=(50,),
+        unit_eur=1,
+        rows=(
+            ScheduleRow(
+                schedule="credit_like_nr9",
+                row_key="leasing_kfz_polo_trendline",
+                printed_label="Leasing KFZ Polo Trendline",
+                row_order=1,
+                column_meaning="plan",
+                amount=Decimal("1556.52"),
+                unit="EUR",
+                basis="unstated",
+                fiscal_year=2020,
+                precision_eur=1,
+                page=50,
+            ),
+        ),
+    )
+    t22 = ScheduleTable(
+        schedule="credit_like_nr9",
+        legal_reference=profile.schedule_form("credit_like_nr9").legal_reference,
+        title="Nr. 9",
+        pages=(51,),
+        unit_eur=1,
+        rows=(
+            ScheduleRow(
+                schedule="credit_like_nr9",
+                row_key="leasing_kfz_polo_trendline_oh_gm41",
+                printed_label="Leasing KFZ Polo Trendline OH-GM41",
+                row_order=1,
+                column_meaning="plan",
+                amount=Decimal("1556.52"),
+                unit="EUR",
+                basis="unstated",
+                fiscal_year=2022,
+                precision_eur=1,
+                page=51,
+            ),
+        ),
+    )
+    t23 = ScheduleTable(
+        schedule="credit_like_nr9",
+        legal_reference=profile.schedule_form("credit_like_nr9").legal_reference,
+        title="Nr. 9",
+        pages=(52,),
+        unit_eur=1,
+        rows=(
+            ScheduleRow(
+                schedule="credit_like_nr9",
+                row_key="leasing_kfz_polo_trendline_gm_41",
+                printed_label="Leasing KFZ Polo Trendline GM 41",
+                row_order=1,
+                column_meaning="plan",
+                amount=Decimal("1556.52"),
+                unit="EUR",
+                basis="unstated",
+                fiscal_year=2023,
+                precision_eur=1,
+                page=52,
+            ),
+        ),
+    )
+    m20 = map_schedules([t20], profile=profile, row_key_aliases=aliases)[0]
+    m22 = map_schedules([t22], profile=profile, row_key_aliases=aliases)[0]
+    m23 = map_schedules([t23], profile=profile, row_key_aliases=aliases)[0]
+    assert {m20.rows[0].row_key, m22.rows[0].row_key, m23.rows[0].row_key} == {stable_polo}
+
+    # Also verify reconcile_schedules applies aliases to already-loaded tables with old slugs
+    loaded_pair = tuple(
+        LoadedScheduleTable(
+            schedule="credit_like_nr9",
+            legal_reference=profile.schedule_form("credit_like_nr9").legal_reference,
+            title="Nr. 9",
+            source_kind="budget_plan",
+            source_plan_year=yr,
+            source_supplement=None,
+            document_sha256=sha,
+            pages=(50,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key=old_key,
+                    printed_label=lbl,
+                    section=None,
+                    is_total=False,
+                    page=50,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="plan",
+                            basis="unstated",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("1556.52"),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=50,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+        for yr, sha, old_key, lbl in (
+            (2020, "1" * 64, "leasing_kfz_polo_trendline", "Leasing KFZ Polo Trendline"),
+            (
+                2022,
+                "2" * 64,
+                "leasing_kfz_polo_trendline_oh_gm41",
+                "Leasing KFZ Polo Trendline OH-GM41",
+            ),
+            (
+                2023,
+                "3" * 64,
+                "leasing_kfz_polo_trendline_gm_41",
+                "Leasing KFZ Polo Trendline GM 41",
+            ),
+        )
+    )
+    rec = reconcile_schedules(loaded_pair, profile=profile, row_key_aliases=aliases)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+    nr9_out = next(s for s in answer["schedules"] if s["key"] == "credit_like_nr9")
+    assert len(nr9_out["series"]) == 1
+    assert nr9_out["series"][0]["row_key"] == stable_polo
+    assert [p["fiscal_year"] for p in nr9_out["series"][0]["points"]] == [2020, 2022, 2023]
