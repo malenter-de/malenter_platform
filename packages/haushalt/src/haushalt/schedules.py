@@ -1149,30 +1149,48 @@ def reconcile_schedules(
         a for idx_a, a in enumerate(pub_amounts) if idx_a in within_schedule_selected
     ]
     selected_rows = [a for a in pub_amounts if a.selected]
-    core_loan_stock_keys = by_role.get("core_loan_stock", set())
     core_loan_borrowing_keys = by_role.get("core_loan_borrowing", set())
     core_loan_redemption_keys = by_role.get("core_loan_redemption", set())
     memo_redemption_keys = by_role.get("memo_redemption_part", set())
     tp_opening_keys = by_role.get("third_party_opening", set())
     tp_closing_keys = by_role.get("third_party_closing", set())
 
-    # 2b. Cross-schedule same-date stock comparison for core investment loans (year-end)
-    loan_stock_candidates: dict[date, list[PublishedScheduleAmountRow]] = {}
+    # 2b. Cross-schedule same-date stock comparison for every shared stock semantic_role
+    # (core_loan_stock, cash_loans, credit_like_stock, total_liabilities, total_debt_primary, etc.).
+    cross_role_candidates: dict[tuple[str, date], list[PublishedScheduleAmountRow]] = {}
     for a in within_selected_rows:
-        if a.as_of_date is None or a.as_of_date.month != 12 or a.as_of_date.day != 31:
+        if (
+            a.as_of_date is None
+            or a.unit != "EUR"
+            or a.column_meaning not in {"closing_stock", "stock_at_date"}
+        ):
             continue
-        if (a.schedule, a.row_key) in core_loan_stock_keys and a.column_meaning in {
-            "closing_stock",
-            "stock_at_date",
-        }:
-            loan_stock_candidates.setdefault(a.as_of_date, []).append(a)
+        role = role_by_sched_row.get((a.schedule, a.row_key))
+        if role is not None:
+            cross_role_candidates.setdefault((role, a.as_of_date), []).append(a)
 
-    for dt, cands in sorted(loan_stock_candidates.items()):
-        if len(cands) < 2:
+    for (role, dt), cands in sorted(cross_role_candidates.items()):
+        if len({c.schedule for c in cands}) < 2:
             continue
-        ref = max(cands, key=lambda c: (sched_ref_prio.get(c.schedule, 0), -(c.precision_eur or 1)))
+        ref = max(
+            cands,
+            key=lambda c: (
+                1 if c.source_kind == "annual_accounts" else 0,
+                sched_ref_prio.get(c.schedule, 0),
+                _observation_rank(
+                    c.source_kind,
+                    c.source_plan_year,
+                    c.source_supplement,
+                    c.basis,
+                    c.basis_inferred,
+                    c.precision_eur,
+                ),
+            ),
+        )
+        ref_de = _doc_label_de(ref.source_kind, ref.source_plan_year, ref.source_supplement)
+        ref_en = _doc_label_en(ref.source_kind, ref.source_plan_year, ref.source_supplement)
         for obs in cands:
-            if obs is ref:
+            if obs is ref or obs.schedule == ref.schedule:
                 continue
             _check_audited_unit_scale_mismatch(
                 schedule=obs.schedule,
@@ -1195,30 +1213,30 @@ def reconcile_schedules(
             st = _cross_stock_status(diff, tol, obs.basis, ref.basis, is_plan_revision=is_rev)
             if st == "plan_vs_actual":
                 note_de = (
-                    f"Geplanter Kreditbestand zum {dt.isoformat()} in {obs.schedule} weicht "
-                    f"um {_fmt_decimal(diff)} EUR vom Ist-Wert in {ref.schedule} ab."
+                    f"Geplanter Bestand ({role}) zum {dt.isoformat()} in {obs.schedule} weicht "
+                    f"um {_fmt_decimal(diff)} EUR vom Ist-Wert in {ref.schedule} ({ref_de}) ab."
                 )
                 note_en = (
-                    f"Planned loan stock on {dt.isoformat()} in {obs.schedule} differs "
-                    f"by {_fmt_decimal(diff)} EUR from actual figure in {ref.schedule}."
+                    f"Planned stock ({role}) on {dt.isoformat()} in {obs.schedule} differs "
+                    f"by {_fmt_decimal(diff)} EUR from actual figure in {ref.schedule} ({ref_en})."
                 )
             elif st == "plan_revision":
                 note_de = (
-                    f"Planfortschreibung: Kreditbestand zum {dt.isoformat()} in {obs.schedule} "
-                    f"weicht um {_fmt_decimal(diff)} EUR von {ref.schedule} ab."
+                    f"Planfortschreibung: Bestand ({role}) zum {dt.isoformat()} in {obs.schedule} "
+                    f"weicht um {_fmt_decimal(diff)} EUR von {ref.schedule} ({ref_de}) ab."
                 )
                 note_en = (
-                    f"Plan revision: loan stock on {dt.isoformat()} in {obs.schedule} differs "
-                    f"by {_fmt_decimal(diff)} EUR from {ref.schedule}."
+                    f"Plan revision: stock ({role}) on {dt.isoformat()} in {obs.schedule} differs "
+                    f"by {_fmt_decimal(diff)} EUR from {ref.schedule} ({ref_en})."
                 )
             elif st == "diff":
                 note_de = (
-                    f"Kreditbestand zum {dt.isoformat()} weicht zwischen {obs.schedule} und "
-                    f"{ref.schedule} um {_fmt_decimal(diff)} EUR ab."
+                    f"Bestand ({role}) zum {dt.isoformat()} weicht zwischen {obs.schedule} und "
+                    f"{ref.schedule} ({ref_de}) um {_fmt_decimal(diff)} EUR ab."
                 )
                 note_en = (
-                    f"Loan stock on {dt.isoformat()} differs between {obs.schedule} and "
-                    f"{ref.schedule} by {_fmt_decimal(diff)} EUR."
+                    f"Stock ({role}) on {dt.isoformat()} differs between {obs.schedule} and "
+                    f"{ref.schedule} ({ref_en}) by {_fmt_decimal(diff)} EUR."
                 )
             else:
                 note_de = None
@@ -1227,7 +1245,7 @@ def reconcile_schedules(
                 {
                     "schedule": obs.schedule,
                     "check_kind": "cross_document_stock",
-                    "subject": f"investment_loans:{dt.isoformat()}:vs_{ref.schedule}",
+                    "subject": f"{role}:{dt.isoformat()}:vs_{ref.schedule}",
                     "fiscal_year": dt.year,
                     "as_of_date": dt,
                     "status": st,
@@ -1598,18 +1616,24 @@ def compute_debt_per_resident(
                 fy = pt.get("fiscal_year")
                 if not isinstance(fy, int):
                     continue
+                actual_sched = str(pt.get("source_schedule") or skey)
                 if pair in printed_loans_keys:
                     printed_loans_per_res[fy] = pt["amount"]
                 elif pair in printed_total_keys:
                     printed_nr17_per_res[fy] = pt["amount"]
-                elif pair in core_loan_keys and cmean == "closing_stock":
+                elif pair in core_loan_keys and cmean in {"closing_stock", "stock_at_date"}:
                     prev_entry = loans_by_year.get(fy)
-                    if prev_entry is None or sched_prio.get(skey, 0) > sched_prio.get(
-                        prev_entry[1], 0
+                    cur_rank = (
+                        1 if pt.get("status") == "actual" else 0,
+                        sched_prio.get(actual_sched, 0),
+                    )
+                    if prev_entry is None or cur_rank > (
+                        1 if prev_entry[0].get("status") == "actual" else 0,
+                        sched_prio.get(prev_entry[1], 0),
                     ):
-                        loans_by_year[fy] = (pt, skey)
+                        loans_by_year[fy] = (pt, actual_sched)
                 elif pair in total_debt_keys and cmean == "stock_at_date":
-                    nr17_by_year[fy] = (pt, skey)
+                    nr17_by_year[fy] = (pt, actual_sched)
 
     def _build_scope_points(
         by_year: Mapping[int, tuple[Mapping[str, Any], str]],
@@ -1844,6 +1868,7 @@ def build_schedules_answer(
                         "amount": _fmt_decimal(o.amount) or "0",
                         "amount_eur": _int_eur(o.amount, o.unit),
                         "precision_eur": o.precision_eur,
+                        "source_schedule": o.schedule,
                         "source_kind": o.source_kind,
                         "source_plan_year": o.source_plan_year,
                         "supplement": o.source_supplement,
@@ -1917,6 +1942,7 @@ def build_schedules_answer(
                         "amount": _fmt_decimal(winner.amount) or "0",
                         "amount_eur": _int_eur(winner.amount, winner.unit),
                         "precision_eur": winner.precision_eur,
+                        "source_schedule": winner.schedule,
                         "source_kind": winner.source_kind,
                         "source_plan_year": winner.source_plan_year,
                         "supplement": winner.source_supplement,
