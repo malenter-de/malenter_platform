@@ -1694,6 +1694,7 @@ def read_tables(
                 document_kind=inferred_kind,
                 document_year=inferred_year,
                 profile=profile,
+                tolerant=True,
             )
             reading.schedules.extend(sched_reading.tables)
             reading.schedules_unreadable.extend(sched_reading.unreadable)

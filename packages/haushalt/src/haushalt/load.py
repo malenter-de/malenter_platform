@@ -796,20 +796,40 @@ def map_reading(
         )
 
     mapped_tax_overviews = map_tax_overviews(filtered_reading, profile=profile)
-    mapped_schedules = map_schedules(
-        filtered_reading.schedules,
-        profile=profile,
-        row_key_aliases=schedule_row_key_aliases,
-    )
-    mapped_schedules_unreadable = tuple(
-        {
-            "page": int(u.page),
-            **({"page_end": int(u.page_end)} if u.page_end is not None else {}),
-            "schedule": u.schedule,
-            "reason": u.reason,
-        }
-        for u in filtered_reading.schedules_unreadable
-        if u.page is not None
+    mapped_schedules_list: list[MappedScheduleTable] = []
+    refused_schedules_unreadable: list[dict[str, Any]] = []
+    for sched_tbl in filtered_reading.schedules:
+        try:
+            mapped_schedules_list.extend(
+                map_schedules(
+                    (sched_tbl,),
+                    profile=profile,
+                    row_key_aliases=schedule_row_key_aliases,
+                )
+            )
+        except ValueError as exc:
+            first_page = sched_tbl.pages[0] if sched_tbl.pages else None
+            if first_page is not None:
+                refused_schedules_unreadable.append(
+                    {
+                        "page": int(first_page),
+                        "schedule": sched_tbl.schedule,
+                        "reason": f"{sched_tbl.legal_reference} auf Seite {first_page} nicht lesbar: {exc}",
+                    }
+                )
+    mapped_schedules = tuple(mapped_schedules_list)
+    mapped_schedules_unreadable = (
+        *(
+            {
+                "page": int(u.page),
+                **({"page_end": int(u.page_end)} if u.page_end is not None else {}),
+                "schedule": u.schedule,
+                "reason": u.reason,
+            }
+            for u in filtered_reading.schedules_unreadable
+            if u.page is not None
+        ),
+        *refused_schedules_unreadable,
     )
     return MappedReading(
         units=mapped_units,

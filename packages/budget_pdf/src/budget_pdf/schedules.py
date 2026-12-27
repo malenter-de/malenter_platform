@@ -3230,6 +3230,7 @@ def read_schedules_pages(
     document_kind: str,
     document_year: int,
     profile: StateProfile,
+    tolerant: bool = False,
 ) -> ScheduleReading:
     """Read every statutory schedule declared on ``profile`` for ``document_kind``."""
     page_list = list(pages)
@@ -3258,84 +3259,96 @@ def read_schedules_pages(
                 continue
 
             table: ScheduleTable | None = None
-            if form.layout == "nr17_dual":
-                rows, checks, scale_eur, footnotes = parse_nr17_schedule_page(
-                    page,
-                    start_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
-                )
-                if rows or checks:
-                    table = ScheduleTable(
-                        schedule=form.key,
-                        legal_reference=form.legal_reference,
-                        title=_extract_title(page.lines[start_idx : start_idx + 3]),
-                        pages=(page.number,),
-                        unit_eur=scale_eur,
-                        rows=tuple(rows),
-                        checks=tuple(checks),
-                        footnotes=footnotes,
-                        check_status=_aggregate_check_status(checks, has_rows=bool(rows)),
+            try:
+                if form.layout == "nr17_dual":
+                    rows, checks, scale_eur, footnotes = parse_nr17_schedule_page(
+                        page,
+                        start_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
                     )
-            elif form.layout == "year_rows_numbered_cols":
-                table = _parse_year_rows_numbered_cols(
-                    page,
-                    start_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
+                    if rows or checks:
+                        table = ScheduleTable(
+                            schedule=form.key,
+                            legal_reference=form.legal_reference,
+                            title=_extract_title(page.lines[start_idx : start_idx + 3]),
+                            pages=(page.number,),
+                            unit_eur=scale_eur,
+                            rows=tuple(rows),
+                            checks=tuple(checks),
+                            footnotes=footnotes,
+                            check_status=_aggregate_check_status(checks, has_rows=bool(rows)),
+                        )
+                elif form.layout == "year_rows_numbered_cols":
+                    table = _parse_year_rows_numbered_cols(
+                        page,
+                        start_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
+                    )
+                elif form.layout == "liabilities_maturity":
+                    table = _parse_liabilities_maturity(
+                        page, start_idx=start_idx, document_year=document_year, form=form
+                    )
+                elif form.layout == "dynamic_rows_year_cols":
+                    table = _parse_dynamic_rows_year_cols(
+                        page,
+                        start_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
+                    )
+                elif form.layout == "ve_matrix":
+                    table = _parse_ve_matrix(
+                        page,
+                        start_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
+                    )
+                elif form.layout == "numbered_section_rows_cols":
+                    table = _parse_numbered_section_rows_cols(
+                        page,
+                        start_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
+                    )
+                elif form.layout == "date_cols_table":
+                    table = _parse_date_cols_table(
+                        page,
+                        start_idx=start_idx,
+                        document_year=document_year,
+                        form=form,
+                        implicit_scale_out=implicit_scale_tables,
+                    )
+                elif form.layout == "memo_rollforward":
+                    table = _parse_memo_rollforward(
+                        page, start_idx=start_idx, document_year=document_year, form=form
+                    )
+                elif form.layout == "memo_account_table":
+                    table, used_pages = _parse_cash_flow_memo_pages(
+                        page_list,
+                        start_page_idx=p_idx,
+                        start_line_idx=start_idx,
+                        document_kind=document_kind,
+                        document_year=document_year,
+                        form=form,
+                    )
+                    consumed_by_schedule.setdefault(form.key, set()).update(used_pages)
+            except ValueError as exc:
+                if not tolerant:
+                    raise
+                candidate_unreadable.append(
+                    ScheduleUnreadable(
+                        schedule=form.key,
+                        page=page.number,
+                        reason=f"{form.legal_reference} auf Seite {page.number} nicht lesbar: {exc}",
+                    )
                 )
-            elif form.layout == "liabilities_maturity":
-                table = _parse_liabilities_maturity(
-                    page, start_idx=start_idx, document_year=document_year, form=form
-                )
-            elif form.layout == "dynamic_rows_year_cols":
-                table = _parse_dynamic_rows_year_cols(
-                    page,
-                    start_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
-                )
-            elif form.layout == "ve_matrix":
-                table = _parse_ve_matrix(
-                    page,
-                    start_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
-                )
-            elif form.layout == "numbered_section_rows_cols":
-                table = _parse_numbered_section_rows_cols(
-                    page,
-                    start_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
-                )
-            elif form.layout == "date_cols_table":
-                table = _parse_date_cols_table(
-                    page,
-                    start_idx=start_idx,
-                    document_year=document_year,
-                    form=form,
-                    implicit_scale_out=implicit_scale_tables,
-                )
-            elif form.layout == "memo_rollforward":
-                table = _parse_memo_rollforward(
-                    page, start_idx=start_idx, document_year=document_year, form=form
-                )
-            elif form.layout == "memo_account_table":
-                table, used_pages = _parse_cash_flow_memo_pages(
-                    page_list,
-                    start_page_idx=p_idx,
-                    start_line_idx=start_idx,
-                    document_kind=document_kind,
-                    document_year=document_year,
-                    form=form,
-                )
-                consumed_by_schedule.setdefault(form.key, set()).update(used_pages)
+                continue
 
             if table is not None:
                 table = _check_required_rows(table, form)
