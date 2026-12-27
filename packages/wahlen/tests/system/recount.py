@@ -194,6 +194,9 @@ def compare_election(answer: dict, source: src.Source, *, seed: int, districts: 
             added(rows, contest["kind"]),
             postal=False,
         )
+    for place in answer["places"]:
+        for contest in place["contests"]:
+            check_shares(tally, f"place {place['slug']} {contest['kind']}", contest)
     _compare_districts(tally, answer, source, seed=seed, districts=districts)
     return tally
 

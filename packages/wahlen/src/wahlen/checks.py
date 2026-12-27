@@ -59,6 +59,11 @@ class AcceptedCheck:
     reason: BilingualText
     differences: tuple[AcceptedDifference, ...] = ()
 
+    @property
+    def states_reason(self) -> bool:
+        """Whether both languages carry a reason; without one nothing is accepted."""
+        return bool(self.reason.de.strip() and self.reason.en.strip())
+
 
 @dataclass(frozen=True)
 class CheckResult:
@@ -363,7 +368,9 @@ def run_election_checks(
     )
     resolve_election_places(election, places_config)
 
-    matching_accepted = [acc for acc in accepted_checks if acc.election == election.slug]
+    matching_accepted = [
+        acc for acc in accepted_checks if acc.election == election.slug and acc.states_reason
+    ]
     accepted_map: Mapping[str, BilingualText] = {acc.check: acc.reason for acc in matching_accepted}
     second_acceptances = [acc for acc in matching_accepted if acc.check == "second_source"]
 

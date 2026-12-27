@@ -89,6 +89,8 @@ def check_election(answer: dict) -> Sum:
         )
         if fits:
             _compare(outcome, kind, whole, parts(kind, with_postal=True))
+        elif basis == "without_postal" and bases <= {"ballot_box", "without_postal"}:
+            _compare(outcome, kind, whole, parts(kind, with_postal=False))
         else:
             outcome.missing(f"{kind}: municipality basis {basis}, places {sorted(bases)}")
     for whole in answer["ballot_box_result"]:

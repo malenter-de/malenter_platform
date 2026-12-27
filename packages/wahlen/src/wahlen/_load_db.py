@@ -513,7 +513,7 @@ def accepted_reason_for(
     reasons = dict.fromkeys(
         f"{acc.reason.de.strip()} | {acc.reason.en.strip()}"
         for acc in accepted_checks
-        if acc.election == election_slug and acc.check == check_name
+        if acc.election == election_slug and acc.check == check_name and acc.states_reason
     )
     return "; ".join(reasons) or "accepted by instance"
 

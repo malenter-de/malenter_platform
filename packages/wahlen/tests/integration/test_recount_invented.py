@@ -77,6 +77,41 @@ def test_recount_agrees_and_turns_red_on_one_changed_figure(
     assert recount.main([*argv, "--districts", "0"]) == 1
 
 
+def test_recount_recomputes_the_shares_of_a_place(
+    tmp_path: Path,
+    build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    instance, archive, out = _frozen(tmp_path, build_invented_municipality)
+
+    def one_share(answer: dict[str, Any]) -> None:
+        options = answer["places"][0]["contests"][0]["options"]
+        next(o for o in options if o["share_percent"])["share_percent"] += 10
+
+    _edit(_answer(out, "bundestagswahl-2017"), one_share)
+    red = recount.recount(out, instance, {"default": archive}, districts=0)
+    assert [t.slug for t in red if t.differences] == ["bundestagswahl-2017"]
+
+
+def test_place_sums_hold_where_the_municipality_lacks_postal_votes(
+    tmp_path: Path,
+    build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    _, _, out = _frozen(tmp_path, build_invented_municipality)
+    path = _answer(out, "europawahl-2024")
+    answer = json.loads(path.read_text("utf-8"))
+    # The postal votes were counted elsewhere: the ballot boxes are all there is.
+    answer["units"] = [u for u in answer["units"] if u["basis"] != "postal"]
+    answer["result"], answer["ballot_box_result"] = answer["ballot_box_result"], []
+    for contest in answer["result"]:
+        contest["turnout"]["basis"] = "without_postal"
+    outcome = sums.check_election(answer)
+    assert outcome.figures > 5 and not outcome.differences
+    answer["places"][0]["contests"][0]["turnout"]["voters"] += 1
+    assert sums.check_election(answer).differences
+
+
 def test_place_sums_hold_and_turn_red(
     tmp_path: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
@@ -295,21 +330,21 @@ def test_reads_a_page_with_one_table(tmp_path: Path) -> None:
 def test_reads_the_lines_of_a_printed_table() -> None:
     text = """
                                   Wahlber.  Wähler  CDU   SPD
-   1    Nüchel                        408     246   147    92     60,29%     Stimmen
-                                                                             2159   3239
-   9    Ort 9 - Haus am See           793     423   246   167     53,34%
-     in %                            87,1    12,9
- Gesamtstimmen                      1.201     669   393   259
+   1    Oberdorf                      310     200   120    70     64,52%     Stimmen
+                                                                             1111   2222
+   9    Ort 9 - Haus am See           900     500   300   180     55,56%
+     in %                            90,0    10,0
+ Gesamtstimmen                      1.210     700   420   250
 """
     read = sources.parse_pdf_table(
         text, {"kind": "single", "columns": ["entitled", "voters", "=CDU", "=SPD"]}
     )
     assert [(r.number, r.name) for r in read.districts] == [
-        ("1", "Nüchel"),
+        ("1", "Oberdorf"),
         ("9", "Ort 9 - Haus am See"),
     ]
-    assert read.districts[1].contests["single"].votes == {"CDU": 246, "SPD": 167}
-    assert read.totals[0].contests["single"].turnout == {"entitled": 1201, "voters": 669}
+    assert read.districts[1].contests["single"].votes == {"CDU": 300, "SPD": 180}
+    assert read.totals[0].contests["single"].turnout == {"entitled": 1210, "voters": 700}
 
 
 def test_reads_a_total_with_seats_of_women_and_men() -> None:

@@ -445,7 +445,7 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI; built, not yet deployed) | `wa-proof`, `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)) | `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI; built, not yet deployed) | `web-shared`; then `wa-transitions-study` |
 
 The municipal elections of 2003 and 2013 have no machine-readable source; they
 are asked for by letter.

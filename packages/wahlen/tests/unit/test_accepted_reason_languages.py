@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,9 @@ import pytest
 
 from malenter.instance import InstanceConfigError
 from wahlen._load_db import accepted_reason_for
-from wahlen.checks import run_election_checks
+from wahlen.checks import CheckFailureError, run_election_checks
 from wahlen.instance import _parse_checks_toml
+from wahlen.model import BilingualText
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 
@@ -75,6 +77,35 @@ def test_each_language_carries_its_own_reason(tmp_path: Path, helpers: Any) -> N
     # The one column of the database keeps both, so a change to either stops a release.
     stored = accepted_reason_for(accepted, election_slug="w-gen", check_name=check.name)
     assert _DE in stored and _EN in stored
+
+
+@pytest.mark.parametrize("reason", [BilingualText(" ", _EN), BilingualText(_DE, "")])
+def test_a_blank_reason_accepts_nothing(
+    tmp_path: Path, helpers: Any, reason: BilingualText
+) -> None:
+    accepted = [
+        replace(acc, reason=reason)
+        for acc in _accepted(tmp_path, f'{{ de = "{_DE}", en = "{_EN}" }}')
+    ]
+    unit = helpers.make_unit(
+        "1",
+        postal_mode="included",
+        entitled=200,
+        voters=125,
+        invalid=2,
+        valid=120,
+        votes=((1, 60), (2, 60)),
+    )
+    with pytest.raises(CheckFailureError):
+        run_election_checks(
+            helpers.make_election("w-gen", units=(unit,)),
+            places_config=_places(),
+            party_registry=load_party_registry(),
+            accepted_checks=accepted,
+        )
+    assert "|" not in accepted_reason_for(
+        accepted, election_slug="w-gen", check_name="ballots_equal_voters"
+    )
 
 
 @pytest.mark.parametrize(
