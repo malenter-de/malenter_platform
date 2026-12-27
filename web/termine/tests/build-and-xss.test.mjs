@@ -150,6 +150,36 @@ test("Requirements 5, 8, 9, 10, 11, 12, 14: built static HTML works without scri
 	}
 });
 
+test("a source that was never read is called not read yet, not outdated", async () => {
+	await mkdir(astroTmp, { recursive: true });
+	const tmp = await mkdtemp(path.join(astroTmp, "test-never-read-"));
+	const apiDir = path.join(tmp, "api");
+	const outDir = path.join(tmp, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		const sourcesPath = path.join(apiDir, "sources.json");
+		const parsed = JSON.parse(await readFile(sourcesPath, "utf8"));
+		Object.assign(
+			parsed.sources.find((s) => s.id === "buergerforum"),
+			{ last_good_reading: null, stale: true, ahead: 0 },
+		);
+		await writeFile(sourcesPath, JSON.stringify(parsed), "utf8");
+
+		const res = runTermineBuild(apiDir, outDir, {
+			TERMINE_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+
+		const html = await readFile(path.join(outDir, "quellen/index.html"), "utf8");
+		const card = html.match(/<article[^>]*data-source-id="buergerforum"[\s\S]*?<\/article>/);
+		assert.ok(card);
+		assert.match(card[0], /Noch nicht gelesen/);
+		assert.doesNotMatch(card[0], /Veraltet|data-stale-badge/);
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
+
 test("Requirement 15: <script> title renders strictly as text and javascript: URL is never emitted as a link", async () => {
 	await mkdir(astroTmp, { recursive: true });
 	const tmp = await mkdtemp(path.join(astroTmp, "test-xss-"));
