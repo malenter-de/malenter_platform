@@ -56,6 +56,7 @@ import type {
 	PreparedItemsCourse,
 	RingAnswerRun,
 	RingAnswerSentence,
+	StatementPartsView,
 	SupplementNoticeData,
 } from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
@@ -373,20 +374,10 @@ export function prepareTopicDroppedOriginalTable(params: {
 	};
 }
 
-export interface TopicExplorerModel {
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
+export interface TopicExplorerModel extends StatementPartsView {
 	answerSentence: RingAnswerSentence;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
-	otherNote?: string;
 	expensesBasisSummary: string;
 	expensesBasisNote: string;
 }

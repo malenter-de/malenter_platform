@@ -27,6 +27,7 @@ import type {
 	StatementTableView,
 	StatementView,
 } from "../src/lib/statement.ts";
+import type { TopicExplorerModel } from "../src/lib/topics.ts";
 import type { PreparedLevelExplorer } from "../src/lib/view-helpers.ts";
 import type { buildEnterpriseStatement } from "./helpers/enterprise-statement.ts";
 
@@ -59,16 +60,22 @@ export type PartsCompareExtendsStatementCompare = AssertExtends<
 	Omit<StatementCompareTableView, "supplementTag">
 >;
 export type LevelExplorerExtendsStatementParts = AssertExtends<PreparedLevelExplorer, StatementPartsView>;
+export type TopicExplorerExtendsStatementParts = AssertExtends<TopicExplorerModel, StatementPartsView>;
 export type NoDuplicateTableField = "table" extends keyof StatementView ? never : true;
 export type NoUnreadSubjectKindField = "kind" extends keyof StatementSubject ? never : true;
 export type NoUnusedCorrectionLinesField = "correctionLines" extends keyof StatementNoticesView ? never : true;
 export type NoUnusedMovedRefilesField = "movedRefiles" extends keyof StatementNoticesView ? never : true;
-export type NoMunicipalDebtColumnNames = "colWegweiserLabel" | "colStatPerResLabel" extends keyof DebtHistorySection
-	? never
-	: true;
-export type NoMunicipalDebtRowNames = "wegweiserPerResident" | "statOfficePerResident" extends keyof DebtHistoryTableRow
-	? never
-	: true;
+// `Extract` keeps every name that is present, so one of the two alone is enough to fail.
+export type NoMunicipalDebtColumnNames = [
+	Extract<keyof DebtHistorySection, "colWegweiserLabel" | "colStatPerResLabel">,
+] extends [never]
+	? true
+	: never;
+export type NoMunicipalDebtRowNames = [
+	Extract<keyof DebtHistoryTableRow, "wegweiserPerResident" | "statOfficePerResident">,
+] extends [never]
+	? true
+	: never;
 
 export const _statementContracts: [
 	PartsContract,
@@ -82,10 +89,11 @@ export const _statementContracts: [
 	TrendRowExtendsCourseRow,
 	PartsCompareExtendsStatementCompare,
 	LevelExplorerExtendsStatementParts,
+	TopicExplorerExtendsStatementParts,
 	NoDuplicateTableField,
 	NoUnreadSubjectKindField,
 	NoUnusedCorrectionLinesField,
 	NoUnusedMovedRefilesField,
 	NoMunicipalDebtColumnNames,
 	NoMunicipalDebtRowNames,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
