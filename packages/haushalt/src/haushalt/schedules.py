@@ -856,6 +856,14 @@ def reconcile_schedules(
     | None = None,
     financial_statement_redemption: Mapping[tuple[int, str], tuple[Decimal, str, int | None]]
     | None = None,
+    financial_statement_borrowing_by_plan: Mapping[
+        tuple[int, int, str], tuple[Decimal, str, int | None]
+    ]
+    | None = None,
+    financial_statement_redemption_by_plan: Mapping[
+        tuple[int, int, str], tuple[Decimal, str, int | None]
+    ]
+    | None = None,
     row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> ReconciledSchedules:
     """Reconcile all loaded statutory schedules and produce every release-time proof check.
@@ -1372,8 +1380,79 @@ def reconcile_schedules(
             )
 
     # 3 & 4. Compare borrowing & redemption against released financial statement
+    # Both selected observations (against released overall financial statement) AND every plan's
+    # own figure against that same plan's financial plan (even once accounts exist).
     borr_map = dict(financial_statement_borrowing or {})
     red_map = dict(financial_statement_redemption or {})
+    borr_by_plan = dict(financial_statement_borrowing_by_plan or {})
+    red_by_plan = dict(financial_statement_redemption_by_plan or {})
+    seen_fs_checks: set[tuple[str, str, int, str, int, int | None]] = set()
+
+    def _emit_fs_flow_check(
+        a: PublishedScheduleAmountRow,
+        *,
+        check_kind: str,
+        subject: str,
+        fs_kind: str,
+        fs_amt: Decimal,
+        fs_sha: str,
+        fs_page: int | None,
+    ) -> None:
+        dedup = (
+            a.schedule,
+            check_kind,
+            a.fiscal_year or 0,
+            fs_kind,
+            a.source_plan_year,
+            a.source_supplement,
+        )
+        if dedup in seen_fs_checks:
+            return
+        seen_fs_checks.add(dedup)
+        diff = a.amount - fs_amt
+        tol = Decimal(a.precision_eur or 1)
+        st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+        label_de = "Kreditaufnahme" if check_kind == "financial_statement_borrowing" else "Tilgung"
+        label_en = "Borrowing" if check_kind == "financial_statement_borrowing" else "Redemption"
+        raw_checks.append(
+            {
+                "schedule": a.schedule,
+                "check_kind": check_kind,
+                "subject": subject,
+                "fiscal_year": a.fiscal_year,
+                "as_of_date": None,
+                "status": st,
+                "expected_amount": fs_amt,
+                "observed_amount": a.amount,
+                "diff_amount": diff,
+                "tolerance": tol,
+                "unit": "EUR",
+                "source_kind": a.source_kind,
+                "source_plan_year": a.source_plan_year,
+                "source_supplement": a.source_supplement,
+                "document_sha256": a.document_sha256,
+                "page": a.page,
+                "source_line": a.source_line,
+                "other_schedule": "financial_statement",
+                "other_document_sha256": fs_sha,
+                "other_page": fs_page,
+                "observed_basis": a.basis,
+                "expected_basis": fs_kind,
+                "note": (
+                    f"{label_de} {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
+                    "vom Finanzplan/-rechnung ab."
+                    if st == "diff"
+                    else None
+                ),
+                "note_en": (
+                    f"{label_en} for {a.fiscal_year} ({fs_kind}) differs from the financial "
+                    f"statement by {_fmt_decimal(diff)} EUR."
+                    if st == "diff"
+                    else None
+                ),
+            }
+        )
+
     for a in selected_rows:
         if a.fiscal_year is None:
             continue
@@ -1384,46 +1463,14 @@ def reconcile_schedules(
             and (a.fiscal_year, fs_kind) in borr_map
         ):
             fs_amt, fs_sha, fs_page = borr_map[(a.fiscal_year, fs_kind)]
-            diff = a.amount - fs_amt
-            tol = Decimal(a.precision_eur or 1)
-            st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
-            raw_checks.append(
-                {
-                    "schedule": a.schedule,
-                    "check_kind": "financial_statement_borrowing",
-                    "subject": f"borrowing:{a.fiscal_year}:{fs_kind}",
-                    "fiscal_year": a.fiscal_year,
-                    "as_of_date": None,
-                    "status": st,
-                    "expected_amount": fs_amt,
-                    "observed_amount": a.amount,
-                    "diff_amount": diff,
-                    "tolerance": tol,
-                    "unit": "EUR",
-                    "source_kind": a.source_kind,
-                    "source_plan_year": a.source_plan_year,
-                    "source_supplement": a.source_supplement,
-                    "document_sha256": a.document_sha256,
-                    "page": a.page,
-                    "source_line": a.source_line,
-                    "other_schedule": "financial_statement",
-                    "other_document_sha256": fs_sha,
-                    "other_page": fs_page,
-                    "observed_basis": a.basis,
-                    "expected_basis": fs_kind,
-                    "note": (
-                        f"Kreditaufnahme {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
-                        "vom Finanzplan/-rechnung ab."
-                        if st == "diff"
-                        else None
-                    ),
-                    "note_en": (
-                        f"Borrowing for {a.fiscal_year} ({fs_kind}) differs from the financial "
-                        f"statement by {_fmt_decimal(diff)} EUR."
-                        if st == "diff"
-                        else None
-                    ),
-                }
+            _emit_fs_flow_check(
+                a,
+                check_kind="financial_statement_borrowing",
+                subject=f"borrowing:{a.fiscal_year}:{fs_kind}",
+                fs_kind=fs_kind,
+                fs_amt=fs_amt,
+                fs_sha=fs_sha,
+                fs_page=fs_page,
             )
         elif (
             (a.schedule, a.row_key) in core_loan_redemption_keys
@@ -1431,46 +1478,51 @@ def reconcile_schedules(
             and (a.fiscal_year, fs_kind) in red_map
         ):
             fs_amt, fs_sha, fs_page = red_map[(a.fiscal_year, fs_kind)]
-            diff = a.amount - fs_amt
-            tol = Decimal(a.precision_eur or 1)
-            st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
-            raw_checks.append(
-                {
-                    "schedule": a.schedule,
-                    "check_kind": "financial_statement_redemption",
-                    "subject": f"redemption:{a.fiscal_year}:{fs_kind}",
-                    "fiscal_year": a.fiscal_year,
-                    "as_of_date": None,
-                    "status": st,
-                    "expected_amount": fs_amt,
-                    "observed_amount": a.amount,
-                    "diff_amount": diff,
-                    "tolerance": tol,
-                    "unit": "EUR",
-                    "source_kind": a.source_kind,
-                    "source_plan_year": a.source_plan_year,
-                    "source_supplement": a.source_supplement,
-                    "document_sha256": a.document_sha256,
-                    "page": a.page,
-                    "source_line": a.source_line,
-                    "other_schedule": "financial_statement",
-                    "other_document_sha256": fs_sha,
-                    "other_page": fs_page,
-                    "observed_basis": a.basis,
-                    "expected_basis": fs_kind,
-                    "note": (
-                        f"Tilgung {a.fiscal_year} ({fs_kind}) weicht um {_fmt_decimal(diff)} EUR "
-                        "vom Finanzplan/-rechnung ab."
-                        if st == "diff"
-                        else None
-                    ),
-                    "note_en": (
-                        f"Redemption for {a.fiscal_year} ({fs_kind}) differs from the financial "
-                        f"statement by {_fmt_decimal(diff)} EUR."
-                        if st == "diff"
-                        else None
-                    ),
-                }
+            _emit_fs_flow_check(
+                a,
+                check_kind="financial_statement_redemption",
+                subject=f"redemption:{a.fiscal_year}:{fs_kind}",
+                fs_kind=fs_kind,
+                fs_amt=fs_amt,
+                fs_sha=fs_sha,
+                fs_page=fs_page,
+            )
+
+    # Also compare every plan's own borrowing & redemption against that same plan's financial plan,
+    # even when a newer document or annual accounts superseded it as selected.
+    for a in pub_amounts:
+        if a.fiscal_year is None or a.source_kind == "annual_accounts" or a.basis != "plan":
+            continue
+        plan_key = (a.source_plan_year, a.fiscal_year, "plan")
+        if (
+            (a.schedule, a.row_key) in core_loan_borrowing_keys
+            and a.column_meaning == "inflow"
+            and plan_key in borr_by_plan
+        ):
+            fs_amt, fs_sha, fs_page = borr_by_plan[plan_key]
+            _emit_fs_flow_check(
+                a,
+                check_kind="financial_statement_borrowing",
+                subject=f"borrowing:{a.fiscal_year}:plan:{a.source_plan_year}_{a.source_supplement or 0}",
+                fs_kind="plan",
+                fs_amt=fs_amt,
+                fs_sha=fs_sha,
+                fs_page=fs_page,
+            )
+        elif (
+            (a.schedule, a.row_key) in core_loan_redemption_keys
+            and a.column_meaning == "outflow"
+            and plan_key in red_by_plan
+        ):
+            fs_amt, fs_sha, fs_page = red_by_plan[plan_key]
+            _emit_fs_flow_check(
+                a,
+                check_kind="financial_statement_redemption",
+                subject=f"redemption:{a.fiscal_year}:plan:{a.source_plan_year}_{a.source_supplement or 0}",
+                fs_kind="plan",
+                fs_amt=fs_amt,
+                fs_sha=fs_sha,
+                fs_page=fs_page,
             )
 
     # Also compare cash-flow memo redemption split rows against the financial statement

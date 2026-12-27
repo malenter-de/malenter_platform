@@ -5072,11 +5072,18 @@ def _extract_financial_statement_debt_flows(
     dict[tuple[int, str], tuple[Any, str, int | None]],
     dict[tuple[int, str], tuple[Any, str, int | None]],
 ]:
-    """Extract borrowing & redemption amounts from released overall financial statements."""
+    """Extract borrowing & redemption amounts from released overall financial statements.
+
+    Includes both budget-year and multi-year financial-planning columns
+    (``fiscal_year >= plan_year``), ranking a plan's own budget year above older
+    plans' forecasts and newer plans above older ones.
+    """
     from decimal import Decimal as _Decimal
 
     borrowing: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
     redemption: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
+    borr_rank: dict[tuple[int, str], tuple[int, int]] = {}
+    red_rank: dict[tuple[int, str], tuple[int, int]] = {}
     if snapshot is None:
         return borrowing, redemption
 
@@ -5098,15 +5105,66 @@ def _extract_financial_statement_debt_flows(
         dk = doc_kind_by_sha.get(amt.document_sha256, "budget_plan")
         if dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
             fs_kind = "actual"
-        elif dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year == amt.plan_year:
+            rank = (2, amt.plan_year)
+        elif dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year >= amt.plan_year:
             fs_kind = "plan"
+            rank = (1 if amt.fiscal_year == amt.plan_year else 0, amt.plan_year)
         else:
             continue
         val = abs(_Decimal(amt.amount_eur))
+        key = (amt.fiscal_year, fs_kind)
+        if amt.row_no == borr_row and (key not in borr_rank or rank >= borr_rank[key]):
+            borr_rank[key] = rank
+            borrowing[key] = (val, amt.document_sha256, amt.page)
+        elif amt.row_no == red_row and (key not in red_rank or rank >= red_rank[key]):
+            red_rank[key] = rank
+            redemption[key] = (val, amt.document_sha256, amt.page)
+    return borrowing, redemption
+
+
+def _extract_financial_statement_debt_flows_by_plan(
+    snapshot: Any,
+    profile: StateProfile,
+) -> tuple[
+    dict[tuple[int, int, str], tuple[Any, str, int | None]],
+    dict[tuple[int, int, str], tuple[Any, str, int | None]],
+]:
+    """Extract per-plan overall financial-plan borrowing & redemption keyed by ``(plan_year, fiscal_year, kind)``."""
+    from decimal import Decimal as _Decimal
+
+    borrowing: dict[tuple[int, int, str], tuple[Any, str, int | None]] = {}
+    redemption: dict[tuple[int, int, str], tuple[Any, str, int | None]] = {}
+    if snapshot is None:
+        return borrowing, redemption
+
+    borr_row = profile.overall_financial.financing_in_rows[0]
+    red_row = profile.overall_financial.financing_out_rows[0]
+    whole_slugs = {
+        (u.plan_year, u.slug)
+        for u in snapshot.units
+        if u.is_whole_budget or u.slug == ACCOUNTS_UNIT_SLUG
+    }
+    doc_kind_by_sha = {d.sha256: d.kind for d in snapshot.documents}
+    for amt in snapshot.amounts:
+        if amt.statement != "financial" or amt.item_no is not None:
+            continue
+        if (amt.plan_year, amt.unit_slug) not in whole_slugs:
+            continue
+        if amt.fiscal_year is None or amt.row_no not in {borr_row, red_row}:
+            continue
+        dk = doc_kind_by_sha.get(amt.document_sha256, "budget_plan")
+        if dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year >= amt.plan_year:
+            fs_kind = "plan"
+        elif dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
+            fs_kind = "actual"
+        else:
+            continue
+        val = abs(_Decimal(amt.amount_eur))
+        key = (amt.plan_year, amt.fiscal_year, fs_kind)
         if amt.row_no == borr_row:
-            borrowing[(amt.fiscal_year, fs_kind)] = (val, amt.document_sha256, amt.page)
+            borrowing[key] = (val, amt.document_sha256, amt.page)
         elif amt.row_no == red_row:
-            redemption[(amt.fiscal_year, fs_kind)] = (val, amt.document_sha256, amt.page)
+            redemption[key] = (val, amt.document_sha256, amt.page)
     return borrowing, redemption
 
 
@@ -5694,11 +5752,16 @@ def release(
             fs_borrowing, fs_redemption = _extract_financial_statement_debt_flows(
                 snapshot, instance.profile
             )
+            fs_borrowing_by_plan, fs_redemption_by_plan = (
+                _extract_financial_statement_debt_flows_by_plan(snapshot, instance.profile)
+            )
             reconciled_schedules = reconcile_schedules(
                 loaded_schedules,
                 profile=instance.profile,
                 financial_statement_borrowing=fs_borrowing,
                 financial_statement_redemption=fs_redemption,
+                financial_statement_borrowing_by_plan=fs_borrowing_by_plan,
+                financial_statement_redemption_by_plan=fs_redemption_by_plan,
                 row_key_aliases=instance.schedule_row_key_map(),
             )
             _insert_published_schedules(
