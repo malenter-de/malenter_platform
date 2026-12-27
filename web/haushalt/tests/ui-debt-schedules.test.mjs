@@ -893,6 +893,18 @@ test("Req 2 & 8 (unit): buildCoreDebtSummary produces DE & EN sentences with sam
 
 		assert.ok(summary.sentence.includes("2025"), `${locale}: names audited year`);
 		assert.ok(summary.sentence.includes("2029"), `${locale}: names last planned year`);
+		// Review 2 L1: explicitly assert planned total AND the plan condition clause in both languages
+		assert.ok(summary.sentence.includes(locale === "de" ? "67,1" : "67.1"), `${locale}: names planned total (67.1M)`);
+		assert.ok(
+			summary.sentence
+				.toLowerCase()
+				.includes(
+					locale === "de"
+						? "alles so gebaut und geliehen wie geplant"
+						: "if everything is built and borrowed as planned",
+				),
+			`${locale}: states plan condition clause`,
+		);
 		assert.ok(
 			summary.sentence.includes("1.649") || summary.sentence.includes("1,649"),
 			`${locale}: names per resident`,
@@ -1278,18 +1290,19 @@ test("Review 1 M2 (unit): compact overview briefs retain official debt statistic
 		topics: topicsList.topics,
 		schedules: populated,
 	});
-	const overviewText = briefsDe
-		.filter((b) => b.topic === "overview" && !b.isIndex)
+	// Verify Review 1 M2: debt brief (moved from overview under S3) retains pre-audited official statistics & maturity discrepancy
+	const debtBriefText = briefsDe
+		.filter((b) => (b.topic === "debt" || b.topic === "overview") && !b.isIndex)
 		.map((b) => b.text)
 		.join("\n");
-	assert.ok(overviewText.includes("2009"), "overview brief must retain pre-audited official statistics year 2009");
+	assert.ok(debtBriefText.includes("2009"), "briefs must retain pre-audited official statistics year 2009");
 	assert.ok(
-		overviewText.includes(financeStats.sources[0].publisher),
-		`overview brief must keep official statistics publisher (${financeStats.sources[0].publisher})`,
+		debtBriefText.includes(financeStats.sources[0].publisher),
+		`briefs must keep official statistics publisher (${financeStats.sources[0].publisher})`,
 	);
 	assert.ok(
-		overviewText.includes("18001") || overviewText.includes("17906829"),
-		"overview brief must carry the maturity printed-sum discrepancy note",
+		debtBriefText.includes("18001") || debtBriefText.includes("17906829"),
+		"briefs must carry the maturity printed-sum discrepancy note",
 	);
 });
 
@@ -1458,7 +1471,318 @@ test("Review 1 L5 (unit): reserves honor ScheduleSeries.breaks and non-actual st
 	assert.doesNotMatch(tpEn, /stood at/i, "EN planned third-party cash must not use past actuals wording");
 });
 
-test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedules render /verlauf/ & /fragen/ cleanly at 360px and 1280px, while empty schedules omit #ruecklagen", async (t) => {
+test("Session H1 (unit): reserves gap adapts when #ruecklagen exists, Q12 answers with #ruecklagen sentence & link, and empty schedules stay unchanged", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	);
+	const plan2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const topicsList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/topics.json"), "utf8"),
+	);
+	const populated = makePopulatedSchedules();
+
+	for (const locale of ["de", "en"]) {
+		const reserves = prepareReservesSectionModel(populated, docList.documents, locale);
+		assert.ok(reserves);
+		const qModelPop = prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents: docList.documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: null,
+			featuredAccounts: null,
+			financeStats,
+			topics: topicsList.topics,
+			taxOverview: null,
+			schedules: populated,
+		});
+		const q12Pop = qModelPop.items.find((it) => it.id === "ruecklagen-gemeindewerke");
+		assert.ok(q12Pop);
+		assert.equal(
+			q12Pop.figure,
+			reserves.answerSentence,
+			`${locale}: Q12 must answer reserves with the exact #ruecklagen sentence`,
+		);
+		assert.ok(
+			q12Pop.links.some((l) => l.href.endsWith("#ruecklagen")),
+			`${locale}: Q12 must link to #ruecklagen`,
+		);
+		assert.doesNotMatch(
+			q12Pop.body,
+			/Rücklagen und Eigenkapital stehen in der Bilanz|Reserves and equity are in the closing balance sheet/i,
+			`${locale}: Q12 must not claim reserves are missing when #ruecklagen exists`,
+		);
+		const resGapPop = qModelPop.dataGaps.find((g) => g.id === "reserves");
+		assert.ok(resGapPop);
+		assert.doesNotMatch(
+			resGapPop.title,
+			/^Rücklagen und Bilanz$|^Reserves and balance sheet$/i,
+			`${locale}: with #ruecklagen, gap title names only the full balance sheet`,
+		);
+	}
+});
+
+test("Session M1 (unit): enterprise debt before firstAuditedYear stands in table & CSV with its footnotes", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const series = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const sched = makePopulatedSchedules();
+	const debtSched = sched.schedules.find((s) => s.key === "total_debt_nr17");
+	const pubSer = debtSched.series.find((s) => s.row_key === "public_institutions_gt50");
+	// Add a pre-audited 2022 enterprise point with its own footnote (firstAuditedYear in makePopulatedSchedules is 2023)
+	pubSer.points.unshift(
+		makePoint({
+			fiscal_year: 2022,
+			status: "unstated",
+			basis: "unstated",
+			amount_eur: 2_760_000,
+			source_schedule: "total_debt_nr17",
+			source_kind: "budget_plan",
+			source_plan_year: 2024,
+			document_sha256: "f".repeat(64),
+			page: 19,
+			footnote: "* Vorjahres-Fußnote 2022",
+		}),
+	);
+
+	const dev = prepareDevelopmentPageModel({
+		financeStats,
+		population,
+		budget,
+		series,
+		accountingSwitch: null,
+		locale: "de",
+		schedules: sched,
+	});
+	assert.ok(dev.debt);
+	const pubIdx = dev.debt.columns.findIndex((c) => c.key === "public_institutions_gt50");
+	const row2022 = dev.debt.tableRows.find((r) => r.year === 2022);
+	assert.ok(row2022, "expected 2022 row");
+	assert.equal(row2022.cells[pubIdx]?.state, "value", "2022 pre-audited enterprise debt must have state=value");
+	assert.ok(row2022.cells[pubIdx]?.formatted.exact.includes("2.760.000"));
+	assert.ok(
+		dev.debt.enterpriseFootnotes?.some((f) => f.includes("Vorjahres-Fußnote 2022")),
+		"pre-audited enterprise footnote must be retained",
+	);
+	const csvText = decodeURIComponent(dev.debt.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	const csvRow2022 = csvText.split(/\r?\n/).find((l) => l.startsWith("2022,"));
+	assert.ok(csvRow2022?.includes("2760000"), `2022 CSV row must include 2760000, got: ${csvRow2022}`);
+});
+
+test("Session M2 (unit): breaks and definition_change on debt schedules produce chart markers, notes, interrupted line, and prevent comparing across breaks", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const series = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+
+	const sched = makePopulatedSchedules();
+	const debtSched = sched.schedules.find((s) => s.key === "total_debt_nr17");
+	const coreSer = debtSched.series.find((s) => s.row_key === "core_loans");
+	coreSer.breaks = [
+		{
+			fiscal_year: 2025,
+			kind: "scope_change",
+			note: "Änderung des Berichtskreises 2025.",
+			note_en: "Scope change in 2025.",
+		},
+	];
+	const pt2027 = coreSer.points.find((p) => p.fiscal_year === 2027);
+	pt2027.definition_change = {
+		kind: "definition_change",
+		note: "Neue Abgrenzung ab 2027.",
+		note_en: "New definition from 2027.",
+	};
+
+	const dev = prepareDevelopmentPageModel({
+		financeStats,
+		population,
+		budget,
+		series,
+		accountingSwitch: null,
+		locale: "de",
+		schedules: sched,
+	});
+	assert.ok(dev.debt);
+	const panel = dev.debt.chart.panels[0];
+	assert.ok(
+		panel.breaks.some((b) => b.year === 2025),
+		"chart must mark core_loans break at 2025",
+	);
+	assert.ok(
+		panel.breaks.some((b) => b.year === 2027),
+		"chart must mark definition_change at 2027",
+	);
+	assert.ok(dev.debt.chart.breakNotes.some((n) => n.text.includes("Berichtskreises 2025")));
+	assert.ok(dev.debt.chart.breakNotes.some((n) => n.text.includes("Abgrenzung ab 2027")));
+	const auditedSer = panel.series.find((s) => s.seriesKind === "accounts");
+	const plannedSer = panel.series.find((s) => s.seriesKind === "plan");
+	assert.ok(auditedSer?.breakYears.includes(2025), "audited series must interrupt at 2025 break");
+	assert.ok(plannedSer?.breakYears.includes(2027), "planned series must interrupt at 2027 break");
+
+	// Sentence must not compare audited 2025 against planned 2029 across the 2027 break!
+	const summary = buildCoreDebtSummary(sched, "de", "Musterstadt");
+	assert.ok(summary);
+	assert.equal(summary.plannedYear, null, "sentence must not compare across a break in planned stretch");
+	assert.ok(!summary.sentence.includes("2029"), `sentence must not compare across 2027 break: ${summary.sentence}`);
+});
+
+test("Session L2 (unit): taxes, taxRates and districtState charts keep their own end year and do not stretch to 2029", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const series = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const populated = makePopulatedSchedules();
+
+	const devWithout = prepareDevelopmentPageModel({
+		financeStats,
+		population,
+		budget,
+		series,
+		accountingSwitch: null,
+		locale: "de",
+	});
+	const devWith = prepareDevelopmentPageModel({
+		financeStats,
+		population,
+		budget,
+		series,
+		accountingSwitch: null,
+		locale: "de",
+		schedules: populated,
+	});
+	assert.equal(Math.max(...devWith.debt.chart.years), 2029, "debt chart extends to 2029");
+	if (devWithout.taxes && devWith.taxes) {
+		assert.deepEqual(devWith.taxes.chart.years, devWithout.taxes.chart.years, "taxes axis unchanged");
+	}
+	if (devWithout.taxRates && devWith.taxRates) {
+		assert.deepEqual(devWith.taxRates.chart.years, devWithout.taxRates.chart.years, "taxRates axis unchanged");
+	}
+	if (devWithout.districtState && devWith.districtState) {
+		assert.deepEqual(
+			devWith.districtState.chart.years,
+			devWithout.districtState.chart.years,
+			"districtState axis unchanged",
+		);
+	}
+});
+
+test("Session L5, L6, L7 (unit): incomplete last planned year, pension-less provisions, and mixed audited/planned equity", () => {
+	// L5: last planned year (2029) lacks cash_loans => omit plan half rather than silently claiming 2028 is end of plan
+	const incomplete2029 = makePopulatedSchedules();
+	const debtSched = incomplete2029.schedules.find((s) => s.key === "total_debt_nr17");
+	const cashSer = debtSched.series.find((s) => s.row_key === "cash_loans");
+	cashSer.points = cashSer.points.filter((p) => p.fiscal_year !== 2029);
+	const sumL5De = buildCoreDebtSummary(incomplete2029, "de", "Musterstadt");
+	assert.ok(sumL5De);
+	assert.ok(
+		!sumL5De.sentence.includes("2028"),
+		`L5 must not silently present 2028 as end of plan: ${sumL5De.sentence}`,
+	);
+
+	// L6: without pensions figure, neither audited nor planned provisionsTotalOnly claims "vor allem für Pensionen" / "above all for pensions"
+	const noPensions = makePopulatedSchedules();
+	const provSched = noPensions.schedules.find((s) => s.key === "reserves_provisions_nr4");
+	provSched.series = provSched.series.filter((s) => s.row_key !== "provisions_pensions");
+	const resNoPenDe = prepareReservesSectionModel(noPensions, [], "de");
+	const resNoPenEn = prepareReservesSectionModel(noPensions, [], "en");
+	assert.ok(resNoPenDe?.provisionsSentence && resNoPenEn?.provisionsSentence);
+	assert.doesNotMatch(resNoPenDe.provisionsSentence, /Pension/i, "DE L6 drops pensions clause when no pension figure");
+	assert.doesNotMatch(resNoPenEn.provisionsSentence, /pension/i, "EN L6 drops pensions clause when no pension figure");
+
+	// L7: mixed audited (2023-2025) + planned (2026) equity keeps audited solid and puts 2026 in separate dashed plan series
+	const mixedEq = makePopulatedSchedules();
+	const eqTotal = mixedEq.schedules
+		.find((s) => s.key === "equity_reserves_5yr")
+		.series.find((s) => s.row_key === "equity_total");
+	eqTotal.points.push(
+		makePoint({
+			fiscal_year: 2026,
+			status: "plan",
+			basis: "plan",
+			amount_eur: 5_000_000,
+			source_schedule: "equity_reserves_5yr",
+			source_kind: "budget_plan",
+			source_plan_year: 2026,
+			page: 45,
+		}),
+	);
+	const resMixed = prepareReservesSectionModel(mixedEq, [], "de");
+	assert.ok(resMixed);
+	const eqSeries = resMixed.chart.panels[0].series;
+	const audEqSer = eqSeries.find((s) => s.seriesKind === "accounts");
+	const planEqSer = eqSeries.find((s) => s.seriesKind === "plan");
+	assert.ok(audEqSer && audEqSer.lineStyle === "solid", "L7: audited equity years stay solid accounts series");
+	assert.ok(planEqSer && planEqSer.lineStyle === "dashed", "L7: planned equity year sits in dashed plan series");
+	assert.match(resMixed.tableCaption, /Plan|Haushaltsplan/i, "L7: mixed table caption names plan alongside accounts");
+});
+
+test("Session S3 (unit): dedicated haushalt-schulden.txt / en/budget-debt.txt topic brief keeps overview as ONE file with >= 500 chars spare", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	);
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const topicsList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/topics.json"), "utf8"),
+	);
+	const populated = makePopulatedSchedules();
+
+	for (const locale of ["de", "en"]) {
+		const briefs = renderCompactBriefs({
+			locale,
+			site: new URL("https://haushalt.example.invalid"),
+			budget,
+			documents: docList.documents,
+			snapshots: new Map(),
+			accountsByYear: new Map(),
+			population,
+			financeStats,
+			topics: topicsList.topics,
+			schedules: populated,
+		});
+		const overviews = briefs.filter((b) => b.topic === "overview");
+		assert.equal(overviews.length, 1, `${locale}: overview must stay ONE single file (never split -1/-2)`);
+		assert.ok(
+			overviews[0].chars <= 8_500,
+			`${locale}: overview must keep >= 500 chars spare below 9000 (got ${overviews[0].chars})`,
+		);
+		const debtPath = locale === "de" ? "/haushalt-schulden.txt" : "/en/budget-debt.txt";
+		const debtFile = briefs.find((b) => b.path === debtPath);
+		assert.ok(debtFile, `${locale}: must emit dedicated debt brief ${debtPath}`);
+		assert.ok(overviews[0].text.includes(debtPath), `${locale}: overview must link to ${debtPath}`);
+		const resSentence = prepareReservesSectionModel(populated, docList.documents, locale).answerSentence.replaceAll(
+			"\u00a0",
+			" ",
+		);
+		assert.ok(overviews[0].text.includes(resSentence), `${locale}: overview keeps one sentence on equity`);
+		assert.ok(
+			debtFile.text.includes("67.050.000") || debtFile.text.includes("67,050,000"),
+			`${locale}: debt brief holds schedule table`,
+		);
+		assert.ok(
+			debtFile.text.includes("7.299.543") || debtFile.text.includes("7,299,543"),
+			`${locale}: debt brief holds reserves table`,
+		);
+	}
+});
+
+test("Req 1–11 & Review 1–2 / Session H1/H2/S1/S2/S3 (built site & browser): populated schedules render /verlauf/, /fragen/, /methode/, /haushalt-schulden.txt cleanly at 360/375/1280px", async (t) => {
 	const tmpBase = path.join(pkgRoot, ".astro");
 	await mkdir(tmpBase, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(tmpBase, "test-hh-debt-ui-"));
@@ -1471,6 +1795,18 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 		await cp(path.join(pkgRoot, "tests/fixture-accounts/instance.toml"), path.join(tmpRoot, "instance.toml"));
 		await cp(path.join(pkgRoot, "tests/fixture-accounts/manifest.json"), path.join(tmpRoot, "manifest.json"));
 		const populated = makePopulatedSchedules({ includeMissingPartYear: true, includeCustomEquityRow: true });
+		// Add a second neighbouring break at 2024 on core_loans (beside source break at 2023) to test S1 & S2!
+		const coreSer = populated.schedules
+			.find((s) => s.key === "total_debt_nr17")
+			.series.find((s) => s.row_key === "core_loans");
+		coreSer.breaks = [
+			{
+				fiscal_year: 2024,
+				kind: "scope_change",
+				note: "Testbruch 2024 neben Quellenwechsel 2023.",
+				note_en: "Test break 2024 next to source change 2023.",
+			},
+		];
 		await writeFile(
 			path.join(apiPop, "v1/budget/999990000000/schedules.json"),
 			JSON.stringify(populated, null, 2),
@@ -1481,7 +1817,7 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 			BEVOELKERUNG_API_DIR: popApiRoot,
 			FINANZSTATISTIK_API_DIR: statsApiRoot,
 		});
-		// M3: also build empty schedules fixture to verify no empty #ruecklagen or maturity block appears
+		// M3 & H1: also build empty schedules fixture to verify no empty #ruecklagen and unchanged /methode/ + /fragen/
 		buildSiteToOutDir(accountsApiRoot, distEmpty, {
 			BEVOELKERUNG_API_DIR: popApiRoot,
 			FINANZSTATISTIK_API_DIR: statsApiRoot,
@@ -1490,11 +1826,32 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 		const verlaufDe = await readFile(path.join(distPop, "verlauf/index.html"), "utf8");
 		const verlaufEn = await readFile(path.join(distPop, "en/trend/index.html"), "utf8");
 		const fragenDe = await readFile(path.join(distPop, "fragen/index.html"), "utf8");
+		const methodeDe = await readFile(path.join(distPop, "methode/index.html"), "utf8");
+		const methodeEmptyDe = await readFile(path.join(distEmpty, "methode/index.html"), "utf8");
 		const statistikDe = await readFile(path.join(distPop, "statistik/index.html"), "utf8");
 		const verlaufEmptyDe = await readFile(path.join(distEmpty, "verlauf/index.html"), "utf8");
+		const debtBriefDe = await readFile(path.join(distPop, "haushalt-schulden.txt"), "utf8");
 
 		assert.ok(!verlaufEmptyDe.includes('id="ruecklagen"'), "empty schedules must not render #ruecklagen");
 		assert.ok(!verlaufEmptyDe.includes("data-debt-maturity"), "empty schedules must not render maturity block");
+		assert.ok(methodeEmptyDe.includes("Rücklagen und Bilanz"), "empty schedules keeps original /methode/ gap");
+		assert.ok(
+			!methodeDe.includes("Rücklagen und Bilanz"),
+			"H1: populated schedules removes reserves from /methode/ gap",
+		);
+		assert.ok(debtBriefDe.includes("67.050.000"), "S3: /haushalt-schulden.txt is built and holds schedule debt");
+
+		// H2: explanation sentence below #schulden heading mentions interruption between accounts and plan
+		assert.match(
+			verlaufDe,
+			/zwischen Abschluss und Plan unterbrochen/i,
+			"H2: DE #schulden must explain line is interrupted between annual accounts and plan",
+		);
+		assert.match(
+			verlaufEn,
+			/between annual accounts and plan/i,
+			"H2: EN #schulden must explain line is interrupted between annual accounts and plan",
+		);
 
 		// #ruecklagen sits after #kasse in DOM order
 		assert.ok(verlaufDe.includes('id="ruecklagen"'), "DE /verlauf/ must render #ruecklagen");
@@ -1511,7 +1868,7 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 		assert.ok(fragenDe.includes("67,1"), "DE /fragen/ Q2 includes planned 2029 figure");
 		assert.ok(statistikDe.includes("Wegweiser"), "/statistik/ stays unchanged");
 
-		// Browser checks at 360px and 1280px (if Chromium starts in sandbox)
+		// Browser checks at 360px, 375px and 1280px (if Chromium starts in sandbox)
 		const chromeBin = findHeadlessChrome();
 		if (!chromeBin) {
 			t.skip("No headless Chromium available in sandbox");
@@ -1534,7 +1891,24 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 				}
 			}
 
-			// L1, L2, L6 live DOM checks on /verlauf/ at 1280px and 360px
+			// S1: at 375px, neighbouring break numbers (2023 and 2024) must sit on two different heights (no touching)
+			await browser.setViewport(375, 900);
+			await browser.goto(`${server.origin}/verlauf/`);
+			const s1Labels = await browser.eval(`(() => {
+				return [...document.querySelectorAll('#schulden .history-svg-narrow .history-break-label')].map((el) => ({
+					text: el.textContent?.trim(),
+					x: Number(el.getAttribute('x')),
+					y: Number(el.getAttribute('y')),
+				}));
+			})()`);
+			assert.ok(s1Labels.length >= 2, `S1: expected >= 2 neighbouring break labels, got ${JSON.stringify(s1Labels)}`);
+			assert.notEqual(
+				s1Labels[0].y,
+				s1Labels[1].y,
+				`S1: neighbouring break labels at 375px must stagger onto two heights, got ${JSON.stringify(s1Labels)}`,
+			);
+
+			// L1, L2, L6, S2 live DOM checks on /verlauf/ at 1280px and 360px
 			for (const width of [360, 1280]) {
 				await browser.setViewport(width, 900);
 				await browser.goto(`${server.origin}/verlauf/`);
@@ -1546,8 +1920,23 @@ test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedu
 					const statusLinkHeights = [...document.querySelectorAll('#schulden .dev-table .source-col a')].map(
 						(a) => Math.round(a.getBoundingClientRect().height * 10) / 10,
 					);
-					return { debtSrc, resSrc, matText, statusLinkHeights };
+					const debtWrap = document.querySelector('#schulden .dev-table-wrap');
+					const tableOverflow = debtWrap ? debtWrap.scrollWidth - debtWrap.clientWidth : 0;
+					const breakCell2023 = document.querySelector('#schulden tr[data-dev-debt-year="2023"] td:last-child')?.innerText?.trim() ?? "";
+					return { debtSrc, resSrc, matText, statusLinkHeights, tableOverflow, breakCell2023 };
 				})()`);
+				// S2: break column holds only compact "Bruch 1", and at 1280px the table fits its card without horizontal scrolling
+				assert.match(
+					checks.breakCell2023,
+					/^Bruch \d+$/,
+					`S2: break cell must be compact 'Bruch N', got: ${checks.breakCell2023}`,
+				);
+				if (width === 1280) {
+					assert.ok(
+						checks.tableOverflow <= 1,
+						`S2: #schulden table must fit its card at 1280px without scrolling (overflow=${checks.tableOverflow}px)`,
+					);
+				}
 				// L2: no space before comma in rendered source lines
 				assert.ok(
 					!checks.debtSrc.includes(" ,"),
