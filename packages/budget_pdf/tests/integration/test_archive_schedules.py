@@ -194,3 +194,36 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         r for r in debt22.rows if r.row_key == "total_liabilities" and r.column_meaning == "change"
     )
     assert chg22.amount == Decimal("2416000")
+
+    # Finding 2: JA 2022 equity table reads all 5 rows (including wrapped labels and total)
+    eq22 = next(t for t in r_ja22.tables if t.schedule == "equity_reserves_5yr")
+    assert {r.row_key for r in eq22.rows} == {
+        "general_reserve",
+        "result_reserve",
+        "carried_forward_deficit",
+        "annual_result",
+        "equity_total",
+    }
+    assert eq22.check_status == "exact"
+    assert any(c.check_kind == "vertical_sum" for c in eq22.checks)
+
+    # Finding 2: across every archived document checked here, no readable non-empty table
+    # silently misses a declared sum-rule total or required row while claiming exact/rounding.
+    for doc_label, reading in (
+        ("Plan 2026", r_p26),
+        ("1. Nachtrag 2026", r_n26),
+        ("Plan 2022", r_p22),
+        ("JA 2022", r_ja22),
+        ("JA 2025", r_ja25),
+    ):
+        for tbl in reading.tables:
+            if tbl.is_empty_notice:
+                continue
+            form = profile.schedule_form(tbl.schedule)
+            present_keys = {r.row_key for r in tbl.rows}
+            expected_totals = {rule.total_key for rule in form.sum_rules if rule.total_key != "*"}
+            missing_totals = sorted(expected_totals - present_keys)
+            assert not missing_totals, (
+                f"{doc_label} {tbl.schedule} p.{tbl.pages}: missing sum-rule totals "
+                f"{missing_totals} (status={tbl.check_status})"
+            )

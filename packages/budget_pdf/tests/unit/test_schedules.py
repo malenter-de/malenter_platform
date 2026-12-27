@@ -1604,3 +1604,83 @@ def test_unlabelled_rows_emit_unstated_basis_without_guessing_actual() -> None:
     assert t2.rows
     assert {r.basis for r in t2.rows} == {"unstated"}
     assert all(r.basis_inferred is False for r in t2.rows)
+
+
+def test_date_cols_table_reads_wrapped_labels_and_marks_missing_total_incomplete() -> None:
+    """Finding 2: wrapped labels around numeric lines are read whole; missing required/total rows yield incomplete."""
+    profile = get_state_profile("SH")
+    wrapped_pg = Page(
+        number=66,
+        lines=[
+            _line([_w(72, "Rücklagenentwicklung", 529)]),
+            _line([_w(190, "Buchwert", 507), _w(259, "Buchwert", 507)]),
+            _line([_w(111, "in", 501), _w(121, "EUR", 501), _w(484, "+/-", 501)]),
+            _line([_w(187, "31.12.2021", 495), _w(256, "31.12.2022", 495)]),
+            _line(
+                [
+                    _w(74, "Allgemeine", 484),
+                    _w(127, "Rücklage", 484),
+                    _w(187, "6.439.245,00", 484),
+                    _w(256, "6.858.536,72", 484),
+                    _w(472, "419.291,72", 484),
+                ]
+            ),
+            _line(
+                [
+                    _w(74, "Ergebnisrücklage", 472),
+                    _w(187, "0,00", 472),
+                    _w(256, "73.992,66", 472),
+                    _w(472, "73.992,66", 472),
+                ]
+            ),
+            _line([_w(74, "vorgetragener", 461)]),
+            _line(
+                [
+                    _w(187, "-183.676,00", 455),
+                    _w(256, "-1.499.007,77", 455),
+                    _w(472, "-1.315.331,77", 455),
+                ]
+            ),
+            _line([_w(74, "Jahresfehlbetrag", 449)]),
+            _line([_w(74, "Jahresüberschuss", 434), _w(160, "/", 434)]),
+            _line(
+                [
+                    _w(187, "-1.359.060,00", 430),
+                    _w(256, "986.577,64", 430),
+                    _w(472, "2.345.637,64", 430),
+                ]
+            ),
+            _line([_w(74, "Jahresfehlbetrag", 422)]),
+            _line(
+                [
+                    _w(74, "Summe", 411),
+                    _w(112, "Eigenkapital", 411),
+                    _w(187, "4.896.509,00", 411),
+                    _w(256, "6.420.099,25", 411),
+                    _w(472, "1.523.590,25", 411),
+                ]
+            ),
+        ],
+    )
+    r_full = read_schedules_pages(
+        [wrapped_pg], document_kind="annual_accounts", document_year=2022, profile=profile
+    )
+    eq_full = next(t for t in r_full.tables if t.schedule == "equity_reserves_5yr")
+    assert {r.row_key for r in eq_full.rows} == {
+        "general_reserve",
+        "result_reserve",
+        "carried_forward_deficit",
+        "annual_result",
+        "equity_total",
+    }
+    assert eq_full.check_status == "exact"
+    assert any(c.check_kind == "vertical_sum" for c in eq_full.checks)
+
+    # Dropping the declared total row must mark the table `incomplete` with page and key, never `exact`
+    missing_total_pg = Page(number=66, lines=wrapped_pg.lines[:-1])
+    r_inc = read_schedules_pages(
+        [missing_total_pg], document_kind="annual_accounts", document_year=2022, profile=profile
+    )
+    eq_inc = next(t for t in r_inc.tables if t.schedule == "equity_reserves_5yr")
+    assert eq_inc.check_status == "incomplete"
+    assert any("equity_total" in p and "66" in p for p in eq_inc.problems)
