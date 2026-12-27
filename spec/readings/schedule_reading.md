@@ -53,7 +53,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `footnotes` | `dict[str, str]` | Footnote markers mapped to verbatim footnote text printed below the table |
 | `problems` | `str[]` | Reader-detected structural or completeness problems |
 | `notes` | `str[]` | Non-blocking reader notes |
-| `check_status` | `"exact" \| "rounding" \| "failed" \| "incomplete" \| "unchecked" \| "empty_notice"` | Overall arithmetic and completeness verdict for this schedule table (`unchecked` when the table carries rows or printed headers without any printed total to prove; `empty_notice` only when the page prints a statutory empty notice such as `Fehlanzeige`) |
+| `check_status` | `"exact" \| "rounding" \| "failed" \| "incomplete" \| "unchecked" \| "empty_notice"` | Overall arithmetic and completeness verdict for this schedule table (defaults to `unchecked` when no checks are attached; `unchecked` when the table carries rows or printed headers without any printed total to prove; `empty_notice` only when the page prints a statutory empty notice such as `Fehlanzeige`) |
 
 ## `ScheduleRow`
 
@@ -99,7 +99,7 @@ Providing both or neither raises `ValueError` at construction time.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schedule` | `str` | Schedule key whose heading matched, or `unknown` for an undecodable/scanned candidate page |
+| `schedule` | `str` | Statutory schedule key declared on `StateProfile` whose heading matched or whose undecodable/scanned block was located |
 | `reason` | `str` | Plain reason why the page could not be read |
 | `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
 | `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
