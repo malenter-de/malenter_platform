@@ -297,14 +297,6 @@ const methodBody = !activeContest
 				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 				<p class="basis-note">
-					{detail.result.length > 1 && (
-						<>
-							<TermText
-								segments={annotateTextWithTerms(contestDisplayLabel(detail.result, activeIndex, locale), termTracker)}
-							/>
-							{" · "}
-						</>
-					)}
 					<TermText segments={annotateTextWithTerms(t.election.basisPrefix, termTracker)} />{" "}
 					<strong>
 						<TermText segments={annotateTextWithTerms(t.basis[activeContest.turnout.basis], termTracker)} />
