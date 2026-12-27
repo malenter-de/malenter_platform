@@ -1333,9 +1333,8 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
     def _loans_table(
         page: int,
         *,
-        basis: str,
-        borr: dict[int, str],
-        red: dict[int, str],
+        borr: dict[int, tuple[str, str]],
+        red: dict[int, tuple[str, str]],
         unit_eur: int = 1000,
     ) -> MappedScheduleTable:
         return MappedScheduleTable(
@@ -1375,7 +1374,7 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
                             page=page,
                             source_line=None,
                         )
-                        for fy, val in sorted(borr.items())
+                        for fy, (basis, val) in sorted(borr.items())
                     ),
                 ),
                 MappedScheduleRow(
@@ -1402,7 +1401,7 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
                             page=page,
                             source_line=None,
                         )
-                        for fy, val in sorted(red.items())
+                        for fy, (basis, val) in sorted(red.items())
                     ),
                 ),
             ),
@@ -1488,9 +1487,16 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
         schedules=(
             _loans_table(
                 31,
-                basis="plan",
-                borr={2026: "14084000", 2027: "20000000"},
-                red={2026: "1635000", 2027: "1700000"},
+                borr={
+                    2025: ("actual", "3245000"),
+                    2026: ("plan", "14084000"),
+                    2027: ("plan", "20000000"),
+                },
+                red={
+                    2025: ("actual", "1100000"),
+                    2026: ("plan", "1635000"),
+                    2027: ("plan", "1700000"),
+                },
             ),
         ),
     )
@@ -1589,9 +1595,16 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
         schedules=(
             _loans_table(
                 14,
-                basis="plan",
-                borr={2026: "4688000", 2027: "25000000"},
-                red={2026: "1468000", 2027: "1900000"},
+                borr={
+                    2025: ("actual", "3245000"),
+                    2026: ("plan", "4688000"),
+                    2027: ("plan", "25000000"),
+                },
+                red={
+                    2025: ("actual", "1100000"),
+                    2026: ("plan", "1468000"),
+                    2027: ("plan", "1900000"),
+                },
             ),
         ),
     )
@@ -1661,6 +1674,8 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
             start=1,
         )
     )
+    # Annual accounts carry no loans_nr2 table (Nr. 2 stands only in plans/supplements);
+    # the audited financial statement rows 37 & 40 are the reference for actual-year Nr. 2 flows.
     acc_2025 = MappedReading(
         units=(
             MappedUnit("jahresabschluss", "Jahresabschluss", None, None, "Jahresabschluss", None),
@@ -1669,15 +1684,7 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
             MappedTable(0, "result", 1, False, (10,), "exact", None, acc_result_lines),
             MappedTable(0, "financial", 1, False, (12,), "exact", None, acc_fin_lines),
         ),
-        schedules=(
-            _loans_table(
-                40,
-                basis="actual",
-                borr={2025: "3000000"},
-                red={2025: "1100000"},
-                unit_eur=1,
-            ),
-        ),
+        schedules=(),
     )
 
     plan_2025 = MappedReading(
@@ -1759,9 +1766,8 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
         schedules=(
             _loans_table(
                 31,
-                basis="plan",
-                borr={2025: "3500000"},
-                red={2025: "1000000"},
+                borr={2025: ("plan", "3500000")},
+                red={2025: ("plan", "1000000")},
             ),
         ),
     )
@@ -1833,8 +1839,10 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
     borr_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_borrowing"]
     red_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_redemption"]
 
-    # Zero false diffs on any document (plan 2026, 1st supplement 2026, or accounts 2025)
-    assert [c for c in (*borr_chks, *red_chks) if c.status == "diff"] == [], (borr_chks, red_chks)
+    # Zero false diffs on any plan-year flow check (plan 2025, plan 2026, or 1st supplement 2026)
+    assert [
+        c for c in (*borr_chks, *red_chks) if c.observed_basis == "plan" and c.status == "diff"
+    ] == [], (borr_chks, red_chks)
     # 1st supplement 2026 checked against its own haushalt_supplement_overall (4,688,000 / 1,467,700)
     assert any(
         c.source_supplement == 1
@@ -1868,17 +1876,24 @@ def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial
         and c.expected_amount == Decimal("20000000")
         for c in borr_chks
     ), borr_chks
-    # Annual accounts 2025 checked against accounts financial statement (3,000,000 / 1,100,000)
+    # Review 2 M1: actual-year Nr. 2 row printed in a budget plan/supplement IS held against the
+    # audited annual accounts financial statement (borrowing diff +245,000; redemption exact).
     assert any(
-        c.source_kind == "annual_accounts"
+        c.source_kind == "supplementary_budget"
+        and c.observed_basis == "actual"
+        and c.expected_basis == "actual"
         and c.fiscal_year == 2025
-        and c.status == "exact"
+        and c.status == "diff"
         and c.expected_amount == Decimal("3000000")
+        and c.observed_amount == Decimal("3245000")
+        and c.diff_amount == Decimal("245000")
         and c.other_document_sha256 == acc_sha
         for c in borr_chks
     ), borr_chks
     assert any(
-        c.source_kind == "annual_accounts"
+        c.source_kind == "supplementary_budget"
+        and c.observed_basis == "actual"
+        and c.expected_basis == "actual"
         and c.fiscal_year == 2025
         and c.status == "exact"
         and c.expected_amount == Decimal("1100000")
