@@ -595,7 +595,12 @@ def _parse_nr17_horizontal(
         for w in col_words[1:]
         if w.text.isdigit()
     ]
-    if len(anchors) < 13:
+    min_horiz_anchors = max(
+        4,
+        len([r for r in form.rows if r.horizontal_col is not None and r.transposed_row is not None])
+        - 5,
+    )
+    if len(anchors) < min_horiz_anchors:
         return [], [], scale_eur, {}
     first_val_x = col_words[1].x0 - 15.0
     col_spacing = min(
@@ -957,10 +962,18 @@ def _parse_nr17_transposed(
 
         row_no: int | None = None
         non_monetary_row = False
+        max_transposed_row = max(
+            (r.transposed_row for r in form.rows if r.transposed_row is not None),
+            default=0,
+        )
         for idx_w in range(len(left_words) - 2, -1, -1):
             w = left_words[idx_w]
             next_tok = left_words[idx_w + 1].text
-            if w.text.isdigit() and 1 <= int(w.text) <= 18 and not next_tok.isdigit():
+            if (
+                w.text.isdigit()
+                and 1 <= int(w.text) <= max_transposed_row
+                and not next_tok.isdigit()
+            ):
                 unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 4])
                 slice_scale = _match_unit_scale_in_text(unit_slice, form, page_number=page.number)
                 if slice_scale is not None:
@@ -1145,9 +1158,14 @@ def parse_nr17_schedule_page(
     lines = page.lines[start_idx:]
     col_prefix = list(form.col_number_prefix)
     col_num_idx: int | None = None
+    min_horiz_cols = max(
+        len(col_prefix) + 1,
+        len([r for r in form.rows if r.horizontal_col is not None and r.transposed_row is not None])
+        - 4,
+    )
     for i, line in enumerate(lines):
         tokens = [w.text for w in line.words]
-        if len(tokens) >= 14 and tokens[: len(col_prefix)] == col_prefix:
+        if len(tokens) >= min_horiz_cols and tokens[: len(col_prefix)] == col_prefix:
             col_num_idx = i
             break
     if col_num_idx is not None:
@@ -1931,7 +1949,7 @@ def _parse_ve_matrix(
             elif form.open_ended_year_tokens and any(
                 w.text.lower().startswith(tok) for tok in form.open_ended_year_tokens
             ):
-                last_yr = found[-1][0] + 1 if found else document_year + 5
+                last_yr = found[-1][0] + 1 if found else document_year + 1
                 found.append((last_yr, True, w))
         if len(found) >= 2:
             year_tokens = sorted(found, key=lambda t: t[2].centre)

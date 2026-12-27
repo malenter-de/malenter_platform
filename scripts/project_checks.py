@@ -3915,6 +3915,11 @@ def find_schedule_form_violations(
                                     f"{rel_path}:{lineno}: hardcodes state-form literal "
                                     f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
                                 )
+                        if re.search(r"\bmalente\b", low_val) is not None:
+                            violations.append(
+                                f"{rel_path}:{lineno}: hardcodes municipality name 'Malente'; "
+                                "keep schedule reader municipality-agnostic"
+                            )
                     elif rel_path == _HOLDINGS_READER_REL:
                         low_val = norm_val.lower()
                         for form_key, key_re in form_key_patterns:
@@ -3923,6 +3928,32 @@ def find_schedule_form_violations(
                                     f"{rel_path}:{lineno}: hardcodes state-form key "
                                     f"{form_key!r}; look up the form by layout on StateProfile.schedule_forms"
                                 )
+                    elif pkg == "budget_pdf" and rel_path not in {
+                        "packages/budget_pdf/src/budget_pdf/plans.py",
+                        "packages/budget_pdf/src/budget_pdf/accounts.py",
+                        "packages/budget_pdf/src/budget_pdf/outlines.py",
+                        "packages/budget_pdf/src/budget_pdf/tax_overview.py",
+                        "packages/budget_pdf/src/budget_pdf/text.py",
+                        "packages/budget_pdf/src/budget_pdf/_table_primitives.py",
+                    }:
+                        low_val = norm_val.lower()
+                        for form_lit, lit_re in reader_form_literals:
+                            if lit_re.search(low_val) is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes state-form literal "
+                                    f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                                )
+                if rel_path == _SCHEDULE_READER_REL:
+                    for node in ast.walk(tree):
+                        if (
+                            isinstance(node, ast.Constant)
+                            and type(node.value) is int
+                            and (2018 <= node.value <= 2035 or node.value == 1_000_000)
+                        ):
+                            violations.append(
+                                f"{rel_path}:{node.lineno}: hardcodes fixed year or million unit "
+                                f"integer {node.value}; derive years from documents and units from StateProfile"
+                            )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
         violations.append(
