@@ -44,6 +44,7 @@ import {
 	getFinanceStats,
 	getInvestments,
 	getPopulation,
+	getSchedules,
 	getSeries,
 	getSupplements,
 	getTaxOverview,
@@ -56,6 +57,7 @@ import {
 	type Population,
 	resolveMunicipality,
 	type SeriesList,
+	type StatutorySchedules,
 	type Supplements,
 	type TaxOverview,
 	type Topic,
@@ -90,6 +92,13 @@ import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
+import {
+	buildCoreDebtSummary,
+	extractScheduleDebtData,
+	prepareDebtMaturityModel,
+	prepareReservesSectionModel,
+	prepareThirdPartyCashNote,
+} from "./schedules.ts";
 import type { CashHistoryModel } from "./statement.ts";
 import { formatSupplementAwareDocLabel, formatSupplementPageModel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -126,6 +135,7 @@ export interface CompactBriefInputs {
 	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
 	taxOverview?: TaxOverview | null;
 	cashModel?: CashHistoryModel | null;
+	schedules?: StatutorySchedules | null;
 	maxChars?: number;
 }
 
@@ -919,8 +929,49 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 	sourcesBlockLines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", ...otherFileLinksLines);
 
 	const makeBlocks = (debtOpts: { shortSources?: boolean; compactIntro?: boolean }): SectionBlock[] => {
-		const debtBody = buildDebtBlock(debtOpts);
+		const scheduleDebtSummary = buildCoreDebtSummary(ctx.inp.schedules, locale, budget.area.name);
+		const extractedSchedDebt = extractScheduleDebtData(ctx.inp.schedules);
+		const maturityModel = prepareDebtMaturityModel(ctx.inp.schedules, documents, locale);
+		const reservesModel = prepareReservesSectionModel(ctx.inp.schedules, documents, locale);
+		const thirdPartyCashNote = prepareThirdPartyCashNote(ctx.inp.schedules, locale);
+
+		const buildScheduleDebtBody = (): string[] | null => {
+			if (!scheduleDebtSummary || !extractedSchedDebt) return null;
+			const headers = [
+				cb.sec6DebtColYear,
+				cb.sec6ScheduleDebtColCoreLoans,
+				cb.sec6ScheduleDebtColCashLoans,
+				cb.sec6ScheduleDebtColCoreSum,
+				...(extractedSchedDebt.hasPublicInst ? [cb.sec6ScheduleDebtColPublicInst] : []),
+				...(extractedSchedDebt.hasMunicipalEnt ? [cb.sec6ScheduleDebtColEnterprises] : []),
+			];
+			const rows = extractedSchedDebt.years.map((rec) => [
+				`${rec.year}${rec.kind === "planned" ? " (Plan)" : ""}`,
+				fmtEuro(rec.coreLoansEur, locale, dash),
+				fmtEuro(rec.cashLoansEur, locale, dash),
+				fmtEuro(rec.coreSumEur, locale, dash),
+				...(extractedSchedDebt.hasPublicInst ? [fmtEuro(rec.publicInstEur, locale, dash)] : []),
+				...(extractedSchedDebt.hasMunicipalEnt ? [fmtEuro(rec.municipalEntEur, locale, dash)] : []),
+			]);
+			return [
+				clean(scheduleDebtSummary.sentence),
+				"",
+				...(maturityModel ? [clean(maturityModel.sentence), ""] : []),
+				...renderTable(headers, rows, dash),
+				...(extractedSchedDebt.enterpriseFootnotes.length > 0
+					? ["", ...extractedSchedDebt.enterpriseFootnotes.map((fn) => clean(fn))]
+					: []),
+				"",
+				fill(cb.sec6ScheduleDebtPage, { devPath: `${trendRoute(locale)}#schulden` }),
+				"",
+			];
+		};
+
+		const scheduleDebtBody = buildScheduleDebtBody();
+		const debtBody = scheduleDebtBody ?? buildDebtBlock(debtOpts);
+		const debtHeading = scheduleDebtBody ? cb.sec6ScheduleDebtHeading : cb.sec6DebtHeading;
 		const cashModel = ctx.inp.cashModel ?? null;
+		const effectiveThirdParty = cashModel?.thirdPartyNote ?? thirdPartyCashNote;
 		const cashBlock: SectionBlock[] =
 			cashModel && cashModel.rows.length > 0
 				? [
@@ -931,6 +982,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 								"",
 								...(cashModel.answerSentence ? [clean(cashModel.answerSentence), ""] : []),
 								...(cashModel.negativePlanNote ? [clean(cashModel.negativePlanNote), ""] : []),
+								...(effectiveThirdParty ? [clean(effectiveThirdParty), ""] : []),
 								...renderTable(
 									[cb.secCashColYear, cb.secCashColStatus, cb.secCashColClosing, cb.secCashColNote],
 									cashModel.rows.map((r) => [
@@ -948,14 +1000,42 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 						},
 					]
 				: [];
+		const reservesBlock: SectionBlock[] = reservesModel
+			? [
+					{
+						label: cb.overviewSections.reserves,
+						lines: [
+							`## ${cb.secReservesHeading}`,
+							"",
+							clean(reservesModel.answerSentence),
+							clean(reservesModel.explainerSentence),
+							...(reservesModel.provisionsSentence ? ["", clean(reservesModel.provisionsSentence)] : []),
+							"",
+							...renderTable(
+								[cb.secReservesColYear, ...reservesModel.columns.map((c) => c.label)],
+								reservesModel.tableRows.map((r) => [
+									`${r.year}`,
+									...r.cells.map((c) => (c.state === "value" ? clean(c.formatted.exact) : dash)),
+								]),
+								dash,
+							),
+							"",
+							fill(cb.secReservesPath, { path: `${trendRoute(locale)}#ruecklagen` }),
+							"",
+						],
+						contentTags: ["reserves"],
+					},
+				]
+			: [];
 		return [
 			{ label: cb.overviewSections.years, lines: yearsBlockLines, contentTags: ["years"] },
 			...cashBlock.map((b) => ({ ...b, contentTags: ["cash"] })),
+			...reservesBlock,
 			{ label: cb.overviewSections.loans, lines: loansBlockLines, contentTags: ["loans", "interest", "debt"] },
 			{
 				label: cb.overviewSections.debt,
-				lines: [`### ${cb.sec6DebtHeading}`, "", ...debtBody],
-				standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...debtBody],
+				lines: [`### ${debtHeading}`, "", ...debtBody],
+				standaloneLines: [`## ${debtHeading}`, "", ...debtBody],
 				contentTags: ["debt"],
 			},
 			{ label: cb.overviewSections.gaps, lines: gapsBlockLines, contentTags: ["gaps"] },
@@ -2261,12 +2341,13 @@ export async function loadAndRenderCompactBriefs(
 	if (cached) return cached;
 
 	const promise = (async () => {
-		const [budget, docList, series, supplements, caveats] = await Promise.all([
+		const [budget, docList, series, supplements, caveats, schedules] = await Promise.all([
 			getBudget(ars),
 			listDocuments(ars),
 			getSeries(ars),
 			getSupplements(ars),
 			getCaveats(ars),
+			getSchedules(ars),
 		]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
 		const highlights = selectOverviewHighlights(budget);
@@ -2288,7 +2369,7 @@ export async function loadAndRenderCompactBriefs(
 			getInvestments(ars, planTargetYear),
 			loadCashHistoryInputs(ars, budget),
 		]);
-		const cashModel = prepareCashHistoryModel(cashInputs, locale);
+		const cashModel = prepareCashHistoryModel({ ...cashInputs, schedules }, locale);
 		return renderCompactBriefs({
 			locale,
 			site,
@@ -2307,6 +2388,7 @@ export async function loadAndRenderCompactBriefs(
 			wholeBudgetInterest: topicsList.whole_budget_interest,
 			taxOverview,
 			cashModel,
+			schedules,
 			maxChars,
 		});
 	})().catch((err) => {

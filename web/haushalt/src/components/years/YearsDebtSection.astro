@@ -1,11 +1,13 @@
 ---
 // Multi-year debt history section (heading, answer sentence, HistoryChart,
-// source line and foldable yearly table). Used for both municipal and
-// enterprise debt histories; the two per-resident columns and optional
-// non-public debt column appear only when supplied. Imports only the neutral
+// optional maturity breakdown, source line and foldable yearly table). Used
+// for both municipal and enterprise debt histories; grouped core/enterprise
+// columns, status column, maturity breakdown and optional per-resident or
+// non-public columns appear only when supplied. Imports only the neutral
 // statement shape, neutral helpers and child components.
 import type { DebtHistorySection, SourceCard, TermTextSegment } from "../../lib/statement.ts";
 import { joinInlineParts } from "../../lib/text.ts";
+import CorrectionDisclosure from "../CorrectionDisclosure.astro";
 import HistoryChart from "../HistoryChart.svelte";
 import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
@@ -13,6 +15,8 @@ import TermText from "../TermText.astro";
 interface Props {
 	idPrefix: string;
 	debt: DebtHistorySection;
+	sentenceSegments?: readonly TermTextSegment[];
+	maturitySentenceSegments?: readonly TermTextSegment[];
 	chartWidth?: number;
 	chartPadLeft?: number;
 	chartPadRight?: number;
@@ -20,6 +24,8 @@ interface Props {
 	sourcePrefix: string;
 	sourceLang?: string;
 	statsLink?: { appendixText: string; href: string; label: string } | null;
+	dataHref?: string;
+	dataLinkLabel?: string;
 	breaksIntroSegments?: readonly TermTextSegment[];
 	tableSummary: string;
 	colYear: string;
@@ -41,13 +47,17 @@ interface Props {
 const {
 	idPrefix,
 	debt,
-	chartWidth,
-	chartPadLeft,
-	chartPadRight,
+	sentenceSegments,
+	maturitySentenceSegments,
+	chartWidth = 620,
+	chartPadLeft = 118,
+	chartPadRight = 32,
 	sources,
 	sourcePrefix,
 	sourceLang,
 	statsLink,
+	dataHref,
+	dataLinkLabel,
 	breaksIntroSegments,
 	tableSummary,
 	colYear,
@@ -65,6 +75,18 @@ const {
 	accountsShortLabel,
 	planShortLabel,
 } = Astro.props;
+
+const scheduleSources = debt.scheduleSources ?? [];
+const hasScheduleSources = scheduleSources.length > 0;
+const columnGroups = debt.columnGroups ?? [];
+const hasColumnGroups = columnGroups.length > 0;
+const enterpriseFootnotes = debt.enterpriseFootnotes ?? [];
+const maturity = debt.maturity ?? null;
+const maturityCanDrawBar = Boolean(
+	maturity && maturity.totalEur > 0 && maturity.buckets.every((b) => b.share !== null),
+);
+const maturityShadeClasses = ["slot-neutral shade-1", "slot-neutral shade-3", "slot-neutral shade-5"];
+const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 ---
 
 <section id="schulden" class="section rule-top" aria-labelledby="dev-debt-heading" data-dev-section="debt">
@@ -73,7 +95,7 @@ const {
 			{debt.heading}
 		</h2>
 		<p class="question-sentence" data-question-sentence="debt">
-			{debt.sentence}
+			{sentenceSegments ? <TermText segments={sentenceSegments} /> : debt.sentence}
 		</p>
 		{breaksIntroSegments && (
 			<p class="breaks-intro">
@@ -98,14 +120,88 @@ const {
 			/>
 		</div>
 
+		{maturity && (
+			<div class="debt-maturity arbo-surface" data-debt-maturity data-debt-maturity-year={maturity.fiscalYear}>
+				<h3 class="debt-maturity-heading">{maturity.heading}</h3>
+				<p class="debt-maturity-sentence">
+					{maturitySentenceSegments ? <TermText segments={maturitySentenceSegments} /> : maturity.sentence}
+				</p>
+				{maturityCanDrawBar && (
+					<div class="debt-maturity-bar" role="img" aria-label={maturity.barAriaLabel}>
+						{maturity.buckets.map((bucket, idx) => {
+							const pct = Math.max(0, (bucket.share ?? 0) * 100);
+							return pct > 0 ? (
+								<span
+									class={`debt-maturity-seg ${maturityShadeClasses[idx] ?? "slot-neutral shade-3"}`}
+									style={`width: ${pct.toFixed(2)}%`}
+									title={`${bucket.label}: ${bucket.amountExact}`}
+									data-maturity-bucket={bucket.key}
+								/>
+							) : null;
+						})}
+					</div>
+				)}
+				<ul class="debt-maturity-list tnum">
+					{maturity.buckets.map((bucket, idx) => (
+						<li class="debt-maturity-item" data-maturity-item={bucket.key}>
+							<span
+								class={`debt-maturity-swatch ${maturityShadeClasses[idx] ?? "slot-neutral shade-3"}`}
+								aria-hidden="true"
+							/>
+							<span class="debt-maturity-label">{bucket.label}:</span>{" "}
+							<strong class="debt-maturity-amount" title={bucket.amountExact}>
+								{bucket.amountShort}
+							</strong>
+							{bucket.shareLabel && <span class="debt-maturity-share">({bucket.shareLabel})</span>}
+						</li>
+					))}
+				</ul>
+				{maturity.diffDisclosure && (
+					<CorrectionDisclosure
+						disclosure={maturity.diffDisclosure}
+						scope="debt-maturity"
+						tableCaptionContext={maturity.heading}
+					/>
+				)}
+				{maturity.sourceLabel && (
+					<p class="debt-maturity-source">
+						{maturity.sourceHref ? (
+							<a class="source-doc-link" href={maturity.sourceHref}>
+								{maturity.sourceLabel}
+							</a>
+						) : (
+							maturity.sourceLabel
+						)}
+					</p>
+				)}
+			</div>
+		)}
+
 		<p class="section-source-line" data-section-source="debt">
-			<InlinePart sep={Boolean(statsLink)}>
+			<InlinePart sep={Boolean(statsLink) || Boolean(hasScheduleSources && dataHref && dataLinkLabel)}>
 				<span class="source-prefix">{sourcePrefix}</span>{" "}
 				{sources.map((src, idx) => [
 					idx > 0 ? ", " : null,
 					sourceLang ? <span lang={sourceLang}>{src.publisher}</span> : src.publisher,
 				])}
+				{hasScheduleSources && sources.length > 0 ? ", " : null}
+				{scheduleSources.map((src, idx) => [
+					idx > 0 ? ", " : null,
+					<a class="source-doc-link" href={src.href}>
+						{src.label}
+					</a>,
+				])}
 			</InlinePart>
+			{hasScheduleSources && dataHref && dataLinkLabel && (
+				<>
+					{" "}
+					<InlinePart sep={Boolean(statsLink)}>
+						<a class="source-link" href={dataHref}>
+							{dataLinkLabel}
+						</a>
+					</InlinePart>
+				</>
+			)}
 			{statsLink && [
 				` ${statsLink.appendixText}  `,
 				<a class="source-link" href={statsLink.href}>
@@ -137,28 +233,78 @@ const {
 							{debt.tableCaption}
 						</caption>
 						<thead>
-							<tr>
-								<th scope="col">{colYear}</th>
-								{debt.columns.map((col, idx) => [
-									idx > 0 ? " " : null,
-									<th scope="col" class="num">
-										{col.label}
-									</th>,
-								])}
-								{debt.hasAnyBreaks && <th scope="col">{colBreak}</th>}
-							</tr>
+							{hasColumnGroups ? (
+								<>
+									<tr>
+										<th scope="col" rowspan="2">
+											{colYear}
+										</th>
+										{debt.statusColLabel && (
+											<th scope="col" rowspan="2">
+												{debt.statusColLabel}
+											</th>
+										)}
+										{columnGroups.map((group) => (
+											<th scope="colgroup" colspan={group.span} class={`col-group${group.apart ? " col-apart" : ""}`}>
+												{group.label}
+											</th>
+										))}
+										{debt.hasAnyBreaks && (
+											<th scope="col" rowspan="2">
+												{colBreak}
+											</th>
+										)}
+									</tr>
+									<tr>
+										{debt.columns.map((col, idx) => [
+											idx > 0 ? " " : null,
+											<th scope="col" class={`num${idx === firstApartColIdx ? " col-apart" : ""}`} lang={col.labelLang}>
+												{col.label}
+											</th>,
+										])}
+									</tr>
+								</>
+							) : (
+								<tr>
+									<th scope="col">{colYear}</th>
+									{debt.statusColLabel && <th scope="col">{debt.statusColLabel}</th>}
+									{debt.columns.map((col, idx) => [
+										idx > 0 ? " " : null,
+										<th scope="col" class={`num${idx === firstApartColIdx ? " col-apart" : ""}`} lang={col.labelLang}>
+											{col.label}
+										</th>,
+									])}
+									{debt.hasAnyBreaks && <th scope="col">{colBreak}</th>}
+								</tr>
+							)}
 						</thead>
 						<tbody>
 							{debt.tableRows.map((row) => (
 								<tr data-dev-debt-year={row.year}>
 									<th scope="row">{row.year}</th>
-									{debt.columns.map((_col, idx) => {
+									{debt.statusColLabel && (
+										<td class="source-col">
+											{row.statusHref && row.statusLabel ? (
+												<a class="source-doc-link" href={row.statusHref}>
+													{row.statusLabel}
+												</a>
+											) : (
+												row.statusLabel || notCollectedWord
+											)}
+										</td>
+									)}
+									{debt.columns.map((col, idx) => {
 										const cell = row.cells[idx] ?? { state: "not_collected" as const };
+										const apartClass = idx === firstApartColIdx ? " col-apart" : "";
 										return [
 											idx > 0 ? " " : null,
-											<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
+											<td class={`num${cell.state === "value" ? "" : " muted-cell"}${apartClass}`}>
 												{cell.state === "value" ? (
-													<span title={cell.formatted.exact}>{cell.formatted.display}</span>
+													col.isTotal ? (
+														<strong title={cell.formatted.exact}>{cell.formatted.display}</strong>
+													) : (
+														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
+													)
 												) : cell.state === "missing" ? (
 													<span class="gap-word" data-gap-cell>
 														{missingGapWord}
@@ -189,6 +335,11 @@ const {
 						</tbody>
 					</table>
 				</section>
+				{enterpriseFootnotes.map((note) => (
+					<p class="series-diff-note" data-debt-enterprise-footnote>
+						{note}
+					</p>
+				))}
 				<p class="csv-row">
 					<a class="csv-link" href={debt.csvHref} download={debt.csvFileName} data-dev-csv="debt">
 						{csvLabel}

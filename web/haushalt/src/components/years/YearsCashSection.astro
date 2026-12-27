@@ -12,6 +12,7 @@ interface Props {
 	idPrefix: string;
 	cash: CashHistoryModel;
 	negativeNoteSegments?: readonly TermTextSegment[];
+	thirdPartyNoteSegments?: readonly TermTextSegment[];
 	sourcePrefix: string;
 	dataHref: string;
 	dataLinkLabel: string;
@@ -38,6 +39,7 @@ const {
 	idPrefix,
 	cash,
 	negativeNoteSegments,
+	thirdPartyNoteSegments,
 	sourcePrefix,
 	dataHref,
 	dataLinkLabel,
@@ -76,6 +78,12 @@ const {
 		{negativeNoteSegments && (
 			<p class="series-diff-note" data-cash-negative-note>
 				<TermText segments={negativeNoteSegments} />
+			</p>
+		)}
+
+		{(thirdPartyNoteSegments || cash.thirdPartyNote) && (
+			<p class="series-diff-note" data-cash-third-party-note>
+				{thirdPartyNoteSegments ? <TermText segments={thirdPartyNoteSegments} /> : cash.thirdPartyNote}
 			</p>
 		)}
 

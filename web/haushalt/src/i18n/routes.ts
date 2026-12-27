@@ -147,6 +147,13 @@ export function trendCashRoute(locale: Locale): string {
 	return `${trendRoute(locale)}#${cashSectionAnchor}`;
 }
 
+export const reservesSectionAnchor = "ruecklagen";
+
+/** Address of the equity & reserves history section on the unified trend page. */
+export function trendReservesRoute(locale: Locale): string {
+	return `${trendRoute(locale)}#${reservesSectionAnchor}`;
+}
+
 export const statisticsPathSegment = {
 	de: "statistik",
 	en: "statistics",
@@ -561,6 +568,11 @@ export function trendInvestmentsCsvFileName(locale: Locale): string {
 /** The file name the cash balance over the years table is saved under as CSV. */
 export function cashHistoryCsvFileName(locale: Locale): string {
 	return locale === "de" ? "kassenbestand-verlauf.csv" : "cash-balance-trend.csv";
+}
+
+/** The file name the equity & reserves over the years table is saved under as CSV. */
+export function reservesHistoryCsvFileName(locale: Locale): string {
+	return locale === "de" ? "eigenkapital-ruecklagen-verlauf.csv" : "equity-reserves-trend.csv";
 }
 
 /** The file name a fiscal year's operating payments table (rows 1–17 & 36) is saved under as CSV. */

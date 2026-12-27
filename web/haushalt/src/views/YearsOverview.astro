@@ -18,6 +18,7 @@ import Trail from "../components/Trail.astro";
 import YearsCashSection from "../components/years/YearsCashSection.astro";
 import YearsDebtSection from "../components/years/YearsDebtSection.astro";
 import YearsInvestmentsSection from "../components/years/YearsInvestmentsSection.astro";
+import YearsReservesSection from "../components/years/YearsReservesSection.astro";
 import YearsResultSection from "../components/years/YearsResultSection.astro";
 import YearsSourceBox from "../components/years/YearsSourceBox.astro";
 import YearsTasksSection from "../components/years/YearsTasksSection.astro";
@@ -41,8 +42,10 @@ import {
 	getFinanceStats,
 	getIncome,
 	getPopulation,
+	getSchedules,
 	getSeries,
 	getSupplements,
+	listDocuments,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
 	resolveMunicipality,
@@ -51,10 +54,16 @@ import { getNavigableYears, isAccountsOnlyActual } from "../lib/budget.ts";
 import { adaptBudgetYearsStatement } from "../lib/budget-statement.ts";
 import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
-import { prepareDevelopmentPageModel } from "../lib/development.ts";
+import {
+	prepareDevelopmentPageModel,
+	SHARED_CHART_WIDTH,
+	SHARED_PAD_LEFT,
+	SHARED_PAD_RIGHT,
+} from "../lib/development.ts";
 import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
+import { prepareReservesSectionModel, prepareScheduleDebtSection } from "../lib/schedules.ts";
 import type { OfficialDocumentLink, ResultLeadPart, ResultPerCapitaPart, TasksSentencePart } from "../lib/statement.ts";
 import {
 	collectPageSupplements,
@@ -90,17 +99,29 @@ const dev = t.development;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, seriesPayload, supplementsPayload, caveatsPayload, population, financeStats, areasEn, accountingSwitch] =
-	await Promise.all([
-		getBudget(selected.area.ars),
-		getSeries(selected.area.ars),
-		getSupplements(selected.area.ars),
-		getCaveats(selected.area.ars),
-		getPopulation(selected.area.ars, selected.area.name),
-		getFinanceStats(selected.area.ars, selected.area.name),
-		loadAreaEnglishNames(selected.area.ars),
-		loadAccountingSwitch(selected.area.ars),
-	]);
+const [
+	budget,
+	docList,
+	seriesPayload,
+	supplementsPayload,
+	caveatsPayload,
+	population,
+	financeStats,
+	schedules,
+	areasEn,
+	accountingSwitch,
+] = await Promise.all([
+	getBudget(selected.area.ars),
+	listDocuments(selected.area.ars),
+	getSeries(selected.area.ars),
+	getSupplements(selected.area.ars),
+	getCaveats(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	getSchedules(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
+	loadAccountingSwitch(selected.area.ars),
+]);
 const newestNavYear = getNavigableYears(budget)[0] ?? null;
 const [snapshots, accountsDocsByYear, newestIncome, cashInputs] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
@@ -108,7 +129,7 @@ const [snapshots, accountsDocsByYear, newestIncome, cashInputs] = await Promise.
 	newestNavYear ? getIncome(selected.area.ars, newestNavYear.fiscal_year) : Promise.resolve(null),
 	loadCashHistoryInputs(selected.area.ars, budget),
 ]);
-const cashModel = prepareCashHistoryModel(cashInputs, locale);
+const cashModel = prepareCashHistoryModel({ ...cashInputs, schedules }, locale);
 const hasIncomeLevies = Boolean(newestNavYear && newestIncome?.default.levies && !isAccountsOnlyActual(newestNavYear));
 const newestPlanDoc = [...snapshots.values()].sort((a, b) => b.planYear - a.planYear)[0]?.document ?? null;
 const officialDocLink: OfficialDocumentLink | null = newestPlanDoc
@@ -142,8 +163,22 @@ const devModel = financeStats
 			accountingSwitch,
 			locale,
 			hasIncomeLevies,
+			schedules,
+			documents: docList.documents,
 		})
 	: null;
+const standaloneScheduleDebt =
+	!devModel && schedules
+		? prepareScheduleDebtSection({
+				schedules,
+				documents: docList.documents,
+				municipality: budget.area.name,
+				yearsAsc: [],
+				locale,
+			})
+		: null;
+const debtSection = devModel?.debt ?? standaloneScheduleDebt;
+const reservesModel = prepareReservesSectionModel(schedules, docList.documents, locale);
 
 const { meta, newestActual, newestPlan } = trend;
 const trendInvestments = prepareTrendInvestments(seriesPayload.investments_years, locale);
@@ -192,11 +227,20 @@ const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName }
 
 const heroTermTracker = createSectionTermTracker(locale, "years-hero");
 const yearsTermTracker = createSectionTermTracker(locale, "years-result");
+const debtTermTracker = createSectionTermTracker(locale, "years-debt");
 const tasksTermTracker = createSectionTermTracker(locale, "years-tasks");
 const trendSuppTracker = createSectionTermTracker(locale, "years-supp");
 const cashTermTracker = createSectionTermTracker(locale, "years-cash");
+const reservesTermTracker = createSectionTermTracker(locale, "years-reserves");
 
 const breaksIntroSegments = devModel ? annotateTextWithTerms(dev.breaksIntro, heroTermTracker) : undefined;
+const debtSentenceSegments =
+	debtSection && (debtSection.scheduleSources?.length ?? 0) > 0
+		? annotateTextWithTerms(debtSection.sentence, debtTermTracker)
+		: undefined;
+const debtMaturitySentenceSegments = debtSection?.maturity
+	? annotateTextWithTerms(debtSection.maturity.sentence, debtTermTracker)
+	: undefined;
 const newestYearNoteSegments = trend.newestYearNote
 	? annotateTextWithTerms(trend.newestYearNote.text, yearsTermTracker)
 	: undefined;
@@ -212,6 +256,18 @@ const planningPopLegendSegments = trend.planningPopLegend
 const cashNegativeNoteSegments = cashModel?.negativePlanNote
 	? annotateTextWithTerms(cashModel.negativePlanNote, cashTermTracker)
 	: undefined;
+const cashThirdPartyNoteSegments = cashModel?.thirdPartyNote
+	? annotateTextWithTerms(cashModel.thirdPartyNote, cashTermTracker)
+	: undefined;
+const reservesAnswerSegments = reservesModel
+	? annotateTextWithTerms(reservesModel.answerSentence, reservesTermTracker)
+	: undefined;
+const reservesExplainerSegments = reservesModel
+	? annotateTextWithTerms(reservesModel.explainerSentence, reservesTermTracker)
+	: undefined;
+const reservesProvisionsSegments = reservesModel?.provisionsSentence
+	? annotateTextWithTerms(reservesModel.provisionsSentence, reservesTermTracker)
+	: undefined;
 
 const whyNotText = devModel
 	? devModel.whyNotFurther.body
@@ -224,7 +280,7 @@ const whyNotText = devModel
 		: null;
 const whyNotSegments = whyNotText ? annotateTextWithTerms(whyNotText, tasksTermTracker) : undefined;
 
-const debtSources = devModel?.debt ? resolveSectionSources(devModel.sources, devModel.debt.sourceKeys) : [];
+const debtSources = devModel && debtSection ? resolveSectionSources(devModel.sources, debtSection.sourceKeys) : [];
 const taxesSources = devModel?.taxes ? resolveSectionSources(devModel.sources, devModel.taxes.sourceKeys) : [];
 const taxRatesSources = devModel?.taxRates ? resolveSectionSources(devModel.sources, devModel.taxRates.sourceKeys) : [];
 const districtSources = devModel?.districtState
@@ -369,8 +425,9 @@ if (!resultTable) {
 const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
 const heroLeadText = buildYearsHeroLead(
 	{
-		hasDebt: Boolean(devModel?.debt),
+		hasDebt: Boolean(debtSection),
 		hasCash: cashModel !== null,
+		hasReserves: reservesModel !== null,
 		hasTaxes: Boolean(devModel?.taxes),
 		hasTaxRates: Boolean(devModel?.taxRates),
 		hasDistrictState: Boolean(devModel?.districtState),
@@ -489,7 +546,7 @@ const invSupplementShortTag =
 						<li>
 							<a class="jump-link" href="#ergebnis">{tr.jumpResult}</a>
 						</li>
-						{devModel?.debt && (
+						{debtSection && (
 							<li>
 								<a class="jump-link" href="#schulden">
 									{dev.jumpDebt}
@@ -500,6 +557,13 @@ const invSupplementShortTag =
 							<li>
 								<a class="jump-link" href="#kasse">
 									{tr.jumpCash}
+								</a>
+							</li>
+						)}
+						{reservesModel && (
+							<li>
+								<a class="jump-link" href="#ruecklagen">
+									{tr.jumpReserves}
 								</a>
 							</li>
 						)}
@@ -580,30 +644,38 @@ const invSupplementShortTag =
 		/>
 
 		{/* 2. DEBT */}
-		{devModel?.debt && (
+		{debtSection && (
 			<YearsDebtSection
 				idPrefix={`dev-debt-${locale}`}
-				debt={devModel.debt}
-				chartWidth={devModel.chartWidth}
-				chartPadLeft={devModel.chartPadLeft}
-				chartPadRight={devModel.chartPadRight}
+				debt={debtSection}
+				sentenceSegments={debtSentenceSegments}
+				maturitySentenceSegments={debtMaturitySentenceSegments}
+				chartWidth={devModel?.chartWidth ?? SHARED_CHART_WIDTH}
+				chartPadLeft={devModel?.chartPadLeft ?? SHARED_PAD_LEFT}
+				chartPadRight={devModel?.chartPadRight ?? SHARED_PAD_RIGHT}
 				sources={debtSources}
 				sourcePrefix={tr.sectionSourcePrefix}
 				sourceLang={dataLang}
-				statsLink={{
-					appendixText: tr.sectionSourceStatsAppendix,
-					href: statsHref,
-					label: t.nav.statistics,
-				}}
+				statsLink={
+					devModel
+						? {
+								appendixText: tr.sectionSourceStatsAppendix,
+								href: statsHref,
+								label: t.nav.statistics,
+							}
+						: null
+				}
+				dataHref={routes.data[locale]}
+				dataLinkLabel={t.source.dataLinkLabel}
 				breaksIntroSegments={breaksIntroSegments}
-				tableSummary={fill(dev.tableSummary, { title: devModel.debt.tableTitle })}
+				tableSummary={fill(dev.tableSummary, { title: debtSection.tableTitle })}
 				colYear={dev.colYear}
 				colBreak={dev.colBreak}
 				missingGapWord={dev.missingGapWord}
 				notCollectedWord={dev.notCollectedWord}
 				notCollectedAlt={dev.notCollectedAlt}
 				noBreakAlt={dev.noBreakAlt}
-				csvLabel={fill(dev.csvDownloadLabel, { title: devModel.debt.tableTitle })}
+				csvLabel={fill(dev.csvDownloadLabel, { title: debtSection.tableTitle })}
 				csvMeta={t.financeStats.csvMeta}
 				breakLegendLabel={dev.breakLegend}
 				planLegendLabel={dev.planLegend}
@@ -620,6 +692,7 @@ const invSupplementShortTag =
 				idPrefix={`years-cash-${locale}`}
 				cash={cashModel}
 				negativeNoteSegments={cashNegativeNoteSegments}
+				thirdPartyNoteSegments={cashThirdPartyNoteSegments}
 				sourcePrefix={tr.sectionSourcePrefix}
 				dataHref={routes.data[locale]}
 				dataLinkLabel={t.source.dataLinkLabel}
@@ -640,6 +713,33 @@ const invSupplementShortTag =
 				chartWidth={devModel?.chartWidth}
 				chartPadLeft={devModel?.chartPadLeft}
 				chartPadRight={devModel?.chartPadRight}
+			/>
+		)}
+
+		{/* 2c. RESERVES & PROVISIONS: How much has the municipality set aside? */}
+		{reservesModel && (
+			<YearsReservesSection
+				idPrefix={`years-reserves-${locale}`}
+				reserves={reservesModel}
+				answerSegments={reservesAnswerSegments}
+				explainerSegments={reservesExplainerSegments}
+				provisionsSegments={reservesProvisionsSegments}
+				sourcePrefix={tr.sectionSourcePrefix}
+				dataHref={routes.data[locale]}
+				dataLinkLabel={t.source.dataLinkLabel}
+				colYear={dev.colYear}
+				missingGapWord={dev.missingGapWord}
+				notCollectedWord={dev.notCollectedWord}
+				notCollectedAlt={dev.notCollectedAlt}
+				breakLegendLabel={dev.breakLegend}
+				planLegendLabel={dev.planLegend}
+				accountsLegendLabel={dev.accountsLegend}
+				accountsPlanLegendLabel={dev.accountsPlanLegend}
+				accountsShortLabel={dev.accountsShortLabel}
+				planShortLabel={dev.planShortLabel}
+				chartWidth={devModel?.chartWidth ?? SHARED_CHART_WIDTH}
+				chartPadLeft={devModel?.chartPadLeft ?? SHARED_PAD_LEFT}
+				chartPadRight={devModel?.chartPadRight ?? SHARED_PAD_RIGHT}
 			/>
 		)}
 

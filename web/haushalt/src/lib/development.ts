@@ -26,6 +26,7 @@ import {
 	type AccountingSwitchConfig,
 	type Budget,
 	type BudgetTaxLevyLine,
+	type Document,
 	FINANCE_STATS_REFREEZE_HINT,
 	type FinanceIndicatorSeries,
 	type FinanceStats,
@@ -33,6 +34,7 @@ import {
 	type Population,
 	type SeriesBreak,
 	type SeriesList,
+	type StatutorySchedules,
 } from "./api/index.ts";
 import { canonicalIncomeKindView, canonicalYearView, getNavigableYears } from "./budget.ts";
 import { INCOME_SLOT, incomeColour, shadeForRank } from "./colours.ts";
@@ -51,6 +53,7 @@ import {
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import { extractScheduleDebtData, prepareScheduleDebtSection } from "./schedules.ts";
 import type {
 	ChartBreakMarker,
 	ChartYTick,
@@ -324,6 +327,10 @@ export interface PrepareDevelopmentInput {
 	locale: Locale;
 	/** Whether the newest navigable year's income page renders the levies section (`#kreis-und-land` / `#district-and-state`). */
 	hasIncomeLevies?: boolean;
+	/** Optional released statutory schedules (`getSchedules`) for core-budget debt & maturities. */
+	schedules?: StatutorySchedules | null;
+	/** Optional released document list for linking printed-sum disclosures to official documents. */
+	documents?: readonly Document[];
 }
 
 interface TaxDisplayStyle {
@@ -390,6 +397,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const overviewBreaks = extractBudgetHistoryBreaks(budgetHistory?.breaks, locale);
 
 	// 1. Collect one shared continuous year axis spanning both datasets shown on the page.
+	const extractedScheduleDebt = extractScheduleDebtData(input.schedules);
 	const allYears: number[] = [];
 	if (history.year_span.years.length > 0) {
 		allYears.push(history.year_span.first_year, history.year_span.last_year);
@@ -398,6 +406,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		for (const pt of ln.overview_results) allYears.push(pt.fiscal_year);
 		for (const pt of ln.overview_plans) allYears.push(pt.fiscal_year);
 		for (const pt of ln.accounts_results) allYears.push(pt.fiscal_year);
+	}
+	if (extractedScheduleDebt) {
+		allYears.push(extractedScheduleDebt.firstAuditedYear, extractedScheduleDebt.lastAuditedYear);
+		if (extractedScheduleDebt.lastPlannedYear !== null) {
+			allYears.push(extractedScheduleDebt.lastPlannedYear);
+		}
 	}
 
 	const budgetYears = (budget.years ?? []).map((fy) => fy.fiscal_year);
@@ -477,8 +491,18 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// Draw the single primary per-resident series chosen by `finanzstatistik`.
 	const drawnPerResSeries = primaryDebtPerRes;
 
-	let debtSection: DebtHistorySection | null = null;
-	if (debtTotal || debtWegweiser || debtStatPerRes) {
+	let debtSection: DebtHistorySection | null = extractedScheduleDebt
+		? prepareScheduleDebtSection({
+				schedules: input.schedules,
+				financeStats,
+				debtTotalSeries: debtTotal,
+				documents: input.documents ?? [],
+				municipality,
+				yearsAsc,
+				locale,
+			})
+		: null;
+	if (!debtSection && (debtTotal || debtWegweiser || debtStatPerRes)) {
 		const totalPtMap = pointMap(debtTotal);
 		const nonPublicPtMap = pointMap(debtNonPublic);
 		const wegPtMap = pointMap(debtWegweiser);

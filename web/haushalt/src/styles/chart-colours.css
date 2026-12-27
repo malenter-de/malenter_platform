@@ -883,7 +883,9 @@ span.other-swatch {
 			.leg-hollow,
 			.bar-dots,
 			.bar-stripes,
-			.leg-expense-tasks
+			.leg-expense-tasks,
+			.debt-maturity-seg,
+			.debt-maturity-swatch
 		) {
 		forced-color-adjust: none;
 		outline: 1px solid CanvasText;
@@ -925,7 +927,7 @@ span.other-swatch {
 		stroke-width: 2px;
 	}
 
-	#main :is(.bar-track-wrap, .flow-tip) {
+	#main :is(.bar-track-wrap, .flow-tip, .debt-maturity-bar) {
 		border-color: CanvasText;
 	}
 }

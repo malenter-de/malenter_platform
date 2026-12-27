@@ -165,9 +165,10 @@ function buildHistoryLayout(isNarrow: boolean) {
 		const padTop = cursorY + titleOffset + breakOffset;
 		const panelBottom = cursorY + basePanelHeight + titleExtraH - (isLast ? padBottom : 14);
 
-		const maxTick = panel.yTicks.length > 0 ? Math.max(...panel.yTicks.map((t) => t.value)) : 100;
+		const minTick = panel.yTicks.length > 0 ? Math.min(0, ...panel.yTicks.map((t) => t.value)) : 0;
+		const maxTick = panel.yTicks.length > 0 ? Math.max(0, ...panel.yTicks.map((t) => t.value)) : 100;
 		const yScale = scaleLinear()
-			.domain([0, maxTick <= 0 ? 100 : maxTick])
+			.domain([minTick, maxTick <= minTick ? minTick + 100 : maxTick])
 			.range([panelBottom, padTop]);
 
 		const lineGen = line<HistoryPoint>()

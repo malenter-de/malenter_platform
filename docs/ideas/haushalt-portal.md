@@ -321,11 +321,34 @@ first screen is simple, and nothing is hidden behind it.
    year's other basis and the year before on the same basis, both for
    itself and for its parts. The main navigation item *Über die Jahre*
    (*Over the years*) leads to one canonical page (`/verlauf/`, English
-   `/en/trend/`) that answers six questions in fixed order — each with
+   `/en/trend/`) that answers up to seven questions in fixed order — each with
    a question headline, one answer sentence, one picture, one line of
    source, and a closed `<details data-print-expand>` table that opens:
    (1) result (more spent than taken in?, including planning years as
-   dashed outlines and a column of their own), (2) debt, (3) cash
+   dashed outlines and a column of their own), (2) debt (`#schulden`:
+   where `getSchedules` carries audited `total_debt_nr17` figures, one
+   core-budget line `core_loans + cash_loans` runs from the oldest
+   official-statistics year up to the year before the first audited
+   schedule figure, breaks visibly with one plain sentence for the
+   source change, continues with audited schedule figures, and draws
+   years after the newest audited year in the chart's own plan style;
+   a missing part omits the sum rather than treating it as zero; the
+   answer sentence above — shared by one function with `/fragen/` Q2
+   and the compact assistant briefs — states the newest audited year,
+   the same-scope per-resident figure only where the API carries it
+   for that scope, and the last planned year under the condition that
+   everything is built and borrowed as planned, naming the short-term
+   cash-loans part without judging words or percentages across a break;
+   the foldable table lists investment loans, cash loans and their sum
+   with enterprise debt (`public_institutions_gt50`,
+   `municipal_enterprises` with printed footnotes) clearly separated
+   and never added, while publisher-comparison columns stay on
+   `/statistik/`; beneath the chart, `liabilities_maturity`
+   (`investment_loans`: under one year, one to five years, over five
+   years) shows when the newest accounts' investment loans fall due,
+   using the known foldable notice pattern whenever printed parts and
+   sum differ without inventing values; municipalities without
+   schedules keep `#schulden` as before), (3) cash
    (*"Wie viel Geld ist am Jahresende in der Kasse?"* / *"How much cash
    is in the account at year-end?"*, `#kasse`, directly behind `#schulden`,
    built to the same narrow-viewport geometry and 12 px minimum rendered
@@ -345,14 +368,25 @@ first screen is simple, and nothing is hidden behind it.
    both plotted endpoints come from that document, with no divider or
    note between the last annual accounts and the plan; `unfilled` result
    columns are never drawn or printed as 0; rows 46 and 47 carry their
-   statutory non-budgetary outflow/inflow names; and a negative planned
+   statutory non-budgetary outflow/inflow names; a negative planned
    balance gets one sentence directly after the answer explaining
    *Kassenkredit* / *cash loan* and that a plan is no account forecast —
-   no cap yet, and no new card on `/`), (4) taxes and tax rates, (5)
-   levies to district and state, and (6) tasks (linking to per-task
-   pages `/verlauf/aufgabe/{node}/`, English `/en/trend/task/{node}/`),
-   followed by whole-budget investments and loans (`#investitionen` /
-   `#investments`).
+   no cap yet, and no new card on `/`; where `third_party_funds_memo`
+   carries `third_party_closing`, one plain sentence notes how much of
+   the cash balance belongs to others, while `cash_flow_memo`
+   `redemption_*` rows are not shown), (4) reserves and provisions
+   (*"Wie viel hat die Gemeinde zurückgelegt?"* / *"How much has the
+   municipality set aside?"*, `#ruecklagen`, directly behind `#kasse`,
+   omitted when no equity schedule exists: `equity_reserves_5yr`
+   (`equity_total`) as a chart with its components (`general_reserve`,
+   `result_reserve`, `carried_forward_deficit`, `annual_result`) in the
+   foldable table and CSV, one sentence explaining that equity is not
+   money in the bank, and one sentence below naming `provisions_total`
+   from `reserves_provisions_nr4`, above all pensions), (5) taxes and
+   tax rates, (6) levies to district and state, and (7) tasks (linking
+   to per-task pages `/verlauf/aufgabe/{node}/`, English
+   `/en/trend/task/{node}/`), followed by whole-budget investments and
+   loans (`#investitionen` / `#investments`).
    **Annual-accounts cash flows, carry-overs, restatements and the whole
    budget's own tables** (Kyell, 2026-12-25): (a) *Carried-over
    authorisations* (`role: carryover` of `getAccounts`) stand on

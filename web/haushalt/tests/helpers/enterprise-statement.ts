@@ -21,6 +21,7 @@ import {
 	type ExplorerRow,
 	type ExplorerSegment,
 	type OverviewChartSlotInput,
+	type ReservesHistorySection,
 	type ResultAnswerText,
 	type StatementBasis,
 	type StatementView,
@@ -549,5 +550,146 @@ export function buildEnterpriseDebtSection(locale: Locale): DebtHistorySection {
 		sourceKeys: ["annual-report"],
 		csvHref: "data:text/csv;charset=utf-8,year,debt",
 		csvFileName: "waermenetz-ostsee-schulden.csv",
+	};
+}
+
+export function buildEnterpriseReservesSection(locale: Locale): ReservesHistorySection {
+	const eq2024 = 1_850_000;
+	const eq2025 = 2_170_000;
+	return {
+		sectionId: "ruecklagen",
+		heading:
+			locale === "de"
+				? "Wärmenetz Ostsee GmbH: Wie viel wurde zurückgelegt?"
+				: "Wärmenetz Ostsee GmbH: how much has been set aside?",
+		answerSentence:
+			locale === "de"
+				? `Das Eigenkapital betrug Ende 2025 ${formatEuroShort(eq2025, locale)} (2024: ${formatEuroShort(eq2024, locale)}).`
+				: `Equity stood at ${formatEuroShort(eq2025, locale)} at the end of 2025 (2024: ${formatEuroShort(eq2024, locale)}).`,
+		explainerSentence:
+			locale === "de"
+				? "Eigenkapital ist kein Geld auf dem Konto, sondern der rechnerische Überschuss des Vermögens über die Schulden."
+				: "Equity is not money in the bank; it is the accounting excess of assets over liabilities.",
+		provisionsSentence:
+			locale === "de"
+				? "Für spätere Verpflichtungen bestanden 2025 Rückstellungen von 420.000 €."
+				: "For obligations due later, provisions stood at €420,000 in 2025.",
+		chart: {
+			captionTitle: locale === "de" ? "Eigenkapital 2024–2025" : "Equity 2024–2025",
+			description: "",
+			altSentence: locale === "de" ? "Eigenkapital 2024 bis 2025." : "Equity from 2024 to 2025.",
+			years: [2024, 2025],
+			panels: [
+				{
+					id: "equity-eur",
+					unitLabel: "€",
+					yTicks: [
+						{ value: 0, label: "0 €" },
+						{ value: 2_500_000, label: formatEuroShort(2_500_000, locale) },
+					],
+					breaks: [],
+					gapYears: [],
+					series: [
+						{
+							id: "equity-total",
+							label: locale === "de" ? "Eigenkapital" : "Equity",
+							unitLabel: "€",
+							colorSlot: "neutral",
+							colorShade: 1,
+							lineStyle: "solid",
+							markerShape: "circle",
+							seriesKind: "accounts",
+							connectLine: true,
+							breakYears: [],
+							gapYears: [],
+							points: [
+								{
+									year: 2024,
+									value: eq2024,
+									display: formatEuroShort(eq2024, locale),
+									exact: formatEuroExact(eq2024, locale),
+									markAlt: `2024: ${formatEuroExact(eq2024, locale)}`,
+								},
+								{
+									year: 2025,
+									value: eq2025,
+									display: formatEuroShort(eq2025, locale),
+									exact: formatEuroExact(eq2025, locale),
+									markAlt: `2025: ${formatEuroExact(eq2025, locale)}`,
+								},
+							],
+						},
+					],
+				},
+			],
+			breakNotes: [],
+			hasPlanMarkers: false,
+			hasAccountsSeries: true,
+			hasGapLabels: false,
+		},
+		columns: [
+			{ key: "capital_reserve", label: locale === "de" ? "Kapitalrücklage" : "Capital reserve" },
+			{ key: "equity_total", label: locale === "de" ? "Eigenkapital gesamt" : "Total equity", isTotal: true },
+		],
+		tableTitle: locale === "de" ? "Eigenkapital" : "Equity",
+		tableSummary: locale === "de" ? "Eigenkapital als Tabelle" : "Equity as a table",
+		tableRegionLabel:
+			locale === "de" ? "Eigenkapitaltabelle Wärmenetz Ostsee GmbH" : "Equity table Wärmenetz Ostsee GmbH",
+		tableCaption: locale === "de" ? "Eigenkapital 2024–2025" : "Equity 2024–2025",
+		tableRows: [
+			{
+				year: 2024,
+				cells: [
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroPlain(1_500_000, locale),
+							exact: formatEuroExact(1_500_000, locale),
+							unitLabel: "€",
+						},
+					},
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroPlain(eq2024, locale),
+							exact: formatEuroExact(eq2024, locale),
+							unitLabel: "€",
+						},
+					},
+				],
+			},
+			{
+				year: 2025,
+				cells: [
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroPlain(1_500_000, locale),
+							exact: formatEuroExact(1_500_000, locale),
+							unitLabel: "€",
+						},
+					},
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroPlain(eq2025, locale),
+							exact: formatEuroExact(eq2025, locale),
+							unitLabel: "€",
+						},
+					},
+				],
+			},
+		],
+		sources: [
+			{
+				sha256: "e".repeat(64),
+				label: locale === "de" ? "Jahresabschluss 2025" : "Annual statement 2025",
+				href: "/unternehmen/waermenetz-ostsee/daten/2025/",
+			},
+		],
+		csvHref: "data:text/csv;charset=utf-8,year,equity",
+		csvFileName: "waermenetz-ostsee-eigenkapital.csv",
+		csvLabel: "CSV",
+		csvMeta: "UTF-8",
 	};
 }
