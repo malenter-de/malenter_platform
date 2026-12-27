@@ -1,44 +1,26 @@
 // Pure SVG geometry and label-placement engine for LineChart.svelte.
-// This is the SOLE file under web/wahlen/src/ permitted by
-// scripts/check-no-arithmetic.mjs to compute positions: proportional date-to-X
-// coordinates, Y-axis scale and ticks, straight polyline segments (never
-// smoothed), deduplicated break markers, and non-overlapping end-label lanes.
-// It receives pre-computed values (such as shares) for Y scaling only; it never
-// computes sums, shares, changes, or vote counts.
+// Permitted by scripts/check-no-arithmetic.mjs solely to compute visual
+// positions: proportional date-to-X coordinates, Y-axis scale and ticks,
+// straight polyline segments (never smoothed), deduplicated break markers,
+// non-overlapping end-label lanes, and interactive year hit targets.
+// Never computes sums, shares, changes, or vote counts.
 
 import type {
 	ChartLayout,
 	ChartLayoutOptions,
 	ChartSeriesInput,
+	ChartYearTargetInput,
 	LayoutBreak,
 	LayoutEndLabel,
 	LayoutPoint,
 	LayoutSeries,
+	LayoutYearTarget,
 	MarkerShape,
 } from "./chart-types.ts";
 
-export type {
-	ChartLayout,
-	ChartLayoutOptions,
-	ChartPointInput,
-	ChartSeriesInput,
-	LayoutBreak,
-	LayoutEndLabel,
-	LayoutPoint,
-	LayoutSeries,
-	MarkerShape,
-} from "./chart-types.ts";
+export type * from "./chart-types.ts";
 
-const DASH_PATTERNS: readonly (string | null)[] = [
-	null,
-	"8 4",
-	"4 3",
-	"8 3 2 3",
-	"2 3",
-	"10 3 2 2 2 3",
-	"6 3.5",
-	"5 2 1.5 2",
-];
+const REFERENCE_DASH_PATTERN = "6 4";
 const MARKER_SHAPES: readonly MarkerShape[] = [
 	"circle",
 	"square",
@@ -100,44 +82,124 @@ function wrapLabelName(text: string, maxChars?: number, wrap?: boolean, secondLi
 	return lines.map((items, idx) => clipLabel(joinTokens(items), idx === lines.length - 1 ? line2Max : line1Max));
 }
 
-function chooseYMax(maxVal: number, floor: number, forceYMax?: number): number {
-	if (forceYMax !== undefined) return forceYMax;
-	if (maxVal <= 0) return floor;
-	if (maxVal <= 10 && floor <= 10) return Math.max(floor, Math.ceil(maxVal / 2) * 2);
-	return Math.min(100, Math.max(floor, Math.ceil((maxVal + 2) / 10) * 10));
+function chooseNiceCountScale(maxVal: number): { yMax: number; step: number } {
+	const ceiling = Math.max(maxVal, 4);
+	const rawStep = ceiling / 4;
+	const mag = 10 ** Math.floor(Math.log10(rawStep));
+	const norm = rawStep / mag;
+	const stepMult = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+	const step = Math.max(1, Math.round(stepMult * mag));
+	const yMax = Math.max(step, Math.ceil(ceiling / step) * step);
+	return { yMax, step };
 }
 
-function buildYTicks(yMax: number, plotTop: number, plotBottom: number) {
+function chooseYScale(
+	maxVal: number,
+	floor: number,
+	scaleMode: "percent" | "count",
+	forceYMax?: number,
+): { yMax: number; step: number } {
+	if (scaleMode === "count") {
+		if (forceYMax !== undefined) {
+			const { step } = chooseNiceCountScale(forceYMax);
+			return { yMax: forceYMax, step };
+		}
+		return chooseNiceCountScale(maxVal);
+	}
+	let yMax: number;
+	if (forceYMax !== undefined) yMax = forceYMax;
+	else if (maxVal <= 0) yMax = floor;
+	else if (maxVal <= 10 && floor <= 10) yMax = Math.max(floor, Math.ceil(maxVal / 2) * 2);
+	else yMax = Math.min(100, Math.max(floor, Math.ceil((maxVal + 2) / 10) * 10));
 	const step = yMax <= 12 ? 2 : yMax <= 25 ? 5 : yMax <= 60 ? 10 : 20;
+	return { yMax, step };
+}
+
+function buildYTicks(
+	yMax: number,
+	step: number,
+	plotTop: number,
+	plotBottom: number,
+	formatYTick?: (value: number) => string,
+) {
+	const fmt = formatYTick ?? ((v: number) => `${v}`);
 	const plotHeight = plotBottom - plotTop;
 	const ticks: { value: number; y: number; label: string }[] = [];
 	for (let v = 0; v <= yMax; v += step)
-		ticks.push({ value: v, y: round1(plotBottom - (v / yMax) * plotHeight), label: `${v}` });
-	if (ticks[ticks.length - 1]?.value !== yMax) ticks.push({ value: yMax, y: round1(plotTop), label: `${yMax}` });
+		ticks.push({ value: v, y: round1(plotBottom - (v / yMax) * plotHeight), label: fmt(v) });
+	if (ticks[ticks.length - 1]?.value !== yMax) ticks.push({ value: yMax, y: round1(plotTop), label: fmt(yMax) });
 	return ticks;
 }
 
+/** Shared year-tick thinning rule: keep first & last, greedily pick intermediate ticks >= minTickGap apart. */
+export function thinPositionedTicks<T extends { readonly x: number; readonly year: string }>(
+	candidates: readonly T[],
+	minTickGap: number,
+): T[] {
+	if (candidates.length === 0) return [];
+	if (candidates.length <= 2) {
+		return candidates.length === 2 && Math.abs(candidates[1].x - candidates[0].x) < minTickGap
+			? [candidates[1]]
+			: [...candidates];
+	}
+	const last = candidates[candidates.length - 1];
+	const kept: T[] = [candidates[0]];
+	for (let i = 1; i < candidates.length - 1; i++) {
+		const cand = candidates[i];
+		const prev = kept[kept.length - 1];
+		if (cand.year === prev.year && cand.x - prev.x < minTickGap * 1.4) continue;
+		if (cand.x - prev.x >= minTickGap && last.x - cand.x >= minTickGap) kept.push(cand);
+	}
+	const tail = kept[kept.length - 1];
+	if (last.x - tail.x >= minTickGap * 0.65 && (last.year !== tail.year || last.x - tail.x >= minTickGap)) {
+		kept.push(last);
+	}
+	return kept;
+}
+
 function buildXTicks(sortedDates: readonly string[], xForTime: (t: number) => number, minTickGap: number) {
-	if (sortedDates.length === 0) return [];
 	const candidates = sortedDates.map((date) => ({
 		date,
 		year: date.slice(0, 4),
 		x: round1(xForTime(parseIsoDateUtc(date))),
 	}));
-	if (candidates.length <= 2) {
-		return candidates.length === 2 && Math.abs(candidates[1].x - candidates[0].x) < minTickGap
-			? [candidates[1]]
-			: candidates;
-	}
-	const last = candidates[candidates.length - 1];
-	const kept = [candidates[0]];
-	for (let i = 1; i < candidates.length - 1; i++) {
-		const cand = candidates[i];
-		const prev = kept[kept.length - 1];
-		if (cand.x - prev.x >= minTickGap && last.x - cand.x >= minTickGap) kept.push(cand);
-	}
-	if (last.x - kept[kept.length - 1].x >= minTickGap * 0.65) kept.push(last);
-	return kept;
+	return thinPositionedTicks(candidates, minTickGap);
+}
+
+function buildYearTargets(
+	inputs: readonly ChartYearTargetInput[] | undefined,
+	xForTime: (t: number) => number,
+	plotLeft: number,
+	plotRight: number,
+	svgWidth: number,
+	minHitWidth: number,
+): LayoutYearTarget[] {
+	if (!inputs || inputs.length === 0) return [];
+	const ordered = [...inputs]
+		.map((item) => ({ ...item, time: parseIsoDateUtc(item.date), x: round1(xForTime(parseIsoDateUtc(item.date))) }))
+		.sort((a, b) => a.time - b.time || a.key.localeCompare(b.key));
+
+	return ordered.map((item, i) => {
+		const prevX = i > 0 ? ordered[i - 1].x : null;
+		const nextX = i < ordered.length - 1 ? ordered[i + 1].x : null;
+		const left = prevX !== null ? (prevX + item.x) / 2 : Math.max(plotLeft - 14, item.x - 24);
+		const right = nextX !== null ? (item.x + nextX) / 2 : Math.min(plotRight + 14, item.x + 24);
+		let hitX = left;
+		let hitWidth = right - left;
+		if (hitWidth < minHitWidth) {
+			hitWidth = minHitWidth;
+			hitX = Math.max(0, Math.min(svgWidth - hitWidth, item.x - hitWidth / 2));
+		}
+		return {
+			key: item.key,
+			date: item.date,
+			year: item.year,
+			x: item.x,
+			hitX: round1(hitX),
+			hitWidth: round1(hitWidth),
+			ariaLabel: item.ariaLabel,
+		};
+	});
 }
 
 interface PendingLabel {
@@ -176,7 +238,6 @@ function resolveEndLabels(
 		const minAllowed = sorted[i - 1].y + gapAfter(sorted[i - 1]);
 		if (sorted[i].y < minAllowed) sorted[i].y = minAllowed;
 	}
-
 	const lastIdx = sorted.length - 1;
 	if (sorted[lastIdx].y > bottomCap(sorted[lastIdx])) {
 		sorted[lastIdx].y = bottomCap(sorted[lastIdx]);
@@ -185,24 +246,19 @@ function resolveEndLabels(
 			if (sorted[i].y > maxAllowed) sorted[i].y = maxAllowed;
 		}
 	}
-
 	if (sorted[0].y < plotTop) {
 		const span = Math.max(0, bottomCap(sorted[lastIdx]) - plotTop);
 		const step = sorted.length > 1 ? Math.min(minGap, span / (sorted.length - 1)) : 0;
 		for (let i = 0; i < sorted.length; i++) sorted[i].y = plotTop + i * step;
 	}
-
 	const swatchX = round1(plotRight + 10);
 	const labelX = round1(plotRight + 18);
 	for (const item of sorted) {
 		const resolvedY = round1(item.y);
-		const displacedY = Math.abs(resolvedY - item.anchorY) > 1.5;
-		const endedEarly = plotRight - item.anchorX > 3;
-		const needsLeader = displacedY || endedEarly;
+		const needsLeader = Math.abs(resolvedY - item.anchorY) > 1.5 || plotRight - item.anchorX > 3;
 		const elbowX = round1(plotRight + 3);
-		const leaderEndX = round1(swatchX - 4);
 		const leaderPath = needsLeader
-			? `M ${item.anchorX} ${item.anchorY} L ${elbowX} ${item.anchorY} L ${elbowX} ${resolvedY} L ${leaderEndX} ${resolvedY}`
+			? `M ${item.anchorX} ${item.anchorY} L ${elbowX} ${item.anchorY} L ${elbowX} ${resolvedY} L ${round1(swatchX - 4)} ${resolvedY}`
 			: "";
 		result.set(item.seriesIndex, {
 			name: item.name,
@@ -266,28 +322,41 @@ export function computeLineChartLayout(
 	const maxTime = times[times.length - 1] ?? minTime;
 	const latestDate = sortedDates[sortedDates.length - 1] ?? null;
 
-	// Ensure plot height accommodates all end labels without vertical collision.
 	const minPlotHeightForLabels = seriesWithPoints > 1 ? (seriesWithPoints - 1) * options.minLabelGap + 18 : 60;
 	const basePlotHeight = options.height - options.padTop - options.padBottom;
 	const plotHeight = Math.max(basePlotHeight, minPlotHeightForLabels);
 	const finalHeight = round1(options.padTop + plotHeight + options.padBottom);
 
-	const plotLeft = options.padLeft;
-	const plotRight = options.width - options.padRight;
+	const scaleMode = options.yScaleMode ?? "percent";
+	const { yMax, step } = chooseYScale(maxVal, options.yMaxFloor ?? 20, scaleMode, options.forceYMax);
+
 	const plotTop = options.padTop;
 	const plotBottom = round1(plotTop + plotHeight);
+	const yTicks = buildYTicks(yMax, step, plotTop, plotBottom, options.formatYTick);
+
+	let maxTickChars = 0;
+	for (const tk of yTicks) if (tk.label.length > maxTickChars) maxTickChars = tk.label.length;
+	const padLeft =
+		scaleMode === "count" ? Math.max(options.padLeft, Math.ceil(maxTickChars * 7.6 + 12)) : options.padLeft;
+	const plotLeft = padLeft;
+	const plotRight = options.width - options.padRight;
 	const plotWidth = Math.max(10, plotRight - plotLeft);
 
 	const xForTime = (t: number): number => {
 		if (maxTime === minTime) return round1(plotLeft + plotWidth / 2);
 		return round1(plotLeft + ((t - minTime) / (maxTime - minTime)) * plotWidth);
 	};
-
-	const yMax = chooseYMax(maxVal, options.yMaxFloor ?? 20, options.forceYMax);
 	const yForValue = (v: number): number => round1(plotBottom - (Math.max(0, Math.min(yMax, v)) / yMax) * plotHeight);
 
-	const yTicks = buildYTicks(yMax, plotTop, plotBottom);
 	const xTicks = buildXTicks(sortedDates, xForTime, options.minTickGap);
+	const yearTargets = buildYearTargets(
+		options.yearTargets,
+		xForTime,
+		plotLeft,
+		plotRight,
+		options.width,
+		options.minHitWidth ?? 26,
+	);
 
 	const breakAccumulator = new Map<
 		string,
@@ -308,9 +377,10 @@ export function computeLineChartLayout(
 
 	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
 		const s = seriesInput[sIdx];
-		const styleIdx = (s.styleIndex ?? sIdx + (options.styleOffset ?? 0)) % DASH_PATTERNS.length;
-		const dashArray = DASH_PATTERNS[styleIdx] ?? null;
-		const markerShape = MARKER_SHAPES[styleIdx % MARKER_SHAPES.length] ?? "circle";
+		const styleIdx = (s.styleIndex ?? sIdx + (options.styleOffset ?? 0)) % MARKER_SHAPES.length;
+		// Lines are drawn solid; dashes stay only for the municipality beside a place.
+		const dashArray = s.dashed ? REFERENCE_DASH_PATTERN : null;
+		const markerShape = MARKER_SHAPES[styleIdx] ?? "circle";
 
 		const layoutPoints: LayoutPoint[] = [];
 		const segments: string[] = [];
@@ -358,9 +428,7 @@ export function computeLineChartLayout(
 			pendingBreakDate = null;
 			prevPlaced = placed;
 		}
-		if (currentSeg.length >= 2) {
-			segments.push(currentSeg.join(" "));
-		}
+		if (currentSeg.length >= 2) segments.push(currentSeg.join(" "));
 		if (prevPlaced !== null && pendingBreakReason !== null && pendingBreakDate !== null) {
 			const tailX = xForTime(parseIsoDateUtc(pendingBreakDate));
 			recordBreak(prevPlaced.date, pendingBreakDate, round1((prevPlaced.x + tailX) / 2), pendingBreakReason, s.label);
@@ -368,6 +436,7 @@ export function computeLineChartLayout(
 
 		const lastPoint = layoutPoints[layoutPoints.length - 1] ?? null;
 		if (lastPoint) {
+			const valueText = options.hideEndLabelValues ? "" : lastPoint.valueText;
 			const yearSuffix = latestDate && lastPoint.date !== latestDate ? `(${lastPoint.year})` : null;
 			const maxForLabel =
 				options.maxLabelChars !== undefined && yearSuffix && !options.wrapLabels
@@ -383,13 +452,15 @@ export function computeLineChartLayout(
 				yearSuffix &&
 					options.wrapLabels &&
 					maxForLabel !== undefined &&
-					lastLineLen + 1 + lastPoint.valueText.length + 1 + yearSuffix.length > maxForLabel + 3,
+					(options.hideEndLabelValues
+						? lastLineLen + 1 + yearSuffix.length > maxForLabel - 1
+						: lastLineLen + (valueText ? 1 + valueText.length : 0) + 1 + yearSuffix.length > maxForLabel + 3),
 			);
 			pendingLabels.push({
 				seriesIndex: sIdx,
 				name: nameLines.join(" "),
 				nameLines,
-				valueText: lastPoint.valueText,
+				valueText,
 				yearSuffix,
 				yearOnNewLine,
 				anchorX: lastPoint.x,
@@ -400,6 +471,7 @@ export function computeLineChartLayout(
 
 		preliminarySeries.push({
 			id: s.id,
+			partyKey: s.partyKey ?? null,
 			label: s.label,
 			fullName: s.fullName ?? s.label,
 			colourClass: s.colourClass,
@@ -417,7 +489,6 @@ export function computeLineChartLayout(
 		endLabel: endLabels.get(idx) ?? null,
 	}));
 
-	// Order breaks chronologically by X and separate any colliding badge X coordinates.
 	const rawBreaks = [...breakAccumulator.values()].sort(
 		(a, b) => a.x - b.x || a.fromDate.localeCompare(b.fromDate) || a.reason.localeCompare(b.reason),
 	);
@@ -439,8 +510,8 @@ export function computeLineChartLayout(
 		}
 	}
 	if (badgeXs.length > 1 && badgeXs[0] < minBadgeX) {
-		const step = (maxBadgeX - minBadgeX) / (badgeXs.length - 1);
-		for (let i = 0; i < badgeXs.length; i++) badgeXs[i] = minBadgeX + i * step;
+		const stepX = (maxBadgeX - minBadgeX) / (badgeXs.length - 1);
+		for (let i = 0; i < badgeXs.length; i++) badgeXs[i] = minBadgeX + i * stepX;
 	}
 	const breaks: LayoutBreak[] = rawBreaks.map((b, i) => {
 		const badgeX = round1(badgeXs[i]);
@@ -474,6 +545,7 @@ export function computeLineChartLayout(
 		yMax,
 		yTicks,
 		xTicks,
+		yearTargets,
 		series,
 		breaks,
 	};

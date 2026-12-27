@@ -4,22 +4,20 @@
 // history, turnout, postal-card share, and Start's compact turnout preview).
 // - Straight segments only (M/L), never smoothed
 // - One point per election placed at its date, never equal steps
-// - Non-overlapping end labels with name + last value
-// - Breaks stop the line with numbered markers and always-visible text notes
-// - Folded small parties open without JavaScript via native <details>
-// - Dual desktop / 320 px SVG layout without horizontal scrolling or JS
-// - Lines distinguished by colour, stroke dash pattern, and point marker shape.
+// - Solid lines with distinct marker shapes (dashes only for municipality beside a place)
+// - Optional interactive year readout, party focus chips, and share/votes switch
+//   (all states server-rendered; client script only toggles hidden/aria/classes)
+// - Complete without script and in print.
 
-import {
-	type ChartLayout,
-	type ChartSeriesInput,
-	chartBreakSignature,
-	computeLineChartLayout,
-	type MarkerShape,
-	markerPolygonPoints,
-	markerSquareBox,
-} from "../lib/chart-layout.ts";
+import { copy } from "../copy/index.ts";
+import { type ChartSeriesInput, chartBreakSignature, computeLineChartLayout } from "../lib/chart-layout.ts";
+import type { InteractiveChartModel } from "../lib/chart-readout-models.ts";
+import { formatCount } from "../lib/format.ts";
 import type { LineChartBreakAnnotations } from "../lib/term-annotations.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import LineChartReadout from "./LineChartReadout.svelte";
+import LineChartSvg from "./LineChartSvg.svelte";
 import TermText from "./TermText.svelte";
 
 export interface FoldedTableRow {
@@ -36,6 +34,8 @@ interface Props {
 	foldedTableColumns?: readonly string[];
 	foldedTableColumnBases?: readonly string[];
 	foldedTableRows?: readonly FoldedTableRow[];
+	interactive?: InteractiveChartModel | null;
+	locale?: Locale;
 	ariaLabel: string;
 	yUnit?: string;
 	compact?: boolean;
@@ -60,6 +60,8 @@ const {
 	foldedTableColumns = [],
 	foldedTableColumnBases = [],
 	foldedTableRows = [],
+	interactive = null,
+	locale = "de",
 	ariaLabel,
 	yUnit = "%",
 	compact = false,
@@ -78,21 +80,29 @@ const {
 	dataLang,
 }: Props = $props();
 
+const ct = $derived(copy[locale].charts);
+const isInteractive = $derived(Boolean(interactive && !compact && !paired));
+const yearTargets = $derived(isInteractive && interactive ? interactive.targets : undefined);
+const defaultYearKey = $derived(isInteractive && interactive ? interactive.defaultKey : undefined);
+const targetMode = $derived(isInteractive && interactive ? interactive.targetMode : "election");
+
 const WIDE_OPTS = $derived({
-	width: compact ? 340 : paired ? 480 : 680,
-	height: compact ? 186 : paired ? 190 : 284,
-	padLeft: compact ? 30 : 34,
-	padRight: compact ? 168 : paired ? 204 : 224,
+	width: compact ? 340 : paired ? 480 : isInteractive ? 560 : 680,
+	height: compact ? 186 : paired ? 190 : isInteractive ? 276 : 284,
+	padLeft: compact ? 30 : 36,
+	padRight: compact ? 168 : paired ? 204 : isInteractive ? 172 : 224,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 21 : 18,
-	minTickGap: compact ? 42 : 36,
-	maxLabelChars: compact ? 18 : 24,
-	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : 22,
+	minTickGap: compact ? 42 : 40,
+	maxLabelChars: compact ? 18 : isInteractive ? 18 : 24,
+	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : isInteractive ? 16 : 22,
 	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
+	yearTargets,
+	minHitWidth: 26,
 });
 
 const NARROW_LIMIT = 6;
@@ -100,25 +110,61 @@ const narrowPrimarySeries = $derived(series.length > NARROW_LIMIT && !paired ? s
 const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? series.slice(NARROW_LIMIT) : []);
 
 const NARROW_OPTS = $derived({
-	width: 266,
+	width: isInteractive ? 300 : 266,
 	height: compact ? 196 : paired ? 192 : 244,
-	padLeft: 28,
-	padRight: paired ? 152 : 154,
+	padLeft: isInteractive ? 30 : 28,
+	padRight: paired ? 152 : isInteractive ? 110 : 154,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 20 : 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 17 : 16,
-	maxLabelSecondLineChars: 12,
+	maxLabelChars: paired ? 17 : isInteractive ? 13 : 16,
+	maxLabelSecondLineChars: isInteractive ? 11 : 12,
 	wrapLabels: true,
+	hideEndLabelValues: isInteractive,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
+	yearTargets,
+	minHitWidth: 28,
 });
 
 const wideLayout = $derived(computeLineChartLayout(series, WIDE_OPTS));
 const narrowLayout = $derived(
 	computeLineChartLayout(narrowPrimarySeries, { ...NARROW_OPTS, canonicalBreaks: wideLayout.breaks }),
+);
+
+const votesSeries = $derived(isInteractive && interactive ? interactive.votesSeries : null);
+const narrowPrimaryVotes = $derived(
+	votesSeries
+		? votesSeries.length > NARROW_LIMIT && !paired
+			? votesSeries.slice(0, NARROW_LIMIT)
+			: votesSeries
+		: null,
+);
+const formatCountTick = $derived((v: number) => formatCount(v, locale));
+const wideVotesLayout = $derived(
+	votesSeries
+		? computeLineChartLayout(votesSeries, {
+				...WIDE_OPTS,
+				padLeft: 46,
+				yScaleMode: "count",
+				formatYTick: formatCountTick,
+				forceYMax: undefined,
+			})
+		: null,
+);
+const narrowVotesLayout = $derived(
+	narrowPrimaryVotes && wideVotesLayout
+		? computeLineChartLayout(narrowPrimaryVotes, {
+				...NARROW_OPTS,
+				padLeft: 40,
+				yScaleMode: "count",
+				formatYTick: formatCountTick,
+				forceYMax: undefined,
+				canonicalBreaks: wideVotesLayout.breaks,
+			})
+		: null,
 );
 
 function safeIdSlug(raw: string): string {
@@ -209,141 +255,154 @@ const narrowExtraLayout = $derived(
 		: null,
 );
 
-function isHollow(shape: MarkerShape): boolean {
-	return shape === "hollow-circle" || shape === "hollow-square" || shape === "hollow-diamond";
-}
-
-function isPolygon(shape: MarkerShape): boolean {
-	return shape === "diamond" || shape === "hollow-diamond" || shape === "triangle-up" || shape === "triangle-down";
-}
-
-function isSquare(shape: MarkerShape): boolean {
-	return shape === "square" || shape === "hollow-square";
-}
-
 function formatBreakPeriod(fromYear: string, toYear: string): string {
 	return fromYear === toYear ? fromYear : `${fromYear}–${toYear}`;
 }
 </script>
 
-{#snippet renderMarker(shape: MarkerShape, x: number, y: number, r: number, colourClass: string)}
-	{#if isPolygon(shape)}
-		<polygon
-			class={`chart-marker ${colourClass}`}
-			class:is-hollow={isHollow(shape)}
-			points={markerPolygonPoints(shape, x, y, r)}
-		/>
-	{:else if isSquare(shape)}
-		{@const box = markerSquareBox(x, y, r)}
-		<rect
-			class={`chart-marker ${colourClass}`}
-			class:is-hollow={isHollow(shape)}
-			x={box.x}
-			y={box.y}
-			width={box.size}
-			height={box.size}
-		/>
-	{:else}
-		<circle class={`chart-marker ${colourClass}`} class:is-hollow={isHollow(shape)} cx={x} cy={y} {r} />
-	{/if}
-{/snippet}
+<div
+	class="line-chart-block"
+	class:is-compact={compact}
+	class:is-paired={paired}
+	class:is-interactive={isInteractive}
+	data-line-chart
+	data-line-chart-interactive={isInteractive ? "true" : undefined}
+>
+	{#if isInteractive && interactive}
+		<p class="chart-hint" data-chart-control>
+			{interactive.chips.length > 1 ? (interactive.isTurnout ? ct.hintKinds : ct.hintLines) : ct.hintYearsOnly}
+		</p>
 
-{#snippet renderSvg(
-	layout: ChartLayout,
-	cssClass: string,
-	markerR: number,
-	endMarkerR: number,
-	labelAria: string,
-	describedBy?: string,
-)}
-	<svg
-		class={`line-chart-svg ${cssClass}`}
-		viewBox={`0 0 ${layout.width} ${layout.height}`}
-		role="img"
-		aria-label={labelAria}
-		aria-describedby={describedBy}
-	>
-		<g class="chart-grid" aria-hidden="true">
-			{#each layout.yTicks as tick (tick.value)}
-				<line
-					class:grid-base={tick.value === 0}
-					class="grid-line"
-					x1={layout.plotLeft}
-					x2={layout.plotRight}
-					y1={tick.y}
-					y2={tick.y}
-				/>
-				<text class="axis-label axis-y tnum" x={layout.yTickLabelX} y={tick.y} dy="0.34em" text-anchor="end">
-					{tick.label}
-				</text>
-			{/each}
-			<text class="axis-unit" x={layout.yTickLabelX} y={layout.yUnitY} text-anchor="end">{yUnit}</text>
+		{#if interactive.hasVotesSwitch || interactive.chips.length > 1}
+			<div class="chart-toolbar" data-chart-control>
+				{#if interactive.hasVotesSwitch}
+					<fieldset class="seg-switch" data-chart-unit-switch>
+						<legend class="sr-only">{ct.unitGroupLabel}</legend>
+						<button
+							type="button"
+							class="seg-btn"
+							data-chart-unit-btn="share"
+							data-announce={fill(ct.announceUnit, { unit: ct.unitShare })}
+							aria-pressed="true"
+						>
+							{ct.unitShare}
+						</button>
+						<button
+							type="button"
+							class="seg-btn"
+							data-chart-unit-btn="votes"
+							data-announce={fill(ct.announceUnit, { unit: ct.unitVotes })}
+							aria-pressed="false"
+						>
+							{ct.unitVotes}
+						</button>
+					</fieldset>
+				{/if}
 
-			{#each layout.xTicks as tick (tick.date)}
-				<line class="tick-mark" x1={tick.x} x2={tick.x} y1={layout.plotBottom} y2={layout.plotBottom} />
-				<text class="axis-label axis-x tnum" x={tick.x} y={layout.xTickLabelY} text-anchor="middle">
-					{tick.year}
-				</text>
-			{/each}
-		</g>
-
-		{#if layout.breaks.length > 0}
-			<g class="chart-break-layer" aria-hidden="true">
-				{#each layout.breaks as brk (brk.number)}
-					<line class="break-rule" x1={brk.x} x2={brk.x} y1={layout.plotTop} y2={layout.plotBottom} />
-					<rect class="break-badge-bg" x={brk.badgeRectX} y={brk.badgeRectY} width="16" height="14" rx="3" />
-					<text class="break-badge-text tnum" x={brk.badgeX} y={brk.badgeTextY} text-anchor="middle">
-						{brk.number}
-					</text>
-				{/each}
-			</g>
+				{#if interactive.chips.length > 1}
+					<fieldset class="party-chips" data-announce-clear={ct.announceAllParties} data-chart-party-chips>
+						<legend class="sr-only">{interactive.chipFilterLabel}</legend>
+						{#each interactive.chips as chip (chip.key)}
+							<button
+								type="button"
+								class={`party-chip ${chip.colourClass}`}
+								data-chart-party-btn={chip.key}
+								data-announce-select={fill(ct.announcePartySelected, { party: chip.label })}
+								aria-pressed="false"
+								title={chip.fullName !== chip.label ? chip.fullName : undefined}
+							>
+								<span class="chip-bar" aria-hidden="true"></span>
+								<span lang={interactive.isTurnout ? undefined : dataLang}>{chip.label}</span>
+							</button>
+						{/each}
+					</fieldset>
+				{/if}
+			</div>
 		{/if}
 
-		<g class="chart-series-layer">
-			{#each layout.series as s (s.id)}
-				<g class={`series-group ${s.colourClass}`} data-series-id={s.id}>
-					{#each s.segments as seg, idx (idx)}
-						<path class="series-line" d={seg} stroke-dasharray={s.dashArray ?? undefined} />
-					{/each}
+		<div class="chart-interactive-grid">
+			<div class="chart-plot-col">
+				<div class="chart-unit-panel" data-chart-unit-panel="share">
+					<LineChartSvg
+						layout={wideLayout}
+						cssClass="chart-svg-wide"
+						markerR={3.8}
+						endMarkerR={3.1}
+						{yUnit}
+						{ariaLabel}
+						describedBy={activeBreaksId}
+						{dataLang}
+						{defaultYearKey}
+						{targetMode}
+					/>
+					<LineChartSvg
+						layout={narrowLayout}
+						cssClass="chart-svg-narrow"
+						markerR={3.4}
+						endMarkerR={2.7}
+						{yUnit}
+						{ariaLabel}
+						describedBy={activeBreaksId}
+						{dataLang}
+						{defaultYearKey}
+						{targetMode}
+					/>
+				</div>
 
-					{#each s.points as pt (pt.election)}
-						{@render renderMarker(s.markerShape, pt.x, pt.y, markerR, s.colourClass)}
-					{/each}
+				{#if wideVotesLayout && narrowVotesLayout}
+					<div class="chart-unit-panel" data-chart-unit-panel="votes" hidden>
+						<LineChartSvg
+							layout={wideVotesLayout}
+							cssClass="chart-svg-wide"
+							markerR={3.8}
+							endMarkerR={3.1}
+							yUnit={ct.unitVotes}
+							{ariaLabel}
+							describedBy={activeBreaksId}
+							{dataLang}
+							{defaultYearKey}
+							{targetMode}
+						/>
+						<LineChartSvg
+							layout={narrowVotesLayout}
+							cssClass="chart-svg-narrow"
+							markerR={3.4}
+							endMarkerR={2.7}
+							yUnit={ct.unitVotes}
+							{ariaLabel}
+							describedBy={activeBreaksId}
+							{dataLang}
+							{defaultYearKey}
+							{targetMode}
+						/>
+					</div>
+				{/if}
+			</div>
 
-					{#if s.endLabel}
-						{#if s.endLabel.needsLeader}
-							<path class="end-leader" d={s.endLabel.leaderPath} />
-						{/if}
-						{@render renderMarker(s.markerShape, s.endLabel.swatchX, s.endLabel.labelY, endMarkerR, s.colourClass)}
-						<text class="end-label tnum" x={s.endLabel.labelX} y={s.endLabel.labelY} dy="0.34em" lang={dataLang}>
-							{#each s.endLabel.nameLines as line, lineIdx (lineIdx)}
-								<tspan
-									class="end-label-name"
-									x={s.endLabel.nameLines.length > 1 ? s.endLabel.labelX : undefined}
-									dy={lineIdx === 0 ? "0" : "1.4em"}
-								>
-									{line}
-								</tspan>
-							{/each}
-							<tspan class="end-label-val"> {s.endLabel.valueText}</tspan>
-							{#if s.endLabel.yearSuffix}
-								{#if s.endLabel.yearOnNewLine}
-									<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.4em">{s.endLabel.yearSuffix}</tspan>
-								{:else}
-									<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
-								{/if}
-							{/if}
-						</text>
-					{/if}
-				</g>
-			{/each}
-		</g>
-	</svg>
-{/snippet}
-
-<div class="line-chart-block" class:is-compact={compact} class:is-paired={paired} data-line-chart>
-	{@render renderSvg(wideLayout, "chart-svg-wide", paired ? 3.5 : 3.6, 3.1, ariaLabel, activeBreaksId)}
-	{@render renderSvg(narrowLayout, "chart-svg-narrow", 3.2, 2.7, ariaLabel, activeBreaksId)}
+			<LineChartReadout model={interactive} {locale} {dataLang} />
+		</div>
+	{:else}
+		<LineChartSvg
+			layout={wideLayout}
+			cssClass="chart-svg-wide"
+			markerR={paired ? 3.5 : 3.6}
+			endMarkerR={3.1}
+			{yUnit}
+			{ariaLabel}
+			describedBy={activeBreaksId}
+			{dataLang}
+		/>
+		<LineChartSvg
+			layout={narrowLayout}
+			cssClass="chart-svg-narrow"
+			markerR={3.2}
+			endMarkerR={2.7}
+			{yUnit}
+			{ariaLabel}
+			describedBy={activeBreaksId}
+			{dataLang}
+		/>
+	{/if}
 
 	{#if narrowExtraLayout && narrowMoreToggleLabel}
 		<details class="narrow-extra-box" data-narrow-extra-series>
@@ -351,14 +410,16 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 				<span>{narrowMoreToggleLabel}</span>
 			</summary>
 			<div class="folded-inner">
-				{@render renderSvg(
-					narrowExtraLayout,
-					"chart-svg-narrow-extra",
-					3.2,
-					2.7,
-					narrowMoreToggleLabel,
-					activeBreaksId,
-				)}
+				<LineChartSvg
+					layout={narrowExtraLayout}
+					cssClass="chart-svg-narrow-extra"
+					markerR={3.2}
+					endMarkerR={2.7}
+					{yUnit}
+					ariaLabel={narrowMoreToggleLabel}
+					describedBy={activeBreaksId}
+					{dataLang}
+				/>
 			</div>
 		</details>
 	{/if}
@@ -406,22 +467,26 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 			</summary>
 			<div class="folded-inner">
 				{#if showFoldedChart && foldedWideLayout && foldedNarrowLayout}
-					{@render renderSvg(
-						foldedWideLayout,
-						"chart-svg-wide",
-						3.2,
-						2.8,
-						foldedAriaLabel || foldedToggleLabel,
-						foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined,
-					)}
-					{@render renderSvg(
-						foldedNarrowLayout,
-						"chart-svg-narrow",
-						3.0,
-						2.6,
-						foldedAriaLabel || foldedToggleLabel,
-						foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined,
-					)}
+					<LineChartSvg
+						layout={foldedWideLayout}
+						cssClass="chart-svg-wide"
+						markerR={3.2}
+						endMarkerR={2.8}
+						{yUnit}
+						ariaLabel={foldedAriaLabel || foldedToggleLabel}
+						describedBy={foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined}
+						{dataLang}
+					/>
+					<LineChartSvg
+						layout={foldedNarrowLayout}
+						cssClass="chart-svg-narrow"
+						markerR={3.0}
+						endMarkerR={2.6}
+						{yUnit}
+						ariaLabel={foldedAriaLabel || foldedToggleLabel}
+						describedBy={foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined}
+						{dataLang}
+					/>
 					{#if foldedWideLayout.breaks.length > 0}
 						<ol class="breaks-list breaks-list-folded" id={foldedBreaksId} data-folded-breaks>
 							{#each foldedWideLayout.breaks as brk (brk.number)}

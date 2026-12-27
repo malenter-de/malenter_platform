@@ -315,6 +315,7 @@ function buildTurnoutChartSeries(
 		}
 		active.push({
 			id: `${mode}:${s.kind}`,
+			partyKey: `${mode}:${s.kind}`,
 			label: t.kindsShort[s.kind],
 			fullName: t.kinds[s.kind],
 			colourClass: resolveKindColourClass(s.kind),

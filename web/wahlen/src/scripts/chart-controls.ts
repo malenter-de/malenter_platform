@@ -1,0 +1,217 @@
+// Single bundled client module for interactive LineChart and GainsLossesChart.
+// The server draws every SVG, readout, and formatted number; this script only
+// toggles hidden, aria-*, tabindex, inert, and CSS classes. Zero arithmetic,
+// zero number formatting, zero fetches, zero dependencies.
+
+function adjacentKey(keys: readonly string[], current: string, direction: "prev" | "next"): string | null {
+	let prev: string | null = null;
+	let returnNext = false;
+	for (const key of keys) {
+		if (returnNext) return key;
+		if (key === current) {
+			if (direction === "prev") return prev;
+			returnNext = true;
+		}
+		prev = key;
+	}
+	return null;
+}
+
+function initChartScope(scope: HTMLElement): void {
+	const liveEl = scope.querySelector<HTMLElement>("[data-chart-live]");
+	const readoutPanels = [...scope.querySelectorAll<HTMLElement>("[data-chart-readout]")];
+	const firstSvgTargets = [
+		...scope.querySelectorAll<SVGGElement>("[data-chart-unit-panel='share'] .chart-svg-wide [data-chart-year-target]"),
+	];
+	const fallbackTargets = [...scope.querySelectorAll<SVGGElement>(".chart-svg-wide [data-chart-year-target]")];
+	const targetSource = firstSvgTargets.length > 0 ? firstSvgTargets : fallbackTargets;
+	const yearKeys = targetSource.map((el) => el.dataset.chartYearTarget ?? "").filter((k) => k.length > 0);
+	const dateByKey = new Map<string, string>(
+		targetSource.map((el) => [el.dataset.chartYearTarget ?? "", el.dataset.chartYearDate ?? ""]),
+	);
+
+	let activeYear =
+		readoutPanels.find((p) => p.classList.contains("is-active"))?.dataset.chartReadout ?? yearKeys.at(-1) ?? "";
+	let activeParty: string | null = null;
+	let lineUnit: "share" | "votes" = "share";
+
+	const announce = (text: string | undefined) => {
+		if (!liveEl || !text) return;
+		liveEl.textContent = "";
+		requestAnimationFrame(() => {
+			liveEl.textContent = text;
+		});
+	};
+
+	const selectYear = (key: string, shouldAnnounce: boolean, focusInSvg?: Element | null) => {
+		if (!key || !yearKeys.includes(key)) return;
+		activeYear = key;
+		const activeDate = dateByKey.get(key) ?? "";
+
+		for (const el of scope.querySelectorAll<SVGElement>("[data-chart-cursor]")) {
+			el.classList.toggle("is-selected-year", el.dataset.chartCursor === key);
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-chart-pt-key]")) {
+			el.classList.toggle("is-selected-year", el.dataset.chartPtKey === key);
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-chart-xtick]")) {
+			el.classList.toggle("is-selected-year", Boolean(activeDate && el.dataset.chartXtick === activeDate));
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-chart-year-target]")) {
+			const isMatch = el.dataset.chartYearTarget === key;
+			el.classList.toggle("is-selected-year", isMatch);
+			el.setAttribute("aria-pressed", isMatch ? "true" : "false");
+			el.setAttribute("tabindex", isMatch ? "0" : "-1");
+			if (isMatch && focusInSvg?.contains(el)) {
+				el.focus();
+			}
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-gl-bar-year]")) {
+			el.classList.toggle("is-chosen-year", el.dataset.glBarYear === key);
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-gl-xtick]")) {
+			el.classList.toggle("is-chosen-year", el.dataset.glXtick === key);
+		}
+
+		let activePanel: HTMLElement | null = null;
+		for (const panel of readoutPanels) {
+			const isMatch = panel.dataset.chartReadout === key;
+			panel.classList.toggle("is-active", isMatch);
+			if (isMatch) {
+				panel.removeAttribute("aria-hidden");
+				panel.inert = false;
+				activePanel = panel;
+			} else {
+				panel.setAttribute("aria-hidden", "true");
+				panel.inert = true;
+			}
+		}
+
+		const prevBtn = scope.querySelector<HTMLButtonElement>("[data-chart-step='prev']");
+		const nextBtn = scope.querySelector<HTMLButtonElement>("[data-chart-step='next']");
+		if (prevBtn) prevBtn.disabled = key === yearKeys[0];
+		if (nextBtn) nextBtn.disabled = key === yearKeys.at(-1);
+
+		if (shouldAnnounce && activePanel) {
+			announce(lineUnit === "votes" ? activePanel.dataset.announceVotes : activePanel.dataset.announceShare);
+		}
+	};
+
+	const setParty = (partyKey: string | null, announceText?: string) => {
+		activeParty = partyKey;
+		if (partyKey) scope.dataset.activeParty = partyKey;
+		else delete scope.dataset.activeParty;
+
+		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-party-btn]")) {
+			btn.setAttribute("aria-pressed", btn.dataset.chartPartyBtn === partyKey ? "true" : "false");
+		}
+		for (const el of scope.querySelectorAll<Element>("[data-series-party], [data-readout-party], [data-gl-party]")) {
+			const htmlEl = el as HTMLElement | SVGElement;
+			const own = htmlEl.dataset.seriesParty ?? htmlEl.dataset.readoutParty ?? htmlEl.dataset.glParty ?? "";
+			const dimmed = Boolean(partyKey && own !== partyKey);
+			const highlighted = Boolean(partyKey && own === partyKey);
+			htmlEl.classList.toggle("is-dimmed", dimmed);
+			htmlEl.classList.toggle("is-highlighted", highlighted);
+		}
+		announce(announceText);
+	};
+
+	const setLineUnit = (unit: "share" | "votes", announceText?: string) => {
+		lineUnit = unit;
+		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-unit-btn]")) {
+			btn.setAttribute("aria-pressed", btn.dataset.chartUnitBtn === unit ? "true" : "false");
+		}
+		for (const panel of scope.querySelectorAll<HTMLElement>("[data-chart-unit-panel]")) {
+			panel.hidden = panel.dataset.chartUnitPanel !== unit;
+		}
+		for (const el of scope.querySelectorAll<HTMLElement>("[data-chart-unit-el]")) {
+			el.hidden = el.dataset.chartUnitEl !== unit;
+		}
+		announce(announceText);
+	};
+
+	const setGlUnit = (unit: "pp" | "votes", announceText?: string) => {
+		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-gl-unit-btn]")) {
+			btn.setAttribute("aria-pressed", btn.dataset.glUnitBtn === unit ? "true" : "false");
+		}
+		for (const panel of scope.querySelectorAll<HTMLElement>("[data-gl-unit-panel]")) {
+			panel.hidden = panel.dataset.glUnitPanel !== unit;
+		}
+		for (const el of scope.querySelectorAll<HTMLElement>("[data-gl-unit-el]")) {
+			el.hidden = el.dataset.glUnitEl !== unit;
+		}
+		announce(announceText);
+	};
+
+	for (const target of scope.querySelectorAll<SVGGElement>("[data-chart-year-target]")) {
+		const key = target.dataset.chartYearTarget ?? "";
+		target.addEventListener("pointerenter", (ev) => {
+			if (ev.pointerType === "mouse" && key !== activeYear) {
+				selectYear(key, false);
+			}
+		});
+		target.addEventListener("click", () => {
+			selectYear(key, true);
+		});
+		target.addEventListener("keydown", (ev) => {
+			const svg = target.closest("svg");
+			if (ev.key === "ArrowLeft") {
+				ev.preventDefault();
+				const nextKey = adjacentKey(yearKeys, activeYear, "prev");
+				if (nextKey) selectYear(nextKey, true, svg);
+			} else if (ev.key === "ArrowRight") {
+				ev.preventDefault();
+				const nextKey = adjacentKey(yearKeys, activeYear, "next");
+				if (nextKey) selectYear(nextKey, true, svg);
+			} else if (ev.key === "Home") {
+				ev.preventDefault();
+				if (yearKeys[0]) selectYear(yearKeys[0], true, svg);
+			} else if (ev.key === "End") {
+				ev.preventDefault();
+				const last = yearKeys.at(-1);
+				if (last) selectYear(last, true, svg);
+			} else if (ev.key === "Enter" || ev.key === " ") {
+				ev.preventDefault();
+				selectYear(key, true);
+			}
+		});
+	}
+
+	for (const glTarget of scope.querySelectorAll<SVGGElement>("[data-gl-year-target]")) {
+		const key = glTarget.dataset.glYearTarget ?? "";
+		glTarget.addEventListener("click", () => {
+			selectYear(key, true);
+		});
+	}
+
+	for (const stepBtn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-step]")) {
+		const dir = stepBtn.dataset.chartStep === "prev" ? "prev" : "next";
+		stepBtn.addEventListener("click", () => {
+			const targetKey = adjacentKey(yearKeys, activeYear, dir);
+			if (targetKey) selectYear(targetKey, true);
+		});
+	}
+
+	const chipsWrap = scope.querySelector<HTMLElement>("[data-chart-party-chips]");
+	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-party-btn]")) {
+		const key = btn.dataset.chartPartyBtn ?? "";
+		btn.addEventListener("click", () => {
+			if (activeParty === key) setParty(null, chipsWrap?.dataset.announceClear);
+			else setParty(key, btn.dataset.announceSelect);
+		});
+	}
+
+	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-unit-btn]")) {
+		const unit = btn.dataset.chartUnitBtn === "votes" ? "votes" : "share";
+		btn.addEventListener("click", () => setLineUnit(unit, btn.dataset.announce));
+	}
+
+	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-gl-unit-btn]")) {
+		const unit = btn.dataset.glUnitBtn === "votes" ? "votes" : "pp";
+		btn.addEventListener("click", () => setGlUnit(unit, btn.dataset.announce));
+	}
+}
+
+for (const scope of document.querySelectorAll<HTMLElement>("[data-chart-scope]")) {
+	initChartScope(scope);
+}

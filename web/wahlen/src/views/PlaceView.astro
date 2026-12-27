@@ -1,10 +1,15 @@
 ---
 // Single place view rendered at `/ort/<slug>/`, `/ort/<slug>/<kind>/`,
 // `/en/place/<slug>/`, `/en/place/<slug>/<kind>/` (and non-leading contests).
-// Zero-JS place switcher, kind & contest link switches, party line chart,
-// place-vs-municipality paired lines on the same basis, every election as a
-// row, year-by-year district membership with evidence, and official sources.
+// Zero-JS place switcher, kind & contest link switches, interactive party line
+// chart with readout/party focus/share-votes switch, gains and losses from
+// election to election, place-vs-municipality paired lines on the same basis,
+// every election as a row, year-by-year district membership with evidence, and
+// official sources.
+import ChartControlsScript from "../components/ChartControlsScript.astro";
+import GainsLossesChart from "../components/GainsLossesChart.svelte";
 import LineChart from "../components/LineChart.svelte";
+import PlaceCompareSection from "../components/PlaceCompareSection.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
@@ -17,8 +22,9 @@ import type {
 	PlaceList,
 	TurnoutHistory,
 } from "../lib/api/client.ts";
-import { findSharedChartBreaks } from "../lib/chart-layout.ts";
+import { buildPlaceInteractiveModel } from "../lib/chart-readout-models.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
+import { buildPlaceGainsLossesModel } from "../lib/gains-losses-models.ts";
 import { homePath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
 import {
 	buildMunicipalityPostalContext,
@@ -87,12 +93,6 @@ const trailItems = [
 ];
 
 const isDefaultActiveKind = resolvedKind === defaultKind;
-const sharedCompareBreaks = seriesModel
-	? findSharedChartBreaks(
-			seriesModel.pairedComparisons.map((p) => p.series),
-			seriesModel.timelineDates,
-		)
-	: { breaks: [], signature: "" };
 const narrowExtraCount = seriesModel ? seriesModel.unfoldedSeries.slice(6).length : 0;
 const narrowMoreLabel =
 	narrowExtraCount === 1
@@ -100,22 +100,65 @@ const narrowMoreLabel =
 		: narrowExtraCount > 1
 			? fill(t.chart.narrowMoreToggle, { count: narrowExtraCount })
 			: "";
-const compareTableLabel = fill(t.place.compareTableToggle, {
-	place: placeDetail.name,
-	municipality: placeDetail.area.name,
-});
+
+// Annotate running text strictly in DOM order so glossary first-use linking stays exact.
+const entitledMetaSegments = entitledMetaLine ? annotateTextWithTerms(entitledMetaLine, termTracker) : undefined;
+const interactiveModel =
+	seriesModel && seriesModel.unfoldedSeries.length > 0
+		? buildPlaceInteractiveModel({
+				placeDetail,
+				activeKind: seriesModel.kind,
+				activeContest: seriesModel.contest,
+				catalogue,
+				detailsBySlug,
+				locale,
+				termTracker,
+			})
+		: null;
+const lineBreakAnnotations =
+	seriesModel && seriesModel.unfoldedSeries.length > 0
+		? annotateLineChartBreaks({
+				series: seriesModel.unfoldedSeries,
+				foldedSeries: seriesModel.foldedSeries,
+				timelineDates: seriesModel.timelineDates,
+				breaksHeading: t.chart.breaksHeading,
+				tracker: termTracker,
+			})
+		: undefined;
+const postalContextLabelSegments = postalContext
+	? annotateTextWithTerms(fill(t.place.postalContextLabel, { municipality: placeDetail.area.name }), termTracker)
+	: undefined;
+const glLeadSegments =
+	seriesModel && seriesModel.unfoldedSeries.length > 0
+		? annotateTextWithTerms(t.charts.glLead, termTracker)
+		: undefined;
+const gainsLossesModel =
+	seriesModel && seriesModel.unfoldedSeries.length > 0
+		? buildPlaceGainsLossesModel({
+				placeDetail,
+				activeKind: seriesModel.kind,
+				activeContest: seriesModel.contest,
+				catalogue,
+				detailsBySlug,
+				locale,
+				termTracker,
+			})
+		: null;
+const glNoteSegments = gainsLossesModel?.hasAnyComparison
+	? annotateTextWithTerms(t.charts.glDroppedAndTransitionsNote, termTracker)
+	: undefined;
 ---
 
 <section class="section" data-place-detail={placeDetail.slug}>
-	<div class="wrap section-stack">
+	<div class="wrap section-stack" data-chart-scope={interactiveModel ? "place" : undefined}>
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
 		<header class="place-header">
 			<div class="header-main">
 				<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
-				{entitledMetaLine && (
+				{entitledMetaSegments && (
 					<p class="place-meta tnum" data-place-entitled-meta>
-						<TermText segments={annotateTextWithTerms(entitledMetaLine, termTracker)} />
+						<TermText segments={entitledMetaSegments} />
 					</p>
 				)}
 			</div>
@@ -189,6 +232,8 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						foldedTableColumns={seriesModel.foldedTableColumns}
 						foldedTableColumnBases={seriesModel.foldedTableColumnBases}
 						foldedTableRows={seriesModel.foldedTableRows}
+						interactive={interactiveModel}
+						locale={locale}
 						timelineDates={seriesModel.timelineDates}
 						ariaLabel={fill(t.place.seriesAria, {
 							place: placeDetail.name,
@@ -202,13 +247,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						foldedAriaLabel={t.chart.foldedPartiesAria}
 						narrowMoreToggleLabel={narrowMoreLabel}
 						breaksHeading={t.chart.breaksHeading}
-						breakAnnotations={annotateLineChartBreaks({
-							series: seriesModel.unfoldedSeries,
-							foldedSeries: seriesModel.foldedSeries,
-							timelineDates: seriesModel.timelineDates,
-							breaksHeading: t.chart.breaksHeading,
-							tracker: termTracker,
-						})}
+						breakAnnotations={lineBreakAnnotations}
 						foldedPartyHeader={t.chart.partyColumn}
 						dataLang={dataLang}
 					/>
@@ -216,15 +255,10 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 					<p class="lead">{t.chart.emptySeries}</p>
 				)}
 
-				{postalContext && (
+				{postalContext && postalContextLabelSegments && (
 					<p class="postal-context tnum" data-postal-context>
 						<strong>
-							<TermText
-								segments={annotateTextWithTerms(
-									fill(t.place.postalContextLabel, { municipality: placeDetail.area.name }),
-									termTracker,
-								)}
-							/>
+							<TermText segments={postalContextLabelSegments} />
 						</strong>{" "}
 						{postalContext}
 						{" · "}
@@ -246,162 +280,28 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 		) : (
 			<p class="lead">{t.chart.emptySeries}</p>
 		)}
+
+		{gainsLossesModel && (
+			<GainsLossesChart
+				model={gainsLossesModel}
+				locale={locale}
+				dataLang={dataLang}
+				leadSegments={glLeadSegments}
+				noteSegments={glNoteSegments}
+			/>
+		)}
 	</div>
 </section>
 
 {seriesModel && seriesModel.pairedComparisons.length > 0 && (
-	<section class="section rule-top" aria-labelledby="compare-heading" data-place-compare>
-		<div class="wrap section-stack">
-			<div class="section-head-block">
-				<div class="card-head">
-					<h2 id="compare-heading" class="display-lg">
-						{fill(t.place.compareHeading, {
-							place: placeDetail.name,
-							municipality: placeDetail.area.name,
-						})}
-					</h2>
-					<span class="badge badge-accent">{seriesModel.compareBasisLabel}</span>
-				</div>
-				<p class="lead">
-					<TermText segments={annotateTextWithTerms(t.place.compareLead, termTracker)} />
-				</p>
-			</div>
-
-			{sharedCompareBreaks.breaks.length > 0 && (
-				<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
-					<p class="breaks-heading">
-						<TermText segments={annotateTextWithTerms(t.chart.breaksHeading, termTracker)} />
-					</p>
-					<ol class="breaks-list">
-						{sharedCompareBreaks.breaks.map((brk) => (
-							<li class="break-item">
-								<span class="break-num mono" aria-hidden="true">
-									{brk.number}
-								</span>
-								<span class="break-text">
-									{!brk.isShared && brk.seriesLabels.length > 0 ? (
-										<>
-											<strong class="tnum">
-												{brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}
-											</strong>{" "}
-											<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>{" "}
-										</>
-									) : (
-										<>
-											<strong class="tnum">
-												{`${brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}:`}
-											</strong>{" "}
-										</>
-									)}
-									<TermText segments={annotateTextWithTerms(brk.reason, termTracker)} />
-								</span>
-							</li>
-						))}
-					</ol>
-				</div>
-			)}
-
-			<div class="compare-grid">
-				{seriesModel.pairedComparisons.map((pair) => (
-					<article class="compare-card arbo-surface" data-compare-party={pair.partyKey}>
-						<h3 class="compare-party-title">
-							<span class={`party-dot ${pair.colourClass}`} aria-hidden="true"></span>
-							<span lang={dataLang} title={pair.partyFullName !== pair.partyShortName ? pair.partyFullName : undefined}>
-								{pair.partyShortName}
-							</span>
-						</h3>
-						<LineChart
-							series={pair.series}
-							paired={true}
-							breaksId={`compare-breaks-${pair.partyKey}`}
-							sharedBreaksId={sharedCompareBreaks.signature ? "compare-breaks" : undefined}
-							sharedBreakSignature={sharedCompareBreaks.signature || undefined}
-							timelineDates={seriesModel.timelineDates}
-							ariaLabel={pair.ariaLabel}
-							breaksHeading={t.chart.breaksHeading}
-							breakAnnotations={annotateLineChartBreaks({
-								series: pair.series,
-								timelineDates: seriesModel.timelineDates,
-								sharedBreaksId: sharedCompareBreaks.signature ? "compare-breaks" : undefined,
-								sharedBreakSignature: sharedCompareBreaks.signature || undefined,
-								breaksHeading: t.chart.breaksHeading,
-								tracker: termTracker,
-							})}
-							dataLang={dataLang}
-						/>
-					</article>
-				))}
-			</div>
-
-			{seriesModel.compareTableRows.length > 0 && (
-				<details class="compare-table-fold" data-compare-table>
-					<summary class="compare-table-summary">{compareTableLabel}</summary>
-					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
-					<section class="table-wrap" tabindex="0" aria-label={compareTableLabel}>
-						<table class="data-table compare-table tnum">
-							<thead>
-								<tr>
-									<th scope="col">{t.history.colParty}</th>
-									<th scope="col">{t.place.compareColLevel}</th>
-									{seriesModel.compareTableColumns.map((year, idx) => (
-										<th scope="col" class="col-num">
-											{year}
-											{seriesModel.compareTableColumnBases[idx] && (
-												<span class="col-basis-sub">{seriesModel.compareTableColumnBases[idx]}</span>
-											)}
-										</th>
-									))}
-								</tr>
-							</thead>
-							<tbody>
-								{seriesModel.compareTableRows.map((row) => (
-									<tr
-										class:list={row.level === "municipality" ? "is-municipality-row" : "is-place-row"}
-										data-compare-row={row.id}
-									>
-										<th scope="row" class="compare-cell-party">
-											<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
-											<span
-												lang={dataLang}
-												title={row.partyFullName !== row.partyShortName ? row.partyFullName : undefined}
-											>
-												{row.partyShortName}
-											</span>
-											{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
-										</th>
-										<td class="compare-cell-level" lang={dataLang}>
-											{row.levelLabel}
-										</td>
-										{row.cells.map((cell) => (
-											<td class="cell-num">
-												<span class="cell-share">{cell.shareText}</span>
-												<span class="cell-votes">{cell.votesText}</span>
-											</td>
-										))}
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</section>
-				</details>
-			)}
-
-			<p class="csv-bar">
-				<a
-					class="text-link"
-					href={seriesModel.compareCsvHref}
-					download={seriesModel.compareCsvFileName}
-					data-compare-csv
-				>
-					{fill(t.place.csvDownloadCompare, {
-						place: placeDetail.name,
-						municipality: placeDetail.area.name,
-					})}
-				</a>
-				<span class="csv-meta">{t.election.csvMeta}</span>
-			</p>
-		</div>
-	</section>
+	<PlaceCompareSection
+		locale={locale}
+		placeName={placeDetail.name}
+		municipalityName={placeDetail.area.name}
+		seriesModel={seriesModel}
+		termTracker={termTracker}
+		dataLang={dataLang}
+	/>
 )}
 
 <section class="section rule-top" aria-labelledby="place-elections-heading" data-place-elections>
@@ -576,3 +476,5 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 		</div>
 	</section>
 )}
+
+<ChartControlsScript />

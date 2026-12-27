@@ -251,7 +251,13 @@ const methodModel =
 		/>
 	)}
 	{page.view === "history" && activeHistory && (
-		<HistoryView locale={locale} catalogue={catalogue} history={activeHistory} activeContest={activeSeriesContest} />
+		<HistoryView
+			locale={locale}
+			catalogue={catalogue}
+			history={activeHistory}
+			detailsBySlug={detailsBySlug}
+			activeContest={activeSeriesContest}
+		/>
 	)}
 	{page.view === "turnout" && (
 		<TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} detailsBySlug={detailsBySlug} />

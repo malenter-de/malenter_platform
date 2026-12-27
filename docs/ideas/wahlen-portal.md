@@ -1,6 +1,6 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal,
+> **Status: PARTIALLY BUILT (updated 2026-12-27).** Built are the federal,
 > state, county and local readers (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the internal `wahlen` database, places, checks, answers, release and freeze
@@ -9,8 +9,10 @@
 > `web/wahlen` with Start (next election, places, latest election, turnout
 > and council), All elections, One election (with reader-facing notes and
 > summed valid-vote markings), Places (`/orte/`), One place (`/ort/<key>/`),
-> Over the years (`/verlauf/<kind>/`), Turnout (`/wahlbeteiligung/`),
-> Municipal council, Coming elections with the `.ics` calendar, Direct votes
+> Over the years (`/verlauf/<kind>/`, with interactive line charts,
+> election-to-election gains and losses, and a folded changes table), Turnout
+> (`/wahlbeteiligung/`, with year selection on the line charts), Municipal
+> council, Coming elections with the `.ics` calendar, Direct votes
 > (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
 > (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. The proof
 > against the originals (`wa-proof`) and shared web package extraction
@@ -216,9 +218,37 @@ the council's information system ("Kontakt im Ratsinformationssystem").
   each bar and each line bears its name. Local voter groups get a neutral
   colour from the instance's configuration, never one that resembles a
   party.
-- **Five pictures, no more:** ranked bars, lines over elections, the table
-  of places, the half circle of seats, a small line for turnout. Each has a
-  table and a CSV beside it.
+- **The pictures the portal uses:**
+  - **Ranked bars** — one election's shares and votes per party (with its
+    change against the previous election), small parties folded into
+    "Übrige".
+  - **Lines over elections** — shares or votes across the years on Over the
+    years and One place, and turnout and postal-ballot share by election kind
+    on Turnout; choosing a year highlights it on the lines and shows that
+    election's figures beside the chart (below on a phone), and choosing a
+    party fades the others. Lines are drawn solid with distinct marker shapes;
+    dashes stay only for the municipality reference line beside a place.
+  - **Gains and losses from election to election** — one small diverging-bar
+    field per party below the lines on Over the years and One place, all
+    fields on one shared symmetric scale, switchable between percentage points
+    and votes, with uncompared elections kept as labelled slots and their
+    official reason stated below.
+  - **The table of places** — every place side by side for one election (on a
+    phone, one chosen party across all places).
+  - **The half circle of seats** — the municipal council's seat distribution by
+    group, with the majority marked.
+  - **Compact turnout line preview** — the small, plain turnout overview on
+    the start page without controls.
+  Each picture has a table and a CSV beside it (Over the years adds a second,
+  folded table and CSV for election-to-election changes).
+- **The server draws, the script only shows and hides.** Every state a reader
+  can choose (year, share or votes, party focus, percentage points or votes)
+  is built into the static HTML as finished SVG and markup. One bundled
+  self-hosted module (below 4 KB compressed, no inline script, no library)
+  only toggles `hidden`, `aria-*`, `tabindex`, `inert`, and classes — it never
+  formats a number, computes a figure, or fetches data. Without script the
+  page is complete at the last election with no dead controls; print outputs
+  the current state on screen with folded tables open.
 - **No map in the first version.** There is no official outline of a
   polling district; a map drawn by us would claim a precision nobody has.
   It comes when the municipality delivers one.

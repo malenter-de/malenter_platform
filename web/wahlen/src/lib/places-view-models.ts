@@ -194,6 +194,7 @@ export function partySeriesToChartInput(
 	const partyMap = indexParties(parties);
 	return seriesList.map((s) => ({
 		id: `${s.contest}:${s.party.key}`,
+		partyKey: s.party.key,
 		label: s.party.short_name,
 		fullName: s.party.name,
 		colourClass: resolvePartyColourClass(s.party.key, partyMap),
@@ -349,6 +350,7 @@ export function buildPlaceSeriesModel(
 				fullName: placeDetail.area.name,
 				colourClass: "compare-municipality",
 				styleIndex: 1,
+				dashed: true,
 				points: muniSeries.points.map((pt) => ({
 					election: pt.election,
 					date: pt.date,

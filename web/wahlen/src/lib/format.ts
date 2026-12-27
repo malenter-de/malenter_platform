@@ -90,6 +90,12 @@ export function formatSharePercent(
 	return locale === "de" ? `${num}${NBSP}%` : `${num}%`;
 }
 
+/** Format a signed one-decimal number without unit, e.g. "+5,0", "−10,3", "0,0". */
+export function formatSignedDecimal(value: number | null | undefined, locale: Locale): string {
+	if (value === null || value === undefined) return DASH;
+	return typographicMinus(formatters[locale].signedDecimal.format(cleanZero(value)));
+}
+
 /** Format a signed change in percentage points, e.g. 3.0 -> "+3,0 Pp." (de) or "+3.0 pp" (en). */
 export function formatPoints(value: number | null | undefined, locale: Locale): string {
 	if (value === null || value === undefined) return DASH;

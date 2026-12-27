@@ -1,0 +1,241 @@
+/* Styles for GainsLossesChart ("Gewinne und Verluste von Wahl zu Wahl")
+   and the folded election-to-election changes table on /verlauf/<kind>/. */
+
+.gl-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.15rem 1.5rem;
+	min-width: 0;
+}
+
+@media (max-width: 59.99rem) {
+	.gl-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 39.99rem) {
+	.gl-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.gl-field {
+	margin: 0;
+	border-top: 1px solid var(--arbo-hairline-strong);
+	padding-top: 0.65rem;
+	min-width: 0;
+}
+
+.gl-field.is-dimmed .gl-svg {
+	opacity: 0.18;
+}
+
+.gl-field.is-dimmed .gl-caption {
+	color: var(--muted);
+}
+
+.gl-field.is-dimmed .gl-swatch {
+	opacity: 0.28;
+}
+
+.gl-field.is-highlighted {
+	border-top-color: var(--ink);
+}
+
+.gl-caption {
+	display: flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	font-weight: 660;
+	font-size: 0.94rem;
+	color: var(--ink);
+	margin-bottom: 0.2rem;
+}
+
+.gl-swatch {
+	flex: none;
+	align-self: center;
+	width: 0.72rem;
+	height: 0.72rem;
+	border-radius: 3px;
+	background: var(--wa-party-color);
+}
+
+.gl-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gl-latest {
+	margin-inline-start: auto;
+	font-weight: 450;
+	color: var(--muted);
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+
+.gl-svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+	transition: opacity 140ms ease;
+}
+
+.gl-grid-line {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+	stroke-dasharray: 2 3;
+}
+
+.gl-zero-line {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.15;
+	stroke-dasharray: none;
+}
+
+.gl-axis-y,
+.gl-axis-x,
+.gl-axis-unit {
+	fill: var(--muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.gl-axis-x.is-chosen-year {
+	fill: var(--ink);
+	font-weight: 700;
+}
+
+.gl-bar {
+	fill: var(--wa-party-color);
+}
+
+.gl-zero-tick {
+	stroke: var(--wa-party-color);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+
+.gl-val {
+	fill: var(--ink);
+	font-size: 11.5px;
+	font-weight: 560;
+}
+
+.gl-svg.is-dense .gl-val {
+	display: none;
+}
+
+.gl-svg.is-dense .gl-val.is-always,
+.gl-svg.is-dense .gl-bar-group.is-chosen-year .gl-val {
+	display: inline;
+}
+
+.gl-bar-group.is-chosen-year .gl-val {
+	font-weight: 740;
+}
+
+.gl-missing-word {
+	fill: var(--muted);
+	font-size: 10.5px;
+	font-weight: 520;
+}
+
+.gl-absent-dot {
+	fill: var(--muted);
+	font-size: 13px;
+}
+
+.gl-year-hit {
+	cursor: pointer;
+}
+
+.gl-year-hit-rect {
+	fill: transparent;
+}
+
+.gl-empty-reason,
+.gl-footnote {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+/* Folded history changes table */
+.changes-table-fold {
+	min-width: 0;
+	max-width: 100%;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	padding: 0.25rem 0.85rem;
+}
+
+.changes-table-fold > .changes-table-body {
+	padding: 0.55rem 0 0.65rem;
+	display: grid;
+	gap: 0.75rem;
+	min-width: 0;
+}
+
+.changes-table-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gl-svg {
+		transition: none;
+	}
+}
+
+@media print {
+	.gl-grid {
+		display: block;
+	}
+
+	.gl-field {
+		break-inside: avoid;
+		max-width: 24rem;
+		margin-top: 0.75rem;
+	}
+
+	.changes-table-fold {
+		display: block;
+	}
+}
+
+@media (forced-colors: active) {
+	.changes-table-fold {
+		border: 1px solid CanvasText;
+	}
+
+	.gl-swatch,
+	.gl-bar {
+		forced-color-adjust: none;
+	}
+
+	.gl-zero-line,
+	.gl-grid-line {
+		stroke: CanvasText;
+	}
+
+	.gl-bar {
+		fill: CanvasText;
+	}
+
+	.gl-axis-y,
+	.gl-axis-x,
+	.gl-axis-unit,
+	.gl-val,
+	.gl-missing-word,
+	.gl-absent-dot {
+		fill: CanvasText;
+	}
+}

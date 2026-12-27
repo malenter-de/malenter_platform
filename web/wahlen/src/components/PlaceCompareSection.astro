@@ -1,0 +1,184 @@
+---
+// Place-vs-municipality paired comparison section for PlaceView.astro:
+// one small paired chart per unfolded party (place solid, municipality dashed
+// on the same counting basis), shared breaks panel, folded comparison table,
+// and CSV download.
+import { copy } from "../copy/index.ts";
+import { findSharedChartBreaks } from "../lib/chart-layout.ts";
+import type { PlaceSeriesModel } from "../lib/places-view-models.ts";
+import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
+import { annotateTextWithTerms, type PageTermTracker } from "../lib/terms.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import LineChart from "./LineChart.svelte";
+import TermText from "./TermText.astro";
+
+interface Props {
+	locale: Locale;
+	placeName: string;
+	municipalityName: string;
+	seriesModel: PlaceSeriesModel;
+	termTracker: PageTermTracker;
+	dataLang?: string;
+}
+
+const { locale, placeName, municipalityName, seriesModel, termTracker, dataLang } = Astro.props;
+const t = copy[locale];
+
+const sharedCompareBreaks = findSharedChartBreaks(
+	seriesModel.pairedComparisons.map((p) => p.series),
+	seriesModel.timelineDates,
+);
+const compareTableLabel = fill(t.place.compareTableToggle, {
+	place: placeName,
+	municipality: municipalityName,
+});
+---
+
+<section class="section rule-top" aria-labelledby="compare-heading" data-place-compare>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<div class="card-head">
+				<h2 id="compare-heading" class="display-lg">
+					{fill(t.place.compareHeading, {
+						place: placeName,
+						municipality: municipalityName,
+					})}
+				</h2>
+				<span class="badge badge-accent">{seriesModel.compareBasisLabel}</span>
+			</div>
+			<p class="lead">
+				<TermText segments={annotateTextWithTerms(t.place.compareLead, termTracker)} />
+			</p>
+		</div>
+
+		{sharedCompareBreaks.breaks.length > 0 && (
+			<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
+				<p class="breaks-heading">
+					<TermText segments={annotateTextWithTerms(t.chart.breaksHeading, termTracker)} />
+				</p>
+				<ol class="breaks-list">
+					{sharedCompareBreaks.breaks.map((brk) => (
+						<li class="break-item">
+							<span class="break-num mono" aria-hidden="true">
+								{brk.number}
+							</span>
+							<span class="break-text">
+								{!brk.isShared && brk.seriesLabels.length > 0 ? (
+									<>
+										<strong class="tnum">
+											{brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}
+										</strong>{" "}
+										<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>{" "}
+									</>
+								) : (
+									<>
+										<strong class="tnum">
+											{`${brk.fromYear === brk.toYear ? brk.fromYear : `${brk.fromYear}–${brk.toYear}`}:`}
+										</strong>{" "}
+									</>
+								)}
+								<TermText segments={annotateTextWithTerms(brk.reason, termTracker)} />
+							</span>
+						</li>
+					))}
+				</ol>
+			</div>
+		)}
+
+		<div class="compare-grid">
+			{seriesModel.pairedComparisons.map((pair) => (
+				<article class="compare-card arbo-surface" data-compare-party={pair.partyKey}>
+					<h3 class="compare-party-title">
+						<span class={`party-dot ${pair.colourClass}`} aria-hidden="true"></span>
+						<span lang={dataLang} title={pair.partyFullName !== pair.partyShortName ? pair.partyFullName : undefined}>
+							{pair.partyShortName}
+						</span>
+					</h3>
+					<LineChart
+						series={pair.series}
+						paired={true}
+						breaksId={`compare-breaks-${pair.partyKey}`}
+						sharedBreaksId={sharedCompareBreaks.signature ? "compare-breaks" : undefined}
+						sharedBreakSignature={sharedCompareBreaks.signature || undefined}
+						timelineDates={seriesModel.timelineDates}
+						ariaLabel={pair.ariaLabel}
+						breaksHeading={t.chart.breaksHeading}
+						breakAnnotations={annotateLineChartBreaks({
+							series: pair.series,
+							timelineDates: seriesModel.timelineDates,
+							sharedBreaksId: sharedCompareBreaks.signature ? "compare-breaks" : undefined,
+							sharedBreakSignature: sharedCompareBreaks.signature || undefined,
+							breaksHeading: t.chart.breaksHeading,
+							tracker: termTracker,
+						})}
+						dataLang={dataLang}
+					/>
+				</article>
+			))}
+		</div>
+
+		{seriesModel.compareTableRows.length > 0 && (
+			<details class="compare-table-fold" data-compare-table>
+				<summary class="compare-table-summary">{compareTableLabel}</summary>
+				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+				<section class="table-wrap" tabindex="0" aria-label={compareTableLabel}>
+					<table class="data-table compare-table tnum">
+						<thead>
+							<tr>
+								<th scope="col">{t.history.colParty}</th>
+								<th scope="col">{t.place.compareColLevel}</th>
+								{seriesModel.compareTableColumns.map((year, idx) => (
+									<th scope="col" class="col-num">
+										{year}
+										{seriesModel.compareTableColumnBases[idx] && (
+											<span class="col-basis-sub">{seriesModel.compareTableColumnBases[idx]}</span>
+										)}
+									</th>
+								))}
+							</tr>
+						</thead>
+						<tbody>
+							{seriesModel.compareTableRows.map((row) => (
+								<tr
+									class:list={row.level === "municipality" ? "is-municipality-row" : "is-place-row"}
+									data-compare-row={row.id}
+								>
+									<th scope="row" class="compare-cell-party">
+										<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+										<span
+											lang={dataLang}
+											title={row.partyFullName !== row.partyShortName ? row.partyFullName : undefined}
+										>
+											{row.partyShortName}
+										</span>
+										{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
+									</th>
+									<td class="compare-cell-level" lang={dataLang}>
+										{row.levelLabel}
+									</td>
+									{row.cells.map((cell) => (
+										<td class="cell-num">
+											<span class="cell-share">{cell.shareText}</span>
+											<span class="cell-votes">{cell.votesText}</span>
+										</td>
+									))}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+			</details>
+		)}
+
+		<p class="csv-bar">
+			<a class="text-link" href={seriesModel.compareCsvHref} download={seriesModel.compareCsvFileName} data-compare-csv>
+				{fill(t.place.csvDownloadCompare, {
+					place: placeName,
+					municipality: municipalityName,
+				})}
+			</a>
+			<span class="csv-meta">{t.election.csvMeta}</span>
+		</p>
+	</div>
+</section>

@@ -3,6 +3,7 @@
 // both forms out ("Wählerinnen und Wähler", "Bürgerinnen und Bürger").
 
 import type { Basis, ElectionKind } from "../lib/api/client.ts";
+import { chartsDe } from "./charts-de.ts";
 import { dataDe } from "./data-de.ts";
 import { glossaryDe } from "./glossary-de.ts";
 import { methodDe } from "./method-de.ts";
@@ -600,6 +601,7 @@ export const de = {
 		} as Record<"municipality" | "state", string>,
 		linkFromElections: "Zu Bürgerentscheiden und Volksentscheiden",
 	},
+	charts: chartsDe,
 	data: dataDe,
 	method: methodDe,
 	glossary: glossaryDe,

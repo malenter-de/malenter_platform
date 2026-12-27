@@ -5,9 +5,19 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import type { Basis, Party, PartySeries } from "./api/client.ts";
+import type {
+	Basis,
+	Catalogue,
+	ElectionDetail,
+	History,
+	OptionResult,
+	Party,
+	PartySeries,
+	Text,
+} from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatSharePercent } from "./format.ts";
+import { formatCount, formatPoints, formatSharePercent, formatSignedCount, isoYear } from "./format.ts";
+import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
 export interface TimelineElectionInfo {
@@ -200,4 +210,166 @@ export function buildCompareTableRows(params: {
 	}
 
 	return rows;
+}
+
+const NEW_PARTY_DE_RE = /\btrat\b[^\n]*\bnicht\s+an\b|\bnicht\s+angetreten\b|\berstmals\s+angetreten\b/i;
+const NEW_PARTY_EN_RE = /\bdid\s+not\s+stand\b|\bfirst\s+time\b/i;
+
+/** Whether an API comparison.reason indicates the party did not stand in the previous election. */
+export function isNewPartyReason(reason: Text | null | undefined): boolean {
+	if (!reason) return false;
+	return NEW_PARTY_DE_RE.test(reason.de) || NEW_PARTY_EN_RE.test(reason.en);
+}
+
+export interface HistoryChangesColumn {
+	readonly slug: string;
+	readonly label: string;
+	readonly comparedWithYear: string | null;
+	readonly href: string | null;
+}
+
+export interface HistoryChangesCell {
+	readonly pointsText: string;
+	readonly votesText: string;
+	readonly statusWord: string | null;
+	readonly reasonText: string | null;
+	readonly rawPoints: number | null;
+	readonly rawVotes: number | null;
+}
+
+export interface HistoryChangesRow {
+	readonly id: string;
+	readonly partyKey: string;
+	readonly shortName: string;
+	readonly fullName: string;
+	readonly colourClass: string;
+	readonly folded: boolean;
+	readonly cells: readonly HistoryChangesCell[];
+}
+
+export interface HistoryChangesTableModel {
+	readonly columns: readonly HistoryChangesColumn[];
+	readonly rows: readonly HistoryChangesRow[];
+	readonly csvHref: string;
+	readonly csvFileName: string;
+}
+
+/** Build the folded election-to-election changes table and its CSV for /verlauf/<kind>/. */
+export function buildHistoryChangesTableModel(params: {
+	readonly history: History;
+	readonly activeContest: PartySeries["contest"];
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	const { history, activeContest, catalogue, detailsBySlug, locale } = params;
+	const t = copy[locale];
+	const contestSeries = history.series.filter((s) => s.contest === activeContest);
+	if (contestSeries.length === 0 || history.turnout.points.length === 0) return null;
+
+	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
+	const partyMap = indexParties(catalogue.parties);
+	const rawTimeline = history.turnout.points.map((pt) => ({
+		slug: pt.election,
+		date: pt.date,
+		year: isoYear(pt.date),
+	}));
+	const labels = timelineColumnLabels(rawTimeline, locale);
+	const timeline = rawTimeline.map((item, idx) => ({ ...item, label: labels[idx] }));
+
+	const optsFor = (slug: string): readonly OptionResult[] =>
+		detailsBySlug?.get(slug)?.result.find((c) => c.kind === activeContest)?.options ?? [];
+	const firstHasComp = optsFor(timeline[0].slug).some(
+		(o) => o.comparison.points !== null || o.comparison.votes !== null,
+	);
+	const targetTimeline = firstHasComp ? timeline : timeline.slice(1);
+	if (targetTimeline.length === 0) return null;
+
+	let anyNumeric = false;
+	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
+	const columns: HistoryChangesColumn[] = targetTimeline.map((item) => {
+		const opts = optsFor(item.slug);
+		const map = new Map<string, OptionResult>();
+		let comparedWithYear: string | null = null;
+		for (const opt of opts) {
+			if (opt.party_key && !map.has(opt.party_key)) map.set(opt.party_key, opt);
+			if (opt.comparison.points !== null || opt.comparison.votes !== null) {
+				anyNumeric = true;
+				if (!comparedWithYear && opt.comparison.with) {
+					const withRef = electionBySlug.get(opt.comparison.with);
+					comparedWithYear = withRef ? isoYear(withRef.date) : opt.comparison.with;
+				}
+			}
+		}
+		optionsBySlug.set(item.slug, map);
+		const ref = electionBySlug.get(item.slug);
+		return {
+			slug: item.slug,
+			label: item.label,
+			comparedWithYear,
+			href: ref ? electionPath(locale, ref.slug) : null,
+		};
+	});
+
+	if (!anyNumeric) return null;
+
+	const rows: HistoryChangesRow[] = contestSeries.map((s) => ({
+		id: `chg:${s.contest}:${s.party.key}`,
+		partyKey: s.party.key,
+		shortName: s.party.short_name,
+		fullName: s.party.name,
+		colourClass: resolvePartyColourClass(s.party.key, partyMap),
+		folded: s.folded,
+		cells: columns.map((col) => {
+			const opt = optionsBySlug.get(col.slug)?.get(s.party.key);
+			if (!opt || (opt.share_percent === null && opt.votes === null)) {
+				return {
+					pointsText: t.charts.readoutNoChange,
+					votesText: t.charts.readoutNoChange,
+					statusWord: null,
+					reasonText: null,
+					rawPoints: null,
+					rawVotes: null,
+				};
+			}
+			const hasVal = opt.comparison.points !== null || opt.comparison.votes !== null;
+			const reasonText = opt.comparison.reason ? opt.comparison.reason[locale] : null;
+			const statusWord = !hasVal
+				? isNewPartyReason(opt.comparison.reason)
+					? t.charts.glSlotNew
+					: t.charts.glSlotNotStated
+				: null;
+			return {
+				pointsText: formatPoints(opt.comparison.points, locale),
+				votesText: formatSignedCount(opt.comparison.votes, locale),
+				statusWord,
+				reasonText,
+				rawPoints: opt.comparison.points,
+				rawVotes: opt.comparison.votes,
+			};
+		}),
+	}));
+
+	const headers = [
+		t.history.colParty,
+		t.election.csvColPartyKey,
+		...columns.flatMap((c) => [
+			`${c.label} (${t.charts.changesCsvPointsUnit})`,
+			`${c.label} (${t.charts.changesCsvVotesUnit})`,
+		]),
+	];
+	const csvRows = rows.map((r) => [r.fullName, r.partyKey, ...r.cells.flatMap((c) => [c.rawPoints, c.rawVotes])]);
+	const kindSlug = KIND_SLUGS[history.kind][locale];
+	const contestSuffix = activeContest === "single" ? "" : `-${activeContest}`;
+	const csvFileName =
+		locale === "de"
+			? `verlauf-veraenderungen-${kindSlug}${contestSuffix}.csv`
+			: `history-changes-${kindSlug}${contestSuffix}.csv`;
+
+	return {
+		columns,
+		rows,
+		csvHref: csvDataHref(serializeCsv({ headers, rows: csvRows })),
+		csvFileName,
+	};
 }

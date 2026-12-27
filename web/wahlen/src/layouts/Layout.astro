@@ -159,7 +159,9 @@ const footerGroups = [
 		<ThemeScript />
 		<noscript>
 			<style is:inline>
-			:root[data-theme] button.theme-toggle {
+			:root[data-theme] button.theme-toggle,
+			main [data-chart-control],
+			main [data-chart-year-layer] {
 				display: none;
 			}
 			</style>
