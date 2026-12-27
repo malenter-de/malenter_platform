@@ -52,6 +52,7 @@ const tasksPropsDe = buildEnterpriseTasksSectionProps(statementDe, "de");
 			outDir: path.join(tmpRoot, "dist"),
 			cacheDir: path.join(tmpRoot, "cache"),
 			integrations: [svelte()],
+			compressHTML: true,
 			logLevel: "silent",
 			configFile: false,
 		});
@@ -73,6 +74,57 @@ const tasksPropsDe = buildEnterpriseTasksSectionProps(statementDe, "de");
 			`expected top division ${formatEuroPlain(2_850_000, "de")} in YearsTasksSection HTML`,
 		);
 		assert.match(html, /\/unternehmen\/waermenetz-ostsee\/2025\/heat-generation\//);
+	} finally {
+		if (prevTelemetry === undefined) {
+			delete process.env.ASTRO_TELEMETRY_DISABLED;
+		} else {
+			process.env.ASTRO_TELEMETRY_DISABLED = prevTelemetry;
+		}
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("F4: YearsResultSection preserves the baseline inter-paragraph whitespace after the per-capita lead", async () => {
+	const prevTelemetry = process.env.ASTRO_TELEMETRY_DISABLED;
+	process.env.ASTRO_TELEMETRY_DISABLED = "1";
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".astro/test-f4-space-"));
+	try {
+		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
+		const resultSectionPath = path.join(pkgRoot, "src/components/years/YearsResultSection.astro");
+		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
+		await writeFile(
+			path.join(tmpRoot, "pages/index.astro"),
+			`---
+import YearsResultSection from ${JSON.stringify(resultSectionPath)};
+import { buildEnterpriseResultSectionProps, buildEnterpriseStatement } from ${JSON.stringify(helperPath)};
+
+const statementDe = buildEnterpriseStatement("de");
+const resultPropsDe = buildEnterpriseResultSectionProps(statementDe, "de");
+---
+<YearsResultSection
+	{...resultPropsDe}
+	leadPerCapitaParts={[{ kind: "text", value: "Pro Kopf." }]}
+	newestYearNote={null}
+	planningSummary={{ text: "Planung 2027." }}
+/>
+`,
+		);
+		await astroBuild({
+			root: pkgRoot,
+			srcDir: tmpRoot,
+			outDir: path.join(tmpRoot, "dist"),
+			cacheDir: path.join(tmpRoot, "cache"),
+			integrations: [svelte()],
+			compressHTML: true,
+			logLevel: "silent",
+			configFile: false,
+		});
+		const html = await readFile(path.join(tmpRoot, "dist/index.html"), "utf8");
+		assert.ok(
+			html.includes('Pro Kopf. </p>   <p class="planning-summary'),
+			`expected exact baseline inter-paragraph whitespace after per-capita lead, got: ${html.slice(html.indexOf("Pro Kopf"), html.indexOf("Pro Kopf") + 100)}`,
+		);
 	} finally {
 		if (prevTelemetry === undefined) {
 			delete process.env.ASTRO_TELEMETRY_DISABLED;
