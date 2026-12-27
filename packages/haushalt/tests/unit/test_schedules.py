@@ -1419,6 +1419,92 @@ def test_instance_mapped_dynamic_row_emits_definition_change_when_printed_label_
     assert pt23["definition_change"]["kind"] == "definition_change"
 
 
+def test_map_reading_keeps_pageless_refused_schedule_with_german_reason(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 L10: refused schedule table with pages=() must not vanish, and reason must be pure German."""
+    from haushalt.__main__ import format_summary
+    from haushalt.load import LoadResult, map_reading
+    from malenter.freeze import load_contract_validator
+    from malenter.reading import Reading
+    from malenter.schedule_reading import ScheduleRow, ScheduleTable
+
+    profile = get_state_profile("SH")
+    dup_row = ScheduleRow(
+        schedule="loans_nr2",
+        row_key="loans_closing",
+        printed_label="Stand am 31.12.",
+        row_order=1,
+        is_total=True,
+        column_meaning="closing_stock",
+        basis="plan",
+        basis_inferred=False,
+        fiscal_year=2025,
+        as_of_date="2025-12-31",
+        maturity_year=None,
+        maturity_open_ended=False,
+        amount=Decimal("1000"),
+        unit="EUR",
+        precision_eur=1,
+        page=None,
+        source_line=10,
+    )
+    bad_pageless = ScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+        title="Kredite",
+        pages=(),
+        source_lines=(10,),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        rows=(dup_row, dup_row),
+        checks=(),
+        check_status="unchecked",
+    )
+    mapped = map_reading(
+        Reading(tables=[], pages=0, schedules=[bad_pageless], schedules_unreadable=[]),
+        plan_year=2025,
+        profile=profile,
+    )
+    assert len(mapped.schedules_unreadable) == 1
+    entry = mapped.schedules_unreadable[0]
+    assert entry["schedule"] == "loans_nr2"
+    assert entry["page"] is None
+    assert "duplicate" not in entry["reason"].lower()
+    assert "doppelte" in entry["reason"].lower() or "ungültig" in entry["reason"].lower()
+
+    # format_summary and build_schedules_answer handle page=None cleanly and pass OpenAPI validation
+    res = LoadResult(
+        load_id=1,
+        area_id=1,
+        source_id="src",
+        document_id=1,
+        units=0,
+        tables=0,
+        lines=0,
+        amounts=0,
+        statuses={},
+        schedule_tables=0,
+        schedules_unreadable=mapped.schedules_unreadable,
+    )
+    summary = format_summary(res)
+    assert "loans_nr2" in summary
+    assert "page None" not in summary
+
+    doc_with_pageless = replace(
+        sample_release.documents[0], schedules_unreadable=mapped.schedules_unreadable
+    )
+    rel = replace(sample_release, documents=(doc_with_pageless, *sample_release.documents[1:]))
+    ars = rel.release.ars
+    ans = build_schedules_answer(rel, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", ans
+    )
+    assert any(u["schedule"] == "loans_nr2" and u["page"] is None for u in ans["unreadable"])
+
+
 def test_load_format_summary_prints_unreadable_schedules() -> None:
     """Review 5 Finding 4: load CLI summary prints unreadable/refused schedules with page and reason."""
     from haushalt.__main__ import format_summary

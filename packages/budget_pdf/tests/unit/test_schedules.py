@@ -2022,7 +2022,10 @@ def test_read_tables_isolates_refused_schedule_page_and_keeps_statements_and_oth
     refused = [u for u in reading.schedules_unreadable if u.schedule == "total_debt_nr17"]
     assert len(refused) == 1
     assert refused[0].page == 74
-    assert "Tsd" in refused[0].reason or "unit" in refused[0].reason.lower()
+    # Review 1 L10: German reason must not leak raw English exception prose
+    assert "unbekannte Geldeinheit" in refused[0].reason
+    assert "unknown monetary unit" not in refused[0].reason.lower()
+    assert "table on page" not in refused[0].reason.lower()
 
 
 def test_nr17_glued_footnote_mark_preserves_table_primitives_precision() -> None:
