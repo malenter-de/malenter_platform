@@ -414,6 +414,382 @@ def test_db_schedule_readers_preserve_null_printed_label() -> None:
     assert series["label_de"] is not None
 
 
+def test_withdrawn_forecast_and_scope_change_marks(sample_release: PublishedRelease) -> None:
+    """Review 5 Finding 2: newer dash withdraws older forecast; audited stays; total scope change marked."""
+    profile = get_state_profile("SH")
+    nr17_ref = profile.schedule_form("total_debt_nr17").legal_reference
+    liab_ref = profile.schedule_form("liabilities_maturity").legal_reference
+
+    def _amt(
+        yr: int,
+        val: str,
+        *,
+        basis: str = "unstated",
+        meaning: str = "stock_at_date",
+        marks: tuple[str, ...] = (),
+        page: int = 58,
+    ) -> LoadedScheduleAmount:
+        return LoadedScheduleAmount(
+            column_meaning=meaning,
+            basis=basis,
+            basis_inferred=False,
+            fiscal_year=yr,
+            as_of_date=date(yr, 12, 31),
+            maturity_year=None,
+            maturity_open_ended=False,
+            amount=Decimal(val),
+            unit="EUR",
+            precision_eur=10000,
+            footnote_marks=marks,
+            page=page,
+            source_line=None,
+        )
+
+    fn_dissolved = "Auflösung des Eigenbetriebs Muster zum 31.12.2023"
+
+    # Plan 2021: 2018 total_debt_i = 14.30M (includes companies = 2.55M)
+    plan_2021 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2021,
+        source_supplement=None,
+        document_sha256="1" * 64,
+        pages=(53,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="Kredite",
+                section=None,
+                is_total=False,
+                page=53,
+                source_line=None,
+                amounts=(_amt(2018, "11750000", page=53),),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="companies",
+                printed_label="Unternehmen > 50 %",
+                section=None,
+                is_total=False,
+                page=53,
+                source_line=None,
+                amounts=(_amt(2018, "2550000", page=53),),
+            ),
+            LoadedScheduleRow(
+                position=3,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=53,
+                source_line=None,
+                amounts=(_amt(2018, "14300000", page=53),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # Plan 2022: 2018 total_debt_i = 11.75M (companies is blank)
+    plan_2022 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2022,
+        source_supplement=None,
+        document_sha256="2" * 64,
+        pages=(76,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="Kredite",
+                section=None,
+                is_total=False,
+                page=76,
+                source_line=None,
+                amounts=(_amt(2018, "11750000", page=76),),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=76,
+                source_line=None,
+                amounts=(_amt(2018, "11750000", page=76),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # Plan 2023 forecasts municipal_enterprises for 2024 (100k) and other_majority for 2025 (50k)
+    plan_2023 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2023,
+        source_supplement=None,
+        document_sha256="3" * 64,
+        pages=(69,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="Kredite",
+                section=None,
+                is_total=False,
+                page=69,
+                source_line=None,
+                amounts=(_amt(2023, "16020000", page=69), _amt(2024, "20000000", page=69)),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="municipal_enterprises",
+                printed_label="Eigenbetriebe",
+                section=None,
+                is_total=False,
+                page=69,
+                source_line=None,
+                amounts=(_amt(2023, "170000", page=69), _amt(2024, "100000", page=69)),
+            ),
+            LoadedScheduleRow(
+                position=3,
+                row_key="other_majority",
+                printed_label="Sonstige",
+                section=None,
+                is_total=False,
+                page=69,
+                source_line=None,
+                amounts=(_amt(2024, "50000", page=69),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # Plan 2024 covers 2023 and 2024, attaches `*` to municipal_enterprises (2023), dashes 2024
+    # and dashes other_majority for 2024 with NO footnote on other_majority
+    plan_2024 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2024,
+        source_supplement=None,
+        document_sha256="4" * 64,
+        pages=(58,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={"*": fn_dissolved},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="Kredite",
+                section=None,
+                is_total=False,
+                page=58,
+                source_line=None,
+                amounts=(_amt(2023, "16020000", page=58), _amt(2024, "21000000", page=58)),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="municipal_enterprises",
+                printed_label="Eigenbetriebe",
+                section=None,
+                is_total=False,
+                page=58,
+                source_line=None,
+                amounts=(_amt(2023, "170000", marks=("*",), page=58),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # Plan 2025 covers 2023 and 2024, prints table-level `*` footnote without mark on row, dashes 2024
+    plan_2025 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2025,
+        source_supplement=None,
+        document_sha256="5" * 64,
+        pages=(68,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={"*": fn_dissolved},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="Kredite",
+                section=None,
+                is_total=False,
+                page=68,
+                source_line=None,
+                amounts=(_amt(2023, "16020000", page=68), _amt(2024, "21500000", page=68)),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="municipal_enterprises",
+                printed_label="Eigenbetriebe",
+                section=None,
+                is_total=False,
+                page=68,
+                source_line=None,
+                amounts=(_amt(2023, "250000", page=68),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # Audited accounts 2023: cash_loans = 0 on 2023-12-31; must NEVER be withdrawn by Plan 2025
+    ja_2023 = LoadedScheduleTable(
+        schedule="liabilities_maturity",
+        legal_reference=liab_ref,
+        title="Verbindlichkeiten",
+        source_kind="annual_accounts",
+        source_plan_year=2023,
+        source_supplement=None,
+        document_sha256="6" * 64,
+        pages=(34,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="cash_loans",
+                printed_label="Kassenkredite",
+                section=None,
+                is_total=False,
+                page=34,
+                source_line=None,
+                amounts=(_amt(2023, "0", basis="actual", meaning="closing_stock", page=34),),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    rec = reconcile_schedules(
+        [plan_2021, plan_2022, plan_2023, plan_2024, plan_2025, ja_2023],
+        profile=profile,
+    )
+    # Withdrawn forecast (Plan 2023 municipal_enterprises 2024) must NOT be selected=True
+    me_2024_amts = [
+        a
+        for a in rec.amounts
+        if a.schedule == "total_debt_nr17"
+        and a.row_key == "municipal_enterprises"
+        and a.as_of_date == date(2024, 12, 31)
+    ]
+    assert len(me_2024_amts) == 1
+    assert me_2024_amts[0].selected is False
+
+    pub = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(pub, sample_release.release.ars, require_stored_checks=True)
+    load_contract_validator(REPO_ROOT / "spec/api/haushalt.openapi.yaml").validate(
+        "getSchedules", f"/v1/budget/{sample_release.release.ars}/schedules", answer
+    )
+
+    nr17 = next(s for s in answer["schedules"] if s["key"] == "total_debt_nr17")
+    me_series = next(s for s in nr17["series"] if s["row_key"] == "municipal_enterprises")
+    # 2023 point won by Plan 2025 inherits its own table's matching footnote
+    pt_2023 = next(p for p in me_series["points"] if p["as_of_date"] == "2023-12-31")
+    assert pt_2023["source_plan_year"] == 2025
+    assert pt_2023["footnote"] == fn_dissolved
+
+    # 2024 point is withdrawn (not presenting Plan 2023's 100k as current), quotes footnote, keeps 100k in others
+    pt_2024 = next(p for p in me_series["points"] if p["as_of_date"] == "2024-12-31")
+    assert pt_2024["status"] == "withdrawn"
+    assert pt_2024["amount"] is None
+    assert pt_2024["amount_eur"] is None
+    assert pt_2024["source_plan_year"] == 2025
+    assert pt_2024["definition_change"] is not None
+    assert pt_2024["definition_change"]["kind"] == "withdrawn_forecast"
+    assert fn_dissolved in pt_2024["definition_change"]["note"]
+    assert any(
+        o["source_plan_year"] == 2023 and o["amount_eur"] == 100_000 for o in pt_2024["others"]
+    )
+    assert any(
+        b["kind"] == "withdrawn_forecast" and b["fiscal_year"] == 2024 for b in me_series["breaks"]
+    )
+
+    # other_majority 2024 withdrawn WITHOUT a footnote on other_majority: must NOT quote fn_dissolved
+    om_series = next(s for s in nr17["series"] if s["row_key"] == "other_majority")
+    om_2024 = next(p for p in om_series["points"] if p["as_of_date"] == "2024-12-31")
+    assert om_2024["status"] == "withdrawn"
+    assert om_2024["amount"] is None
+    assert om_2024["footnote"] is None
+    assert om_2024["definition_change"]["kind"] == "withdrawn_forecast"
+    assert fn_dissolved not in om_2024["definition_change"]["note"]
+
+    # total_debt_i 2018 carries scope_change naming the dropped component row
+    ti_series = next(s for s in nr17["series"] if s["row_key"] == "total_debt_i")
+    ti_2018 = next(p for p in ti_series["points"] if p["as_of_date"] == "2018-12-31")
+    assert ti_2018["definition_change"] is not None
+    assert ti_2018["definition_change"]["kind"] == "scope_change"
+    assert (
+        "companies" in ti_2018["definition_change"]["note_en"]
+        or "50" in ti_2018["definition_change"]["note_en"]
+    )
+    assert any(
+        b["kind"] == "scope_change" and b["fiscal_year"] == 2018 for b in ti_series["breaks"]
+    )
+
+    # Audited JA 2023 cash_loans is NEVER withdrawn
+    liab = next(s for s in answer["schedules"] if s["key"] == "liabilities_maturity")
+    cash_series = next(s for s in liab["series"] if s["row_key"] == "cash_loans")
+    cash_2023 = next(p for p in cash_series["points"] if p["as_of_date"] == "2023-12-31")
+    assert cash_2023["status"] == "actual"
+    assert cash_2023["amount_eur"] == 0
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")
@@ -2148,7 +2524,7 @@ def test_null_printed_label_exposes_form_platform_names_in_answer(
         rows=(
             LoadedScheduleRow(
                 position=1,
-                row_key="total_debt_i_per_resident_printed_printed",
+                row_key="total_debt_i_per_resident_printed",
                 printed_label=None,
                 section=None,
                 is_total=True,
