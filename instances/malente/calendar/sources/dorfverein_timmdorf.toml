@@ -7,7 +7,8 @@ homepage = "https://timmdorf.de/"
 format = "ical"
 address = "https://timmdorf.de/events/?ical=1"
 lane = "direct"
-every = "6h"
+# Once a day for now (Kyell, 2026-12-27).
+every = "1d"
 rank = 1
 feeds = ["alles", "vereine"]
 default_category = "vereine"
@@ -20,7 +21,9 @@ note = "Public village association calendar; facts only. End times over 30 days 
 note_de = "Öffentlicher Vereinskalender; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
 note_en = "Public village association calendar; facts only (title, time, place and link)."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 utc_is_local = false

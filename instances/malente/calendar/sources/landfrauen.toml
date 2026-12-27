@@ -7,7 +7,8 @@ homepage = "https://www.landfrauen-malente.de/"
 format = "rss"
 address = "https://www.landfrauen-malente.de/veranstaltungen?format=feed&type=rss"
 lane = "direct"
-every = "6h"
+# Once a day for now (Kyell, 2026-12-27).
+every = "1d"
 rank = 1
 feeds = ["alles", "vereine"]
 default_category = "vereine"
@@ -20,7 +21,9 @@ note = "Public club RSS feed (iCagenda); facts only, no descriptions or contacts
 note_de = "Öffentlicher Vereinskalender; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
 note_en = "Public club calendar feed; facts only (title, time, place and link)."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 # iCagenda prints the local event start time in pubDate labelled +0000 (verified 2026-12-25).

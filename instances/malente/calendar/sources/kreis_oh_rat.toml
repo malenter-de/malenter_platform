@@ -20,7 +20,9 @@ note = "Public district meeting calendar offered for subscription (X-PUBLISHED-T
 note_de = "Öffentlicher Sitzungskalender des Kreises zum Abonnieren; es werden nur Fakten (Gremium, Zeit, Raum und Link) übernommen."
 note_en = "Public district council calendar offered for subscription; facts only (committee, time, room and link)."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 utc_is_local = false

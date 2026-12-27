@@ -7,7 +7,8 @@ homepage = "https://motocrossmalente.com/"
 format = "ical"
 address = "https://motocrossmalente.com/wp-json/r34icspro/v5/ics/fc670a734986aef751b705de7320244d3596a695"
 lane = "direct"
-every = "6h"
+# Once a day for now (Kyell, 2026-12-27).
+every = "1d"
 rank = 1
 feeds = ["alles", "vereine"]
 default_category = "vereine"
@@ -20,7 +21,9 @@ note = "Public club iCalendar feed; facts only, no descriptions or contacts copi
 note_de = "Öffentlicher Vereinskalender; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
 note_en = "Public club calendar feed; facts only (title, time, place and link)."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 utc_is_local = false
