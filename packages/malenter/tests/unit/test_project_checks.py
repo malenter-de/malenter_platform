@@ -3208,6 +3208,26 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     nested_file.unlink()
     prim_file.unlink()
 
+    # 8. Review 3 L8: form literals in sibling budget_pdf modules, municipality names,
+    # hardcoded budget years, and hardcoded million fallbacks in schedules.py -> red
+    sibling_file = tmp_path / "packages/budget_pdf/src/budget_pdf/helper.py"
+    sibling_file.write_text('MSG = "ordentliche tilgung"\n', encoding="utf-8")
+    v16 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v.lower() and "helper.py" in v for v in v16), v16
+    sibling_file.unlink()
+
+    sched_file.write_text('NAME = "Malente"\n', encoding="utf-8")
+    v17 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("malente" in v.lower() and "schedules.py" in v for v in v17), v17
+
+    sched_file.write_text("YEAR = 2024\n", encoding="utf-8")
+    v18 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("2024" in v and "schedules.py" in v for v in v18), v18
+
+    sched_file.write_text("SCALE = form.default_unit_eur or 1_000_000\n", encoding="utf-8")
+    v19 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("1000000" in v or "1_000_000" in v for v in v19), v19
+
 
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
