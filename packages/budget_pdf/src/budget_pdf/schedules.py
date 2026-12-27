@@ -60,6 +60,7 @@ from haushaltsrecht import (
 from malenter.schedule_reading import (
     ScheduleCheck,
     ScheduleReading,
+    ScheduleRefusalError,
     ScheduleRow,
     ScheduleTable,
     ScheduleUnreadable,
@@ -121,7 +122,11 @@ def _detect_explicit_scale_eur(
             f"Table{where} mixes conflicting monetary "
             f"units in its header ({desc}); cannot scale columns under one unit."
         )
-        raise ValueError(msg)
+        raise ScheduleRefusalError(
+            msg,
+            reason_code="conflicting_units",
+            detail_de="widersprüchliche Geldeinheiten in der Tabellenüberschrift.",
+        )
     return matches[0][1] if matches else None
 
 
@@ -499,7 +504,7 @@ def _parse_nr17_horizontal(
     scale_eur = _detect_table_scale_eur(
         header_lines,
         form,
-        default_scale_eur=form.default_unit_eur or 1_000_000,
+        default_scale_eur=form.default_unit_eur or 1,
         page_number=page.number,
     )
     col_words = lines[col_num_idx].words
@@ -645,7 +650,11 @@ def _parse_nr17_horizontal(
                 f"Statutory schedule {form.key} on page {page.number} has a numeric row "
                 f"({sorted(cells)}) with no fiscal year attached."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="missing_year",
+                detail_de="Datenzeile ohne Jahresangabe.",
+            )
         used_year_indices.add(best_idx)
         _y_ord, _yy, matched_yr, yr_mks = orphan_years[best_idx]
         rows_to_emit.append((row_ord, matched_yr, cells, [*val_mks, *yr_mks], cell_mks))
@@ -760,7 +769,7 @@ def _parse_nr17_transposed(
             year_words = sorted(yrs, key=lambda triple: triple[1].centre)
             break
     if year_line_idx is None:
-        return [], [], form.default_unit_eur or 1_000_000, {}
+        return [], [], form.default_unit_eur or 1, {}
 
     anchors = [
         _ColAnchor(str(yr), yw.x0 - 12.0, yw.x1 + 12.0, yw.centre) for yr, yw, _mks in year_words
@@ -902,7 +911,11 @@ def _parse_nr17_transposed(
                 f"Statutory schedule {form.key} on page {page.number} has a transposed "
                 f"numeric row ({left_text!r}) with no row number and unit."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="missing_row_unit",
+                detail_de="Datenzeile ohne Zeilennummer und Einheit.",
+            )
         elif left_mks and not right_words:
             pending_row_mks.extend(left_mks)
         elif left_words and not right_words:
@@ -939,7 +952,11 @@ def _parse_nr17_transposed(
                 f"Statutory schedule {form.key} on page {page.number} has a numeric row "
                 f"({sorted(ovals)}) with no category row attached."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="missing_category_row",
+                detail_de="Datenzeile ohne Zeilennummer und Einheit.",
+            )
         row_values[best_r] = ovals
         row_cell_markers[best_r] = omks
 
@@ -948,7 +965,7 @@ def _parse_nr17_transposed(
         **_extract_page_footnotes(body_lines[foot_start_idx:], form),
     }
 
-    default_scale = form.default_unit_eur or 1_000_000
+    default_scale = form.default_unit_eur or 1
     spec_by_key = {spec.key: spec for spec in form.rows}
     out_rows: list[ScheduleRow] = []
     out_checks: list[ScheduleCheck] = []
@@ -3579,24 +3596,12 @@ def _reconcile_implicit_document_scales(
 
 
 def _format_refusal_reason_de(legal_reference: str, page_number: int, exc: ValueError) -> str:
-    """Render an internal parser ``ValueError`` as a plain German user-facing reason."""
-    raw = str(exc)
-    low = raw.lower()
-    m_unit = re.search(r"unknown monetary unit '([^']+)'", raw, re.IGNORECASE)
-    if m_unit is not None:
-        detail = f"unbekannte Geldeinheit „{m_unit.group(1)}“."
-    elif "mixes conflicting monetary units" in low:
-        detail = "widersprüchliche Geldeinheiten in der Tabellenüberschrift."
-    elif "unparseable numeric cell" in low:
-        detail = "unlesbare Zahlenzelle in der Tabelle."
-    elif "duplicate" in low or "outside" in low or "stray" in low:
-        detail = "mehrdeutige oder nicht zuordenbare Spaltenwerte."
-    elif "no row number and unit" in low:
-        detail = "Datenzeile ohne Zeilennummer und Einheit."
-    elif "without a year" in low or "no year" in low:
-        detail = "Datenzeile ohne Jahresangabe."
-    else:
-        detail = "Tabellenstruktur konnte nicht eindeutig geprüft werden."
+    """Render an internal parser refusal as a plain German user-facing reason."""
+    detail = (
+        exc.detail_de
+        if isinstance(exc, ScheduleRefusalError)
+        else "Tabellenstruktur konnte nicht eindeutig geprüft werden."
+    )
     return f"{legal_reference} auf Seite {page_number} nicht lesbar: {detail}"
 
 

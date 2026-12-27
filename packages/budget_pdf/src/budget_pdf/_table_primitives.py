@@ -15,6 +15,7 @@ from statistics import median
 from typing import Protocol
 
 from budget_pdf.text import Line, Word
+from malenter.schedule_reading import ScheduleRefusalError
 
 __all__ = [
     "_EXACT_YEAR_RE",
@@ -382,7 +383,11 @@ def _parse_cell_decimal(
             f"Holdings overview {overview} on page {page_number} has unparseable "
             f"numeric cell token {raw!r}."
         )
-        raise ValueError(msg)
+        raise ScheduleRefusalError(
+            msg,
+            reason_code="unparseable_cell",
+            detail_de="unlesbare Zahlenzelle in der Tabelle.",
+        )
     return parsed
 
 
@@ -730,7 +735,11 @@ def _find_unit_scales_in_text(
                 f"Table{where} prints unknown monetary unit {bad_tok!r}; "
                 "declare its scale in StateProfile unit_scale_tokens."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="unknown_unit",
+                detail_de=f"unbekannte Geldeinheit „{bad_tok}“.",
+            )
 
     # Pass 3: match bare currency tokens (`in eur`, `in €`, `eur`, `€`) only after qualifiers are ruled out.
     for token, scale_eur in bare_tokens:
@@ -775,7 +784,11 @@ def _detect_table_scale_eur(
             f"Table on page {page_number} mixes conflicting monetary "
             f"units in its header ({desc}); cannot scale columns under one unit."
         )
-        raise ValueError(msg)
+        raise ScheduleRefusalError(
+            msg,
+            reason_code="conflicting_units",
+            detail_de="widersprüchliche Geldeinheiten in der Tabellenüberschrift.",
+        )
     return matches[0][1] if matches else default_scale_eur
 
 
@@ -849,7 +862,11 @@ def _assign_cell_word_strict(
                 f"Holdings overview {overview} on page {page_number} has numeric token "
                 f"{word.text!r} outside every table column anchor."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="stray_cell",
+                detail_de="mehrdeutige oder nicht zuordenbare Spaltenwerte.",
+            )
         return None
     if col_key in cells:
         if not is_ignorable and has_digit:
@@ -857,7 +874,11 @@ def _assign_cell_word_strict(
                 f"Holdings overview {overview} on page {page_number} has a second numeric token "
                 f"{word.text!r} in column {col_key!r} (already holds {cells[col_key]!r})."
             )
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="duplicate_cell",
+                detail_de="mehrdeutige oder nicht zuordenbare Spaltenwerte.",
+            )
         return col_key
     cells[col_key] = word.text
     return col_key
@@ -906,7 +927,11 @@ def _assign_row_cells_and_markers(
                     f"Holdings overview {overview} on page {page_number} prints a minus behind "
                     f"the figure {cells[ckey]!r} in column {ckey!r}; its sign cannot be read."
                 )
-                raise ValueError(msg)
+                raise ScheduleRefusalError(
+                    msg,
+                    reason_code="ambiguous_sign",
+                    detail_de="mehrdeutige oder nicht zuordenbare Spaltenwerte.",
+                )
             assigned_words.append((w, ckey))
 
     def _resolve_marker_col(mw: Word) -> str | None:

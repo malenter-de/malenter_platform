@@ -77,11 +77,33 @@ __all__ = [
     "SCHEDULE_UNITS",
     "ScheduleCheck",
     "ScheduleReading",
+    "ScheduleRefusalError",
     "ScheduleRow",
     "ScheduleTable",
     "ScheduleUnreadable",
     "format_decimal",
 ]
+
+
+class ScheduleRefusalError(ValueError):
+    """Typed refusal from a statutory schedule reader or mapper.
+
+    Subclasses :class:`ValueError` for backwards compatibility with callers that
+    isolate reader refusals, while carrying a stable machine-readable
+    ``reason_code`` and a user-facing German ``detail_de`` sentence so callers
+    never parse English exception prose.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason_code: str,
+        detail_de: str,
+    ) -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
+        self.detail_de = detail_de
 
 
 def format_decimal(value: Decimal | None) -> str | None:

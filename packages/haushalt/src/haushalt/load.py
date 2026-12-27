@@ -46,6 +46,7 @@ from malenter.reading import (
     validate_evidence,
 )
 from malenter.sandbox import SandboxError, run_reader_in_sandbox
+from malenter.schedule_reading import ScheduleRefusalError
 from malenter.statement_checks import Verdict, check
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
@@ -809,13 +810,11 @@ def map_reading(
             )
         except ValueError as exc:
             first_page = sched_tbl.pages[0] if sched_tbl.pages else None
-            low_exc = str(exc).lower()
-            if "duplicate" in low_exc:
-                detail_de = "doppelte Tabellenzelle beim Einlesen."
-            elif "unknown" in low_exc or "unit" in low_exc:
-                detail_de = "ungültige oder unbekannte Einheit beim Einlesen."
-            else:
-                detail_de = "ungültige Tabellenstruktur beim Einlesen."
+            detail_de = (
+                exc.detail_de
+                if isinstance(exc, ScheduleRefusalError)
+                else "ungültige Tabellenstruktur beim Einlesen."
+            )
             where_de = f"auf Seite {first_page}" if first_page is not None else "ohne Seitenangabe"
             refused_schedules_unreadable.append(
                 {

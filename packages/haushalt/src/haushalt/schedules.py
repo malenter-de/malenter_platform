@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from haushaltsrecht import StateProfile
-from malenter.schedule_reading import ScheduleTable
+from malenter.schedule_reading import ScheduleRefusalError, ScheduleTable
 from malenter.schedule_reading import format_decimal as _fmt_decimal
 
 __all__ = [
@@ -334,7 +334,11 @@ def map_schedules(
         seen_schedules.add(tbl.schedule)
         if profile.schedule_forms and tbl.schedule not in profile.schedule_forms:
             msg = f"Schedule {tbl.schedule!r} is not declared on state profile {profile.code!r}."
-            raise ValueError(msg)
+            raise ScheduleRefusalError(
+                msg,
+                reason_code="undeclared_schedule",
+                detail_de="unbekannte Pflichtübersicht im Landesprofil.",
+            )
 
         # Group flat ScheduleRow cells by stable row_key preserving first-seen row_order
         rows_by_key: dict[str, list[Any]] = {}
@@ -376,7 +380,11 @@ def map_schedules(
                         f"Schedule {tbl.schedule!r} row {rkey!r} contains duplicate cell "
                         f"key {ckey!r} (page {cell.page})."
                     )
-                    raise ValueError(msg)
+                    raise ScheduleRefusalError(
+                        msg,
+                        reason_code="duplicate_cell",
+                        detail_de="doppelte Tabellenzelle beim Einlesen.",
+                    )
                 seen_cell_keys.add(ckey)
                 mapped_amounts.append(
                     MappedScheduleAmount(
