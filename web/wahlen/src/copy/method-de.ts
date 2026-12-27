@@ -11,7 +11,7 @@ export const methodDe = {
 		id: "quellen",
 		heading: "Von der amtlichen Datei zur Zahl",
 		paragraphs: [
-			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Am Wahlabend verweisen wir auf die Seiten der Wahlleitungen; eigene Zahlen folgen erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
+			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Eigene Zahlen folgen erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
 			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber – oder, falls die Seite dort nicht mehr abrufbar ist, zu einer archivierten Kopie.",
 		],
 		publishersLead: "Herausgeber in dieser Veröffentlichung:",
@@ -51,7 +51,7 @@ export const methodDe = {
 		heading: "Wie aus Wahlbezirken ein Ort wird",
 		paragraphs: [
 			"Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber in Dörfern und Ortsteilen.",
-			"Deshalb ordnen wir jeden Wahlbezirk anhand archivierter amtlicher Straßenverzeichnisse, Wahllokale und Wahlberechtigtenzahlen seinem Ort zu; bei älteren Wahlen ohne archiviertes Straßenverzeichnis kennzeichnet die Beleg-Tabelle am Ort die Zuordnung offen als plausibel, aber nicht urkundlich belegt. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
+			"Deshalb ordnen wir jeden Wahlbezirk seinem Ort zu und nennen in der Beleg-Tabelle am Ort die jeweiligen amtlichen Unterlagen; wo für ältere Wahlen keine urkundliche Zuordnung vorliegt, kennzeichnet die Tabelle sie offen als plausibel. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
 			"Ändern sich Zuschnitt, Nummerierung oder Zählgrundlage, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte der Wahlbezirke bietet das Portal bislang noch nicht; stattdessen zeigt jeder Ort seine zugeordneten Bezirke und Belege als Tabelle.",
 		],
 		linkPlacesLabel: "Alle Orte und ihre Wahlbezirke",
@@ -60,11 +60,18 @@ export const methodDe = {
 	postal: {
 		id: "briefwahl",
 		heading: "Was Briefwahl mit Orts-Zahlen macht – und warum die Beteiligung manchmal fehlt",
-		paragraphs: [
-			"Bei manchen Wahlen zählen die Wahlbezirke Briefwahlstimmen direkt mit; bei anderen – etwa Bundestags- und Europawahlen – werden alle Briefwahlstimmen in eigenen Briefwahlbezirken der Gemeinde gesammelt ausgezählt.",
+		pooledMixedIntro:
+			"Bei manchen Wahlen zählen die Wahlbezirke Briefwahlstimmen direkt mit; bei anderen werden alle Briefwahlstimmen in eigenen Briefwahlbezirken der Gemeinde gesammelt ausgezählt.",
+		pooledOnlyIntro:
+			"In dieser Veröffentlichung werden Briefwahlstimmen in eigenen Briefwahlbezirken der Gemeinde gesammelt ausgezählt.",
+		pooledTurnout:
 			"Wer per Brief wählt, steht im Wählerverzeichnis seines Dorfes (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. Für das Dorf lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.",
-			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal und ihr Anteil über die Jahre stark gestiegen ist, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl. Fehlt die Briefwahl in einer Quelle oder sagt die Quelle nicht, ob Briefwahl enthalten ist, bleibt die Gesamtbeteiligung ebenfalls offen.",
-		],
+		pooledYardstick:
+			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl.",
+		noPooledParagraph:
+			"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen; jede Zahl nennt ihre Zählgrundlage.",
+		withheldParagraph:
+			"Fehlt die Briefwahl in einer Quelle oder sagt die Quelle nicht, ob Briefwahl enthalten ist, bleibt die Gesamtbeteiligung offen.",
 		linkTurnoutLabel: "Wahlbeteiligung und Wahlschein-Anteil über alle Jahre",
 		linkBallotBoxLabel: "Urnenergebnis, Vergleichswert und Briefwahl bei {title}",
 		linkWithheldLabel: "Wahl mit offener Gesamtbeteiligung: {title}",
@@ -85,7 +92,7 @@ export const methodDe = {
 		id: "rundung",
 		heading: "Rundung, Null und fehlende Angaben",
 		paragraphs: [
-			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen in der Lese-Schnittstelle berechnet und kaufmännisch auf eine Nachkommastelle gerundet – niemals im Browser. Durch Rundung kann die Summe aller Anteile 99,9 % oder 100,1 % ergeben.",
+			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen in der Lese-Schnittstelle berechnet und kaufmännisch auf eine Nachkommastelle gerundet – niemals im Browser. Durch Rundung kann die Summe aller Anteile leicht von 100 % abweichen.",
 			"Null bedeutet null, und ein Strich (–) bedeutet: Die amtliche Datei nennt diese Zahl nicht. Erhält ein Wahlvorschlag mindestens eine Stimme, rundet sein Anteil aber auf 0,0 %, zeigt die Seite „< 0,1 %“; die CSV-Datei behält den genauen Wert aus der Antwort.",
 			"Kein Prozentanteil steht allein ohne seine Stimmenzahl – in einem kleinen Dorf machen schon wenige Stimmen einen ganzen Prozentpunkt aus.",
 		],

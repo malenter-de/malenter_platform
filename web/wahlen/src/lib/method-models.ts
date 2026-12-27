@@ -191,12 +191,35 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 		detailsBySlug,
 		(d) => d.ballot_box_result.length > 0 && d.places.some((p) => p.basis === "ballot_box"),
 	);
+	const hasPooledPostal =
+		findElection(
+			catalogue,
+			detailsBySlug,
+			(d) =>
+				d.ballot_box_result.length > 0 ||
+				d.places.some((p) => p.basis === "ballot_box") ||
+				d.units.some((u) => u.basis === "postal"),
+		) !== null;
+	const hasAllPostalInDistricts =
+		findElection(catalogue, detailsBySlug, (d) => d.places.some((p) => p.basis === "all")) !== null;
 	const withheldTurnoutDetail = findElection(catalogue, detailsBySlug, (d) =>
 		d.result.some(
 			(c) =>
 				(c.turnout.basis === "unknown" || c.turnout.basis === "without_postal") && c.turnout.turnout_percent === null,
 		),
 	);
+
+	const postalParagraphs: string[] = [];
+	if (hasPooledPostal) {
+		postalParagraphs.push(hasAllPostalInDistricts ? m.postal.pooledMixedIntro : m.postal.pooledOnlyIntro);
+		postalParagraphs.push(m.postal.pooledTurnout);
+		postalParagraphs.push(m.postal.pooledYardstick);
+	} else {
+		postalParagraphs.push(m.postal.noPooledParagraph);
+	}
+	if (withheldTurnoutDetail !== null) {
+		postalParagraphs.push(m.postal.withheldParagraph);
+	}
 	const comparisonDetail = findElection(catalogue, detailsBySlug, (d) =>
 		d.result.some((c) => c.options.some((o) => o.comparison.with !== null)),
 	);
@@ -375,7 +398,7 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 		{
 			id: m.postal.id,
 			heading: m.postal.heading,
-			paragraphs: m.postal.paragraphs,
+			paragraphs: postalParagraphs,
 			links: postalLinks,
 		},
 		{
