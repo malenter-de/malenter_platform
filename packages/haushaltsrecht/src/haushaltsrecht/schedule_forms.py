@@ -154,6 +154,7 @@ class StatutoryScheduleForm:
     stop_heading_tokens: tuple[str, ...] = ("§ 6 abs", "§ 1 abs")
     memo_prefix_tokens: tuple[str, ...] = ("nachrichtlich:", "nachrichtlich")
     footnote_number_prefixes: tuple[str, ...] = ()
+    dynamic_row_key_prefix: str = "plan_"
     footnote_hints: tuple[str, ...] = (
         "restkreditermächtigung",
         "zahlen gem",
@@ -739,6 +740,7 @@ SH_VE_MATURITIES_FORM = StatutoryScheduleForm(
     memo_section_name="Nachrichtlich",
     supplement_heading_tokens=("nachtrag",),
     open_ended_year_tokens=("folgejahr",),
+    dynamic_row_key_prefix="ve_plan_",
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(

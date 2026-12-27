@@ -442,12 +442,7 @@ def _match_form_on_page(
         return None
     full_low = "\n".join(_norm_ws(ln.text).lower() for ln in page.lines)
     if any(ex in full_low for ex in form.exclude_tokens):
-        # Refuse table-of-contents pages or pages whose topic is excluded by the form
-        if "inhaltsverzeichnis" in full_low:
-            return None
-        for ex in form.exclude_tokens:
-            if ex != "inhaltsverzeichnis" and ex in full_low:
-                return None
+        return None
 
     for idx, line in enumerate(page.lines):
         # Check a small heading window starting at `idx`
@@ -1692,7 +1687,8 @@ def _find_empty_notice(lines: Sequence[Line], form: StatutoryScheduleForm) -> st
     notice_lines = [
         txt for txt in body_slice if any(tok in txt.lower() for tok in form.empty_notice_tokens)
     ]
-    return " ".join(notice_lines) or "Fehlanzeige"
+    fallback = form.empty_notice_tokens[0].capitalize() if form.empty_notice_tokens else ""
+    return " ".join(notice_lines) or fallback
 
 
 def _parse_dynamic_rows_year_cols(
@@ -1989,6 +1985,11 @@ def _parse_ve_matrix(
     body_lines = lines[col_num_idx + 1 :]
     footnotes = _collect_footnotes(body_lines, form)
 
+    memo_row_spec = next((r for r in form.rows if r.column_meaning == "memo_borrowing"), None)
+    total_row_spec = next((r for r in form.rows if r.is_total), None)
+    memo_row_key = memo_row_spec.key if memo_row_spec is not None else "memo"
+    total_row_key = total_row_spec.key if total_row_spec is not None else "total"
+
     out_rows: list[ScheduleRow] = []
     row_matrix: dict[str, dict[str, Decimal]] = {}
     non_total_keys: list[str] = []
@@ -2030,7 +2031,7 @@ def _parse_ve_matrix(
 
         row_order_counter += 1
         if in_memo:
-            row_key = "memo_planned_borrowing"
+            row_key = memo_row_key
             is_total = False
             meaning = "memo_borrowing"
             section: str | None = form.memo_section_name
@@ -2039,7 +2040,7 @@ def _parse_ve_matrix(
             )
             memo_label_parts = []
         elif form.total_row_token and low.startswith(form.total_row_token):
-            row_key = "ve_total"
+            row_key = total_row_key
             is_total = True
             meaning = "maturity_year"
             section = None
@@ -2049,7 +2050,7 @@ def _parse_ve_matrix(
             if yr_m is None:
                 continue
             plan_yr = int(yr_m.group(1))
-            row_key = f"ve_plan_{plan_yr}"
+            row_key = f"{form.dynamic_row_key_prefix}{plan_yr}"
             is_total = False
             meaning = "maturity_year"
             section = None
@@ -2086,7 +2087,7 @@ def _parse_ve_matrix(
         return None
 
     out_checks: list[ScheduleCheck] = []
-    tot_cols = row_matrix.get("ve_total", {})
+    tot_cols = row_matrix.get(total_row_key, {})
     tol = Decimal(scale_eur)
     for ckey, printed_val in tot_cols.items():
         terms = [row_matrix[k][ckey] for k in non_total_keys if ckey in row_matrix.get(k, {})]
@@ -2095,7 +2096,7 @@ def _parse_ve_matrix(
             _make_check(
                 schedule=form.key,
                 check_kind="vertical_sum",
-                subject=f"ve_total:{ckey}",
+                subject=f"{total_row_key}:{ckey}",
                 printed=printed_val,
                 computed=computed,
                 tolerance=tol,
@@ -2795,7 +2796,7 @@ def _extract_memo_columns(
             ews = [
                 w
                 for w in line.words
-                if any(part in {"EUR", "TEUR"} for part in w.text.upper().split())
+                if _find_unit_scales_in_text(w.text, form, page_number=page.number)
             ]
             if len(ews) >= 2:
                 eur_idx = i
@@ -2977,7 +2978,7 @@ def _parse_cash_flow_memo_pages(
             ]
         )
     )
-    redemption_keys = {r.key for r in form.rows if r.semantic_role == "memo_redemption_part"}
+    outflow_keys = {r.key for r in form.rows if r.column_meaning == "outflow"}
 
     for p_offset in range(0, 3):
         p_idx = start_page_idx + p_offset
@@ -3099,8 +3100,8 @@ def _parse_cash_flow_memo_pages(
         if page_had_rows:
             used_pages.append(page.number)
             consumed_pages.add(page.number)
-            # Stop once every declared redemption-split row has been captured
-            if redemption_keys and redemption_keys <= seen_row_keys:
+            # Stop once every declared outflow split row has been captured
+            if outflow_keys and outflow_keys <= seen_row_keys:
                 break
         elif p_offset > 0:
             break
@@ -3159,11 +3160,20 @@ def _parse_cash_flow_memo_pages(
                     )
                 )
 
+    start_pg = pages[start_page_idx]
+    printed_title = next(
+        (
+            _norm_ws(ln.text)
+            for ln in start_pg.lines
+            if _norm_ws(ln.text) and not _is_footer_line(ln, form)
+        ),
+        form.legal_reference,
+    )
     return (
         ScheduleTable(
             schedule=form.key,
             legal_reference=form.legal_reference,
-            title="Nachrichtlich — Finanzplan / Finanzrechnung",
+            title=printed_title,
             pages=tuple(used_pages),
             unit_eur=table_scale,
             rows=tuple(out_rows),

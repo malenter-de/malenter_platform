@@ -3684,28 +3684,94 @@ ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
-def _schedule_form_reader_literals() -> tuple[str, ...]:
-    """Collect state-form codes and label/section tokens that must never appear in schedules.py."""
+_HOLDINGS_READER_REL = "packages/budget_pdf/src/budget_pdf/holdings.py"
+
+
+def _schedule_form_reader_literals() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """Collect state-form keys, codes, and tokens that must never appear in schedules.py."""
     from haushaltsrecht.schedule_forms import SH_STATUTORY_SCHEDULE_FORMS
 
+    layout_names = {form.layout.lower() for form in SH_STATUTORY_SCHEDULE_FORMS.values()}
     literals: set[str] = set()
     for form in SH_STATUTORY_SCHEDULE_FORMS.values():
+        if form.key.lower() not in layout_names:
+            literals.add(form.key.lower())
+        if form.dynamic_row_key_prefix and form.dynamic_row_key_prefix != "plan_":
+            literals.add(form.dynamic_row_key_prefix.lower())
         for tok in (
             *form.supplement_heading_tokens,
             *form.open_ended_year_tokens,
             *form.continuation_stop_tokens,
+            *form.empty_notice_tokens,
+            *form.exclude_tokens,
         ):
             if len(tok) >= 4:
+                literals.add(tok.lower())
+        for tok, scale in form.unit_scale_tokens:
+            if scale > 1 and len(tok) >= 4:
                 literals.add(tok.lower())
         if form.memo_section_name and len(form.memo_section_name) >= 4:
             literals.add(form.memo_section_name.lower())
         for row in form.rows:
-            if row.code and len(row.code) >= 3:
+            if len(row.key) >= 6:
+                literals.add(row.key.lower())
+            if row.semantic_role and len(row.semantic_role) >= 6:
+                literals.add(row.semantic_role.lower())
+            if row.code and len(row.code) >= 3 and not row.code.isdigit():
                 literals.add(row.code.lower())
             for tok in row.label_tokens:
                 if len(tok) >= 6:
                     literals.add(tok.lower())
-    return tuple(sorted(literals))
+
+    compiled: list[tuple[str, re.Pattern[str]]] = []
+    for lit in sorted(literals):
+        esc = re.escape(lit)
+        if lit.endswith("_"):
+            pat = re.compile(rf"(?<![a-z0-9äöüß_]){esc}")
+        else:
+            pat = re.compile(rf"(?<![a-z0-9äöüß_]){esc}(?![a-z0-9äöüß_])")
+        compiled.append((lit, pat))
+    return tuple(compiled)
+
+
+def _schedule_form_keys_patterns() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """Collect state-form schedule keys that must not be hardcoded in holdings.py."""
+    from haushaltsrecht.schedule_forms import SH_STATUTORY_SCHEDULE_FORMS
+
+    return tuple(
+        (
+            k.lower(),
+            re.compile(rf"(?<![a-z0-9äöüß_]){re.escape(k.lower())}(?![a-z0-9äöüß_])"),
+        )
+        for k in sorted(SH_STATUTORY_SCHEDULE_FORMS)
+    )
+
+
+def _iter_runtime_string_values(tree: ast.AST, docstring_ids: set[int]) -> list[tuple[int, str]]:
+    """Return ``(lineno, text)`` for every non-docstring string literal and f-string template."""
+    out: list[tuple[int, str]] = []
+    joined_part_ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            parts: list[str] = []
+            for v in node.values:
+                if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    joined_part_ids.add(id(v))
+                    parts.append(v.value)
+                else:
+                    parts.append(" ")
+            template = "".join(parts)
+            if template.strip():
+                out.append((node.lineno, template))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstring_ids
+            and id(node) not in joined_part_ids
+        ):
+            out.append((node.lineno, node.value))
+    return out
 
 
 def _docstring_constant_ids(tree: ast.AST) -> set[int]:
@@ -3736,6 +3802,7 @@ def find_schedule_form_violations(
 
     matched_allowlist: set[tuple[str, str]] = set()
     reader_form_literals = _schedule_form_reader_literals()
+    form_key_patterns = _schedule_form_keys_patterns()
     packages_dir = root / "packages"
     if packages_dir.is_dir():
         # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
@@ -3775,29 +3842,35 @@ def find_schedule_form_violations(
                 except SyntaxError:
                     continue
                 docstring_ids = _docstring_constant_ids(tree)
-                for node in ast.walk(tree):
-                    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-                        continue
-                    if id(node) in docstring_ids:
-                        continue
+                for lineno, raw_val in _iter_runtime_string_values(tree, docstring_ids):
+                    # Unescape regex-escaped dots (`792\.\.5`) so regex literals cannot hide codes
+                    norm_val = raw_val.replace(r"\.", ".")
                     for label, pattern in _FORBIDDEN_SCHEDULE_FORM_PATTERNS:
-                        if pattern.search(node.value) is None:
+                        if pattern.search(norm_val) is None:
                             continue
                         allow_key = (rel_path, label)
                         if allow_key in allowed_exceptions:
                             matched_allowlist.add(allow_key)
                         else:
                             violations.append(
-                                f"{rel_path}:{node.lineno}: hardcodes statutory schedule rule "
+                                f"{rel_path}:{lineno}: hardcodes statutory schedule rule "
                                 f"{label!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
                             )
                     if rel_path == _SCHEDULE_READER_REL:
-                        low_val = node.value.strip().lower()
-                        for form_lit in reader_form_literals:
-                            if low_val == form_lit:
+                        low_val = norm_val.lower()
+                        for form_lit, lit_re in reader_form_literals:
+                            if lit_re.search(low_val) is not None:
                                 violations.append(
-                                    f"{rel_path}:{node.lineno}: hardcodes state-form literal "
+                                    f"{rel_path}:{lineno}: hardcodes state-form literal "
                                     f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                                )
+                    elif rel_path == _HOLDINGS_READER_REL:
+                        low_val = norm_val.lower()
+                        for form_key, key_re in form_key_patterns:
+                            if key_re.search(low_val) is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes state-form key "
+                                    f"{form_key!r}; look up the form by layout on StateProfile.schedule_forms"
                                 )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
