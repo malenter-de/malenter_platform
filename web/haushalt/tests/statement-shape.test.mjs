@@ -373,3 +373,48 @@ test("F6: neutral statement shape and YearsCashSection use semantic cash-flow na
 		);
 	}
 });
+
+test("F1: shared Svelte components use Statement*View directly without duplicate Props, and budget adapter/views produce StatementView", async () => {
+	const componentContracts = [
+		["src/components/LevelExplorer.svelte", "StatementPartsView"],
+		["src/components/YearsOverviewChart.svelte", "StatementCourseView"],
+		["src/components/CompareTable.svelte", "StatementCompareTableView"],
+		["src/components/BudgetTable.svelte", "StatementTableView"],
+	];
+	for (const [relPath, shapeName] of componentContracts) {
+		const src = await readFile(path.join(pkgRoot, relPath), "utf8");
+		assert.doesNotMatch(
+			src,
+			/\binterface\s+Props\b/,
+			`${relPath} must use ${shapeName} directly instead of declaring a second Props interface`,
+		);
+		assert.match(
+			src,
+			new RegExp(`\\b${shapeName}\\b`),
+			`${relPath} must type its $props() directly with ${shapeName} from statement.ts`,
+		);
+	}
+
+	const viewHelpersSrc = await readFile(path.join(pkgRoot, "src/lib/view-helpers.ts"), "utf8");
+	assert.match(
+		viewHelpersSrc,
+		/export\s+function\s+buildBudgetStatementView\b[\s\S]*?:\s*StatementView\b/,
+		"src/lib/view-helpers.ts must export buildBudgetStatementView returning StatementView",
+	);
+
+	for (const viewRel of ["src/views/LensNode.astro", "src/views/Unit.astro", "src/views/YearsOverview.astro"]) {
+		const src = await readFile(path.join(pkgRoot, viewRel), "utf8");
+		assert.match(
+			src,
+			/\bbuildBudgetStatementView\b/,
+			`${viewRel} must build its page statement through buildBudgetStatementView`,
+		);
+	}
+
+	// Bidirectional TypeScript contract file (checked by svelte-check and astro check) must exist.
+	const contractSrc = await readFile(path.join(pkgRoot, "tests/statement-contract.ts"), "utf8");
+	assert.match(contractSrc, /ComponentProps<typeof LevelExplorer>/);
+	assert.match(contractSrc, /ComponentProps<typeof YearsOverviewChart>/);
+	assert.match(contractSrc, /ComponentProps<typeof CompareTable>/);
+	assert.match(contractSrc, /ComponentProps<typeof BudgetTable>/);
+});
