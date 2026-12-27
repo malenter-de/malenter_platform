@@ -2094,3 +2094,157 @@ def test_nr17_glued_footnote_mark_preserves_table_primitives_precision() -> None
     ]
     assert core_rows
     assert core_rows[0].precision_eur == 10_000
+
+
+def test_schedule_reader_reads_default_unit_year_offset_and_implicit_unit_candidates_from_form() -> (
+    None
+):
+    """Review 1 L3: schedules.py must take default unit, unlabelled Ist year offset, and implicit T€ candidates from the form."""
+    from dataclasses import replace
+
+    sh = get_state_profile("SH")
+    nr4_eur = replace(sh.schedule_form("reserves_provisions_nr4"), default_unit_eur=1)
+    memo_off1 = replace(sh.schedule_form("cash_flow_memo"), unlabelled_actual_year_offset=-1)
+    debt_no_infer = replace(
+        sh.schedule_form("debt_overview_report"),
+        implicit_unit_candidates_eur=(),
+    )
+    custom_forms = dict(sh.schedule_forms)
+    custom_forms["reserves_provisions_nr4"] = nr4_eur
+    custom_forms["cash_flow_memo"] = memo_off1
+    custom_forms["debt_overview_report"] = debt_no_infer
+    custom_profile = replace(sh, schedule_forms=custom_forms)
+
+    # 1. Nr. 4 without explicit unit header obeys form.default_unit_eur == 1 (not hardcoded 1000)
+    nr4_page = Page(
+        number=40,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 4 GemHVO", 780)]),
+            _line([_w(50, "Übersicht über Rücklagen, Sonderposten und Rückstellungen", 760)]),
+            _line(
+                [
+                    _w(50, "1", 720),
+                    _w(110, "2", 720),
+                    _w(190, "3", 720),
+                    _w(250, "4", 720),
+                    _w(310, "5", 720),
+                    _w(370, "6", 720),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "1.1", 700),
+                    _w(90, "Allgemeine Rücklage", 700),
+                    _w(190, "500", 700),
+                    _w(250, "100", 700),
+                    _w(310, "50", 700),
+                    _w(370, "550", 700),
+                ]
+            ),
+        ],
+    )
+    r_nr4 = read_schedules_pages(
+        [nr4_page],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=custom_profile,
+    )
+    assert r_nr4.tables and r_nr4.tables[0].unit_eur == 1
+    assert any(r.amount == Decimal("500") for r in r_nr4.tables[0].rows)
+
+    # 2. Cash-flow memo unlabelled 'Ist' column obeys form.unlabelled_actual_year_offset == -1
+    memo_page = Page(
+        number=50,
+        lines=[
+            _line([_w(260, "Ist", 800), _w(340, "Plan", 800)]),
+            _line(
+                [
+                    _w(50, "1", 785),
+                    _w(110, "2", 785),
+                    _w(180, "3", 785),
+                    _w(260, "4", 785),
+                    _w(340, "5", 785),
+                ]
+            ),
+            _line([_w(50, "Nachrichtlich: Tilgung von Krediten", 760)]),
+            _line(
+                [
+                    _w(50, "792..5", 720),
+                    _w(110, "Ordentliche Tilgung", 720),
+                    _w(260, "100", 720),
+                    _w(340, "200", 720),
+                ]
+            ),
+        ],
+    )
+    r_memo = read_schedules_pages(
+        [memo_page],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=custom_profile,
+    )
+    ist_rows = [r for t in r_memo.tables for r in t.rows if r.basis == "actual"]
+    assert ist_rows and ist_rows[0].fiscal_year == 2025
+
+    # 3. Debt overview without explicit unit does NOT rescale by 1000 when implicit_unit_candidates_eur == ()
+    annex_page = Page(
+        number=30,
+        lines=[
+            _line([_w(50, "Verbindlichkeitenspiegel zum 31.12.2022", 780)]),
+            _line([_w(50, "in EUR", 765)]),
+            _line(
+                [
+                    _w(50, "Art", 740),
+                    _w(210, "31.12.2022", 740),
+                    _w(290, "bis 1 Jahr", 740),
+                    _w(360, "1 bis 5 Jahre", 740),
+                    _w(430, "über 5 Jahre", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "2. Verbindlichkeiten aus Krediten für Investitionen", 720),
+                    _w(210, "18.000.000,00", 720),
+                    _w(290, "1.000.000,00", 720),
+                    _w(360, "5.000.000,00", 720),
+                    _w(430, "12.000.000,00", 720),
+                ]
+            ),
+        ],
+    )
+    debt_page = Page(
+        number=75,
+        lines=[
+            _line([_w(50, "Schuldenübersicht", 780)]),
+            _line(
+                [
+                    _w(50, "Bilanzposition", 740),
+                    _w(210, "31.12.2021", 740),
+                    _w(290, "31.12.2022", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Kredite für Investitionen", 720),
+                    _w(210, "17.000", 720),
+                    _w(290, "18.000", 720),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Verbindlichkeiten gesamt", 700),
+                    _w(210, "17.000", 700),
+                    _w(290, "18.000", 700),
+                ]
+            ),
+        ],
+    )
+    r_both = read_schedules_pages(
+        [annex_page, debt_page],
+        document_kind="annual_accounts",
+        document_year=2022,
+        profile=custom_profile,
+    )
+    debt_tbl = next(t for t in r_both.tables if t.schedule == "debt_overview_report")
+    assert debt_tbl.unit_eur == 1
+    assert any(r.amount == Decimal("18000") for r in debt_tbl.rows)
