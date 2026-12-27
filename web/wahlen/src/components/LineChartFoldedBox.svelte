@@ -1,7 +1,7 @@
 <script lang="ts">
 // Folded "Übrige" small-parties disclosure under LineChart: renders either
 // share and (when interactive votes exist) votes line charts controlled by
-// [data-chart-unit-panel], or a keyboard-scrollable table when more than 8
+// [data-chart-unit-el], or a keyboard-scrollable table when more than 8
 // folded parties exist.
 
 import { computeLineChartLayout } from "../lib/chart-layout.ts";
@@ -133,7 +133,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 	<div class="folded-inner">
 		{#if showFoldedChart && foldedWideLayout && foldedNarrowLayout}
 			{#if foldedWideVotesLayout && foldedNarrowVotesLayout}
-				<div class="chart-unit-panel" data-chart-unit-panel="share">
+				<div class="chart-unit-panel" data-chart-unit-el="share">
 					<LineChartSvg
 						layout={foldedWideLayout}
 						cssClass="chart-svg-wide"
@@ -155,7 +155,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 						{dataLang}
 					/>
 				</div>
-				<div class="chart-unit-panel" data-chart-unit-panel="votes" hidden>
+				<div class="chart-unit-panel" data-chart-unit-el="votes" hidden>
 					<LineChartSvg
 						layout={foldedWideVotesLayout}
 						cssClass="chart-svg-wide"
