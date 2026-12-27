@@ -711,18 +711,23 @@ export interface ChartYTick {
 	label: string;
 }
 
-/** One break marker positioned between `year - 1` and `year` on a chart. */
+/** One axis break marker positioned between `year - 1` and `year` on a chart. */
 export interface ChartBreakMarker {
 	year: number;
 	label: string;
 	kind?: string;
-	text?: string;
+}
+
+/** One documented series break carrying both its axis marker label and verbatim explanation text. */
+export interface DocumentedSeriesBreak extends ChartBreakMarker {
+	kind: string;
+	text: string;
 }
 
 /** One deduplicated break sentence displayed below a chart or table. */
 export interface ChartBreakNote {
 	year: number;
-	kind?: string;
+	kind: string;
 	text: string;
 }
 

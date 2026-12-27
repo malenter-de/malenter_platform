@@ -151,7 +151,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		if (breakNumByYear.has(bn.year)) continue;
 		const num = numberedBreakNotes.length + 1;
 		breakNumByYear.set(bn.year, num);
-		numberedBreakNotes.push({ num, year: bn.year, kind: bn.kind ?? "", text: bn.text });
+		numberedBreakNotes.push({ num, year: bn.year, kind: bn.kind, text: bn.text });
 	}
 	const shownBadgeYears = new Set<number>();
 

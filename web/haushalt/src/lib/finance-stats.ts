@@ -35,6 +35,7 @@ import type {
 	ChartBreakMarker,
 	ChartBreakNote,
 	ChartYTick,
+	DocumentedSeriesBreak,
 	OverviewChartSlotInput,
 	SourceCard,
 	SourceFileLink,
@@ -372,13 +373,13 @@ export function extractSeriesBreaks(
 	series: Pick<FinanceIndicatorSeries, "breaks" | "values"> | null | undefined,
 	locale: Locale,
 	spanOverride?: { minYear: number; maxYear: number },
-): ChartBreakMarker[] {
+): DocumentedSeriesBreak[] {
 	if (!series?.breaks || series.breaks.length === 0) return [];
 	const years = series.values.map((v) => v.fiscal_year);
 	const minYear = spanOverride?.minYear ?? (years.length > 0 ? Math.min(...years) : Number.POSITIVE_INFINITY);
 	const maxYear = spanOverride?.maxYear ?? (years.length > 0 ? Math.max(...years) : Number.NEGATIVE_INFINITY);
 	const fsCopy = copy[locale].financeStats;
-	const out: ChartBreakMarker[] = [];
+	const out: DocumentedSeriesBreak[] = [];
 	const seen = new Set<string>();
 	for (const brk of [...series.breaks].sort((a, b) => a.fiscal_year - b.fiscal_year || a.kind.localeCompare(b.kind))) {
 		if (brk.fiscal_year <= minYear || brk.fiscal_year > maxYear) continue;
@@ -400,20 +401,24 @@ export function extractSeriesBreaks(
  * Deduplicate break entries by `(year, text)` across one or more series,
  * ordered chronologically by `year`.
  */
-export function mergeBreakNotes(lists: readonly (readonly ChartBreakMarker[])[]): ChartBreakNote[] {
+export function mergeBreakNotes(lists: readonly (readonly DocumentedSeriesBreak[])[]): ChartBreakNote[] {
 	const seen = new Set<string>();
 	const out: ChartBreakNote[] = [];
 	for (const list of lists) {
 		for (const item of list) {
-			const text = item.text ?? item.label;
-			const kind = item.kind ?? "";
-			const key = `${item.year}:${text}`;
+			if (typeof item.text !== "string" || item.text.trim().length === 0) {
+				throw new Error(`Documented series break for ${item.year} is missing explanation text`);
+			}
+			if (typeof item.kind !== "string" || item.kind.trim().length === 0) {
+				throw new Error(`Documented series break for ${item.year} is missing kind`);
+			}
+			const key = `${item.year}:${item.text}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
-			out.push({ year: item.year, kind, text });
+			out.push({ year: item.year, kind: item.kind, text: item.text });
 		}
 	}
-	return out.sort((a, b) => a.year - b.year || (a.kind ?? "").localeCompare(b.kind ?? ""));
+	return out.sort((a, b) => a.year - b.year || a.kind.localeCompare(b.kind));
 }
 
 /** One documented series break grouped across all indicators that carry the exact same break text. */
@@ -487,7 +492,7 @@ function resolveSeriesChartBreaks(
 		const byYear = new Map<number, ChartBreakMarker>();
 		for (const b of documented) {
 			if (!byYear.has(b.year)) {
-				byYear.set(b.year, { year: b.year, label: b.label, kind: b.kind, text: b.text });
+				byYear.set(b.year, { year: b.year, label: b.label, kind: b.kind });
 			}
 		}
 		return {
@@ -527,7 +532,7 @@ export function buildCombinedTaxRates(
 	const yearsAsc = sharedYearsAsc && sharedYearsAsc.length > 0 ? [...sharedYearsAsc] : ownYearsAsc;
 
 	const allRateValues: number[] = [];
-	const allBreaks: ChartBreakMarker[] = [];
+	const allBreaks: DocumentedSeriesBreak[] = [];
 	const seriesModels: StepChartSeries[] = [];
 	const perYearSource = new Map<number, { kind: "statistics" | "bylaw"; label: string }>();
 	const perYearValues = new Map<number, (FormattedStatValue | null)[]>();
@@ -553,7 +558,7 @@ export function buildCombinedTaxRates(
 
 		const pointByYear = new Map(entry.points.map((pt) => [pt.fiscal_year, pt]));
 
-		const pairBreaks: ChartBreakMarker[] = [];
+		const pairBreaks: DocumentedSeriesBreak[] = [];
 		const seenPairBreak = new Set<string>();
 		for (const brk of entry.breaks) {
 			if (brk.fiscal_year <= ownFirst || brk.fiscal_year > ownLast) continue;
@@ -1499,17 +1504,13 @@ export function prepareFinanceStatsPageModel(
 		const seriesBreaks = extractSeriesBreaks(series, locale);
 		const breaksByYear = new Map<number, string>();
 		for (const b of seriesBreaks) {
-			const text = b.text ?? b.label;
 			const existing = breaksByYear.get(b.year);
-			breaksByYear.set(b.year, existing ? `${existing} · ${text}` : text);
+			breaksByYear.set(b.year, existing ? `${existing} · ${b.text}` : b.text);
 		}
 		const breaksText =
 			seriesBreaks.length > 0
 				? seriesBreaks
-						.map((b) => {
-							const text = b.text ?? b.label;
-							return new RegExp(`^${b.year}\\b`).test(text) ? text : `${b.year}: ${text}`;
-						})
+						.map((b) => (new RegExp(`^${b.year}\\b`).test(b.text) ? b.text : `${b.year}: ${b.text}`))
 						.join(" | ")
 				: null;
 		return {

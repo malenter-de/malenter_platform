@@ -55,6 +55,7 @@ import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
 import type {
 	ChartBreakMarker,
 	ChartYTick,
+	DocumentedSeriesBreak,
 	HistoryChartModel,
 	HistoryChartPanel,
 	HistoryGapRange,
@@ -289,10 +290,13 @@ function buildCsvHref(headers: readonly string[], rows: readonly (readonly strin
 	return tableCsvDataHref(`\uFEFF${lines.join("\r\n")}\r\n`);
 }
 
-function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, locale: Locale): ChartBreakMarker[] {
+function extractBudgetHistoryBreaks(
+	breaks: readonly SeriesBreak[] | undefined,
+	locale: Locale,
+): DocumentedSeriesBreak[] {
 	if (!breaks || breaks.length === 0) return [];
 	const dev = copy[locale].development;
-	const out: ChartBreakMarker[] = [];
+	const out: DocumentedSeriesBreak[] = [];
 	const seen = new Set<string>();
 	for (const brk of [...breaks].sort((a, b) => a.fiscal_year - b.fiscal_year)) {
 		const text = (locale === "de" ? brk.text_de : brk.text_en).trim();
@@ -324,7 +328,7 @@ function resolvePerResidentBreaks(
 	series: FinanceIndicatorSeries | null,
 	population: Population | null,
 	locale: Locale,
-): ChartBreakMarker[] {
+): DocumentedSeriesBreak[] {
 	if (!series) return [];
 	const docBreaks = extractSeriesBreaks(series, locale);
 	if (docBreaks.length > 0) return docBreaks;
@@ -949,8 +953,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	if (hasAnyTaxEurData) {
 		const taxSeriesList: HistorySeries[] = [];
 		const allTaxEurVals: number[] = [];
-		const taxChartBreakLists: ChartBreakMarker[][] = [];
-		const taxTableBreakLists: ChartBreakMarker[][] = [];
+		const taxChartBreakLists: DocumentedSeriesBreak[][] = [];
+		const taxTableBreakLists: DocumentedSeriesBreak[][] = [];
 		if (overviewBreaks.length > 0 && resolvedTaxSpecs.some((r) => r.ovResultMap.size > 0 || r.ovPlanMap.size > 0)) {
 			taxTableBreakLists.push(overviewBreaks);
 		}

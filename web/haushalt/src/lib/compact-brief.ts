@@ -818,7 +818,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 				: fsModel.debtChart.tableBreakNotes
 						.map(
 							(bn) =>
-								`${bn.year} (${flatLabel(cb.sec6DebtColPerResPrimary)}): ${summarizeCompactBreak(bn.kind ?? "", bn.text)}`,
+								`${bn.year} (${flatLabel(cb.sec6DebtColPerResPrimary)}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
 						)
 						.join(" | ");
 		const srcList = [
