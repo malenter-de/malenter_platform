@@ -169,8 +169,8 @@ paths:
         cross-document stock comparison, financial-statement borrowing and
         redemption comparison, and third-party-money opening-vs-closing
         check is carried under `checks`. Unlike `finanzstatistik` (whose
-        per-resident debt reports the external statistical office's own
-        official debt scope and population denominator), `debt_per_resident`
+        per-resident debt reports the scope of debt and the population
+        denominator of the external source each series names), `debt_per_resident`
         divides the municipality's own statutory schedule debt (audited
         accounts before plan) by the platform's released `bevoelkerung`
         population answer (`GET /v1/population/{ars}`, 31 December of the
@@ -7287,8 +7287,8 @@ components:
       description: >-
         Per-resident debt computed using the platform's released population
         answer (`GET /v1/population/{ars}`). Unlike `finanzstatistik` (whose
-        per-resident debt reports the external statistical office's own
-        official debt scope and population denominator), this figure divides
+        per-resident debt reports the scope of debt and the population
+        denominator of the external source each series names), this figure divides
         the municipality's own statutory schedule debt (audited accounts
         before plan) by the platform's released `bevoelkerung` population
         answer on 31 December of the preceding year.

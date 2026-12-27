@@ -52,9 +52,10 @@ SCHEDULE_CHECK_REFREEZE_HINT = (
 
 FINANZSTATISTIK_DIFFERENCE_SENTENCE = (
     "Budget schedule debt per resident divides the municipality's own statutory schedule debt "
-    "(audited accounts before plan) by the platform's released bevoelkerung population on "
-    "31 December of the preceding year, whereas finanzstatistik reports the external "
-    "statistical office's own official debt scope and denominator."
+    "(audited accounts before plan where both name the figure) by the platform's released "
+    "bevoelkerung population on 31 December of the preceding year, or the latest earlier date "
+    "it holds, whereas finanzstatistik reports the scope of debt and the denominator of the "
+    "external source each of its series names."
 )
 
 SCHEDULE_TABLES_CSV_COLUMNS: tuple[str, ...] = (

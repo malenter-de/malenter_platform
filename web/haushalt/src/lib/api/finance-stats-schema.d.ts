@@ -318,7 +318,7 @@ export interface components {
 			total_value_exact: string | null;
 			total_value_cents: number | null;
 		};
-		/** @description Declared primary and auxiliary debt series selections, breaks and exact comparisons. Unlike the budget's statutory schedule debt per resident (`haushalt` `getSchedules`, which divides the municipality's own statutory debt schedules by the platform's released `bevoelkerung` population answer on 31 December of the preceding year), `finanzstatistik` reports the external statistical office's own official debt scope and population denominator unchanged. */
+		/** @description Declared primary and auxiliary debt series selections, breaks and exact comparisons. Unlike the budget's statutory schedule debt per resident (`haushalt` `getSchedules`, which divides the municipality's own statutory debt schedules by the platform's released `bevoelkerung` population answer on 31 December of the preceding year), `finanzstatistik` reports the scope of debt and the population denominator of the external source each series names, unchanged. */
 		DebtHistoryMeta: {
 			total_code: string | null;
 			per_resident_code: string | null;

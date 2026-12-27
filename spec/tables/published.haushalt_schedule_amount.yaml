@@ -44,7 +44,7 @@ columns:
     codes: [actual, plan, unstated, supplement_previous, supplement_change, supplement_new]
   - name: basis_inferred
     type: boolean
-    description: "True when `basis` was inferred rather than printed explicitly on the table."
+    description: "True when `basis` was inferred rather than printed on the table. False for annual accounts: the kind of the document says that their figures are actual."
   - name: fiscal_year
     type: integer
     nullable: true
