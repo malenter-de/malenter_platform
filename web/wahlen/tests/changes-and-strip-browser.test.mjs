@@ -465,3 +465,37 @@ test("H1: every strip dot hit target renders >= 24x44 px and tapping each dot ce
 		assert.deepEqual(probe.wrongCenterHits, [], `width=${width}: visible dot centers hit another place`);
 	}
 });
+
+test("L2: arrow keys keep keyboard focus on the active strip row and every SVG has exactly one tab stop", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+	const result = await browser.eval(`(async () => {
+		const strip = document.querySelector("[data-places-strip]");
+		const svg = strip.querySelector("svg.strip-svg-wide");
+		const initialTabStops = svg.querySelectorAll('[data-strip-dot][tabindex="0"]').length;
+		const oberdorfDots = [...svg.querySelectorAll('[data-strip-dot="oberdorf"]')];
+		const lastRowDot = oberdorfDots.at(-1);
+		const startRow = lastRowDot.getAttribute("data-strip-row");
+		lastRowDot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		lastRowDot.focus();
+		lastRowDot.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const active = document.activeElement;
+		const endRow = active?.getAttribute("data-strip-row") ?? null;
+		const afterTabStops = svg.querySelectorAll('[data-strip-dot][tabindex="0"]').length;
+		return {
+			rowCount: oberdorfDots.length,
+			initialTabStops,
+			startRow,
+			endRow,
+			afterTabStops,
+			activePlace: active?.getAttribute("data-strip-dot") ?? null,
+		};
+	})()`);
+	assert.ok(result.rowCount >= 2, "Expected multiple party rows in strip");
+	assert.equal(result.initialTabStops, 1, "SVG must start with exactly one tabindex=0");
+	assert.ok(result.startRow && result.startRow !== "strip-row-0", `Expected non-first row, got ${result.startRow}`);
+	assert.equal(result.endRow, result.startRow, "ArrowRight must keep keyboard focus in the same party row");
+	assert.equal(result.afterTabStops, 1, "SVG must keep exactly one tabindex=0 after keyboard move");
+	assert.notEqual(result.activePlace, "oberdorf");
+});

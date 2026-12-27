@@ -202,3 +202,37 @@ test("M3: computePlacesStripLayout keeps 10, 16, and 30 coinciding dots separate
 		}
 	}
 });
+
+test("L2: computePlacesStripLayout assigns a valid tab stop even when the default place is absent from row 0", () => {
+	const rows = [
+		{
+			id: "strip-row-0",
+			shortName: "Partei A",
+			fullName: "Partei A",
+			colourClass: "party-cdu",
+			municipalityValue: 30,
+			municipalityShareText: "30,0\u00A0%",
+			dots: [{ placeSlug: "ort-a", placeName: "Ort A", value: 30, shareText: "30,0\u00A0%", ariaLabel: "Ort A" }],
+		},
+		{
+			id: "strip-row-1",
+			shortName: "Partei B",
+			fullName: "Partei B",
+			colourClass: "party-spd",
+			municipalityValue: 20,
+			municipalityShareText: "20,0\u00A0%",
+			dots: [
+				{ placeSlug: "ort-a", placeName: "Ort A", value: 18, shareText: "18,0\u00A0%", ariaLabel: "Ort A" },
+				{ placeSlug: "ort-b", placeName: "Ort B", value: 22, shareText: "22,0\u00A0%", ariaLabel: "Ort B" },
+			],
+		},
+	];
+	const layout = computePlacesStripLayout(rows, ["ort-a", "ort-b"], {
+		mode: "wide",
+		width: 780,
+		defaultPlaceSlug: "ort-b",
+	});
+	const tabStops = layout.rows.flatMap((r) => r.dots.filter((d) => d.isInitialTabStop));
+	assert.equal(tabStops.length, 1, "Must assign exactly one initial tab stop");
+	assert.equal(tabStops[0].placeSlug, "ort-b");
+});
