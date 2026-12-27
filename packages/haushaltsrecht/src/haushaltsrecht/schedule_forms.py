@@ -62,6 +62,9 @@ class ScheduleRowSpec:
     semantic_role: str | None = None
     # Whether the row must be present whenever the table is printed (else table is incomplete)
     required: bool = False
+    # Platform-owned bilingual display labels used when a printed header cannot be assembled safely
+    label_de: str | None = None
+    label_en: str | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +229,8 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             label_tokens=("stand am 01.01.",),
             column_meaning="opening_stock",
             required=True,
+            label_de="Kreditbestand am 01.01.",
+            label_en="Loan stock on 1 January",
         ),
         ScheduleRowSpec(
             key="loans_borrowing",
@@ -233,6 +238,8 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             column_meaning="inflow",
             semantic_role="core_loan_borrowing",
             required=True,
+            label_de="Kreditaufnahmen",
+            label_en="New borrowing",
         ),
         ScheduleRowSpec(
             key="loans_repayment",
@@ -240,6 +247,8 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             column_meaning="outflow",
             semantic_role="core_loan_redemption",
             required=True,
+            label_de="Tilgung",
+            label_en="Redemption",
         ),
         ScheduleRowSpec(
             key="loans_closing",
@@ -247,6 +256,8 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             column_meaning="closing_stock",
             semantic_role="core_loan_stock",
             required=True,
+            label_de="Kreditbestand am 31.12.",
+            label_en="Loan stock on 31 December",
         ),
         ScheduleRowSpec(
             key="loans_per_resident_printed",
@@ -254,11 +265,15 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             unit="EUR_per_resident",
             column_meaning="per_resident_printed",
             semantic_role="printed_per_resident_loans",
+            label_de="Kreditbestand am 31.12. je Einwohnerin und Einwohner (gedruckt)",
+            label_en="Loan stock on 31 December per resident (printed)",
         ),
         ScheduleRowSpec(
             key="loans_carryover_authorisation",
             label_tokens=("restkreditermächtigung",),
             column_meaning="carryover_authorisation",
+            label_de="Nachrichtlich: Restkreditermächtigung",
+            label_en="Memo: carried-forward borrowing authorisation",
         ),
     ),
     sum_rules=(
@@ -301,6 +316,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             transposed_row=1,
             column_meaning="stock_at_date",
             semantic_role="core_loan_stock",
+            label_de="Kredite des Kernhaushalts",
+            label_en="Core-budget investment loans",
         ),
         ScheduleRowSpec(
             key="cash_loans",
@@ -309,6 +326,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=3,
             transposed_row=2,
             column_meaning="stock_at_date",
+            label_de="Kassenkredite",
+            label_en="Cash-flow loans",
         ),
         ScheduleRowSpec(
             key="municipal_enterprises",
@@ -317,6 +336,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=4,
             transposed_row=3,
             column_meaning="stock_at_date",
+            label_de="Eigenbetriebe und andere Sondervermögen",
+            label_en="Municipal enterprises and special funds",
         ),
         ScheduleRowSpec(
             key="public_institutions_gt50",
@@ -325,6 +346,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=5,
             transposed_row=4,
             column_meaning="stock_at_date",
+            label_de="Kommunalunternehmen (> 50 %)",
+            label_en="Public-law institutions (> 50%)",
         ),
         ScheduleRowSpec(
             key="other_institutions",
@@ -333,6 +356,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=6,
             transposed_row=5,
             column_meaning="stock_at_date",
+            label_de="Andere Anstalten",
+            label_en="Other public institutions",
         ),
         ScheduleRowSpec(
             key="associations_gt50",
@@ -341,6 +366,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=7,
             transposed_row=6,
             column_meaning="stock_at_date",
+            label_de="Zweckverbände (> 50 %)",
+            label_en="Special-purpose associations (> 50%)",
         ),
         ScheduleRowSpec(
             key="companies",
@@ -349,6 +376,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=8,
             transposed_row=7,
             column_meaning="stock_at_date",
+            label_de="Gesellschaften (> 50 %)",
+            label_en="Municipal companies (> 50%)",
         ),
         ScheduleRowSpec(
             key="total_debt_i",
@@ -359,6 +388,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             transposed_row=8,
             column_meaning="stock_at_date",
             semantic_role="total_debt_primary",
+            label_de="Gesamtverschuldung I",
+            label_en="Total municipal debt I",
         ),
         ScheduleRowSpec(
             key="total_debt_i_per_resident_printed",
@@ -370,6 +401,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             transposed_row=9,
             column_meaning="per_resident_printed",
             semantic_role="printed_per_resident_total_debt",
+            label_de="Gesamtverschuldung I je Einwohnerin und Einwohner (gedruckt)",
+            label_en="Total municipal debt I per resident (printed)",
         ),
         ScheduleRowSpec(
             key="public_institutions_20_50",
@@ -378,6 +411,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=11,
             transposed_row=10,
             column_meaning="stock_at_date",
+            label_de="Kommunalunternehmen (20 % bis 50 %)",
+            label_en="Public-law institutions (20% to 50%)",
         ),
         ScheduleRowSpec(
             key="associations_20_50",
@@ -386,6 +421,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=12,
             transposed_row=11,
             column_meaning="stock_at_date",
+            label_de="Zweckverbände (20 % bis 50 %)",
+            label_en="Special-purpose associations (20% to 50%)",
         ),
         ScheduleRowSpec(
             key="other_companies",
@@ -394,6 +431,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=13,
             transposed_row=12,
             column_meaning="stock_at_date",
+            label_de="Andere Gesellschaften (20 % bis 50 %)",
+            label_en="Other companies (20% to 50%)",
         ),
         ScheduleRowSpec(
             key="total_debt_ii",
@@ -403,6 +442,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=14,
             transposed_row=13,
             column_meaning="stock_at_date",
+            label_de="Gesamtverschuldung II",
+            label_en="Total municipal debt II",
         ),
         ScheduleRowSpec(
             key="total_debt_ii_per_resident_printed",
@@ -413,6 +454,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=15,
             transposed_row=14,
             column_meaning="per_resident_printed",
+            label_de="Gesamtverschuldung II je Einwohnerin und Einwohner (gedruckt)",
+            label_en="Total municipal debt II per resident (printed)",
         ),
         ScheduleRowSpec(
             key="credit_like",
@@ -421,6 +464,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=16,
             transposed_row=15,
             column_meaning="stock_at_date",
+            label_de="Kreditähnliche Rechtsgeschäfte",
+            label_en="Credit-like transactions",
         ),
         ScheduleRowSpec(
             key="credit_like_per_resident_printed",
@@ -430,6 +475,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=17,
             transposed_row=16,
             column_meaning="per_resident_printed",
+            label_de="Kreditähnliche Rechtsgeschäfte je Einwohnerin und Einwohner (gedruckt)",
+            label_en="Credit-like transactions per resident (printed)",
         ),
         ScheduleRowSpec(
             key="guarantees",
@@ -438,6 +485,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=18,
             transposed_row=17,
             column_meaning="stock_at_date",
+            label_de="Bürgschaften",
+            label_en="Guarantees",
         ),
         ScheduleRowSpec(
             key="guarantees_per_resident_printed",
@@ -447,6 +496,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=19,
             transposed_row=18,
             column_meaning="per_resident_printed",
+            label_de="Bürgschaften je Einwohnerin und Einwohner (gedruckt)",
+            label_en="Guarantees per resident (printed)",
         ),
         ScheduleRowSpec(
             key="trust_assets",
@@ -455,6 +506,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=20,
             transposed_row=None,
             column_meaning="stock_at_date",
+            label_de="Treuhandvermögen",
+            label_en="Trust assets",
         ),
         ScheduleRowSpec(
             key="foundations",
@@ -463,6 +516,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
             horizontal_col=21,
             transposed_row=None,
             column_meaning="stock_at_date",
+            label_de="Stiftungen",
+            label_en="Foundations",
         ),
     ),
     sum_rules=(

@@ -499,28 +499,80 @@ def _nr17_sum_check(
     )
 
 
+def _join_dehyphenated(parts: Sequence[str]) -> str:
+    """Join wrapped German label chunks, removing soft line-break hyphens."""
+    joined = ""
+    for raw in parts:
+        chunk = _norm_ws(raw)
+        if not chunk:
+            continue
+        if not joined:
+            joined = chunk
+            continue
+        if joined.endswith("-") and chunk[:1].islower():
+            joined = joined[:-1] + chunk
+        elif re.search(r"[A-Za-zÄÖÜäöüß]$", joined) and re.match(r"^[a-zäöüß]-", chunk):
+            joined = joined + chunk
+        else:
+            joined = f"{joined} {chunk}"
+    return _norm_ws(joined)
+
+
+def _is_safe_printed_label(text: str | None) -> bool:
+    """Return True when ``text`` is a clean, non-fragment printed label."""
+    if text is None:
+        return False
+    cleaned = _norm_ws(text)
+    if not cleaned:
+        return False
+    if len(re.findall(r"[A-Za-zÄÖÜäöüß]", cleaned)) < 3:
+        return False
+    if cleaned.count("(") != cleaned.count(")"):
+        return False
+    if cleaned.startswith((")", "und ", "bis ", "oder ")):
+        return False
+    if cleaned.endswith((" bis", " und", " oder", "(")):
+        return False
+    return not re.fullmatch(r"[\d\s.,/+-]+", cleaned)
+
+
+def _is_unit_only_header_line(words: Sequence[Word], form: StatutoryScheduleForm) -> bool:
+    """Return True when every word in ``words`` is a monetary/ratio unit or punctuation token."""
+    unit_parts: set[str] = {"in", "/", "%", "€", "¬"}
+    for tok, _ in form.unit_scale_tokens:
+        for part in tok.lower().split():
+            unit_parts.add(part.rstrip(".,:"))
+            unit_parts.add(part)
+            if "€" in part:
+                unit_parts.add(part.replace("€", "¬"))
+    for w in words:
+        low = w.text.strip().lower()
+        if not low:
+            continue
+        if low in unit_parts or low.rstrip(".,:") in unit_parts:
+            continue
+        if re.fullmatch(r"(?:[a-zäöüß€¬]+\.?)?\s*/\s*(?:[a-zäöüß.]+\.?)", low):
+            continue
+        if re.fullmatch(r"(?:ew|einw)\.?$", low):
+            continue
+        return False
+    return True
+
+
 def _extract_column_headers(
     header_lines: Sequence[Line],
     anchors: Sequence[_ColAnchor],
     *,
     max_dist: float,
     form: StatutoryScheduleForm,
+    first_val_x: float | None = None,
 ) -> dict[str, str]:
     """Assemble printed column-header labels above numbered columns by horizontal alignment."""
     if not header_lines or not anchors:
         return {}
-    # Skip leading title lines (lines matching form heading) and unit-only lines
-    unit_tokens = {tok.lower() for tok, _ in form.unit_scale_tokens} | {
-        "in",
-        "eur",
-        "€",
-        "%",
-        "€/ew.",
-        "eur/ew.",
-        "mio.€",
-    }
     heading_all = form.heading_all_tokens
-    per_col: dict[str, list[str]] = {a.key: [] for a in anchors}
+
+    kept_lines: list[tuple[float, list[Word]]] = []
     for line in header_lines:
         low = _norm_ws(line.text).lower()
         if not low:
@@ -530,27 +582,80 @@ def _extract_column_headers(
         words = _filter_superscripts(line.words)
         if not words:
             continue
-        # Skip unit-only lines (e.g. `Mio.€  Mio.€  €/Ew.`)
+        if _is_unit_only_header_line(words, form):
+            continue
         if all(
-            w.text.lower().rstrip(".,:") in unit_tokens or "/ew" in w.text.lower() for w in words
+            _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text) or (w.text.isdigit() and len(w.text) <= 2)
+            for w in words
         ):
             continue
-        for w in words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
-            if ckey is not None:
-                per_col[ckey].append(w.text)
+        kept_lines.append((line.y0, words))
+
+    if not kept_lines:
+        return {}
+
+    column_block: list[list[Word]] = [kept_lines[-1][1]]
+    prev_y = kept_lines[-1][0]
+    for cur_y, words in reversed(kept_lines[:-1]):
+        if abs(cur_y - prev_y) > 18.0:
+            break
+        column_block.append(words)
+        prev_y = cur_y
+    column_block.reverse()
+
+    min_x = first_val_x if first_val_x is not None else min(a.x0 for a in anchors) - 10.0
+    col_spacing = min(
+        (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
+        default=50.0,
+    )
+    phrase_gap = 7.5 if col_spacing >= 45.0 else 3.0
+
+    per_col: dict[str, list[str]] = {a.key: [] for a in anchors}
+    for words in column_block:
+        col_words = [
+            w
+            for w in words
+            if w.x0 >= min_x
+            and not _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text)
+            and not (w.text.isdigit() and len(w.text) <= 2 and (w.y1 - w.y0) < 7.0)
+        ]
+        if not col_words:
+            continue
+        phrases: list[list[Word]] = [[col_words[0]]]
+        for w in col_words[1:]:
+            prev = phrases[-1][-1]
+            if (w.x0 - prev.x1) <= phrase_gap:
+                phrases[-1].append(w)
+            else:
+                phrases.append([w])
+        for phrase in phrases:
+            px0 = phrase[0].x0
+            px1 = phrase[-1].x1
+            ptext = _norm_ws(" ".join(w.text for w in phrase))
+            if not ptext:
+                continue
+            spanned = [a.key for a in anchors if (px0 - 6.0) <= a.centre <= (px1 + 6.0)]
+            if len(spanned) == 1:
+                per_col[spanned[0]].append(ptext)
+            elif len(spanned) == 2 and col_spacing >= 45.0:
+                for ckey in spanned:
+                    per_col[ckey].append(ptext)
+            else:
+                mid_word = Word(
+                    text=ptext,
+                    x0=px0,
+                    x1=px1,
+                    y0=phrase[0].y0,
+                    y1=phrase[0].y1,
+                )
+                ckey = _assign_word_to_anchor(mid_word, anchors, max_dist=max_dist)
+                if ckey is not None:
+                    per_col[ckey].append(ptext)
+
     result: dict[str, str] = {}
     for ckey, tokens in per_col.items():
-        joined = ""
-        for tok in tokens:
-            if not joined:
-                joined = tok
-            elif joined.endswith("-") and tok[:1].islower():
-                joined = joined[:-1] + tok
-            else:
-                joined = f"{joined} {tok}"
-        cleaned = _norm_ws(joined)
-        if cleaned:
+        cleaned = _join_dehyphenated(tokens)
+        if _is_safe_printed_label(cleaned):
             result[ckey] = cleaned
     return result
 
@@ -594,7 +699,13 @@ def _parse_nr17_horizontal(
         first_val_x=first_val_x,
         max_dist=max(max_dist, 28.0),
     )
-    col_headers = _extract_column_headers(header_lines, anchors, max_dist=max_dist, form=form)
+    col_headers = _extract_column_headers(
+        header_lines,
+        anchors,
+        max_dist=max_dist,
+        form=form,
+        first_val_x=first_val_x,
+    )
 
     body_lines = lines[col_num_idx + 1 :]
 
@@ -753,7 +864,7 @@ def _parse_nr17_horizontal(
                 ScheduleRow(
                     schedule=form.key,
                     row_key=spec.key,
-                    printed_label=col_headers.get(col_no) or spec.key,
+                    printed_label=col_headers.get(col_no),
                     row_order=spec_order,
                     column_meaning=spec.column_meaning or "stock_at_date",
                     amount=_scale_amount(val_dec, cell_scale),
@@ -859,6 +970,7 @@ def _parse_nr17_transposed(
     row_labels: dict[int, str] = {}
     row_y: dict[int, float] = {}
     row_markers: dict[int, list[str]] = {}
+    standalone_row_labels: list[tuple[float, str]] = []
     orphan_value_lines: list[
         tuple[float, dict[int, tuple[Decimal, str]], dict[int, list[str]]]
     ] = []
@@ -970,6 +1082,26 @@ def _parse_nr17_transposed(
             raise ValueError(msg)
         elif left_mks and not right_words:
             pending_row_mks.extend(left_mks)
+        elif left_words and not right_words:
+            lbl_txt = _norm_ws(" ".join(w.text for w in left_words))
+            if lbl_txt and not _is_unit_only_header_line(left_words, form):
+                standalone_row_labels.append((line.y0, lbl_txt))
+
+    for sy, stxt in standalone_row_labels:
+        unlabelled = [
+            rno for rno, ry in row_y.items() if not row_labels.get(rno) and abs(ry - sy) <= 10.0
+        ]
+        if unlabelled:
+            above = [rno for rno in unlabelled if row_y[rno] >= sy]
+            target_r = min(above or unlabelled, key=lambda r: abs(row_y[r] - sy))
+            row_labels[target_r] = stxt
+
+    for rno in sorted(row_labels):
+        lbl = row_labels.get(rno, "")
+        nxt = row_labels.get(rno + 1, "")
+        if lbl and nxt and lbl.count("(") > lbl.count(")") and nxt.count(")") > nxt.count("("):
+            row_labels[rno] = _norm_ws(f"{lbl} {nxt}")
+            row_labels[rno + 1] = ""
 
     for oy, ovals, omks in orphan_value_lines:
         best_r: int | None = None
@@ -1008,9 +1140,8 @@ def _parse_nr17_transposed(
                 continue
             val_dec, raw_tok = row_values[rno][yr]
             r_scale = 1 if spec.unit == "EUR_per_resident" else row_scales.get(rno, default_scale)
-            printed_lbl = row_labels.get(rno) or (
-                spec.label_tokens[0] if spec.label_tokens else spec.key
-            )
+            raw_lbl = row_labels.get(rno, "")
+            printed_lbl = raw_lbl if _is_safe_printed_label(raw_lbl) else None
             marks = tuple(
                 dict.fromkeys(
                     mk
@@ -1153,7 +1284,11 @@ def _parse_year_rows_numbered_cols(
     )
     max_dist = max(24.0, col_spacing * 0.62)
     col_headers = _extract_column_headers(
-        lines[:col_num_idx], anchors, max_dist=max_dist, form=form
+        lines[:col_num_idx],
+        anchors,
+        max_dist=max_dist,
+        form=form,
+        first_val_x=first_val_x,
     )
 
     col_spec_by_no: dict[str, ScheduleColumnSpec] = {
@@ -1217,7 +1352,7 @@ def _parse_year_rows_numbered_cols(
                 ScheduleRow(
                     schedule=form.key,
                     row_key=rspec.key,
-                    printed_label=col_headers.get(cno) or left_text,
+                    printed_label=col_headers.get(cno),
                     row_order=row_order,
                     column_meaning=cspec.meaning,
                     amount=scaled,
@@ -1356,6 +1491,7 @@ def _parse_liabilities_maturity(
     pending_code: str | None = None
     in_memo = False
     has_flushed_in_section = False
+    active_row: tuple[str | None, list[str], dict[str, tuple[Decimal, str]], int] | None = None
 
     def _flush_row(
         code: str | None,
@@ -1407,12 +1543,24 @@ def _parse_liabilities_maturity(
                 )
             )
 
+    def _flush_active() -> None:
+        nonlocal active_row, has_flushed_in_section
+        if active_row is None:
+            return
+        acode, aparts, acells, apage = active_row
+        active_row = None
+        joined_lbl = _join_dehyphenated(aparts)
+        if joined_lbl:
+            _flush_row(acode, joined_lbl, acells, apage)
+            has_flushed_in_section = True
+
     for line in body_lines:
         if _is_footer_line(line, form):
             continue
         text = _norm_ws(line.text)
         low = text.lower()
         if form.memo_section_token and low.startswith(form.memo_section_token):
+            _flush_active()
             in_memo = True
             has_flushed_in_section = False
             pending_label_parts = []
@@ -1433,40 +1581,43 @@ def _parse_liabilities_maturity(
 
         code_m = None if (in_memo or code_re is None) else code_re.search(left_text)
         if code_m and not cells:
-            # Start of a wrapped row whose numbers appear on the next line
+            _flush_active()
             pending_code = code_m.group(1)
             pending_label_parts = [left_text]
             continue
 
         if cells:
+            _flush_active()
             if code_m:
                 row_code = code_m.group(1)
-                row_label = left_text
+                row_parts = [left_text] if left_text else []
                 pending_code = None
                 pending_label_parts = []
             elif pending_code is not None or not has_flushed_in_section:
                 row_code = pending_code
-                parts = (
+                row_parts = (
                     [*pending_label_parts, left_text] if left_text else list(pending_label_parts)
                 )
-                row_label = _norm_ws(" ".join(parts))
                 pending_code = None
                 pending_label_parts = []
             else:
                 row_code = None
-                row_label = left_text
+                row_parts = [left_text] if left_text else []
                 pending_code = None
                 pending_label_parts = []
-            if row_label:
-                _flush_row(row_code, row_label, cells, page.number)
-                has_flushed_in_section = True
-        elif (
-            left_text
-            and (pending_code is not None or not has_flushed_in_section)
-            and not _is_footnote_line(line, form)
-            and not any(tok in left_text.lower() for tok in form.header_skip_tokens)
-        ):
-            pending_label_parts.append(left_text)
+            if row_parts:
+                active_row = (row_code, row_parts, cells, page.number)
+        elif left_text and not _is_footnote_line(line, form):
+            if active_row is not None and not (
+                form.total_row_token and left_text.lower().startswith(form.total_row_token)
+            ):
+                active_row[1].append(left_text)
+            elif (pending_code is not None or not has_flushed_in_section) and not any(
+                tok in left_text.lower() for tok in form.header_skip_tokens
+            ):
+                pending_label_parts.append(left_text)
+
+    _flush_active()
 
     if not out_rows:
         return None

@@ -1929,11 +1929,25 @@ def build_schedules_answer(
                     }
                 )
 
+            sched_form = data.profile.schedule_forms.get(skey)
+            row_spec = (
+                next((rs for rs in sched_form.rows if rs.key == rkey), None)
+                if sched_form is not None
+                else None
+            )
+            best_printed_label = lead_obs.printed_label
+            if best_printed_label is None:
+                best_printed_label = next(
+                    (o.printed_label for o in reversed(obs_list) if o.printed_label is not None),
+                    None,
+                )
             series_list.append(
                 {
                     "row_key": rkey,
                     "column_meaning": cmean,
-                    "printed_label": lead_obs.printed_label,
+                    "printed_label": best_printed_label,
+                    "label_de": row_spec.label_de if row_spec is not None else None,
+                    "label_en": row_spec.label_en if row_spec is not None else None,
                     "section": lead_obs.section,
                     "is_total": lead_obs.is_total,
                     "unit": lead_obs.unit,
