@@ -421,3 +421,47 @@ test("axe-core WCAG 2.1 AA, zero overflow, and print state across 320..1280 px i
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
 });
+
+test("H1: every strip dot hit target renders >= 24x44 px and tapping each dot center selects that exact place", async () => {
+	for (const width of [320, 390, 768, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+		const probe = await browser.eval(`(() => {
+			const svg = [...document.querySelectorAll("[data-places-strip] svg.strip-svg")].find((el) => {
+				const cs = getComputedStyle(el);
+				return cs.display !== "none" && el.getBoundingClientRect().width > 0;
+			});
+			if (!svg) return { found: false };
+			svg.scrollIntoView({ block: "center" });
+			const visibleDots = [...svg.querySelectorAll(".strip-rows .strip-dot")];
+			const hitGroups = [...svg.querySelectorAll("[data-strip-dot]")];
+			const tooSmall = [];
+			const wrongCenterHits = [];
+			for (let i = 0; i < hitGroups.length; i++) {
+				const g = hitGroups[i];
+				const shape = g.querySelector(".strip-hit-area, .strip-hit-circle");
+				const r = shape.getBoundingClientRect();
+				if (r.width < 23.95 || r.height < 43.95) {
+					tooSmall.push({
+						place: g.dataset.stripDot,
+						w: Math.round(r.width * 10) / 10,
+						h: Math.round(r.height * 10) / 10,
+					});
+				}
+				const dotRect = visibleDots[i].getBoundingClientRect();
+				const cx = dotRect.left + dotRect.width / 2;
+				const cy = dotRect.top + dotRect.height / 2;
+				const el = document.elementFromPoint(cx, cy);
+				const hitPlace = el?.closest("[data-strip-dot]")?.getAttribute("data-strip-dot") ?? null;
+				if (hitPlace !== g.dataset.stripDot) {
+					wrongCenterHits.push({ expected: g.dataset.stripDot, actual: hitPlace });
+				}
+			}
+			return { found: true, total: hitGroups.length, tooSmall, wrongCenterHits };
+		})()`);
+		assert.equal(probe.found, true, `width=${width}: visible strip SVG not found`);
+		assert.ok(probe.total > 0, `width=${width}: expected strip dots`);
+		assert.deepEqual(probe.tooSmall, [], `width=${width}: strip dot targets below 24x44 px`);
+		assert.deepEqual(probe.wrongCenterHits, [], `width=${width}: visible dot centers hit another place`);
+	}
+});
