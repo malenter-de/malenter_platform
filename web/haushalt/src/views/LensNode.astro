@@ -29,7 +29,6 @@ import {
 	dataDocumentsRoute,
 	directoryRoute,
 	expenseKindRoute,
-	glossaryAnchor,
 	type GlossaryTermId,
 	incomeRoute,
 	investmentsRoute,
@@ -45,6 +44,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import { collectAccountsDrilldownRows } from "../lib/accounts-items.ts";
 import { findPreviousYearRestatement, prepareOperatingPaymentsModel } from "../lib/accounts-cash-flows.ts";
+import { adaptBudgetLevelStatement } from "../lib/budget-statement.ts";
 import { findWholeBudgetNode } from "../lib/cash.ts";
 import {
 	getAccounts,
@@ -137,7 +137,6 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, tokenize } from "../lib/text.ts";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
-	buildBudgetStatementView,
 	buildLensTrail,
 	buildResultBridgeLine,
 	buildTermNotes,
@@ -1014,77 +1013,27 @@ const primaryApiPath =
 		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
 		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`;
 
-const statement = buildBudgetStatementView({
-	subject: {
-		name: isRoot ? budget.area.name : currentDisp.label,
-		nameLang: isRoot ? dataLang : currentDisp.labelLang,
-	},
-	year: fiscalYear,
-	basis: heroIsActual ? (heroIsProvisional ? "provisional" : "actual") : "plan",
+const statement = adaptBudgetLevelStatement({
+	areaName: budget.area.name,
+	nodeLabel: currentDisp.label,
+	nodeLabelLang: currentDisp.labelLang,
+	isRoot,
+	fiscalYear,
+	lens,
+	nodeId: currentNode.id,
+	locale,
+	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	totals: totalsStrip.items,
-	parts: {
-		showPictureSwitch: true,
-		radioName: `picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`,
-		pictureSwitchLegend: explorer.pictureSwitchLegend,
-		pictureRingLabel: explorer.pictureRingLabel,
-		pictureBarsLabel: explorer.pictureBarsLabel,
-		answerSentence: explorer.answerSentence,
-		centreAmountShort: explorer.centreAmountShort,
-		centreAmountExact: explorer.centreAmountExact,
-		centreLabel: explorer.centreLabel,
-		centreLabelLang: explorer.centreLabelLang,
-		centreSecondary: explorer.centreSecondary,
-		parentHref: explorer.parentHref,
-		parentLabel: explorer.parentLabel,
-		parentLabelLang: explorer.parentLabelLang,
-		sumSummaryPrefix: explorer.sumSummaryPrefix,
-		sumSummaryAmount: explorer.sumSummaryAmount,
-		sumSummaryDetail: explorer.sumSummaryDetail,
-		exactSumToggleLabel: t.explorer.exactSumToggleLabel,
-		rows: explorer.rows,
-		segments: explorer.segments,
-		outerRing: explorer.outerRing,
-		otherNote: explorer.otherNote,
-		expensesBasisSummary: explorer.expensesBasisSummary,
-		expensesBasisNote: partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined,
-		lensExplainer: isRoot && plan.lenses.length > 1 ? t.lenses[lens].explainer : undefined,
-		lensGlossaryHref:
-			isRoot && plan.lenses.length > 1 && lens === "task"
-				? glossaryAnchor(locale, "produktbereich-produktgruppe")
-				: undefined,
-		lensGlossaryLabel: isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined,
-	},
-	compare: partsCompare.hasComparable
-		? {
-				sectionId: partsCompare.sectionId,
-				heading: partsCompare.heading,
-				caption: partsCompare.caption,
-				regionLabel: partsCompare.regionLabel,
-				colPart: partsCompare.colPart,
-				colCurrent: partsCompare.colCurrent,
-				colOtherBasis: partsCompare.colOtherBasis,
-				colPrevYear: partsCompare.colPrevYear,
-				heldBackShortAlt: partsCompare.heldBackShortAlt,
-				heldBackDiffAlt: partsCompare.heldBackDiffAlt,
-				heldBackNotes: partsCompare.heldBackNotes,
-				correctedAlt: partsCompare.correctedAlt,
-				correctedNotes: partsCompare.correctedNotes,
-				supplementTag: pictureSupplementNotice
-					? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale)
-					: null,
-				rows: partsCompare.rows,
-				csvHref: partsCompare.csvHref,
-				csvFileName: partsCompare.csvFileName,
-				csvLabel: partsCompare.csvLabel,
-				csvMeta: partsCompare.csvMeta,
-			}
-		: undefined,
-	notices: {
-		correctionsAbove: pageCorrections.above,
-		correctionsBelow: pageCorrections.below,
-		supplement: entrySupplementNotice,
-		censusBreak: perCapitaNote?.censusBreak ?? null,
-	},
+	explorer,
+	hasInternalCharges: Boolean(partsInternalCharges),
+	hasMultipleLenses: plan.lenses.length > 1,
+	partsCompare,
+	pictureSupplementNumber: pictureSupplementNotice?.supplementNumber ?? null,
+	correctionsAbove: pageCorrections.above,
+	correctionsBelow: pageCorrections.below,
+	supplementNotice: entrySupplementNotice,
+	censusBreak: perCapitaNote?.censusBreak ?? null,
 });
 ---
 

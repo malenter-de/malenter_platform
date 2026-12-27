@@ -963,9 +963,10 @@ their contracts"):
    `src/lib/statement.ts` defines the dataset-free statement shape
    (`StatementView` — whose, year, planned/actual/provisional, parts
    with amounts and links, course over the years, notices, sources —
-   and the small shapes shared by charts, tables and notices). Each
-   dataset's modules under `src/lib/` act as its adapter, turning
-   read-API answers into that shape without redefining it.
+   and the small shapes shared by charts, tables and notices). One
+   pure adapter per dataset under `src/lib/` (for the budget,
+   `src/lib/budget-statement.ts`) turns read-API answers into
+   `StatementView` without redefining any neutral shape.
 3. **Shared components** (`src/components/`), Svelte charts/tables and
    Astro notices/navigation that import only `src/lib/statement.ts`,
    pure neutral helpers (`text`, `label-rows`, `colours`, `licences`,

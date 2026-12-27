@@ -49,6 +49,7 @@ import type {
 	SupplementFoldRow,
 	SupplementNoticeData,
 	SupplementNoticeLink,
+	SupplementSourceItem,
 	TermTextSegment,
 } from "./statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "./terms.ts";
@@ -1902,17 +1903,6 @@ export function formatPlanWithSupplementLabel(
 	return `${copy[locale].documentKinds.budget_plan} ${planYear}`;
 }
 
-export interface SourceSupplementItem {
-	label: string;
-	labelSegments?: TermTextSegment[];
-	shortTag: string;
-	shortTagSegments?: TermTextSegment[];
-	officialUrl: string;
-	linkLabel: string;
-	pageHref: string;
-	pageLinkLabel: string;
-}
-
 function annotateSupplementOnly(text: string, locale: Locale, scopeId: string): TermTextSegment[] {
 	const tracker = createSectionTermTracker(locale, scopeId);
 	return annotateTextWithTerms(text, tracker, new Set(["nachtragshaushalt"]));
@@ -1930,7 +1920,7 @@ export function buildSourceSupplementItems(
 	supplements: readonly SupplementRef[] | undefined | null,
 	planYear: number,
 	locale: Locale,
-): SourceSupplementItem[] {
+): SupplementSourceItem[] {
 	if (!supplements || supplements.length === 0) return [];
 	const s = copy[locale].supplements;
 	const tracker = createSectionTermTracker(locale, `src-supp-${planYear}`);

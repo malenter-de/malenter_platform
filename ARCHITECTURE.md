@@ -454,9 +454,11 @@ links, course over the years, notices, sources — together with the
 shared chart, table and notice shapes), neutral helpers and other
 components; the `Component Imports` gate stage in
 `scripts/project_checks.py` rejects any API-type or dataset-module
-import there. One adapter per dataset (for the budget, the modules
-under `web/haushalt/src/lib/`) turns answers of the read API into that
-shape; dataset-specific page sections live under `src/views/`. The
+import there. One pure adapter per dataset (for the budget,
+`web/haushalt/src/lib/budget-statement.ts`, backed by the budget
+helpers under `web/haushalt/src/lib/`) turns answers of the read API
+into `StatementView`; dataset-specific page sections live under
+`src/views/`. The
 same pictures, tables, notices and source lines serve the budget and an
 enterprise. Which organisations exist, their names and addresses come
 from the answers: an instance without enterprises has neither pages nor

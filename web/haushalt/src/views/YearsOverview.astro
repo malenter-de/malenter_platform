@@ -48,21 +48,14 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, isAccountsOnlyActual } from "../lib/budget.ts";
+import { adaptBudgetYearsStatement } from "../lib/budget-statement.ts";
 import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../lib/development.ts";
 import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
-import type {
-	CourseTableModel,
-	OfficialDocumentLink,
-	ResultLeadPart,
-	ResultPerCapitaPart,
-	StatementCourseView,
-	TasksSentencePart,
-	TermTextSegment,
-} from "../lib/statement.ts";
+import type { OfficialDocumentLink, ResultLeadPart, ResultPerCapitaPart, TasksSentencePart } from "../lib/statement.ts";
 import {
 	collectPageSupplements,
 	formatMultiYearSupplementEntries,
@@ -70,7 +63,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildBudgetStatementView, buildTermNotes } from "../lib/view-helpers.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
 import {
 	annotateTrendSupplementOnly,
 	buildInvestmentsAnswerSentence,
@@ -80,7 +73,6 @@ import {
 	buildYearsOverviewTermIds,
 	formatGroupedBudgetSources,
 	resolveSectionSources,
-	splitSourceSupplementLabel,
 } from "../lib/years-overview.ts";
 import YearsDistrictSection from "./years/YearsDistrictSection.astro";
 import YearsTaxesSection from "./years/YearsTaxesSection.astro";
@@ -357,122 +349,22 @@ const resultLeadPerCapitaParts: ResultPerCapitaPart[] | null =
 				})
 			: null;
 
-const resultCourse: StatementCourseView | null = trend.showChart
-	? {
-			idPrefix: `trend-years-${locale}-root`,
-			captionTitle: trend.showIncomeAndResult ? tr.chartCaptionWithResult : tr.chartCaptionTitle,
-			altSentence: trend.chartAltSentence,
-			legendActual: trend.actualLegendLabel,
-			legendPlanned: t.chartTextures.plan,
-			legendPlanning: t.chartTextures.planning,
-			hasAnyPlanning: trend.hasAnyPlanning,
-			legendHeldBack: ov.chartLegendHeldBack,
-			hasAnyHeldBack: trend.hasAnyHeldBack,
-			colorSlot: meta.colorSlot,
-			showIncomeAndResult: trend.showIncomeAndResult,
-			panelIncomeExpensesLabel: tr.chartPanelIncomeExpenses,
-			panelResultLabel: tr.chartPanelResult,
-			legendIncome: tr.chartLegendIncome,
-			legendExpenses: tr.chartLegendExpenses,
-			legendSurplus: tr.chartLegendSurplus,
-			legendDeficit: tr.chartLegendDeficit,
-			slots: trend.slots,
-		}
-	: null;
-
-const resultTableCaptionTemplate = trend.showIncomeAndResult
-	? trend.actualColHeader === ov.tableColProvisional
-		? tr.tableCaptionRootWithResultProvisional
-		: trend.actualColHeader === ov.tableColActualMixed
-			? tr.tableCaptionRootWithResultMixed
-			: tr.tableCaptionRootWithResult
-	: trend.actualColHeader === ov.tableColProvisional
-		? tr.tableCaptionProvisional
-		: trend.actualColHeader === ov.tableColActualMixed
-			? tr.tableCaptionMixed
-			: tr.tableCaption;
-
-const resultTableCaptionSegments: TermTextSegment[] = tokenize(resultTableCaptionTemplate).flatMap((part) =>
-	part.kind === "text"
-		? annotateTextWithTerms(part.value, yearsTermTracker)
-		: part.key === "nodeName"
-			? [{ kind: "text" as const, value: displayNodeName }]
-			: [],
-);
-
-const resultTable: CourseTableModel = {
-	summary: tr.resultTableSummary,
-	captionSegments: resultTableCaptionSegments,
-	regionLabel: tableRegionLabel,
-	showIncomeAndResult: trend.showIncomeAndResult,
-	hasAnyPlanning: trend.hasAnyPlanning,
-	hasPerCapita: trend.hasPerCapita,
-	showMixedProvisionalTag: trend.actualColHeader === ov.tableColActualMixed,
-	colYear: ov.tableColYear,
-	colIncome: tr.tableColIncome,
-	colActual: trend.actualColHeader,
-	colPlanned: ov.tableColPlanned,
-	colPlanning: tr.tableColPlanning,
-	colResult: tr.tableColResult,
-	colDiff: ov.tableColDiff,
-	colPerCapita: t.perCapita.tableColPerCapita,
-	colSources: ov.tableColSources,
-	provisionalCellTag: ov.tableCellProvisionalTag,
-	perCapitaPlannedTag: t.perCapita.trendCellPlannedTag,
-	notReportedLabel: t.lensView.notReported,
-	heldBackShortAlt: ov.heldBackShortAlt,
-	heldBackDiffAlt: ov.heldBackDiffAlt,
-	rows: trend.rows.map((row) => ({
-		year: row.year,
-		isPlanning: row.isPlanning,
-		href: row.href,
-		planningTag: row.planningTag,
-		actualShort: row.actualShort,
-		actualExact: row.actualExact,
-		actualHeldBack: row.actualHeldBack,
-		actualIsProvisional: row.actualIsProvisional,
-		plannedShort: row.plannedShort,
-		plannedExact: row.plannedExact,
-		plannedHeldBack: row.plannedHeldBack,
-		planningShort: row.planningShort,
-		planningExact: row.planningExact,
-		planningHeldBack: row.planningHeldBack,
-		bestIncomeShort: row.bestIncomeShort,
-		bestIncomeExact: row.bestIncomeExact,
-		bestResultShort: row.bestResultShort,
-		bestResultExact: row.bestResultExact,
-		diffShort: row.diffShort,
-		diffExact: row.diffExact,
-		diffPct: row.diffPct,
-		diffHeldBack: row.diffHeldBack,
-		hasHeldBack: row.hasHeldBack,
-		hasCorrected: row.hasCorrected,
-		perCapitaShort: row.perCapitaShort,
-		perCapitaTitle: row.perCapitaTitle,
-		perCapitaIsPlanned: row.perCapitaIsPlanned,
-		perCapitaIsPlanning: row.perCapitaIsPlanning,
-		perCapitaPlanningAlt: row.perCapitaPlanningAlt,
-		perCapitaHeldBack: row.perCapitaHeldBack,
-		perCapitaFallbackDate: row.perCapitaFallbackDate,
-		perCapitaAbsentLabel: row.perCapitaAbsentLabel,
-		sources: row.sources.map((src) => {
-			const splitSupp = splitSourceSupplementLabel(src.label, trendSuppTracker);
-			return {
-				label: src.label,
-				href: src.href,
-				splitBase: splitSupp?.base,
-				splitParenSegments: splitSupp?.parenSegments,
-				plainSegments: src.href ? undefined : annotateTrendSupplementOnly(src.label, trendSuppTracker),
-				heldBackDetail: src.heldBackDetail,
-			};
-		}),
-	})),
-	planningPopLegend: trend.planningPopLegend,
+const yearsStatement = adaptBudgetYearsStatement({
+	budget,
+	trend,
+	locale,
+	displayNodeName,
+	tableRegionLabel,
+	yearsTermTracker,
+	trendSuppTracker,
 	planningPopLegendSegments,
-	csvHref: trend.csvHref,
-	csvFileName: trend.csvFileName,
-	csvLabel: ov.sourceLineCsvLink,
-};
+	pageSupplementNotice: trendPageSupplementNotice,
+	sources: devModel?.sources ?? [],
+});
+const resultTable = yearsStatement.courseTable;
+if (!resultTable) {
+	throw new Error("adaptBudgetYearsStatement returned no courseTable.");
+}
 
 const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
 const heroLeadText = buildYearsHeroLead(
@@ -556,21 +448,6 @@ const invSupplementShortTag =
 	trendInvSupplementNotice && trendPageSupplementNotice
 		? formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)
 		: null;
-
-const yearsStatement = buildBudgetStatementView({
-	subject: { name: budget.area.name, nameLang: dataLang },
-	year: trend.newestLevelYear,
-	basis: trend.hasAnyProvisionalActual ? "provisional" : "actual",
-	course: resultCourse ?? undefined,
-	courseTable: resultTable,
-	notices: {
-		correctionsAbove: trend.corrections.above,
-		correctionsBelow: trend.corrections.below,
-		supplement: trendPageSupplementNotice,
-		censusBreak: trend.perCapitaNote?.censusBreak ?? null,
-	},
-	sources: devModel?.sources ?? [],
-});
 ---
 
 <Layout
@@ -699,7 +576,7 @@ const yearsStatement = buildBudgetStatementView({
 			officialDoc={officialDocLink}
 			dataHref={routes.data[locale]}
 			dataLabel={t.nav.data}
-			table={yearsStatement.courseTable ?? resultTable}
+			table={resultTable}
 		/>
 
 		{/* 2. DEBT */}

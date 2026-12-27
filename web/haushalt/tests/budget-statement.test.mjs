@@ -24,6 +24,13 @@ import { prepareCashHistoryModel } from "../src/lib/cash.ts";
 import { findNodeSeries, preparePartsCompare, prepareTrendPage, selectComparisonView } from "../src/lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
+import {
+	CASH_SLUG_CHANGE,
+	CASH_SLUG_CLOSING,
+	CASH_SLUG_OPENING,
+	CASH_SLUG_OTHER_IN,
+	CASH_SLUG_OTHER_OUT,
+} from "../src/lib/row-blocks.ts";
 import { buildTotalsStripItems, displayNodeLabel, prepareLevelExplorer } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -443,63 +450,67 @@ test("F5: prepareCashHistoryModel emits semantic cash-flow row fields, never mun
 							held_back: 0,
 							corrections: [],
 						},
-						result_rows: [],
-						financial_rows: [
+						columns: [{ column: 1, fiscal_year: 2024, role: "actual", unfilled: false }],
+						checks: { column_checks: [{ column: 1, fiscal_year: 2024, role: "actual", filled: true }] },
+						result: [],
+						financial: [
 							{
 								row: 44,
 								item: null,
 								label: "Änderung des Finanzmittelbestandes",
-								amount_eur: 250_000,
+								amounts: [250_000],
 								block: "cash",
 								total: false,
-								slug_de: "aenderung-des-finanzmittelbestandes",
+								slug_en: CASH_SLUG_CHANGE,
 							},
 							{
 								row: 45,
 								item: null,
 								label: "Anfangsbestand an Finanzmitteln",
-								amount_eur: 1_000_000,
+								amounts: [1_000_000],
 								block: "cash",
 								total: false,
-								slug_de: "anfangsbestand-an-finanzmitteln",
+								slug_en: CASH_SLUG_OPENING,
 							},
 							{
 								row: 46,
 								item: null,
 								label: "Weitere Auszahlungen",
-								amount_eur: -50_000,
+								amounts: [-50_000],
 								block: "cash",
 								total: false,
-								slug_de: "weitere-auszahlungen",
+								slug_en: CASH_SLUG_OTHER_OUT,
 							},
 							{
 								row: 47,
 								item: null,
 								label: "Weitere Einzahlungen",
-								amount_eur: 100_000,
+								amounts: [100_000],
 								block: "cash",
 								total: false,
-								slug_de: "weitere-einzahlungen",
+								slug_en: CASH_SLUG_OTHER_IN,
 							},
 							{
 								row: 48,
 								item: null,
 								label: "Endbestand an Finanzmitteln",
-								amount_eur: 1_300_000,
+								amounts: [1_300_000],
 								block: "cash",
 								total: true,
-								slug_de: "endbestand-an-finanzmitteln",
+								slug_en: CASH_SLUG_CLOSING,
 							},
 						],
 						cash_check: {
 							status: "ok",
 							columns: [
 								{
+									column: 1,
 									fiscal_year: 2024,
 									role: "actual",
 									basis: "accounts",
 									comparable: true,
-									unfilled: false,
+									opening_eur: 1_000_000,
+									closing_eur: 1_300_000,
 								},
 							],
 							breaks: [],
@@ -514,7 +525,7 @@ test("F5: prepareCashHistoryModel emits semantic cash-flow row fields, never mun
 	);
 
 	assert.ok(model, "cash history model must build from valid accounts cash rows");
-	const row = model.table.rows.find((entry) => entry.year === 2024);
+	const row = model.rows.find((entry) => entry.year === 2024);
 	assert.ok(row, "cash history table must include 2024 row");
 	assert.equal(row.change, 250_000);
 	assert.equal(row.openingBalance, 1_000_000);

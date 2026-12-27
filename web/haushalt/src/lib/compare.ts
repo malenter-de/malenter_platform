@@ -95,9 +95,11 @@ import {
 import type {
 	CompareCell,
 	CompareRow,
+	CourseTableRow,
 	FoldableCorrectionDisclosure,
 	LeadCompareEntryProp,
 	OverviewChartSlotInput,
+	StatementCompareTableView,
 	SummaryUnitLink,
 	TrailStep,
 	TrendPartItem,
@@ -127,18 +129,8 @@ export interface LeadCompareEntry extends LeadCompareEntryProp {
 	correctionSources?: readonly PageCorrectionSource[];
 }
 
-export interface PreparedPartsCompare {
+export interface PreparedPartsCompare extends Omit<StatementCompareTableView, "supplementTag"> {
 	hasComparable: boolean;
-	sectionId: string;
-	heading: string;
-	caption: string;
-	regionLabel: string;
-	colPart: string;
-	colCurrent: string;
-	colOtherBasis: string | null;
-	colPrevYear: string;
-	heldBackShortAlt: string;
-	heldBackDiffAlt: string;
 	heldBackNotes: string[];
 	correctedAlt: string;
 	correctedNotes: string[];
@@ -163,55 +155,23 @@ export interface TrendNodeMeta {
 	trail: { id: string; kind: "root" | "area" | "group"; label: string; code: string | null }[];
 }
 
-export interface TrendYearRow {
-	year: number;
-	isPlanning: boolean;
-	href?: string;
-	planningTag: string | null;
+export interface TrendYearRow extends CourseTableRow {
 	actualExpenses: number | null;
-	actualShort: string | null;
-	actualExact: string | null;
-	actualHeldBack: boolean;
 	actualCorrected: boolean;
-	actualIsProvisional: boolean;
 	plannedExpenses: number | null;
-	plannedShort: string | null;
-	plannedExact: string | null;
-	plannedHeldBack: boolean;
 	plannedCorrected: boolean;
 	planningExpenses: number | null;
-	planningShort: string | null;
-	planningExact: string | null;
-	planningHeldBack: boolean;
 	planningCorrected: boolean;
 	bestIncome: number | null;
-	bestIncomeShort: string | null;
-	bestIncomeExact: string | null;
 	bestResult: number | null;
-	bestResultShort: string | null;
-	bestResultExact: string | null;
 	actualResult?: number | null;
 	actualResultShort?: string | null;
 	actualResultExact?: string | null;
 	plannedResult?: number | null;
 	plannedResultShort?: string | null;
 	plannedResultExact?: string | null;
-	diffShort: string | null;
-	diffExact: string | null;
-	diffPct: string | null;
-	diffHeldBack: boolean;
 	diffCorrected: boolean;
-	hasHeldBack: boolean;
-	perCapitaShort: string | null;
 	perCapitaExact: string | null;
-	perCapitaTitle: string | null;
-	perCapitaIsPlanned: boolean;
-	perCapitaIsPlanning: boolean;
-	perCapitaPlanningAlt: string | null;
-	perCapitaHeldBack: boolean;
-	perCapitaFallbackDate: string | null;
-	perCapitaAbsentLabel: string | null;
-	hasCorrected: boolean;
 	sources: OverviewSourceEntry[];
 }
 

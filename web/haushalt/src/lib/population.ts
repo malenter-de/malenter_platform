@@ -15,7 +15,7 @@ import {
 	formatSignedEuroCents,
 } from "./format.ts";
 import { fileNameFromUrl, resolveLicence } from "./licences.ts";
-import type { PerCapitaCensusBreakProps } from "./statement.ts";
+import type { PerCapitaCensusBreakProps, SourceFileLink } from "./statement.ts";
 import { fill, tokenize } from "./text.ts";
 
 /**
@@ -66,13 +66,6 @@ export interface PerCapitaNoteProps {
 	locale: Locale;
 	fallbackDateLine?: string;
 	censusBreak?: PerCapitaCensusBreakProps | null;
-}
-
-/** One publisher file link extracted from `population.figures[].official_url`. */
-export interface PopulationSourceFileLink {
-	url: string;
-	label: string;
-	host: string;
 }
 
 /**
@@ -209,7 +202,7 @@ function splitPublisherSentence(
 export function collectPopulationSourceFiles(
 	population: Population,
 	locale: Locale,
-): { files: PopulationSourceFileLink[]; summary: string | null } {
+): { files: SourceFileLink[]; summary: string | null } {
 	const popCopy = copy[locale].pages.data.population;
 	const byUrl = new Map<string, string[]>();
 	for (const fig of [...population.figures].sort((a, b) => b.reference_date.localeCompare(a.reference_date))) {
@@ -247,7 +240,7 @@ export function collectPopulationSourceFiles(
 			summary: null,
 		};
 	}
-	const files: PopulationSourceFileLink[] = entries.map(([url, dates]) => {
+	const files: SourceFileLink[] = entries.map(([url, dates]) => {
 		const host = urlHost(url);
 		const file = fileNameFromUrl(url);
 		const dateText = dates.map((d) => formatDate(d, locale)).join(", ");

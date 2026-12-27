@@ -93,23 +93,14 @@ import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import type {
 	CompareCell,
 	CompareRow,
-	CourseTableModel,
-	ExplorerOtherSliceGroup,
+	CourseTableSourceEntry,
 	ExplorerRow,
 	ExplorerSegment,
 	OuterRingProps,
 	ResultBridgeLine,
 	RingAnswerSentence,
 	RingCentreSecondary,
-	SourceCard,
-	StatementBasis,
-	StatementCompareTableView,
-	StatementCourseView,
-	StatementNoticesView,
 	StatementPartsView,
-	StatementSubject,
-	StatementTableView,
-	StatementView,
 	TermNoteItem,
 	TotalsStripItem,
 	TrailStep,
@@ -803,30 +794,11 @@ export function tellApartByUnit(
 	return names;
 }
 
-export interface PreparedLevelExplorer {
+export interface PreparedLevelExplorer extends StatementPartsView {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
-	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing: OuterRingProps | null;
-	otherNote: string | undefined;
-	ringNote?: string;
-	expensesBasisNote?: string;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	centreLabelLang: string | undefined;
-	maxSvgWidth?: number;
-	centreSecondary?: RingCentreSecondary | null;
-	parentHref: string | undefined;
-	parentLabel: string | undefined;
-	parentLabelLang: string | undefined;
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
 	answerSentence: RingAnswerSentence;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
 	expensesBasisSummary: string;
 }
 
@@ -1556,12 +1528,9 @@ export interface OverviewChartSlot {
 	perCapitaAbsentLabel?: string | null;
 }
 
-export interface OverviewSourceEntry {
+export interface OverviewSourceEntry extends CourseTableSourceEntry {
 	planYear: number;
-	label: string;
-	href?: string;
 	heldBackCount: number;
-	heldBackDetail: string | null;
 	correctedCount?: number;
 	correctedDetail?: string | null;
 }
@@ -2316,40 +2285,5 @@ export function prepareOverviewYears(
 		csvFileName: overviewYearsCsvFileName(locale),
 		sourcePlanNames,
 		heldBackByPlanYear,
-	};
-}
-
-export interface BudgetStatementInput {
-	subject: StatementSubject;
-	year: number;
-	basis: StatementBasis;
-	totals?: readonly TotalsStripItem[];
-	parts?: StatementPartsView;
-	course?: StatementCourseView;
-	courseTable?: CourseTableModel;
-	compare?: StatementCompareTableView;
-	tables?: readonly StatementTableView[];
-	notices?: StatementNoticesView;
-	sources?: readonly SourceCard[];
-}
-
-/**
- * Budget adapter entry point assembling a neutral `StatementView` from
- * prepared municipal budget sections so shared views and components consume
- * one dataset-independent contract.
- */
-export function buildBudgetStatementView(input: BudgetStatementInput): StatementView {
-	return {
-		subject: input.subject,
-		year: input.year,
-		basis: input.basis,
-		...(input.totals !== undefined ? { totals: input.totals } : {}),
-		...(input.parts !== undefined ? { parts: input.parts } : {}),
-		...(input.course !== undefined ? { course: input.course } : {}),
-		...(input.courseTable !== undefined ? { courseTable: input.courseTable } : {}),
-		...(input.compare !== undefined ? { compare: input.compare } : {}),
-		...(input.tables !== undefined ? { tables: input.tables } : {}),
-		...(input.notices !== undefined ? { notices: input.notices } : {}),
-		...(input.sources !== undefined ? { sources: input.sources } : {}),
 	};
 }
