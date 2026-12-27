@@ -99,6 +99,30 @@ def test_place_sums_hold_and_turn_red(
     assert "voters" in red[0].differences[0]
 
 
+def test_repeated_figures_hold_and_turn_red(
+    tmp_path: Path,
+    build_invented_municipality: Callable[[Path], tuple[Path, Path]],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    _, _, out = _frozen(tmp_path, build_invented_municipality)
+    repeats = sums.check_repeats(out)
+    assert not [d for s in repeats for d in s.differences]
+    assert {s.slug.split("/")[0] for s in repeats} == {"history", "turnout", "places"}
+    assert sum(s.figures for s in repeats) > 100
+
+    def one_voter(history: dict[str, Any]) -> None:
+        history["turnout"]["points"][0]["turnout"]["voters"] += 1
+
+    def one_vote(place: dict[str, Any]) -> None:
+        points = place["kinds"][0]["series"][0]["points"]
+        next(p for p in points if p["votes"] is not None)["votes"] += 1
+
+    _edit(next(out.glob("v1/elections/*/history/federal.json")), one_voter)
+    _edit(next(out.glob("v1/elections/*/places/westfeld.json")), one_vote)
+    red = [s.slug for s in sums.check_repeats(out) if s.differences]
+    assert red == ["history/federal", "places/westfeld"]
+
+
 def test_recount_shares_no_code_with_the_readers() -> None:
     for name in ("recount.py", "recount_sources.py", "recount_sums.py"):
         tree = ast.parse((SYSTEM / name).read_text(encoding="utf-8"))

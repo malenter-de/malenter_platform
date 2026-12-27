@@ -128,8 +128,10 @@ means than `election_files`, and imports nothing of this project: `zipfile`,
 `pdftotext` for PDFs. For every election it compares the municipality's figures
 (the printed total where the file has one, else the district rows added up) and
 five polling districts drawn with a fixed, printed seed: votes, valid, invalid,
-voters, entitled and polling cards. It recomputes the published percentages and
-adds the places and shared postal districts up to the municipality, and lists
+voters, entitled and polling cards. It recomputes the published percentages,
+adds the places and shared postal districts up to the municipality, holds the
+figures the history, turnout and place answers repeat against the election
+answers, and lists
 what it could not compare. It exits 1 on a difference. How each original is laid
 out stands in the instance's `elections/recount.toml`, so a new election needs an
 entry there. Not recounted: second sources other than a printed total named in

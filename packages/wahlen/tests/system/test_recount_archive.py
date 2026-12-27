@@ -52,13 +52,15 @@ def test_recount_of_every_election_finds_no_difference(
     freeze_instance(MALENTE_INSTANCE, archives, out)
 
     place_sums = sums.check_answers(out)
+    repeats = sums.check_repeats(out)
     drawn = recount.recount(out, MALENTE_INSTANCE, archives)
-    print(recount.report(drawn, place_sums, seed=recount.DEFAULT_SEED))
+    print(recount.report(drawn, place_sums, repeats, seed=recount.DEFAULT_SEED))
     every = recount.recount(out, MALENTE_INSTANCE, archives, districts=0)
 
     assert len(drawn) == len(every) == 25
     assert [d for t in (*drawn, *every) for d in t.differences] == []
-    assert [d for s in place_sums for d in s.differences] == []
+    assert [d for s in (*place_sums, *repeats) for d in s.differences] == []
+    assert all(s.figures for s in repeats)
     assert all(t.figures for t in drawn)
     assert all(len(t.drawn) == min(5, t.of_districts) for t in drawn)
     assert sum(s.figures for s in place_sums) > 900

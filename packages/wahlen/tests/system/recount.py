@@ -4,8 +4,9 @@ For every election of the instance: the municipality's figures (the file's
 printed total where it has one, else the district rows added up here) and five
 random polling districts, compared with ``votes``, ``valid``, ``invalid``,
 ``voters``, ``entitled`` and ``with_card`` of the frozen answers; the shares
-and percentages of those answers recomputed; and the places plus the shared
-postal districts added up to the municipality (``recount_sums``).
+and percentages of those answers recomputed; the places plus the shared postal
+districts added up to the municipality, and the figures the history, turnout and
+place answers repeat held against the election answers (``recount_sums``).
 
     python packages/wahlen/tests/system/recount.py --answers <frozen folder> \
         --instance instances/malente --archive <name>=<folder> ...
@@ -345,7 +346,13 @@ def recount(
     return tallies
 
 
-def report(tallies: list[Tally], sums: list[recount_sums.Sum], *, seed: int) -> str:
+def report(
+    tallies: list[Tally],
+    sums: list[recount_sums.Sum],
+    repeats: list[recount_sums.Sum],
+    *,
+    seed: int,
+) -> str:
     """The list of what was compared with what, and what could not be."""
     lines = [f"recount seed {seed}", ""]
     lines.append(
@@ -374,8 +381,12 @@ def report(tallies: list[Tally], sums: list[recount_sums.Sum], *, seed: int) -> 
         f"{sum(t.shares for t in tallies)} percentages recomputed, "
         f"{sum(s.figures for s in sums)} place sums checked."
     )
+    lines.append(
+        f"{sum(s.figures for s in repeats)} figures repeated in {len(repeats)} history, "
+        "turnout and place answers held against the election answers."
+    )
     differences = [d for t in tallies for d in t.differences]
-    differences += [d for s in sums for d in s.differences]
+    differences += [d for s in (*sums, *repeats) for d in s.differences]
     lines.append(f"{len(differences)} differences.")
     lines.extend(f"- {d}" for d in differences)
     return "\n".join(lines)
@@ -403,8 +414,9 @@ def main(argv: list[str] | None = None) -> int:
         args.answers, args.instance, archives, seed=args.seed, districts=args.districts
     )
     sums = recount_sums.check_answers(args.answers)
-    print(report(tallies, sums, seed=args.seed))
-    failed = any(t.differences for t in tallies) or any(s.differences for s in sums)
+    repeats = recount_sums.check_repeats(args.answers)
+    print(report(tallies, sums, repeats, seed=args.seed))
+    failed = any(t.differences for t in tallies) or any(s.differences for s in (*sums, *repeats))
     return 1 if failed else 0
 
 
