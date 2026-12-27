@@ -83,9 +83,7 @@ _SELECT_LOADED_SQL = """
     FROM finanzstatistik.indicator i
     JOIN core.area a ON a.id = i.area_id
     JOIN core.document d ON d.id = i.document_id
-    LEFT JOIN core.dataset_document_source ds
-           ON ds.document_id = d.id AND ds.dataset_id = 'finanzstatistik'
-    JOIN core.source s ON s.id = COALESCE(ds.source_id, i.source_id)
+    JOIN core.source s ON s.id = i.source_id
     WHERE a.ars = %s
     ORDER BY a.ars ASC, i.fiscal_year ASC, i.indicator ASC, s.id ASC
 """
