@@ -227,3 +227,29 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
                 f"{doc_label} {tbl.schedule} p.{tbl.pages}: missing sum-rule totals "
                 f"{missing_totals} (status={tbl.check_status})"
             )
+
+    # Finding 3: printed labels on real Plan 2026 Nr. 2, Plan 2026 Nr. 17, and JA 2025 Annex 4.2
+    nr2_labels = {r.row_key: r.printed_label for r in p26_by_key["loans_nr2"].rows}
+    assert nr2_labels["loans_closing"] is not None
+    assert "Stand am" in nr2_labels["loans_closing"] and "31.12." in nr2_labels["loans_closing"]
+    for lbl in nr2_labels.values():
+        assert lbl is None or (
+            "TEUR" not in lbl and "Entwicklung" not in lbl and "Verbindlichkeiten" not in lbl
+        ), nr2_labels
+
+    nr17_labels = {r.row_key: r.printed_label for r in p26_by_key["total_debt_nr17"].rows}
+    assert nr17_labels["total_debt_i"] == "Gesamt I (Summe Zeilen 1 bis 7)"
+    assert nr17_labels["total_debt_ii"] == "Gesamt II (Summe Zeilen 1 bis 7 und 10 bis 12)"
+    assert nr17_labels["total_debt_i_per_resident_printed"] is None
+    assert nr17_labels["total_debt_ii_per_resident_printed"] is None
+
+    ax25_labels = {r.row_key: r.printed_label for r in ja25_by_key["liabilities_maturity"].rows}
+    assert (
+        ax25_labels["investment_loans"] is not None
+        and "Krediten für Investitionen" in ax25_labels["investment_loans"]
+    )
+    assert ax25_labels["cash_loans"] is not None and "Kassenkrediten" in ax25_labels["cash_loans"]
+    assert (
+        ax25_labels["trade_payables"] is not None
+        and "Lieferungen und Leistungen" in ax25_labels["trade_payables"]
+    )

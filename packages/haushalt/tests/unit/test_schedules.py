@@ -1791,3 +1791,74 @@ def test_newer_plan_beats_older_supplement_forecast_and_check_names_newer_doc(
     assert cross[0].observed_amount == Decimal("30000000")
     assert cross[0].note is not None and "Haushaltsplan 2027" in cross[0].note
     assert cross[0].note_en is not None and "budget plan 2027" in cross[0].note_en
+
+
+def test_null_printed_label_exposes_form_platform_names_in_answer(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Finding 3: when printed_label is None, the answer keeps it null and supplies form label_de/label_en."""
+    profile = get_state_profile("SH")
+    tbl = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=profile.schedule_form("total_debt_nr17").legal_reference,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="f" * 64,
+        pages=(74,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i_per_resident_printed",
+                printed_label=None,
+                section=None,
+                is_total=True,
+                page=74,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="per_resident_printed",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=date(2024, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("2143"),
+                        unit="EUR_per_resident",
+                        precision_eur=None,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    rec = reconcile_schedules((tbl,), profile=profile)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    ars = sample_release.release.ars
+    answer = build_schedules_answer(enriched, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+    ser = next(s for s in answer["schedules"] if s["key"] == "total_debt_nr17")["series"][0]
+    assert ser["printed_label"] is None
+    assert ser["label_de"]
+    assert ser["label_en"]

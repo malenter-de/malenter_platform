@@ -1684,3 +1684,255 @@ def test_date_cols_table_reads_wrapped_labels_and_marks_missing_total_incomplete
     eq_inc = next(t for t in r_inc.tables if t.schedule == "equity_reserves_5yr")
     assert eq_inc.check_status == "incomplete"
     assert any("equity_total" in p and "66" in p for p in eq_inc.problems)
+
+
+def test_printed_labels_on_real_geometry_nr2_nr17_and_annex42_and_null_fallback() -> None:
+    """Finding 3: clean printed labels on Nr. 2, Nr. 17, annex 4.2; null when header is unsafe."""
+    profile = get_state_profile("SH")
+
+    # 1. Nr. 2 with separate title line, subtitle, spanning `Stand am 31.12.`, and `EUR / Ew.` unit row
+    nr2_pg = Page(
+        number=31,
+        lines=[
+            _line([_w(97, "§ 6 Abs. 1 Nr. 2 GemHVO", 729)]),
+            _line(
+                [
+                    _w(134, "Übersicht", 700),
+                    _w(187, "über", 700),
+                    _w(213, "die", 700),
+                    _w(231, "Entwicklung", 700),
+                    _w(298, "der", 700),
+                    _w(318, "Verbindlichkeiten", 700),
+                    _w(410, "aus", 700),
+                    _w(431, "Krediten", 700),
+                ]
+            ),
+            _line([_w(251, "(ohne", 687), _w(283, "Umschuldung)", 687)]),
+            _line([_w(456, "nachrichtl:", 665)]),
+            _line(
+                [
+                    _w(182, "Stand", 659),
+                    _w(207, "am", 659),
+                    _w(238, "+", 659),
+                    _w(245, "Kredit-", 659),
+                ]
+            ),
+            _line(
+                [
+                    _w(103, "Haushaltsjahre", 653),
+                    _w(290, "-", 653),
+                    _w(296, "Tilgung", 653),
+                    _w(353, "Stand", 653),
+                    _w(379, "am", 653),
+                    _w(394, "31.12.", 653),
+                    _w(455, "Restkredit-", 653),
+                ]
+            ),
+            _line([_w(188, "01.01.", 648), _w(231, "aufnahmen", 648)]),
+            _line([_w(446, "ermächtigung", 641)]),
+            _line(
+                [
+                    _w(189, "TEUR", 624),
+                    _w(242, "TEUR", 624),
+                    _w(295, "TEUR", 624),
+                    _w(347, "TEUR", 624),
+                    _w(392, "EUR", 624),
+                    _w(413, "/", 624),
+                    _w(418, "Ew.", 624),
+                    _w(464, "TEUR", 624),
+                ]
+            ),
+            _line(
+                [
+                    _w(133, "1", 612),
+                    _w(199, "2", 612),
+                    _w(252, "3", 612),
+                    _w(304, "4", 612),
+                    _w(357, "5", 612),
+                    _w(410, "6", 612),
+                    _w(474, "7", 612),
+                ]
+            ),
+            _line(
+                [
+                    _w(97, "Ist - 2024", 598),
+                    _w(188, "16.022", 598),
+                    _w(246, "3.245", 598),
+                    _w(299, "1.108", 598),
+                    _w(346, "18.159", 598),
+                    _w(404, "1.654", 598),
+                    _w(480, "2.567", 598),
+                ]
+            ),
+        ],
+    )
+    r2 = read_schedules_pages(
+        [nr2_pg], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    t2 = next(t for t in r2.tables if t.schedule == "loans_nr2")
+    l2 = {r.row_key: r.printed_label for r in t2.rows}
+    assert l2["loans_closing"] is not None
+    assert "Stand am" in l2["loans_closing"] and "31.12." in l2["loans_closing"]
+    for lbl in l2.values():
+        assert lbl is not None
+        assert "TEUR" not in lbl
+        assert "Entwicklung" not in lbl and "Verbindlichkeiten" not in lbl
+
+    # 2. Nr. 17 transposed with centered Gesamt I and wrapped Gesamt II across rows 13/14
+    nr17_tr = Page(
+        number=74,
+        lines=[
+            _line([_w(87, "§ 6 Abs. 1 Nr. 17 GemHVO", 503)]),
+            _line(
+                [
+                    _w(95, "Haushaltsjahre", 446),
+                    _w(348, "2023", 446),
+                    _w(395, "2024", 446),
+                    _w(441, "2025", 446),
+                ]
+            ),
+            _line(
+                [
+                    _w(97, "Kredite nach § 85 GO", 432),
+                    _w(282, "1", 432),
+                    _w(295, "Mio.", 432),
+                    _w(314, "EUR", 432),
+                    _w(347, "16,02", 432),
+                    _w(394, "18,16", 432),
+                    _w(441, "21,73", 432),
+                ]
+            ),
+            _line(
+                [
+                    _w(282, "8", 338),
+                    _w(295, "Mio.", 338),
+                    _w(314, "EUR", 338),
+                    _w(347, "16,02", 338),
+                    _w(394, "18,16", 338),
+                    _w(441, "21,73", 338),
+                ]
+            ),
+            _line([_w(97, "Gesamt I (Summe Zeilen 1 bis 7)", 332)]),
+            _line(
+                [
+                    _w(282, "9", 324),
+                    _w(297, "EUR/Ew", 324),
+                    _w(347, "1.460", 324),
+                    _w(394, "1.654", 324),
+                    _w(441, "1.980", 324),
+                ]
+            ),
+            _line(
+                [
+                    _w(97, "Gesamt II (Summe Zeilen 1 bis 7", 272),
+                    _w(279, "13", 272),
+                    _w(295, "Mio.", 272),
+                    _w(314, "EUR", 272),
+                    _w(347, "16,02", 272),
+                    _w(394, "18,16", 272),
+                    _w(441, "21,73", 272),
+                ]
+            ),
+            _line(
+                [
+                    _w(97, "und 10 bis 12)", 258),
+                    _w(279, "14", 258),
+                    _w(297, "EUR/Ew", 258),
+                    _w(347, "1.460", 258),
+                    _w(394, "1.654", 258),
+                    _w(441, "1.980", 258),
+                ]
+            ),
+        ],
+    )
+    r17 = read_schedules_pages(
+        [nr17_tr], document_kind="budget_plan", document_year=2026, profile=profile
+    )
+    t17 = next(t for t in r17.tables if t.schedule == "total_debt_nr17")
+    l17 = {r.row_key: r.printed_label for r in t17.rows}
+    assert l17["total_debt_i"] == "Gesamt I (Summe Zeilen 1 bis 7)"
+    assert l17["total_debt_ii"] == "Gesamt II (Summe Zeilen 1 bis 7 und 10 bis 12)"
+    assert l17["total_debt_i_per_resident_printed"] is None
+    assert l17["total_debt_ii_per_resident_printed"] is None
+
+    # 3. Nr. 17 horizontal with no column header text -> printed_label is None (never raw row_key)
+    cols_x = [40 + i * 32 for i in range(16)]
+    nr17_no_hdr = Page(
+        number=53,
+        lines=[
+            _line([_w(30, "§ 6 Abs. 1 Nr. 17 GemHVO", 520)]),
+            _line([_w(cols_x[1], "Mio.€", 470)]),
+            _line([_w(cols_x[i], str(i + 1), 450) for i in range(16)]),
+            _line(
+                [
+                    _w(cols_x[0], "2020", 420),
+                    _w(cols_x[1], "10,00", 420),
+                    _w(cols_x[8], "10,00", 420),
+                    _w(cols_x[13], "10,00", 420),
+                    _w(cols_x[15], "0,00", 420),
+                ]
+            ),
+        ],
+    )
+    r17h = read_schedules_pages(
+        [nr17_no_hdr], document_kind="budget_plan", document_year=2021, profile=profile
+    )
+    t17h = next(t for t in r17h.tables if t.schedule == "total_debt_nr17")
+    assert all(r.printed_label is None for r in t17h.rows)
+
+    # 4. Annex 4.2 where label wraps below the numeric line (JA 2025 p. 33 style)
+    annex_pg = Page(
+        number=33,
+        lines=[
+            _line([_w(72, "4.2 Verbindlichkeitenspiegel (§ 51 Abs. 3 Nr. 3 GemHVO)", 724)]),
+            _line(
+                [
+                    _w(83, "1", 649),
+                    _w(143, "2", 649),
+                    _w(224, "3", 649),
+                    _w(289, "4", 649),
+                    _w(354, "5", 649),
+                    _w(420, "6", 649),
+                    _w(489, "7", 649),
+                ]
+            ),
+            _line(
+                [
+                    _w(78, "32", 623),
+                    _w(103, "4.2", 623),
+                    _w(126, "Verbindlichkeiten", 623),
+                    _w(204, "10.000,00", 623),
+                    _w(271, "1.000,00", 623),
+                    _w(337, "3.000,00", 623),
+                    _w(400, "6.000,00", 623),
+                    _w(469, "9.500,00", 623),
+                ]
+            ),
+            _line(
+                [
+                    _w(103, "aus", 612),
+                    _w(118, "Krediten", 612),
+                    _w(150, "für", 612),
+                    _w(161, "Investi-", 612),
+                ]
+            ),
+            _line([_w(103, "tionen", 601)]),
+            _line(
+                [
+                    _w(103, "Summe", 580),
+                    _w(204, "10.000,00", 580),
+                    _w(271, "1.000,00", 580),
+                    _w(337, "3.000,00", 580),
+                    _w(400, "6.000,00", 580),
+                    _w(469, "9.500,00", 580),
+                ]
+            ),
+        ],
+    )
+    r_ax = read_schedules_pages(
+        [annex_pg], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    t_ax = next(t for t in r_ax.tables if t.schedule == "liabilities_maturity")
+    inv_row = next(r for r in t_ax.rows if r.row_key == "investment_loans")
+    assert inv_row.printed_label is not None
+    assert "Verbindlichkeiten aus Krediten für Investitionen" in inv_row.printed_label
