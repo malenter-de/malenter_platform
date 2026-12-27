@@ -201,15 +201,35 @@ export function placePath(
 	return `${base}${kindPart}${contestPart}`;
 }
 
+/** Compute a stable URL segment for one election in a history timeline (4-digit year, or slug on same-year collision). */
+export function historyYearToken(
+	points: readonly { readonly election: string; readonly date: string }[],
+	electionSlug: string,
+): string {
+	const seenYears = new Set<string>();
+	const duplicateYears = new Set<string>();
+	let targetYear: string | null = null;
+	for (const pt of points) {
+		const year = pt.date.slice(0, 4);
+		if (seenYears.has(year)) duplicateYears.add(year);
+		else seenYears.add(year);
+		if (pt.election === electionSlug) targetYear = year;
+	}
+	if (!targetYear || duplicateYears.has(targetYear)) return electionSlug;
+	return targetYear;
+}
+
 export function historyPath(
 	locale: Locale,
 	kind: ElectionKind,
 	contest?: PartySeries["contest"],
 	isLeadingContest = true,
+	yearToken?: string,
 ): string {
 	const base = locale === "de" ? `/verlauf/${KIND_SLUGS[kind].de}/` : `/en/history/${KIND_SLUGS[kind].en}/`;
-	if (!contest || isLeadingContest) return base;
-	return `${base}${CONTEST_SLUGS[contest][locale]}/`;
+	const contestPart = contest && !isLeadingContest ? `${CONTEST_SLUGS[contest][locale]}/` : "";
+	const yearPart = yearToken ? `${yearToken}/` : "";
+	return `${base}${contestPart}${yearPart}`;
 }
 
 export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {

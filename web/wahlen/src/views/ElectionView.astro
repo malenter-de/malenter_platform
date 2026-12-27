@@ -1,29 +1,36 @@
 ---
 // Single election view rendered at `/wahl/<slug>/`, `/wahl/<slug>/<contest>/`,
 // `/en/election/<slug>/`, and `/en/election/<slug>/<contest>/`.
+import ChartControlsScript from "../components/ChartControlsScript.astro";
+import ElectionChangesChart from "../components/ElectionChangesChart.svelte";
+import ElectionMethodSection from "../components/ElectionMethodSection.astro";
+import ElectionTurnoutCard from "../components/ElectionTurnoutCard.astro";
+import PlacesStripChart from "../components/PlacesStripChart.svelte";
 import PlacesTable from "../components/PlacesTable.svelte";
 import ResultBars from "../components/ResultBars.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
-import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ContestResult, ElectionDetail, PlaceList } from "../lib/api/client.ts";
+import type { Catalogue, ContestResult, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
+import { buildElectionChangesModel } from "../lib/election-changes-models.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../lib/election-notes.ts";
-import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
+import { formatIsoDate, isoYear } from "../lib/format.ts";
 import {
 	contestDisplayLabel,
 	directVotesPath,
+	distinctSeriesContests,
 	electionContestPath,
 	electionPath,
 	electionsPath,
 	historyPath,
+	historyYearToken,
 	homePath,
 	isReferendumKind,
-	methodPath,
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
+import { buildPlacesStripModel } from "../lib/places-strip-models.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
-import { annotateBarItems } from "../lib/term-annotations.ts";
+import { annotateTurnout } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import {
 	buildBarItems,
@@ -32,7 +39,6 @@ import {
 	buildPlacesTable,
 	buildSeatsCsv,
 	pickContest,
-	resolveComparisonBanner,
 } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -42,18 +48,27 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detail: ElectionDetail;
+	history?: History;
 	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
 	hasDirectVotes?: boolean;
 }
 
-const { locale, catalogue, detail, placeList, contestKind, contestIndex, hasDirectVotes = false } = Astro.props;
+const {
+	locale,
+	catalogue,
+	detail,
+	history,
+	placeList,
+	contestKind,
+	contestIndex,
+	hasDirectVotes = false,
+} = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `election-${detail.election.slug}`);
 const readerNotes = extractElectionNotes(detail, locale);
-// Election-wide flag: ElectionDetail.notes is election-level and no release mixes summed and printed sibling contests.
 const validAddedUp = hasSummedValidVotes(detail);
 
 const activeContest = pickContest(detail, contestKind, contestIndex);
@@ -62,10 +77,7 @@ const activeIndex = activeContest
 	: pickLeadingContestIndex(detail.result);
 const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
 
-const comparisonBanner = activeContest ? resolveComparisonBanner(activeContest, locale, titleIndex) : null;
-const bars = activeContest
-	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
-	: [];
+const bars = activeContest ? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, false) : [];
 const foldedCount = bars.filter((item) => item.folded).length;
 const linkedPlaceSlugs = new Set((placeList?.places ?? []).map((p) => p.slug));
 const placesModel = activeContest
@@ -85,132 +97,104 @@ const isCandidateContest =
 const prevTitle = detail.previous ? (titleIndex.get(detail.previous) ?? detail.previous) : null;
 const nextTitle = detail.next ? (titleIndex.get(detail.next) ?? detail.next) : null;
 
+function resolveElectionHistoryLink(): { href: string; label: string } {
+	const kind = detail.election.kind;
+	const baseLabel = fill(t.footer.links.history, { kind: t.kinds[kind] });
+	if (!history || history.turnout.points.length === 0) {
+		return { href: historyPath(locale, kind), label: baseLabel };
+	}
+	const inHistory = history.turnout.points.some((pt) => pt.election === detail.election.slug);
+	if (!inHistory) return { href: historyPath(locale, kind), label: baseLabel };
+	const contests = distinctSeriesContests(history.series);
+	const leadingContest = contests[0];
+	const matchingContest =
+		activeContest &&
+		(activeContest.kind === "first_vote" || activeContest.kind === "second_vote" || activeContest.kind === "single") &&
+		contests.includes(activeContest.kind)
+			? activeContest.kind
+			: leadingContest;
+	const isLeading = !matchingContest || matchingContest === leadingContest;
+	const hasUnfolded = matchingContest ? history.series.some((s) => s.contest === matchingContest && !s.folded) : false;
+	const isLatest = history.turnout.points.at(-1)?.election === detail.election.slug;
+	const yearToken =
+		hasUnfolded && !isLatest && history.turnout.points.length > 1
+			? historyYearToken(history.turnout.points, detail.election.slug)
+			: undefined;
+	const href = historyPath(locale, kind, matchingContest, isLeading, yearToken);
+	const isSameAsFooter = href === historyPath(locale, kind);
+	const label = isSameAsFooter
+		? baseLabel
+		: !isLeading && matchingContest
+			? `${baseLabel} (${t.contests[matchingContest] ?? matchingContest}, ${isoYear(detail.election.date)})`
+			: `${baseLabel} (${isoYear(detail.election.date)})`;
+	return { href, label };
+}
+
+const historyLink = !isReferendumKind(detail.election.kind) ? resolveElectionHistoryLink() : null;
+
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
 	{ label: t.nav.elections, href: electionsPath(locale) },
 	{ label: detail.election.title[locale], href: electionPath(locale, detail.election.slug) },
 ];
 
-type CheckItem = ElectionDetail["checks"][number];
-const isNotComparedCheck = (check: CheckItem): boolean => check.status === "not_compared" || check.passed === null;
-const isPartialCheck = (check: CheckItem): boolean =>
-	!isNotComparedCheck(check) &&
-	(check.status === "partial" || (check.passed === true && Boolean(check.reason || check.note)));
-const passedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && !isPartialCheck(c) && c.passed === true);
-const partialChecks = detail.checks.filter(isPartialCheck);
-const failedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === false);
-const notComparedChecks = detail.checks.filter(isNotComparedCheck);
-
-const checkReason = (check: CheckItem): { text: string; foreignLang: boolean } | null => {
-	if (check.reason) return { text: check.reason[locale], foreignLang: false };
-	if (check.note) return { text: check.note, foreignLang: locale === "de" };
-	return null;
-};
-
-let checksSummary: string;
-if (failedChecks.length === 0) {
-	if (partialChecks.length === 0 && notComparedChecks.length === 0) {
-		checksSummary = fill(t.election.checksPassed, { count: detail.checks.length });
-	} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithPartial, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						partial: partialChecks.length,
-					})
-				: fill(t.election.checksOnlyPartial, {
-						partial: partialChecks.length,
-						count: detail.checks.length,
-					});
-	} else if (partialChecks.length === 0) {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithNotCompared, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						notCompared: notComparedChecks.length,
-					})
-				: fill(t.election.checksOnlyNotCompared, {
-						notCompared: notComparedChecks.length,
-						count: detail.checks.length,
-					});
-	} else {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithPartialAndNotCompared, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						partial: partialChecks.length,
-						notCompared: notComparedChecks.length,
-					})
-				: fill(t.election.checksPartialAndNotCompared, {
-						partial: partialChecks.length,
-						count: detail.checks.length,
-						notCompared: notComparedChecks.length,
-					});
-	}
-} else if (partialChecks.length === 0 && notComparedChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
-} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailedWithPartial, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		partial: partialChecks.length,
-	});
-} else if (partialChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailedWithNotCompared, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		notCompared: notComparedChecks.length,
-	});
-} else {
-	checksSummary = fill(t.election.checksFailedWithPartialAndNotCompared, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		partial: partialChecks.length,
-		notCompared: notComparedChecks.length,
-	});
-}
-
 const turnout = activeContest?.turnout ?? null;
-const hasTurnoutFigures =
-	turnout !== null &&
-	(turnout.turnout_percent !== null ||
-		turnout.ballot_box_percent !== null ||
-		turnout.voters !== null ||
-		turnout.with_card_percent !== null ||
-		turnout.with_card !== null ||
-		turnout.valid !== null ||
-		turnout.invalid !== null ||
-		turnout.basis === "without_postal");
-const methodBody = !activeContest
-	? detail.seats
-		? t.election.methodSeatsOnlyNote
-		: t.election.methodNoFiguresNote
-	: detail.election.coverage === "share_only"
-		? t.election.methodShareOnlyNote
-		: placesModel
-			? placesModel.hasMixedBases
-				? t.election.methodMixedPlacesNote
-				: placesModel.basis === "without_postal"
-					? t.election.methodWithoutPostalNote
-					: placesModel.basis === "ballot_box"
-						? placesModel.missingYardstickNote
-							? t.election.methodBallotBoxNoYardstickNote
-							: t.election.methodBallotBoxNote
-						: placesModel.basis === "unknown"
-							? t.election.methodUnknownPlacesNote
-							: t.election.methodAllNote
-			: hasUnresolvedDistricts
-				? activeContest.turnout.basis === "without_postal"
-					? t.election.methodUnresolvedWithoutPostalNote
-					: t.election.methodUnresolvedPlacesNote
-				: activeContest.turnout.basis === "without_postal"
-					? t.election.methodWithoutPostalNote
-					: activeContest.turnout.basis === "unknown"
-						? t.election.methodMunicipalityUnknownNote
-						: t.election.methodMunicipalityAllNote;
+
+// Annotate running text strictly in DOM order so first-use glossary linking matches <main>.
+const readerNoteSegments = readerNotes.map((note) => ({
+	...note,
+	segments: annotateTextWithTerms(note.text, termTracker),
+}));
+const basisPrefixSegments = activeContest ? annotateTextWithTerms(t.election.basisPrefix, termTracker) : undefined;
+const basisValueSegments = activeContest
+	? annotateTextWithTerms(t.basis[activeContest.turnout.basis], termTracker)
+	: undefined;
+const votesPerVoterSegments =
+	activeContest && activeContest.votes_per_voter !== null && activeContest.votes_per_voter > 1
+		? annotateTextWithTerms(fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter }), termTracker)
+		: undefined;
+
+const changesModel =
+	activeContest && activeContest.options.length > 0
+		? buildElectionChangesModel({
+				detail,
+				contest: activeContest,
+				catalogue,
+				locale,
+				termTracker,
+			})
+		: null;
+
+const turnoutAnnotated = annotateTurnout(turnout, locale, termTracker);
+
+const placesStripModel =
+	activeContest && placesModel
+		? buildPlacesStripModel({
+				detail,
+				activeContest,
+				activeContestIndex: activeIndex,
+				catalogue,
+				locale,
+				showElectionContext: false,
+				showPostalBelowNote: true,
+				termTracker,
+			})
+		: null;
+
+const missingYardstickSegments = placesModel?.missingYardstickNote
+	? annotateTextWithTerms(placesModel.missingYardstickNote, termTracker)
+	: undefined;
+const csvIncludesFoldedSegments = placesModel?.csvIncludesFolded
+	? annotateTextWithTerms(t.election.csvIncludesFoldedNote, termTracker)
+	: undefined;
+const placesEmptySegments =
+	!placesModel && activeContest
+		? annotateTextWithTerms(hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty, termTracker)
+		: undefined;
+const municipalNoteSegments =
+	detail.seats && detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]
+		? annotateTextWithTerms(portal.seatsMunicipalNote[locale], termTracker)
+		: undefined;
 ---
 
 <section class="section" data-election-detail={detail.election.slug}>
@@ -244,17 +228,17 @@ const methodBody = !activeContest
 						{fill(t.election.nextLink, { title: nextTitle })} <span aria-hidden="true">›</span>
 					</a>
 				)}
-				{isReferendumKind(detail.election.kind) ? (
-					hasDirectVotes && (
-						<a class="nav-pill" href={directVotesPath(locale)}>
-							{t.directVotes.navLabel} <span aria-hidden="true">›</span>
-						</a>
-					)
-				) : (
-					<a class="nav-pill" href={historyPath(locale, detail.election.kind)}>
-						{fill(t.footer.links.history, { kind: t.kinds[detail.election.kind] })} <span aria-hidden="true">›</span>
-					</a>
-				)}
+				{isReferendumKind(detail.election.kind)
+					? hasDirectVotes && (
+							<a class="nav-pill" href={directVotesPath(locale)}>
+								{t.directVotes.navLabel} <span aria-hidden="true">›</span>
+							</a>
+						)
+					: historyLink && (
+							<a class="nav-pill" href={historyLink.href} data-election-history-link>
+								{historyLink.label} <span aria-hidden="true">›</span>
+							</a>
+						)}
 				<a class="nav-pill" href={electionsPath(locale)}>
 					{t.election.allLink} <span aria-hidden="true">›</span>
 				</a>
@@ -275,15 +259,15 @@ const methodBody = !activeContest
 			</nav>
 		)}
 
-		{readerNotes.length > 0 && (
+		{readerNoteSegments.length > 0 && (
 			<aside class="election-notes arbo-surface" aria-labelledby="election-notes-heading" data-election-notes>
 				<h2 id="election-notes-heading" class="notes-heading">
 					{t.election.notesHeading}
 				</h2>
 				<ul class="notes-list">
-					{readerNotes.map((note) => (
+					{readerNoteSegments.map((note) => (
 						<li data-election-note data-valid-summed-note={note.isValidSummed ? "true" : undefined}>
-							<TermText segments={annotateTextWithTerms(note.text, termTracker)} />
+							<TermText segments={note.segments} />
 						</li>
 					))}
 				</ul>
@@ -297,30 +281,18 @@ const methodBody = !activeContest
 				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 				<p class="basis-note">
-					<TermText segments={annotateTextWithTerms(t.election.basisPrefix, termTracker)} />{" "}
-					<strong>
-						<TermText segments={annotateTextWithTerms(t.basis[activeContest.turnout.basis], termTracker)} />
-					</strong>
-					{activeContest.votes_per_voter !== null && activeContest.votes_per_voter > 1 && (
+					{basisPrefixSegments && <TermText segments={basisPrefixSegments} />}{" "}
+					<strong>{basisValueSegments && <TermText segments={basisValueSegments} />}</strong>
+					{votesPerVoterSegments && (
 						<span>
 							{" · "}
-							<TermText
-								segments={annotateTextWithTerms(
-									fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter }),
-									termTracker,
-								)}
-							/>
+							<TermText segments={votesPerVoterSegments} />
 						</span>
 					)}
 				</p>
-				{comparisonBanner && (
-					<p class="comparison-banner" data-comparison-banner>
-						<TermText segments={annotateTextWithTerms(comparisonBanner.text, termTracker)} />
-					</p>
-				)}
 
 				<ResultBars
-					items={annotateBarItems(bars, termTracker)}
+					items={bars}
 					otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
 					otherAriaLabel={t.election.otherAriaLabel}
 					dataLang={dataLang}
@@ -328,118 +300,10 @@ const methodBody = !activeContest
 			</div>
 		)}
 
-		{hasTurnoutFigures && turnout && (
-			<section class="turnout-card arbo-surface" aria-labelledby="turnout-heading" data-turnout-strip>
-				<h2 id="turnout-heading" class="sr-only">
-					{t.election.turnoutHeading}
-				</h2>
-				<dl class="turnout-grid tnum">
-					{turnout.turnout_percent !== null ? (
-						<div class="turnout-item">
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutPercentLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">{formatPercent(turnout.turnout_percent, locale)}</dd>
-							{turnout.voters !== null && turnout.entitled !== null && (
-								<dd class="turnout-sub">
-									<TermText
-										segments={annotateTextWithTerms(
-											fill(t.election.turnoutVotersOf, {
-												voters: formatCount(turnout.voters, locale),
-												entitled: formatCount(turnout.entitled, locale),
-											}),
-											termTracker,
-										)}
-									/>
-								</dd>
-							)}
-						</div>
-					) : turnout.ballot_box_percent !== null ? (
-						<div class="turnout-item">
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutBallotBoxLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">{formatPercent(turnout.ballot_box_percent, locale)}</dd>
-							{turnout.voters !== null && turnout.entitled !== null && (
-								<dd class="turnout-sub">
-									<TermText
-										segments={annotateTextWithTerms(
-											fill(t.election.turnoutVotersOf, {
-												voters: formatCount(turnout.voters, locale),
-												entitled: formatCount(turnout.entitled, locale),
-											}),
-											termTracker,
-										)}
-									/>
-								</dd>
-							)}
-						</div>
-					) : turnout.voters !== null ? (
-						<div class="turnout-item">
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutPercentLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">
-								{fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })}
-							</dd>
-							<dd class="turnout-sub">
-								<TermText segments={annotateTextWithTerms(t.basisShort[turnout.basis], termTracker)} />
-							</dd>
-						</div>
-					) : null}
+		{changesModel && <ElectionChangesChart model={changesModel} locale={locale} dataLang={dataLang} />}
 
-					{(turnout.with_card_percent !== null || turnout.with_card !== null) && (
-						<div class="turnout-item">
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutWithCardLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">
-								{turnout.with_card_percent !== null
-									? formatPercent(turnout.with_card_percent, locale)
-									: formatCount(turnout.with_card, locale)}
-							</dd>
-							{turnout.with_card !== null && turnout.with_card_percent !== null && (
-								<dd class="turnout-sub">
-									<TermText
-										segments={annotateTextWithTerms(
-											fill(t.election.turnoutWithCardDetail, { count: formatCount(turnout.with_card, locale) }),
-											termTracker,
-										)}
-									/>
-								</dd>
-							)}
-						</div>
-					)}
-
-					{turnout.valid !== null && (
-						<div class="turnout-item" data-turnout-valid>
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutValidLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">{formatCount(turnout.valid, locale)}</dd>
-							{validAddedUp && (
-								<dd class="turnout-sub turnout-derived" data-valid-derived>
-									{t.election.validAddedUpNote}
-								</dd>
-							)}
-						</div>
-					)}
-
-					{turnout.invalid !== null && (
-						<div class="turnout-item">
-							<dt>
-								<TermText segments={annotateTextWithTerms(t.election.turnoutInvalidLabel, termTracker)} />
-							</dt>
-							<dd class="turnout-val">{formatCount(turnout.invalid, locale)}</dd>
-						</div>
-					)}
-				</dl>
-				{turnout.basis === "without_postal" && (
-					<p class="turnout-note">
-						<TermText segments={annotateTextWithTerms(t.election.turnoutWithoutPostalNote, termTracker)} />
-					</p>
-				)}
-			</section>
+		{turnout && (
+			<ElectionTurnoutCard locale={locale} turnout={turnout} validAddedUp={validAddedUp} annotated={turnoutAnnotated} />
 		)}
 	</div>
 </section>
@@ -449,6 +313,7 @@ const methodBody = !activeContest
 		<div class="wrap section-stack">
 			{placesModel ? (
 				<>
+					{placesStripModel && <PlacesStripChart model={placesStripModel} locale={locale} dataLang={dataLang} />}
 					<PlacesTable
 						model={placesModel}
 						heading={t.election.placesHeading}
@@ -460,30 +325,23 @@ const methodBody = !activeContest
 						csvLabel={t.election.csvDownloadPlaces}
 						csvMeta={t.election.csvMeta}
 						csvIncludesFoldedNote={null}
-						missingYardstickSegments={
-							placesModel.missingYardstickNote
-								? annotateTextWithTerms(placesModel.missingYardstickNote, termTracker)
-								: undefined
-						}
+						missingYardstickSegments={missingYardstickSegments}
 						dataLang={dataLang}
 					/>
-					{placesModel.csvIncludesFolded && (
+					{csvIncludesFoldedSegments && (
 						<p class="places-folded-note" data-csv-folded-note>
-							<TermText segments={annotateTextWithTerms(t.election.csvIncludesFoldedNote, termTracker)} />
+							<TermText segments={csvIncludesFoldedSegments} />
 						</p>
 					)}
 				</>
 			) : (
 				<div class="places-empty-block">
 					<h2 class="display-md">{t.election.placesHeading}</h2>
-					<p class="lead" data-places-empty>
-						<TermText
-							segments={annotateTextWithTerms(
-								hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty,
-								termTracker,
-							)}
-						/>
-					</p>
+					{placesEmptySegments && (
+						<p class="lead" data-places-empty>
+							<TermText segments={placesEmptySegments} />
+						</p>
+					)}
 					{fallbackCsv && (
 						<p class="csv-bar">
 							<a class="text-link" href={fallbackCsv.csvHref} download={fallbackCsv.csvFileName} data-csv-download>
@@ -512,11 +370,7 @@ const methodBody = !activeContest
 				municipalNote={
 					detail.election.kind === "municipal_council" ? (portal.seatsMunicipalNote?.[locale] ?? null) : null
 				}
-				municipalNoteSegments={
-					detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]
-						? annotateTextWithTerms(portal.seatsMunicipalNote[locale], termTracker)
-						: undefined
-				}
+				municipalNoteSegments={municipalNoteSegments}
 				colGroup={t.election.colGroup}
 				colSeats={t.election.colSeats}
 				colDirectSeats={t.election.colDirectSeats}
@@ -530,125 +384,16 @@ const methodBody = !activeContest
 	</section>
 )}
 
-<section class="section rule-top" aria-labelledby="method-heading" data-method-note>
-	<div class="wrap section-stack">
-		<div class="method-card arbo-surface">
-			<h2 id="method-heading" class="display-md">{t.election.methodHeading}</h2>
-			<p><TermText segments={annotateTextWithTerms(methodBody, termTracker)} /></p>
-			{activeContest && (
-				<p>
-					<TermText segments={annotateTextWithTerms(t.election.methodComparisonNote, termTracker)} />
-				</p>
-			)}
-			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
-			{passedChecks.length > 0 && (
-				<p data-checks-passed>
-					{t.election.checksPassedLabel}{" "}
-					<TermText
-						segments={annotateTextWithTerms(
-							`${passedChecks.map((chk) => t.election.checkNames[chk.name] ?? chk.name).join(", ")}.`,
-							termTracker,
-						)}
-					/>
-				</p>
-			)}
-			{failedChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-failed>
-					{failedChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkFailedLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			{partialChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-partial>
-					{partialChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkPartialLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			{notComparedChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-not-compared>
-					{notComparedChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkNotComparedLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			<p class="method-more-row">
-				<a class="text-link" href={methodPath(locale)} data-election-method-link>
-					{t.election.methodMoreLink}&#x2060;<span aria-hidden="true">›</span>
-				</a>
-			</p>
-		</div>
+<ElectionMethodSection
+	locale={locale}
+	detail={detail}
+	activeContest={activeContest}
+	placesModel={placesModel}
+	hasUnresolvedDistricts={hasUnresolvedDistricts}
+	termTracker={termTracker}
+/>
 
-		<SourceNotice sources={detail.sources} locale={locale} />
-	</div>
-</section>
+{placesStripModel && <ChartControlsScript />}
 
 <style>
 .election-header {
@@ -731,9 +476,7 @@ const methodBody = !activeContest
 	box-shadow: var(--arbo-shadow-soft);
 }
 
-.results-card,
-.turnout-card,
-.method-card {
+.results-card {
 	padding: clamp(1rem, 2.8vw, 1.65rem);
 	display: grid;
 	gap: 0.9rem;
@@ -764,15 +507,6 @@ const methodBody = !activeContest
 	max-width: 72ch;
 }
 
-.turnout-derived {
-	color: var(--area-text);
-	font-weight: 560;
-}
-
-.method-more-row {
-	margin: 0;
-}
-
 .contest-question {
 	margin: 0;
 	font-size: 1.05rem;
@@ -786,55 +520,9 @@ const methodBody = !activeContest
 	color: var(--muted);
 }
 
-.comparison-banner {
-	margin: 0;
-	font-size: 0.86rem;
-	font-weight: 560;
-	color: var(--muted);
-}
-
 .basis-note strong {
 	color: var(--ink);
 	font-weight: 580;
-}
-
-.turnout-grid {
-	margin: 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-	gap: 0.85rem 1.25rem;
-}
-
-.turnout-item {
-	display: grid;
-	gap: 0.12rem;
-	align-content: start;
-}
-
-.turnout-item dt {
-	font-size: 0.84rem;
-	color: var(--muted);
-	font-weight: 540;
-}
-
-.turnout-val {
-	margin: 0;
-	font-size: 1.35rem;
-	font-weight: 660;
-	color: var(--ink);
-	line-height: 1.2;
-}
-
-.turnout-sub {
-	margin: 0;
-	font-size: 0.82rem;
-	color: var(--muted);
-}
-
-.turnout-note {
-	margin: 0;
-	font-size: 0.86rem;
-	color: var(--muted);
 }
 
 .places-empty-block {
@@ -860,32 +548,5 @@ const methodBody = !activeContest
 .csv-meta {
 	font-size: 0.82rem;
 	color: var(--muted);
-}
-
-.method-card p {
-	margin: 0;
-	color: var(--muted);
-	max-width: 72ch;
-	font-size: 0.92rem;
-}
-
-.method-checks {
-	color: var(--ink);
-	font-weight: 560;
-}
-
-.method-checks-notes {
-	margin: 0;
-	padding-left: 1.25rem;
-	display: grid;
-	gap: 0.35rem;
-	color: var(--muted);
-	max-width: 72ch;
-	font-size: 0.88rem;
-}
-
-.method-checks-notes strong {
-	color: var(--ink);
-	font-weight: 560;
 }
 </style>

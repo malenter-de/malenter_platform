@@ -233,6 +233,98 @@ function initChartScope(scope: HTMLElement): void {
 	}
 }
 
+function initPlacesStrip(root: HTMLElement): void {
+	const select = root.querySelector<HTMLSelectElement>("[data-strip-select]");
+	const liveEl = root.querySelector<HTMLElement>("[data-strip-live]");
+	const summaries = [...root.querySelectorAll<HTMLElement>("[data-strip-summary]")];
+	const placeSlugs = summaries.map((el) => el.dataset.stripSummary ?? "").filter((s) => s.length > 0);
+	let activeSlug = root.dataset.stripDefault ?? "";
+
+	const announce = (text: string | undefined) => {
+		if (!liveEl || !text) return;
+		liveEl.textContent = "";
+		requestAnimationFrame(() => {
+			liveEl.textContent = text;
+		});
+	};
+
+	const selectPlace = (slug: string, shouldAnnounce: boolean, focusInSvg?: Element | null) => {
+		const nextSlug = slug && placeSlugs.includes(slug) ? slug : "";
+		activeSlug = nextSlug;
+		if (select && select.value !== nextSlug) select.value = nextSlug;
+
+		for (const overlay of root.querySelectorAll<SVGElement>("[data-strip-overlay]")) {
+			const isMatch = Boolean(nextSlug && overlay.dataset.stripOverlay === nextSlug);
+			overlay.classList.toggle("is-selected", isMatch);
+		}
+
+		let activeSummary: HTMLElement | null = null;
+		for (const summary of summaries) {
+			const isMatch = Boolean(nextSlug && summary.dataset.stripSummary === nextSlug);
+			summary.hidden = !isMatch;
+			if (isMatch) activeSummary = summary;
+		}
+
+		const tabTargetSlug = nextSlug || placeSlugs[0] || "";
+		for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
+			let tabAssigned = false;
+			for (const dot of svg.querySelectorAll<SVGGElement>("[data-strip-dot]")) {
+				const dotSlug = dot.dataset.stripDot ?? "";
+				const isMatch = Boolean(nextSlug && dotSlug === nextSlug);
+				dot.setAttribute("aria-pressed", isMatch ? "true" : "false");
+				const isTab = !tabAssigned && dotSlug === tabTargetSlug;
+				if (isTab) tabAssigned = true;
+				dot.setAttribute("tabindex", isTab ? "0" : "-1");
+				if (isTab && focusInSvg === svg) dot.focus();
+			}
+		}
+
+		if (shouldAnnounce) {
+			announce(activeSummary ? activeSummary.dataset.announce : root.dataset.announceClear);
+		}
+	};
+
+	select?.addEventListener("change", () => {
+		selectPlace(select.value, true);
+	});
+
+	for (const dot of root.querySelectorAll<SVGGElement>("[data-strip-dot]")) {
+		const slug = dot.dataset.stripDot ?? "";
+		dot.addEventListener("click", () => {
+			selectPlace(activeSlug === slug ? "" : slug, true);
+		});
+		dot.addEventListener("keydown", (ev) => {
+			const svg = dot.closest("svg");
+			if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+				ev.preventDefault();
+				const prev = adjacentKey(placeSlugs, activeSlug || slug, "prev") ?? placeSlugs.at(-1) ?? "";
+				if (prev) selectPlace(prev, true, svg);
+			} else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+				ev.preventDefault();
+				const next = adjacentKey(placeSlugs, activeSlug || slug, "next") ?? placeSlugs[0] ?? "";
+				if (next) selectPlace(next, true, svg);
+			} else if (ev.key === "Home") {
+				ev.preventDefault();
+				if (placeSlugs[0]) selectPlace(placeSlugs[0], true, svg);
+			} else if (ev.key === "End") {
+				ev.preventDefault();
+				const last = placeSlugs.at(-1);
+				if (last) selectPlace(last, true, svg);
+			} else if (ev.key === "Escape") {
+				ev.preventDefault();
+				selectPlace("", true, svg);
+			} else if (ev.key === "Enter" || ev.key === " ") {
+				ev.preventDefault();
+				selectPlace(activeSlug === slug ? "" : slug, true);
+			}
+		});
+	}
+}
+
 for (const scope of document.querySelectorAll<HTMLElement>("[data-chart-scope]")) {
 	initChartScope(scope);
+}
+
+for (const strip of document.querySelectorAll<HTMLElement>("[data-places-strip]")) {
+	initPlacesStrip(strip);
 }

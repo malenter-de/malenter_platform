@@ -6,6 +6,8 @@
 @import "./line-chart.css";
 @import "./chart-interactive.css";
 @import "./gains-losses.css";
+@import "./election-changes.css";
+@import "./places-strip.css";
 @import "./views.css";
 
 @source not "../../tests";

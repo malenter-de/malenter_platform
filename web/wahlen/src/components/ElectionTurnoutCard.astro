@@ -1,0 +1,169 @@
+---
+// Turnout and ballot-count strip for ElectionView.astro (extracted to keep
+// ElectionView well below 600 lines; receives pre-annotated segments so
+// document-order glossary annotation stays exact across sibling components).
+import { copy } from "../copy/index.ts";
+import type { Turnout } from "../lib/api/client.ts";
+import { formatCount, formatPercent } from "../lib/format.ts";
+import type { AnnotatedTurnout } from "../lib/term-annotations.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import TermText from "./TermText.astro";
+
+interface Props {
+	locale: Locale;
+	turnout: Turnout;
+	validAddedUp: boolean;
+	annotated: AnnotatedTurnout;
+}
+
+const { locale, turnout, validAddedUp, annotated } = Astro.props;
+const t = copy[locale];
+---
+
+{annotated.hasTurnoutFigures && (
+	<section class="turnout-card arbo-surface" aria-labelledby="turnout-heading" data-turnout-strip>
+		<h2 id="turnout-heading" class="sr-only">
+			{t.election.turnoutHeading}
+		</h2>
+		<dl class="turnout-grid tnum">
+			{turnout.turnout_percent !== null && annotated.primaryLabel ? (
+				<div class="turnout-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="turnout-val">{formatPercent(turnout.turnout_percent, locale)}</dd>
+					{annotated.primarySub && (
+						<dd class="turnout-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : turnout.ballot_box_percent !== null && annotated.primaryLabel ? (
+				<div class="turnout-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="turnout-val">{formatPercent(turnout.ballot_box_percent, locale)}</dd>
+					{annotated.primarySub && (
+						<dd class="turnout-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : turnout.voters !== null && annotated.primaryLabel ? (
+				<div class="turnout-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="turnout-val">
+						{fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })}
+					</dd>
+					{annotated.primarySub && (
+						<dd class="turnout-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : null}
+
+			{annotated.withCardLabel && (
+				<div class="turnout-item">
+					<dt>
+						<TermText segments={annotated.withCardLabel} />
+					</dt>
+					<dd class="turnout-val">
+						{turnout.with_card_percent !== null
+							? formatPercent(turnout.with_card_percent, locale)
+							: formatCount(turnout.with_card, locale)}
+					</dd>
+					{annotated.withCardDetail && (
+						<dd class="turnout-sub">
+							<TermText segments={annotated.withCardDetail} />
+						</dd>
+					)}
+				</div>
+			)}
+
+			{turnout.valid !== null && annotated.validLabel && (
+				<div class="turnout-item" data-turnout-valid>
+					<dt>
+						<TermText segments={annotated.validLabel} />
+					</dt>
+					<dd class="turnout-val">{formatCount(turnout.valid, locale)}</dd>
+					{validAddedUp && (
+						<dd class="turnout-sub turnout-derived" data-valid-derived>
+							{t.election.validAddedUpNote}
+						</dd>
+					)}
+				</div>
+			)}
+
+			{turnout.invalid !== null && annotated.invalidLabel && (
+				<div class="turnout-item">
+					<dt>
+						<TermText segments={annotated.invalidLabel} />
+					</dt>
+					<dd class="turnout-val">{formatCount(turnout.invalid, locale)}</dd>
+				</div>
+			)}
+		</dl>
+		{annotated.withoutPostalNote && (
+			<p class="turnout-note">
+				<TermText segments={annotated.withoutPostalNote} />
+			</p>
+		)}
+	</section>
+)}
+
+<style>
+.turnout-card {
+	padding: clamp(1rem, 2.8vw, 1.65rem);
+	display: grid;
+	gap: 0.9rem;
+}
+
+.turnout-derived {
+	color: var(--area-text);
+	font-weight: 560;
+}
+
+.turnout-grid {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: 0.85rem 1.25rem;
+}
+
+.turnout-item {
+	display: grid;
+	gap: 0.12rem;
+	align-content: start;
+}
+
+.turnout-item dt {
+	font-size: 0.84rem;
+	color: var(--muted);
+	font-weight: 540;
+}
+
+.turnout-val {
+	margin: 0;
+	font-size: 1.35rem;
+	font-weight: 660;
+	color: var(--ink);
+	line-height: 1.2;
+}
+
+.turnout-sub {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.turnout-note {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+</style>

@@ -231,6 +231,7 @@ const methodModel =
 			locale={locale}
 			catalogue={catalogue}
 			detail={activeDetail}
+			history={historiesByKind.get(activeDetail.election.kind)}
 			placeList={placeList ?? undefined}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
@@ -257,6 +258,7 @@ const methodModel =
 			history={activeHistory}
 			detailsBySlug={detailsBySlug}
 			activeContest={activeSeriesContest}
+			selectedElectionSlug={page.selectedElectionSlug}
 		/>
 	)}
 	{page.view === "turnout" && (

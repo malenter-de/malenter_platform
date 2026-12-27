@@ -7,9 +7,13 @@
 > (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
 > `web/wahlen` with Start (next election, places, latest election, turnout
-> and council), All elections, One election (with reader-facing notes and
-> summed valid-vote markings), Places (`/orte/`), One place (`/ort/<key>/`),
-> Over the years (`/verlauf/<kind>/`, with interactive line charts,
+> and council), All elections, One election (with calm ranked bars,
+> single-election gains and losses, places dot strip above the places table,
+> reader-facing notes, summed valid-vote markings, and year-linked history
+> navigation), Places (`/orte/`), One place (`/ort/<key>/`, with the places dot
+> strip for the latest election pre-selected to that place),
+> Over the years (`/verlauf/<kind>/` and per-year addresses
+> `/verlauf/<kind>/<year>/`, with interactive line charts,
 > election-to-election gains and losses, and a folded changes table), Turnout
 > (`/wahlbeteiligung/`, with year selection on the line charts), Municipal
 > council, Coming elections with the `.ics` calendar, Direct votes
@@ -219,9 +223,24 @@ the council's information system ("Kontakt im Ratsinformationssystem").
   colour from the instance's configuration, never one that resembles a
   party.
 - **The pictures the portal uses:**
-  - **Ranked bars** — one election's shares and votes per party (with its
-    change against the previous election), small parties folded into
+  - **Ranked bars** — one election's shares and votes per party (without a
+    frame around the empty track, share as the largest figure, fitting all
+    unfolded parties on one 390 px screen), small parties folded into
     "Übrige".
+  - **Gains and losses of one election** — horizontal diverging bars from a
+    middle zero line right below the result on One election, losses to the
+    left and gains to the right in result order, each showing percentage
+    points and votes; uncompared options stay unplotted with their word and
+    full official reason below, folded options open under "Übrige", and an
+    election without any comparison prints one sentence with the official
+    reason.
+  - **Places dot strip ("How differently the places voted")** — above the
+    table of places on One election and for the latest election on One place
+    (with that place chosen): one row per party, one dot per place (stacked
+    vertically where values coincide so every dot stays countable), and a
+    stroke for the whole municipality on the same counting basis as the
+    places; choosing a place from the list or by tapping its dot rings its
+    dots and shows its values in every row.
   - **Lines over elections** — shares or votes across the years on Over the
     years and One place, and turnout and postal-ballot share by election kind
     on Turnout; choosing a year highlights it on the lines and shows that

@@ -132,13 +132,24 @@ export function buildGainsLossesModel(params: {
 	readonly unfoldedSeries: readonly PartySeries[];
 	readonly timeline: readonly { readonly slug: string; readonly date: string; readonly year: string }[];
 	readonly activeContest: PartySeries["contest"];
+	readonly selectedElectionSlug?: string;
 	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
 	readonly placeSlug?: string;
 	readonly parties: readonly Party[];
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
 }): GainsLossesModel {
-	const { unfoldedSeries, timeline, activeContest, detailsBySlug, placeSlug, parties, locale, termTracker } = params;
+	const {
+		unfoldedSeries,
+		timeline,
+		activeContest,
+		selectedElectionSlug,
+		detailsBySlug,
+		placeSlug,
+		parties,
+		locale,
+		termTracker,
+	} = params;
 	const t = copy[locale];
 	const partyMap = indexParties(parties);
 	const unfoldedKeys = new Set(unfoldedSeries.map((s) => s.party.key));
@@ -170,6 +181,10 @@ export function buildGainsLossesModel(params: {
 	);
 	const barElections = firstHasComp ? timeline : timeline.slice(1);
 	const latestTimelineSlug = timeline.at(-1)?.slug ?? "";
+	const resolvedDefaultSlug =
+		selectedElectionSlug && timeline.some((e) => e.slug === selectedElectionSlug)
+			? selectedElectionSlug
+			: latestTimelineSlug;
 
 	// Track first timeline index where each party appeared so a party returning
 	// after a gap is marked "returned" ("wieder dabei"), never "new" ("neu").
@@ -391,7 +406,7 @@ export function buildGainsLossesModel(params: {
 		hasAnyComparison: true,
 		hasVotesComparison: hasAnyVotes,
 		noComparisonReason: null,
-		defaultYearKey: latestTimelineSlug,
+		defaultYearKey: resolvedDefaultSlug,
 		fieldsMeta,
 		pointsFields,
 		votesFields,
@@ -403,6 +418,7 @@ export function buildGainsLossesModel(params: {
 export function buildHistoryGainsLossesModel(params: {
 	readonly history: History;
 	readonly activeContest: PartySeries["contest"];
+	readonly selectedElectionSlug?: string;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
 	readonly locale: Locale;
@@ -418,6 +434,7 @@ export function buildHistoryGainsLossesModel(params: {
 		unfoldedSeries,
 		timeline,
 		activeContest: params.activeContest,
+		selectedElectionSlug: params.selectedElectionSlug,
 		detailsBySlug: params.detailsBySlug,
 		parties: params.catalogue.parties,
 		locale: params.locale,

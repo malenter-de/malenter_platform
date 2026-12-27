@@ -188,16 +188,15 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 
 	const cduOpt = btwSecond.options[0];
 	const cduPoints = formatPoints(cduOpt.comparison.points, "de");
-	assert.ok(visibleText(btwHtml).includes(cduPoints.replaceAll("\u00A0", " ")), "missing CDU percentage-point change");
+	const changesBlock = btwHtml.match(/data-election-changes[\s\S]*?<\/article>/)?.[0] ?? "";
+	assert.ok(changesBlock.includes(cduPoints), "missing CDU percentage-point change in gains/losses chart");
 	assert.match(
-		btwHtml,
-		new RegExp(
-			`<span class="wa-term-keep"[^>]*>${escapeRe(cduPoints.replace("Pp.", ""))}<span class="wa-term" data-term="prozentpunkte">`,
-		),
-		"CDU percentage-point change must keep number + NBSP + Pp. unbroken in .wa-term-keep",
+		changesBlock,
+		/<span class="wa-term" data-term="prozentpunkte">/,
+		"gains/losses lead must link prozentpunkte on first use",
 	);
-	assert.ok(btwHtml.includes(formatSignedCount(cduOpt.comparison.votes, "de")), "missing CDU vote change");
-	assert.match(btwHtml, /Trat bei der Bundestagswahl 2021 nicht an\./, "missing BSW uncomparable reason");
+	assert.ok(changesBlock.includes(formatSignedCount(cduOpt.comparison.votes, "de")), "missing CDU vote change");
+	assert.match(changesBlock, /Trat bei der Bundestagswahl 2021 nicht an\./, "missing BSW uncomparable reason");
 
 	const placesBlock = btwHtml.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
 	assert.ok(placesBlock.includes("Erlenhagen, Urne"), "missing yardstick label");
