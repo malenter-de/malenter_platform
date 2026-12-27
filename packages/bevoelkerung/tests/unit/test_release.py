@@ -1196,3 +1196,70 @@ def test_render_license_text_names_csv_and_parquet_files() -> None:
     )
     assert "population.csv" in multi
     assert "population.parquet" in multi
+
+
+def test_rv2_low5_release_select_uses_dataset_document_source_mapping() -> None:
+    """RV2 LOW-5: bevoelkerung release reads core.dataset_document_source before core.document.source_id."""
+    import sqlite3
+
+    from bevoelkerung.release import _SELECT_LOADED_SQL
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("ATTACH DATABASE ':memory:' AS core")
+    conn.execute("ATTACH DATABASE ':memory:' AS bevoelkerung")
+    conn.executescript(
+        """
+        CREATE TABLE core.area (id INTEGER PRIMARY KEY, ars TEXT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE core.source (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            publisher TEXT NOT NULL,
+            address TEXT NOT NULL,
+            licence TEXT
+        );
+        CREATE TABLE core.document (
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            official_url TEXT NOT NULL,
+            sha256 TEXT NOT NULL
+        );
+        CREATE TABLE core.dataset_document_source (
+            document_id INTEGER NOT NULL,
+            dataset_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            PRIMARY KEY (document_id, dataset_id)
+        );
+        CREATE TABLE bevoelkerung.population (
+            area_id INTEGER NOT NULL,
+            reference_date TEXT NOT NULL,
+            residents INTEGER NOT NULL,
+            male INTEGER,
+            female INTEGER,
+            basis TEXT,
+            document_id INTEGER NOT NULL
+        );
+
+        INSERT INTO core.area VALUES (1, '990550028028', 'Musterstadt');
+        INSERT INTO core.source VALUES
+            ('other_src', 'Other', 'Pub', 'https://other.example', 'CC-BY-4.0'),
+            ('pop_src', 'Population', 'Stats', 'https://stats.example', 'DL-DE-BY-2.0'),
+            ('fallback_src', 'Fallback', 'Stats', 'https://fallback.example', 'DL-DE-BY-2.0');
+        INSERT INTO core.document VALUES
+            (10, 'other_src', 'https://stats.example/2024.xlsx', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+            (11, 'fallback_src', 'https://stats.example/2025.xlsx', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+        INSERT INTO core.dataset_document_source VALUES
+            (10, 'bevoelkerung', 'pop_src'),
+            (10, 'other_ds', 'other_src');
+        INSERT INTO bevoelkerung.population VALUES
+            (1, '2024-12-31', 1000, 490, 510, 'Zensus 2022', 10),
+            (1, '2025-12-31', 1010, 495, 515, 'Zensus 2022', 11);
+        """
+    )
+    sql = _SELECT_LOADED_SQL.replace("%s", "?")
+    rows = conn.execute(sql, ("990550028028",)).fetchall()
+    conn.close()
+    by_date = {row[2]: row[9] for row in rows}
+    assert by_date == {
+        "2024-12-31": "pop_src",
+        "2025-12-31": "fallback_src",
+    }

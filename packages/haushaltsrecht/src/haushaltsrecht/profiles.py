@@ -132,6 +132,7 @@ class HoldingsOverviewForm:
     nr14_row_rules: tuple[tuple[str, str, int, str], ...]
     # Title fragments that identify continuation pages without a repeated paragraph heading
     nr14_title_tokens: tuple[str, ...] = ()
+    nr14_non_holdings_title_tokens: tuple[str, ...] = ()
     nr14_row_index_tokens: tuple[str, ...] = ()
     nr14_header_skip_tokens: tuple[str, ...] = ()
     nr15_title_tokens: tuple[str, ...] = ()
@@ -152,32 +153,22 @@ class HoldingsOverviewForm:
     statute_heading_tokens: tuple[str, ...] = ()
     toc_markers: tuple[str, ...] = ()
     memo_prefixes: tuple[str, ...] = ()
-    footnote_hints: tuple[str, ...] = ()
     footnote_number_prefixes: tuple[str, ...] = ()
     section_wrap_hints: tuple[str, ...] = ()
     # Ordered (unit_token, scale_eur) pairs from most specific to least specific
     unit_scale_tokens: tuple[tuple[str, int], ...] = ()
     default_table_scale_eur: int = 1
     default_nr17_scale_eur: int = 1
-    unlabelled_actual_lag_years: int | None = None
     # Regex patterns (case-insensitive) matching running page footers on overview/raster pages
     footer_line_patterns: tuple[str, ...] = ()
     # Leading column-number tokens identifying numbered table header rows (e.g. `1 2 3 4`)
-    col_number_prefix: tuple[str, ...] = ("1", "2", "3", "4")
+    col_number_prefix: tuple[str, ...] = ()
     # 1-based numbered column positions on Nr. 13 / Annex 4.4, Nr. 15 subtable and Nr. 16 subtable
-    nr13_capital_col: int = 2
-    nr13_holder_capital_col: int = 3
-    nr13_share_pct_col: int = 4
-    nr15_subtable_cols: tuple[tuple[int, str], ...] = (
-        (2, "opening"),
-        (3, "borrowing"),
-        (4, "repayment"),
-        (5, "closing"),
-    )
-    nr16_subtable_cols: tuple[tuple[int, str], ...] = (
-        (2, "plan"),
-        (3, "actual"),
-    )
+    nr13_capital_col: int | None = None
+    nr13_holder_capital_col: int | None = None
+    nr13_share_pct_col: int | None = None
+    nr15_subtable_cols: tuple[tuple[int, str], ...] = ()
+    nr16_subtable_cols: tuple[tuple[int, str], ...] = ()
 
 
 SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
@@ -218,7 +209,7 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     section_prefixes=("I.", "II.", "III.", "IV.", "V.", "VI."),
     empty_markers=frozenset({"keine", "-", "--", "—", "–", "*"}),
     actual_tokens=frozenset({"ist", "ergebnis"}),
-    plan_tokens=frozenset({"soll", "plan", "planung", "ansatz"}),
+    plan_tokens=frozenset({"soll", "plan", "planung", "ansatz", "planansatz"}),
     nr14_row_rules=(
         ("jahresüberschuss", "result", 1, "explicit_year"),
         ("jahresfehlbetrag", "result", -1, "explicit_year"),
@@ -227,10 +218,18 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         ("eine verschuldung ende", "loans", 1, "explicit_year"),
     ),
     nr14_title_tokens=("übersicht über die finanzlage",),
+    nr14_non_holdings_title_tokens=("der gemeinde", "finanzlage gemeinde"),
     nr14_row_index_tokens=("lfd-nr", "lfd. nr"),
     nr14_header_skip_tokens=("beteiligungen",),
-    nr15_title_tokens=("entwicklung der verbindlichkeiten aus krediten",),
-    nr16_title_tokens=("auszahlungen für investitionen",),
+    nr15_title_tokens=(
+        "übersicht über die entwicklung der verbindlichkeiten aus krediten",
+        "entwicklung der verbindlichkeiten aus krediten",
+    ),
+    nr16_title_tokens=(
+        "übersicht über die auszahlungen für investitionen",
+        "entwicklung der auszahlungen für investitionen",
+        "auszahlungen für investitionen",
+    ),
     nr17_title_tokens=("übersicht über die gesamtverschuldung",),
     annex44_year_header_tokens=("jahr",),
     nr17_horizontal_metrics=(
@@ -255,21 +254,7 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     nr17_transposed_total_ii_row=13,
     statute_heading_tokens=("§", "gemhvo"),
     toc_markers=("inhaltsverzeichnis",),
-    memo_prefixes=("nachrichtlich:",),
-    footnote_hints=(
-        "zahlen",
-        "auflösung",
-        "wirtschaftsplan",
-        "jahresabschluss",
-        "ausgleich",
-        "restkredit",
-        "keine angaben",
-        "gemäß",
-        "jahresergebnis",
-        "die ",
-        "der ",
-        "es findet",
-    ),
+    memo_prefixes=("nachrichtlich:", "ist:", "soll:"),
     footnote_number_prefixes=("jahresergebnis",),
     section_wrap_hints=(
         "§",
@@ -289,6 +274,8 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     unit_scale_tokens=(
         ("mio. eur", 1_000_000),
         ("mio. €", 1_000_000),
+        ("mio.eur", 1_000_000),
+        ("mio.€", 1_000_000),
         ("mio eur", 1_000_000),
         ("mio.", 1_000_000),
         ("mio", 1_000_000),
@@ -301,7 +288,6 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
     ),
     default_table_scale_eur=1_000,
     default_nr17_scale_eur=1_000_000,
-    unlabelled_actual_lag_years=2,
     footer_line_patterns=(
         r"^erstellt\s+am\b.*",
         r"^seite\s+\d+.*",

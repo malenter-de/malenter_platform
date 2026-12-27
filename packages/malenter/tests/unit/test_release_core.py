@@ -780,3 +780,109 @@ def test_published_source_release_write_and_freeze_read_helpers() -> None:
     read_sql, read_params = cur.executed[-1]
     assert "FROM published.source" in read_sql
     assert read_params == (7,)
+
+
+def test_insert_release_sources_for_documents_uses_dataset_document_source() -> None:
+    """LOW-3 & LOW-5: execute insert_release_sources_for_documents relationally on SQLite."""
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("ATTACH DATABASE ':memory:' AS core")
+    conn.execute("ATTACH DATABASE ':memory:' AS published")
+    conn.executescript(
+        """
+        CREATE TABLE core.source (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            publisher TEXT NOT NULL,
+            address TEXT NOT NULL,
+            licence TEXT
+        );
+        CREATE TABLE core.document (
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL
+        );
+        CREATE TABLE core.release (
+            id INTEGER PRIMARY KEY,
+            dataset_id TEXT NOT NULL
+        );
+        CREATE TABLE core.dataset_document_source (
+            document_id INTEGER NOT NULL,
+            dataset_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            PRIMARY KEY (document_id, dataset_id)
+        );
+        CREATE TABLE published.source (
+            release_id INTEGER NOT NULL,
+            source_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            publisher TEXT NOT NULL,
+            address TEXT NOT NULL,
+            licence TEXT
+        );
+        """
+    )
+    conn.executemany(
+        "INSERT INTO core.source VALUES (?, ?, ?, ?, ?)",
+        [
+            ("src_first", "Holdings Source", "Municipality", "https://example.invalid/h", None),
+            (
+                "src_second",
+                "Budget Source",
+                "Municipality",
+                "https://example.invalid/b",
+                "CC-BY-4.0",
+            ),
+        ],
+    )
+    # Document 42 was first loaded under src_first, then also recorded for ds_second under src_second.
+    # Document 43 has no dataset_document_source row and exercises the fallback to core.document.source_id.
+    conn.executemany(
+        "INSERT INTO core.document VALUES (?, ?)",
+        [(42, "src_first"), (43, "src_second")],
+    )
+    conn.executemany(
+        "INSERT INTO core.dataset_document_source VALUES (?, ?, ?)",
+        [(42, "ds_first", "src_first"), (42, "ds_second", "src_second")],
+    )
+    conn.executemany(
+        "INSERT INTO core.release VALUES (?, ?)",
+        [(9, "ds_second"), (10, "ds_first")],
+    )
+
+    class _SqlitePsycopgAdapter:
+        def execute(self, query: str, params: Any = None) -> _SqlitePsycopgAdapter:
+            args = list(params or ())
+            # Translate PostgreSQL `= ANY(%s)` and `%s` placeholders for relational SQLite execution
+            sql = query
+            flat_args: list[Any] = []
+            parts = sql.split("%s")
+            rebuilt = [parts[0]]
+            for part, arg in zip(parts[1:], args, strict=True):
+                if rebuilt[-1].rstrip().upper().endswith("= ANY(") and part.lstrip().startswith(
+                    ")"
+                ):
+                    prefix = rebuilt[-1].rstrip()
+                    rebuilt[-1] = prefix[: -len("= ANY(")] + "IN ("
+                    placeholders = ", ".join("?" for _ in arg)
+                    rebuilt.append(placeholders + ")" + part.lstrip()[1:])
+                    flat_args.extend(arg)
+                else:
+                    rebuilt.append("?" + part)
+                    flat_args.append(arg)
+            conn.execute("".join(rebuilt), flat_args)
+            return self
+
+    adapter = _SqlitePsycopgAdapter()
+    release_mod.insert_release_sources_for_documents(adapter, 9, [42, 43])  # type: ignore[arg-type]
+    release_mod.insert_release_sources_for_documents(adapter, 10, [42])  # type: ignore[arg-type]
+
+    rows_rel9 = conn.execute(
+        "SELECT source_id, title FROM published.source WHERE release_id = 9 ORDER BY source_id"
+    ).fetchall()
+    rows_rel10 = conn.execute(
+        "SELECT source_id, title FROM published.source WHERE release_id = 10 ORDER BY source_id"
+    ).fetchall()
+    assert rows_rel9 == [("src_second", "Budget Source")]
+    assert rows_rel10 == [("src_first", "Holdings Source")]
+    conn.close()
