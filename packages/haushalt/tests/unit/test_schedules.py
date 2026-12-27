@@ -4289,3 +4289,255 @@ def test_instance_schedule_row_key_mapping_unifies_reworded_lease_series(
     assert len(nr9_out["series"]) == 1
     assert nr9_out["series"][0]["row_key"] == stable_polo
     assert [p["fiscal_year"] for p in nr9_out["series"][0]["points"]] == [2020, 2022, 2023]
+
+
+def test_ve_supplement_previous_never_wins_as_supplement_and_explains_change_series(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 2 M2: supplement_previous stays status='plan' and links to the supplement change."""
+    profile = get_state_profile("SH")
+    ve_ref = profile.schedule_form("ve_maturities").legal_reference
+    plan_2025 = LoadedScheduleTable(
+        schedule="ve_maturities",
+        legal_reference=ve_ref,
+        title="Übersicht VE",
+        source_kind="budget_plan",
+        source_plan_year=2025,
+        source_supplement=None,
+        document_sha256="1" * 64,
+        pages=(23,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="ve_total",
+                printed_label="Summe:",
+                section=None,
+                is_total=True,
+                page=23,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="maturity_year",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=None,
+                        maturity_year=2026,
+                        maturity_open_ended=False,
+                        amount=Decimal("7635000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=23,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    supp_2025 = LoadedScheduleTable(
+        schedule="ve_maturities",
+        legal_reference=ve_ref,
+        title="Übersicht VE (1. Nachtrag)",
+        source_kind="supplementary_budget",
+        source_plan_year=2025,
+        source_supplement=1,
+        document_sha256="2" * 64,
+        pages=(9,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="ve_total",
+                printed_label="Summe:",
+                section=None,
+                is_total=True,
+                page=9,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="maturity_year",
+                        basis="supplement_previous",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=None,
+                        maturity_year=2026,
+                        maturity_open_ended=False,
+                        amount=Decimal("7635000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=9,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="change",
+                        basis="supplement_change",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=None,
+                        maturity_year=2026,
+                        maturity_open_ended=False,
+                        amount=Decimal("406000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=9,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    rec = reconcile_schedules((plan_2025, supp_2025), profile=profile)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+    ve_out = next(s for s in answer["schedules"] if s["key"] == "ve_maturities")
+
+    mat_series = next(
+        s
+        for s in ve_out["series"]
+        if s["row_key"] == "ve_total" and s["column_meaning"] == "maturity_year"
+    )
+    assert len(mat_series["points"]) == 1
+    pt = mat_series["points"][0]
+    assert pt["source_kind"] == "budget_plan"
+    assert pt["status"] == "plan"
+    assert pt["basis"] == "plan"
+    assert pt["amount_eur"] == 7_635_000
+    assert pt["basis_note"] and "406" in pt["basis_note"]
+    assert pt["basis_note_en"] and "406" in pt["basis_note_en"]
+    assert len(pt["others"]) == 1
+    assert pt["others"][0]["basis"] == "supplement_previous"
+    assert pt["others"][0]["status"] == "plan"
+
+    chg_series = next(
+        s
+        for s in ve_out["series"]
+        if s["row_key"] == "ve_total" and s["column_meaning"] == "change"
+    )
+    assert len(chg_series["points"]) == 1
+    cpt = chg_series["points"][0]
+    assert cpt["status"] == "supplement"
+    assert cpt["basis"] == "supplement_change"
+    assert cpt["amount_eur"] == 406_000
+
+    # Even standalone supplement without base plan never labels supplement_previous as status='supplement'
+    rec_only = reconcile_schedules((supp_2025,), profile=profile)
+    enriched_only = replace(
+        sample_release,
+        schedule_tables=rec_only.tables,
+        schedule_rows=rec_only.rows,
+        schedule_amounts=rec_only.amounts,
+        schedule_checks=rec_only.checks,
+    )
+    ans_only = build_schedules_answer(
+        enriched_only, sample_release.release.ars, require_stored_checks=True
+    )
+    ve_only = next(s for s in ans_only["schedules"] if s["key"] == "ve_maturities")
+    mat_only = next(
+        s
+        for s in ve_only["series"]
+        if s["row_key"] == "ve_total" and s["column_meaning"] == "maturity_year"
+    )
+    assert mat_only["points"][0]["basis"] == "supplement_previous"
+    assert mat_only["points"][0]["status"] == "plan"
+
+
+def test_ve_plan_year_rows_do_not_emit_false_definition_change(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 2 L1: 'Haushaltsjahr 2024' -> '2024' on year-generated ve_plan_2024 is no definition change."""
+    profile = get_state_profile("SH")
+    ve_ref = profile.schedule_form("ve_maturities").legal_reference
+    tables = tuple(
+        LoadedScheduleTable(
+            schedule="ve_maturities",
+            legal_reference=ve_ref,
+            title="Übersicht VE",
+            source_kind="budget_plan",
+            source_plan_year=yr,
+            source_supplement=None,
+            document_sha256=sha,
+            pages=(23,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="ve_plan_2024",
+                    printed_label=lbl,
+                    section=None,
+                    is_total=False,
+                    page=23,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="maturity_year",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=None,
+                            maturity_year=2026,
+                            maturity_open_ended=False,
+                            amount=Decimal("0"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=23,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+        for yr, sha, lbl in (
+            (2024, "1" * 64, "Haushaltsjahr 2024"),
+            (2025, "2" * 64, "2024"),
+        )
+    )
+    rec = reconcile_schedules(tables, profile=profile)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+    ve_out = next(s for s in answer["schedules"] if s["key"] == "ve_maturities")
+    ser = next(s for s in ve_out["series"] if s["row_key"] == "ve_plan_2024")
+    assert ser["breaks"] == []
+    assert all(p["definition_change"] is None for p in ser["points"])

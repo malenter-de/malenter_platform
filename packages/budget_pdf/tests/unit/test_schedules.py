@@ -2251,3 +2251,150 @@ def test_schedule_reader_reads_default_unit_year_offset_and_implicit_unit_candid
     debt_tbl = next(t for t in r_both.tables if t.schedule == "debt_overview_report")
     assert debt_tbl.unit_eur == 1
     assert any(r.amount == Decimal("18000") for r in debt_tbl.rows)
+
+
+def test_ve_matrix_supplement_classifies_columns_from_form_tokens_and_separates_change_meaning() -> (
+    None
+):
+    """Review 2 M2: VE supplement columns use form header tokens and separate change meaning."""
+    from dataclasses import replace
+    from types import MappingProxyType
+
+    profile = get_state_profile("SH")
+    # 1. Real SH 1. Nachtrag 2025 layout: year column (pre-supplement) + Nachtrag +/- (change)
+    sh_supp_page = Page(
+        number=9,
+        lines=[
+            _line([_w(52, "§ 1 Abs. 2 Nr. 4 GemHVO", 525)]),
+            _line([_w(221, "Übersicht über die aus Verpflichtungsermächtigungen", 489)]),
+            _line([_w(241, "voraussichtlich fällig werdenden Auszahlungen", 474)]),
+            _line([_w(474, "in TEUR", 433)]),
+            _line([_w(288, "Nachtrag", 409), _w(393, "Nachtrag", 409)]),
+            _line([_w(247, "2026", 403), _w(351, "2027", 403)]),
+            _line([_w(304, "+/-", 396), _w(409, "+/-", 396)]),
+            _line(
+                [
+                    _w(139, "1", 379),
+                    _w(255, "2", 379),
+                    _w(307, "3", 379),
+                    _w(360, "4", 379),
+                    _w(412, "5", 379),
+                ]
+            ),
+            _line(
+                [
+                    _w(52, "Haushaltsjahr 2025", 265),
+                    _w(253, "7.635", 265),
+                    _w(314, "406", 265),
+                    _w(358, "4.367", 265),
+                    _w(419, "693", 265),
+                ]
+            ),
+            _line(
+                [
+                    _w(52, "Summe:", 236),
+                    _w(253, "7.635", 236),
+                    _w(314, "406", 236),
+                    _w(358, "4.367", 236),
+                    _w(419, "693", 236),
+                ]
+            ),
+        ],
+    )
+    r_sh = read_schedules_pages(
+        [sh_supp_page],
+        document_kind="supplementary_budget",
+        document_year=2025,
+        profile=profile,
+    )
+    ve_tbl = next(t for t in r_sh.tables if t.schedule == "ve_maturities")
+    assert ve_tbl.check_status == "exact"
+
+    prev_2026 = [
+        r
+        for r in ve_tbl.rows
+        if r.row_key == "ve_total" and r.maturity_year == 2026 and r.basis == "supplement_previous"
+    ]
+    chg_2026 = [
+        r
+        for r in ve_tbl.rows
+        if r.row_key == "ve_total" and r.maturity_year == 2026 and r.basis == "supplement_change"
+    ]
+    assert len(prev_2026) == 1
+    assert prev_2026[0].amount == Decimal("7635000")
+    assert prev_2026[0].column_meaning == "maturity_year"
+    assert len(chg_2026) == 1
+    assert chg_2026[0].amount == Decimal("406000")
+    assert chg_2026[0].column_meaning == "change"
+
+    # 2. Custom 3-column supplement form (bisher / delta / geändert) classified purely by form tokens
+    sh_ve = profile.schedule_form("ve_maturities")
+    custom_ve = replace(
+        sh_ve,
+        supplement_heading_tokens=("änderung",),
+        supplement_previous_tokens=("alt",),
+        supplement_change_tokens=("delta",),
+        supplement_new_tokens=("geändert",),
+    )
+    custom_profile = replace(
+        profile,
+        schedule_forms=MappingProxyType({"ve_maturities": custom_ve}),
+    )
+    custom_page = Page(
+        number=4,
+        lines=[
+            _line([_w(52, "§ 1 Abs. 2 Nr. 4 GemHVO", 525)]),
+            _line([_w(400, "in TEUR", 450)]),
+            _line([_w(240, "2026", 420), _w(420, "2027", 420)]),
+            _line(
+                [
+                    _w(220, "Alt", 405),
+                    _w(280, "Delta", 405),
+                    _w(340, "Geändert", 405),
+                    _w(400, "Alt", 405),
+                    _w(460, "Delta", 405),
+                    _w(520, "Geändert", 405),
+                ]
+            ),
+            _line(
+                [
+                    _w(100, "1", 385),
+                    _w(225, "2", 385),
+                    _w(285, "3", 385),
+                    _w(345, "4", 385),
+                    _w(405, "5", 385),
+                    _w(465, "6", 385),
+                    _w(525, "7", 385),
+                ]
+            ),
+            _line(
+                [
+                    _w(52, "Summe:", 340),
+                    _w(220, "100", 340),
+                    _w(280, "25", 340),
+                    _w(340, "125", 340),
+                    _w(400, "200", 340),
+                    _w(460, "50", 340),
+                    _w(520, "250", 340),
+                ]
+            ),
+        ],
+    )
+    r_custom = read_schedules_pages(
+        [custom_page],
+        document_kind="supplementary_budget",
+        document_year=2025,
+        profile=custom_profile,
+    )
+    c_tbl = next(t for t in r_custom.tables if t.schedule == "ve_maturities")
+    by_basis = {
+        (r.maturity_year, r.basis): (r.column_meaning, r.amount)
+        for r in c_tbl.rows
+        if r.row_key == "ve_total"
+    }
+    assert by_basis[(2026, "supplement_previous")] == ("maturity_year", Decimal("100000"))
+    assert by_basis[(2026, "supplement_change")] == ("change", Decimal("25000"))
+    assert by_basis[(2026, "supplement_new")] == ("maturity_year", Decimal("125000"))
+    assert by_basis[(2027, "supplement_previous")] == ("maturity_year", Decimal("200000"))
+    assert by_basis[(2027, "supplement_change")] == ("change", Decimal("50000"))
+    assert by_basis[(2027, "supplement_new")] == ("maturity_year", Decimal("250000"))
