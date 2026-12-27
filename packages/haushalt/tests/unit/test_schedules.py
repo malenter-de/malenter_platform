@@ -194,6 +194,226 @@ def test_row_to_loaded_plan_tracks_pre_0039_schedules_recorded() -> None:
     assert post_0039.schedules_recorded is True
 
 
+def test_db_schedule_readers_preserve_null_printed_label() -> None:
+    """Review 5 Finding 1: NULL printed_label stays None through _fetch_loaded_schedules and _load_release_scoped."""
+    from datetime import UTC, datetime
+
+    from haushalt.answers import _load_release_scoped
+    from haushalt.release import _fetch_loaded_schedules
+
+    sha = "a" * 64
+
+    class _FetchCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, query: str, _params: Any = None) -> _FetchCur:
+            q = " ".join(query.split())
+            if "FROM haushalt.schedule_table" in q:
+                self._rows = [
+                    (
+                        1,
+                        "total_debt_nr17",
+                        "§ 6 Abs. 1 Nr. 17 GemHVO-Doppik SH",
+                        "Gesamtverschuldung",
+                        [74],
+                        [],
+                        None,
+                        False,
+                        None,
+                        "exact",
+                        None,
+                        None,
+                    )
+                ]
+            elif "FROM haushalt.schedule_row" in q:
+                self._rows = [
+                    (11, 1, "total_debt_i_per_resident_printed", None, None, False, 74, None)
+                ]
+            elif "FROM haushalt.schedule_amount" in q:
+                self._rows = [
+                    (
+                        "per_resident_printed",
+                        "unstated",
+                        False,
+                        2026,
+                        date(2026, 12, 31),
+                        None,
+                        False,
+                        Decimal("2800"),
+                        "EUR_per_resident",
+                        None,
+                        [],
+                        74,
+                        None,
+                    )
+                ]
+            elif "FROM haushalt.schedule_sum_check" in q:
+                self._rows = []
+            else:
+                self._rows = []
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return self._rows
+
+    loaded = _fetch_loaded_schedules(_FetchCur(), [(1, "budget_plan", 2026, None, sha)])  # type: ignore[arg-type]
+    assert len(loaded) == 1
+    assert loaded[0].rows[0].printed_label is None
+
+    class _AnsCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _AnsCur:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _AnsCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._rows = [
+                    (
+                        1,
+                        "haushalt",
+                        "2026-12-27.1",
+                        datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
+                        "CC-BY-4.0",
+                        "010550028028",
+                        "Malente",
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_schedule_row" in q:
+                self._rows = [
+                    (
+                        1,
+                        "total_debt_nr17",
+                        "budget_plan",
+                        2026,
+                        None,
+                        sha,
+                        1,
+                        "total_debt_i_per_resident_printed",
+                        None,
+                        None,
+                        False,
+                        74,
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_schedule_amount" in q:
+                self._rows = [
+                    (
+                        1,
+                        "total_debt_nr17",
+                        "total_debt_i_per_resident_printed",
+                        None,
+                        None,
+                        False,
+                        "per_resident_printed",
+                        "unstated",
+                        False,
+                        2026,
+                        date(2026, 12, 31),
+                        None,
+                        False,
+                        Decimal("2800"),
+                        "EUR_per_resident",
+                        None,
+                        "budget_plan",
+                        2026,
+                        None,
+                        sha,
+                        74,
+                        None,
+                        True,
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_schedule_check" in q:
+                self._rows = [
+                    (
+                        1,
+                        "release",
+                        "release_summary",
+                        "release",
+                        None,
+                        None,
+                        "ok",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_schedule" in q:
+                self._rows = [
+                    (
+                        1,
+                        "total_debt_nr17",
+                        "§ 6 Abs. 1 Nr. 17 GemHVO-Doppik SH",
+                        "Gesamtverschuldung",
+                        "budget_plan",
+                        2026,
+                        None,
+                        sha,
+                        [74],
+                        [],
+                        None,
+                        False,
+                        None,
+                        "exact",
+                        None,
+                        None,
+                    )
+                ]
+            else:
+                self._rows = []
+            return self
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return self._rows
+
+    class _FakeConn:
+        def cursor(self) -> _AnsCur:
+            return _AnsCur()
+
+    pub = _load_release_scoped(
+        _FakeConn(),  # type: ignore[arg-type]
+        release="latest",
+        profile=get_state_profile("SH"),
+        include_units=False,
+        include_amounts=False,
+        include_schedules=True,
+    )
+    assert pub.schedule_rows[0].printed_label is None
+    assert pub.schedule_amounts[0].printed_label is None
+    answer = build_schedules_answer(pub, "010550028028", require_stored_checks=True)
+    series = answer["schedules"][0]["series"][0]
+    assert series["printed_label"] is None
+    assert series["label_de"] is not None
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")
@@ -1928,7 +2148,7 @@ def test_null_printed_label_exposes_form_platform_names_in_answer(
         rows=(
             LoadedScheduleRow(
                 position=1,
-                row_key="total_debt_i_per_resident_printed",
+                row_key="total_debt_i_per_resident_printed_printed",
                 printed_label=None,
                 section=None,
                 is_total=True,
