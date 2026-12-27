@@ -350,3 +350,26 @@ test("shared components render a non-municipality StatementView from the neutral
 		);
 	}
 });
+
+test("F6: neutral statement shape and YearsCashSection use semantic cash-flow names, never municipal row numbers", async () => {
+	const statementSrc = await readFile(path.join(pkgRoot, "src/lib/statement.ts"), "utf8");
+	const cashSectionSrc = await readFile(path.join(pkgRoot, "src/components/years/YearsCashSection.astro"), "utf8");
+
+	assert.doesNotMatch(
+		statementSrc,
+		/\brow4[4-8](?:Text)?\b/,
+		"statement.ts must not carry municipal model-form row numbers (row44..row48)",
+	);
+	assert.doesNotMatch(
+		cashSectionSrc,
+		/\bcolRow4[4-8]\b|\brow4[4-8](?:Text)?\b/,
+		"YearsCashSection.astro must not carry municipal model-form row numbers",
+	);
+	for (const field of ["change", "openingBalance", "otherOutflows", "otherInflows", "closingBalance"]) {
+		assert.match(
+			statementSrc,
+			new RegExp(`\\b${field}:\\s*number\\s*\\|\\s*null\\b`),
+			`CashTableRow must expose semantic field ${field}`,
+		);
+	}
+});
