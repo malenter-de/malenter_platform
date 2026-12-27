@@ -616,8 +616,23 @@ test("M1/M2: every glossary phrase in running text inside <main> is linked on it
 	assert.match(wahlenHtml, /data-term="stichwahl"/, "/wahlen/ must link Stichwahl in gap notes");
 
 	const btwHtml = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
-	for (const id of ["zweitstimme", "wahlberechtigte", "wahlbezirk", "uebrige"]) {
+	for (const id of ["prozentpunkte", "wahlberechtigte", "wahlbezirk", "uebrige"]) {
 		assert.match(btwHtml, new RegExp(`data-term="${id}"`), `/wahl/bundestagswahl-2025/ must link ${id}`);
+	}
+
+	// L2 (Review 1): the basis line beneath the contest heading must not repeat the contest name.
+	for (const [rel, headingText] of [
+		["wahl/bundestagswahl-2025/index.html", "Zweitstimme"],
+		["en/election/bundestagswahl-2025/index.html", "Second vote"],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const basisNote = html.match(/<p[^>]*class="[^"]*\bbasis-note\b[^"]*"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
+		assert.ok(basisNote.length > 0, `${rel}: missing .basis-note`);
+		assert.equal(
+			basisNote.includes(headingText),
+			false,
+			`${rel}: .basis-note must not repeat the contest heading "${headingText}"`,
+		);
 	}
 
 	const dvHtml = await readFile(path.join(distDir, "abstimmungen/index.html"), "utf8");
