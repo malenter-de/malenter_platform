@@ -171,7 +171,9 @@ export function computeGainsLossesLayout(
 	}
 
 	const yMax = options.scaleMode === "points" ? chooseSymmetricPointsMax(maxAbs) : chooseSymmetricCountMax(maxAbs);
-	const isDense = maxBars > FULL_LABELS_MAX_BARS;
+	// Values wider than their slot cannot all be printed, however few elections there are.
+	const fullSlotWidth = (options.width - 12) / Math.max(1, maxBars);
+	const isDense = maxBars > FULL_LABELS_MAX_BARS || maxValueChars * 7.6 > fullSlotWidth;
 	const showYAxis = isDense;
 
 	const tickLabels = [options.formatTick(yMax), options.formatTick(0), options.formatTick(-yMax)];

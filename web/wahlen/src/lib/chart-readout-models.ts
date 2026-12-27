@@ -56,6 +56,8 @@ export interface ReadoutPanel {
 	readonly metaSegments?: readonly TermTextSegment[];
 	readonly href: string | null;
 	readonly rows: readonly ReadoutRow[];
+	/** A folded party stood in this election, so the rows are not the whole result. */
+	readonly omitsParties?: boolean;
 	readonly announceShare: string;
 	readonly announceVotes: string;
 }
@@ -304,6 +306,9 @@ function buildContestInteractiveModel(params: {
 				metaSegments,
 				href,
 				rows,
+				omitsParties: (foldedSeries ?? []).some((s) =>
+					s.points.some((p) => p.election === pt.election && (p.share_percent !== null || p.votes !== null)),
+				),
 				announceShare: buildAnnouncement(title, metaText, rows, "share", locale),
 				announceVotes: buildAnnouncement(title, metaText, rows, "votes", locale),
 			};

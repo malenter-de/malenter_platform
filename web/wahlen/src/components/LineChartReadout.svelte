@@ -82,6 +82,9 @@ const isAtLast = $derived(model.targets.at(-1)?.key === model.defaultKey);
 						</li>
 					{/each}
 				</ol>
+				{#if panel.omitsParties}
+					<p class="readout-omitted" data-readout-omitted>{t.readoutOmitted}</p>
+				{/if}
 				{#if panel.href}
 					<p class="readout-link-wrap">
 						<a class="text-link readout-link" href={panel.href} aria-label={`${t.readoutFullResult}: ${panel.title}`}>

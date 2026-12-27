@@ -492,3 +492,27 @@ test("L2: returning party after a gap gets 'returned' ('wieder dabei') and SR te
 	assert.match(fdpBarDe?.ariaLabel ?? "", /vorherigen Wahl nicht an/i);
 	assert.match(fdpBarEn?.ariaLabel ?? "", /did not stand/i);
 });
+
+test("Values wider than their slot thin out even with few elections", () => {
+	const field = (valueText) => [
+		{
+			id: "gl:p",
+			partyKey: "p",
+			label: "P",
+			colourClass: "party-cdu",
+			bars: [2005, 2009, 2013, 2017, 2021, 2025, 2029].map((year, i) => ({
+				key: `e-${year}`,
+				date: `${year}-09-01`,
+				year: String(year),
+				value: 12300 + i,
+				valueText,
+				status: "value",
+				ariaLabel: String(year),
+			})),
+		},
+	];
+	const wide = computeGainsLossesLayout(field("+12.300"), GL_BASE_OPTS);
+	assert.equal(wide.isDense, true);
+	assert.equal(wide.fields[0].bars.filter((b) => b.alwaysShowLabel).length, 1);
+	assert.equal(computeGainsLossesLayout(field("+12,3"), GL_BASE_OPTS).isDense, false);
+});

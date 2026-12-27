@@ -253,6 +253,11 @@ const votesLayout = $derived(
 			</div>
 		{/if}
 
+		<p class="gl-unit-line" data-gl-unit-el="pp">{ct.glUnitPoints}</p>
+		{#if model.hasVotesComparison}
+			<p class="gl-unit-line" data-gl-unit-el="votes" hidden>{ct.glUnitVotes}</p>
+		{/if}
+
 		<div class="gl-grid" data-gl-grid>
 			{#each model.fieldsMeta as meta, idx (meta.partyKey)}
 				{@const ppField = ppLayout.fields[idx]}
@@ -283,7 +288,7 @@ const votesLayout = $derived(
 			{/each}
 		</div>
 
-		{#if ppLayout.isDense && model.reasons.length > 0}
+		{#if (ppLayout.isDense || votesLayout?.isDense) && model.reasons.length > 0}
 			<p class="gl-missing-legend" data-gl-missing-legend>
 				<span class="gl-missing-swatch" aria-hidden="true"></span>
 				{ct.glMissingMarkLegend}

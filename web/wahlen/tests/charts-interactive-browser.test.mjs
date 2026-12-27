@@ -277,12 +277,15 @@ test("No-JS hides controls and keeps last election complete; print keeps active 
 			const visibleLayers = layers.filter((el) => getComputedStyle(el).display !== "none").length;
 			const activePanel = document.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
 			const glFields = document.querySelectorAll(".gl-field").length;
-			return { controlCount: controls.length, visibleControls, visibleLayers, activePanel, glFields };
+			const glText = document.querySelector("[data-gains-losses]").innerText;
+			return { controlCount: controls.length, visibleControls, visibleLayers, activePanel, glFields, glText };
 		})()`);
 		assert.ok(noJs.controlCount > 0);
 		assert.equal(noJs.visibleControls, 0, "No dead interactive controls shown without script");
 		assert.equal(noJs.visibleLayers, 0, "Hit layers hidden without script");
 		assert.equal(noJs.activePanel, "bundestagswahl-2025", "Last election readout shown without script");
+		assert.match(noJs.glText, /Veränderung in Prozentpunkten/, "The unit is named without the switch");
+		assert.doesNotMatch(noJs.glText, /Veränderung in Stimmen/, "Only the shown unit is named");
 		assert.ok(noJs.glFields >= 4, "Gains & Losses SVG fields remain complete without script");
 	});
 
@@ -305,14 +308,31 @@ test("No-JS hides controls and keeps last election complete; print keeps active 
 			const visibleControls = [...scope.querySelectorAll("[data-chart-control]")].filter(
 				(el) => getComputedStyle(el).display !== "none",
 			).length;
-			return { activeKey, votesVisible, spdHighlighted, visibleControls };
+			const omitted = [...scope.querySelectorAll("[data-chart-readout]")].map((el) => Boolean(el.querySelector("[data-readout-omitted]")));
+			return { activeKey, votesVisible, spdHighlighted, visibleControls, omitted };
 		})()`);
 		assert.equal(printState.activeKey, "bundestagswahl-2021", "Print preserves selected year from screen");
 		assert.equal(printState.votesVisible, true, "Print preserves selected votes view from screen");
 		assert.equal(printState.spdHighlighted, true, "Print preserves selected party highlight from screen");
+		assert.ok(printState.omitted.includes(true), "A readout that leaves out folded parties says so");
 		assert.equal(printState.visibleControls, 0, "Print hides interactive controls");
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	}
+});
+
+test("Chart text stays at 11 px or more at 320 px with every fold open", async () => {
+	await browser.setViewport(320, 800);
+	for (const route of ["/verlauf/bundestag/", "/ort/oberdorf/", "/wahlbeteiligung/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const small = await browser.eval(`(() => {
+			for (const d of document.querySelectorAll("details")) d.open = true;
+			return [...document.querySelectorAll("[data-line-chart] svg text, [data-gains-losses] svg text")]
+				.filter((el) => el.getClientRects().length > 0 && el.textContent.trim().length > 1)
+				.map((el) => ({ text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a }))
+				.filter((x) => x.px < 10.99);
+		})()`);
+		assert.deepEqual(small, [], `${route}: chart text below 11 px`);
 	}
 });
 

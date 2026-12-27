@@ -206,7 +206,7 @@ const foldedBreaksId = $derived(`${ownBreaksId}-folded`);
 
 const NARROW_EXTRA_BASE = $derived({
 	...NARROW_OPTS,
-	width: isInteractive ? 300 : 242,
+	width: isInteractive ? 280 : 242,
 	height: 196,
 	padLeft: 24,
 	padRight: isInteractive ? 62 : 144,

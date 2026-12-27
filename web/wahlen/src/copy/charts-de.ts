@@ -19,6 +19,7 @@ export const chartsDe = {
 	readoutBallotBox: "{percent} an der Urne gewählt",
 	readoutComparedWith: "verglichen mit {year}",
 	readoutFullResult: "Ganzes Ergebnis",
+	readoutOmitted: "Weitere Parteien sind hier nicht aufgeführt.",
 	readoutVotersOf: "{voters} von {entitled}",
 	readoutWithCard: "{percent} mit Wahlschein",
 	readoutNoChange: "–",
@@ -33,6 +34,8 @@ export const chartsDe = {
 	glLead:
 		"Jeder Balken zeigt, wie viel eine Partei gegenüber der Wahl davor gewonnen oder verloren hat. Alle Felder haben denselben Maßstab.",
 	glUnitGroupLabel: "Maßstab für Gewinne und Verluste wählen",
+	glUnitPoints: "Veränderung in Prozentpunkten",
+	glUnitVotes: "Veränderung in Stimmen",
 	glLatest: "zuletzt {value}",
 	glLatestYear: "zuletzt {value} ({year})",
 	glAxisPointsUnit: "Pp.",

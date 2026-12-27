@@ -21,6 +21,7 @@ export const chartsEn: ChartsCopy = {
 	readoutBallotBox: "{percent} voted at the ballot box",
 	readoutComparedWith: "compared with {year}",
 	readoutFullResult: "Full result",
+	readoutOmitted: "Further parties are not listed here.",
 	readoutVotersOf: "{voters} of {entitled}",
 	readoutWithCard: "{percent} with polling card",
 	readoutNoChange: "–",
@@ -35,6 +36,8 @@ export const chartsEn: ChartsCopy = {
 	glLead:
 		"Each bar shows how much a party gained or lost compared with the election before. All panels share the same scale.",
 	glUnitGroupLabel: "Choose unit for gains and losses",
+	glUnitPoints: "Change in percentage points",
+	glUnitVotes: "Change in votes",
 	glLatest: "latest {value}",
 	glLatestYear: "latest {value} ({year})",
 	glAxisPointsUnit: "pp",

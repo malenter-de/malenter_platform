@@ -242,8 +242,9 @@ the council's information system ("Kontakt im Ratsinformationssystem").
   - **Compact turnout line preview** — the small, plain turnout overview on
     the start page without controls; it links to Turnout for the full table
     and CSV.
-  Every full picture has its table and CSV beside it (Over the years and One
-  place add a folded table and CSV for election-to-election changes).
+  Over the years, One place and Turnout have a table and a CSV beside their
+  pictures (the first two also for election-to-election changes); the direct
+  votes print every figure in the bars themselves.
 - **Choosing a year by tap or pointer:** a tap or pointer chooses the nearest
   election across the whole plot height. Targets are at least 24 px wide
   wherever neighbours stand 24 px or more apart (including histories of up to
