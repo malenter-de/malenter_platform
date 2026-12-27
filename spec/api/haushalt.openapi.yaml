@@ -7165,7 +7165,7 @@ components:
             - {type: "null"}
         status:
           type: string
-          enum: [exact, rounding, plan_vs_actual, diff, failed, break, ok, empty]
+          enum: [exact, rounding, plan_vs_actual, plan_revision, diff, failed, break, ok, empty]
         expected_amount:
           type: [string, "null"]
           pattern: "^-?[0-9]+(\\.[0-9]+)?$"

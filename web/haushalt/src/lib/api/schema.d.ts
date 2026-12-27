@@ -3320,7 +3320,7 @@ export interface components {
 			fiscal_year: number | null;
 			as_of_date: string | null;
 			/** @enum {string} */
-			status: "exact" | "rounding" | "plan_vs_actual" | "diff" | "failed" | "break" | "ok" | "empty";
+			status: "exact" | "rounding" | "plan_vs_actual" | "plan_revision" | "diff" | "failed" | "break" | "ok" | "empty";
 			expected_amount: string | null;
 			observed_amount: string | null;
 			diff_amount: string | null;
