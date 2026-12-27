@@ -110,6 +110,16 @@ jobs:
             WAHLEN_INSTANCE_FILE="$PWD/instances/malente/instance.toml" \
             pnpm --dir web/wahlen run build
           test -f web/wahlen/dist/index.html
+          test -f web/wahlen/dist/daten/index.html
+          test -f web/wahlen/dist/en/data/index.html
+          test -f web/wahlen/dist/methode/index.html
+          test -f web/wahlen/dist/en/method/index.html
+          test -f web/wahlen/dist/glossar/index.html
+          test -f web/wahlen/dist/en/glossary/index.html
+          test -f web/wahlen/dist/llms.txt
+          test -f web/wahlen/dist/en/llms.txt
+          test -f web/wahlen/dist/openapi.yaml
+          test -f "web/wahlen/dist/daten/wahlen/$LABEL/api/v1/elections.json"
           test -f web/wahlen/dist/404.html
           test -f web/wahlen/dist/.htaccess
           test -f web/wahlen/dist/.portal-id

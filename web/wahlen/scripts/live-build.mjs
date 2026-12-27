@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,8 @@ export const GENERATED_CSP_MARKER = "# generated-csp-by-wahlen-live-build";
 const SCRIPT_EXEC_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const HTTPS_MARKER_RE = /# HTTPS_REDIRECT_START[\s\S]*?# HTTPS_REDIRECT_END/;
 const DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
+const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
+const SAFE_DATA_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|parquet|json|txt)$/;
 
 function byCodePoint(left, right) {
 	if (left < right) return -1;
@@ -246,24 +248,77 @@ export function buildRobotsTxt(existing, siteOrigin) {
 }
 
 /**
- * Determine the release date (`YYYY-MM-DD`) from `WAHLEN_API_DIR/v1/elections.json`.
+ * Determine the release metadata (`label` and `lastmod`) from `WAHLEN_API_DIR/v1/elections.json`.
  * @param {string} [apiDir]
  */
-export async function resolveWahlenReleaseDate(apiDir = process.env.WAHLEN_API_DIR?.trim()) {
+export async function resolveWahlenReleaseMeta(apiDir = process.env.WAHLEN_API_DIR?.trim()) {
 	if (!apiDir) {
 		throw new Error("wahlen live-build: WAHLEN_API_DIR is not set; cannot determine sitemap lastmod.");
 	}
-	const electionsFile = path.join(path.resolve(apiDir), "v1", "elections.json");
+	const resolvedApi = path.resolve(apiDir);
+	const electionsFile = path.join(resolvedApi, "v1", "elections.json");
 	if (!existsSync(electionsFile)) {
 		throw new Error(`wahlen live-build: missing ${electionsFile} for sitemap lastmod.`);
 	}
 	const parsed = JSON.parse(await readFile(electionsFile, "utf8"));
 	const releasedAt = parsed?.release?.released_at;
+	const label = parsed?.release?.label;
 	const dateMatch = typeof releasedAt === "string" ? DATE_PREFIX_RE.exec(releasedAt) : null;
 	if (!dateMatch) {
 		throw new Error(`wahlen live-build: invalid release.released_at in ${electionsFile}.`);
 	}
-	return dateMatch[1];
+	if (typeof label !== "string" || !RELEASE_LABEL_RE.test(label)) {
+		throw new Error(`wahlen live-build: invalid release.label in ${electionsFile}.`);
+	}
+	return { apiDir: resolvedApi, label, lastmod: dateMatch[1] };
+}
+
+/**
+ * Determine the release date (`YYYY-MM-DD`) from `WAHLEN_API_DIR/v1/elections.json`.
+ * @param {string} [apiDir]
+ */
+export async function resolveWahlenReleaseDate(apiDir = process.env.WAHLEN_API_DIR?.trim()) {
+	return (await resolveWahlenReleaseMeta(apiDir)).lastmod;
+}
+
+/**
+ * Copy the active release's frozen API answers (`api/v1/...`) and optional open
+ * data files (`manifest.json` and every file it lists) into
+ * `dist/daten/wahlen/<label>/` so every download and API link resolves directly.
+ * @param {{ outDir: string; apiDir: string; label: string }} options
+ */
+async function stageReleaseAssetsIntoDist({ outDir, apiDir, label }) {
+	const releaseOut = path.join(outDir, "daten", "wahlen", label);
+	const apiOut = path.join(releaseOut, "api", "v1");
+	await mkdir(apiOut, { recursive: true });
+	await cp(path.join(apiDir, "v1"), apiOut, { recursive: true });
+
+	const explicitDataDir = process.env.WAHLEN_DATA_DIR?.trim();
+	const parentDir = path.dirname(apiDir);
+	const dataDir = explicitDataDir
+		? path.resolve(explicitDataDir)
+		: existsSync(path.join(parentDir, "daten", "manifest.json"))
+			? path.join(parentDir, "daten")
+			: existsSync(path.join(parentDir, "manifest.json"))
+				? parentDir
+				: null;
+
+	let copiedDataFiles = 0;
+	if (dataDir && existsSync(path.join(dataDir, "manifest.json"))) {
+		const manifestPath = path.join(dataDir, "manifest.json");
+		const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+		await copyFile(manifestPath, path.join(releaseOut, "manifest.json"));
+		copiedDataFiles += 1;
+		for (const item of Array.isArray(manifest?.files) ? manifest.files : []) {
+			const name = item?.path;
+			if (typeof name !== "string" || !SAFE_DATA_FILE_RE.test(name) || name === "manifest.json") continue;
+			const src = path.join(dataDir, name);
+			if (!existsSync(src)) continue;
+			await copyFile(src, path.join(releaseOut, name));
+			copiedDataFiles += 1;
+		}
+	}
+	return copiedDataFiles;
 }
 
 function relHtmlToUrl(relPath, siteOrigin) {
@@ -306,8 +361,13 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 		sitemapEntries.push({ loc: ownUrl, alternates: info.alternates });
 	}
 
-	const lastmod = await resolveWahlenReleaseDate(apiDir);
-	const sitemapXml = buildSitemapXml(sitemapEntries, lastmod);
+	const meta = await resolveWahlenReleaseMeta(apiDir);
+	const copiedDataFiles = await stageReleaseAssetsIntoDist({
+		outDir,
+		apiDir: meta.apiDir,
+		label: meta.label,
+	});
+	const sitemapXml = buildSitemapXml(sitemapEntries, meta.lastmod);
 	await writeFile(path.join(outDir, "sitemap.xml"), sitemapXml, "utf8");
 
 	const robotsPath = path.join(outDir, "robots.txt");
@@ -327,7 +387,9 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 	return {
 		host,
 		siteOrigin,
-		lastmod,
+		lastmod: meta.lastmod,
+		releaseLabel: meta.label,
+		copiedDataFiles,
 		sitemapCount: sitemapEntries.length,
 		scriptHashes,
 	};

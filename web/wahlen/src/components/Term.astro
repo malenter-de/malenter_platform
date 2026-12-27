@@ -1,0 +1,49 @@
+---
+// Inline glossary term trigger using the native HTML Popover API (no JS needed).
+// Renders a dotted-underlined button opening a popover="auto" box with one-sentence
+// definition and a link to the glossary anchor. In browsers without :popover-open,
+// falls back to a direct link to the glossary entry.
+import type { TermPopoverData } from "../lib/terms.ts";
+
+interface Props {
+	data: TermPopoverData;
+	nbspPrefix?: string;
+	nbspSuffix?: string;
+}
+
+const { data, nbspPrefix, nbspSuffix } = Astro.props;
+const keepTogether = Boolean(nbspPrefix || nbspSuffix);
+const Wrapper = keepTogether ? "span" : Fragment;
+---
+
+<Wrapper class={keepTogether ? "wa-term-keep" : undefined}
+	>{nbspPrefix}<span class="wa-term" data-term={data.termId}
+		><button
+			type="button"
+			class="wa-term-btn"
+			popovertarget={data.id}
+			data-term-trigger={data.termId}
+			lang={data.lang}
+			style={`anchor-name: --${data.id}`}
+		>
+			{data.label}
+		</button><a
+			class="wa-term-link"
+			href={data.href}
+			aria-label={data.fallbackAriaLabel}
+			data-term-fallback={data.termId}
+			lang={data.lang}
+			>{data.label}</a
+		><span
+			class="wa-term-pop arbo-surface"
+			popover="auto"
+			id={data.id}
+			data-term-popover={data.termId}
+			style={`position-anchor: --${data.id}`}
+			><strong class="wa-term-pop-title">{data.term}</strong><em class="wa-term-pop-def">{data.definition}</em
+			><a class="wa-term-pop-more" href={data.href} aria-label={data.linkAriaLabel} data-term-glossary-link
+				>{data.linkLabel}</a
+			></span
+		></span
+	>{nbspSuffix}</Wrapper
+>

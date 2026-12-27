@@ -4,10 +4,13 @@
 // below on the same timeline, complete table, CSV download, and sources.
 import LineChart from "../components/LineChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, TurnoutHistory } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, TurnoutHistory } from "../lib/api/client.ts";
 import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
 import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
+import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -16,14 +19,16 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	turnoutHistory: TurnoutHistory;
+	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 }
 
-const { locale, catalogue, turnoutHistory } = Astro.props;
+const { locale, catalogue, turnoutHistory, detailsBySlug } = Astro.props;
 const t = copy[locale];
 
-const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale);
+const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBySlug);
 const publishedKinds = publishedElectionKinds(catalogue);
 const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
+const termTracker = createPageTermTracker(locale, "turnout");
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -37,7 +42,7 @@ const trailItems = [
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead">{t.turnout.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.turnout.lead, termTracker)} /></p>
 		</div>
 
 		<article class="chart-card arbo-surface" data-turnout-chart>
@@ -49,13 +54,19 @@ const trailItems = [
 					forceYMax={100}
 					ariaLabel={fill(t.turnout.turnoutAria, { municipality: catalogue.area.name })}
 					breaksHeading={t.chart.breaksHeading}
+					breakAnnotations={annotateLineChartBreaks({
+						series: model.turnoutSeries,
+						timelineDates: model.timelineDates,
+						breaksHeading: t.chart.breaksHeading,
+						tracker: termTracker,
+					})}
 				/>
 			) : (
 				<p class="lead">{t.chart.emptySeries}</p>
 			)}
 			{model.omittedTurnoutNotes.map((note) => (
 				<p class="turnout-omitted-note" data-turnout-omitted>
-					{note}
+					<TermText segments={annotateTextWithTerms(note, termTracker)} />
 				</p>
 			))}
 		</article>
@@ -63,7 +74,7 @@ const trailItems = [
 		<article class="chart-card arbo-surface" data-postal-chart>
 			<div class="section-head-block">
 				<h2 class="display-md">{t.turnout.postalHeading}</h2>
-				<p class="postal-lead">{t.turnout.postalLead}</p>
+				<p class="postal-lead"><TermText segments={annotateTextWithTerms(t.turnout.postalLead, termTracker)} /></p>
 			</div>
 			{model.postalSeries.length > 0 ? (
 				<LineChart
@@ -71,6 +82,12 @@ const trailItems = [
 					timelineDates={model.timelineDates}
 					ariaLabel={fill(t.turnout.postalAria, { municipality: catalogue.area.name })}
 					breaksHeading={t.chart.breaksHeading}
+					breakAnnotations={annotateLineChartBreaks({
+						series: model.postalSeries,
+						timelineDates: model.timelineDates,
+						breaksHeading: t.chart.breaksHeading,
+						tracker: termTracker,
+					})}
 				/>
 			) : (
 				<p class="lead">{t.turnout.noPostalSeries}</p>
@@ -131,10 +148,14 @@ const trailItems = [
 								<td class="nowrap-cell">
 									<span class="kind-cell">
 										<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
-										<span>{row.kindLabel}</span>
+										<span>
+											<TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+										</span>
 									</span>
 								</td>
-								<td class="nowrap-cell">{row.basisLabel}</td>
+								<td class="nowrap-cell">
+									<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
+								</td>
 								<td class="cell-num">{row.entitledText}</td>
 								<td class="cell-num">{row.votersText}</td>
 								<td class="cell-num">
@@ -144,7 +165,16 @@ const trailItems = [
 									<span class="cell-share">{row.withCardPercentText}</span>
 									<span class="cell-votes">{row.withCardCountText}</span>
 								</td>
-								<td class="cell-num">{row.validText}</td>
+								<td class="cell-num" data-valid-derived={row.validDerived ? "true" : undefined}>
+									{row.validDerived ? (
+										<>
+											<span class="cell-share">{row.validText}</span>
+											<span class="cell-votes turnout-derived">{t.election.validAddedUpNote}</span>
+										</>
+									) : (
+										row.validText
+									)}
+								</td>
 								<td class="cell-num">{row.invalidText}</td>
 							</tr>
 						))}
@@ -213,6 +243,16 @@ const trailItems = [
 	font-size: 0.92rem;
 	font-weight: 620;
 	color: var(--muted);
+}
+
+.turnout-derived {
+	color: var(--area-text);
+	font-weight: 560;
+	font-size: 0.72rem;
+	line-height: 1.25;
+	white-space: normal;
+	max-width: 15ch;
+	margin-inline-start: auto;
 }
 
 @media print {

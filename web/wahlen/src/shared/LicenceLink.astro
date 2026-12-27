@@ -1,0 +1,15 @@
+---
+// Single boundary importing the shared SPDX licence link component from web/haushalt.
+import SharedLicenceLink from "../../../haushalt/src/components/LicenceLink.astro";
+import type { Locale } from "./locales.ts";
+
+interface Props {
+	id: string;
+	locale: Locale;
+	class?: string;
+}
+
+const props = Astro.props;
+---
+
+<SharedLicenceLink {...props} />

@@ -353,6 +353,21 @@
 	.site-foot {
 		padding-block: 1.25rem 1.5rem;
 	}
+
+	.foot-nav {
+		gap: 0.9rem 1.5rem;
+		padding-block-start: 0.85rem;
+	}
+
+	.foot-group ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.15rem;
+	}
+
+	.foot-group a {
+		padding-block: 0.2rem;
+	}
 }
 
 @media print {

@@ -3,6 +3,9 @@
 // both forms out ("Wählerinnen und Wähler", "Bürgerinnen und Bürger").
 
 import type { Basis, ElectionKind } from "../lib/api/client.ts";
+import { dataDe } from "./data-de.ts";
+import { glossaryDe } from "./glossary-de.ts";
+import { methodDe } from "./method-de.ts";
 
 export const de = {
 	portalName: "Wahlen",
@@ -22,6 +25,9 @@ export const de = {
 		themeToggleToLight: "Zur hellen Ansicht wechseln",
 		sourceJump: "Quelle",
 		sourceJumpAria: "Quelle – direkt zu den amtlichen Quellen springen",
+		termGlossaryLink: "im Glossar",
+		termGlossaryAria: "{term} im Glossar nachschlagen",
+		termFallbackAria: "{label} – im Glossar nachschlagen",
 	},
 	nav: {
 		home: "Start",
@@ -59,6 +65,11 @@ export const de = {
 			"Kommende Wahltermine für {municipality} mit Angabe zur Verbindlichkeit, amtlichen Quellen und Kalenderdatei zum Abonnieren.",
 		directVotesDescription:
 			"Bürgerentscheide und Volksentscheide für {municipality}, nicht zugelassene Bürgerbegehren und die Wege zur direkten Abstimmung.",
+		dataDescription:
+			"Offene Datensatz-Dateien (CSV, Parquet), eingefrorene JSON-Schnittstelle, Version, Lizenz und Zitierhinweis für die Wahlergebnisse von {municipality}.",
+		methodDescription:
+			"Wie amtliche Wahlergebnisse für {municipality} geprüft, Orten zugeordnet, gerundet und verglichen werden – und was fehlt.",
+		glossaryDescription: "Die wichtigsten Begriffe des Wahlportals für {municipality}, jeweils in einem Satz erklärt.",
 	},
 	kinds: {
 		federal: "Bundestagswahl",
@@ -259,6 +270,7 @@ export const de = {
 		colTurnout: "Beteiligung",
 		colWithCard: "Mit Wahlschein",
 		colValid: "Gültig",
+		colValidNote: "Hinweis gültige Stimmen",
 		colInvalid: "Ungültig",
 		csvDownload: "Wahlbeteiligung als CSV herunterladen",
 		historyLinksHeading: "Stimmenverlauf nach Wahlart",
@@ -309,6 +321,9 @@ export const de = {
 		turnoutWithCardDetail: "{count} Wahlberechtigte",
 		turnoutInvalidLabel: "Ungültige Stimmen",
 		turnoutValidLabel: "Gültige Stimmen",
+		validAddedUpNote: "aus den Wahlvorschlägen aufsummiert",
+		notesHeading: "Hinweise zu diesem Ergebnis",
+		methodMoreLink: "Mehr zur Methode",
 		turnoutWithoutPostalNote:
 			"Diese Quelle weist keine Briefwahlstimmen aus; eine Gesamt-Wahlbeteiligung wird daher nicht genannt.",
 		placesHeading: "In den Orten",
@@ -356,9 +371,9 @@ export const de = {
 		colDirectSeats: "davon Direktmandate",
 		methodHeading: "Wie wird gezählt?",
 		methodBallotBoxNote:
-			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
+			"Die Briefwahl wurde in eigenen Briefwahlbezirken statt in den einzelnen Wahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
 		methodBallotBoxNoYardstickNote:
-			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
+			"Die Briefwahl wurde in eigenen Briefwahlbezirken statt in den einzelnen Wahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
 		methodAllNote:
 			"Die Briefwahlstimmen wurden in den Wahlbezirken mitgezählt. Die Ortsteile stehen daher neben dem Gesamtergebnis der Gemeinde.",
 		methodUnknownPlacesNote:
@@ -450,7 +465,11 @@ export const de = {
 			council: "Gemeindevertretung",
 			dates: "Termine",
 			directVotes: "Abstimmungen",
+			glossary: "Glossar",
+			method: "Methode",
+			data: "Quellen und Daten",
 			licence: "Datenlizenz: {licence} ({host})",
+			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
 			project: "{project}, das Projekt hinter dem Portal ({host})",
 			imprint: "Impressum ({host})",
@@ -579,6 +598,9 @@ export const de = {
 		} as Record<"municipality" | "state", string>,
 		linkFromElections: "Zu Bürgerentscheiden und Volksentscheiden",
 	},
+	data: dataDe,
+	method: methodDe,
+	glossary: glossaryDe,
 };
 
 export type Copy = typeof de;

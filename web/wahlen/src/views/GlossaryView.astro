@@ -1,0 +1,103 @@
+---
+// Glossary view rendered at `/glossar/` and `/en/glossary/`.
+// Lists at most 25 terms genuinely used across the portal, one sentence each,
+// with a stable anchor id per entry and official German terms in brackets in EN.
+import { copy } from "../copy/index.ts";
+import { glossaryPath, homePath } from "../lib/pages.ts";
+import type { Locale } from "../shared/locales.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = copy[locale];
+const g = t.glossary;
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: g.heading, href: glossaryPath(locale) },
+];
+---
+
+<section class="section" data-glossary-page>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="page-head">
+			<h1 class="display-xl">{g.heading}</h1>
+			<p class="lead">{g.lead}</p>
+		</header>
+
+		<dl class="wa-glossary-list" data-glossary-list>
+			{g.terms.map((item) => (
+				<div class="wa-glossary-entry" id={item.id} data-glossary-entry={item.id}>
+					<dt class="wa-glossary-term">
+						<span>{item.term}</span>
+						{item.germanTerm && (
+							<span class="wa-glossary-de">
+								{" ("}
+								<span lang="de">{item.germanTerm}</span>
+								{")"}
+							</span>
+						)}
+					</dt>
+					<dd class="wa-glossary-def">{item.definition}</dd>
+				</div>
+			))}
+		</dl>
+	</div>
+</section>
+
+<style>
+.wa-glossary-list {
+	margin: 0;
+	display: grid;
+	gap: 1.1rem;
+	max-inline-size: 72ch;
+}
+
+.wa-glossary-entry {
+	padding-block-start: 0.95rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+	scroll-margin-block-start: 5.5rem;
+}
+
+.wa-glossary-entry:target {
+	padding: 0.85rem 1rem;
+	border-block-start-color: transparent;
+	border-radius: var(--radius);
+	background: var(--area-soft);
+}
+
+.wa-glossary-term {
+	color: var(--ink);
+	font: 650 1.05rem / 1.35 var(--body);
+	overflow-wrap: anywhere;
+}
+
+.wa-glossary-de {
+	font-weight: 500;
+	color: var(--muted);
+}
+
+.wa-glossary-def {
+	margin-inline: 0;
+	margin-block: 0.3rem 0;
+	color: var(--muted);
+	line-height: 1.6;
+}
+
+@media (max-width: 47.99rem) {
+	.wa-glossary-entry {
+		scroll-margin-block-start: 3.75rem;
+	}
+}
+
+@media print {
+	.wa-glossary-entry {
+		break-inside: avoid;
+	}
+}
+</style>

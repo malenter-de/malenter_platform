@@ -10,6 +10,7 @@ import { fill } from "../shared/text.ts";
 import type {
 	Basis,
 	Catalogue,
+	ElectionDetail,
 	ElectionKind,
 	History,
 	PartySeries,
@@ -18,6 +19,7 @@ import type {
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
+import { hasSummedValidVotes } from "./election-notes.ts";
 import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
 import { distinctSeriesContests, electionPath, isReferendumKind, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
@@ -98,6 +100,7 @@ export interface TurnoutTableRow {
 	readonly withCardPercentText: string;
 	readonly withCardCountText: string;
 	readonly validText: string;
+	readonly validDerived: boolean;
 	readonly invalidText: string;
 	readonly rawEntitled: number | null;
 	readonly rawVoters: number | null;
@@ -317,6 +320,7 @@ export function buildTurnoutViewModel(
 	turnoutHistory: TurnoutHistory,
 	catalogue: Catalogue,
 	locale: Locale,
+	detailsBySlug?: ReadonlyMap<string, ElectionDetail>,
 ): TurnoutViewModel {
 	const t = copy[locale];
 	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
@@ -333,7 +337,9 @@ export function buildTurnoutViewModel(
 
 	const toRow = (kind: ElectionKind, pt: TurnoutSeries["points"][number]): TurnoutTableRow => {
 		const ref = catalogue.elections.find((e) => e.slug === pt.election);
+		const detail = detailsBySlug?.get(pt.election);
 		const to = pt.turnout;
+		const validDerived = Boolean(detail && to.valid !== null && hasSummedValidVotes(detail));
 		return {
 			slug: pt.election,
 			href: ref ? electionPath(locale, ref.slug) : null,
@@ -352,6 +358,7 @@ export function buildTurnoutViewModel(
 			withCardPercentText: formatPercent(to.with_card_percent, locale),
 			withCardCountText: formatCount(to.with_card, locale),
 			validText: formatCount(to.valid, locale),
+			validDerived,
 			invalidText: formatCount(to.invalid, locale),
 			rawEntitled: to.entitled,
 			rawVoters: to.voters,
@@ -390,6 +397,7 @@ export function buildTurnoutViewModel(
 		`${t.turnout.colWithCard} (%)`,
 		t.turnout.colWithCard,
 		t.turnout.colValid,
+		t.turnout.colValidNote,
 		t.turnout.colInvalid,
 	];
 	const csvRows = rows.map((r) => [
@@ -403,6 +411,7 @@ export function buildTurnoutViewModel(
 		r.rawWithCardPercent,
 		r.rawWithCard,
 		r.rawValid,
+		r.validDerived ? t.election.validAddedUpNote : "",
 		r.rawInvalid,
 	]);
 

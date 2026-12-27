@@ -1,16 +1,20 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal
-> reader (`packages/election_files`, against
+> **Status: PARTIALLY BUILT (updated 2026-12-26).** Built are the federal,
+> state, county and local readers (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
-> the places, checks, answers and freeze (`packages/wahlen`, against
+> the internal `wahlen` database, places, checks, answers, release and freeze
+> (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
 > `web/wahlen` with Start (next election, places, latest election, turnout
-> and council), All elections, One election, Places (`/orte/`),
-> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/`), Turnout
-> (`/wahlbeteiligung/`), Municipal council, Coming elections with the `.ics`
-> calendar, and Direct votes (`/abstimmungen/`). Data, method/glossary, the
-> remaining readers and the database are still to come. What is decided already stands in
+> and council), All elections, One election (with reader-facing notes and
+> summed valid-vote markings), Places (`/orte/`), One place (`/ort/<key>/`),
+> Over the years (`/verlauf/<kind>/`), Turnout (`/wahlbeteiligung/`),
+> Municipal council, Coming elections with the `.ics` calendar, Direct votes
+> (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
+> (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. The proof
+> against the originals (`wa-proof`) and shared web package extraction
+> (`web-shared`) are still to come. What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of

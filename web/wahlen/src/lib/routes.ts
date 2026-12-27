@@ -1,9 +1,12 @@
 // Canonical URL paths, slugs and navigation helpers for the elections portal.
 // Re-exported by src/lib/pages.ts so every caller has one single source of truth.
 
+import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import type { Catalogue, ContestResult, ElectionKind, PartySeries } from "./api/client.ts";
+
+export type { GlossaryTermId };
 
 export type ViewKind =
 	| "home"
@@ -15,9 +18,12 @@ export type ViewKind =
 	| "turnout"
 	| "council"
 	| "dates"
-	| "directVotes";
+	| "directVotes"
+	| "data"
+	| "method"
+	| "glossary";
 export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes";
+export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary";
 
 /** Return true for direct-vote referendum kinds, which are not election kinds. */
 export function isReferendumKind(kind: ElectionKind): boolean {
@@ -52,7 +58,12 @@ const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlbeteiligung
 const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
 const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
 const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmungen/", en: "/en/direct-votes/" };
+const DATA_ROUTES: Readonly<Record<Locale, string>> = { de: "/daten/", en: "/en/data/" };
+const METHOD_ROUTES: Readonly<Record<Locale, string>> = { de: "/methode/", en: "/en/method/" };
+const GLOSSARY_ROUTES: Readonly<Record<Locale, string>> = { de: "/glossar/", en: "/en/glossary/" };
 const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics", en: "/en/dates/elections.ics" };
+const LLMS_PATHS: Readonly<Record<Locale, string>> = { de: "/llms.txt", en: "/en/llms.txt" };
+export const OPENAPI_PATH = "/openapi.yaml";
 
 /** Static top-level route table: only views that exist today are registered here. */
 export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
@@ -62,6 +73,9 @@ export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Loca
 	council: COUNCIL_ROUTES,
 	dates: DATES_ROUTES,
 	directVotes: DIRECT_VOTES_ROUTES,
+	data: DATA_ROUTES,
+	method: METHOD_ROUTES,
+	glossary: GLOSSARY_ROUTES,
 };
 
 const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
@@ -100,6 +114,53 @@ export function icsPath(locale: Locale): string {
 /** Route param for Astro's `[...calendar].ics.ts` endpoint (without leading slash or `.ics`). */
 export function icsRouteParam(locale: Locale): string {
 	return ICS_PATHS[locale].replace(/^\/+/, "").replace(/\.ics$/, "");
+}
+
+export function dataPath(locale: Locale): string {
+	return DATA_ROUTES[locale];
+}
+
+export function methodPath(locale: Locale): string {
+	return METHOD_ROUTES[locale];
+}
+
+export function glossaryPath(locale: Locale): string {
+	return GLOSSARY_ROUTES[locale];
+}
+
+export function glossaryAnchor(locale: Locale, id: GlossaryTermId): string {
+	return `${GLOSSARY_ROUTES[locale]}#${id}`;
+}
+
+export function llmsPath(locale: Locale): string {
+	return LLMS_PATHS[locale];
+}
+
+/** Route param for Astro's `[...llms].txt.ts` endpoint (without leading slash or `.txt`). */
+export function llmsRouteParam(locale: Locale): string {
+	return LLMS_PATHS[locale].replace(/^\/+/, "").replace(/\.txt$/, "");
+}
+
+export function datasetPrefixRoute(releaseLabel: string): string {
+	return `/daten/wahlen/${releaseLabel}/`;
+}
+
+export function datasetFileRoute(releaseLabel: string, fileName: string): string {
+	return `/daten/wahlen/${releaseLabel}/${fileName}`;
+}
+
+export function frozenApiPrefixRoute(releaseLabel: string): string {
+	return `/daten/wahlen/${releaseLabel}/api`;
+}
+
+export function frozenApiPath(releaseLabel: string, operationPath: string): string {
+	const normalized = operationPath.startsWith("/") ? operationPath : `/${operationPath}`;
+	return `${frozenApiPrefixRoute(releaseLabel)}${normalized}.json`;
+}
+
+export function frozenApiUrl(site: URL | string | undefined, releaseLabel: string, operationPath: string): string {
+	const rel = frozenApiPath(releaseLabel, operationPath);
+	return site ? new URL(rel, site).href : rel;
 }
 
 export function homePath(locale: Locale): string {

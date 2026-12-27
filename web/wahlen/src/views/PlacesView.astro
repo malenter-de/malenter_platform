@@ -2,10 +2,12 @@
 // Places overview rendered at `/orte/` and `/en/places/`.
 // Lists every place in the exact order of `listPlaces`, with entitled voters of
 // the last election, its assigned polling districts, and any unresolved elections.
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, PlaceList } from "../lib/api/client.ts";
 import { homePath, placesPath } from "../lib/pages.ts";
 import { buildPlacesOverview } from "../lib/places-view-models.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -22,6 +24,7 @@ const dataLang = locale === "de" ? undefined : "de";
 
 const overview = buildPlacesOverview(placeList, catalogue, locale);
 const heading = fill(t.places.heading, { municipality: catalogue.area.name });
+const termTracker = createPageTermTracker(locale, "places");
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -35,7 +38,7 @@ const trailItems = [
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead">{t.places.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.places.lead, termTracker)} /></p>
 		</div>
 
 		{overview.places.length > 0 ? (
@@ -49,13 +52,20 @@ const trailItems = [
 							{place.hasBreak && <span class="badge">{t.places.breakBadge}</span>}
 						</div>
 						<p class="place-card-entitled tnum">
-							{fill(t.places.entitledIn, {
-								entitled: place.entitledText,
-								election: place.entitledInTitle,
-							})}
+							<TermText
+								segments={annotateTextWithTerms(
+									fill(t.places.entitledIn, {
+										entitled: place.entitledText,
+										election: place.entitledInTitle,
+									}),
+									termTracker,
+								)}
+							/>
 						</p>
 						<p class="place-card-meta">
-							<span>{place.districtsText}</span>
+							<span>
+								<TermText segments={annotateTextWithTerms(place.districtsText, termTracker)} />
+							</span>
 							{" · "}
 							<span class="tnum">{place.electionsCountText}</span>
 						</p>
@@ -75,7 +85,9 @@ const trailItems = [
 				<h2 id="unresolved-heading" class="display-lg">
 					{t.places.unresolvedHeading}
 				</h2>
-				<p class="lead">{t.places.unresolvedLead}</p>
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.places.unresolvedLead, termTracker)} />
+				</p>
 			</div>
 
 			<ul class="unresolved-list">
@@ -91,7 +103,9 @@ const trailItems = [
 							)}
 							{item.dateLabel && <span class="unresolved-date">{item.dateLabel}</span>}
 						</div>
-						<p class="unresolved-reason">{item.reason}</p>
+						<p class="unresolved-reason">
+							<TermText segments={annotateTextWithTerms(item.reason, termTracker)} />
+						</p>
 					</li>
 				))}
 			</ul>

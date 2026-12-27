@@ -351,12 +351,17 @@ The workflow:
 3. Runs `pnpm --dir web/wahlen run check` and builds `web/wahlen` from the
    unpacked release.
    [web/wahlen/scripts/live-build.mjs](../../web/wahlen/scripts/live-build.mjs)
-   emits `dist/sitemap.xml` (every German and English page with hreflang
-   counterparts), `dist/robots.txt`, and `dist/.htaccess` (canonical 301 HTTPS
-   redirect keeping path and query, `Options -Indexes`, `ErrorDocument 404`,
-   hidden `.deploy-manifest.json`, `text/calendar; charset=utf-8` for `.ics`,
-   long cache for `/_astro/`, short cache for pages, security headers, and a
-   script-hashed Content-Security-Policy).
+   stages the frozen API answers and any open release files under
+   `dist/daten/wahlen/<label>/`, and emits `dist/sitemap.xml` (every German
+   and English page with hreflang counterparts), `dist/robots.txt`, and
+   `dist/.htaccess` (canonical 301 HTTPS redirect keeping path and query,
+   `Options -Indexes`, `ErrorDocument 404`, hidden `.deploy-manifest.json`,
+   `text/calendar; charset=utf-8` for `.ics`, `application/yaml; charset=utf-8`
+   for `.yaml`, long immutable cache for `/_astro/` and
+   `/daten/wahlen/<label>/`, short `no-cache` for pages, `llms.txt`, and
+   `openapi.yaml`, `Access-Control-Allow-Origin: *` for release data files,
+   `openapi.yaml`, and `llms.txt`, security headers, and a script-hashed
+   Content-Security-Policy).
 4. Uploads `dist/` via
    [scripts/deploy-upload.sh](../../scripts/deploy-upload.sh), which invokes
    [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
@@ -369,8 +374,10 @@ The workflow:
    (read-only, sequential, neutral User-Agent) against `[portals.wahlen].site`
    to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
    301 redirect, 404 page, TLS certificate validity (at least 14 days), the
-   release label named by both start pages (`/` and `/en/`), and every internal
-   link on `/`.
+   release label named by both start pages (`/` and `/en/`), every internal
+   link on `/`, linked `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`, and a
+   sample of up to three linked `/daten/wahlen/<label>/…` release files
+   (`manifest.json`, one frozen JSON answer, and one open CSV or Parquet file).
 6. Always writes a deploy summary to the GitHub Actions run summary.
 
 ### 6.4 What a red run means

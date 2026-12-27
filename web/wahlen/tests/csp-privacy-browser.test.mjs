@@ -48,6 +48,12 @@ const EVERY_PAGE_KIND = [
 	"/en/dates/",
 	"/abstimmungen/",
 	"/en/direct-votes/",
+	"/daten/",
+	"/en/data/",
+	"/methode/",
+	"/en/method/",
+	"/glossar/",
+	"/en/glossary/",
 	"/does-not-exist-404/",
 ];
 

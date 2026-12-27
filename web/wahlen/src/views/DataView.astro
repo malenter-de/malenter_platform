@@ -1,0 +1,593 @@
+---
+// Sources and data view rendered at `/daten/` and `/en/data/`.
+// Shows the release files (top three first, rest folded; clear notice + link
+// to the release when the archive holds no files), frozen read-API addresses
+// with a worked example, OpenAPI and llms.txt links, version/date, and citation.
+import TermText from "../components/TermText.astro";
+import { copy } from "../copy/index.ts";
+import type { DataGuideModel } from "../lib/data-models.ts";
+import { dataPath, homePath, llmsPath, methodPath, OPENAPI_PATH } from "../lib/pages.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import LicenceLink from "../shared/LicenceLink.astro";
+import type { Locale } from "../shared/locales.ts";
+import { fill, tokenize } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	model: DataGuideModel;
+}
+
+const { locale, model } = Astro.props;
+const t = copy[locale];
+const d = t.data;
+const tracker = createPageTermTracker(locale, "data");
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: d.heading, href: dataPath(locale) },
+];
+
+const moreFilesLabel =
+	model.moreFiles.length === 1 ? d.moreFilesToggleSingular : fill(d.moreFilesToggle, { count: model.moreFiles.length });
+const workedCatalogueCmd = `curl -s "${model.workedCatalogueUrl}"`;
+const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElectionUrl}"` : null;
+---
+
+<section class="section" data-data-page>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="page-head">
+			<h1 class="display-xl">{d.heading}</h1>
+			<p class="lead"><TermText segments={annotateTextWithTerms(d.lead, tracker)} /></p>
+		</header>
+
+		<nav class="wa-jump-nav" aria-label={d.jumpNavLabel} data-data-jump-nav>
+			<ul class="wa-jump-list">
+				<li><a href="#downloads">{d.downloadsHeading}</a></li>
+				<li><a href="#api">{d.apiHeading}</a></li>
+				<li><a href="#release-heading">{d.releaseHeading}</a></li>
+				<li><a href="#cite">{d.citeHeading}</a></li>
+			</ul>
+		</nav>
+	</div>
+</section>
+
+<section id="downloads" class="section rule-top" aria-labelledby="downloads-heading" data-downloads-section>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<h2 id="downloads-heading" class="display-lg">{d.downloadsHeading}</h2>
+			<p class="data-prose">
+				{tokenize(d.downloadsIntro).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "licence" ? (
+						<LicenceLink id={model.licenceId} locale={locale} class="inline-link" />
+					) : null,
+				)}
+			</p>
+		</div>
+
+		{model.allFiles.length > 0 ? (
+			<>
+				<ul class="file-list" data-primary-files>
+					{model.primaryFiles.map((file) => (
+						<li class="file-card arbo-surface" data-dataset-file={file.path}>
+							<div class="file-head">
+								<a class="file-link mono" href={file.href} data-dataset-file-link>
+									{file.path}
+								</a>
+								<div class="file-badges tnum">
+									<span class="badge badge-accent">{file.formatLabel}</span>
+									<span class="badge">{file.sizeText}</span>
+									<span class="badge">{file.licenceName}</span>
+								</div>
+							</div>
+							<p class="file-desc">
+								<TermText segments={annotateTextWithTerms(file.description, tracker)} />
+							</p>
+						</li>
+					))}
+				</ul>
+
+				{model.moreFiles.length > 0 && (
+					<details class="more-files-fold" data-more-files>
+						<summary class="more-files-summary">{moreFilesLabel}</summary>
+						<ul class="file-list more-files-list">
+							{model.moreFiles.map((file) => (
+								<li class="file-card arbo-surface" data-dataset-file={file.path}>
+									<div class="file-head">
+										<a class="file-link mono" href={file.href} data-dataset-file-link>
+											{file.path}
+										</a>
+										<div class="file-badges tnum">
+											<span class="badge">{file.formatLabel}</span>
+											<span class="badge">{file.sizeText}</span>
+											<span class="badge">{file.licenceName}</span>
+										</div>
+									</div>
+									<p class="file-desc">
+										<TermText segments={annotateTextWithTerms(file.description, tracker)} />
+									</p>
+								</li>
+							))}
+						</ul>
+					</details>
+				)}
+			</>
+		) : (
+			<div class="empty-files-card arbo-surface" data-downloads-empty>
+				<p class="data-prose">{d.downloadsEmptyNotice}</p>
+				<p class="empty-files-link-row">
+					<a
+						class="text-link"
+						href={model.githubReleaseUrl}
+						rel="noopener noreferrer external"
+						data-release-archive-link
+					>
+						{fill(d.downloadsEmptyReleaseLink, { tag: model.releaseTag, host: model.githubHost })}
+					</a>
+					<span class="leaving-hint">{d.downloadsEmptyLeaving}</span>
+				</p>
+			</div>
+		)}
+	</div>
+</section>
+
+<section id="api" class="section rule-top" aria-labelledby="api-heading" data-api-section>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<h2 id="api-heading" class="display-lg">{d.apiHeading}</h2>
+			<p class="data-prose"><TermText segments={annotateTextWithTerms(d.apiIntro, tracker)} /></p>
+			<p class="api-prefix-line">
+				<span>{d.apiPrefixLabel}</span>{" "}
+				<code class="mono code-chip" data-api-prefix>{model.apiPrefixRoute}</code>
+			</p>
+		</div>
+
+		<ul class="file-list" data-machine-files>
+			<li class="file-card arbo-surface">
+				<div class="file-head">
+					<a class="file-link mono" href={OPENAPI_PATH} data-machine-link>{OPENAPI_PATH}</a>
+					<span class="badge badge-accent">OpenAPI 3.1 (YAML)</span>
+				</div>
+				<p class="file-desc">{d.apiOpenApiDesc}</p>
+			</li>
+			<li class="file-card arbo-surface">
+				<div class="file-head">
+					<a class="file-link mono" href={llmsPath("de")} data-machine-link>{llmsPath("de")}</a>
+					<span class="badge">Text · DE</span>
+				</div>
+				<p class="file-desc">{d.apiLlmsDeDesc}</p>
+			</li>
+			<li class="file-card arbo-surface">
+				<div class="file-head">
+					<a class="file-link mono" href={llmsPath("en")} data-machine-link>{llmsPath("en")}</a>
+					<span class="badge">Text · EN</span>
+				</div>
+				<p class="file-desc">{d.apiLlmsEnDesc}</p>
+			</li>
+		</ul>
+
+		<article class="worked-card arbo-surface" data-worked-example>
+			<h3 class="display-md">{d.workedHeading}</h3>
+			<p class="data-prose">{d.workedLead}</p>
+			<p class="worked-step">{d.workedStep1}</p>
+			<p class="code-block mono"><code>{workedCatalogueCmd}</code></p>
+			{workedElectionCmd && model.workedElectionTitle && (
+				<>
+					<p class="worked-step">{fill(d.workedStep2, { title: model.workedElectionTitle })}</p>
+					<p class="code-block mono">
+						<code>{workedElectionCmd}</code>
+					</p>
+				</>
+			)}
+			<p class="data-prose"><TermText segments={annotateTextWithTerms(d.workedFieldsNote, tracker)} /></p>
+		</article>
+
+		<div class="section-head-block">
+			<h3 class="display-md">{d.apiEndpointsHeading}</h3>
+			<p class="data-prose">
+				<TermText
+					segments={annotateTextWithTerms(
+						fill(model.allFiles.length > 0 ? d.apiRunningOnlyNote : d.apiRunningOnlyEmptyNote, { ars: model.ars }),
+						tracker,
+					)}
+				/>
+			</p>
+		</div>
+
+		<dl class="api-endpoints-list">
+			{model.endpoints.map((ep) => (
+				<div class="api-endpoint-card arbo-surface">
+					<dt>
+						<a class="api-endpoint-link mono" href={ep.url} data-frozen-api-link>
+							{ep.url}
+						</a>
+					</dt>
+					<dd>
+						<TermText segments={annotateTextWithTerms(ep.description, tracker)} />
+					</dd>
+				</div>
+			))}
+		</dl>
+	</div>
+</section>
+
+<section id="release-heading" class="section rule-top" aria-labelledby="release-title" data-release-section>
+	<div class="wrap section-stack">
+		<h2 id="release-title" class="display-lg">{d.releaseHeading}</h2>
+		<dl class="meta-grid arbo-surface">
+			<div>
+				<dt>{d.releaseLabel}</dt>
+				<dd class="mono" data-release-label={model.releaseLabel}>{model.releaseLabel}</dd>
+			</div>
+			<div>
+				<dt>{d.releaseDate}</dt>
+				<dd><time datetime={model.releaseDateIso}>{model.releaseDateFormatted}</time></dd>
+			</div>
+			<div>
+				<dt>{d.releaseLicence}</dt>
+				<dd>
+					<LicenceLink id={model.licenceId} locale={locale} class="inline-link" />
+					{model.licenceFileHref && (
+						<span class="licence-file-sub">
+							<a class="inline-link" href={model.licenceFileHref}>
+								{d.releaseLicenceFile}
+							</a>
+						</span>
+					)}
+				</dd>
+			</div>
+			<div>
+				<dt>{d.releaseCodeLicence}</dt>
+				<dd>{d.releaseCodeLicenceValue}</dd>
+			</div>
+			<div>
+				<dt>{d.releaseArs}</dt>
+				<dd class="mono" data-ars>{model.ars}</dd>
+			</div>
+			<div>
+				<dt>{d.releaseCoverage}</dt>
+				<dd class="tnum">
+					{model.coverageText}
+					{model.placesCountText && ` · ${model.placesCountText}`}
+				</dd>
+			</div>
+		</dl>
+	</div>
+</section>
+
+<section id="cite" class="section rule-top" aria-labelledby="cite-heading" data-cite-section>
+	<div class="wrap section-stack">
+		<div class="section-head-block">
+			<h2 id="cite-heading" class="display-lg">{d.citeHeading}</h2>
+			<p class="data-prose">{d.citeLead}</p>
+		</div>
+
+		<div class="cite-box arbo-surface">
+			<p class="cite-label">{d.citeExampleLabel}</p>
+			<blockquote class="cite-quote" data-cite-text>{model.citationText}</blockquote>
+			<p class="data-prose">{model.allFiles.length > 0 ? d.citePublisherNote : d.citePublisherEmptyNote}</p>
+		</div>
+
+		<p class="method-followup">
+			<a class="text-link" href={methodPath(locale)}> {d.methodLinkText}&#x2060;<span aria-hidden="true">›</span> </a>
+		</p>
+	</div>
+</section>
+
+<style>
+.wa-jump-nav {
+	margin-top: 0.25rem;
+}
+
+.wa-jump-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.wa-jump-list a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--arbo-target);
+	padding-inline: 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font: 560 0.88rem / 1.2 var(--body);
+	text-decoration: none;
+}
+
+.wa-jump-list a:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.data-prose {
+	margin: 0;
+	color: var(--muted);
+	max-width: 72ch;
+	font-size: 0.94rem;
+	line-height: 1.6;
+}
+
+.file-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.file-card {
+	padding: 0.95rem 1.15rem;
+	display: grid;
+	gap: 0.4rem;
+}
+
+.file-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 0.75rem;
+}
+
+.file-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.96rem;
+	font-weight: 640;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.file-link:hover {
+	color: var(--blue-hover);
+}
+
+.file-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.file-desc {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+	max-width: 72ch;
+}
+
+.more-files-fold {
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	padding: 0.25rem 0.9rem;
+}
+
+.more-files-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: var(--arbo-target);
+	cursor: pointer;
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--blue);
+	list-style: none;
+}
+
+.more-files-summary::-webkit-details-marker {
+	display: none;
+}
+
+.more-files-summary::before {
+	content: "▸";
+	flex: none;
+	color: var(--area-text);
+}
+
+.more-files-fold[open] > .more-files-summary::before {
+	content: "▾";
+}
+
+.more-files-list {
+	padding-block: 0.65rem 0.75rem;
+}
+
+.empty-files-card {
+	padding: 1.1rem 1.25rem;
+	display: grid;
+	gap: 0.65rem;
+}
+
+.empty-files-link-row {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.75rem;
+}
+
+.leaving-hint {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.api-prefix-line {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.5rem;
+}
+
+.code-chip {
+	padding: 0.14rem 0.45rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-size: 0.84rem;
+	overflow-wrap: anywhere;
+}
+
+.worked-card {
+	padding: clamp(1rem, 2.8vw, 1.5rem);
+	display: grid;
+	gap: 0.65rem;
+}
+
+.worked-step {
+	margin: 0;
+	font-size: 0.9rem;
+	font-weight: 580;
+	color: var(--ink);
+}
+
+.code-block {
+	margin: 0;
+	padding: 0.75rem 0.9rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--ink);
+	font-size: 0.82rem;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.api-endpoints-list {
+	margin: 0;
+	display: grid;
+	gap: 0.65rem;
+}
+
+.api-endpoint-card {
+	padding: 0.85rem 1.05rem;
+	display: grid;
+	gap: 0.3rem;
+}
+
+.api-endpoint-link {
+	display: inline-block;
+	padding-block: 0.35rem;
+	font-size: 0.84rem;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.api-endpoint-link:hover {
+	color: var(--blue-hover);
+}
+
+.api-endpoint-card dd {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.meta-grid {
+	margin: 0;
+	padding: 1.15rem 1.3rem;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: 0.9rem 1.35rem;
+}
+
+.meta-grid dt {
+	font-size: 0.82rem;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+.meta-grid dd {
+	margin: 0.2rem 0 0;
+	font-size: 0.95rem;
+	font-weight: 600;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+
+.licence-file-sub {
+	display: block;
+	margin-top: 0.25rem;
+	font-size: 0.84rem;
+	font-weight: 500;
+}
+
+.cite-box {
+	padding: 1.1rem 1.25rem;
+	display: grid;
+	gap: 0.6rem;
+}
+
+.cite-label {
+	margin: 0;
+	font-size: 0.84rem;
+	font-weight: 620;
+	color: var(--muted);
+}
+
+.cite-quote {
+	margin: 0;
+	padding: 0.75rem 0.95rem;
+	border-inline-start: 3px solid var(--area);
+	background: var(--surface-2);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	color: var(--ink);
+	font-size: 0.92rem;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+
+.method-followup {
+	margin: 0;
+}
+
+@media print {
+	.wa-jump-nav {
+		display: none;
+	}
+
+	.file-card,
+	.worked-card,
+	.api-endpoint-card,
+	.cite-box {
+		break-inside: avoid;
+	}
+
+	.meta-grid {
+		display: block;
+	}
+
+	.meta-grid > div + div {
+		margin-top: 0.65rem;
+	}
+}
+
+@media (forced-colors: active) {
+	.wa-jump-list a,
+	.code-chip,
+	.code-block,
+	.more-files-fold,
+	.cite-quote {
+		border: 1px solid CanvasText;
+	}
+}
+</style>
