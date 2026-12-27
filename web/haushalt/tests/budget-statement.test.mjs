@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
+import ts from "typescript";
 import { getColumnFigure, indexLensTree, isPreliminaryFigureKind, resolveYearContext } from "../src/lib/budget.ts";
 import {
 	adaptBudgetLevelStatement,
@@ -535,5 +536,57 @@ test("F5: prepareCashHistoryModel emits semantic cash-flow row fields, never mun
 	assert.ok(row.closingBalanceText?.includes(formatEuroPlain(1_300_000, "de")));
 	for (const forbidden of ["row44", "row45", "row46", "row47", "row48", "row44Text", "row48Text"]) {
 		assert.equal(Object.hasOwn(row, forbidden), false, `CashTableRow must not expose legacy key ${forbidden}`);
+	}
+});
+
+test("L2 & L3: neutral statement.ts interfaces carry neither municipal source names nor unused notice fields", () => {
+	const statementPath = path.join(pkgRoot, "src/lib/statement.ts");
+	const program = ts.createProgram([statementPath], {
+		noEmit: true,
+		skipLibCheck: true,
+		moduleResolution: ts.ModuleResolutionKind.Bundler,
+	});
+	const checker = program.getTypeChecker();
+	const sourceFile = program.getSourceFile(statementPath);
+	assert.ok(sourceFile, "TypeScript program must load src/lib/statement.ts");
+
+	const propsOf = (interfaceName) => {
+		for (const stmt of sourceFile.statements) {
+			if (ts.isInterfaceDeclaration(stmt) && stmt.name.text === interfaceName) {
+				return new Set(
+					checker
+						.getTypeAtLocation(stmt)
+						.getProperties()
+						.map((sym) => sym.name),
+				);
+			}
+		}
+		assert.fail(`interface ${interfaceName} not found in src/lib/statement.ts`);
+	};
+
+	// L2: neutral debt columns, never municipal source names (Wegweiser / StatOffice).
+	const debtSectionProps = propsOf("DebtHistorySection");
+	assert.ok(debtSectionProps.has("columns"), "DebtHistorySection must expose a neutral columns list");
+	for (const forbidden of ["colWegweiserLabel", "colStatPerResLabel"]) {
+		assert.equal(
+			debtSectionProps.has(forbidden),
+			false,
+			`DebtHistorySection must not name municipal source field ${forbidden}`,
+		);
+	}
+	const debtRowProps = propsOf("DebtHistoryTableRow");
+	assert.ok(debtRowProps.has("cells"), "DebtHistoryTableRow must expose a neutral cells list");
+	for (const forbidden of ["wegweiserPerResident", "statOfficePerResident"]) {
+		assert.equal(
+			debtRowProps.has(forbidden),
+			false,
+			`DebtHistoryTableRow must not name municipal source field ${forbidden}`,
+		);
+	}
+
+	// L3: no unused notice fields on StatementNoticesView.
+	const noticeProps = propsOf("StatementNoticesView");
+	for (const forbidden of ["correctionLines", "movedRefiles"]) {
+		assert.equal(noticeProps.has(forbidden), false, `StatementNoticesView must not expose unused field ${forbidden}`);
 	}
 });
