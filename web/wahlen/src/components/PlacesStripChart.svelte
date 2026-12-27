@@ -274,5 +274,80 @@ const narrowLayout = $derived(
 		</p>
 	{/if}
 
+	{#if model.placesTableFold}
+		{@const fold = model.placesTableFold}
+		<details class="folded-box strip-places-fold" data-strip-places-table>
+			<summary class="folded-summary">
+				<span>{fold.toggleLabel}</span>
+			</summary>
+			<div class="strip-places-fold-body">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+				<section class="table-wrap" tabindex="0" aria-label={fold.ariaLabel}>
+					<table class="data-table tnum">
+						<thead>
+							<tr>
+								<th scope="col">{ct.stripPlacesColPlace}</th>
+								{#if fold.showBasisColumn}
+									<th scope="col">{ct.stripPlacesColBasis}</th>
+								{/if}
+								{#each fold.columns as col (col.id)}
+									<th scope="col" class="col-num" title={col.fullName !== col.shortName ? col.fullName : undefined}>
+										<span class="strip-table-party">
+											<span class={`strip-summary-dot ${col.colourClass}`} aria-hidden="true"></span>
+											<span lang={dataLang}>{col.shortName}</span>
+										</span>
+									</th>
+								{/each}
+							</tr>
+						</thead>
+						<tbody>
+							{#if fold.yardstickRow}
+								<tr class="strip-table-yardstick">
+									<th scope="row">
+										{#if fold.yardstickRow.nameSegments}
+											<TermText segments={fold.yardstickRow.nameSegments} />
+										{:else}
+											{fold.yardstickRow.name}
+										{/if}
+									</th>
+									{#if fold.showBasisColumn}
+										<td>
+											{#if fold.yardstickRow.basisSegments}
+												<TermText segments={fold.yardstickRow.basisSegments} />
+											{:else}
+												{fold.yardstickRow.basisLabel}
+											{/if}
+										</td>
+									{/if}
+									{#each fold.yardstickRow.cells as cell (cell.rowId)}
+										<td class="cell-num">{cell.shareText}</td>
+									{/each}
+								</tr>
+							{/if}
+							{#each fold.rows as row (row.slug)}
+								<tr class:strip-table-current={row.isCurrentPlace}>
+									<th scope="row" lang={dataLang}>{row.name}</th>
+									{#if fold.showBasisColumn}
+										<td>
+											{#if row.basisSegments}
+												<TermText segments={row.basisSegments} />
+											{:else}
+												{row.basisLabel}
+											{/if}
+										</td>
+									{/if}
+									{#each row.cells as cell (cell.rowId)}
+										<td class="cell-num">{cell.shareText}</td>
+									{/each}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</section>
+			</div>
+		</details>
+	{/if}
+
 	<p class="sr-only" aria-live="polite" aria-atomic="true" data-strip-live></p>
 </article>

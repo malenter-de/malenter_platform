@@ -39,6 +39,38 @@ export interface StripPlaceOption {
 	readonly announceText: string;
 }
 
+export interface StripPlacesTableCell {
+	readonly rowId: string;
+	readonly shareText: string;
+	readonly votesText: string;
+	readonly hasVotes: boolean;
+}
+
+export interface StripPlacesTableRow {
+	readonly slug: string;
+	readonly name: string;
+	readonly nameSegments?: readonly TermTextSegment[];
+	readonly isCurrentPlace: boolean;
+	readonly isYardstick: boolean;
+	readonly basisLabel: string;
+	readonly basisSegments?: readonly TermTextSegment[];
+	readonly cells: readonly StripPlacesTableCell[];
+}
+
+export interface StripPlacesTableFold {
+	readonly toggleLabel: string;
+	readonly ariaLabel: string;
+	readonly showBasisColumn: boolean;
+	readonly columns: readonly {
+		readonly id: string;
+		readonly shortName: string;
+		readonly fullName: string;
+		readonly colourClass: string;
+	}[];
+	readonly yardstickRow: StripPlacesTableRow | null;
+	readonly rows: readonly StripPlacesTableRow[];
+}
+
 export interface PlacesStripModel {
 	readonly idPrefix: string;
 	readonly heading: string;
@@ -60,6 +92,7 @@ export interface PlacesStripModel {
 	readonly foldedOmittedSegments?: readonly TermTextSegment[];
 	readonly postalBelowNote: string | null;
 	readonly postalBelowSegments?: readonly TermTextSegment[];
+	readonly placesTableFold: StripPlacesTableFold | null;
 }
 
 function findMatchingContest(
@@ -84,11 +117,12 @@ function resolveStripLead(
 	basis: Basis,
 	hasMixedBases: boolean,
 	hasYardstick: boolean,
+	showElectionContext: boolean,
 	municipality: string,
 	locale: Locale,
 ): string {
 	const ct = copy[locale].charts;
-	if (hasMixedBases) return ct.stripLeadMixed;
+	if (hasMixedBases) return showElectionContext ? ct.stripLeadMixedPlace : ct.stripLeadMixed;
 	if (basis === "ballot_box") {
 		return fill(hasYardstick ? ct.stripLeadBallotBox : ct.stripLeadBallotBoxNoYardstick, { municipality });
 	}
@@ -240,7 +274,14 @@ export function buildPlacesStripModel(params: {
 
 	const resolvedDefault = places.some((p) => p.slug === defaultPlaceSlug) ? defaultPlaceSlug : "";
 	const hasMunicipalityStroke = yardstickContest !== null;
-	const leadText = resolveStripLead(sharedBasis, hasMixedBases, hasMunicipalityStroke, detail.area.name, locale);
+	const leadText = resolveStripLead(
+		sharedBasis,
+		hasMixedBases,
+		hasMunicipalityStroke,
+		showElectionContext,
+		detail.area.name,
+		locale,
+	);
 	const leadSegments = termTracker ? annotateTextWithTerms(leadText, termTracker) : undefined;
 
 	const legendStrokeText = hasMunicipalityStroke
@@ -258,6 +299,78 @@ export function buildPlacesStripModel(params: {
 	const postalBelowNote = showPostalBelowNote && hasPostalUnits ? ct.stripPostalBelowNote : null;
 	const postalBelowSegments =
 		postalBelowNote && termTracker ? annotateTextWithTerms(postalBelowNote, termTracker) : undefined;
+
+	// On /ort/<place>/ there is no PlacesTable below; attach a folded all-places
+	// table inside the card so every dot's share is readable without script and in print.
+	let placesTableFold: StripPlacesTableFold | null = null;
+	if (showElectionContext) {
+		const columns = rows.map((r) => ({
+			id: r.id,
+			shortName: r.shortName,
+			fullName: r.fullName,
+			colourClass: r.colourClass,
+		}));
+		const yardstickLabel =
+			hasMunicipalityStroke && legendStrokeText
+				? fill(sharedBasis === "ballot_box" ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
+						municipality: detail.area.name,
+					})
+				: null;
+		const yardstickRow: StripPlacesTableRow | null =
+			yardstickLabel !== null
+				? {
+						slug: "__yardstick__",
+						name: yardstickLabel,
+						nameSegments: termTracker ? annotateTextWithTerms(yardstickLabel, termTracker) : undefined,
+						isCurrentPlace: false,
+						isYardstick: true,
+						basisLabel: t.basisShort[sharedBasis],
+						basisSegments:
+							hasMixedBases && termTracker ? annotateTextWithTerms(t.basisShort[sharedBasis], termTracker) : undefined,
+						cells: rows.map((r) => {
+							const opt = visibleOptions.find((o) => (o.printed_short ?? o.printed_name) === r.shortName);
+							const muniMatch = opt ? yardstickByKey.get(optionLookupKey(opt)) : undefined;
+							return {
+								rowId: r.id,
+								shareText: r.municipalityShareText ?? ct.readoutNoChange,
+								votesText: muniMatch && muniMatch.votes !== null ? formatCount(muniMatch.votes, locale) : "",
+								hasVotes: Boolean(muniMatch && muniMatch.votes !== null),
+							};
+						}),
+					}
+				: null;
+
+		const placeRows: StripPlacesTableRow[] = (detail.places as readonly PlaceResult[]).map((place) => {
+			const byRow = new Map((summaryAcc.get(place.slug) ?? []).map((item) => [item.rowId, item]));
+			const bLabel = t.basisShort[place.basis];
+			return {
+				slug: place.slug,
+				name: place.name,
+				isCurrentPlace: place.slug === resolvedDefault,
+				isYardstick: false,
+				basisLabel: bLabel,
+				basisSegments: hasMixedBases && termTracker ? annotateTextWithTerms(bLabel, termTracker) : undefined,
+				cells: rows.map((r) => {
+					const item = byRow.get(r.id);
+					return {
+						rowId: r.id,
+						shareText: item ? item.shareText : ct.readoutNoChange,
+						votesText: item ? item.votesText : "",
+						hasVotes: item ? item.hasVotes : false,
+					};
+				}),
+			};
+		});
+
+		placesTableFold = {
+			toggleLabel: ct.stripPlacesTableToggle,
+			ariaLabel: ct.stripPlacesTableAria,
+			showBasisColumn: hasMixedBases,
+			columns,
+			yardstickRow,
+			rows: placeRows,
+		};
+	}
 
 	return {
 		idPrefix: `strip-${detail.election.slug}-${activeContest.kind}`,
@@ -280,6 +393,7 @@ export function buildPlacesStripModel(params: {
 		foldedOmittedSegments,
 		postalBelowNote,
 		postalBelowSegments,
+		placesTableFold,
 	};
 }
 

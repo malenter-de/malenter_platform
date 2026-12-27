@@ -104,6 +104,8 @@ export const chartsEn: ChartsCopy = {
 		"Each dot is one place, the stroke is all of {municipality} (the source does not state whether postal votes are included). All values in percent.",
 	stripLeadMixed:
 		"Each dot is one place (mixed counting basis; each place states its own basis in the table below). All values in percent.",
+	stripLeadMixedPlace:
+		"Each dot is one place (mixed counting basis; each place states its own basis in the expandable table below). All values in percent.",
 	stripSelectLabel: "Highlight a place",
 	stripSelectNone: "All places equal",
 	stripChartAria: "Results by place in percent: {parties}",
@@ -116,4 +118,8 @@ export const chartsEn: ChartsCopy = {
 	stripFoldedOmitted: "Further options under Other are included in the CSV download.",
 	stripPostalBelowNote: "Pooled postal votes are listed in the table below.",
 	stripElectionLink: "Full election result",
+	stripPlacesTableToggle: "Expand all places as a table",
+	stripPlacesTableAria: "All places of this election as a table",
+	stripPlacesColPlace: "Place",
+	stripPlacesColBasis: "Counting basis",
 };

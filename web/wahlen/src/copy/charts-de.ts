@@ -102,6 +102,8 @@ export const chartsDe = {
 		"Jeder Punkt ist ein Ort, der Strich ist ganz {municipality} (ob Briefwahl enthalten ist, gibt die Quelle nicht an). Alle Werte in Prozent.",
 	stripLeadMixed:
 		"Jeder Punkt ist ein Ort (gemischte Zählgrundlage; jeder Ort hat in der Tabelle darunter seine eigene Angabe). Alle Werte in Prozent.",
+	stripLeadMixedPlace:
+		"Jeder Punkt ist ein Ort (gemischte Zählgrundlage; die Angaben je Ort stehen in der aufklappbaren Tabelle darunter). Alle Werte in Prozent.",
 	stripSelectLabel: "Ort hervorheben",
 	stripSelectNone: "Alle Orte gleich",
 	stripChartAria: "Ergebnisse nach Orten in Prozent: {parties}",
@@ -114,6 +116,10 @@ export const chartsDe = {
 	stripFoldedOmitted: "Weitere Wahlvorschläge unter Übrige stehen in der CSV-Datei.",
 	stripPostalBelowNote: "Die gesonderte Briefwahl steht in der Tabelle darunter.",
 	stripElectionLink: "Ganzes Ergebnis der Wahl",
+	stripPlacesTableToggle: "Alle Orte als Tabelle aufklappen",
+	stripPlacesTableAria: "Alle Orte dieser Wahl als Tabelle",
+	stripPlacesColPlace: "Ort",
+	stripPlacesColBasis: "Zählgrundlage",
 };
 
 export type ChartsCopy = typeof chartsDe;

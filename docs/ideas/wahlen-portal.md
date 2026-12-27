@@ -235,12 +235,13 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     election without any comparison prints one sentence with the official
     reason.
   - **Places dot strip ("How differently the places voted")** — above the
-    table of places on One election and for the latest election on One place
-    (with that place chosen): one row per party, one dot per place (stacked
-    vertically where values coincide so every dot stays countable), and a
-    stroke for the whole municipality on the same counting basis as the
-    places; choosing a place from the list or by tapping its dot rings its
-    dots and shows its values in every row.
+    table of places on One election and for the latest election across all
+    kinds on One place (with that place chosen, plus an expandable table of
+    all places for no-script and print completeness): one row per party, one
+    dot per place (stacked vertically without a slot cap where values coincide
+    so every dot stays countable), and a stroke for the whole municipality on
+    the same counting basis as the places; choosing a place from the list or
+    by tapping its dot rings its dots and shows its values in every row.
   - **Lines over elections** — shares or votes across the years on Over the
     years and One place, and turnout and postal-ballot share by election kind
     on Turnout; choosing a year highlights it on the lines and shows that
