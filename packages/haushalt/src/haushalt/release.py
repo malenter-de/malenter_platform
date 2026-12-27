@@ -4831,7 +4831,7 @@ def _fetch_loaded_schedules(
                     LoadedScheduleRow(
                         position=int(rr[1]),
                         row_key=str(rr[2]),
-                        printed_label=str(rr[3]),
+                        printed_label=None if rr[3] is None else str(rr[3]),
                         section=None if rr[4] is None else str(rr[4]),
                         is_total=bool(rr[5]),
                         page=None if rr[6] is None else int(rr[6]),
