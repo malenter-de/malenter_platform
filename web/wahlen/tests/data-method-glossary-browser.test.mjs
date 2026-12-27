@@ -268,6 +268,33 @@ test("populated release build: folded <details data-more-files> opens without sc
 				}
 			}
 		}
+
+		// L1: In a narrow box, "Wahlbezirk" + NBSP + "1" must stay on the exact same line.
+		await browser.setViewport(320, 900);
+		await browser.goto(`${tmpServer.origin}/ort/oberdorf/`);
+		const wrapCheck = await browser.eval(`(() => {
+			const meta = document.querySelector("[data-place-entitled-meta]");
+			if (!meta) return { ok: false, reason: "missing meta" };
+			meta.style.width = "105px";
+			const btn = meta.querySelector('[data-term-trigger="wahlbezirk"]');
+			if (!btn) return { ok: false, reason: "missing wahlbezirk trigger" };
+			const termSpan = btn.closest(".wa-term");
+			const next = termSpan?.nextSibling;
+			if (!next || next.nodeType !== Node.TEXT_NODE) return { ok: false, reason: "missing text sibling" };
+			const range = document.createRange();
+			range.setStart(next, 1);
+			range.setEnd(next, 2);
+			const btnRect = btn.getBoundingClientRect();
+			const numRect = range.getBoundingClientRect();
+			return {
+				ok: Math.abs(btnRect.top - numRect.top) < 4,
+				btnTop: btnRect.top,
+				numTop: numRect.top,
+				keepParent: Boolean(termSpan.closest(".wa-term-keep")),
+			};
+		})()`);
+		assert.equal(wrapCheck.keepParent, true, "Wahlbezirk + NBSP + 1 must live inside .wa-term-keep");
+		assert.equal(wrapCheck.ok, true, `Wahlbezirk and 1 broke onto different lines: ${JSON.stringify(wrapCheck)}`);
 	} finally {
 		if (tmpServer) await tmpServer.close();
 		await rm(tmpBase, { recursive: true, force: true });

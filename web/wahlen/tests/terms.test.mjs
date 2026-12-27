@@ -129,6 +129,21 @@ test("annotateTextWithTerms links each term on its first use only, prefers longe
 	assert.deepEqual(otherTerms, [["uebrige", "Other"]]);
 });
 
+test("L1: annotateTextWithTerms keeps a following NBSP token attached to the term segment", () => {
+	const tracker = createPageTermTracker("de", "test-nbsp");
+	const input = "Wahlbezirk\u00A01 und Wahlbezirke\u00A03, 4";
+	const segments = annotateTextWithTerms(input, tracker);
+
+	const reconstructed = segments
+		.map((s) => (s.kind === "text" ? s.value : `${s.term.label}${s.nbspSuffix ?? ""}`))
+		.join("");
+	assert.equal(reconstructed, input);
+	assert.equal(segments[0]?.kind, "term");
+	assert.equal(segments[0]?.nbspSuffix, "\u00A01");
+	assert.equal(segments[1]?.kind, "text");
+	assert.equal(segments[1]?.value, " und Wahlbezirke\u00A03, 4");
+});
+
 test("L6: package copy names no municipality, county, state, or regional statistical office", async () => {
 	const forbidden = /\b(?:Malente|Ostholstein|Schleswig-Holstein|Statistikamt Nord|wahlen-sh\.de)\b/i;
 	const entries = (await readdir(copyDir)).filter((f) => f.endsWith(".ts")).sort();
