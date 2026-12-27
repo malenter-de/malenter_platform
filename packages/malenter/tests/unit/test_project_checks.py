@@ -3269,6 +3269,40 @@ def test_component_imports_stage_guards_neutral_helpers_extra_suffixes_and_jsdoc
             path.unlink()
 
 
+def test_component_imports_stage_handles_strings_with_comment_markers_and_jsx(
+    tmp_path: Path,
+) -> None:
+    """F8: /* and */ inside string literals cannot mask imports, .jsx is scanned."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    # String literals containing /* and */ must not fool comment stripping into
+    # hiding a forbidden import between them.
+    tricky = comp_dir / "StringMask.ts"
+    tricky.write_text(
+        'const open = "a/*.b";\n'
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        'const close = "c*/d";\n'
+        "export const x = [open, close, resolveYearContext];\n",
+        encoding="utf-8",
+    )
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("StringMask.ts" in v and "../lib/budget.ts" in v for v in violations), violations
+    tricky.unlink()
+
+    # .jsx components must be scanned too.
+    jsx_file = comp_dir / "Bad.jsx"
+    jsx_file.write_text(
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        "export const C = () => resolveYearContext;\n",
+        encoding="utf-8",
+    )
+    jsx_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("Bad.jsx" in v and "../lib/budget.ts" in v for v in jsx_violations), jsx_violations
+    jsx_file.unlink()
+
+
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
     mod = _load_project_checks()
