@@ -644,52 +644,6 @@ export type FlowModel =
 			footnote: FlowFootnoteModel;
 	  };
 
-export interface LevyRowView {
-	id: string;
-	item: string;
-	label: string;
-	labelLang?: string;
-	amountShort: string;
-	amountExact: string;
-	taxShareLabel: string;
-}
-
-export interface LevySourceLinkView {
-	label: string;
-	labelLang?: string;
-	href: string;
-	pagesText: string;
-}
-
-export interface LevyGroupView {
-	anchorId?: string;
-	heading: string;
-	rows: LevyRowView[];
-	totalLabel: string;
-	totalShort: string;
-	totalExact: string;
-	totalTaxShareLabel: string;
-	scopeNote?: string | null;
-	taxOverviewNote?: string | null;
-	gapNote: string | null;
-	unreportedNote: string | null;
-}
-
-export interface PreparedDistrictStateLevies {
-	sectionId: string;
-	heading: string;
-	intro: string;
-	basisNote: string | null;
-	tableRegionLabel: string;
-	colPosition: string;
-	colAmount: string;
-	colTaxShare: string;
-	transfers: LevyGroupView | null;
-	interest: LevyGroupView | null;
-	sourcePrefix: string;
-	sources: LevySourceLinkView[];
-}
-
 export interface DroppedOriginalItemRowView {
 	id: string;
 	itemCode: string;
@@ -1895,7 +1849,6 @@ export type StatementBasis = "plan" | "actual" | "provisional";
 export interface StatementSubject {
 	name: string;
 	nameLang?: string;
-	kind?: string;
 }
 
 export interface StatementNoticesView {
@@ -1921,7 +1874,6 @@ export interface StatementView {
 	course?: StatementCourseView;
 	courseTable?: CourseTableModel;
 	compare?: StatementCompareTableView;
-	table?: StatementTableView;
 	tables?: readonly StatementTableView[];
 	notices?: StatementNoticesView;
 	sources?: readonly SourceCard[];

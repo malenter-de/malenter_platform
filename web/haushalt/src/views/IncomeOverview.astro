@@ -8,7 +8,6 @@
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
-import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
 import InlinePart from "../components/InlinePart.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -93,6 +92,7 @@ import {
 import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, buildTotalsStripItems } from "../lib/view-helpers.ts";
+import DistrictStateLevies from "./DistrictStateLevies.svelte";
 
 interface Props {
 	locale: Locale;

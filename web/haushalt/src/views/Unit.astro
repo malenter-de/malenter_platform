@@ -1023,7 +1023,6 @@ const unitStatement = buildBudgetStatementView({
 	year: fiscalYear,
 	basis: unitIsActual ? (unitIsProvisional ? "provisional" : "actual") : "plan",
 	totals: totalsStrip.items,
-	table: preparedTableViews[0],
 	tables: preparedTableViews,
 	notices: {
 		correctionsAbove: pageCorrections.above,

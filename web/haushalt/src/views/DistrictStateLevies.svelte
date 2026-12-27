@@ -3,7 +3,7 @@
 // to the district and the state"): renders the backend `getIncome` levies block
 // (transfer levies with share of the year's taxes, plus loan interest).
 // Pure presentation component: imports no catalogue, locale module or formatter.
-import type { PreparedDistrictStateLevies } from "../lib/statement.ts";
+import type { PreparedDistrictStateLevies } from "../lib/income.ts";
 
 interface Props {
 	model: PreparedDistrictStateLevies;

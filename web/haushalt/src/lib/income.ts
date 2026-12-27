@@ -62,11 +62,8 @@ import type {
 	ExplorerRow,
 	ExplorerSegment,
 	ItemCourseBasis,
-	LevyGroupView,
-	LevySourceLinkView,
 	OuterRingProps,
 	PreparedAccountsItemsTable,
-	PreparedDistrictStateLevies,
 	PreparedItemsCourse,
 } from "./statement.ts";
 import { sumSentence, unitGapSentence } from "./sum-sentence.ts";
@@ -1188,6 +1185,52 @@ export function prepareAccountsIncomeKindView(params: {
 		accountsTableModel,
 		allPages,
 	};
+}
+
+export interface LevyRowView {
+	id: string;
+	item: string;
+	label: string;
+	labelLang?: string;
+	amountShort: string;
+	amountExact: string;
+	taxShareLabel: string;
+}
+
+export interface LevySourceLinkView {
+	label: string;
+	labelLang?: string;
+	href: string;
+	pagesText: string;
+}
+
+export interface LevyGroupView {
+	anchorId?: string;
+	heading: string;
+	rows: LevyRowView[];
+	totalLabel: string;
+	totalShort: string;
+	totalExact: string;
+	totalTaxShareLabel: string;
+	scopeNote?: string | null;
+	taxOverviewNote?: string | null;
+	gapNote: string | null;
+	unreportedNote: string | null;
+}
+
+export interface PreparedDistrictStateLevies {
+	sectionId: string;
+	heading: string;
+	intro: string;
+	basisNote: string | null;
+	tableRegionLabel: string;
+	colPosition: string;
+	colAmount: string;
+	colTaxShare: string;
+	transfers: LevyGroupView | null;
+	interest: LevyGroupView | null;
+	sourcePrefix: string;
+	sources: LevySourceLinkView[];
 }
 
 /** Prepare pre-formatted props for DistrictStateLevies.svelte purely from API `DistrictStateLevies`. */

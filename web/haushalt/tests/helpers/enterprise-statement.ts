@@ -284,7 +284,6 @@ export function buildEnterpriseStatement(locale: Locale): StatementView {
 		subject: {
 			name: subjectName,
 			nameLang: locale === "en" ? "de" : undefined,
-			kind: locale === "de" ? "Kommunales Unternehmen" : "Municipal enterprise",
 		},
 		year,
 		basis,
@@ -343,7 +342,6 @@ export function buildEnterpriseStatement(locale: Locale): StatementView {
 			heldBackNotes: [],
 			rows: compareRows,
 		},
-		table,
 		tables: [table],
 	};
 }
@@ -477,8 +475,11 @@ export function buildEnterpriseDebtSection(locale: Locale): DebtHistorySection {
 							label: locale === "de" ? "Verbindlichkeiten" : "Liabilities",
 							unitLabel: "€",
 							colorSlot: "neutral",
-							colorShade: "1",
-							kind: "accounts",
+							colorShade: 1,
+							lineStyle: "solid",
+							markerShape: "circle",
+							seriesKind: "accounts",
+							connectLine: true,
 							breakYears: [],
 							gapYears: [],
 							points: [

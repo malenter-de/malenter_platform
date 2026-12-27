@@ -2328,7 +2328,6 @@ export interface BudgetStatementInput {
 	course?: StatementCourseView;
 	courseTable?: CourseTableModel;
 	compare?: StatementCompareTableView;
-	table?: StatementTableView;
 	tables?: readonly StatementTableView[];
 	notices?: StatementNoticesView;
 	sources?: readonly SourceCard[];
@@ -2349,7 +2348,6 @@ export function buildBudgetStatementView(input: BudgetStatementInput): Statement
 		...(input.course !== undefined ? { course: input.course } : {}),
 		...(input.courseTable !== undefined ? { courseTable: input.courseTable } : {}),
 		...(input.compare !== undefined ? { compare: input.compare } : {}),
-		...(input.table !== undefined ? { table: input.table } : {}),
 		...(input.tables !== undefined ? { tables: input.tables } : {}),
 		...(input.notices !== undefined ? { notices: input.notices } : {}),
 		...(input.sources !== undefined ? { sources: input.sources } : {}),

@@ -12,6 +12,7 @@ import type {
 	StatementCompareTableView,
 	StatementCourseView,
 	StatementPartsView,
+	StatementSubject,
 	StatementTableView,
 	StatementView,
 } from "../src/lib/statement.ts";
@@ -29,6 +30,8 @@ export type EnterpriseAdapterContract = AssertMutualAssignable<
 	ReturnType<typeof buildEnterpriseStatement>,
 	StatementView
 >;
+export type NoDuplicateTableField = "table" extends keyof StatementView ? never : true;
+export type NoUnreadSubjectKindField = "kind" extends keyof StatementSubject ? never : true;
 
 export const _statementContracts: [
 	PartsContract,
@@ -37,4 +40,6 @@ export const _statementContracts: [
 	TableContract,
 	BudgetAdapterContract,
 	EnterpriseAdapterContract,
-] = [true, true, true, true, true, true];
+	NoDuplicateTableField,
+	NoUnreadSubjectKindField,
+] = [true, true, true, true, true, true, true, true];
