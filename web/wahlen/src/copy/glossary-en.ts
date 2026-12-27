@@ -123,11 +123,11 @@ export const glossaryEn: GlossaryCopy = {
 				"The locally elected council of the municipality that decides bylaws, the budget, and local projects.",
 		},
 		{
-			id: "fraktion",
-			term: "Political group / voter group",
-			germanTerm: "Fraktion / Wählergruppe",
+			id: "waehlergruppe",
+			term: "Voter group",
+			germanTerm: "Wählergruppe",
 			definition:
-				"A group of elected members from one party or local voter association working together on the municipal council.",
+				"A local association of residents that stands in a municipal election without being a political party.",
 		},
 		{
 			id: "direktmandat",

@@ -12,7 +12,7 @@ export const methodDe = {
 		heading: "Von der amtlichen Datei zur Zahl",
 		paragraphs: [
 			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Am Wahlabend verweisen wir auf die Seiten der Wahlleitungen; eigene Zahlen folgen erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
-			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber.",
+			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber – oder, falls die Seite dort nicht mehr abrufbar ist, zu einer archivierten Kopie.",
 		],
 		publishersLead: "Herausgeber in dieser Veröffentlichung:",
 		linkDataLabel: "Alle Dateien und Quellen auf „Quellen und Daten“",
@@ -52,7 +52,7 @@ export const methodDe = {
 		paragraphs: [
 			"Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber in Dörfern und Ortsteilen.",
 			"Deshalb ordnen wir jeden Wahlbezirk anhand archivierter amtlicher Straßenverzeichnisse, Wahllokale und Wahlberechtigtenzahlen seinem Ort zu; bei älteren Wahlen ohne archiviertes Straßenverzeichnis kennzeichnet die Beleg-Tabelle am Ort die Zuordnung offen als plausibel, aber nicht urkundlich belegt. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
-			"Ändern sich Zuschnitt oder Nummerierung, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte der Wahlbezirke bietet das Portal bislang noch nicht; stattdessen zeigt jeder Ort seine zugeordneten Bezirke und Belege als Tabelle.",
+			"Ändern sich Zuschnitt, Nummerierung oder Zählgrundlage, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte der Wahlbezirke bietet das Portal bislang noch nicht; stattdessen zeigt jeder Ort seine zugeordneten Bezirke und Belege als Tabelle.",
 		],
 		linkPlacesLabel: "Alle Orte und ihre Wahlbezirke",
 		linkPlaceMembershipLabel: "Bezirk-Zuordnung und Belege am Beispiel {place}",

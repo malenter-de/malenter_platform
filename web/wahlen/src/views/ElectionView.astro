@@ -53,6 +53,7 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `election-${detail.election.slug}`);
 const readerNotes = extractElectionNotes(detail, locale);
+// Election-wide flag: ElectionDetail.notes is election-level and no release mixes summed and printed sibling contests.
 const validAddedUp = hasSummedValidVotes(detail);
 
 const activeContest = pickContest(detail, contestKind, contestIndex);

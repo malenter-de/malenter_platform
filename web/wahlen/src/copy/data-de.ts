@@ -7,7 +7,7 @@ export const dataDe = {
 	jumpNavLabel: "Abschnitte auf dieser Seite",
 	downloadsHeading: "Datensatz-Dateien",
 	downloadsIntro:
-		"Du kannst den gesamten Datensatz frei weiterverwenden (Lizenz: {licence}). Die drei meistgenutzten Tabellen stehen oben, alle weiteren Dateien lassen sich aufklappen.",
+		"Du kannst den gesamten Datensatz frei weiterverwenden (Lizenz: {licence}). Die drei Tabellen für den schnellen Einstieg stehen oben, alle weiteren Dateien lassen sich aufklappen.",
 	moreFilesToggle:
 		"Weitere {count} Dateien dieser Veröffentlichung anzeigen (Parquet, Bezirke, Sitze, Quellen, Prüfungen)",
 	moreFilesToggleSingular: "1 weitere Datei dieser Veröffentlichung anzeigen",
@@ -50,12 +50,13 @@ export const dataDe = {
 			"Maschinenlesbare Beschreibung aller zwölf CSV-Tabellen mit Spalten, Einheiten und Codes (Frictionless).",
 		"manifest.json":
 			"Verzeichnis dieser Veröffentlichung mit Version, Quellenübersicht sowie Größe und SHA-256 jeder Datei.",
-		"LICENSE.txt": "Vollständiger Lizenztext ({licence}) samt Quellen- und Nutzungsbedingungen aller Herausgeber.",
+		"LICENSE.txt":
+			"Lizenz- und Quellenhinweis ({licence}) mit Link zur Lizenz sowie Angaben und Nutzungsbedingungen aller Herausgeber.",
 	} as Record<string, string>,
 	fileDescriptionFallback: "Offene Datei dieser Veröffentlichung ({licence}).",
 	apiHeading: "Lese-Schnittstelle (API) und maschinenlesbare Dateien",
 	apiIntro:
-		"Jede Antwort der Lese-Schnittstelle liegt als feste JSON-Datei unter dieser Veröffentlichung. Hänge einfach „.json“ an einen Pfad aus der Liste unten oder aus der OpenAPI-Beschreibung an (dort als statische Datei markiert).",
+		"Jede eingefrorene Antwort der Lese-Schnittstelle liegt als feste JSON-Datei unter dieser Veröffentlichung. Hänge einfach „.json“ an einen Pfad aus der Liste unten oder aus der OpenAPI-Beschreibung an (dort als statische Datei markiert).",
 	apiPrefixLabel: "Pfad-Präfix dieser Veröffentlichung:",
 	apiOpenApiDesc:
 		"Maschinenlesbare Beschreibung aller Abrufadressen und Felder (OpenAPI 3.1), gebunden an diese Veröffentlichung.",
@@ -89,7 +90,7 @@ export const dataDe = {
 	releaseLabel: "Version (Release)",
 	releaseDate: "Veröffentlicht am",
 	releaseLicence: "Datenlizenz",
-	releaseLicenceFile: "Vollständiger Lizenz- und Quellenhinweis (LICENSE.txt)",
+	releaseLicenceFile: "Lizenz- und Quellenhinweis (LICENSE.txt)",
 	releaseCodeLicence: "Code-Lizenz",
 	releaseCodeLicenceValue: "MIT",
 	releaseArs: "Amtlicher Regionalschlüssel (ARS)",

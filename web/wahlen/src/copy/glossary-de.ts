@@ -130,11 +130,11 @@ export const glossaryDe = {
 				"Das von den Bürgerinnen und Bürgern gewählte Parlament der Gemeinde, das über Satzungen, Haushalt und Vorhaben entscheidet.",
 		},
 		{
-			id: "fraktion",
-			term: "Fraktion / Wählergruppe",
+			id: "waehlergruppe",
+			term: "Wählergruppe",
 			germanTerm: null,
 			definition:
-				"Ein Zusammenschluss von Mitgliedern einer Partei oder einer örtlichen Liste, die gemeinsam in der Gemeindevertretung arbeiten.",
+				"Eine örtliche Vereinigung von Bürgerinnen und Bürgern, die ohne Parteistatus zu einer Kommunalwahl antritt.",
 		},
 		{
 			id: "direktmandat",

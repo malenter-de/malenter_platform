@@ -9,7 +9,7 @@ export const dataEn: DataCopy = {
 	jumpNavLabel: "Sections on this page",
 	downloadsHeading: "Dataset files",
 	downloadsIntro:
-		"You may freely reuse the full dataset (licence: {licence}). The three files most people want come first; all remaining files unfold below.",
+		"You may freely reuse the full dataset (licence: {licence}). The three core tables come first; all remaining files unfold below.",
 	moreFilesToggle: "Show {count} more release files (Parquet, districts, seats, sources, checks)",
 	moreFilesToggleSingular: "Show 1 more release file",
 	downloadsEmptyNotice:
@@ -48,7 +48,8 @@ export const dataEn: DataCopy = {
 			"Machine-readable Frictionless Data Package describing all twelve CSV tables with columns, units, and codes.",
 		"manifest.json":
 			"Release manifest listing the version, publisher summary, byte size, and SHA-256 digest of every file.",
-		"LICENSE.txt": "Full licence text ({licence}) together with attribution and terms of every publisher.",
+		"LICENSE.txt":
+			"Licence and attribution notice ({licence}) linking to the licence, together with sources and terms of every publisher.",
 	},
 	fileDescriptionFallback: "Open file belonging to this release ({licence}).",
 	apiHeading: "Read API and machine-readable files",
@@ -85,7 +86,7 @@ export const dataEn: DataCopy = {
 	releaseLabel: "Version (release)",
 	releaseDate: "Published on",
 	releaseLicence: "Data licence",
-	releaseLicenceFile: "Full licence and source notice (LICENSE.txt)",
+	releaseLicenceFile: "Licence and source notice (LICENSE.txt)",
 	releaseCodeLicence: "Code licence",
 	releaseCodeLicenceValue: "MIT",
 	releaseArs: "Official regional key (ARS)",

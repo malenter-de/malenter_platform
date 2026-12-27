@@ -13,7 +13,7 @@ export const methodEn: MethodCopy = {
 		heading: "From the official file to the figure",
 		paragraphs: [
 			"This portal shows official election results only – no forecasts, no exit polls, and no political commentary. On election night we point to the returning officers' live pages; our own figures follow with the final result, or at earliest the day after for clearly marked preliminary results.",
-			"Every official original file is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the publisher's own address.",
+			"Every official original file is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the publisher's own address – or, where that page is no longer online, to an archived copy.",
 		],
 		publishersLead: "Publishers in this release:",
 		linkDataLabel: "All files and sources on “Sources and data”",
@@ -53,7 +53,7 @@ export const methodEn: MethodCopy = {
 		paragraphs: [
 			"Official files count by polling districts whose numbers and polling stations can change over the years. Residents, however, think in villages and districts.",
 			"We therefore group each polling district into its place using archived official street lists, polling stations, and entitled-voter counts; for older elections without an archived street list, the place's district-history table marks the assignment openly as plausible rather than document-proven. Where a larger town centre spans several polling districts, we show it as one place first and let you unfold the single districts beneath it.",
-			"Whenever boundaries or numbering change, the line is not smoothed over but drawn as a break in the series with its reason. The portal does not yet include a polling-district map; instead, each place page lists its assigned districts and evidence as a table.",
+			"Whenever boundaries, numbering, or the counting basis change, the line is not smoothed over but drawn as a break in the series with its reason. The portal does not yet include a polling-district map; instead, each place page lists its assigned districts and evidence as a table.",
 		],
 		linkPlacesLabel: "All places and their polling districts",
 		linkPlaceMembershipLabel: "District assignment and evidence for {place}",

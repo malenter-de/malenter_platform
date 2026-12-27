@@ -19,7 +19,11 @@ export function isValidVotesSummedNote(note: { de: string; en: string }): boolea
 	return note.de.includes(VALID_SUMMED_DE) || note.en.toLowerCase().includes(VALID_SUMMED_EN);
 }
 
-/** Return true when `detail` carries a valid-votes figure derived by summing reported options. */
+/**
+ * Return true when `detail` carries a valid-votes figure derived by summing reported options.
+ * Applies election-wide because `ElectionDetail.notes` is election-level and no current release
+ * mixes a summed contest with a printed sibling contest.
+ */
 export function hasSummedValidVotes(detail: ElectionDetail): boolean {
 	const notes = detail.notes ?? [];
 	return notes.some((note) => isValidVotesSummedNote(note));
