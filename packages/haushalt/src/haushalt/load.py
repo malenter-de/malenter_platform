@@ -799,6 +799,7 @@ def map_reading(
     mapped_schedules_unreadable = tuple(
         {
             "page": int(u.page),
+            **({"page_end": int(u.page_end)} if u.page_end is not None else {}),
             "schedule": u.schedule,
             "reason": u.reason,
         }

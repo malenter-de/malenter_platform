@@ -5865,6 +5865,11 @@ def release(
                             "document": item.loaded.sha256,
                             "title": item.loaded.title,
                             "page": int(u["page"]),
+                            **(
+                                {"page_end": int(u["page_end"])}
+                                if u.get("page_end") is not None
+                                else {}
+                            ),
                             "schedule": str(u["schedule"]),
                             "reason": str(u["reason"]),
                         }
@@ -5878,6 +5883,11 @@ def release(
                             "document": supp.document_sha256,
                             "title": supp.title,
                             "page": int(u["page"]),
+                            **(
+                                {"page_end": int(u["page_end"])}
+                                if u.get("page_end") is not None
+                                else {}
+                            ),
                             "schedule": str(u["schedule"]),
                             "reason": str(u["reason"]),
                         }

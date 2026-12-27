@@ -3406,6 +3406,7 @@ def read_schedules_pages(
                         ScheduleUnreadable(
                             schedule=mf.key,
                             page=first_coded,
+                            page_end=block[-1] if len(block) > 1 else None,
                             reason=(
                                 f"{mf.legal_reference} nicht lesbar: codierte Schrift ohne "
                                 f"lesbaren Text auf {span}."
@@ -3424,13 +3425,19 @@ def read_schedules_pages(
                     ]
                     if raster_pages:
                         for mf in missing_forms:
+                            r_span = (
+                                f"den Seiten {raster_pages[0]}–{raster_pages[-1]}"
+                                if len(raster_pages) > 1
+                                else f"Seite {raster_pages[0]}"
+                            )
                             unreadable.append(
                                 ScheduleUnreadable(
                                     schedule=mf.key,
                                     page=raster_pages[0],
+                                    page_end=raster_pages[-1] if len(raster_pages) > 1 else None,
                                     reason=(
                                         f"{mf.legal_reference} nicht lesbar: leere Textschicht "
-                                        f"(Rasterscan) auf Seite {raster_pages[0]}."
+                                        f"(Rasterscan) auf {r_span}."
                                     ),
                                 )
                             )

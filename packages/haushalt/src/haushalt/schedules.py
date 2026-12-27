@@ -2025,17 +2025,18 @@ def build_schedules_answer(
     unreadable_out: list[dict[str, Any]] = []
     for doc in data.documents:
         for entry in doc.schedules_unreadable:
-            unreadable_out.append(
-                {
-                    "plan_year": doc.plan_year,
-                    "supplement": doc.supplement,
-                    "document_sha256": doc.sha256,
-                    "title": doc.title,
-                    "page": int(entry["page"]),
-                    "schedule": str(entry["schedule"]),
-                    "reason": str(entry["reason"]),
-                }
-            )
+            u_item: dict[str, Any] = {
+                "plan_year": doc.plan_year,
+                "supplement": doc.supplement,
+                "document_sha256": doc.sha256,
+                "title": doc.title,
+                "page": int(entry["page"]),
+                "schedule": str(entry["schedule"]),
+                "reason": str(entry["reason"]),
+            }
+            if entry.get("page_end") is not None:
+                u_item["page_end"] = int(entry["page_end"])
+            unreadable_out.append(u_item)
 
     debt_per_res = compute_debt_per_resident(
         schedules_out, ars=ars, population=population, profile=data.profile
