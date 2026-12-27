@@ -860,3 +860,77 @@ def test_release_writes_schedule_tables_csv_with_metadata_and_empty_notices(tmp_
     assert tbl_dicts["reserves_nr4"]["empty_notice_text"] == "Fehlanzeige"
     assert tbl_dicts["reserves_nr4"]["check_status"] == "empty_notice"
     assert tbl_dicts["reserves_nr4"]["footnotes"] == ""
+
+
+def test_release_refuses_pre_0039_loads_with_load_release_freeze_hint(tmp_path: Path) -> None:
+    """Finding 11: cutting a release from loads predating migration 0039 raises ReleaseError."""
+    from haushalt.release import ReleaseError
+    from haushalt.schedules import SCHEDULE_CHECK_REFREEZE_HINT
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000015", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    mapped = _plan_with_financial(2026)
+
+    # Pre-0039 load: 19-column row from haushalt.current_load with schedules_unreadable = NULL.
+    db_pre = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "e" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                mapped,
+            )
+        ],
+    )
+    db_pre._load_meta = [(*meta, None, None) for meta in db_pre._load_meta]
+
+    with pytest.raises(ReleaseError) as exc_info:
+        release(db_pre, inst, released_by="test", out_dir=tmp_path / "rel-pre", topics=())  # type: ignore[arg-type]
+    assert SCHEDULE_CHECK_REFREEZE_HINT in str(exc_info.value)
+    assert "just budget-load" in str(exc_info.value)
+    assert "just budget-release" in str(exc_info.value)
+    assert "just budget-freeze" in str(exc_info.value)
+    assert not db_pre.published_schedule_checks
+
+    # Post-0039 load with schedules_unreadable = [] succeeds even if no schedules are present.
+    db_post = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "f" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                mapped,
+            )
+        ],
+    )
+    db_post._load_meta = [(*meta, None, []) for meta in db_post._load_meta]
+    res_post = release(db_post, inst, released_by="test", out_dir=tmp_path / "rel-post", topics=())  # type: ignore[arg-type]
+    assert res_post.released, format_release_summary(res_post)

@@ -153,6 +153,47 @@ def test_schedule_tables_csv_columns_and_row_serializer() -> None:
     assert row_empty["footnotes"] is None
 
 
+def test_schedule_refreeze_hint_names_load_release_and_freeze() -> None:
+    """Finding 11: operator message instructs to re-run load, release, and freeze."""
+    from haushalt.schedules import SCHEDULE_CHECK_REFREEZE_HINT
+
+    assert "just budget-load" in SCHEDULE_CHECK_REFREEZE_HINT
+    assert "just budget-release" in SCHEDULE_CHECK_REFREEZE_HINT
+    assert "just budget-freeze" in SCHEDULE_CHECK_REFREEZE_HINT
+
+
+def test_row_to_loaded_plan_tracks_pre_0039_schedules_recorded() -> None:
+    """Finding 11: NULL schedules_unreadable marks a load as predating migration 0039."""
+    from datetime import UTC, datetime
+
+    from haushalt.release import _row_to_loaded_plan
+
+    base = (
+        10,
+        1,
+        1,
+        2026,
+        "budget_plan",
+        "Haushaltsplan 2026",
+        "https://example.invalid/2026.pdf",
+        "a" * 64,
+        100,
+        datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+        "0.2.0",
+        None,
+        None,
+        date(2026, 1, 15),
+        [],
+        [],
+        [],
+        None,
+    )
+    pre_0039 = _row_to_loaded_plan((*base, None))
+    post_0039 = _row_to_loaded_plan((*base, []))
+    assert pre_0039.schedules_recorded is False
+    assert post_0039.schedules_recorded is True
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")

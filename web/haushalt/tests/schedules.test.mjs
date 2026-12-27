@@ -183,3 +183,9 @@ test("getReleaseFileList orders schedule_tables.csv before schedules.csv and sch
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("SCHEDULES_REFREEZE_HINT tells the operator to run load, release, and freeze", () => {
+	assert.match(SCHEDULES_REFREEZE_HINT, /budget-load/);
+	assert.match(SCHEDULES_REFREEZE_HINT, /budget-release/);
+	assert.match(SCHEDULES_REFREEZE_HINT, /budget-freeze/);
+});
