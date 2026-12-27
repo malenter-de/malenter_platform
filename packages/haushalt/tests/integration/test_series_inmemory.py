@@ -1192,3 +1192,696 @@ def test_release_checks_loans_against_financial_statement_including_planning_yea
         and c.status == "exact"
         for c in borr_chks
     ), borr_chks
+
+
+def test_release_checks_supplement_and_accounts_debt_flows_against_own_financial_statement(
+    tmp_path: Path,
+) -> None:
+    """Review 1 M1: supplement Nr. 2 checks against haushalt_supplement_overall; plan & accounts against their own statements."""
+    from decimal import Decimal
+
+    from haushalt.schedules import (
+        MappedScheduleAmount,
+        MappedScheduleRow,
+        MappedScheduleTable,
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000017", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+
+    def _overall_result(
+        yr: int, page: int, *, kind: str = "plan", overall: bool = True
+    ) -> tuple[MappedLine, ...]:
+        rows = (
+            (
+                (1, False, ("40",), "Steuern", 100_000),
+                (10, True, (), "Ordentliche Erträge", 100_000),
+                (11, False, ("50",), "Personalaufwendungen", 80_000),
+                (17, True, (), "Ordentliche Aufwendungen", 80_000),
+                (18, True, (), "Ergebnis der laufenden Verwaltungstätigkeit", 20_000),
+                (22, True, (), "Jahresergebnis", 20_000),
+            )
+            if overall
+            else (
+                (1, False, ("40",), "Steuern", 100_000),
+                (10, True, (), "Ordentliche Erträge", 100_000),
+                (11, False, ("50",), "Personalaufwendungen", 80_000),
+                (18, True, (), "Ordentliche Aufwendungen", 80_000),
+                (19, True, (), "Ergebnis der laufenden Verwaltungstätigkeit", 20_000),
+                (23, True, (), "Jahresergebnis vor Rücklagen", 20_000),
+                (26, True, (), "Jahresergebnis", 20_000),
+            )
+        )
+        return tuple(
+            MappedLine(
+                position=idx,
+                row_no=rn,
+                item_no=None,
+                breakdown=None,
+                is_total=is_tot,
+                account_groups=groups,
+                label=lbl,
+                page=page,
+                amounts=(MappedAmount(1, kind, yr, amt),),
+            )
+            for idx, (rn, is_tot, groups, lbl, amt) in enumerate(rows, start=1)
+        )
+
+    def _overall_financial(
+        yr: int,
+        page: int,
+        *,
+        borr_by_yr: dict[int, int],
+        red_by_yr: dict[int, int],
+        kind: str = "plan",
+    ) -> tuple[MappedLine, ...]:
+        base_rows = (
+            (1, False, ("60",), "Steuern", 100_000),
+            (9, True, (), "Einzahlungen lfd.", 100_000),
+            (10, False, ("70",), "Personalauszahlungen", 80_000),
+            (16, True, (), "Auszahlungen lfd.", 80_000),
+            (17, True, (), "Saldo lfd.", 20_000),
+            (18, False, ("68",), "Investitionszuwendungen", 10_000),
+            (26, True, (), "Einzahlungen Investitionen", 10_000),
+            (29, False, ("78",), "Baumaßnahmen", 40_000),
+            (34, True, (), "Auszahlungen Investitionen", 40_000),
+            (35, True, (), "Saldo Investitionen", -30_000),
+            (36, True, (), "Finanzmittelüberschuss/-fehlbetrag", -10_000),
+        )
+        lines = [
+            MappedLine(
+                position=idx,
+                row_no=rn,
+                item_no=None,
+                breakdown=None,
+                is_total=is_tot,
+                account_groups=groups,
+                label=lbl,
+                page=page,
+                amounts=(MappedAmount(1, kind, yr, amt),),
+            )
+            for idx, (rn, is_tot, groups, lbl, amt) in enumerate(base_rows, start=1)
+        ]
+        lines.append(
+            MappedLine(
+                position=100,
+                row_no=37,
+                item_no=None,
+                breakdown=None,
+                is_total=False,
+                account_groups=("692",),
+                label="Aufnahme von Krediten für Investitionen",
+                page=page,
+                amounts=tuple(
+                    MappedAmount(idx + 1, kind, fy, val)
+                    for idx, (fy, val) in enumerate(sorted(borr_by_yr.items()))
+                ),
+            )
+        )
+        lines.append(
+            MappedLine(
+                position=101,
+                row_no=40,
+                item_no=None,
+                breakdown=None,
+                is_total=False,
+                account_groups=("792",),
+                label="Tilgung von Krediten für Investitionen",
+                page=page,
+                amounts=tuple(
+                    MappedAmount(idx + 1, kind, fy, -abs(val))
+                    for idx, (fy, val) in enumerate(sorted(red_by_yr.items()))
+                ),
+            )
+        )
+        return tuple(lines)
+
+    def _loans_table(
+        page: int,
+        *,
+        basis: str,
+        borr: dict[int, str],
+        red: dict[int, str],
+        unit_eur: int = 1000,
+    ) -> MappedScheduleTable:
+        return MappedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+            title="Übersicht über die Verbindlichkeiten aus Krediten",
+            pages=(page,),
+            source_lines=(),
+            unit_eur=unit_eur,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes_json=None,
+            rows=(
+                MappedScheduleRow(
+                    position=1,
+                    row_key="loans_borrowing",
+                    printed_label="+ Kreditaufnahmen",
+                    section=None,
+                    is_total=False,
+                    page=page,
+                    source_line=None,
+                    amounts=tuple(
+                        MappedScheduleAmount(
+                            column_meaning="inflow",
+                            basis=basis,
+                            basis_inferred=False,
+                            fiscal_year=fy,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(val),
+                            unit="EUR",
+                            precision_eur=unit_eur,
+                            footnote_marks=(),
+                            page=page,
+                            source_line=None,
+                        )
+                        for fy, val in sorted(borr.items())
+                    ),
+                ),
+                MappedScheduleRow(
+                    position=2,
+                    row_key="loans_repayment",
+                    printed_label="- Tilgung",
+                    section=None,
+                    is_total=False,
+                    page=page,
+                    source_line=None,
+                    amounts=tuple(
+                        MappedScheduleAmount(
+                            column_meaning="outflow",
+                            basis=basis,
+                            basis_inferred=False,
+                            fiscal_year=fy,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(val),
+                            unit="EUR",
+                            precision_eur=unit_eur,
+                            footnote_marks=(),
+                            page=page,
+                            source_line=None,
+                        )
+                        for fy, val in sorted(red.items())
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+
+    plan_2026 = MappedReading(
+        units=(
+            MappedUnit("gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+            MappedUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None),
+            MappedUnit("produktbudget-11101", "Produktbudget", "11101", "1.1.1", "Verwaltung", 1),
+        ),
+        tables=(
+            MappedTable(
+                0, "result", 1, False, (5,), "exact", None, _overall_result(2026, 5, overall=True)
+            ),
+            MappedTable(
+                0,
+                "financial",
+                1,
+                False,
+                (6,),
+                "exact",
+                None,
+                _overall_financial(
+                    2026,
+                    6,
+                    borr_by_yr={2026: 14_084_100, 2027: 20_000_000},
+                    red_by_yr={2026: 1_634_700, 2027: 1_700_000},
+                ),
+            ),
+            MappedTable(
+                1,
+                "result",
+                1,
+                False,
+                (10,),
+                "exact",
+                None,
+                _overall_result(2026, 10, overall=False),
+            ),
+            MappedTable(
+                1,
+                "financial",
+                1,
+                False,
+                (11,),
+                "exact",
+                None,
+                _overall_financial(
+                    2026,
+                    11,
+                    borr_by_yr={2026: 14_084_100, 2027: 20_000_000},
+                    red_by_yr={2026: 1_634_700, 2027: 1_700_000},
+                ),
+            ),
+            MappedTable(
+                2,
+                "result",
+                1,
+                False,
+                (20,),
+                "exact",
+                None,
+                _overall_result(2026, 20, overall=False),
+            ),
+            MappedTable(
+                2,
+                "financial",
+                1,
+                False,
+                (21,),
+                "exact",
+                None,
+                _overall_financial(
+                    2026,
+                    21,
+                    borr_by_yr={2026: 14_084_100},
+                    red_by_yr={2026: 1_634_700},
+                ),
+            ),
+        ),
+        schedules=(
+            _loans_table(
+                31,
+                basis="plan",
+                borr={2026: "14084000", 2027: "20000000"},
+                red={2026: "1635000", 2027: "1700000"},
+            ),
+        ),
+    )
+
+    # 1st supplement 2026 amends row 37 (14,084,100 -> 4,688,000) and row 40 (-1,634,700 -> -1,467,700)
+    # for 2026 only (no 2027 column in overall financial plan), while Nr. 2 updates 2026 & 2027.
+    def _supp_res_lines(page: int, *, overall: bool) -> tuple[MappedLine, ...]:
+        rows = (
+            (
+                (1, False, ("40",), "Steuern", 100_000),
+                (10, True, (), "Ordentliche Erträge", 100_000),
+                (11, False, ("50",), "Personalaufwendungen", 80_000),
+                (17, True, (), "Ordentliche Aufwendungen", 80_000),
+                (18, True, (), "Ergebnis der laufenden Verwaltungstätigkeit", 20_000),
+                (22, True, (), "Jahresergebnis", 20_000),
+            )
+            if overall
+            else (
+                (1, False, ("40",), "Steuern", 100_000),
+                (10, True, (), "Ordentliche Erträge", 100_000),
+                (11, False, ("50",), "Personalaufwendungen", 80_000),
+                (18, True, (), "Ordentliche Aufwendungen", 80_000),
+                (19, True, (), "Ergebnis der laufenden Verwaltungstätigkeit", 20_000),
+                (23, True, (), "Jahresergebnis vor Rücklagen", 20_000),
+                (26, True, (), "Jahresergebnis", 20_000),
+            )
+        )
+        return tuple(
+            MappedLine(
+                position=idx,
+                row_no=rn,
+                item_no=None,
+                breakdown=None,
+                is_total=is_tot,
+                account_groups=groups,
+                label=lbl,
+                page=page,
+                amounts=(
+                    MappedAmount(1, "plan", 2026, amt, supplement_part="previous"),
+                    MappedAmount(4, "plan", 2026, amt, supplement_part="new"),
+                ),
+            )
+            for idx, (rn, is_tot, groups, lbl, amt) in enumerate(rows, start=1)
+        )
+
+    supp_fin_lines = tuple(
+        MappedLine(
+            position=idx,
+            row_no=rn,
+            item_no=None,
+            breakdown=None,
+            is_total=is_tot,
+            account_groups=groups,
+            label=lbl,
+            page=30,
+            amounts=(
+                MappedAmount(1, "plan", 2026, prev_v, supplement_part="previous"),
+                MappedAmount(4, "plan", 2026, new_v, supplement_part="new"),
+            ),
+        )
+        for idx, (rn, is_tot, groups, lbl, prev_v, new_v) in enumerate(
+            (
+                (1, False, ("60",), "Steuern", 100_000, 100_000),
+                (9, True, (), "Einzahlungen lfd.", 100_000, 100_000),
+                (10, False, ("70",), "Personalauszahlungen", 80_000, 80_000),
+                (16, True, (), "Auszahlungen lfd.", 80_000, 80_000),
+                (17, True, (), "Saldo lfd.", 20_000, 20_000),
+                (18, False, ("68",), "Investitionszuwendungen", 10_000, 10_000),
+                (26, True, (), "Einzahlungen Investitionen", 10_000, 10_000),
+                (29, False, ("78",), "Baumaßnahmen", 40_000, 40_000),
+                (34, True, (), "Auszahlungen Investitionen", 40_000, 40_000),
+                (35, True, (), "Saldo Investitionen", -30_000, -30_000),
+                (36, True, (), "Finanzmittelüberschuss/-fehlbetrag", -10_000, -10_000),
+                (37, False, ("692",), "Aufnahme von Krediten", 14_084_100, 4_688_000),
+                (40, False, ("792",), "Tilgung von Krediten", -1_634_700, -1_467_700),
+            ),
+            start=1,
+        )
+    )
+    supp_2026 = MappedReading(
+        units=(
+            MappedUnit("gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+            MappedUnit("produktbudget-11101", "Produktbudget", "11101", "1.1.1", "Verwaltung", 0),
+        ),
+        tables=(
+            MappedTable(
+                0, "result", 1, False, (28,), "exact", None, _supp_res_lines(28, overall=True)
+            ),
+            MappedTable(0, "financial", 1, False, (30,), "exact", None, supp_fin_lines),
+            MappedTable(
+                1, "result", 1, False, (32,), "exact", None, _supp_res_lines(32, overall=False)
+            ),
+            MappedTable(1, "financial", 1, False, (33,), "exact", None, supp_fin_lines),
+        ),
+        supplement=1,
+        schedules=(
+            _loans_table(
+                14,
+                basis="plan",
+                borr={2026: "4688000", 2027: "25000000"},
+                red={2026: "1468000", 2027: "1900000"},
+            ),
+        ),
+    )
+
+    acc_result_lines = tuple(
+        MappedLine(
+            position=idx,
+            row_no=rn,
+            item_no=None,
+            breakdown=None,
+            is_total=is_tot,
+            account_groups=groups,
+            label=lbl,
+            page=10,
+            amounts=(
+                MappedAmount(5, "plan", 2025, amt),
+                MappedAmount(6, "result", 2025, amt),
+            ),
+        )
+        for idx, (rn, is_tot, groups, lbl, amt) in enumerate(
+            (
+                (1, False, ("40",), "Steuern", 100_000),
+                (10, True, (), "Erträge", 100_000),
+                (11, False, ("50",), "Personalaufwendungen", 80_000),
+                (17, True, (), "Aufwendungen", 80_000),
+                (18, True, (), "Ergebnis der laufenden Verwaltungstätigkeit", 20_000),
+                (19, False, ("46",), "Finanzerträge", 0),
+                (20, False, ("55",), "Zinsen und sonstige Finanzaufwendungen", 0),
+                (21, True, (), "Finanzergebnis", 0),
+                (22, True, (), "Jahresergebnis", 20_000),
+            ),
+            start=1,
+        )
+    )
+    acc_fin_lines = tuple(
+        MappedLine(
+            position=idx,
+            row_no=rn,
+            item_no=None,
+            breakdown=None,
+            is_total=is_tot,
+            account_groups=groups,
+            label=lbl,
+            page=12,
+            amounts=(
+                MappedAmount(5, "plan", 2025, amt),
+                MappedAmount(6, "result", 2025, amt),
+            ),
+        )
+        for idx, (rn, is_tot, groups, lbl, amt) in enumerate(
+            (
+                (1, False, ("60",), "Steuern", 100_000),
+                (9, True, (), "Einzahlungen lfd.", 100_000),
+                (10, False, ("70",), "Personalauszahlungen", 80_000),
+                (16, True, (), "Auszahlungen lfd.", 80_000),
+                (17, True, (), "Saldo lfd.", 20_000),
+                (18, False, ("68",), "Investitionszuwendungen", 10_000),
+                (26, True, (), "Einzahlungen Investitionen", 10_000),
+                (29, False, ("78",), "Baumaßnahmen", 40_000),
+                (34, True, (), "Auszahlungen Investitionen", 40_000),
+                (35, True, (), "Saldo Investitionen", -30_000),
+                (36, True, (), "Finanzmittelüberschuss/-fehlbetrag", -10_000),
+                (37, False, ("692",), "Aufnahme von Krediten für Investitionen", 3_000_000),
+                (40, False, ("792",), "Tilgung von Krediten für Investitionen", -1_100_000),
+                (43, True, (), "Saldo aus Finanzierungstätigkeit", 1_900_000),
+            ),
+            start=1,
+        )
+    )
+    acc_2025 = MappedReading(
+        units=(
+            MappedUnit("jahresabschluss", "Jahresabschluss", None, None, "Jahresabschluss", None),
+        ),
+        tables=(
+            MappedTable(0, "result", 1, False, (10,), "exact", None, acc_result_lines),
+            MappedTable(0, "financial", 1, False, (12,), "exact", None, acc_fin_lines),
+        ),
+        schedules=(
+            _loans_table(
+                40,
+                basis="actual",
+                borr={2025: "3000000"},
+                red={2025: "1100000"},
+                unit_eur=1,
+            ),
+        ),
+    )
+
+    plan_2025 = MappedReading(
+        units=(
+            MappedUnit("gesamthaushalt", "Gesamthaushalt", None, None, "Gesamthaushalt", None),
+            MappedUnit("gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None),
+            MappedUnit("produktbudget-11101", "Produktbudget", "11101", "1.1.1", "Verwaltung", 1),
+        ),
+        tables=(
+            MappedTable(
+                0, "result", 1, False, (5,), "exact", None, _overall_result(2025, 5, overall=True)
+            ),
+            MappedTable(
+                0,
+                "financial",
+                1,
+                False,
+                (6,),
+                "exact",
+                None,
+                _overall_financial(
+                    2025,
+                    6,
+                    borr_by_yr={2025: 3_500_000},
+                    red_by_yr={2025: 1_000_000},
+                ),
+            ),
+            MappedTable(
+                1,
+                "result",
+                1,
+                False,
+                (10,),
+                "exact",
+                None,
+                _overall_result(2025, 10, overall=False),
+            ),
+            MappedTable(
+                1,
+                "financial",
+                1,
+                False,
+                (11,),
+                "exact",
+                None,
+                _overall_financial(
+                    2025,
+                    11,
+                    borr_by_yr={2025: 3_500_000},
+                    red_by_yr={2025: 1_000_000},
+                ),
+            ),
+            MappedTable(
+                2,
+                "result",
+                1,
+                False,
+                (20,),
+                "exact",
+                None,
+                _overall_result(2025, 20, overall=False),
+            ),
+            MappedTable(
+                2,
+                "financial",
+                1,
+                False,
+                (21,),
+                "exact",
+                None,
+                _overall_financial(
+                    2025,
+                    21,
+                    borr_by_yr={2025: 3_500_000},
+                    red_by_yr={2025: 1_000_000},
+                ),
+            ),
+        ),
+        schedules=(
+            _loans_table(
+                31,
+                basis="plan",
+                borr={2025: "3500000"},
+                red={2025: "1000000"},
+            ),
+        ),
+    )
+
+    plan25_sha = "4" * 64
+    plan_sha = "1" * 64
+    supp_sha = "2" * 64
+    acc_sha = "3" * 64
+    db = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                4,
+                2025,
+                "budget_plan",
+                "Haushaltsplan 2025",
+                plan25_sha,
+                60,
+                date(2025, 1, 15),
+                None,
+                None,
+                plan_2025,
+            ),
+            (
+                1,
+                2025,
+                "annual_accounts",
+                "Jahresabschluss 2025",
+                acc_sha,
+                50,
+                date(2026, 6, 15),
+                None,
+                None,
+                acc_2025,
+            ),
+            (
+                2,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                plan_sha,
+                60,
+                date(2026, 1, 15),
+                None,
+                None,
+                plan_2026,
+            ),
+            (
+                3,
+                2026,
+                "supplementary_budget",
+                "1. Nachtragshaushalt 2026",
+                supp_sha,
+                40,
+                date(2026, 12, 2),
+                1,
+                2,
+                supp_2026,
+            ),
+        ],
+    )
+    res = release(db, inst, released_by="test", out_dir=tmp_path / "rel-supp-fs", topics=())  # type: ignore[arg-type]
+    assert res.released, format_release_summary(res)
+    assert any(
+        s.plan_year == 2026 and s.supplement == 1 for p in res.plans for s in p.applied_supplements
+    ), format_release_summary(res)
+
+    pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-27.1")
+    borr_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_borrowing"]
+    red_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_redemption"]
+
+    # Zero false diffs on any document (plan 2026, 1st supplement 2026, or accounts 2025)
+    assert [c for c in (*borr_chks, *red_chks) if c.status == "diff"] == [], (borr_chks, red_chks)
+    # 1st supplement 2026 checked against its own haushalt_supplement_overall (4,688,000 / 1,467,700)
+    assert any(
+        c.source_supplement == 1
+        and c.fiscal_year == 2026
+        and c.status == "exact"
+        and c.expected_amount == Decimal("4688000")
+        and c.other_document_sha256 == supp_sha
+        for c in borr_chks
+    ), borr_chks
+    assert any(
+        c.source_supplement == 1
+        and c.fiscal_year == 2026
+        and c.status == "rounding"
+        and c.expected_amount == Decimal("1467700")
+        and c.other_document_sha256 == supp_sha
+        for c in red_chks
+    ), red_chks
+    # Original plan 2026 checked against its own 2026 & 2027 financial plan (14,084,100 & 20,000,000)
+    assert any(
+        c.source_supplement is None
+        and c.fiscal_year == 2026
+        and c.status == "rounding"
+        and c.expected_amount == Decimal("14084100")
+        and c.other_document_sha256 == plan_sha
+        for c in borr_chks
+    ), borr_chks
+    assert any(
+        c.source_supplement is None
+        and c.fiscal_year == 2027
+        and c.status == "exact"
+        and c.expected_amount == Decimal("20000000")
+        for c in borr_chks
+    ), borr_chks
+    # Annual accounts 2025 checked against accounts financial statement (3,000,000 / 1,100,000)
+    assert any(
+        c.source_kind == "annual_accounts"
+        and c.fiscal_year == 2025
+        and c.status == "exact"
+        and c.expected_amount == Decimal("3000000")
+        and c.other_document_sha256 == acc_sha
+        for c in borr_chks
+    ), borr_chks
+    assert any(
+        c.source_kind == "annual_accounts"
+        and c.fiscal_year == 2025
+        and c.status == "exact"
+        and c.expected_amount == Decimal("1100000")
+        and c.other_document_sha256 == acc_sha
+        for c in red_chks
+    ), red_chks
