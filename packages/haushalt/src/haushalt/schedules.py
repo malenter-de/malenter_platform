@@ -1049,6 +1049,24 @@ def reconcile_schedules(
             if role is not None:
                 audited_role_dates.add((role, item["as_of_date"]))
 
+    doc_dates_by_sched: dict[str, dict[tuple[Any, ...], set[date]]] = {}
+    doc_row_dates_by_sched: dict[str, dict[tuple[tuple[Any, ...], str], set[date]]] = {}
+    for item in raw_amounts:
+        if item["as_of_date"] is None:
+            continue
+        dkey = (
+            item["source_kind"],
+            item["source_plan_year"],
+            item["source_supplement"],
+            item["document_sha256"],
+        )
+        doc_dates_by_sched.setdefault(item["schedule"], {}).setdefault(dkey, set()).add(
+            item["as_of_date"]
+        )
+        doc_row_dates_by_sched.setdefault(item["schedule"], {}).setdefault(
+            (dkey, item["row_key"]), set()
+        ).add(item["as_of_date"])
+
     selected_indices: set[int] = set()
     for idx in within_schedule_selected:
         item = raw_amounts[idx]
@@ -1061,6 +1079,20 @@ def reconcile_schedules(
             and (role, item["as_of_date"]) in audited_role_dates
         ):
             continue
+        # A newer document of the same schedule covering this balance date while leaving this row
+        # blank/dashed withdraws the older non-audited forecast; audited accounts are never withdrawn.
+        if item["source_kind"] != "annual_accounts" and item["as_of_date"] is not None:
+            item_order = (item["source_plan_year"], item["source_supplement"] or 0)
+            s_doc_dates = doc_dates_by_sched.get(item["schedule"], {})
+            s_row_dates = doc_row_dates_by_sched.get(item["schedule"], {})
+            withdrawn = any(
+                (dkey[1], dkey[2] or 0) > item_order
+                and item["as_of_date"] in ddates
+                and item["as_of_date"] not in s_row_dates.get((dkey, item["row_key"]), set())
+                for dkey, ddates in s_doc_dates.items()
+            )
+            if withdrawn:
+                continue
         selected_indices.add(idx)
 
     # 2a. Same-schedule cross-document stock comparison across all stock columns sharing the
@@ -1682,6 +1714,8 @@ def compute_debt_per_resident(
             cmean = ser["column_meaning"]
             pair = (skey, rkey)
             for pt in ser.get("points") or ():
+                if pt.get("status") == "withdrawn" or pt.get("amount") is None:
+                    continue
                 fy = pt.get("fiscal_year")
                 if not isinstance(fy, int):
                     continue
@@ -1880,6 +1914,45 @@ def build_schedules_answer(
             for t in stables
         ]
 
+        # Build per-document date coverage, row footnotes, and sum-rule component index
+        sched_form = data.profile.schedule_forms.get(skey)
+        table_by_doc_key = {
+            (t.source_kind, t.source_plan_year, t.source_supplement, t.document_sha256): t
+            for t in stables
+        }
+        doc_dates: dict[tuple[Any, ...], set[date]] = {}
+        doc_row_dates: dict[tuple[tuple[Any, ...], str], set[date]] = {}
+        row_known_footnotes: dict[str, set[str]] = {}
+        doc_row_footnotes: dict[tuple[tuple[Any, ...], str], list[str]] = {}
+        for amt in amounts_by_sched.get(skey, ()):
+            dkey = (
+                amt.source_kind,
+                amt.source_plan_year,
+                amt.source_supplement,
+                amt.document_sha256,
+            )
+            if amt.as_of_date is not None:
+                doc_dates.setdefault(dkey, set()).add(amt.as_of_date)
+                doc_row_dates.setdefault((dkey, amt.row_key), set()).add(amt.as_of_date)
+            if amt.footnote:
+                row_known_footnotes.setdefault(amt.row_key, set()).add(amt.footnote)
+                fn_list = doc_row_footnotes.setdefault((dkey, amt.row_key), [])
+                if amt.footnote not in fn_list:
+                    fn_list.append(amt.footnote)
+
+        sum_addends_by_total: dict[str, tuple[str, ...]] = {}
+        row_label_de_by_key: dict[str, str] = {}
+        row_label_en_by_key: dict[str, str] = {}
+        if sched_form is not None:
+            for rs in sched_form.rows:
+                row_label_de_by_key[rs.key] = rs.label_de or rs.key
+                row_label_en_by_key[rs.key] = rs.label_en or rs.key
+            for rule in sched_form.sum_rules:
+                if rule.add_keys:
+                    prev_keys = sum_addends_by_total.get(rule.total_key, ())
+                    merged_keys = tuple(dict.fromkeys((*prev_keys, *rule.add_keys)))
+                    sum_addends_by_total[rule.total_key] = merged_keys
+
         # Build series grouped by (row_key, column_meaning)
         by_series_key: dict[tuple[str, str], list[PublishedScheduleAmountRow]] = {}
         for amt in amounts_by_sched.get(skey, ()):
@@ -1910,15 +1983,15 @@ def build_schedules_answer(
             for pkey in sorted_pkeys:
                 group = by_point[pkey]
                 local_winner = next((o for o in group if o.selected), None)
+                as_of_dt = pkey[1]
                 if local_winner is not None:
-                    winner = local_winner
+                    winner: PublishedScheduleAmountRow | None = local_winner
                     lead_obs = local_winner
                 else:
                     # Point in this schedule was superseded by an audited annual-accounts figure
-                    # sharing the same semantic_role and balance date.
+                    # sharing the same semantic_role and balance date, OR withdrawn by a newer doc.
                     lead_obs = group[0]
                     role = role_by_sched_row.get((skey, rkey))
-                    as_of_dt = pkey[1]
                     audited = (
                         audited_winner_by_role_date.get((role, as_of_dt))
                         if role is not None
@@ -1926,7 +1999,160 @@ def build_schedules_answer(
                         and cmean in {"closing_stock", "stock_at_date"}
                         else None
                     )
-                    winner = audited if audited is not None else group[0]
+                    if audited is not None:
+                        winner = audited
+                    elif as_of_dt is not None and all(
+                        o.source_kind != "annual_accounts" for o in group
+                    ):
+                        newest_obs_order = max(
+                            (o.source_plan_year, o.source_supplement or 0) for o in group
+                        )
+                        wd_tables = [
+                            t
+                            for t in stables
+                            if (t.source_plan_year, t.source_supplement or 0) > newest_obs_order
+                            and as_of_dt
+                            in doc_dates.get(
+                                (
+                                    t.source_kind,
+                                    t.source_plan_year,
+                                    t.source_supplement,
+                                    t.document_sha256,
+                                ),
+                                set(),
+                            )
+                            and as_of_dt
+                            not in doc_row_dates.get(
+                                (
+                                    (
+                                        t.source_kind,
+                                        t.source_plan_year,
+                                        t.source_supplement,
+                                        t.document_sha256,
+                                    ),
+                                    rkey,
+                                ),
+                                set(),
+                            )
+                        ]
+                        if wd_tables:
+                            wd = wd_tables[-1]
+                            wd_footnote: str | None = None
+                            known_fns = row_known_footnotes.get(rkey, set())
+                            for wt in reversed(wd_tables):
+                                wt_key = (
+                                    wt.source_kind,
+                                    wt.source_plan_year,
+                                    wt.source_supplement,
+                                    wt.document_sha256,
+                                )
+                                direct_fns = doc_row_footnotes.get((wt_key, rkey))
+                                if direct_fns:
+                                    wd_footnote = direct_fns[0]
+                                    break
+                                if known_fns:
+                                    matched_fn = next(
+                                        (
+                                            text
+                                            for text in wt.footnotes.values()
+                                            if text in known_fns
+                                            or any(text in kf for kf in known_fns)
+                                        ),
+                                        None,
+                                    )
+                                    if matched_fn is not None:
+                                        wd_footnote = matched_fn
+                                        break
+                            wd_de = _doc_label_de(
+                                wd.source_kind, wd.source_plan_year, wd.source_supplement
+                            )
+                            wd_en = _doc_label_en(
+                                wd.source_kind, wd.source_plan_year, wd.source_supplement
+                            )
+                            note_de = (
+                                f"{wd_de} weist für diesen Stichtag keinen Wert mehr aus "
+                                f"(Strich/leer): {wd_footnote}"
+                                if wd_footnote
+                                else f"{wd_de} weist für diesen Stichtag keinen Wert mehr aus "
+                                "(Strich/leer)."
+                            )
+                            note_en = (
+                                f"{wd_en} no longer prints a value for this date "
+                                f"(blank/dash): {wd_footnote}"
+                                if wd_footnote
+                                else f"{wd_en} no longer prints a value for this date (blank/dash)."
+                            )
+                            wd_mark = {
+                                "kind": "withdrawn_forecast",
+                                "note": note_de,
+                                "note_en": note_en,
+                            }
+                            wd_fy = pkey[0] if pkey[0] is not None else as_of_dt.year
+                            bkey = (wd_fy, "withdrawn_forecast")
+                            if bkey not in seen_breaks:
+                                seen_breaks.add(bkey)
+                                breaks_out.append(
+                                    {
+                                        "fiscal_year": wd_fy,
+                                        "kind": "withdrawn_forecast",
+                                        "note": note_de,
+                                        "note_en": note_en,
+                                    }
+                                )
+                            wd_others = [
+                                {
+                                    "status": _point_status(
+                                        o.source_kind,
+                                        o.basis,
+                                        source_supplement=o.source_supplement,
+                                    ),
+                                    "basis": o.basis,
+                                    "basis_inferred": o.basis_inferred,
+                                    "amount": _fmt_decimal(o.amount) or "0",
+                                    "amount_eur": _int_eur(o.amount, o.unit),
+                                    "precision_eur": o.precision_eur,
+                                    "source_schedule": o.schedule,
+                                    "source_kind": o.source_kind,
+                                    "source_plan_year": o.source_plan_year,
+                                    "supplement": o.source_supplement,
+                                    "document_sha256": o.document_sha256,
+                                    "page": o.page,
+                                    "source_line": o.source_line,
+                                    "footnote": o.footnote,
+                                }
+                                for o in group
+                            ]
+                            points_out.append(
+                                {
+                                    "fiscal_year": wd_fy,
+                                    "as_of_date": as_of_dt.isoformat(),
+                                    "maturity_year": pkey[2],
+                                    "maturity_open_ended": bool(pkey[3]),
+                                    "status": "withdrawn",
+                                    "basis": None,
+                                    "basis_inferred": False,
+                                    "basis_note": None,
+                                    "basis_note_en": None,
+                                    "amount": None,
+                                    "amount_eur": None,
+                                    "precision_eur": None,
+                                    "source_schedule": skey,
+                                    "source_kind": wd.source_kind,
+                                    "source_plan_year": wd.source_plan_year,
+                                    "supplement": wd.source_supplement,
+                                    "document_sha256": wd.document_sha256,
+                                    "page": wd.pages[0] if wd.pages else None,
+                                    "source_line": wd.source_lines[0] if wd.source_lines else None,
+                                    "footnote": wd_footnote,
+                                    "others": wd_others,
+                                    "definition_change": wd_mark,
+                                }
+                            )
+                            continue
+                        winner = group[0]
+                    else:
+                        winner = group[0]
+                assert winner is not None
                 others = [
                     {
                         "status": _point_status(
@@ -1950,16 +2176,38 @@ def build_schedules_answer(
                     if o is not winner
                 ]
 
+                # Propagate verbatim table footnote when winner's own table carries a footnote
+                # explicitly linked to this (schedule, row_key) in an earlier document.
+                winner_doc_key = (
+                    winner.source_kind,
+                    winner.source_plan_year,
+                    winner.source_supplement,
+                    winner.document_sha256,
+                )
+                point_footnote = winner.footnote
+                if point_footnote is None and winner.schedule == skey:
+                    wt_self = table_by_doc_key.get(winner_doc_key)
+                    known_fns = row_known_footnotes.get(rkey, set())
+                    if wt_self is not None and known_fns:
+                        point_footnote = next(
+                            (
+                                text
+                                for text in wt_self.footnotes.values()
+                                if text in known_fns or any(text in kf for kf in known_fns)
+                            ),
+                            None,
+                        )
+
                 def_change: dict[str, Any] | None = None
                 form_regime_toks = regime_tokens.get(skey, ())
                 if (
-                    winner.footnote
+                    point_footnote
                     and form_regime_toks
-                    and any(tok in winner.footnote.lower() for tok in form_regime_toks)
+                    and any(tok in point_footnote.lower() for tok in form_regime_toks)
                 ):
                     def_change = {
                         "kind": "accounting_regime",
-                        "note": winner.footnote,
+                        "note": point_footnote,
                         "note_en": "Figures reported under the preceding accounting regime.",
                     }
                 elif (
@@ -1990,6 +2238,96 @@ def build_schedules_answer(
                             }
                         )
 
+                # Scope change on total rows: state strictly which component rows were populated
+                # before and are empty after (or newly populated), claiming no unprinted reason.
+                if (
+                    rkey in sum_addends_by_total
+                    and winner.schedule == skey
+                    and winner.as_of_date is not None
+                ):
+                    add_keys = sum_addends_by_total[rkey]
+                    w_filled = {
+                        k
+                        for k in add_keys
+                        if winner.as_of_date in doc_row_dates.get((winner_doc_key, k), set())
+                    }
+                    earlier_same_sched = sorted(
+                        (
+                            o
+                            for o in group
+                            if o is not winner and o.schedule == skey and o.amount != winner.amount
+                        ),
+                        key=lambda o: (o.source_plan_year, o.source_supplement or 0),
+                        reverse=True,
+                    )
+                    for other_obs in earlier_same_sched:
+                        o_doc_key = (
+                            other_obs.source_kind,
+                            other_obs.source_plan_year,
+                            other_obs.source_supplement,
+                            other_obs.document_sha256,
+                        )
+                        o_filled = {
+                            k
+                            for k in add_keys
+                            if winner.as_of_date in doc_row_dates.get((o_doc_key, k), set())
+                        }
+                        dropped = [k for k in add_keys if k in o_filled and k not in w_filled]
+                        added = [k for k in add_keys if k in w_filled and k not in o_filled]
+                        if not dropped and not added:
+                            continue
+                        o_de = _doc_label_de(
+                            other_obs.source_kind,
+                            other_obs.source_plan_year,
+                            other_obs.source_supplement,
+                        )
+                        o_en = _doc_label_en(
+                            other_obs.source_kind,
+                            other_obs.source_plan_year,
+                            other_obs.source_supplement,
+                        )
+                        parts_de: list[str] = []
+                        parts_en: list[str] = []
+                        if dropped:
+                            d_de = ", ".join(row_label_de_by_key.get(k, k) for k in dropped)
+                            d_en = ", ".join(
+                                f"{row_label_en_by_key.get(k, k)} ({k})" for k in dropped
+                            )
+                            parts_de.append(
+                                f"Gegenüber {o_de} nicht mehr belegte Teilzeilen: {d_de}."
+                            )
+                            parts_en.append(
+                                f"Compared with {o_en}, rows filled before and empty after: {d_en}."
+                            )
+                        if added:
+                            a_de = ", ".join(row_label_de_by_key.get(k, k) for k in added)
+                            a_en = ", ".join(
+                                f"{row_label_en_by_key.get(k, k)} ({k})" for k in added
+                            )
+                            parts_de.append(f"Gegenüber {o_de} neu belegte Teilzeilen: {a_de}.")
+                            parts_en.append(
+                                f"Compared with {o_en}, newly populated component rows: {a_en}."
+                            )
+                        sc_mark = {
+                            "kind": "scope_change",
+                            "note": " ".join(parts_de),
+                            "note_en": " ".join(parts_en),
+                        }
+                        sc_bkey = (winner.fiscal_year, "scope_change")
+                        if sc_bkey not in seen_breaks:
+                            seen_breaks.add(sc_bkey)
+                            breaks_out.append(
+                                {
+                                    "fiscal_year": winner.fiscal_year,
+                                    "kind": "scope_change",
+                                    "note": sc_mark["note"],
+                                    "note_en": sc_mark["note_en"],
+                                }
+                            )
+                        if def_change is None:
+                            def_change = sc_mark
+                        break
+
                 pt_status = _point_status(
                     winner.source_kind,
                     winner.basis,
@@ -2018,13 +2356,12 @@ def build_schedules_answer(
                         "document_sha256": winner.document_sha256,
                         "page": winner.page,
                         "source_line": winner.source_line,
-                        "footnote": winner.footnote,
+                        "footnote": point_footnote,
                         "others": others,
                         "definition_change": def_change,
                     }
                 )
 
-            sched_form = data.profile.schedule_forms.get(skey)
             row_spec = (
                 next((rs for rs in sched_form.rows if rs.key == rkey), None)
                 if sched_form is not None
