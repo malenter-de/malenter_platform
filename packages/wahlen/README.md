@@ -73,7 +73,9 @@ Every municipality instance declares its election metadata and overrides under
     (`"everything"`, `"votes"`, `"districts"` or `"places"`), and
     `note = { de = "...", en = "..." }`.
 - **`checks.toml`** (optional):
-  - `[[accepted]]` — `election`, `check`, `reason`.
+  - `[[accepted]]` — `election`, `check`, `reason = { de = "...", en = "..." }`.
+    The reason is a text for readers; the database and the released
+    `checks.csv` hold both languages in one column, `German | English`.
   - For `check = "second_source"`, a bare `reason` is refused: every concrete
     difference must be declared under `[[accepted.difference]]` with `unit`,
     `contest`, `field`, `primary` (`int` or non-empty `str`), `second` (`int`

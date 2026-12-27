@@ -360,7 +360,10 @@ def assert_m2_complete_release_rows(
         "passed": "false",
         "status": "failed",
         "accepted": "true",
-        "accepted_reason": "Official erratum: printed valid total off by one ballot.",
+        "accepted_reason": (
+            "Amtliche Berichtigung: gültige Stimmen um einen Zettel falsch. | "
+            "Official erratum: printed valid total off by one ballot."
+        ),
         "note": (
             "unit 001 (be24.xlsx:row 2) question: option sum 101 != valid 100 "
             "(accepted: Official erratum: printed valid total off by one ballot.)"

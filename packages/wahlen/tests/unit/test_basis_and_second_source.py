@@ -18,7 +18,7 @@ from wahlen.math_rules import (
     REASON_UNKNOWN_BASIS,
     comparison_refusal_reason,
 )
-from wahlen.model import Basis, ContestRow, OptionRow
+from wahlen.model import Basis, BilingualText, ContestRow, OptionRow
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 
@@ -226,7 +226,10 @@ def test_second_source_compares_unit_by_unit_even_when_totals_match(
         AcceptedCheck(
             election="bundestagswahl-2021",
             check="second_source",
-            reason="Known district revision: primary 60 vs second 65.",
+            reason=BilingualText(
+                "Known district revision: primary 60 vs second 65.",
+                "Known district revision: primary 60 vs second 65.",
+            ),
             differences=(
                 AcceptedDifference("unit 1", "second_vote", "cdu", 60, 65),
                 AcceptedDifference("unit 1", "second_vote", "spd", 40, 35),

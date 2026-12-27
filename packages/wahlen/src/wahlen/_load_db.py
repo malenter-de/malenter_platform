@@ -506,11 +506,14 @@ def same_reading_payload(stored: ElectionInput, incoming: ElectionInput) -> bool
 def accepted_reason_for(
     accepted_checks: Sequence[AcceptedCheck], *, election_slug: str, check_name: str
 ) -> str:
-    """Return the reason ``checks.toml`` states for one accepted failure, as stored at load."""
+    """Return the reason ``checks.toml`` states for one accepted failure, as stored at load.
+
+    The table has one text column: both languages go into it, ``German | English``.
+    """
     reasons = dict.fromkeys(
-        acc.reason.strip()
+        f"{acc.reason.de.strip()} | {acc.reason.en.strip()}"
         for acc in accepted_checks
-        if acc.election == election_slug and acc.check == check_name and acc.reason.strip()
+        if acc.election == election_slug and acc.check == check_name
     )
     return "; ".join(reasons) or "accepted by instance"
 

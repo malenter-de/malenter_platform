@@ -20,7 +20,7 @@ from malenter.load import LoadError
 from wahlen.checks import AcceptedCheck
 from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
 from wahlen.load import load_election_input
-from wahlen.model import OptionRow, SourceMeta, VoteRow
+from wahlen.model import BilingualText, OptionRow, SourceMeta, VoteRow
 
 pytestmark = pytest.mark.system
 
@@ -274,12 +274,18 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
                 AcceptedCheck(
                     election="buergerentscheid-2024",
                     check="votes_equal_valid",
-                    reason="Official print misprints valid total as 999 in unit 003.",
+                    reason=BilingualText(
+                        "Official print misprints valid total as 999 in unit 003.",
+                        "Official print misprints valid total as 999 in unit 003.",
+                    ),
                 ),
                 AcceptedCheck(
                     election="buergerentscheid-2024",
                     check="ballots_equal_voters",
-                    reason="Official print misprints valid total as 999 in unit 003.",
+                    reason=BilingualText(
+                        "Official print misprints valid total as 999 in unit 003.",
+                        "Official print misprints valid total as 999 in unit 003.",
+                    ),
                 ),
             ),
         )
@@ -299,8 +305,8 @@ def test_db_checks_stop_load_and_accepted_red_check_stored(
         assert stored["votes_equal_valid"].passed is False
         assert stored["votes_equal_valid"].status == "failed"
         assert stored["votes_equal_valid"].accepted is True
-        assert stored["votes_equal_valid"].accepted_reason == (
-            "Official print misprints valid total as 999 in unit 003."
+        assert stored["votes_equal_valid"].accepted_reason == " | ".join(
+            ["Official print misprints valid total as 999 in unit 003."] * 2
         )
         after_primary = _db_table_counts(conn)
 
