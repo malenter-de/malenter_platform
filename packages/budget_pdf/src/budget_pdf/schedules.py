@@ -395,6 +395,8 @@ def _aggregate_check_status(
         return "failed"
     if problems or not has_rows:
         return "incomplete"
+    if not checks:
+        return "unchecked"
     if "rounding" in statuses:
         return "rounding"
     return "exact"
@@ -3126,10 +3128,10 @@ def _parse_cash_flow_memo_pages(
                 title=printed_title,
                 pages=(start_pg.number,),
                 unit_eur=table_scale,
-                is_empty_notice=True,
+                is_empty_notice=False,
                 empty_notice_text=None,
                 notes=(f"Nachrichtlicher Teil ohne gedruckte Zeilen auf Seite {start_pg.number}.",),
-                check_status="empty_notice",
+                check_status="unchecked",
             ),
             consumed_pages,
         )

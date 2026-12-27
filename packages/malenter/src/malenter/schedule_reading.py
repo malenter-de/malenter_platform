@@ -65,7 +65,7 @@ SCHEDULE_CHECK_KINDS: frozenset[str] = frozenset(
 SCHEDULE_CHECK_STATUSES: frozenset[str] = frozenset({"exact", "rounding", "failed"})
 
 SCHEDULE_TABLE_STATUSES: frozenset[str] = frozenset(
-    {"exact", "rounding", "failed", "incomplete", "empty_notice"}
+    {"exact", "rounding", "failed", "incomplete", "unchecked", "empty_notice"}
 )
 
 __all__ = [
