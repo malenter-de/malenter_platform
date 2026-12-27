@@ -187,9 +187,8 @@ export function computePlacesStripLayout(
 	const dotR = isWide ? 6 : 5;
 	const selectedR = isWide ? 8 : 6.6;
 	const hitR = isWide ? 13 : 12;
-	const minSep = dotR * 1.92;
-	const stepY = dotR * 1.68;
-	const candidateDys = [0, -stepY, stepY, -2 * stepY, 2 * stepY, -3 * stepY, 3 * stepY, -4 * stepY, 4 * stepY];
+	const minSep = dotR * 2.15;
+	const slotStep = dotR * 0.55;
 	const nameLineStep = isWide ? 18 : 18;
 	const labelBand = isWide ? 18 : 20;
 	const rowGap = isWide ? 7 : 8;
@@ -207,30 +206,28 @@ export function computePlacesStripLayout(
 		const placed: Array<{ dot: (typeof ordered)[number]; dy: number }> = [];
 		let maxAbsDy = 0;
 
-		for (const dot of ordered) {
-			let chosenDy = 0;
-			let bestFallbackDy = 0;
-			let bestFallbackMinDist = -1;
-			let found = false;
+		const fitsAt = (cx: number, dy: number): boolean => {
+			for (const other of placed) {
+				if (Math.hypot(cx - other.dot.cx, dy - other.dy) < minSep) return false;
+			}
+			return true;
+		};
 
-			for (const dy of candidateDys) {
-				let minDist = Number.POSITIVE_INFINITY;
-				for (const other of placed) {
-					const dist = Math.hypot(dot.cx - other.dot.cx, dy - other.dy);
-					if (dist < minDist) minDist = dist;
-				}
-				if (minDist >= minSep) {
-					chosenDy = dy;
-					found = true;
-					break;
-				}
-				if (minDist > bestFallbackMinDist) {
-					bestFallbackMinDist = minDist;
-					bestFallbackDy = dy;
+		for (const dot of ordered) {
+			let finalDy = 0;
+			if (!fitsAt(dot.cx, 0)) {
+				for (let level = 1; ; level++) {
+					const offset = round1(level * slotStep);
+					if (fitsAt(dot.cx, -offset)) {
+						finalDy = -offset;
+						break;
+					}
+					if (fitsAt(dot.cx, offset)) {
+						finalDy = offset;
+						break;
+					}
 				}
 			}
-
-			const finalDy = found ? chosenDy : bestFallbackDy;
 			if (Math.abs(finalDy) > maxAbsDy) maxAbsDy = Math.abs(finalDy);
 			placed.push({ dot, dy: finalDy });
 		}
