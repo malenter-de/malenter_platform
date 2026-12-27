@@ -33,7 +33,8 @@ import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../l
 import { prepareCarryoverModel } from "../lib/accounts-cash-flows.ts";
 import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
-import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "../lib/terms.ts";
+import type { TermTextSegment } from "../lib/statement.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 

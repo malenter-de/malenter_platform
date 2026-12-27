@@ -14,7 +14,7 @@ from wahlen.checks import (
     CheckFailureError,
     run_election_checks,
 )
-from wahlen.model import ContestRow, TurnoutRow, UnitContestRow, UnitRow, VoteRow
+from wahlen.model import BilingualText, ContestRow, TurnoutRow, UnitContestRow, UnitRow, VoteRow
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 
@@ -102,7 +102,7 @@ def test_l2_accepted_diff_unit_is_not_ignored(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Only unit 1 accepted",
+            reason=BilingualText("Only unit 1 accepted", "Only unit 1 accepted"),
             differences=(
                 AcceptedDifference("1", "second_vote", "cdu", 60, 61),
                 AcceptedDifference("1", "second_vote", "spd", 58, 57),
@@ -128,7 +128,7 @@ def test_l2_accepted_diff_contest_is_not_ignored(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Only second_vote accepted",
+            reason=BilingualText("Only second_vote accepted", "Only second_vote accepted"),
             differences=(
                 AcceptedDifference("1", "second_vote", "cdu", 60, 61),
                 AcceptedDifference("1", "second_vote", "spd", 58, 57),
@@ -154,7 +154,9 @@ def test_l2_accepted_diff_field_is_not_ignored(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Only cdu/valid/voters accepted, not spd",
+            reason=BilingualText(
+                "Only cdu/valid/voters accepted, not spd", "Only cdu/valid/voters accepted, not spd"
+            ),
             differences=(
                 AcceptedDifference("1", "second_vote", "cdu", 60, 61),
                 AcceptedDifference("1", "second_vote", "valid", 120, 121),

@@ -155,7 +155,9 @@ def test_red_check_stops_run_unless_accepted_with_reason(
         AcceptedCheck(
             election="bundestagswahl-2021",
             check=expected_check,
-            reason="Known official print error in archive.",
+            reason=BilingualText(
+                "Known official print error in archive.", "Known official print error in archive."
+            ),
         ),
     )
     results = run_election_checks(

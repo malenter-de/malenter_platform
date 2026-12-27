@@ -336,7 +336,7 @@ def test_l1_unit_missing_in_second_source_can_be_accepted_by_checks_toml(
 [[accepted]]
 election = "w1"
 check = "second_source"
-reason = "Special district 2 is absent from the second source."
+reason = { de = "Der Sonderbezirk 2 fehlt in der Zweitquelle.", en = "Special district 2 is absent from the second source." }
 
 [[accepted.difference]]
 unit = "units"

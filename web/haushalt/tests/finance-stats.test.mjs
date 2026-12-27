@@ -15,6 +15,7 @@ import {
 	buildFinanceStatsMethodBody,
 	formatStatValue,
 	indicatorColourSlot,
+	mergeBreakNotes,
 	prepareFinanceStatsPageModel,
 	selectDebtPerResidentForYear,
 	selectNewestDebtPerResident,
@@ -123,6 +124,27 @@ test("formatStatValue formats EUR_per_resident in whole euros, percent in percen
 	const eurShort = formatStatValue(13_150_000, "EUR", "de", { shortEur: true });
 	assert.equal(eurShort.display, `13,2${NBSP}Mio.${NBSP}€`);
 	assert.equal(eurShort.exact, `13.150.000${NBSP}€`);
+});
+
+test("F7: mergeBreakNotes rejects breaks missing text or kind instead of silently falling back to axis label", () => {
+	const missingText = /** @type {any} */ ({ year: 2022, label: "Bruch", kind: "source" });
+	assert.throws(
+		() => mergeBreakNotes([[missingText]]),
+		/text/i,
+		"mergeBreakNotes must refuse a break with undefined explanation text",
+	);
+	assert.throws(
+		() => mergeBreakNotes([[{ year: 2022, label: "Bruch", kind: "source", text: "   " }]]),
+		/text/i,
+		"mergeBreakNotes must refuse a break with blank explanation text",
+	);
+	assert.throws(
+		() => mergeBreakNotes([[{ year: 2022, label: "Bruch", kind: "", text: "Methodenumstellung." }]]),
+		/kind/i,
+		"mergeBreakNotes must refuse a break without kind",
+	);
+	const merged = mergeBreakNotes([[{ year: 2022, label: "Bruch", kind: "source", text: "Wechsel der Datenquelle." }]]);
+	assert.deepEqual(merged, [{ year: 2022, kind: "source", text: "Wechsel der Datenquelle." }]);
 });
 
 test("indicatorColourSlot maps API-declared side (debt/spending -> neutral, revenue -> INCOME_SLOT)", async () => {

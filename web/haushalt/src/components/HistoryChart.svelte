@@ -12,8 +12,8 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import type { HistoryChartModel, HistoryPoint } from "../lib/development.ts";
 import { buildGapLabelGroups, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
+import type { HistoryChartModel, HistoryPoint } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;

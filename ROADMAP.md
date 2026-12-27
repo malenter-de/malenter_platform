@@ -142,7 +142,7 @@ could not be read, by name). The rest follows in this order:
 | Package | Holds |
 |---|---|
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
-| `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
+| `bt-ui` | The pages of the enterprises on the budget's own components, through the shared shape of a statement (`web/haushalt/src/lib/statement.ts`) |
 | `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-projects` | The single investments with their amounts per year |
 | `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
@@ -445,7 +445,7 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI; built, not yet deployed) | `wa-proof`, `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)) | `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI; built, not yet deployed) | `web-shared`; then `wa-transitions-study` |
 
 The municipal elections of 2003 and 2013 have no machine-readable source; they
 are asked for by letter.

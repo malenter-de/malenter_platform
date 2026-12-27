@@ -40,6 +40,16 @@ import {
 } from "./format.ts";
 import { type AreaEnglishNames, resolveAreaEnglishName } from "./instance-config.ts";
 import { requireRowBlock } from "./row-blocks.ts";
+import type {
+	InvestmentsChartBar,
+	InvestmentsSummaryModel,
+	InvestmentsTableRow,
+	InvestmentUnitItem,
+	PreparedInvestmentUnits,
+	PreparedTrendInvestments,
+	TrendInvestmentsChartSlot,
+	TrendInvestmentsRow,
+} from "./statement.ts";
 import { formatPlanWithSupplementLabel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -86,69 +96,6 @@ export function selectInvestmentsView(inv: Investments, view: YearViewMode): Inv
 		return inv.planned;
 	}
 	return inv.default;
-}
-
-export interface InvestmentsTableRow {
-	key: "investing_in" | "investing_out" | "investing" | "borrowing" | "repayment";
-	label: string;
-	amount: number | null;
-	amountShort: string | null;
-	amountExact: string | null;
-	originalLabel?: string | null;
-	missingLabel: string;
-	isBalance: boolean;
-}
-
-export interface InvestmentsChartBar {
-	key: "investing_in" | "investing_out" | "borrowing" | "repayment";
-	group: "investments" | "loans";
-	label: string;
-	fullLabel: string;
-	amount: number | null;
-	amountShort: string | null;
-	amountExact: string | null;
-	originalLabel?: string | null;
-	missingLabel: string;
-	colorKind: "in" | "out";
-}
-
-export interface InvestmentsSummaryModel {
-	sectionId: string;
-	heading: string;
-	supplementTag?: string | null;
-	explanationText: string;
-	glossaryHref: string;
-	glossaryLabel: string;
-	textureClass: "is-actual" | "is-plan";
-	textureLegend: string;
-	chartCaption: string;
-	chartAlt: string;
-	chartLegendIn: string;
-	chartLegendOut: string;
-	groupInvestmentsLabel: string;
-	groupLoansLabel: string;
-	bars: InvestmentsChartBar[];
-	balanceLabel: string;
-	balanceShort: string | null;
-	balanceExact: string | null;
-	balanceOriginalLabel?: string | null;
-	missingLabel: string;
-	hasAnyFigure: boolean;
-	tableSummary: string;
-	tableRegionLabel: string;
-	tableCaption: string;
-	tableColItem: string;
-	tableColAmount: string;
-	rows: InvestmentsTableRow[];
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
-	pageHref: string | null;
-	pageLinkLabel: string | null;
-	accountsHeldBackNote: string | null;
-	accountsHeldBackPlanHref: string | null;
-	accountsHeldBackPlanLabel: string | null;
 }
 
 /** Build the pre-formatted view model for InvestmentsSummary.svelte (single fiscal year, root or dedicated page). */
@@ -497,73 +444,6 @@ export function prepareLowerLevelInvestmentsLine(params: {
 	};
 }
 
-export interface TrendInvestmentsChartSlot {
-	year: number;
-	status: "actual" | "plan" | "planning";
-	href?: string;
-	investingIn: number | null;
-	investingInShort: string | null;
-	investingOut: number | null;
-	investingOutShort: string | null;
-	borrowing: number | null;
-	borrowingShort: string | null;
-	repayment: number | null;
-	repaymentShort: string | null;
-	markAlt: string;
-}
-
-export interface TrendInvestmentsRow {
-	year: number;
-	isPlanning: boolean;
-	href?: string;
-	statusLabel: string | null;
-	statusText: string;
-	investingInExact: string | null;
-	investingOutExact: string | null;
-	investingBalanceExact: string | null;
-	borrowingExact: string | null;
-	repaymentExact: string | null;
-	sourceLabel: string;
-	sourceHref?: string;
-}
-
-export interface PreparedTrendInvestments {
-	hasAnyData: boolean;
-	hasAnyPlanning: boolean;
-	sectionId: string;
-	heading: string;
-	explanationText: string;
-	glossaryHref: string;
-	glossaryLabel: string;
-	chartCaption: string;
-	chartInvestmentsPanel: string;
-	chartLoansPanel: string;
-	chartAlt: string;
-	chartLegendIn: string;
-	chartLegendOut: string;
-	legendActual: string;
-	legendPlanned: string;
-	legendPlanning: string;
-	slots: TrendInvestmentsChartSlot[];
-	tableSummary: string;
-	tableRegionLabel: string;
-	tableCaption: string;
-	colYear: string;
-	colInvestingIn: string;
-	colInvestingOut: string;
-	colInvestingBalance: string;
-	colBorrowing: string;
-	colRepayment: string;
-	colSource: string;
-	missingLabel: string;
-	rows: TrendInvestmentsRow[];
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
-	noDataNote: string;
-}
-
 /**
  * Render the multi-year whole-budget investments & loans chart, closed exact
  * table, and CSV download for the root trend page directly from
@@ -661,6 +541,8 @@ export function prepareTrendInvestments(
 			year: rec.fiscal_year,
 			isPlanning: rec.status === "planning",
 			href: rec.status === "planning" ? undefined : investmentsRoute(locale, rec.fiscal_year, "default"),
+			yearLinkAriaLabel:
+				rec.status === "planning" ? undefined : fill(t.investments.sectionPageLink, { year: rec.fiscal_year }),
 			statusLabel: rec.status === "planning" ? tr.planningRowTag : null,
 			statusText,
 			investingInExact: fmtExact(f?.investing_in ?? null, locale, false),
@@ -750,41 +632,6 @@ export function prepareTrendInvestments(
 		csvMeta: inv.csvMeta,
 		noDataNote: inv.trendNoDataNote,
 	};
-}
-
-export interface InvestmentUnitItem {
-	id: string;
-	label: string;
-	labelLang?: string;
-	areaLabel: string | null;
-	areaLabelLang?: string;
-	areaPrintedLabel?: string;
-	areaPrintedLabelLang?: string;
-	colorSlot: ChartSlot;
-	amount: number;
-	amountShort: string;
-	amountExact: string;
-	share: number;
-	shareLabel: string;
-	href?: string;
-}
-
-export interface PreparedInvestmentUnits {
-	heading: string;
-	lead: string;
-	diffNote: string | null;
-	colUnit: string;
-	colAmount: string;
-	colShare: string;
-	totalLabel: string;
-	totalAmount: number;
-	totalShort: string;
-	totalExact: string;
-	major: InvestmentUnitItem[];
-	minor: InvestmentUnitItem[];
-	minorSummary: string | null;
-	minorNote: string | null;
-	emptyNote: string;
 }
 
 /**

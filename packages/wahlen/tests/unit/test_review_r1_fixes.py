@@ -308,7 +308,9 @@ def test_m2_acceptance_without_structured_figures_is_refused(helpers: Any) -> No
     primary = h.make_election(
         "w1", units=(p_u,), second_sources=(h.make_election("w1", units=(s_u,)),)
     )
-    blanket = (AcceptedCheck(election="w1", check="second_source", reason="known"),)
+    blanket = (
+        AcceptedCheck(election="w1", check="second_source", reason=BilingualText("known", "known")),
+    )
     with pytest.raises(CheckFailureError, match="second_source"):
         run_election_checks(primary, places_config=pl, party_registry=REG, accepted_checks=blanket)
 

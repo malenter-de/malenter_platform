@@ -3229,6 +3229,239 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     assert any("1000000" in v or "1_000_000" in v for v in v19), v19
 
 
+def test_component_imports_stage_passes_on_repository() -> None:
+    """Component Imports passes on the repository with zero allowlist exceptions."""
+    mod = _load_project_checks()
+    assert mod.find_component_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Component Imports" in stage_names
+    assert "Component Imports" in mod.STAGE_INPUTS
+    assert mod.ALLOWED_COMPONENT_IMPORT_EXCEPTIONS == {}
+
+
+def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: Path) -> None:
+    """Any dataset-module or API-type import in src/components/ or statement.ts fails."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    nested_dir = comp_dir / "years"
+    nested_dir.mkdir(parents=True)
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    lib_dir.mkdir(parents=True)
+
+    # Clean neutral component and statement module pass.
+    (lib_dir / "statement.ts").write_text(
+        'import type { ChartSlot } from "./colours.ts";\nexport type S = ChartSlot;\n',
+        encoding="utf-8",
+    )
+    (comp_dir / "Clean.svelte").write_text(
+        '<script lang="ts">\n'
+        'import { scaleLinear } from "d3-scale";\n'
+        'import type { S } from "../lib/statement.ts";\n'
+        'import { fill } from "../lib/text.ts";\n'
+        'import Other from "./Other.svelte";\n'
+        "</script>\n",
+        encoding="utf-8",
+    )
+    assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Forbidden cases that must turn the stage red.
+    bad_cases = [
+        (
+            comp_dir / "BadApiType.svelte",
+            '<script lang="ts">\nimport type { Budget } from "../lib/api/index.ts";\n</script>\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "BadDataset.astro",
+            '---\nimport { resolveYearContext } from "../lib/budget.ts";\n---\n',
+            "../lib/budget.ts",
+        ),
+        (
+            nested_dir / "BadNestedType.astro",
+            '---\nimport type { PreparedTrendPage } from "../../lib/compare.ts";\n---\n',
+            "../../lib/compare.ts",
+        ),
+        (
+            comp_dir / "BadDynamic.ts",
+            'export async function load() { return import("../lib/income.ts"); }\n',
+            "../lib/income.ts",
+        ),
+        (
+            comp_dir / "BadInlineType.ts",
+            'export type X = import("../lib/api/schema.d.ts").components;\n',
+            "../lib/api/schema.d.ts",
+        ),
+        (
+            comp_dir / "BadRoutes.astro",
+            '---\nimport { yearRoute } from "../i18n/routes.ts";\n---\n',
+            "../i18n/routes.ts",
+        ),
+    ]
+    for path, content, expected in bad_cases:
+        path.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(path.name in v and expected in v for v in violations), (
+                f"expected Component Imports violation for {path.name} ({expected}), got {violations}"
+            )
+            # Allowing by file with a non-empty reason suppresses only that file.
+            rel = path.relative_to(tmp_path).as_posix()
+            assert (
+                mod.find_component_import_violations(
+                    tmp_path, allowed_exceptions={rel: "temporary migration exception"}
+                )
+                == []
+            )
+            # An empty reason fails the gate.
+            empty_reason_violations = mod.find_component_import_violations(
+                tmp_path, allowed_exceptions={rel: "   "}
+            )
+            assert any("empty reason" in v for v in empty_reason_violations)
+        finally:
+            path.unlink()
+
+    # Forbidden import inside statement.ts itself must also fail.
+    (lib_dir / "statement.ts").write_text(
+        'import type { Budget } from "./api/index.ts";\nexport type Bad = Budget;\n',
+        encoding="utf-8",
+    )
+    stmt_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("statement.ts" in v and "./api/index.ts" in v for v in stmt_violations)
+
+    # Stale exception entry must fail so the list may only shrink.
+    (lib_dir / "statement.ts").write_text("export type Clean = string;\n", encoding="utf-8")
+    stale_violations = mod.find_component_import_violations(
+        tmp_path,
+        allowed_exceptions={"web/haushalt/src/components/Gone.svelte": "old reason"},
+    )
+    assert any("stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS" in v for v in stale_violations)
+
+
+def test_component_imports_stage_guards_neutral_helpers_extra_suffixes_and_jsdoc(
+    tmp_path: Path,
+) -> None:
+    """F4: neutral helpers, .tsx/.mts/.cts files, JSDoc imports and STAGE_INPUTS are covered."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    lib_dir.mkdir(parents=True)
+
+    # Every allowed neutral helper must be tracked in STAGE_INPUTS["Component Imports"].
+    stage_inputs = set(mod.STAGE_INPUTS["Component Imports"])
+    for helper_path in mod._COMPONENT_NEUTRAL_HELPER_PATHS:
+        assert helper_path in stage_inputs, f"missing helper {helper_path} in STAGE_INPUTS"
+
+    # A dataset/API import inside an allowed neutral helper (e.g. colours.ts) must fail.
+    (lib_dir / "colours.ts").write_text(
+        'import type { Node } from "./api/index.ts";\n'
+        'import type { LensIndex } from "./budget.ts";\n'
+        "export type Leaky = Node | LensIndex;\n",
+        encoding="utf-8",
+    )
+    helper_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("colours.ts" in v and "./api/index.ts" in v for v in helper_violations), (
+        helper_violations
+    )
+    assert any("colours.ts" in v and "./budget.ts" in v for v in helper_violations), (
+        helper_violations
+    )
+    (lib_dir / "colours.ts").unlink()
+
+    # .tsx, .mts, .cts component files and JSDoc import() / @import must all fail.
+    extra_cases = [
+        (
+            comp_dir / "Bad.tsx",
+            'import type { Budget } from "../lib/api/index.ts";\nexport const x: Budget = {};\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "Bad.mts",
+            'import { resolveYearContext } from "../lib/budget.ts";\nexport const y = resolveYearContext;\n',
+            "../lib/budget.ts",
+        ),
+        (
+            comp_dir / "Bad.cts",
+            'const b = require("../lib/income.ts");\nmodule.exports = b;\n',
+            "../lib/income.ts",
+        ),
+        (
+            comp_dir / "BadJsDoc.js",
+            '/** @type {import("../lib/api/index.ts").Budget} */\nexport const v = null;\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "BadJsDocTag.js",
+            '/** @import { Budget } from "../lib/api/index.ts" */\nexport const w = null;\n',
+            "../lib/api/index.ts",
+        ),
+    ]
+    for path, content, expected in extra_cases:
+        path.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(path.name in v and expected in v for v in violations), (
+                f"expected violation for {path.name} ({expected}), got {violations}"
+            )
+        finally:
+            path.unlink()
+
+
+def test_component_imports_stage_handles_strings_with_comment_markers_and_jsx(
+    tmp_path: Path,
+) -> None:
+    """F8: /* and */ inside string literals cannot mask imports, .jsx is scanned."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    # String literals containing /* and */ must not fool comment stripping into
+    # hiding a forbidden import between them.
+    tricky = comp_dir / "StringMask.ts"
+    tricky.write_text(
+        'const open = "a/*.b";\n'
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        'const close = "c*/d";\n'
+        "export const x = [open, close, resolveYearContext];\n",
+        encoding="utf-8",
+    )
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("StringMask.ts" in v and "../lib/budget.ts" in v for v in violations), violations
+    tricky.unlink()
+
+    # .jsx components must be scanned too.
+    jsx_file = comp_dir / "Bad.jsx"
+    jsx_file.write_text(
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        "export const C = () => resolveYearContext;\n",
+        encoding="utf-8",
+    )
+    jsx_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("Bad.jsx" in v and "../lib/budget.ts" in v for v in jsx_violations), jsx_violations
+    jsx_file.unlink()
+
+
+def test_component_imports_stage_does_not_mask_imports_after_regex_literal(
+    tmp_path: Path,
+) -> None:
+    """L5: a regex literal containing /* must not hide forbidden imports after it."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    regex_mask = comp_dir / "RegexMask.ts"
+    regex_mask.write_text(
+        "const r = /[/*]/;\n"
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        "// */\n"
+        "export const x = [r, resolveYearContext];\n",
+        encoding="utf-8",
+    )
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("RegexMask.ts" in v and "../lib/budget.ts" in v for v in violations), violations
+    regex_mask.unlink()
+
+
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
     mod = _load_project_checks()

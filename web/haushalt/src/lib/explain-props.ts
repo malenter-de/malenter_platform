@@ -2,20 +2,6 @@
 // into pre-formatted ExplainProps for Explain.svelte using the language catalogues
 // and Intl formatters. Pure transformation only; touches no filesystem or network.
 
-import type {
-	ExplainAmount,
-	ExplainBridgeChart,
-	ExplainBridgeChartStep,
-	ExplainBridgeRow,
-	ExplainChange,
-	ExplainChildMover,
-	ExplainChildShift,
-	ExplainCompositionItem,
-	ExplainCoverageItem,
-	ExplainKindMover,
-	ExplainProps,
-	InlineSegment,
-} from "../components/Explain.svelte";
 import type { ExplainFigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -34,6 +20,20 @@ import {
 } from "./format.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
+import type {
+	ExplainAmount,
+	ExplainBridgeChart,
+	ExplainBridgeChartStep,
+	ExplainBridgeRow,
+	ExplainChange,
+	ExplainChildMover,
+	ExplainChildShift,
+	ExplainCompositionItem,
+	ExplainCoverageItem,
+	ExplainKindMover,
+	ExplainProps,
+	InlineSegment,
+} from "./statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";

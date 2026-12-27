@@ -952,13 +952,37 @@ finance.
 
 ## How it is built
 
-The portal is a client of the read API and nothing else, in three
-layers that can be replaced one at a time (ARCHITECTURE.md, "Components
-and their contracts"): a data module generated from the OpenAPI
-document; chart and navigation components in Svelte that know nothing of
-Astro; pages. Pages are rendered at build time from the frozen answers
-of a release. If the portal one day needs to answer live, the pages
-become a SvelteKit application and the other two layers stay.
+The portal is a client of the read API and nothing else, in four layers
+that can be replaced one at a time (ARCHITECTURE.md, "Components and
+their contracts"):
+
+1. **Read-API client** (`src/lib/api/`), generated from the OpenAPI
+   document and reading the frozen answers of a release (or the live
+   API later).
+2. **Neutral statement shape and dataset adapters:**
+   `src/lib/statement.ts` defines the dataset-free statement shape
+   (`StatementView` — whose, year, planned/actual/provisional, parts
+   with amounts and links, course over the years, notices, sources —
+   and the small shapes shared by charts, tables and notices). One
+   pure adapter per dataset under `src/lib/` (for the budget,
+   `src/lib/budget-statement.ts`) turns read-API answers into
+   `StatementView` without redefining any neutral shape.
+3. **Shared components** (`src/components/`), Svelte charts/tables and
+   Astro notices/navigation that import only `src/lib/statement.ts`,
+   pure neutral helpers (`text`, `label-rows`, `colours`, `licences`,
+   `search-core`, `i18n/locales`), shared CSS, chart math (`d3-scale`,
+   `d3-shape`) and other components — never an API type and never a
+   dataset module. The `Component Imports` stage in
+   `scripts/project_checks.py` enforces that boundary on
+   `src/components/`, `src/lib/statement.ts` and every allowed neutral
+   helper.
+4. **Views and pages** (`src/views/`, `src/pages/`), which call the
+   dataset adapters, host dataset-specific page sections (such as the
+   municipal tax and district sections under `src/views/years/`),
+   and pass neutral props into the shared components. Pages are
+   rendered at build time from the frozen answers of a release; if the
+   portal one day needs to answer live, the views and pages become a
+   SvelteKit application and the other layers stay.
 
 **Charts are Svelte components that render SVG,** with
 D3's scales and shapes. A chart that does not react is plain HTML in the

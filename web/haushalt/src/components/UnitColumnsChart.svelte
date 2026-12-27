@@ -5,22 +5,9 @@
 // column, and shared filled/outline/dashed textures for actual, planned and
 // planning years. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
-import type { TermTextSegment } from "../lib/terms.ts";
+import type { ChartSlot } from "../lib/colours.ts";
+import type { ColumnRole, TermTextSegment, UnitColumnBar } from "../lib/statement.ts";
 import Term from "./Term.svelte";
-
-type ColumnRole = "actual" | "previous_plan" | "plan" | "planning" | "commitment" | "updated_plan" | "carryover";
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-
-export interface UnitColumnBar {
-	fiscalYear: number;
-	role: ColumnRole;
-	roleLabel: string;
-	income: number | null;
-	incomeShort: string | null;
-	expenses: number | null;
-	expensesShort: string | null;
-	isActive?: boolean;
-}
 
 interface Props {
 	idPrefix: string;

@@ -13,6 +13,7 @@ from malenter.freeze import ContractValidator
 from wahlen.answers import get_election, prepare_wahlen_data
 from wahlen.checks import AcceptedCheck, AcceptedDifference, run_election_checks
 from wahlen.math_rules import comparison_refusal_reason
+from wahlen.model import BilingualText
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 
@@ -127,7 +128,10 @@ def test_l1_accepted_failure_carries_status_failed_and_bilingual_reason(
         AcceptedCheck(
             election="w-gen",
             check="ballots_equal_voters",
-            reason="Official file prints 125 voters vs 122 ballots.",
+            reason=BilingualText(
+                "Official file prints 125 voters vs 122 ballots.",
+                "Official file prints 125 voters vs 122 ballots.",
+            ),
         ),
     )
     checks_gen = run_election_checks(
@@ -155,7 +159,10 @@ def test_l1_accepted_failure_carries_status_failed_and_bilingual_reason(
         AcceptedCheck(
             election="w-sec",
             check="second_source",
-            reason="Official correction pending in second source.",
+            reason=BilingualText(
+                "Official correction pending in second source.",
+                "Official correction pending in second source.",
+            ),
             differences=(
                 AcceptedDifference("1", "second_vote", "cdu", 60, 61),
                 AcceptedDifference("1", "second_vote", "spd", 58, 57),

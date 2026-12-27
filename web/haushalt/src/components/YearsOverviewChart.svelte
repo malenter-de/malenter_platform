@@ -7,91 +7,7 @@
 // given, with a visible focus indicator. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
 import { type LabelSpan, placeInRow } from "../lib/label-rows.ts";
-
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-
-export interface OverviewChartSlotInput {
-	year: number;
-	present: boolean;
-	href?: string;
-	actualExpenses: number | null;
-	actualShort: string | null;
-	plannedExpenses: number | null;
-	plannedShort: string | null;
-	planningExpenses?: number | null;
-	planningShort?: string | null;
-	bestIncome?: number | null;
-	bestIncomeShort?: string | null;
-	bestResult?: number | null;
-	bestResultShort?: string | null;
-	bestBasis?: "actual" | "plan" | "planning" | null;
-	hasHeldBack: boolean;
-	heldBackText: string | null;
-	hasCorrected?: boolean;
-	correctedText?: string | null;
-	compositionChanged?: boolean;
-	compositionText?: string | null;
-	missingNote?: string | null;
-	markAlt: string;
-}
-
-export interface OverviewChartCensusBreak {
-	year: number;
-	label: string;
-}
-
-export interface OverviewChartYTick {
-	value: number;
-	label: string;
-}
-
-export interface OverviewChartBreakNote {
-	year: number;
-	text: string;
-}
-
-interface Props {
-	idPrefix: string;
-	captionTitle: string;
-	altSentence: string;
-	/** Optional one-sentence description rendered below the caption. */
-	description?: string;
-	legendActual: string;
-	/** Optional legend entry for planned bars (omitted on actual-only series). */
-	legendPlanned?: string;
-	legendPlanning?: string;
-	hasAnyPlanning?: boolean;
-	legendHeldBack?: string;
-	hasAnyHeldBack?: boolean;
-	legendCorrected?: string;
-	hasAnyCorrected?: boolean;
-	legendComposition?: string;
-	hasAnyCompositionChange?: boolean;
-	/** Optional plain-text summary below the SVG listing years with changed composition (e.g. Neu-M4). */
-	compositionNote?: string;
-	/** Optional plain-text summary below the SVG explaining empty bars for missing years (e.g. Neu-M3). */
-	emptyBarsNote?: string;
-	/** Optional census-break vertical dividers positioned between `year - 1` and `year`. */
-	censusBreaks?: readonly OverviewChartCensusBreak[];
-	legendCensusBreak?: string;
-	/** Optional verbatim break sentences rendered directly below the chart. */
-	breakNotes?: readonly OverviewChartBreakNote[];
-	/** Optional pre-formatted y-axis reference ticks (left axis + light gridlines). */
-	yTicks?: readonly OverviewChartYTick[];
-	/** Shorter layout for compact multi-chart grids. */
-	compact?: boolean;
-	/** Colour slot for the chart's bars and legend ("neutral" for root, area slot below). */
-	colorSlot?: ChartSlot;
-	/** Two-panel mode on root trend page: income + expenses above, signed result below. */
-	showIncomeAndResult?: boolean;
-	panelIncomeExpensesLabel?: string;
-	panelResultLabel?: string;
-	legendIncome?: string;
-	legendExpenses?: string;
-	legendSurplus?: string;
-	legendDeficit?: string;
-	slots: readonly OverviewChartSlotInput[];
-}
+import type { StatementCourseView } from "../lib/statement.ts";
 
 const {
 	idPrefix,
@@ -122,7 +38,7 @@ const {
 	legendSurplus,
 	legendDeficit,
 	slots,
-}: Props = $props();
+}: StatementCourseView = $props();
 
 const TOP_PANEL_HEIGHT_DESK = 148;
 const PANEL_GAP_DESK = 42;

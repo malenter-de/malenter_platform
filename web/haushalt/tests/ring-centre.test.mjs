@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -27,7 +27,10 @@ async function loadLevelExplorerModule() {
 		generate: "server",
 		css: "injected",
 	});
-	let barCode = barCompiled.js.code;
+	let barCode = barCompiled.js.code.replace(/(from\s+)["'](\.[^"']+\.ts)["']/g, (_, from, relSpec) => {
+		const target = path.resolve(path.dirname(barPath), relSpec);
+		return `${from}${JSON.stringify(pathToFileURL(target).href)}`;
+	});
 	const perResidentPath = path.join(pkgRoot, "src/components/PerResidentAmount.svelte");
 	const perResidentCompiled = compile(await readFile(perResidentPath, "utf8"), {
 		filename: perResidentPath,

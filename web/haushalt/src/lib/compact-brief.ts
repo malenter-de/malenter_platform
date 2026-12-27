@@ -73,7 +73,7 @@ import {
 	selectOverviewHighlights,
 	sortChildrenByExpenses,
 } from "./budget.ts";
-import { type CashHistoryModel, loadCashHistoryInputs, prepareCashHistoryModel } from "./cash.ts";
+import { loadCashHistoryInputs, prepareCashHistoryModel } from "./cash.ts";
 import { loadPlanSnapshots, type PlanSnapshot } from "./compare.ts";
 import { prepareFinanceStatsPageModel } from "./finance-stats.ts";
 import {
@@ -90,6 +90,7 @@ import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
+import type { CashHistoryModel } from "./statement.ts";
 import { formatSupplementAwareDocLabel, formatSupplementPageModel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
@@ -935,7 +936,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 									cashModel.rows.map((r) => [
 										`${r.year}`,
 										r.seriesKind === "accounts" ? r.docLabel : r.statusLabel,
-										r.row48 !== null ? fmtEuro(r.row48, locale, dash) : dash,
+										r.closingBalance !== null ? fmtEuro(r.closingBalance, locale, dash) : dash,
 										r.note ?? dash,
 									]),
 									dash,

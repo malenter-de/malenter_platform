@@ -1,0 +1,215 @@
+"""Checks within the frozen answers: sums of places, and figures said twice.
+
+Places plus the shared postal districts against the municipality.
+
+A sum is only a statement where both sides count the same ballots: against the
+municipality's result, the places and every postal district; against its
+ballot-box result, the places alone. Where that does not hold, the election and
+the reason are listed.
+
+The history, turnout and place answers repeat figures of the election answers,
+which the recount holds against the originals; each repeated figure must be that
+figure. Imports nothing of this project.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+_FIGURES = ("entitled", "with_card", "voters", "invalid", "valid")
+# A postal district has no register of its own: these are null there, not missing.
+_NOT_POSTAL = ("entitled", "with_card")
+
+
+@dataclass
+class Sum:
+    """The outcome for one election."""
+
+    slug: str
+    figures: int = 0
+    not_compared: list[str] = field(default_factory=list)
+    differences: list[str] = field(default_factory=list)
+
+    def missing(self, why: str) -> None:
+        if why not in self.not_compared:
+            self.not_compared.append(why)
+
+
+def _values(contest: dict) -> dict[str, int | None]:
+    out = {name: contest["turnout"][name] for name in _FIGURES}
+    out.update({f"option {o['printed_name']}": o["votes"] for o in contest["options"]})
+    return out
+
+
+def _compare(outcome: Sum, label: str, whole: dict, parts: list[tuple[dict, bool]]) -> None:
+    wanted = _values(whole)
+    read = [(_values(contest), postal) for contest, postal in parts]
+    for name, said in wanted.items():
+        summands = [v.get(name) for v, postal in read if not (postal and name in _NOT_POSTAL)]
+        if said is None and all(v is None for v in summands):
+            continue
+        if said is None or any(v is None for v in summands):
+            outcome.missing(f"{label} {name}: a part or the whole is not published")
+            continue
+        outcome.figures += 1
+        if sum(summands) != said:
+            outcome.differences.append(
+                f"{outcome.slug} {label} {name}: places add up to {sum(summands)}, "
+                f"the municipality has {said}"
+            )
+
+
+def check_election(answer: dict) -> Sum:
+    """Add up the places of one ``getElection`` answer."""
+    outcome = Sum(answer["election"]["slug"])
+    if not answer["places"]:
+        outcome.missing("no places (the source prints no district, or none is assigned)")
+        return outcome
+    boxes = [u["number"] for u in answer["units"] if u["basis"] != "postal"]
+    assigned = [n for place in answer["places"] for n in place["unit_numbers"]]
+    if sorted(boxes) != sorted(assigned):
+        outcome.differences.append(
+            f"{outcome.slug}: places hold districts {sorted(assigned)}, the answer {sorted(boxes)}"
+        )
+    postal = [u for u in answer["units"] if u["basis"] == "postal"]
+    bases = {place["basis"] for place in answer["places"]}
+
+    def parts(kind: str, *, with_postal: bool) -> list[tuple[dict, bool]]:
+        found = [(c, False) for p in answer["places"] for c in p["contests"] if c["kind"] == kind]
+        if with_postal:
+            found += [(c, True) for u in postal for c in u["contests"] if c["kind"] == kind]
+        return found
+
+    for whole in answer["result"]:
+        kind, basis = whole["kind"], whole["turnout"]["basis"]
+        fits = (basis == "all" and (bases == {"all"} or (bases == {"ballot_box"} and postal))) or (
+            basis == "unknown" and bases == {"unknown"}
+        )
+        if fits:
+            _compare(outcome, kind, whole, parts(kind, with_postal=True))
+        elif basis == "without_postal" and bases <= {"ballot_box", "without_postal"}:
+            _compare(outcome, kind, whole, parts(kind, with_postal=False))
+        else:
+            outcome.missing(f"{kind}: municipality basis {basis}, places {sorted(bases)}")
+    for whole in answer["ballot_box_result"]:
+        if bases == {"ballot_box"}:
+            kind = whole["kind"]
+            _compare(outcome, f"{kind} ballot boxes", whole, parts(kind, with_postal=False))
+        else:
+            outcome.missing(f"ballot boxes: places are {sorted(bases)}")
+    return outcome
+
+
+def check_answers(answers: Path) -> list[Sum]:
+    """Add up the places of every frozen election below ``answers``."""
+    files = sorted((answers / "v1" / "elections").glob("*/elections/*.json"))
+    return [check_election(json.loads(path.read_text("utf-8"))) for path in files]
+
+
+# --- Figures the other answers repeat -----------------------------------------
+
+
+def _same(outcome: Sum, label: str, said: object, source: object) -> None:
+    if said is None and source is None:
+        return
+    outcome.figures += 1
+    if said != source:
+        outcome.differences.append(f"{label}: says {said}, the election answer {source}")
+
+
+def _series(outcome: Sum, label: str, series: list[dict], contests_of) -> None:
+    """Party series against the options of the contests ``contests_of(election)`` returns."""
+    for line in series:
+        key = line["party"]["key"]
+        for point in line["points"]:
+            option = next(
+                (
+                    o
+                    for c in contests_of(point["election"])
+                    if c["kind"] == line["contest"]
+                    for o in c["options"]
+                    if o["party_key"] == key
+                ),
+                {},
+            )
+            where = f"{label} {point['election']} {line['contest']} {key}"
+            _same(outcome, f"{where} votes", point["votes"], option.get("votes"))
+            _same(outcome, f"{where} share", point["share_percent"], option.get("share_percent"))
+
+
+def _turnouts(outcome: Sum, label: str, points: list[dict], contests_of) -> None:
+    for point in points:
+        lead = next((c for c in contests_of(point["election"]) if c["leads"]), None)
+        source = {} if lead is None else lead["turnout"]
+        for name, said in point["turnout"].items():
+            _same(outcome, f"{label} {point['election']} {name}", said, source.get(name))
+
+
+def check_repeats(answers: Path) -> list[Sum]:
+    """Hold history, turnout and place answers against the election answers."""
+    outcomes: list[Sum] = []
+    for area in sorted(p for p in (answers / "v1" / "elections").iterdir() if p.is_dir()):
+
+        def load(path: Path) -> dict:
+            return json.loads(path.read_text("utf-8"))
+
+        elections = {p.stem: load(p) for p in sorted((area / "elections").glob("*.json"))}
+
+        def municipality(slug: str, elections: dict = elections) -> list[dict]:
+            return elections[slug]["result"]
+
+        for path in sorted((area / "history").glob("*.json")):
+            history, outcome = load(path), Sum(f"history/{path.stem}")
+            _series(outcome, outcome.slug, history["series"], municipality)
+            _turnouts(outcome, outcome.slug, history["turnout"]["points"], municipality)
+            for entry in history["seats"]:
+                _same(
+                    outcome,
+                    f"{outcome.slug} {entry['election']} seats",
+                    entry["seats"],
+                    elections[entry["election"]]["seats"],
+                )
+            outcomes.append(outcome)
+        outcome = Sum("turnout")
+        for series in load(area / "turnout.json")["series"]:
+            _turnouts(outcome, outcome.slug, series["points"], municipality)
+        outcomes.append(outcome)
+        for path in sorted((area / "places").glob("*.json")):
+            outcomes.append(_check_place(load(path), elections))
+        outcome = Sum("places")
+        for place in load(area / "places.json")["places"]:
+            here = _place(elections[place["entitled_in"]], place["slug"])
+            lead = next(c for c in here["contests"] if c["leads"])
+            _same(
+                outcome,
+                f"places {place['slug']} entitled",
+                place["entitled"],
+                lead["turnout"]["entitled"],
+            )
+        outcomes.append(outcome)
+    return outcomes
+
+
+def _place(answer: dict, slug: str) -> dict:
+    return next((p for p in answer["places"] if p["slug"] == slug), {"contests": [], "basis": None})
+
+
+def _check_place(place: dict, elections: dict) -> Sum:
+    slug = place["slug"]
+    outcome = Sum(f"places/{slug}")
+
+    def here(election: str) -> list[dict]:
+        return _place(elections[election], slug)["contests"]
+
+    def around(election: str) -> list[dict]:
+        answer = elections[election]
+        boxes = _place(answer, slug)["basis"] == "ballot_box" and answer["ballot_box_result"]
+        return answer["ballot_box_result"] if boxes else answer["result"]
+
+    for kind in place["kinds"]:
+        _series(outcome, outcome.slug, kind["series"], here)
+        _series(outcome, f"{outcome.slug} municipality", kind["municipality_series"], around)
+        _turnouts(outcome, outcome.slug, kind["turnout"]["points"], here)
+    return outcome

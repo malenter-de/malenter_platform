@@ -66,9 +66,10 @@ import {
 	findSupplementPlan,
 	planHasResultSupplementChanges,
 } from "../lib/supplements.ts";
+import type { TrailStep } from "../lib/statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
-import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;

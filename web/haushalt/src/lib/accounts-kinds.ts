@@ -16,53 +16,8 @@ import type { AccountsSummary, AnnualAccounts, KindFigures, Node } from "./api/i
 import { type ColumnRef, getColumnFigureIndex, PICTURE_ANCHOR } from "./budget.ts";
 import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
+import type { AccountsKindGroupView, AccountsKindRowView, PreparedAccountsKinds } from "./statement.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-
-export interface AccountsKindRowView {
-	row: number;
-	label: string;
-	labelLang?: string;
-	href?: string;
-	amountPlain: string | null;
-	amountExact: string | null;
-	notReportedLabel: string;
-	isTotal?: boolean;
-	isResult?: boolean;
-}
-
-export interface AccountsKindGroupView {
-	id: string;
-	heading: string;
-	rows: AccountsKindRowView[];
-	totalLabel: string;
-	totalPlain: string | null;
-	totalExact: string | null;
-	notReportedLabel: string;
-}
-
-export interface PreparedAccountsKinds {
-	sectionId: string;
-	heading: string;
-	intro: string;
-	sourcePrefix?: string;
-	sourceLinkLabel?: string;
-	sourceLinkHref?: string;
-	regionLabel: string;
-	caption: string;
-	colRow: string;
-	colLabel: string;
-	colAmount: string;
-	groups: AccountsKindGroupView[];
-	resultLabel: string;
-	resultPlain: string | null;
-	resultExact: string | null;
-	roundingNote?: string | null;
-	notReportedLabel: string;
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
-}
 
 function escapeCsvCell(value: string): string {
 	if (/[",\r\n]/.test(value)) {

@@ -184,154 +184,10 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
-import type { TermPopoverData, TermTextSegment } from "../lib/terms.ts";
+import type { ExplorerSegment, StatementPartsView } from "../lib/statement.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
-
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-type ShadeStep = 1 | 2 | 3 | 4 | 5;
-
-export interface RingAnswerRun {
-	text: string;
-	lang?: string;
-	term?: TermPopoverData;
-}
-
-export interface RingAnswerSentence {
-	text: string;
-	runs: readonly RingAnswerRun[];
-}
-
-export interface ExplorerRow {
-	id: string;
-	/** Optional HTML anchor id for jumping directly to this row (e.g. from a flow band). */
-	anchorId?: string;
-	label: string;
-	ariaLabel?: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	amountShort: string;
-	amountExact: string;
-	shareLabel: string;
-	share: number;
-	maxShare?: number;
-	colorSlot?: ChartSlot;
-	colorShade?: ShadeStep;
-	segmentKey: string;
-	href?: string;
-	subLabel?: string;
-	subLabelSegments?: readonly TermTextSegment[];
-	ringSubLabel?: string;
-	subLabelLang?: string;
-	note?: string;
-	reported?: boolean;
-}
-
-export interface ExplorerSegment {
-	key: string;
-	label: string;
-	shortLabel?: string;
-	/** When true, show the ranked number key on the ring instead of a long truncated text label. */
-	preferNumberKey?: boolean;
-	labelLang?: string;
-	isOther: boolean;
-	amountShort: string;
-	amountExact: string;
-	shareLabel: string;
-	shareDirectLabel: string;
-	share: number;
-	value: number;
-	colorSlot: ChartSlot;
-	colorShade?: ShadeStep;
-	href?: string;
-}
-
-export interface ExplorerOtherSliceGroup {
-	values: readonly number[];
-	shareDenom: number;
-	count: number;
-	label: string;
-	shortLabel: string;
-	href?: string;
-	formatShort: (val: number) => string;
-	formatExact: (val: number) => string;
-	formatPct: (frac: number) => string;
-	formatRounded: (frac: number) => string;
-	formatNote: (shareLabel: string) => string;
-}
-
-export interface OuterRingSliceProps {
-	startAngle: number;
-	endAngle: number;
-	title?: string;
-	titleLang?: string;
-	href?: string;
-}
-
-export interface OuterRingProps {
-	slices: OuterRingSliceProps[];
-	highlight: OuterRingSliceProps;
-	colorSlot: ChartSlot;
-	nodeName: string;
-	nodeNameLang?: string;
-	shareNoteAfter: string;
-}
-
-export interface RingCentreSecondary {
-	label: string;
-	amountShort: string;
-	amountExact: string;
-}
-
-interface Props {
-	/** Anchor id placed on the picture block so drill-down links land directly here. */
-	blockId?: string;
-	/** Unique radio group name for the ring/bars switch. */
-	radioName?: string;
-	/** Render the built-in picture switch directly above the picture (true everywhere). */
-	showPictureSwitch?: boolean;
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
-	/** Factual read-off sentence directly above the ring answering its question. */
-	answerSentence?: RingAnswerSentence | null;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	centreLabelLang?: string;
-	/** Retained for caller compatibility; desktop ring width stays fixed regardless of label lengths. */
-	maxSvgWidth?: number;
-	/** Optional second total shown in the ring centre when split and totals come from different bases. */
-	centreSecondary?: RingCentreSecondary | null;
-	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
-	parentHref?: string;
-	parentLabel?: string;
-	parentLabelLang?: string;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
-	exactSumToggleLabel?: string;
-	rows: readonly ExplorerRow[];
-	segments: readonly ExplorerSegment[];
-	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
-	otherSliceGroup?: ExplorerOtherSliceGroup | null;
-	outerRing?: OuterRingProps | null;
-	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
-	otherNote?: string;
-	/** Optional ring-only note shown inside .pics (e.g. negative expense kinds omitted from ring), hidden in bars mode. */
-	ringNote?: string;
-	/** Optional per-resident line directly below the ring (above the list) on pages without a totals strip. */
-	belowRingPerResident?: { roundedLabel: string; exactLabel: string } | null;
-	/** Optional disclosure summary and note explaining that shares exclude internal charges. */
-	expensesBasisSummary?: string;
-	expensesBasisNote?: string;
-	/** Optional plain-language lens explanation and glossary link shown in the closed fold below the list. */
-	lensExplainer?: string;
-	lensGlossaryHref?: string;
-	lensGlossaryLabel?: string;
-}
 
 const {
 	blockId = "bild",
@@ -365,7 +221,7 @@ const {
 	lensExplainer,
 	lensGlossaryHref,
 	lensGlossaryLabel,
-}: Props = $props();
+}: StatementPartsView = $props();
 
 // Fixed desktop geometry (1:1 CSS px at >= 960 px container width):
 // outerRadius = 200 -> 400 px diameter; innerRadius = 132 -> 66 % hole (68 px thick band).

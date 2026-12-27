@@ -7,21 +7,10 @@
 // Never links or embeds a copy of the original document.
 // Imports no copy catalogue or formatter.
 import "../styles/notices.css";
-import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type SupplementSourceItem, type TermTextSegment } from "../lib/statement.ts";
 import { INLINE_SEP_GLUE } from "../lib/text.ts";
 import InlinePart from "./InlinePart.astro";
 import TermText from "./TermText.astro";
-
-interface SupplementSourceItem {
-	label: string;
-	labelSegments?: TermTextSegment[];
-	shortTag?: string;
-	shortTagSegments?: TermTextSegment[];
-	officialUrl: string;
-	linkLabel: string;
-	pageHref: string;
-	pageLinkLabel: string;
-}
 
 interface Props {
 	/** Only a second source block on the same page needs its own. */

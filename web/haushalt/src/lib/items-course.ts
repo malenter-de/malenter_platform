@@ -9,9 +9,16 @@ import type { Locale } from "../i18n/locales.ts";
 import { tableCsvDataHref } from "../i18n/routes.ts";
 import type { ChartSlot, ShadeStep } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal } from "./format.ts";
+import type {
+	ItemCourseBasis,
+	ItemsCourseCellView,
+	ItemsCourseSeriesView,
+	ItemsCourseSparkPoint,
+	ItemsCourseSummaryEntry,
+	ItemsCourseYearView,
+	PreparedItemsCourse,
+} from "./statement.ts";
 import { fill } from "./text.ts";
-
-export type ItemCourseBasis = "actual" | "plan" | "planning" | "original";
 
 export interface RawItemCourseYear {
 	year: number;
@@ -41,83 +48,6 @@ export interface RawItemCourseSeries {
 	 * an `original` column and an in-force `plan` column (e.g. partial preliminary-report rows).
 	 */
 	originalAmountsByYear?: ReadonlyMap<number, number | null>;
-}
-
-export interface ItemsCourseYearView {
-	year: number;
-	basis: ItemCourseBasis;
-	basisLabel: string;
-	basisShort: string;
-	isCurrentYear: boolean;
-	precisionEur: number;
-	isRounded: boolean;
-	roundedShort?: string;
-}
-
-export interface ItemsCourseSparkPoint {
-	fiscalYear: number;
-	basis: ItemCourseBasis;
-	x: number;
-	y: number;
-}
-
-export interface ItemsCourseCellView {
-	year: number;
-	basis: ItemCourseBasis;
-	amount: number | null;
-	amountShort: string | null;
-	amountExact: string | null;
-}
-
-export interface ItemsCourseSummaryEntry {
-	year: number;
-	basis: ItemCourseBasis;
-	label: string;
-	amountShort: string;
-	amountExact: string;
-	isOriginal?: boolean;
-}
-
-export interface ItemsCourseSeriesView {
-	id: string;
-	itemCode: string | null;
-	label: string;
-	labelLang?: string;
-	isOtherGroup: boolean;
-	colorSlot: ChartSlot;
-	colorShade?: ShadeStep;
-	summaryEntries: ItemsCourseSummaryEntry[];
-	cells: ItemsCourseCellView[];
-	sparkPaths: string[];
-	sparkPoints: ItemsCourseSparkPoint[];
-	sparkAlt: string;
-}
-
-export interface PreparedItemsCourse {
-	show: boolean;
-	heading: string;
-	lead: string;
-	/** Plain-language note naming any year whose single accounts were dropped by a supplement. */
-	droppedYearsNote: string | null;
-	/** Plain-language note explaining trailing "…" on labels cut off in the source plan (when not already shown above). */
-	truncatedLabelNote: string | null;
-	tableSummary: string;
-	tableCaption: string;
-	tableRegionLabel: string;
-	colPosition: string;
-	colAccount: string;
-	showAccountCol: boolean;
-	legendActual: string;
-	legendPlan: string;
-	legendPlanning: string;
-	hasAnyPlan: boolean;
-	hasAnyPlanning: boolean;
-	years: ItemsCourseYearView[];
-	items: ItemsCourseSeriesView[];
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
 }
 
 const SPARK_W = 108;

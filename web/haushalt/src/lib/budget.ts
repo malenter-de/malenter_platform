@@ -31,8 +31,7 @@ import type {
 } from "./api/index.ts";
 
 import { type ChartSlot, MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep } from "./colours.ts";
-
-export { CHART_SLOTS, type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
+import type { TrendPartSparkPoint } from "./statement.ts";
 
 export const MAX_INDIVIDUAL_SEGMENTS = 7;
 export const MIN_SEGMENT_SHARE = 0.02;
@@ -1256,12 +1255,8 @@ export const SPARK_H = 28;
 const SPARK_PAD_X = 8;
 const SPARK_PAD_Y = 6;
 
-export interface SparklinePointGeometry {
-	fiscalYear: number;
+export interface SparklinePointGeometry extends TrendPartSparkPoint {
 	role: Role;
-	isActual: boolean;
-	x: number;
-	y: number;
 }
 
 export interface SparklineGeometry {
