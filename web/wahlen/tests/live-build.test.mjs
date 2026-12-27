@@ -68,6 +68,68 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing CORS * rule for /daten/wahlen/ release files",
 	);
 
+	// L4 (Review 1): Evaluate parsed .htaccess MIME, Cache-Control, and CORS directives against concrete URLs.
+	const evaluateHtaccess = (uri) => {
+		const headers = {};
+		let mime = null;
+		for (const m of htaccess.matchAll(/^[\t ]*AddType\s+"([^"]+)"\s+(\.\w+)/gm)) {
+			if (uri.toLowerCase().endsWith(m[2].toLowerCase())) mime = m[1];
+		}
+		const blockRe = /<FilesMatch\s+"([^"]+)">([\s\S]*?)<\/FilesMatch>|<If\s+"([^"]+)">([\s\S]*?)<\/If>/g;
+		for (const m of htaccess.matchAll(blockRe)) {
+			let matched = false;
+			let body = "";
+			if (m[1]) {
+				const basename = uri.split("/").pop() ?? "";
+				matched = new RegExp(m[1]).test(basename);
+				body = m[2];
+			} else if (m[3]) {
+				const clauses = m[3].split(/\s*&&\s*/);
+				matched = clauses.every((clause) => {
+					const pos = clause.match(/%\{REQUEST_URI\}\s*=~\s*m#([^#]+)#/);
+					if (pos) return new RegExp(pos[1]).test(uri);
+					const neg = clause.match(/%\{REQUEST_URI\}\s*!~\s*m#([^#]+)#/);
+					if (neg) return !new RegExp(neg[1]).test(uri);
+					throw new Error(`Unsupported .htaccess <If> clause: ${clause}`);
+				});
+				body = m[4];
+			}
+			if (matched) {
+				for (const h of body.matchAll(/Header\s+(?:always\s+)?set\s+([A-Za-z0-9-]+)\s+"([^"]+)"/g)) {
+					headers[h[1]] = h[2];
+				}
+			}
+		}
+		return { mime, headers };
+	};
+
+	const openapi = evaluateHtaccess("/openapi.yaml");
+	assert.equal(openapi.mime, "application/yaml; charset=utf-8");
+	assert.equal(openapi.headers["Cache-Control"], "no-cache");
+	assert.equal(openapi.headers["Access-Control-Allow-Origin"], "*");
+
+	for (const llmsUri of ["/llms.txt", "/en/llms.txt"]) {
+		const r = evaluateHtaccess(llmsUri);
+		assert.equal(r.headers["Cache-Control"], "no-cache", `${llmsUri} Cache-Control`);
+		assert.equal(r.headers["Access-Control-Allow-Origin"], "*", `${llmsUri} CORS`);
+	}
+
+	for (const relUri of [
+		"/daten/wahlen/2026-03-01.1/votes.csv",
+		"/daten/wahlen/2026-03-01.1/api/v1/elections.json",
+		"/daten/wahlen/2026-03-01.1/LICENSE.txt",
+	]) {
+		const r = evaluateHtaccess(relUri);
+		assert.equal(r.headers["Cache-Control"], "public, max-age=31536000, immutable", `${relUri} Cache-Control`);
+		assert.equal(r.headers["Access-Control-Allow-Origin"], "*", `${relUri} CORS`);
+	}
+
+	for (const htmlUri of ["/index.html", "/daten/index.html", "/daten/wahlen/2026-03-01.1/index.html"]) {
+		const r = evaluateHtaccess(htmlUri);
+		assert.equal(r.headers["Access-Control-Allow-Origin"], undefined, `${htmlUri} must not emit wildcard CORS`);
+	}
+	assert.equal(evaluateHtaccess("/daten/index.html").headers["Cache-Control"], "no-cache");
+
 	// Security headers matching budget portal.
 	assert.match(htaccess, /Header always set Strict-Transport-Security "max-age=31536000"/);
 	assert.doesNotMatch(htaccess, /includeSubDomains|preload/i);

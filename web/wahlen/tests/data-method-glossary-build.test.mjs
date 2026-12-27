@@ -312,7 +312,47 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			const foldedNames = [...foldedBlock.matchAll(/data-dataset-file="([^"]+)"/g)].map((m) => m[1]);
 			assert.equal(foldedNames.length, 5, `${rel}: expected 5 folded files, got ${foldedNames.length}`);
 			assert.ok(foldedNames.includes("votes.parquet") && foldedNames.includes("manifest.json"));
-			assert.ok(html.includes("CC BY 4.0"), `${rel}: must state licence`);
+
+			// L4 (Review 1): every listed file card (unfolded and folded) must carry link, format, size, licence, and sentence.
+			const expectedFormats = {
+				".csv": "CSV",
+				".parquet": "Parquet",
+				".json": "JSON",
+				".txt": "Text",
+			};
+			const allCards = [...html.matchAll(/<li[^>]*data-dataset-file="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)];
+			assert.equal(allCards.length, 8, `${rel}: expected 8 file cards total`);
+			for (const [, fileName, cardHtml] of allCards) {
+				assert.match(cardHtml, /data-dataset-file-link/, `${rel}:${fileName}: missing download link`);
+				const badges = [...cardHtml.matchAll(/<span[^>]*class="[^"]*\bbadge\b[^"]*"[^>]*>([\s\S]*?)<\/span>/g)].map(
+					(m) => decodeHtml(m[1].replace(/<[^>]+>/g, "").trim()),
+				);
+				const ext = path.extname(fileName).toLowerCase();
+				assert.equal(
+					badges[0],
+					expectedFormats[ext],
+					`${rel}:${fileName}: missing format badge (${badges.join(", ")})`,
+				);
+				assert.match(
+					badges[1] ?? "",
+					/^\d[\d.,]*\u00A0(?:B|kB|MB)$/,
+					`${rel}:${fileName}: missing formatted size badge (got "${badges[1] ?? ""}")`,
+				);
+				assert.equal(badges[2], "CC BY 4.0", `${rel}:${fileName}: missing licence badge`);
+				const descRaw = cardHtml.match(/<p[^>]*class="[^"]*\bfile-desc\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+				const descText = decodeHtml(
+					descRaw
+						.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
+						.replace(/<a[^>]*data-term-fallback="[^"]*"[^>]*>[\s\S]*?<\/a>/g, "")
+						.replace(/<[^>]+>/g, " ")
+						.replace(/\s+/g, " ")
+						.trim(),
+				);
+				assert.ok(
+					descText.length >= 20 && descText.endsWith("."),
+					`${rel}:${fileName}: file card must carry a description sentence (got "${descText}")`,
+				);
+			}
 
 			// H1 (populated release): cited URL must resolve to a real file in outDir (manifest.json).
 			const citeBlock = html.match(/<blockquote[^>]*data-cite-text[^>]*>([\s\S]*?)<\/blockquote>/)?.[1] ?? "";

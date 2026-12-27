@@ -269,6 +269,37 @@ test("populated release build: folded <details data-more-files> opens without sc
 			}
 		}
 
+		// L4 (Review 1): Under print media, folded files inside closed <details data-more-files> must print visibly.
+		await browser.setViewport(1280, 900);
+		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		try {
+			for (const route of ["/daten/", "/en/data/"]) {
+				await browser.goto(`${tmpServer.origin}${route}`);
+				const printFiles = await browser.eval(`(() => {
+					const details = document.querySelector("[data-more-files]");
+					const allCards = [...document.querySelectorAll("[data-dataset-file]")];
+					const foldedCards = [...document.querySelectorAll("[data-more-files] [data-dataset-file]")];
+					return {
+						detailsInitiallyClosed: details ? !details.open : false,
+						total: allCards.length,
+						visibleTotal: allCards.filter((el) => el.getBoundingClientRect().height > 0).length,
+						foldedTotal: foldedCards.length,
+						visibleFolded: foldedCards.filter((el) => el.getBoundingClientRect().height > 0).length,
+					};
+				})()`);
+				assert.equal(printFiles.detailsInitiallyClosed, true, `${route}: details starts closed`);
+				assert.ok(printFiles.foldedTotal >= 1, `${route}: expected folded files`);
+				assert.equal(
+					printFiles.visibleFolded,
+					printFiles.foldedTotal,
+					`${route}: all folded files must render visibly in print media (${JSON.stringify(printFiles)})`,
+				);
+				assert.equal(printFiles.visibleTotal, printFiles.total, `${route}: all files must print`);
+			}
+		} finally {
+			await browser.send("Emulation.setEmulatedMedia", { media: "" });
+		}
+
 		// L1: In a narrow box, "Wahlbezirk" + NBSP + "1" must stay on the exact same line.
 		await browser.setViewport(320, 900);
 		await browser.goto(`${tmpServer.origin}/ort/oberdorf/`);
