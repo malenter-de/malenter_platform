@@ -3197,3 +3197,73 @@ def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: P
         allowed_exceptions={"web/haushalt/src/components/Gone.svelte": "old reason"},
     )
     assert any("stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS" in v for v in stale_violations)
+
+
+def test_component_imports_stage_guards_neutral_helpers_extra_suffixes_and_jsdoc(
+    tmp_path: Path,
+) -> None:
+    """F4: neutral helpers, .tsx/.mts/.cts files, JSDoc imports and STAGE_INPUTS are covered."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    lib_dir.mkdir(parents=True)
+
+    # Every allowed neutral helper must be tracked in STAGE_INPUTS["Component Imports"].
+    stage_inputs = set(mod.STAGE_INPUTS["Component Imports"])
+    for helper_path in mod._COMPONENT_NEUTRAL_HELPER_PATHS:
+        assert helper_path in stage_inputs, f"missing helper {helper_path} in STAGE_INPUTS"
+
+    # A dataset/API import inside an allowed neutral helper (e.g. colours.ts) must fail.
+    (lib_dir / "colours.ts").write_text(
+        'import type { Node } from "./api/index.ts";\n'
+        'import type { LensIndex } from "./budget.ts";\n'
+        "export type Leaky = Node | LensIndex;\n",
+        encoding="utf-8",
+    )
+    helper_violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("colours.ts" in v and "./api/index.ts" in v for v in helper_violations), (
+        helper_violations
+    )
+    assert any("colours.ts" in v and "./budget.ts" in v for v in helper_violations), (
+        helper_violations
+    )
+    (lib_dir / "colours.ts").unlink()
+
+    # .tsx, .mts, .cts component files and JSDoc import() / @import must all fail.
+    extra_cases = [
+        (
+            comp_dir / "Bad.tsx",
+            'import type { Budget } from "../lib/api/index.ts";\nexport const x: Budget = {};\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "Bad.mts",
+            'import { resolveYearContext } from "../lib/budget.ts";\nexport const y = resolveYearContext;\n',
+            "../lib/budget.ts",
+        ),
+        (
+            comp_dir / "Bad.cts",
+            'const b = require("../lib/income.ts");\nmodule.exports = b;\n',
+            "../lib/income.ts",
+        ),
+        (
+            comp_dir / "BadJsDoc.js",
+            '/** @type {import("../lib/api/index.ts").Budget} */\nexport const v = null;\n',
+            "../lib/api/index.ts",
+        ),
+        (
+            comp_dir / "BadJsDocTag.js",
+            '/** @import { Budget } from "../lib/api/index.ts" */\nexport const w = null;\n',
+            "../lib/api/index.ts",
+        ),
+    ]
+    for path, content, expected in extra_cases:
+        path.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(path.name in v and expected in v for v in violations), (
+                f"expected violation for {path.name} ({expected}), got {violations}"
+            )
+        finally:
+            path.unlink()
