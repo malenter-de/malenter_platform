@@ -3,9 +3,9 @@
 // Written in short, neutral "du" form matching the rest of the portal.
 
 export const chartsDe = {
-	hintLines: "Tippe auf ein Jahr oder eine Partei.",
-	hintKinds: "Tippe auf ein Jahr oder eine Wahlart.",
-	hintYearsOnly: "Tippe auf ein Jahr.",
+	hintLines: "Tippe auf ein Jahr, eine Partei oder ‹ / ›.",
+	hintKinds: "Tippe auf ein Jahr, eine Wahlart oder ‹ / ›.",
+	hintYearsOnly: "Tippe auf ein Jahr oder ‹ / ›.",
 	unitGroupLabel: "Darstellung wählen",
 	unitShare: "Anteil",
 	unitVotes: "Stimmen",

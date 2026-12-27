@@ -179,24 +179,27 @@ function buildYearTargets(
 		.map((item) => ({ ...item, time: parseIsoDateUtc(item.date), x: round1(xForTime(parseIsoDateUtc(item.date))) }))
 		.sort((a, b) => a.time - b.time || a.key.localeCompare(b.key));
 
-	return ordered.map((item, i) => {
-		const prevX = i > 0 ? ordered[i - 1].x : null;
-		const nextX = i < ordered.length - 1 ? ordered[i + 1].x : null;
-		const left = prevX !== null ? (prevX + item.x) / 2 : Math.max(plotLeft - 14, item.x - 24);
-		const right = nextX !== null ? (item.x + nextX) / 2 : Math.min(plotRight + 14, item.x + 24);
-		let hitX = left;
-		let hitWidth = right - left;
-		if (hitWidth < minHitWidth) {
-			hitWidth = minHitWidth;
-			hitX = Math.max(0, Math.min(svgWidth - hitWidth, item.x - hitWidth / 2));
+	const boundaries: number[] = [];
+	for (let i = 0; i <= ordered.length; i++) {
+		if (i === 0) {
+			boundaries.push(round1(Math.max(0, Math.min(plotLeft - 12, ordered[0].x - minHitWidth / 2))));
+		} else if (i === ordered.length) {
+			boundaries.push(round1(Math.min(svgWidth, Math.max(plotRight + 12, ordered[i - 1].x + minHitWidth / 2))));
+		} else {
+			boundaries.push(round1((ordered[i - 1].x + ordered[i].x) / 2));
 		}
+	}
+
+	return ordered.map((item, i) => {
+		const hitX = boundaries[i];
+		const hitWidth = round1(Math.max(1, boundaries[i + 1] - hitX));
 		return {
 			key: item.key,
 			date: item.date,
 			year: item.year,
 			x: item.x,
-			hitX: round1(hitX),
-			hitWidth: round1(hitWidth),
+			hitX,
+			hitWidth,
 			ariaLabel: item.ariaLabel,
 		};
 	});

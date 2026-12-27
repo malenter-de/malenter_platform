@@ -5,9 +5,9 @@
 import type { ChartsCopy } from "./charts-de.ts";
 
 export const chartsEn: ChartsCopy = {
-	hintLines: "Tap a year or a party.",
-	hintKinds: "Tap a year or an election kind.",
-	hintYearsOnly: "Tap a year.",
+	hintLines: "Tap a year, a party or ‹ / ›.",
+	hintKinds: "Tap a year, an election kind or ‹ / ›.",
+	hintYearsOnly: "Tap a year or ‹ / ›.",
 	unitGroupLabel: "Choose display unit",
 	unitShare: "Share",
 	unitVotes: "Votes",

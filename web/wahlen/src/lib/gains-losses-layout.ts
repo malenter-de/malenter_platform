@@ -238,8 +238,9 @@ export function computeGainsLossesLayout(
 
 		const bars: LayoutGainsLossesBar[] = field.bars.map((bar, i) => {
 			const cx = cxs[i];
-			const hitWidth = round1(Math.max(localSlot, 30));
-			const hitX = round1(Math.max(0, Math.min(options.width - hitWidth, cx - hitWidth / 2)));
+			const hitX = round1(plotLeft + i * localSlot);
+			const nextEdge = round1(plotLeft + (i + 1) * localSlot);
+			const hitWidth = round1(Math.max(1, nextEdge - hitX));
 			const isMaxGain = i === maxGainIdx;
 			const isMaxLoss = i === maxLossIdx;
 			const isExtreme = isMaxGain || isMaxLoss;
