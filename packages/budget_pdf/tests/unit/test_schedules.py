@@ -1958,3 +1958,65 @@ def test_unreadable_coded_block_reports_page_span_with_page_end() -> None:
     liab_u = next(u for u in reading.unreadable if u.schedule == "liabilities_maturity")
     assert liab_u.page == 9
     assert liab_u.page_end == 11
+
+
+def test_read_tables_isolates_refused_schedule_page_and_keeps_statements_and_other_schedules() -> (
+    None
+):
+    """Review 5 Finding 4: refused schedule page does not abort read_tables; direct call stays strict."""
+    from budget_pdf.plans import read_tables
+
+    profile = get_state_profile("SH")
+    bad_nr17 = Page(
+        number=74,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO", 760)]),
+            _line(
+                [
+                    _w(60, "Haushaltsjahre", 740),
+                    _w(270, "2024", 740),
+                    _w(330, "2025", 740),
+                    _w(390, "2026", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Kredite nach § 85 GO", 720),
+                    _w(190, "in", 720),
+                    _w(205, "T", 720),
+                    _w(220, "EUR", 720),
+                    _w(270, "9.000", 720),
+                    _w(330, "10.000", 720),
+                    _w(390, "12.000", 720),
+                ]
+            ),
+        ],
+    )
+    ok_nr4 = Page(
+        number=75,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 4 GemHVO", 780)]),
+            _line([_w(50, "Übersicht über Rücklagen, Sonderposten und Rückstellungen", 760)]),
+            _line([_w(50, "Fehlanzeige", 720)]),
+        ],
+    )
+
+    with pytest.raises(ValueError, match=r"unit|Tsd"):
+        read_schedules_pages(
+            [bad_nr17, ok_nr4],
+            document_kind="budget_plan",
+            document_year=2026,
+            profile=profile,
+        )
+
+    reading = read_tables(
+        [bad_nr17, ok_nr4],
+        profile=profile,
+        document_kind="budget_plan",
+        document_year=2026,
+    )
+    assert any(t.schedule == "reserves_provisions_nr4" for t in reading.schedules)
+    refused = [u for u in reading.schedules_unreadable if u.schedule == "total_debt_nr17"]
+    assert len(refused) == 1
+    assert refused[0].page == 74
+    assert "Tsd" in refused[0].reason or "unit" in refused[0].reason.lower()

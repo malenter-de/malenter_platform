@@ -790,6 +790,36 @@ def test_withdrawn_forecast_and_scope_change_marks(sample_release: PublishedRele
     assert cash_2023["amount_eur"] == 0
 
 
+def test_load_format_summary_prints_unreadable_schedules() -> None:
+    """Review 5 Finding 4: load CLI summary prints unreadable/refused schedules with page and reason."""
+    from haushalt.__main__ import format_summary
+    from haushalt.load import LoadResult
+
+    res = LoadResult(
+        load_id=7,
+        area_id=1,
+        source_id=1,
+        document_id=1,
+        units=2,
+        tables=4,
+        lines=20,
+        amounts=60,
+        statuses={"exact": 4},
+        schedule_tables=1,
+        schedules_unreadable=(
+            {
+                "schedule": "total_debt_nr17",
+                "page": 74,
+                "reason": "Unbekannte Einheit 'in Tsd. EUR' auf Seite 74",
+            },
+        ),
+    )
+    summary = format_summary(res)
+    assert "total_debt_nr17" in summary
+    assert "74" in summary
+    assert "in Tsd. EUR" in summary
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")
