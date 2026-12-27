@@ -17,6 +17,7 @@ import {
 	type CompareRow,
 	type CourseTableModel,
 	type CourseTableRow,
+	type DebtHistorySection,
 	type ExplorerRow,
 	type ExplorerSegment,
 	type OverviewChartSlotInput,
@@ -443,5 +444,97 @@ export function buildEnterpriseTasksSectionProps(statement: StatementView, local
 		csvHref: "data:text/csv;charset=utf-8,part,amount",
 		csvFileName: "waermenetz-ostsee-bereiche.csv",
 		csvLabel: "CSV",
+	};
+}
+
+export function buildEnterpriseDebtSection(locale: Locale): DebtHistorySection {
+	const d2024 = 3_200_000;
+	const d2025 = 2_900_000;
+	return {
+		heading:
+			locale === "de" ? "Wärmenetz Ostsee GmbH: Schulden im Verlauf" : "Wärmenetz Ostsee GmbH: debt over the years",
+		sentence:
+			locale === "de"
+				? `Die Verbindlichkeiten sanken 2025 auf ${formatEuroShort(d2025, locale)}.`
+				: `Liabilities fell to ${formatEuroShort(d2025, locale)} in 2025.`,
+		chart: {
+			captionTitle: locale === "de" ? "Schulden 2024–2025" : "Debt 2024–2025",
+			description: "",
+			altSentence: locale === "de" ? "Schulden 2024 bis 2025." : "Debt from 2024 to 2025.",
+			years: [2024, 2025],
+			panels: [
+				{
+					id: "total",
+					title: locale === "de" ? "Verbindlichkeiten gesamt" : "Total liabilities",
+					unitLabel: "€",
+					yTicks: [
+						{ value: 0, label: "0 €" },
+						{ value: 4_000_000, label: formatEuroShort(4_000_000, locale) },
+					],
+					series: [
+						{
+							id: "debt-total",
+							label: locale === "de" ? "Verbindlichkeiten" : "Liabilities",
+							unitLabel: "€",
+							colorSlot: "neutral",
+							colorShade: "1",
+							kind: "accounts",
+							breakYears: [],
+							gapYears: [],
+							points: [
+								{
+									year: 2024,
+									value: d2024,
+									display: formatEuroShort(d2024, locale),
+									exact: formatEuroExact(d2024, locale),
+									markAlt: `2024: ${formatEuroExact(d2024, locale)}`,
+								},
+								{
+									year: 2025,
+									value: d2025,
+									display: formatEuroShort(d2025, locale),
+									exact: formatEuroExact(d2025, locale),
+									markAlt: `2025: ${formatEuroExact(d2025, locale)}`,
+								},
+							],
+						},
+					],
+					breaks: [],
+					gapYears: [],
+				},
+			],
+			breakNotes: [],
+			hasPlanMarkers: false,
+			hasAccountsSeries: true,
+			hasGapLabels: false,
+		},
+		sharedYearDiffNote: null,
+		nonPublicNote: null,
+		colTotalLabel: locale === "de" ? "Verbindlichkeiten" : "Liabilities",
+		tableTitle: locale === "de" ? "Schulden" : "Debt",
+		tableRegionLabel: locale === "de" ? "Schuldentabelle Wärmenetz Ostsee GmbH" : "Debt table Wärmenetz Ostsee GmbH",
+		tableCaption: locale === "de" ? "Verbindlichkeiten 2024–2025" : "Liabilities 2024–2025",
+		tableRows: [
+			{
+				year: 2024,
+				totalEur: {
+					state: "value",
+					formatted: { display: formatEuroShort(d2024, locale), exact: formatEuroExact(d2024, locale), unitLabel: "€" },
+				},
+				breakNotes: [],
+			},
+			{
+				year: 2025,
+				totalEur: {
+					state: "value",
+					formatted: { display: formatEuroShort(d2025, locale), exact: formatEuroExact(d2025, locale), unitLabel: "€" },
+				},
+				breakNotes: [],
+			},
+		],
+		hasAnyBreaks: false,
+		sourceKeys: ["annual-report"],
+		csvHref: "data:text/csv;charset=utf-8,year,debt",
+		csvFileName: "waermenetz-ostsee-schulden.csv",
 	};
 }

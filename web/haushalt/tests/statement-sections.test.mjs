@@ -143,70 +143,14 @@ test("F7: YearsDebtSection lives in src/components/years/ and renders an enterpr
 	try {
 		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
 		const debtSectionPath = path.join(pkgRoot, "src/components/years/YearsDebtSection.astro");
+		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
 		await writeFile(
 			path.join(tmpRoot, "pages/index.astro"),
 			`---
 import YearsDebtSection from ${JSON.stringify(debtSectionPath)};
+import { buildEnterpriseDebtSection } from ${JSON.stringify(helperPath)};
 
-const debt = {
-	heading: "Wärmenetz Ostsee GmbH: Schulden im Verlauf",
-	sentence: "Die Verbindlichkeiten sanken 2025 auf 2,9 Mio. €.",
-	chart: {
-		captionTitle: "Schulden 2024–2025",
-		altSentence: "Schulden 2024 bis 2025.",
-		years: [2024, 2025],
-		panels: [
-			{
-				id: "total",
-				title: "Verbindlichkeiten gesamt",
-				yMin: 0,
-				yMax: 4_000_000,
-				yTicks: [
-					{ value: 0, label: "0 €" },
-					{ value: 4_000_000, label: "4 Mio. €" },
-				],
-				series: [
-					{
-						id: "debt-total",
-						label: "Verbindlichkeiten",
-						unitLabel: "€",
-						colorSlot: "neutral",
-						colorShade: "1",
-						kind: "accounts",
-						points: [
-							{ year: 2024, value: 3_200_000, display: "3,2 Mio. €", exact: "3.200.000 €", markAlt: "2024: 3.200.000 €" },
-							{ year: 2025, value: 2_900_000, display: "2,9 Mio. €", exact: "2.900.000 €", markAlt: "2025: 2.900.000 €" },
-						],
-					},
-				],
-				breaks: [],
-			},
-		],
-		breakNotes: [],
-	},
-	sharedYearDiffNote: null,
-	nonPublicNote: null,
-	colTotalLabel: "Verbindlichkeiten",
-	tableTitle: "Schulden",
-	tableRegionLabel: "Schuldentabelle Wärmenetz Ostsee GmbH",
-	tableCaption: "Verbindlichkeiten 2024–2025",
-	tableRows: [
-		{
-			year: 2024,
-			totalEur: { state: "value", formatted: { display: "3,2 Mio. €", exact: "3.200.000 €", unitLabel: "€" } },
-			breakNotes: [],
-		},
-		{
-			year: 2025,
-			totalEur: { state: "value", formatted: { display: "2,9 Mio. €", exact: "2.900.000 €", unitLabel: "€" } },
-			breakNotes: [],
-		},
-	],
-	hasAnyBreaks: false,
-	sourceKeys: ["annual-report"],
-	csvHref: "data:text/csv;charset=utf-8,year,debt",
-	csvFileName: "waermenetz-ostsee-schulden.csv",
-};
+const debt = buildEnterpriseDebtSection("de");
 ---
 <YearsDebtSection
 	idPrefix="enterprise-debt-de"

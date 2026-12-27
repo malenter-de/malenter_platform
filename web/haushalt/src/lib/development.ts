@@ -41,7 +41,6 @@ import {
 	buildFinanceStatsSourceFiles,
 	deduplicateAxisTicks,
 	extractSeriesBreaks,
-	type FormattedStatValue,
 	formatExactCsvValue,
 	formatStatValue,
 	mergeBreakNotes,
@@ -55,7 +54,10 @@ import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
 import type {
 	ChartBreakMarker,
 	ChartYTick,
+	DebtHistorySection,
+	DebtHistoryTableRow,
 	DocumentedSeriesBreak,
+	HistoryCell,
 	HistoryChartModel,
 	HistoryChartPanel,
 	HistoryGapRange,
@@ -68,41 +70,6 @@ import { fill } from "./text.ts";
 export const SHARED_CHART_WIDTH = 620;
 export const SHARED_PAD_LEFT = 118;
 export const SHARED_PAD_RIGHT = 32;
-
-/** Cell state distinguishing a real value, a mid-series missing gap ("fehlt"), and before/after coverage ("–"). */
-export type HistoryCell =
-	| { state: "value"; formatted: FormattedStatValue }
-	| { state: "missing" }
-	| { state: "not_collected" };
-
-export interface DebtHistoryTableRow {
-	year: number;
-	totalEur: HistoryCell;
-	nonPublicEur: HistoryCell;
-	wegweiserPerResident: HistoryCell;
-	statOfficePerResident: HistoryCell;
-	breakNotes: readonly string[];
-}
-
-export interface DebtHistorySection {
-	heading: string;
-	sentence: string;
-	chart: HistoryChartModel;
-	sharedYearDiffNote: string | null;
-	nonPublicNote: string | null;
-	colTotalLabel: string | null;
-	colNonPublicLabel: string | null;
-	colWegweiserLabel: string | null;
-	colStatPerResLabel: string | null;
-	tableTitle: string;
-	tableRegionLabel: string;
-	tableCaption: string;
-	tableRows: readonly DebtHistoryTableRow[];
-	hasAnyBreaks: boolean;
-	sourceKeys: readonly string[];
-	csvHref: string;
-	csvFileName: string;
-}
 
 export interface TaxHistoryTableRow {
 	year: number;

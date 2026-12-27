@@ -16,6 +16,7 @@ import "../styles/notices.css";
 import "../styles/years-overview.css";
 import Trail from "../components/Trail.astro";
 import YearsCashSection from "../components/years/YearsCashSection.astro";
+import YearsDebtSection from "../components/years/YearsDebtSection.astro";
 import YearsInvestmentsSection from "../components/years/YearsInvestmentsSection.astro";
 import YearsResultSection from "../components/years/YearsResultSection.astro";
 import YearsSourceBox from "../components/years/YearsSourceBox.astro";
@@ -81,7 +82,6 @@ import {
 	resolveSectionSources,
 	splitSourceSupplementLabel,
 } from "../lib/years-overview.ts";
-import YearsDebtSection from "./years/YearsDebtSection.astro";
 import YearsDistrictSection from "./years/YearsDistrictSection.astro";
 import YearsTaxesSection from "./years/YearsTaxesSection.astro";
 
@@ -705,15 +705,35 @@ const yearsStatement = buildBudgetStatementView({
 		{/* 2. DEBT */}
 		{devModel?.debt && (
 			<YearsDebtSection
-				locale={locale}
-				t={t}
+				idPrefix={`dev-debt-${locale}`}
 				debt={devModel.debt}
 				chartWidth={devModel.chartWidth}
 				chartPadLeft={devModel.chartPadLeft}
 				chartPadRight={devModel.chartPadRight}
 				sources={debtSources}
-				statsHref={statsHref}
+				sourcePrefix={tr.sectionSourcePrefix}
+				sourceLang={dataLang}
+				statsLink={{
+					appendixText: tr.sectionSourceStatsAppendix,
+					href: statsHref,
+					label: t.nav.statistics,
+				}}
 				breaksIntroSegments={breaksIntroSegments}
+				tableSummary={fill(dev.tableSummary, { title: devModel.debt.tableTitle })}
+				colYear={dev.colYear}
+				colBreak={dev.colBreak}
+				missingGapWord={dev.missingGapWord}
+				notCollectedWord={dev.notCollectedWord}
+				notCollectedAlt={dev.notCollectedAlt}
+				noBreakAlt={dev.noBreakAlt}
+				csvLabel={fill(dev.csvDownloadLabel, { title: devModel.debt.tableTitle })}
+				csvMeta={t.financeStats.csvMeta}
+				breakLegendLabel={dev.breakLegend}
+				planLegendLabel={dev.planLegend}
+				accountsLegendLabel={dev.accountsLegend}
+				accountsPlanLegendLabel={dev.accountsPlanLegend}
+				accountsShortLabel={dev.accountsShortLabel}
+				planShortLabel={dev.planShortLabel}
 			/>
 		)}
 

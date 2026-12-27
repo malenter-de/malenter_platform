@@ -977,7 +977,7 @@ their contracts"):
    helper.
 4. **Views and pages** (`src/views/`, `src/pages/`), which call the
    dataset adapters, host dataset-specific page sections (such as the
-   municipal debt, tax and district sections under `src/views/years/`),
+   municipal tax and district sections under `src/views/years/`),
    and pass neutral props into the shared components. Pages are
    rendered at build time from the frozen answers of a release; if the
    portal one day needs to answer live, the views and pages become a

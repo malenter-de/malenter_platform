@@ -36,6 +36,7 @@ import type {
 	ChartBreakNote,
 	ChartYTick,
 	DocumentedSeriesBreak,
+	FormattedStatValue,
 	OverviewChartSlotInput,
 	SourceCard,
 	SourceFileLink,
@@ -44,13 +45,6 @@ import type {
 	StepSourceTransition,
 } from "./statement.ts";
 import { fill } from "./text.ts";
-
-/** Formatted value derived from an indicator's exact figure and unit. */
-export interface FormattedStatValue {
-	display: string;
-	exact: string;
-	unitLabel: string;
-}
 
 /** Single-year debt-per-resident highlight for the start page card and year root line. */
 export interface DebtHighlight {
