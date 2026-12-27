@@ -209,3 +209,114 @@ const debt = buildEnterpriseDebtSection("de");
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("M1: YearsDebtSection keeps every row aligned with its column headers when an optional cell is absent", async () => {
+	const prevTelemetry = process.env.ASTRO_TELEMETRY_DISABLED;
+	process.env.ASTRO_TELEMETRY_DISABLED = "1";
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".astro/test-m1-debt-"));
+	try {
+		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
+		const debtSectionPath = path.join(pkgRoot, "src/components/years/YearsDebtSection.astro");
+		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
+		await writeFile(
+			path.join(tmpRoot, "pages/index.astro"),
+			`---
+import YearsDebtSection from ${JSON.stringify(debtSectionPath)};
+import { buildEnterpriseDebtSection } from ${JSON.stringify(helperPath)};
+
+const base = buildEnterpriseDebtSection("de");
+const debt = {
+	...base,
+	colNonPublicLabel: "Bei Banken",
+	colWegweiserLabel: "Je Anschluss",
+	hasAnyBreaks: true,
+	tableRows: [
+		{
+			...base.tableRows[0],
+			// nonPublicEur omitted in 2024: must render as not_collected, never shift Je Anschluss left.
+			wegweiserPerResident: {
+				state: "value" as const,
+				formatted: { display: "JE-ANSCHLUSS", exact: "JE-ANSCHLUSS", unitLabel: "€" },
+			},
+			breakNotes: ["Bruch"],
+		},
+		{
+			...base.tableRows[1],
+			nonPublicEur: {
+				state: "value" as const,
+				formatted: { display: "BANK", exact: "BANK", unitLabel: "€" },
+			},
+			wegweiserPerResident: {
+				state: "value" as const,
+				formatted: { display: "JE-ANSCHLUSS", exact: "JE-ANSCHLUSS", unitLabel: "€" },
+			},
+			breakNotes: ["Bruch"],
+		},
+	],
+};
+---
+<YearsDebtSection
+	idPrefix="enterprise-debt-m1"
+	debt={debt}
+	sources={[{ publisher: "Wärmenetz Ostsee GmbH" }]}
+	sourcePrefix="Quelle:"
+	tableSummary="Alle Jahre als Tabelle (Schulden)"
+	colYear="Jahr"
+	colBreak="Hinweis"
+	missingGapWord="fehlt"
+	notCollectedWord="–"
+	notCollectedAlt="nicht erhoben"
+	noBreakAlt="kein Bruch"
+	csvLabel="Schulden als CSV"
+	csvMeta="UTF-8"
+	breakLegendLabel="Bruch"
+	planLegendLabel="Plan"
+	accountsLegendLabel="Abschluss"
+	accountsPlanLegendLabel="Abschluss & Plan"
+	accountsShortLabel="Abschluss"
+	planShortLabel="Plan"
+/>
+`,
+		);
+		await astroBuild({
+			root: pkgRoot,
+			srcDir: tmpRoot,
+			outDir: path.join(tmpRoot, "dist"),
+			cacheDir: path.join(tmpRoot, "cache"),
+			integrations: [svelte()],
+			compressHTML: true,
+			logLevel: "silent",
+			configFile: false,
+		});
+		const html = await readFile(path.join(tmpRoot, "dist/index.html"), "utf8");
+		const theadMatch = html.match(/<thead>([\s\S]*?)<\/thead>/);
+		assert.ok(theadMatch);
+		const headerCount = [...theadMatch[1].matchAll(/<th\b[^>]*>/g)].length;
+		assert.equal(headerCount, 5, `expected 5 headers, got ${headerCount}`);
+
+		const row2024Match = html.match(/<tr[^>]*data-dev-debt-year="2024"[^>]*>([\s\S]*?)<\/tr>/);
+		assert.ok(row2024Match, "expected 2024 row");
+		const cells2024 = [...row2024Match[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/g)];
+		assert.equal(
+			cells2024.length,
+			headerCount,
+			`2024 row must have ${headerCount} cells matching headers, got ${cells2024.length}`,
+		);
+		assert.ok(
+			cells2024[2][1].includes("nicht erhoben"),
+			`column 3 (Bei Banken) in 2024 must show not_collected, got: ${cells2024[2][1]}`,
+		);
+		assert.ok(
+			cells2024[3][1].includes("JE-ANSCHLUSS"),
+			`column 4 (Je Anschluss) in 2024 must keep JE-ANSCHLUSS, got: ${cells2024[3][1]}`,
+		);
+	} finally {
+		if (prevTelemetry === undefined) {
+			delete process.env.ASTRO_TELEMETRY_DISABLED;
+		} else {
+			process.env.ASTRO_TELEMETRY_DISABLED = prevTelemetry;
+		}
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
