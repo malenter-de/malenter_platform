@@ -5074,16 +5074,16 @@ def _extract_financial_statement_debt_flows(
 ]:
     """Extract borrowing & redemption amounts from released overall financial statements.
 
-    Includes both budget-year and multi-year financial-planning columns
-    (``fiscal_year >= plan_year``), ranking a plan's own budget year above older
-    plans' forecasts and newer plans above older ones.
+    Includes annual accounts, applied supplementary overall financial plans
+    (``published.haushalt_supplement_overall``), budget-year plans, and
+    multi-year financial-planning columns (``fiscal_year >= plan_year``).
     """
     from decimal import Decimal as _Decimal
 
     borrowing: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
     redemption: dict[tuple[int, str], tuple[Any, str, int | None]] = {}
-    borr_rank: dict[tuple[int, str], tuple[int, int]] = {}
-    red_rank: dict[tuple[int, str], tuple[int, int]] = {}
+    borr_rank: dict[tuple[int, str], tuple[int, int, int]] = {}
+    red_rank: dict[tuple[int, str], tuple[int, int, int]] = {}
     if snapshot is None:
         return borrowing, redemption
 
@@ -5105,10 +5105,14 @@ def _extract_financial_statement_debt_flows(
         dk = doc_kind_by_sha.get(amt.document_sha256, "budget_plan")
         if dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
             fs_kind = "actual"
-            rank = (2, amt.plan_year)
+            rank = (3, amt.plan_year, 0)
         elif dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year >= amt.plan_year:
             fs_kind = "plan"
-            rank = (1 if amt.fiscal_year == amt.plan_year else 0, amt.plan_year)
+            rank = (
+                1 if amt.fiscal_year == amt.plan_year else 0,
+                amt.plan_year,
+                amt.supplement or 0,
+            )
         else:
             continue
         val = abs(_Decimal(amt.amount_eur))
@@ -5119,6 +5123,25 @@ def _extract_financial_statement_debt_flows(
         elif amt.row_no == red_row and (key not in red_rank or rank >= red_rank[key]):
             red_rank[key] = rank
             redemption[key] = (val, amt.document_sha256, amt.page)
+
+    for ov in getattr(snapshot, "supplement_overall", ()) or ():
+        if (
+            ov.statement != "financial"
+            or ov.kind != "plan"
+            or ov.fiscal_year is None
+            or ov.fiscal_year < ov.plan_year
+            or ov.row_no not in {borr_row, red_row}
+        ):
+            continue
+        val = abs(_Decimal(ov.amount_eur))
+        key = (ov.fiscal_year, "plan")
+        rank = (2 if ov.fiscal_year == ov.plan_year else 0, ov.plan_year, int(ov.supplement))
+        if ov.row_no == borr_row and (key not in borr_rank or rank >= borr_rank[key]):
+            borr_rank[key] = rank
+            borrowing[key] = (val, ov.document_sha256, ov.page)
+        elif ov.row_no == red_row and (key not in red_rank or rank >= red_rank[key]):
+            red_rank[key] = rank
+            redemption[key] = (val, ov.document_sha256, ov.page)
     return borrowing, redemption
 
 
@@ -5126,14 +5149,20 @@ def _extract_financial_statement_debt_flows_by_plan(
     snapshot: Any,
     profile: StateProfile,
 ) -> tuple[
-    dict[tuple[int, int, str], tuple[Any, str, int | None]],
-    dict[tuple[int, int, str], tuple[Any, str, int | None]],
+    dict[tuple[int, int, int, str], tuple[Any, str, int | None]],
+    dict[tuple[int, int, int, str], tuple[Any, str, int | None]],
 ]:
-    """Extract per-plan overall financial-plan borrowing & redemption keyed by ``(plan_year, fiscal_year, kind)``."""
+    """Extract per-document overall financial-statement flows keyed by ``(plan_year, supplement_no, fiscal_year, kind)``.
+
+    ``supplement_no`` is ``0`` for original budget plans and annual accounts, and the
+    1-based supplement number for supplementary budgets (read from
+    ``published.haushalt_supplement_overall`` and preserved ``replaced_amount_eur``
+    so original plan and supplement each compare against their own financial plan).
+    """
     from decimal import Decimal as _Decimal
 
-    borrowing: dict[tuple[int, int, str], tuple[Any, str, int | None]] = {}
-    redemption: dict[tuple[int, int, str], tuple[Any, str, int | None]] = {}
+    borrowing: dict[tuple[int, int, int, str], tuple[Any, str, int | None]] = {}
+    redemption: dict[tuple[int, int, int, str], tuple[Any, str, int | None]] = {}
     if snapshot is None:
         return borrowing, redemption
 
@@ -5153,18 +5182,50 @@ def _extract_financial_statement_debt_flows_by_plan(
         if amt.fiscal_year is None or amt.row_no not in {borr_row, red_row}:
             continue
         dk = doc_kind_by_sha.get(amt.document_sha256, "budget_plan")
-        if dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year >= amt.plan_year:
-            fs_kind = "plan"
-        elif dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
-            fs_kind = "actual"
-        else:
+        target = borrowing if amt.row_no == borr_row else redemption
+        if dk == "annual_accounts" and amt.kind == "result" and amt.fiscal_year == amt.plan_year:
+            target[(amt.plan_year, 0, amt.fiscal_year, "actual")] = (
+                abs(_Decimal(amt.amount_eur)),
+                amt.document_sha256,
+                amt.page,
+            )
+        elif dk != "annual_accounts" and amt.kind == "plan" and amt.fiscal_year >= amt.plan_year:
+            if amt.supplement is not None:
+                if amt.replaced_amount_eur is not None:
+                    target[(amt.plan_year, 0, amt.fiscal_year, "plan")] = (
+                        abs(_Decimal(amt.replaced_amount_eur)),
+                        amt.replaced_document_sha256 or amt.document_sha256,
+                        amt.replaced_page,
+                    )
+                target[(amt.plan_year, int(amt.supplement), amt.fiscal_year, "plan")] = (
+                    abs(_Decimal(amt.amount_eur)),
+                    amt.document_sha256,
+                    amt.page,
+                )
+            else:
+                target[(amt.plan_year, 0, amt.fiscal_year, "plan")] = (
+                    abs(_Decimal(amt.amount_eur)),
+                    amt.document_sha256,
+                    amt.page,
+                )
+
+    # Supplement overall financial plans (`published.haushalt_supplement_overall`) are authoritative
+    # for every supplementary budget document.
+    for ov in getattr(snapshot, "supplement_overall", ()) or ():
+        if (
+            ov.statement != "financial"
+            or ov.kind != "plan"
+            or ov.fiscal_year is None
+            or ov.fiscal_year < ov.plan_year
+            or ov.row_no not in {borr_row, red_row}
+        ):
             continue
-        val = abs(_Decimal(amt.amount_eur))
-        key = (amt.plan_year, amt.fiscal_year, fs_kind)
-        if amt.row_no == borr_row:
-            borrowing[key] = (val, amt.document_sha256, amt.page)
-        elif amt.row_no == red_row:
-            redemption[key] = (val, amt.document_sha256, amt.page)
+        target = borrowing if ov.row_no == borr_row else redemption
+        target[(ov.plan_year, int(ov.supplement), ov.fiscal_year, "plan")] = (
+            abs(_Decimal(ov.amount_eur)),
+            ov.document_sha256,
+            ov.page,
+        )
     return borrowing, redemption
 
 

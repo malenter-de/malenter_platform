@@ -862,10 +862,12 @@ def reconcile_schedules(
     financial_statement_borrowing_by_plan: Mapping[
         tuple[int, int, str], tuple[Decimal, str, int | None]
     ]
+    | Mapping[tuple[int, int, int, str], tuple[Decimal, str, int | None]]
     | None = None,
     financial_statement_redemption_by_plan: Mapping[
         tuple[int, int, str], tuple[Decimal, str, int | None]
     ]
+    | Mapping[tuple[int, int, int, str], tuple[Decimal, str, int | None]]
     | None = None,
     row_key_aliases: Mapping[str, Mapping[str, str]] | None = None,
 ) -> ReconciledSchedules:
@@ -1416,10 +1418,25 @@ def reconcile_schedules(
     # 3 & 4. Compare borrowing & redemption against released financial statement
     # Both selected observations (against released overall financial statement) AND every plan's
     # own figure against that same plan's financial plan (even once accounts exist).
+    def _normalize_by_plan_map(
+        raw: Mapping[tuple[int, int, str], tuple[Decimal, str, int | None]]
+        | Mapping[tuple[int, int, int, str], tuple[Decimal, str, int | None]]
+        | None,
+    ) -> dict[tuple[int, int, int, str], tuple[Decimal, str, int | None]]:
+        out: dict[tuple[int, int, int, str], tuple[Decimal, str, int | None]] = {}
+        if not raw:
+            return out
+        for k, v in raw.items():
+            if len(k) == 4:
+                out[k] = v
+            else:
+                out[(k[0], 0, k[1], k[2])] = v
+        return out
+
     borr_map = dict(financial_statement_borrowing or {})
     red_map = dict(financial_statement_redemption or {})
-    borr_by_plan = dict(financial_statement_borrowing_by_plan or {})
-    red_by_plan = dict(financial_statement_redemption_by_plan or {})
+    borr_by_plan = _normalize_by_plan_map(financial_statement_borrowing_by_plan)
+    red_by_plan = _normalize_by_plan_map(financial_statement_redemption_by_plan)
     seen_fs_checks: set[tuple[str, str, int, str, int, int | None]] = set()
 
     def _emit_fs_flow_check(
@@ -1491,43 +1508,58 @@ def reconcile_schedules(
         if a.fiscal_year is None:
             continue
         fs_kind = "actual" if a.basis == "actual" else "plan"
-        if (
-            (a.schedule, a.row_key) in core_loan_borrowing_keys
-            and a.column_meaning == "inflow"
-            and (a.fiscal_year, fs_kind) in borr_map
-        ):
-            fs_amt, fs_sha, fs_page = borr_map[(a.fiscal_year, fs_kind)]
-            _emit_fs_flow_check(
-                a,
-                check_kind="financial_statement_borrowing",
-                subject=f"borrowing:{a.fiscal_year}:{fs_kind}",
-                fs_kind=fs_kind,
-                fs_amt=fs_amt,
-                fs_sha=fs_sha,
-                fs_page=fs_page,
+        doc_key = (a.source_plan_year, a.source_supplement or 0, a.fiscal_year, fs_kind)
+        if (a.schedule, a.row_key) in core_loan_borrowing_keys and a.column_meaning == "inflow":
+            fs_ref = (
+                borr_by_plan.get(doc_key)
+                if borr_by_plan
+                else borr_map.get((a.fiscal_year, fs_kind))
             )
-        elif (
-            (a.schedule, a.row_key) in core_loan_redemption_keys
-            and a.column_meaning == "outflow"
-            and (a.fiscal_year, fs_kind) in red_map
-        ):
-            fs_amt, fs_sha, fs_page = red_map[(a.fiscal_year, fs_kind)]
-            _emit_fs_flow_check(
-                a,
-                check_kind="financial_statement_redemption",
-                subject=f"redemption:{a.fiscal_year}:{fs_kind}",
-                fs_kind=fs_kind,
-                fs_amt=fs_amt,
-                fs_sha=fs_sha,
-                fs_page=fs_page,
+            if (
+                fs_ref is None
+                and a.source_kind == "annual_accounts"
+                and (a.fiscal_year, fs_kind) in borr_map
+            ):
+                fs_ref = borr_map[(a.fiscal_year, fs_kind)]
+            if fs_ref is not None:
+                fs_amt, fs_sha, fs_page = fs_ref
+                _emit_fs_flow_check(
+                    a,
+                    check_kind="financial_statement_borrowing",
+                    subject=f"borrowing:{a.fiscal_year}:{fs_kind}",
+                    fs_kind=fs_kind,
+                    fs_amt=fs_amt,
+                    fs_sha=fs_sha,
+                    fs_page=fs_page,
+                )
+        elif (a.schedule, a.row_key) in core_loan_redemption_keys and a.column_meaning == "outflow":
+            fs_ref = (
+                red_by_plan.get(doc_key) if red_by_plan else red_map.get((a.fiscal_year, fs_kind))
             )
+            if (
+                fs_ref is None
+                and a.source_kind == "annual_accounts"
+                and (a.fiscal_year, fs_kind) in red_map
+            ):
+                fs_ref = red_map[(a.fiscal_year, fs_kind)]
+            if fs_ref is not None:
+                fs_amt, fs_sha, fs_page = fs_ref
+                _emit_fs_flow_check(
+                    a,
+                    check_kind="financial_statement_redemption",
+                    subject=f"redemption:{a.fiscal_year}:{fs_kind}",
+                    fs_kind=fs_kind,
+                    fs_amt=fs_amt,
+                    fs_sha=fs_sha,
+                    fs_page=fs_page,
+                )
 
-    # Also compare every plan's own borrowing & redemption against that same plan's financial plan,
-    # even when a newer document or annual accounts superseded it as selected.
+    # Also compare every plan's and supplement's own borrowing & redemption against that same
+    # document's financial plan, even when a newer document or annual accounts superseded it.
     for a in pub_amounts:
         if a.fiscal_year is None or a.source_kind == "annual_accounts" or a.basis != "plan":
             continue
-        plan_key = (a.source_plan_year, a.fiscal_year, "plan")
+        plan_key = (a.source_plan_year, a.source_supplement or 0, a.fiscal_year, "plan")
         if (
             (a.schedule, a.row_key) in core_loan_borrowing_keys
             and a.column_meaning == "inflow"
@@ -1571,14 +1603,18 @@ def reconcile_schedules(
             memo_redemptions.setdefault((a.schedule, a.fiscal_year, fs_kind), []).append(a)
 
     for (memo_sched, fy, fs_kind), parts in sorted(memo_redemptions.items()):
-        if (fy, fs_kind) not in red_map:
+        lead = parts[0]
+        memo_doc_key = (lead.source_plan_year, lead.source_supplement or 0, fy, fs_kind)
+        fs_ref = red_by_plan.get(memo_doc_key) if red_by_plan else red_map.get((fy, fs_kind))
+        if fs_ref is None and lead.source_supplement is None:
+            fs_ref = red_map.get((fy, fs_kind))
+        if fs_ref is None:
             continue
-        fs_amt, fs_sha, fs_page = red_map[(fy, fs_kind)]
+        fs_amt, fs_sha, fs_page = fs_ref
         total_memo = sum((p.amount for p in parts), Decimal(0))
         diff = total_memo - fs_amt
         tol = Decimal("1")
         st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
-        lead = parts[0]
         raw_checks.append(
             {
                 "schedule": memo_sched,
