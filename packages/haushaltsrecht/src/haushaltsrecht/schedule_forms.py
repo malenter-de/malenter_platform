@@ -60,6 +60,8 @@ class ScheduleRowSpec:
     rollforward_sign: int | None = None
     # Cross-state semantic role consumed by release reconciliation and debt_per_resident
     semantic_role: str | None = None
+    # Whether the row must be present whenever the table is printed (else table is incomplete)
+    required: bool = False
 
 
 @dataclass(frozen=True)
@@ -223,24 +225,28 @@ SH_LOANS_NR2_FORM = StatutoryScheduleForm(
             key="loans_opening",
             label_tokens=("stand am 01.01.",),
             column_meaning="opening_stock",
+            required=True,
         ),
         ScheduleRowSpec(
             key="loans_borrowing",
             label_tokens=("kreditaufnahmen",),
             column_meaning="inflow",
             semantic_role="core_loan_borrowing",
+            required=True,
         ),
         ScheduleRowSpec(
             key="loans_repayment",
             label_tokens=("tilgung",),
             column_meaning="outflow",
             semantic_role="core_loan_redemption",
+            required=True,
         ),
         ScheduleRowSpec(
             key="loans_closing",
             label_tokens=("stand am 31.12.",),
             column_meaning="closing_stock",
             semantic_role="core_loan_stock",
+            required=True,
         ),
         ScheduleRowSpec(
             key="loans_per_resident_printed",
@@ -527,6 +533,7 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
             label_tokens=("krediten für investitionen",),
             is_total=True,
             semantic_role="core_loan_stock",
+            required=True,
         ),
         ScheduleRowSpec(
             key="investment_loans_affiliated",
@@ -575,6 +582,7 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
             label_tokens=("summe",),
             is_total=True,
             semantic_role="total_liabilities",
+            required=True,
         ),
         ScheduleRowSpec(
             key="memo_credit_like_off_balance",
@@ -978,8 +986,10 @@ SH_EQUITY_RESERVES_5YR_FORM = StatutoryScheduleForm(
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
-        ScheduleRowSpec(key="general_reserve", label_tokens=("allgemeine rücklage",)),
-        ScheduleRowSpec(key="result_reserve", label_tokens=("ergebnisrücklage",)),
+        ScheduleRowSpec(
+            key="general_reserve", label_tokens=("allgemeine rücklage",), required=True
+        ),
+        ScheduleRowSpec(key="result_reserve", label_tokens=("ergebnisrücklage",), required=True),
         ScheduleRowSpec(
             key="carried_forward_deficit",
             label_tokens=("vorgetragener jahresfehlbetrag",),
@@ -992,6 +1002,7 @@ SH_EQUITY_RESERVES_5YR_FORM = StatutoryScheduleForm(
             key="equity_total",
             label_tokens=("summe eigenkapital",),
             is_total=True,
+            required=True,
         ),
     ),
     sum_rules=(
@@ -1036,20 +1047,24 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
             label_tokens=("verbindlichkeiten gesamt",),
             is_total=True,
             semantic_role="total_liabilities",
+            required=True,
         ),
         ScheduleRowSpec(
             key="investment_loans",
             label_tokens=("krediten für investitionen",),
             semantic_role="core_loan_stock",
+            required=True,
         ),
         ScheduleRowSpec(
             key="cash_loans",
             label_tokens=("kassenkrediten",),
             semantic_role="cash_loans",
+            required=True,
         ),
         ScheduleRowSpec(
             key="other_liabilities",
             label_tokens=("andere verbindlichkeiten",),
+            required=True,
         ),
     ),
     sum_rules=(
@@ -1085,18 +1100,21 @@ SH_THIRD_PARTY_FUNDS_MEMO_FORM = StatutoryScheduleForm(
             column_meaning="opening_stock",
             rollforward_sign=1,
             semantic_role="third_party_opening",
+            required=True,
         ),
         ScheduleRowSpec(
             key="third_party_inflows",
             label_tokens=("einzahlungen",),
             column_meaning="inflow",
             rollforward_sign=1,
+            required=True,
         ),
         ScheduleRowSpec(
             key="third_party_outflows",
             label_tokens=("auszahlungen",),
             column_meaning="outflow",
             rollforward_sign=-1,
+            required=True,
         ),
         ScheduleRowSpec(
             key="third_party_closing",
@@ -1104,6 +1122,7 @@ SH_THIRD_PARTY_FUNDS_MEMO_FORM = StatutoryScheduleForm(
             is_total=True,
             column_meaning="closing_stock",
             semantic_role="third_party_closing",
+            required=True,
         ),
     ),
     sum_rules=(

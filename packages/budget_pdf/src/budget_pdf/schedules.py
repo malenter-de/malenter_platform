@@ -390,11 +390,11 @@ def _aggregate_check_status(
 ) -> str:
     if is_empty_notice:
         return "empty_notice"
-    if problems or not has_rows:
-        return "incomplete"
     statuses = {c.status for c in checks}
     if "failed" in statuses:
         return "failed"
+    if problems or not has_rows:
+        return "incomplete"
     if "rounding" in statuses:
         return "rounding"
     return "exact"
@@ -2317,16 +2317,18 @@ def _parse_date_cols_table(
     body_lines = lines[body_start:]
     footnotes = _collect_footnotes(body_lines, form)
 
-    out_rows: list[ScheduleRow] = []
-    matrix: dict[str, dict[str, Decimal]] = {}
-    pending_label_parts: list[str] = []
-    last_row_y: float | None = None
+    # Collect numeric rows alongside standalone label lines so wrapped multi-line
+    # labels bracketing a numeric line (e.g. `vorgetragener` / `<values>` / `Jahresfehlbetrag`)
+    # attach to their vertically nearest numeric row cleanly.
+    num_rows: list[tuple[float, list[tuple[float, str]], dict[str, tuple[Decimal, str]]]] = []
+    standalone_labels: list[tuple[float, str]] = []
+    last_table_y: float | None = None
 
     for line in body_lines:
         if _is_footer_line(line, form):
             continue
-        # Stop when prose resumes below the table (large vertical gap after table rows)
-        if last_row_y is not None and (last_row_y - line.y0) > 28.0:
+        # Stop when prose resumes below the table (large vertical gap after table lines)
+        if last_table_y is not None and (last_table_y - line.y0) > 22.0:
             break
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
@@ -2345,15 +2347,48 @@ def _parse_date_cols_table(
                     cells[ckey] = (parsed, w.text)
 
         if not cells:
-            # Stop once prose resumes after a matched row
-            if matrix and len(left_text) > 55:
+            # Stop once prose resumes after numeric rows have started
+            if num_rows and len(left_text) > 55:
                 break
-            if left_text:
-                pending_label_parts.append(left_text)
+            if left_text and not _is_footnote_line(line, form):
+                standalone_labels.append((line.y0, left_text))
+                last_table_y = line.y0
             continue
 
-        row_label = _norm_ws(" ".join([*pending_label_parts, left_text]))
-        pending_label_parts = []
+        parts: list[tuple[float, str]] = [(line.y0, left_text)] if left_text else []
+        num_rows.append((line.y0, parts, cells))
+        last_table_y = line.y0
+
+    if not num_rows:
+        return None
+
+    for lbl_y, lbl_txt in standalone_labels:
+        # Prefer attaching wrapped label fragments to a numeric row that lacks an inline label
+        unlabelled_idxs = [
+            i
+            for i, (ny, parts, _c) in enumerate(num_rows)
+            if abs(ny - lbl_y) <= 14.0
+            and not any(
+                _match_row_spec(None, txt.lower(), form.rows, prefer_label_first=True) is not None
+                for _py, txt in parts
+            )
+        ]
+        if unlabelled_idxs:
+            nearest_idx = min(unlabelled_idxs, key=lambda i: abs(num_rows[i][0] - lbl_y))
+        else:
+            nearest_idx = min(range(len(num_rows)), key=lambda i: abs(num_rows[i][0] - lbl_y))
+        if abs(num_rows[nearest_idx][0] - lbl_y) <= 14.0:
+            num_rows[nearest_idx][1].append((lbl_y, lbl_txt))
+
+    out_rows: list[ScheduleRow] = []
+    matrix: dict[str, dict[str, Decimal]] = {}
+    problems: list[str] = []
+    for _ny, parts, cells in num_rows:
+        ordered_parts = [txt for _py, txt in sorted(parts, key=lambda item: -item[0])]
+        row_label = _norm_ws(" ".join(ordered_parts))
+        if not row_label:
+            problems.append(f"{form.key} on page {page.number}: numeric row without row label")
+            continue
         matched = _match_row_spec(None, row_label.lower(), form.rows, prefer_label_first=True)
         if matched is None:
             # Try matching any single token for dual-name rows like `Jahresüberschuss / Jahresfehlbetrag`
@@ -2362,11 +2397,13 @@ def _parse_date_cols_table(
                     matched = (idx_r, spec)
                     break
         if matched is None:
+            problems.append(
+                f"{form.key} on page {page.number}: unmatched numeric row {row_label!r}"
+            )
             continue
         row_order, spec = matched
         if spec.key in matrix:
             continue
-        last_row_y = line.y0
         for ckey, (val_dec, raw_tok) in cells.items():
             meaning, unit, as_of, fy = col_meta[ckey]
             cell_scale = 1 if unit == "percent" else scale_eur
@@ -2450,7 +2487,10 @@ def _parse_date_cols_table(
         rows=tuple(out_rows),
         checks=tuple(out_checks),
         footnotes=footnotes,
-        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+        problems=tuple(problems),
+        check_status=_aggregate_check_status(
+            out_checks, has_rows=bool(out_rows), problems=problems
+        ),
     )
 
 
@@ -2986,6 +3026,32 @@ def _parse_cash_flow_memo_pages(
 # --- Public entry points ----------------------------------------------------
 
 
+def _check_required_rows(table: ScheduleTable, form: StatutoryScheduleForm) -> ScheduleTable:
+    """Mark any non-empty table missing a required row or declared sum-rule total as ``incomplete``."""
+    if table.is_empty_notice:
+        return table
+    present_keys = {r.row_key for r in table.rows}
+    expected_keys = {spec.key for spec in form.rows if spec.required} | {
+        rule.total_key for rule in form.sum_rules if rule.total_key != "*"
+    }
+    missing = sorted(expected_keys - present_keys)
+    if not missing:
+        return table
+    pages_str = ", ".join(str(p) for p in table.pages) if table.pages else "?"
+    prob = f"{form.key} on page {pages_str}: missing required or total row(s): {', '.join(missing)}"
+    problems = (*table.problems, prob)
+    return replace(
+        table,
+        problems=problems,
+        check_status=_aggregate_check_status(
+            table.checks,
+            has_rows=bool(table.rows),
+            is_empty_notice=table.is_empty_notice,
+            problems=problems,
+        ),
+    )
+
+
 def _is_empty_body_page(page: Page, forms: Sequence[StatutoryScheduleForm]) -> bool:
     if page.outlined:
         return False
@@ -3109,6 +3175,7 @@ def read_schedules_pages(
                 consumed_by_schedule.setdefault(form.key, set()).update(used_pages)
 
             if table is not None:
+                table = _check_required_rows(table, form)
                 if existing is None or (existing.is_empty_notice and not table.is_empty_notice):
                     if form.key not in tables_by_key:
                         table_order.append(form.key)
