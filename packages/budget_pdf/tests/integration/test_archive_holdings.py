@@ -58,8 +58,11 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     total_facts = 0
     total_checks = 0
     matched_org_keys: set[str] = set()
-    years_seen: set[int] = set()
+    years_by_metric: dict[str, set[int]] = {}
     pinned_seen: dict[tuple[str, str, str, int, str, str], Decimal] = {}
+    pinned_footnotes: dict[tuple[str, str, str, int, str], str | None] = {}
+    unstated_by_key: dict[tuple[str, int, str], list[tuple[int, Decimal]]] = {}
+    accounts_by_key: dict[tuple[str, int, str], list[tuple[int, Decimal]]] = {}
 
     for fname, kind, year in _ARCHIVE_DOCS:
         pdf_path = by_name.get(fname)
@@ -81,7 +84,13 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             )
 
         for fact in reading.facts:
-            years_seen.add(fact.fiscal_year)
+            # LOW-6 invariant: no inferred actual outside Nr. 16 subtables anywhere in the archive
+            assert not (
+                fact.basis == "actual"
+                and fact.basis_inferred
+                and fact.overview != "nr16_investments"
+            ), f"{fname} p.{fact.page}: unexpected inferred actual in {fact.overview}"
+            years_by_metric.setdefault(fact.metric, set()).add(fact.fiscal_year)
             if fact.unit == "EUR":
                 assert fact.precision_eur is not None and fact.precision_eur >= 1
                 assert int(fact.value) % fact.precision_eur == 0, (
@@ -89,31 +98,98 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
                     f"precision_eur={fact.precision_eur} ({fact.printed_name} {fact.metric})"
                 )
             if fact.is_municipality_total:
+                org_key = ""
                 pinned_seen[
                     (fname, fact.overview, "", fact.fiscal_year, fact.metric, fact.basis)
                 ] = fact.value
-                continue
-            entry = match_printed_organisation(
-                org_config, fact.printed_name, fiscal_year=fact.fiscal_year
-            )
-            matched_org_keys.add(entry.key)
-            pinned_seen[
-                (fname, fact.overview, entry.key, fact.fiscal_year, fact.metric, fact.basis)
-            ] = fact.value
+                pinned_footnotes[(fname, fact.overview, "", fact.fiscal_year, fact.metric)] = (
+                    fact.footnote
+                )
+            else:
+                entry = match_printed_organisation(
+                    org_config, fact.printed_name, fiscal_year=fact.fiscal_year
+                )
+                org_key = entry.key
+                matched_org_keys.add(org_key)
+                pinned_seen[
+                    (fname, fact.overview, org_key, fact.fiscal_year, fact.metric, fact.basis)
+                ] = fact.value
+                pinned_footnotes[(fname, fact.overview, org_key, fact.fiscal_year, fact.metric)] = (
+                    fact.footnote
+                )
+
+            if kind == "annual_accounts":
+                accounts_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), []).append(
+                    (year, fact.value)
+                )
+            elif fact.basis == "unstated":
+                unstated_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), []).append(
+                    (year, fact.value)
+                )
 
         if fname == "Haushaltsplan_2022.pdf":
             assert [pno for pno, _reason in reading.skipped] == [73, 75]
+        elif fname == "Haushaltsplan_2024.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 55 and "'2'" in reading.skipped[0][1]
+        elif fname == "Jahresabschluss_2022_ohne_Teilrechnungen.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 54 and "'1'" in reading.skipped[0][1]
+        elif fname == "Jahresabschluss_2023_ohne_Teilrechnungen.pdf":
+            assert len(reading.skipped) == 1
+            assert reading.skipped[0][0] == 36 and "'1'" in reading.skipped[0][1]
+        else:
+            assert reading.skipped == (), (
+                f"Unexpected skipped entries for {fname}: {reading.skipped}"
+            )
 
-    assert total_facts >= 1000
+    assert total_facts == 1065
     assert total_checks >= 150
-    # Covers 2019 through 2029 (Req 4)
-    assert min(years_seen) <= 2019
-    assert max(years_seen) >= 2029
+    # LOW-7: verify 2019-2029 span honestly per metric rather than across unrelated metrics.
+    for full_span_metric in ("loans", "investments", "total_debt_core", "total_debt_i"):
+        metric_years = years_by_metric[full_span_metric]
+        assert set(range(2019, 2030)).issubset(metric_years), (
+            f"Metric {full_span_metric!r} missing years from 2019..2029: "
+            f"{sorted(set(range(2019, 2030)) - metric_years)}"
+        )
+    # LOW-2 / LOW-1: count unstated figures & keys beside annual accounts accurately (latest vs latest
+    # and per-figure against latest annual accounts, rather than conflating multi-plan sets).
+    unstated_keys_with_accounts = sorted(set(unstated_by_key) & set(accounts_by_key))
+    latest_accounts = {k: max(accounts_by_key[k])[1] for k in unstated_keys_with_accounts}
+    latest_unstated_differ = [
+        k for k in unstated_keys_with_accounts if max(unstated_by_key[k])[1] != latest_accounts[k]
+    ]
+    no_reading_matches_accounts = [
+        k
+        for k in unstated_keys_with_accounts
+        if not ({v for _yr, v in unstated_by_key[k]} & {v for _yr, v in accounts_by_key[k]})
+    ]
+    unstated_figures_beside_accounts = [
+        (k, yr, val) for k in unstated_keys_with_accounts for yr, val in unstated_by_key[k]
+    ]
+    unstated_figures_differing = [
+        item for item in unstated_figures_beside_accounts if item[2] != latest_accounts[item[0]]
+    ]
+    assert len(unstated_keys_with_accounts) == 39, (
+        f"Expected 39 unstated keys beside annual accounts, got {len(unstated_keys_with_accounts)}"
+    )
+    assert len(latest_unstated_differ) == 16, (
+        f"Expected 16 keys where latest unstated reading differs from latest accounts, got {len(latest_unstated_differ)}"
+    )
+    assert len(no_reading_matches_accounts) == 10, (
+        f"Expected 10 keys where no unstated reading equals any accounts value, got {len(no_reading_matches_accounts)}"
+    )
+    assert len(unstated_figures_beside_accounts) == 96, (
+        f"Expected 96 unstated figures beside annual accounts, got {len(unstated_figures_beside_accounts)}"
+    )
+    assert len(unstated_figures_differing) == 45, (
+        f"Expected 45 of 96 unstated figures differing from latest annual accounts, got {len(unstated_figures_differing)}"
+    )
     # Every non-municipality holding in organisations.toml appears in the archive
     expected_holdings = {o.key for o in org_config.organisations if o.kind != "municipality"}
     assert matched_org_keys == expected_holdings
 
-    # Pin verified real figures across every overview and layout (LOW-6, MED-2, LOW-3):
+    # Pin verified real figures across every overview and layout (LOW-6, MED-2, LOW-3, LOW-2):
     expected_pinned: dict[tuple[str, str, str, int, str, str], Decimal] = {
         # Nr. 13 overview (Plan 2024 p. 54)
         (
@@ -141,14 +217,14 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             "result",
             "actual",
         ): Decimal("-134000"),
-        # Nr. 14 single-org layout (Plan 2020 p. 60) and matrix layout (Plan 2023 p. 66 — LOW-3 printed 0)
+        # Nr. 14 single-org layout (Plan 2020 p. 60, unlabelled equity -> unstated) and matrix layout (Plan 2023 p. 66)
         (
             "haushaltsplan_2020.pdf",
             "nr14_financial_position",
             "kurverwaltung-malente",
             2018,
             "equity",
-            "actual",
+            "unstated",
         ): Decimal("1037000"),
         (
             "Haushaltsplan_2023.pdf",
@@ -192,14 +268,14 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             "investments",
             "actual",
         ): Decimal("2000"),
-        # Nr. 17 total debt horizontal (Plan 2020 p. 68 MED-2 footnoted 2018, Plan 2021 p. 53) and transposed (Plan 2026 p. 74)
+        # Nr. 17 total debt horizontal (Plan 2020 p. 68, Plan 2021 p. 53) and transposed (Plan 2026 p. 74): unlabelled -> unstated
         (
             "haushaltsplan_2020.pdf",
             "nr17_total_debt",
             "",
             2018,
             "total_debt_i",
-            "actual",
+            "unstated",
         ): Decimal("14300000"),
         (
             "Haushaltsplan_2021.pdf",
@@ -207,7 +283,7 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             "",
             2017,
             "total_debt_core",
-            "actual",
+            "unstated",
         ): Decimal("7080000"),
         (
             "Haushaltsplan_2026.pdf",
@@ -215,10 +291,49 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             "",
             2023,
             "total_debt_core",
-            "actual",
+            "unstated",
         ): Decimal("16020000"),
     }
     for key, expected_val in expected_pinned.items():
         assert pinned_seen.get(key) == expected_val, (
             f"Pinned archive figure mismatch for {key}: got {pinned_seen.get(key)!r}"
         )
+
+    # Req 1: pin real footnotes that change what figures mean across the archive
+    fn_2023_eq = pinned_footnotes.get(
+        (
+            "Haushaltsplan_2023.pdf",
+            "nr14_financial_position",
+            "kurverwaltung-malente",
+            2021,
+            "equity",
+        )
+    )
+    assert fn_2023_eq is not None and "vorläufige Werte" in fn_2023_eq
+
+    for gwm_key in ("gemeindewerke-malente-aoer", "gemeindewerke-malente-gmbh"):
+        fn_2026 = pinned_footnotes.get(
+            ("Haushaltsplan_2026.pdf", "nr14_financial_position", gwm_key, 2024, "equity")
+        )
+        assert fn_2026 is not None and "dem Wirtschaftsplan 2025 entnommen" in fn_2026
+
+    fn_2020_kam = pinned_footnotes.get(
+        ("haushaltsplan_2020.pdf", "nr13_overview", "kurverwaltung-malente", 2018, "holder_payment")
+    )
+    assert fn_2020_kam is not None and "kameralistischem Haushalt" in fn_2020_kam
+
+    fn_2020_nr17 = pinned_footnotes.get(
+        ("haushaltsplan_2020.pdf", "nr17_total_debt", "", 2018, "total_debt_i")
+    )
+    assert fn_2020_nr17 is not None and "kameralistischem Haushalt" in fn_2020_nr17
+
+    fn_ja2025_dissolved = pinned_footnotes.get(
+        (
+            "Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
+            "annex44_overview",
+            "kurverwaltung-malente",
+            2023,
+            "holder_payment",
+        )
+    )
+    assert fn_ja2025_dissolved is not None and "aufgelöst" in fn_ja2025_dissolved

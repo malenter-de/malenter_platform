@@ -172,10 +172,15 @@ export function selectSitemapPages(urls, sampleSize) {
 	return { representatives, sample };
 }
 
+const RELEASE_DATA_PATH_RE = /^\/daten\/[a-z0-9_-]+\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/.+/;
+
 function extractLinks(html, baseOrigin) {
 	const internal = new Set();
 	const assets = new Set();
 	const ics = new Set();
+	const llms = new Set();
+	const openApi = new Set();
+	const releaseFiles = new Set();
 	for (const m of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["']/gi)) {
 		const raw = m[1].trim();
 		if (!raw || raw.startsWith("#") || /^(?:mailto:|tel:|data:|javascript:)/i.test(raw)) continue;
@@ -189,11 +194,23 @@ function extractLinks(html, baseOrigin) {
 		resolved.hash = "";
 		internal.add(resolved.href);
 		if (resolved.pathname.endsWith(".ics")) ics.add(resolved.href);
+		if (resolved.pathname === "/llms.txt" || resolved.pathname === "/en/llms.txt") llms.add(resolved.href);
+		if (resolved.pathname === "/openapi.yaml") openApi.add(resolved.href);
+		if (RELEASE_DATA_PATH_RE.test(resolved.pathname) && !resolved.pathname.endsWith(".html")) {
+			releaseFiles.add(resolved.href);
+		}
 	}
 	for (const m of html.matchAll(/\b(?:href|src)=["'](\/_astro\/[^"']+)["']/gi)) {
 		assets.add(new URL(m[1], baseOrigin).href);
 	}
-	return { internal: [...internal].sort(), assets: [...assets].sort(), ics: [...ics].sort() };
+	return {
+		internal: [...internal].sort(),
+		assets: [...assets].sort(),
+		ics: [...ics].sort(),
+		llms: [...llms].sort(),
+		openApi: [...openApi].sort(),
+		releaseFiles: [...releaseFiles].sort(),
+	};
 }
 
 function checkTlsCertificate({ host, port, ca, timeoutMs, minCertDays }) {
@@ -427,10 +444,16 @@ export async function runLivePortalCheck(opts) {
 
 		const discoveredIcs = new Set();
 		const discoveredAssets = new Set();
+		const discoveredLlms = new Set();
+		const discoveredOpenApi = new Set();
+		const discoveredReleaseFiles = new Set();
 		const collectLinks = (html) => {
 			const links = extractLinks(html, origin);
 			for (const a of links.assets) discoveredAssets.add(a);
 			for (const i of links.ics) discoveredIcs.add(i);
+			for (const l of links.llms) discoveredLlms.add(l);
+			for (const o of links.openApi) discoveredOpenApi.add(o);
+			for (const r of links.releaseFiles) discoveredReleaseFiles.add(r);
 			return links;
 		};
 		const homeLinks = homeRes.status === 200 ? collectLinks(homeRes.body) : { internal: [], assets: [], ics: [] };
@@ -568,6 +591,57 @@ export async function runLivePortalCheck(opts) {
 			const ct = hdr(icsRes.headers, "content-type").toLowerCase();
 			if (icsRes.status === 200 && ct.includes("text/calendar") && ct.includes("utf-8")) pass(`Calendar ${icsPath}: 200 (${ct})`);
 			else fail(`Calendar ${icsPath}: expected 200 text/calendar; utf-8, got ${icsRes.status} '${ct || "<missing>"}'`);
+		}
+		for (const llmsUrl of discoveredLlms) {
+			if (!checkBudget()) break;
+			const llmsPath = new URL(llmsUrl).pathname;
+			const res = await fetchWithRetry(llmsUrl, { retryOn404: true });
+			const ct = hdr(res.headers, "content-type").toLowerCase();
+			const acao = hdr(res.headers, "access-control-allow-origin").trim();
+			if (res.status === 200 && ct.includes("text/plain") && ct.includes("utf-8") && res.body.trim().startsWith("# ")) {
+				pass(`Guide ${llmsPath}: 200 (${ct})`);
+				checkShortCache(`guide ${llmsPath}`, res.headers);
+				if (acao === "*") pass(`Guide ${llmsPath}: Access-Control-Allow-Origin *`);
+				else fail(`Guide ${llmsPath}: expected Access-Control-Allow-Origin '*', got '${acao || "<missing>"}'`);
+			} else {
+				fail(`Guide ${llmsPath}: expected 200 text/plain; utf-8 starting with '# ', got ${res.status} '${ct || "<missing>"}'`);
+			}
+		}
+		for (const apiSpecUrl of discoveredOpenApi) {
+			if (!checkBudget()) break;
+			const specPath = new URL(apiSpecUrl).pathname;
+			const res = await fetchWithRetry(apiSpecUrl, { retryOn404: true });
+			const ct = hdr(res.headers, "content-type").toLowerCase();
+			const acao = hdr(res.headers, "access-control-allow-origin").trim();
+			if (res.status === 200 && ct.includes("yaml") && ct.includes("utf-8") && /^openapi:/m.test(res.body)) {
+				pass(`OpenAPI ${specPath}: 200 (${ct})`);
+				checkShortCache(`OpenAPI ${specPath}`, res.headers);
+				if (acao === "*") pass(`OpenAPI ${specPath}: Access-Control-Allow-Origin *`);
+				else fail(`OpenAPI ${specPath}: expected Access-Control-Allow-Origin '*', got '${acao || "<missing>"}'`);
+			} else {
+				fail(`OpenAPI ${specPath}: expected 200 yaml; utf-8 with openapi:, got ${res.status} '${ct || "<missing>"}'`);
+			}
+		}
+		const releaseCandidates = [...discoveredReleaseFiles];
+		const releaseSample = [
+			releaseCandidates.find((u) => u.endsWith("/manifest.json")),
+			releaseCandidates.find((u) => /\/api\/v1\/.*\.json$/.test(u)),
+			releaseCandidates.find((u) => /\.(?:csv|parquet)$/.test(u)),
+		].filter(Boolean);
+		for (const dataUrl of releaseSample) {
+			if (!checkBudget()) break;
+			const dataPath = new URL(dataUrl).pathname;
+			const res = await fetchWithRetry(dataUrl, { retryOn404: true });
+			const cc = hdr(res.headers, "cache-control").toLowerCase();
+			const maxAge = Number.parseInt(cc.match(/max-age=(\d+)/)?.[1] ?? "0", 10);
+			const acao = hdr(res.headers, "access-control-allow-origin").trim();
+			if (res.status === 200 && cc.includes("immutable") && maxAge >= 86400 && acao === "*") {
+				pass(`Release file ${dataPath}: 200 immutable CORS *`);
+			} else {
+				fail(
+					`Release file ${dataPath}: expected 200 immutable max-age>=86400 + CORS *, got status=${res.status}, cc='${cc || "<missing>"}', cors='${acao || "<missing>"}'`,
+				);
+			}
 		}
 		if (checkBudget()) {
 			const manifestRes = await fetchWithRetry(`${origin}/.deploy-manifest.json`);

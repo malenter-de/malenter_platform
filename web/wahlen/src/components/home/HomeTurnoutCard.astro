@@ -4,18 +4,23 @@
 import { copy } from "../../copy/index.ts";
 import type { HomeTurnoutSummary } from "../../lib/history-view-models.ts";
 import { turnoutPath } from "../../lib/pages.ts";
+import { annotateLineChartBreaks } from "../../lib/term-annotations.ts";
+import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import LineChart from "../LineChart.svelte";
+import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
 	municipality: string;
 	turnoutSummary: HomeTurnoutSummary;
+	termTracker?: PageTermTracker;
 }
 
-const { locale, municipality, turnoutSummary } = Astro.props;
+const { locale, municipality, turnoutSummary, termTracker: sharedTracker } = Astro.props;
 const t = copy[locale];
+const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout");
 const turnoutHeading = turnoutSummary.earliestYear
 	? fill(t.home.turnoutHeadingSince, { year: turnoutSummary.earliestYear })
 	: t.home.turnoutHeading;
@@ -38,6 +43,12 @@ const turnoutHeading = turnoutSummary.earliestYear
 			compact={true}
 			forceYMax={100}
 			ariaLabel={fill(t.home.turnoutMiniAria, { municipality })}
+			breakAnnotations={annotateLineChartBreaks({
+				series: turnoutSummary.series,
+				compact: true,
+				timelineDates: turnoutSummary.timelineDates,
+				tracker: termTracker,
+			})}
 		/>
 	)}
 
@@ -46,7 +57,9 @@ const turnoutHeading = turnoutSummary.earliestYear
 			{turnoutSummary.lastValues.map((item) => (
 				<li class="home-turnout-item">
 					<span class={`top-dot ${item.colourClass}`} aria-hidden="true"></span>
-					<span>{item.text}</span>
+					<span>
+						<TermText segments={annotateTextWithTerms(item.text, termTracker)} />
+					</span>
 				</li>
 			))}
 		</ul>

@@ -21,15 +21,18 @@ import {
 	activeElectionKinds,
 	contestDisplayLabel,
 	councilPath,
+	dataPath,
 	datesPath,
 	directVotesPath,
 	distinctSeriesContests,
 	electionContestPath,
 	electionPath,
 	electionsPath,
+	glossaryPath,
 	historyPath,
 	homePath,
 	isReferendumKind,
+	methodPath,
 	type NavKey,
 	pickLeadingContestIndex,
 	placePath,
@@ -394,6 +397,42 @@ export function buildPageList(
 			},
 		});
 	}
+
+	pages.push(
+		{
+			id: "data",
+			view: "data",
+			navKey: "data",
+			paths: { de: dataPath("de"), en: dataPath("en") },
+			titles: { de: copy.de.data.heading, en: copy.en.data.heading },
+			descriptions: {
+				de: fill(copy.de.meta.dataDescription, { municipality }),
+				en: fill(copy.en.meta.dataDescription, { municipality }),
+			},
+		},
+		{
+			id: "method",
+			view: "method",
+			navKey: "method",
+			paths: { de: methodPath("de"), en: methodPath("en") },
+			titles: { de: copy.de.method.heading, en: copy.en.method.heading },
+			descriptions: {
+				de: fill(copy.de.meta.methodDescription, { municipality }),
+				en: fill(copy.en.meta.methodDescription, { municipality }),
+			},
+		},
+		{
+			id: "glossary",
+			view: "glossary",
+			navKey: "glossary",
+			paths: { de: glossaryPath("de"), en: glossaryPath("en") },
+			titles: { de: copy.de.glossary.heading, en: copy.en.glossary.heading },
+			descriptions: {
+				de: fill(copy.de.meta.glossaryDescription, { municipality }),
+				en: fill(copy.en.meta.glossaryDescription, { municipality }),
+			},
+		},
+	);
 
 	return pages;
 }

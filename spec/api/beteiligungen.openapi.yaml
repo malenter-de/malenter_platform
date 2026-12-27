@@ -18,10 +18,16 @@ info:
     overviews in budget plans, supplementary budgets and annual accounts
     (for example GemHVO § 6 Abs. 1 Nr. 13 to 17 and annex 4.4 of the annual
     accounts). Actual (`actual`) and planned (`plan`) figures are always kept
-    apart. Whenever two documents report different values for the same yearly
-    fact, both readings stay readable in `readings` while `selected` marks the
-    reading shown (the later actual or later plan). Printed sums are recomputed
-    at load/release time and stored in `published.beteiligungen_check`.
+    apart, and unlabelled year columns in a plan carry `unstated` (beaten in
+    selection by any printed actual or printed plan; where `unstated` is the
+    only reading, `note` says the document does not state whether it is a plan
+    or a result). Footnotes marking a cell, row or column are carried verbatim
+    in `footnote`, and figures for a fiscal year outside every validity period
+    of their organisation carry an explanatory `note`. Whenever two documents
+    report different values for the same yearly fact, both readings stay
+    readable in `readings` while `selected` marks the reading shown (the later
+    actual or later plan). Printed sums are recomputed at load/release time and
+    stored in `published.beteiligungen_check`.
 
     This dataset stands alone. It never imports budget figures or adds
     enterprise figures into a municipal budget.
@@ -290,6 +296,9 @@ components:
         - source_line
         - selected
         - basis_inferred
+        - basis
+        - footnote
+        - note
       properties:
         value: {type: string}
         unit: {type: string, enum: [EUR, percent]}
@@ -313,6 +322,9 @@ components:
         source_line: {type: [integer, "null"], minimum: 1}
         selected: {type: boolean}
         basis_inferred: {type: boolean}
+        basis: {type: string, enum: [actual, plan, unstated]}
+        footnote: {type: [string, "null"]}
+        note: {type: [string, "null"]}
     YearlyFact:
       type: object
       additionalProperties: false
@@ -328,10 +340,12 @@ components:
         - conflict_status
         - selected
         - readings
+        - footnote
+        - note
       properties:
         fiscal_year: {type: integer}
         metric: {$ref: "#/components/schemas/FactMetric"}
-        basis: {type: string, enum: [actual, plan]}
+        basis: {type: string, enum: [actual, plan, unstated]}
         basis_inferred: {type: boolean}
         holder_key: {type: [string, "null"]}
         value: {type: string}
@@ -343,6 +357,8 @@ components:
           type: array
           minItems: 1
           items: {$ref: "#/components/schemas/FactReading"}
+        footnote: {type: [string, "null"]}
+        note: {type: [string, "null"]}
     ReleaseCheck:
       type: object
       additionalProperties: false

@@ -239,6 +239,27 @@ def ensure_source(cur: psycopg.Cursor[Any], source: SourceMetadata) -> str:
     return source.id
 
 
+def _record_dataset_document_source(
+    cur: psycopg.Cursor[Any],
+    *,
+    document_id: int,
+    dataset_id: str | None,
+    source_id: str,
+) -> None:
+    if dataset_id is None:
+        return
+    cur.execute(
+        """
+        INSERT INTO core.dataset_document_source (document_id, dataset_id, source_id)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (document_id, dataset_id) DO UPDATE
+        SET source_id = EXCLUDED.source_id
+        WHERE core.dataset_document_source.source_id IS DISTINCT FROM EXCLUDED.source_id
+        """,
+        (document_id, dataset_id, source_id),
+    )
+
+
 def ensure_document(
     cur: psycopg.Cursor[Any],
     *,
@@ -256,6 +277,7 @@ def ensure_document(
     update_title: bool = False,
     update_official_url: bool = False,
     validate_sha256: bool = False,
+    dataset_id: str | None = None,
 ) -> int:
     """Look up or insert a document by ``sha256`` in ``core.document``, returning ``id``.
 
@@ -282,6 +304,10 @@ def ensure_document(
             (raising :class:`LoadError` if another source owns the hash).
         validate_sha256: When ``True``, validates ``sha256`` against
             :data:`SHA256_PATTERN` before querying.
+        dataset_id: Optional dataset identifier under which this document is
+            being loaded. When set, records ``(document_id, dataset_id, source_id)``
+            in ``core.dataset_document_source`` so each dataset's release cites
+            its own source even when another dataset loaded the file first.
 
     Returns:
         The ``core.document.id`` primary key.
@@ -313,6 +339,9 @@ def ensure_document(
                     "UPDATE core.document SET official_url = %s WHERE id = %s",
                     (official_url, existing_id),
                 )
+            _record_dataset_document_source(
+                cur, document_id=existing_id, dataset_id=dataset_id, source_id=source_id
+            )
             return existing_id
     elif update_title:
         existing = cur.execute(
@@ -336,6 +365,9 @@ def ensure_document(
                     "UPDATE core.document SET source_lines = %s WHERE id = %s",
                     (source_lines, doc_id),
                 )
+            _record_dataset_document_source(
+                cur, document_id=doc_id, dataset_id=dataset_id, source_id=source_id
+            )
             return doc_id
     else:
         existing = cur.execute(
@@ -343,7 +375,11 @@ def ensure_document(
             (sha256,),
         ).fetchone()
         if existing is not None:
-            return int(existing[0])
+            doc_id = int(existing[0])
+            _record_dataset_document_source(
+                cur, document_id=doc_id, dataset_id=dataset_id, source_id=source_id
+            )
+            return doc_id
 
     if pages is None and source_date is None and source_lines is None and not update_title:
         created = cur.execute(
@@ -408,4 +444,8 @@ def ensure_document(
     if created is None:
         msg = "INSERT INTO core.document did not return an id"
         raise RuntimeError(msg)
-    return int(created[0])
+    created_id = int(created[0])
+    _record_dataset_document_source(
+        cur, document_id=created_id, dataset_id=dataset_id, source_id=source_id
+    )
+    return created_id

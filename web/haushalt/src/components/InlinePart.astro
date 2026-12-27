@@ -18,6 +18,10 @@ const raw = (await Astro.slots.render("default")).trim();
 // Remove formatter-introduced whitespace right before trailing `.sr-only` spans or
 // between/before closing inline tags so the glued `\u00A0·` never follows a breakable space.
 const trimmed = raw
+	.replace(
+		/((?:\s*<\/(?:a|strong|span|em|code|b|i|small|button)>)+)\s*(?=<span\b[^>]*class="[^"]*\bsr-only\b)/gi,
+		(tags) => tags.replace(/\s+/g, ""),
+	)
 	.replace(/\s+(<span\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>)/gi, "$1")
 	.replace(/(?:\s+(<\/(?:a|strong|span|em|code|b|i|small|button)>))+$/i, (m) => m.replace(/\s+/g, ""));
 const sepCls = sepClass ? `inline-sep ${sepClass}` : "inline-sep";

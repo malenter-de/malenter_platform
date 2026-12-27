@@ -114,15 +114,15 @@ def load_holdings_source(instance_dir: Path, source_name: str) -> HoldingsSource
 
     docs_by_name: dict[str, HoldingsDocumentMeta] = {}
     raw_docs = load_raw.get("documents")
-    if isinstance(raw_docs, list):
+    if raw_docs is not None:
+        if not isinstance(raw_docs, list):
+            raise field_error(toml_path, "load.documents", "must be a list of document tables")
         for idx, item in enumerate(raw_docs):
             if not isinstance(item, Mapping):
-                continue
-            raw_path = optional_non_empty_str(
-                item, "path", toml_path, f"load.documents[{idx}].path"
-            )
-            if raw_path is None:
-                continue
+                raise field_error(
+                    toml_path, f"load.documents[{idx}]", "each document entry must be a table"
+                )
+            raw_path = require_non_empty_str(item, "path", toml_path, f"load.documents[{idx}].path")
             fname = Path(raw_path).name
             doc_url_raw = optional_non_empty_str(
                 item, "official_url", toml_path, f"load.documents[{idx}].official_url"

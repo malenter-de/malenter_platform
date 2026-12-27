@@ -1,7 +1,10 @@
 // British English interface text of the elections portal.
 // Must satisfy the exact shape of de.ts.
 
+import { dataEn } from "./data-en.ts";
 import type { Copy } from "./de.ts";
+import { glossaryEn } from "./glossary-en.ts";
+import { methodEn } from "./method-en.ts";
 
 export const en: Copy = {
 	portalName: "Elections",
@@ -21,6 +24,9 @@ export const en: Copy = {
 		themeToggleToLight: "Switch to light view",
 		sourceJump: "Source",
 		sourceJumpAria: "Source – jump directly to the official sources",
+		termGlossaryLink: "in the glossary",
+		termGlossaryAria: "Look up {term} in the glossary",
+		termFallbackAria: "{label} – look up in the glossary",
 	},
 	nav: {
 		home: "Home",
@@ -53,6 +59,12 @@ export const en: Copy = {
 			"Coming election dates for {municipality} with certainty level, official sources, and subscribable calendar file.",
 		directVotesDescription:
 			"Municipal and state referendums for {municipality}, inadmissible petitions, and how direct votes come about.",
+		dataDescription:
+			"Open dataset files (CSV, Parquet), frozen JSON read API, version metadata, licence, and citation guide for election results of {municipality}.",
+		methodDescription:
+			"How official election results for {municipality} are checked, assigned to places, rounded, and compared – and what is missing.",
+		glossaryDescription:
+			"Key terms used across the elections portal for {municipality}, each explained in one sentence.",
 	},
 	kinds: {
 		federal: "Federal election",
@@ -254,6 +266,7 @@ export const en: Copy = {
 		colTurnout: "Turnout",
 		colWithCard: "Polling card",
 		colValid: "Valid",
+		colValidNote: "Valid votes note",
 		colInvalid: "Invalid",
 		csvDownload: "Download turnout table as CSV",
 		historyLinksHeading: "Results over time by election kind",
@@ -304,6 +317,9 @@ export const en: Copy = {
 		turnoutWithCardDetail: "{count} entitled voters",
 		turnoutInvalidLabel: "Invalid votes",
 		turnoutValidLabel: "Valid votes",
+		validAddedUpNote: "summed from reported options",
+		notesHeading: "Notes on this result",
+		methodMoreLink: "More on the method",
 		turnoutWithoutPostalNote: "This source omits postal votes, so an overall turnout figure is not stated.",
 		placesHeading: "By place",
 		placesEmpty:
@@ -349,9 +365,9 @@ export const en: Copy = {
 		colDirectSeats: "Direct seats",
 		methodHeading: "How are votes counted?",
 		methodBallotBoxNote:
-			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
+			"Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
 		methodBallotBoxNoYardstickNote:
-			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
+			"Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
 		methodAllNote:
 			"Postal votes were counted inside the polling districts. Each place therefore stands alongside the municipality total.",
 		methodUnknownPlacesNote:
@@ -390,6 +406,7 @@ export const en: Copy = {
 		checksFailedWithNotCompared: "Arithmetic checks: {failed} of {count} checks failed; {notCompared} not compared.",
 		checksFailedWithPartialAndNotCompared:
 			"Arithmetic checks: {failed} of {count} checks failed; {partial} partially compared; {notCompared} not compared.",
+		checksPassedLabel: "Passed:",
 		checkPartialLabel: "partially compared",
 		checkNotComparedLabel: "not compared",
 		checkFailedLabel: "failed",
@@ -440,6 +457,9 @@ export const en: Copy = {
 			council: "Council",
 			dates: "Dates",
 			directVotes: "Direct votes",
+			glossary: "Glossary",
+			method: "Method",
+			data: "Sources and data",
 			licence: "Data licence: {licence} ({host})",
 			sourceCode: "Source code ({host})",
 			project: "{project}, the project behind this portal ({host})",
@@ -568,4 +588,7 @@ export const en: Copy = {
 		},
 		linkFromElections: "View direct votes and referendums",
 	},
+	data: dataEn,
+	method: methodEn,
+	glossary: glossaryEn,
 };

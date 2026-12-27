@@ -6,18 +6,22 @@ import type { Catalogue, ElectionDetail } from "../../lib/api/client.ts";
 import { formatIsoDate, isoYear } from "../../lib/format.ts";
 import { electionPath, electionsPath } from "../../lib/pages.ts";
 import { buildStrongestThree, pickLeadingContest } from "../../lib/view-models.ts";
+import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
+import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, detailsBySlug } = Astro.props;
+const { locale, catalogue, detailsBySlug, termTracker: sharedTracker } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-earlier");
 
 const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
 	const detail = detailsBySlug.get(ref.slug);
@@ -52,7 +56,8 @@ const earlierElections = catalogue.elections.slice(1, 4).map((ref) => {
 								</a>
 								{item.ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
 								<span class="earlier-meta">
-									{item.dateLabel} · {item.kindLabel} · {item.coverageLabel}
+									{item.dateLabel} · <TermText segments={annotateTextWithTerms(item.kindLabel, termTracker)} /> ·{" "}
+									<TermText segments={annotateTextWithTerms(item.coverageLabel, termTracker)} />
 								</span>
 							</div>
 						</div>

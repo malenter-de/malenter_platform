@@ -3810,6 +3810,290 @@ def check_component_imports() -> None:
         sys.exit(1)
 
 
+# Intentional Holdings Overviews exceptions keyed by (repo-relative path, rule name) -> reason.
+# Stale entries fail the gate so this list may only shrink.
+ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+_UNLABELLED_ACTUAL_INFERENCE_RE = re.compile(
+    r"\b(?:unlabelled_actual_lag_years|_default_unlabelled_basis)\b"
+)
+_HAND_BUILT_PUBLISHED_ROW_NAMES = frozenset(
+    {
+        "PublishedOrganisationRow",
+        "PublishedRelationRow",
+        "PublishedFactRow",
+        "PublishedCheckRow",
+        "PublishedHoldingsRelease",
+    }
+)
+
+
+def _collect_instance_entity_names(root: Path) -> tuple[str, ...]:
+    """Read municipality and organisation names/aliases dynamically from ``instances/``."""
+    names: set[str] = set()
+    instances_dir = root / "instances"
+    if not instances_dir.is_dir():
+        return ()
+    for inst_toml in sorted(instances_dir.glob("*/instance.toml")):
+        try:
+            raw = tomllib.loads(inst_toml.read_text(encoding="utf-8"))
+        except OSError, tomllib.TOMLDecodeError:
+            continue
+        area = raw.get("area")
+        if isinstance(area, Mapping):
+            area_name = area.get("name")
+            if isinstance(area_name, str) and len(area_name.strip()) >= 4:
+                names.add(area_name.strip())
+    for orgs_toml in sorted(instances_dir.glob("*/organisations.toml")):
+        try:
+            raw = tomllib.loads(orgs_toml.read_text(encoding="utf-8"))
+        except OSError, tomllib.TOMLDecodeError:
+            continue
+        orgs = raw.get("organisations")
+        if not isinstance(orgs, list):
+            continue
+        for entry in orgs:
+            if not isinstance(entry, Mapping):
+                continue
+            for field_name in ("name",):
+                val = entry.get(field_name)
+                if isinstance(val, str) and len(val.strip()) >= 6:
+                    names.add(val.strip())
+            aliases = entry.get("aliases")
+            if isinstance(aliases, list):
+                for alias in aliases:
+                    if isinstance(alias, str) and len(alias.strip()) >= 6:
+                        names.add(alias.strip())
+    return tuple(sorted(names, key=lambda item: (-len(item), item)))
+
+
+def _record_holdings_hit(
+    *,
+    rel_path: str,
+    lineno: int,
+    rule: str,
+    detail: str,
+    allowed_exceptions: Mapping[tuple[str, str], str],
+    matched_allowlist: set[tuple[str, str]],
+    violations: list[str],
+) -> None:
+    key = (rel_path, rule)
+    if key in allowed_exceptions:
+        matched_allowlist.add(key)
+        return
+    violations.append(f"{rel_path}:{lineno}: {rule}: {detail}")
+
+
+def find_holdings_overview_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS,
+) -> list[str]:
+    """Refuse holdings-overview regressions removed by ``bt-overviews``.
+
+    Guards five invariants:
+    - no ``unlabelled_actual_lag_years`` or ``_default_unlabelled_basis`` inference;
+    - no direct ``_parse_german_decimal`` calls outside ``_parse_cell_decimal`` in ``holdings.py``;
+    - no source-grepping (``read_text`` / ``getsource``) in ``test_holdings.py``;
+    - no hand-built ``Published*Row`` snapshots in ``test_transfer.py``;
+    - no instance municipality or organisation names in ``holdings.py`` or ``beteiligungen/src``.
+    """
+    violations: list[str] = []
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS[{key!r}] has an empty reason")
+    matched_allowlist: set[tuple[str, str]] = set()
+
+    # 1. Removed unlabelled-actual inference symbols in haushaltsrecht, budget_pdf, beteiligungen
+    for pkg in ("haushaltsrecht", "budget_pdf", "beteiligungen"):
+        src_dir = root / "packages" / pkg / "src"
+        if not src_dir.is_dir():
+            continue
+        for py_file in sorted(src_dir.rglob("*.py")):
+            rel_path = py_file.relative_to(root).as_posix()
+            for lineno, line in enumerate(
+                py_file.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                m = _UNLABELLED_ACTUAL_INFERENCE_RE.search(line)
+                if m is not None:
+                    _record_holdings_hit(
+                        rel_path=rel_path,
+                        lineno=lineno,
+                        rule="unlabelled-actual-inference",
+                        detail=f"removed symbol {m.group(0)!r}; unlabelled year columns must emit basis='unstated'",
+                        allowed_exceptions=allowed_exceptions,
+                        matched_allowlist=matched_allowlist,
+                        violations=violations,
+                    )
+
+    # 2. Direct _parse_german_decimal calls + renamed year-lag/inferred-actual patterns in holdings.py
+    holdings_py = root / "packages/budget_pdf/src/budget_pdf/holdings.py"
+    if holdings_py.is_file():
+        rel_path = holdings_py.relative_to(root).as_posix()
+        tree = ast.parse(holdings_py.read_text(encoding="utf-8"), filename=rel_path)
+
+        def _is_doc_year_sub(node: ast.AST) -> bool:
+            return (
+                isinstance(node, ast.BinOp)
+                and isinstance(node.op, ast.Sub)
+                and isinstance(node.left, ast.Name)
+                and node.left.id == "document_year"
+            )
+
+        def _walk_holdings(node: ast.AST, fn_name: str | None) -> None:
+            current_fn = (
+                node.name if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn_name
+            )
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                fn_strings = {
+                    sub.value
+                    for sub in ast.walk(node)
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+                }
+                if "actual" in fn_strings:
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.Compare) and (
+                            _is_doc_year_sub(sub.left)
+                            or any(_is_doc_year_sub(c) for c in sub.comparators)
+                        ):
+                            _record_holdings_hit(
+                                rel_path=rel_path,
+                                lineno=sub.lineno,
+                                rule="unlabelled-actual-inference",
+                                detail="comparing a year against document_year - N to infer 'actual' is forbidden; emit basis='unstated'",
+                                allowed_exceptions=allowed_exceptions,
+                                matched_allowlist=matched_allowlist,
+                                violations=violations,
+                            )
+            if isinstance(node, ast.Call):
+                call_name = _node_ident_name(node.func)
+                if call_name == "_parse_german_decimal" and current_fn not in {
+                    "_parse_cell_decimal",
+                    "_parse_german_decimal",
+                }:
+                    _record_holdings_hit(
+                        rel_path=rel_path,
+                        lineno=node.lineno,
+                        rule="silent-decimal-drop",
+                        detail="call _parse_cell_decimal so unparseable cell tokens raise instead of dropping silently",
+                        allowed_exceptions=allowed_exceptions,
+                        matched_allowlist=matched_allowlist,
+                        violations=violations,
+                    )
+                if call_name == "HoldingsFact" and current_fn != "_parse_nr16_subtables":
+                    kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg is not None}
+                    basis_node = kw_map.get("basis")
+                    inf_node = kw_map.get("basis_inferred")
+                    if (
+                        isinstance(basis_node, ast.Constant)
+                        and basis_node.value == "actual"
+                        and isinstance(inf_node, ast.Constant)
+                        and inf_node.value is True
+                    ):
+                        _record_holdings_hit(
+                            rel_path=rel_path,
+                            lineno=node.lineno,
+                            rule="unlabelled-actual-inference",
+                            detail="HoldingsFact(basis='actual', basis_inferred=True) is forbidden outside _parse_nr16_subtables",
+                            allowed_exceptions=allowed_exceptions,
+                            matched_allowlist=matched_allowlist,
+                            violations=violations,
+                        )
+            for child in ast.iter_child_nodes(node):
+                _walk_holdings(child, current_fn)
+
+        _walk_holdings(tree, None)
+
+    # 3. Source-grepping tests in test_holdings.py
+    test_holdings = root / "packages/budget_pdf/tests/unit/test_holdings.py"
+    if test_holdings.is_file():
+        rel_path = test_holdings.relative_to(root).as_posix()
+        tree = ast.parse(test_holdings.read_text(encoding="utf-8"), filename=rel_path)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"read_text", "getsource"}
+            ):
+                _record_holdings_hit(
+                    rel_path=rel_path,
+                    lineno=node.lineno,
+                    rule="source-grep-test",
+                    detail=f"call to .{node.func.attr}(); assert reader behaviour instead of grepping source",
+                    allowed_exceptions=allowed_exceptions,
+                    matched_allowlist=matched_allowlist,
+                    violations=violations,
+                )
+
+    # 4. Hand-built published rows in test_transfer.py
+    test_transfer = root / "packages/beteiligungen/tests/unit/test_transfer.py"
+    if test_transfer.is_file():
+        rel_path = test_transfer.relative_to(root).as_posix()
+        tree = ast.parse(test_transfer.read_text(encoding="utf-8"), filename=rel_path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                cname = _node_ident_name(node.func)
+                if cname in _HAND_BUILT_PUBLISHED_ROW_NAMES:
+                    _record_holdings_hit(
+                        rel_path=rel_path,
+                        lineno=node.lineno,
+                        rule="hand-built-transfer-rows",
+                        detail=f"direct {cname}(...) in transfer test; drive real release() instead",
+                        allowed_exceptions=allowed_exceptions,
+                        matched_allowlist=matched_allowlist,
+                        violations=violations,
+                    )
+
+    # 5. Instance municipality/organisation names in holdings.py or beteiligungen/src
+    entity_names = _collect_instance_entity_names(root)
+    if entity_names:
+        entity_re = re.compile(
+            r"(?<![A-Za-z0-9ÄÖÜäöüß])(?:"
+            + "|".join(re.escape(n) for n in entity_names)
+            + r")(?![A-Za-z0-9ÄÖÜäöüß])",
+            re.IGNORECASE,
+        )
+        targets: list[Path] = []
+        if holdings_py.is_file():
+            targets.append(holdings_py)
+        bt_src = root / "packages/beteiligungen/src"
+        if bt_src.is_dir():
+            targets.extend(sorted(bt_src.rglob("*.py")))
+        for py_file in targets:
+            rel_path = py_file.relative_to(root).as_posix()
+            for lineno, line in enumerate(
+                py_file.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                m = entity_re.search(line)
+                if m is not None:
+                    _record_holdings_hit(
+                        rel_path=rel_path,
+                        lineno=lineno,
+                        rule="instance-name",
+                        detail=f"instance entity name {m.group(0)!r} belongs under instances/, not package code",
+                        allowed_exceptions=allowed_exceptions,
+                        matched_allowlist=matched_allowlist,
+                        violations=violations,
+                    )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
+        )
+    return violations
+
+
+def check_holdings_overviews() -> None:
+    """Gate stage refusing holdings-overview regressions removed by ``bt-overviews``."""
+    violations = find_holdings_overview_violations(PROJECT_ROOT)
+    if violations:
+        print("holdings-overview guard violations found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
@@ -3818,6 +4102,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Package Imports", check_package_imports),
     ("Safe Intake", check_safe_intake),
     ("Core Dataset Names", check_core_dataset_names),
+    ("Holdings Overviews", check_holdings_overviews),
     ("File Length", check_file_length),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
     ("Termine Shared Boundary", check_termine_shared_boundary),
@@ -3831,6 +4116,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Package Imports": "repo",
     "Safe Intake": "repo",
     "Core Dataset Names": "repo",
+    "Holdings Overviews": "repo",
     "File Length": "repo",
     "Wahlen Shared Imports": "repo",
     "Termine Shared Boundary": "repo",
@@ -3885,6 +4171,16 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/*/src/*/dataset.toml",
         "instances/*/instance.toml",
         "instances/*/sources/*.toml",
+    ],
+    "Holdings Overviews": [
+        "scripts/project_checks.py",
+        "packages/haushaltsrecht/src/**/*.py",
+        "packages/budget_pdf/src/budget_pdf/holdings.py",
+        "packages/budget_pdf/tests/unit/test_holdings.py",
+        "packages/beteiligungen/src/**/*.py",
+        "packages/beteiligungen/tests/unit/test_transfer.py",
+        "instances/*/instance.toml",
+        "instances/*/organisations.toml",
     ],
     "File Length": [
         "scripts/project_checks.py",
