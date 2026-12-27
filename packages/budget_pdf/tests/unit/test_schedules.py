@@ -2023,3 +2023,74 @@ def test_read_tables_isolates_refused_schedule_page_and_keeps_statements_and_oth
     assert len(refused) == 1
     assert refused[0].page == 74
     assert "Tsd" in refused[0].reason or "unit" in refused[0].reason.lower()
+
+
+def test_nr17_glued_footnote_mark_preserves_table_primitives_precision() -> None:
+    """Review 1 M2: Nr. 17 cell '9,09*' under Mio.€ has precision_eur == 10_000 (not 1_000)."""
+    from budget_pdf.holdings import read_holdings_pages
+
+    profile = get_state_profile("SH")
+    nr17_page = Page(
+        number=74,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO", 780)]),
+            _line([_w(50, "Darstellung der gesamten Verschuldung", 760)]),
+            _line(
+                [
+                    _w(50, "Bezeichnung", 740),
+                    _w(260, "2024", 740),
+                    _w(330, "2025", 740),
+                    _w(400, "2026", 740),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Kredite nach § 85 GO", 720),
+                    _w(170, "1", 720),
+                    _w(190, "in", 720),
+                    _w(205, "Mio.€", 720),
+                    _w(260, "9,09*", 720),
+                    _w(330, "10,00", 720),
+                    _w(400, "11,00", 720),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Summe (Gesamtverschuldung I)", 700),
+                    _w(170, "6", 700),
+                    _w(190, "in", 700),
+                    _w(205, "Mio.€", 700),
+                    _w(260, "9,09", 700),
+                    _w(330, "10,00", 700),
+                    _w(400, "11,00", 700),
+                ]
+            ),
+            _line([_w(50, "* vorläufiger Wert", 660)]),
+        ],
+    )
+    h_reading = read_holdings_pages(
+        [nr17_page],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=profile,
+    )
+    marked_facts = [
+        f for f in h_reading.facts if f.fiscal_year == 2024 and f.footnote == "vorläufiger Wert"
+    ]
+    assert marked_facts, h_reading.facts
+    assert marked_facts[0].precision_eur == 10_000
+
+    s_reading = read_schedules_pages(
+        [nr17_page],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=profile,
+    )
+    core_rows = [
+        r
+        for t in s_reading.tables
+        for r in t.rows
+        if r.row_key == "core_loans" and r.fiscal_year == 2024
+    ]
+    assert core_rows
+    assert core_rows[0].precision_eur == 10_000
