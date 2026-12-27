@@ -11,7 +11,7 @@ export const methodDe = {
 		id: "quellen",
 		heading: "Von der amtlichen Datei zur Zahl",
 		paragraphs: [
-			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Eigene Zahlen folgen erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
+			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Zahlen erscheinen hier erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
 			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber – oder, falls die Seite dort nicht mehr abrufbar ist, zu einer archivierten Kopie.",
 		],
 		publishersLead: "Herausgeber in dieser Veröffentlichung:",
@@ -94,7 +94,7 @@ export const methodDe = {
 		paragraphs: [
 			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen in der Lese-Schnittstelle berechnet und kaufmännisch auf eine Nachkommastelle gerundet – niemals im Browser. Durch Rundung kann die Summe aller Anteile leicht von 100 % abweichen.",
 			"Null bedeutet null, und ein Strich (–) bedeutet: Die amtliche Datei nennt diese Zahl nicht. Erhält ein Wahlvorschlag mindestens eine Stimme, rundet sein Anteil aber auf 0,0 %, zeigt die Seite „< 0,1 %“; die CSV-Datei behält den genauen Wert aus der Antwort.",
-			"Kein Prozentanteil steht allein ohne seine Stimmenzahl – in einem kleinen Dorf machen schon wenige Stimmen einen ganzen Prozentpunkt aus.",
+			"Nennt die amtliche Datei Stimmenzahlen, stehen sie in Balken und Tabellen neben dem Anteil – in einem kleinen Dorf machen schon wenige Stimmen einen ganzen Prozentpunkt aus. Verlaufslinien zeigen nur Anteile; die Stimmenzahlen dazu findest du in der Tabelle unter dem Diagramm.",
 		],
 		linkElectionLabel: "Anteile, Stimmen und Übrige am Beispiel {title}",
 		linkDataLabel: "Exakte Ganzzahlen in den offenen Dateien auf „Quellen und Daten“",

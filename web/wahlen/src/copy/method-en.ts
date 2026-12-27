@@ -12,7 +12,7 @@ export const methodEn: MethodCopy = {
 		id: "sources",
 		heading: "From the official file to the figure",
 		paragraphs: [
-			"This portal shows official election results only – no forecasts, no exit polls, and no political commentary. Figures follow with the final result, or at earliest the day after for clearly marked preliminary results.",
+			"This portal shows official election results only – no forecasts, no exit polls, and no political commentary. Figures appear here with the final result; preliminary ones, clearly marked, on the day after the election at the earliest.",
 			"Every official original file is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the publisher's own address – or, where that page is no longer online, to an archived copy.",
 		],
 		publishersLead: "Publishers in this release:",
@@ -95,7 +95,7 @@ export const methodEn: MethodCopy = {
 		paragraphs: [
 			"Every share and percentage-point change is computed once from exact integer counts in the read API and rounded half up to one decimal place – never in the browser. Because of rounding, the sum of all shares can differ slightly from 100%.",
 			"Zero means zero, while a dash (–) means the official file does not state the value. Where an option won at least one vote but its share rounds to 0.0%, the page shows “< 0.1 %”; the CSV file keeps the exact figure from the answer.",
-			"No percentage share ever stands without its vote count – in a small village a handful of votes moves a whole percentage point.",
+			"Where the official file states vote counts, bars and tables show them beside the share – in a small village a handful of votes moves a whole percentage point. Lines over time show shares only; the counts are in the table below the chart.",
 		],
 		linkElectionLabel: "Shares, vote counts, and Other on {title}",
 		linkDataLabel: "Exact integer counts in the open files on “Sources and data”",

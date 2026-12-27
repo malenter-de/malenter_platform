@@ -141,7 +141,7 @@ export const glossaryDe = {
 			term: "Direktmandat",
 			germanTerm: null,
 			definition:
-				"Ein Sitz, den eine Kandidatin oder ein Kandidat unmittelbar durch die meisten Stimmen im eigenen Wahlkreis gewinnt.",
+				"Ein Sitz für die Person mit den meisten Stimmen im eigenen Wahlkreis; bei Bundestagswahlen gilt das seit 2025 nur, wenn die Zweitstimmen ihrer Partei den Sitz decken.",
 		},
 		{
 			id: "buergerentscheid",

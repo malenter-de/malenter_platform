@@ -7,17 +7,17 @@ import type { TermPopoverData } from "../lib/terms.ts";
 
 interface Props {
 	data: TermPopoverData;
-	nbspPrefix?: string;
-	nbspSuffix?: string;
+	keepBefore?: string;
+	keepAfter?: string;
 }
 
-const { data, nbspPrefix, nbspSuffix } = Astro.props;
-const keepTogether = Boolean(nbspPrefix || nbspSuffix);
+const { data, keepBefore, keepAfter } = Astro.props;
+const keepTogether = Boolean(keepBefore || keepAfter);
 const Wrapper = keepTogether ? "span" : Fragment;
 ---
 
 <Wrapper class={keepTogether ? "wa-term-keep" : undefined}
-	>{nbspPrefix}<span class="wa-term" data-term={data.termId}
+	>{keepBefore}<span class="wa-term" data-term={data.termId}
 		><button
 			type="button"
 			class="wa-term-btn"
@@ -45,5 +45,5 @@ const Wrapper = keepTogether ? "span" : Fragment;
 				>{data.linkLabel}</a
 			></span
 		></span
-	>{nbspSuffix}</Wrapper
+	>{keepAfter}</Wrapper
 >

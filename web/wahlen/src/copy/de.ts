@@ -415,6 +415,7 @@ export const de = {
 			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {notCompared} nicht verglichen.",
 		checksFailedWithPartialAndNotCompared:
 			"Rechnerische Prüfungen: {failed} von {count} Prüfungen nicht bestanden; {partial} teilweise verglichen; {notCompared} nicht verglichen.",
+		checksPassedLabel: "Bestanden:",
 		checkPartialLabel: "teilweise verglichen",
 		checkNotComparedLabel: "nicht verglichen",
 		checkFailedLabel: "nicht bestanden",
@@ -469,7 +470,6 @@ export const de = {
 			method: "Methode",
 			data: "Quellen und Daten",
 			licence: "Datenlizenz: {licence} ({host})",
-			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
 			project: "{project}, das Projekt hinter dem Portal ({host})",
 			imprint: "Impressum ({host})",

@@ -82,7 +82,9 @@ test("annotateTextWithTerms links each term on its first use only, prefers longe
 		"Im Briefwahlbezirk zählen Briefwahlstimmen gesondert; ein weiterer Briefwahlbezirk folgt und ein Wahlbezirk liegt im Ort.";
 	const deSegments = annotateTextWithTerms(deInput, deTracker);
 
-	const reconstructedDe = deSegments.map((s) => (s.kind === "text" ? s.value : s.term.label)).join("");
+	const reconstructedDe = deSegments
+		.map((s) => (s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`))
+		.join("");
 	assert.equal(reconstructedDe, deInput);
 
 	const deTerms = deSegments.filter((s) => s.kind === "term").map((s) => s.term);
@@ -105,7 +107,9 @@ test("annotateTextWithTerms links each term on its first use only, prefers longe
 	const enTracker = createPageTermTracker("en", "test-en");
 	const enInput = "Each polling district reports its ballot-box result; a second polling district is not linked again.";
 	const enSegments = annotateTextWithTerms(enInput, enTracker);
-	const reconstructedEn = enSegments.map((s) => (s.kind === "text" ? s.value : s.term.label)).join("");
+	const reconstructedEn = enSegments
+		.map((s) => (s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`))
+		.join("");
 	assert.equal(reconstructedEn, enInput);
 	const enTerms = enSegments.filter((s) => s.kind === "term").map((s) => s.term);
 	assert.deepEqual(
@@ -135,11 +139,11 @@ test("L1: annotateTextWithTerms keeps a following NBSP token attached to the ter
 	const segments = annotateTextWithTerms(input, tracker);
 
 	const reconstructed = segments
-		.map((s) => (s.kind === "text" ? s.value : `${s.nbspPrefix ?? ""}${s.term.label}${s.nbspSuffix ?? ""}`))
+		.map((s) => (s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`))
 		.join("");
 	assert.equal(reconstructed, input);
 	assert.equal(segments[0]?.kind, "term");
-	assert.equal(segments[0]?.nbspSuffix, "\u00A01");
+	assert.equal(segments[0]?.keepAfter, "\u00A01");
 	assert.equal(segments[1]?.kind, "text");
 	assert.equal(segments[1]?.value, " und Wahlbezirke\u00A03, 4");
 });
@@ -149,27 +153,53 @@ test("M1: annotateTextWithTerms links Pp. (DE) and pp (EN) to prozentpunkte and 
 	const deInput = "+5,0\u00A0Pp. · +487 Stimmen";
 	const deSegs = annotateTextWithTerms(deInput, deTracker);
 	const deRecon = deSegs
-		.map((s) => (s.kind === "text" ? s.value : `${s.nbspPrefix ?? ""}${s.term.label}${s.nbspSuffix ?? ""}`))
+		.map((s) => (s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`))
 		.join("");
 	assert.equal(deRecon, deInput);
 	const deTerm = deSegs.find((s) => s.kind === "term");
 	assert.ok(deTerm, "DE: expected Pp. to produce a term segment");
 	assert.equal(deTerm.term.termId, "prozentpunkte");
 	assert.equal(deTerm.term.label, "Pp.");
-	assert.equal(deTerm.nbspPrefix, "+5,0\u00A0");
+	assert.equal(deTerm.keepBefore, "+5,0\u00A0");
 
 	const enTracker = createPageTermTracker("en", "test-pp-en");
 	const enInput = "+5.0\u00A0pp · +487 votes";
 	const enSegs = annotateTextWithTerms(enInput, enTracker);
 	const enRecon = enSegs
-		.map((s) => (s.kind === "text" ? s.value : `${s.nbspPrefix ?? ""}${s.term.label}${s.nbspSuffix ?? ""}`))
+		.map((s) => (s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`))
 		.join("");
 	assert.equal(enRecon, enInput);
 	const enTerm = enSegs.find((s) => s.kind === "term");
 	assert.ok(enTerm, "EN: expected pp to produce a term segment");
 	assert.equal(enTerm.term.termId, "prozentpunkte");
 	assert.equal(enTerm.term.label, "pp");
-	assert.equal(enTerm.nbspPrefix, "+5.0\u00A0");
+	assert.equal(enTerm.keepBefore, "+5.0\u00A0");
+});
+
+test("annotateTextWithTerms keeps adjoining punctuation on the line of the term", () => {
+	for (const [input, prefix, suffix] of [
+		["Sie stehen unter „Übrige“ zusammen.", "„", "“"],
+		["Anteil (Briefwahl) in Prozent", "(", ")"],
+		["Eine Stichwahl, dann Ruhe.", undefined, ","],
+		["Der Wahlbezirk\u00A01, sonst nichts", undefined, "\u00A01,"],
+	]) {
+		const segments = annotateTextWithTerms(input, createPageTermTracker("de", "test-punct"));
+		const term = segments.find((s) => s.kind === "term");
+		assert.ok(term, input);
+		assert.equal(term.keepBefore, prefix, input);
+		assert.equal(term.keepAfter, suffix, input);
+		const text = segments.map((s) =>
+			s.kind === "text" ? s.value : `${s.keepBefore ?? ""}${s.term.label}${s.keepAfter ?? ""}`,
+		);
+		assert.equal(text.join(""), input);
+	}
+});
+
+test("copy claims no completeness the page does not show", () => {
+	assert.doesNotMatch(copy.de.data.apiEndpointsHeading, /^Alle eingefrorenen/);
+	assert.doesNotMatch(copy.en.data.apiEndpointsHeading, /^All frozen/);
+	assert.doesNotMatch(JSON.stringify(copy.de.method.rounding.paragraphs), /Kein Prozentanteil/);
+	assert.doesNotMatch(JSON.stringify(copy.en.method.rounding.paragraphs), /No percentage share ever/);
 });
 
 test("L6: package copy names no municipality, county, state, or regional statistical office", async () => {

@@ -73,7 +73,7 @@ export const dataDe = {
 	workedStep2: "2. Danach mit dem Wahl-Kürzel aus dieser Liste das vollständige Ergebnis laden – hier {title}:",
 	workedFieldsNote:
 		"Die JSON-Antwort enthält die Eckdaten der Wahl (Feld „election“), das Gesamtergebnis („result“), die Ortsteile („places“), die einzelnen Wahl- und Briefwahlbezirke („units“), die automatischen Prüfungen („checks“), redaktionelle Hinweise („notes“) und die amtlichen Quellen („sources“).",
-	apiEndpointsHeading: "Alle eingefrorenen JSON-Adressen dieser Veröffentlichung",
+	apiEndpointsHeading: "Diese JSON-Adressen gibt es – je Art ein Beispiel",
 	apiEndpoints: {
 		areas: "Alle Gemeinden, für die diese Veröffentlichung Ergebnisse enthält.",
 		catalogue: "Alle Wahlen dieser Gemeinde (neueste zuerst), Parteien und bekannte Lücken.",
@@ -155,7 +155,7 @@ export const dataDe = {
 			"Jede Zahl trägt eine Zählgrundlage (basis): all (Urne und Brief), ballot_box (nur Urne, Briefwahl gesondert), postal (nur Brief), without_postal (ohne Briefwahl) oder unknown (Quelle macht keine Angabe).",
 			"Niemals Urnenergebnisse eines Ortes mit dem Gesamtergebnis der Gemeinde inklusive Briefwahl vergleichen; Vergleiche folgen ausschließlich dem comparison-Objekt der API.",
 			"Leere Felder (null) bedeuten keine Angabe in der amtlichen Datei – niemals null Prozent oder null Stimmen.",
-			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen kaufmännisch auf eine Nachkommastelle gerundet; Anteile unter 0,1 % mit Stimmen > 0 erscheinen als „< 0,1 %“.",
+			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen kaufmännisch auf eine Nachkommastelle gerundet; Anteile, die trotz Stimmen auf 0,0 % runden, erscheinen als „< 0,1 %“.",
 			"Veränderungen sind Differenzen zweier amtlicher Ergebnisse (Gewinne und Verluste), niemals geschätzte Wählerwanderungen.",
 		],
 		citeHeading: "Zitierhinweis",

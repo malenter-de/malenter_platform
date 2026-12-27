@@ -541,6 +541,17 @@ const methodBody = !activeContest
 				</p>
 			)}
 			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+			{passedChecks.length > 0 && (
+				<p data-checks-passed>
+					{t.election.checksPassedLabel}{" "}
+					<TermText
+						segments={annotateTextWithTerms(
+							`${passedChecks.map((chk) => t.election.checkNames[chk.name] ?? chk.name).join(", ")}.`,
+							termTracker,
+						)}
+					/>
+				</p>
+			)}
 			{failedChecks.length > 0 && (
 				<ul class="method-checks-notes" data-checks-failed>
 					{failedChecks.map((chk) => {

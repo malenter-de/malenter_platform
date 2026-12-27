@@ -23,7 +23,7 @@ export interface TermPopoverData {
 
 export type TermTextSegment =
 	| { kind: "text"; value: string }
-	| { kind: "term"; term: TermPopoverData; nbspPrefix?: string; nbspSuffix?: string };
+	| { kind: "term"; term: TermPopoverData; keepBefore?: string; keepAfter?: string };
 
 interface TermPattern {
 	readonly termId: GlossaryTermId;
@@ -159,6 +159,12 @@ function sanitizeIdPart(raw: string): string {
 	return raw.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "p";
 }
 
+// A term is a button, and a line may break on either side of one. What belongs to the
+// word stays on its line: a number joined by a no-break space, brackets, quotation
+// marks and the punctuation that follows.
+const KEEP_BEFORE = /([^\s]+\u00A0|[([„“"‚‘«»]+)$/;
+const KEEP_AFTER = /^(\u00A0[^\s]+|[.,:;!?)\]“”"‘’«»…/-]+)/;
+
 export interface PageTermTracker {
 	readonly locale: Locale;
 	readonly prefix: string;
@@ -225,17 +231,17 @@ export function annotateTextWithTerms(
 			if (entry && caseOk && (!allowedTermIds || allowedTermIds.has(entry.termId)) && !tracker.seen.has(entry.termId)) {
 				const popover = claimTermPopover(entry.termId, part, tracker);
 				if (popover) {
-					let nbspPrefix: string | undefined;
+					let keepBefore: string | undefined;
 					const prevText = segments.at(-1);
 					if (prevText && prevText.kind === "text") {
-						const prefixMatch = prevText.value.match(/([^\s]+\u00A0)$/);
+						const prefixMatch = prevText.value.match(KEEP_BEFORE);
 						if (prefixMatch && prefixMatch.index !== undefined) {
-							nbspPrefix = prefixMatch[1];
+							keepBefore = prefixMatch[1];
 							prevText.value = prevText.value.slice(0, prefixMatch.index);
 							if (!prevText.value) segments.pop();
 						}
 					}
-					segments.push(nbspPrefix ? { kind: "term", term: popover, nbspPrefix } : { kind: "term", term: popover });
+					segments.push(keepBefore ? { kind: "term", term: popover, keepBefore } : { kind: "term", term: popover });
 					continue;
 				}
 			}
@@ -243,10 +249,10 @@ export function annotateTextWithTerms(
 
 		let remaining = part;
 		const prev = segments.at(-1);
-		if (prev && prev.kind === "term" && prev.nbspSuffix === undefined) {
-			const nbspMatch = remaining.match(/^(\u00A0[^\s]+)/);
+		if (prev && prev.kind === "term" && prev.keepAfter === undefined) {
+			const nbspMatch = remaining.match(KEEP_AFTER);
 			if (nbspMatch) {
-				prev.nbspSuffix = nbspMatch[1];
+				prev.keepAfter = nbspMatch[1];
 				remaining = remaining.slice(nbspMatch[1].length);
 			}
 		}

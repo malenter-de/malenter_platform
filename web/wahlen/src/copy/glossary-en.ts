@@ -133,7 +133,8 @@ export const glossaryEn: GlossaryCopy = {
 			id: "direktmandat",
 			term: "Direct seat",
 			germanTerm: "Direktmandat",
-			definition: "A seat won directly by the candidate with the most votes in their local ward or constituency.",
+			definition:
+				"A seat for the candidate with the most votes in their ward or constituency; in federal elections since 2025 only if their party's second votes cover it.",
 		},
 		{
 			id: "buergerentscheid",

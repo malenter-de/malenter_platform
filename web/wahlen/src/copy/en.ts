@@ -406,6 +406,7 @@ export const en: Copy = {
 		checksFailedWithNotCompared: "Arithmetic checks: {failed} of {count} checks failed; {notCompared} not compared.",
 		checksFailedWithPartialAndNotCompared:
 			"Arithmetic checks: {failed} of {count} checks failed; {partial} partially compared; {notCompared} not compared.",
+		checksPassedLabel: "Passed:",
 		checkPartialLabel: "partially compared",
 		checkNotComparedLabel: "not compared",
 		checkFailedLabel: "failed",
@@ -460,7 +461,6 @@ export const en: Copy = {
 			method: "Method",
 			data: "Sources and data",
 			licence: "Data licence: {licence} ({host})",
-			licenceFile: "Licence notice (LICENSE.txt)",
 			sourceCode: "Source code ({host})",
 			project: "{project}, the project behind this portal ({host})",
 			imprint: "Legal notice ({host})",

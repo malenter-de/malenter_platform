@@ -69,7 +69,7 @@ export const dataEn: DataCopy = {
 	workedStep2: "2. Use an election's short key from that list to fetch its complete result – here {title}:",
 	workedFieldsNote:
 		"The JSON response holds the election's key facts (field “election”), municipality totals (“result”), local places (“places”), single polling and postal districts (“units”), automated verification checks (“checks”), reader notes (“notes”), and official sources (“sources”).",
-	apiEndpointsHeading: "All frozen JSON addresses of this release",
+	apiEndpointsHeading: "The kinds of JSON address, with one example each",
 	apiEndpoints: {
 		areas: "All municipalities included in this release.",
 		catalogue: "Every election for this municipality (newest first), parties, and known gaps.",

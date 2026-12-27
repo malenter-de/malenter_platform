@@ -7,24 +7,12 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
-import { TERM_PHRASES } from "../src/lib/terms.ts";
+import { copy } from "../src/copy/index.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { decodeHtml } from "./helpers/council-dates-html.mjs";
+import { auditBuiltSiteGlossaryOrder, listHtmlFiles } from "./helpers/glossary-audit.mjs";
 
 const FIXTURE_ORIGIN = "https://wahlen.erlenhagen.example";
-
-async function listHtmlFiles(dir, baseDir = dir) {
-	const entries = await readdir(dir, { withFileTypes: true });
-	const out = [];
-	for (const ent of entries) {
-		const full = path.join(dir, ent.name);
-		if (ent.isDirectory()) out.push(...(await listHtmlFiles(full, baseDir)));
-		else if (ent.isFile() && ent.name.endsWith(".html")) {
-			out.push(path.relative(baseDir, full).split(path.sep).join("/"));
-		}
-	}
-	return out.sort();
-}
 
 function extractPortalUrlPaths(text) {
 	return [...text.matchAll(new RegExp(`${FIXTURE_ORIGIN.replaceAll(".", "\\.")}(/[^\\s)"',;<>]+)`, "g"))].map((m) =>
@@ -128,6 +116,25 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 				anchor: m[2] ?? null,
 			}));
 			assert.ok(links.length > 0, `${rel}#${secId}: method section must link to a portal page`);
+			if (secId === "pruefungen" || secId === "checks") {
+				// A link that promises a check leads to a method card that names it.
+				const copyChecks = (rel.startsWith("en/") ? copy.en : copy.de).election.checkNames;
+				const cards = await Promise.all(
+					links
+						.filter((link) => link.anchor === "method-heading")
+						.map(async (link) => {
+							const target = await readFile(resolveDistTarget(distDir, link.pathname), "utf8");
+							return target.match(/<section[^>]*data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+						}),
+				);
+				assert.ok(cards.length > 0, `${rel}: no link leads to a method card`);
+				for (const name of ["second_source", "units_equal_total"]) {
+					assert.ok(
+						cards.some((card) => decodeHtml(card.replace(/<[^>]+>/g, "")).includes(copyChecks[name])),
+						`${rel}: no linked method card names the check "${copyChecks[name]}"`,
+					);
+				}
+			}
 			for (const { pathname: href, anchor } of links) {
 				const targetFile = resolveDistTarget(distDir, href);
 				assert.equal(await fileExists(targetFile), true, `${rel}#${secId}: broken link ${href}`);
@@ -528,177 +535,5 @@ test("L3 (Review 1): built method page omits pooled-postal explanation when rele
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
-	}
-});
-
-function escapeRe(value) {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function extractRunningTextWithTermMarkers(mainHtml) {
-	return decodeHtml(
-		mainHtml
-			// Strip closed popover bodies first so outer <span data-term="..."> has no nested <span>.
-			.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
-			// Replace each inline glossary term wrapper with a document-order sentinel token.
-			.replace(/<span[^>]*data-term="([^"]+)"[^>]*>[\s\S]*?<\/span>/g, " \uE000TERM:$1\uE001 ")
-			// Remove navigation, official source boxes (verbatim document titles), SVG axis labels,
-			// headings, table headers, disclosure summaries, controls, badges, and chips.
-			.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
-			.replace(/<aside\b[^>]*\bid="quelle"[^>]*>[\s\S]*?<\/aside>/gi, " ")
-			.replace(/<li\b[^>]*class="[^"]*\bearlier-group-chip\b[^"]*"[^>]*>[\s\S]*?<\/li>/gi, " ")
-			.replace(
-				/<(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th|label|legend|caption)\b[^>]*>[\s\S]*?<\/(?:svg|script|style|code|pre|h[1-6]|a|button|summary|th|label|legend|caption)>/gi,
-				" ",
-			)
-			.replace(
-				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow|top-name|bar-name|coming-kind|folded-pill|csv-meta|col-basis-sub|break-num|wa-file-meta)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
-				" ",
-			)
-			.replace(/<[^>]+>/g, " ")
-			.replace(/\s+/g, " ")
-			.trim(),
-	);
-}
-
-function checkNestedInteractiveControls(mainHtml, rel) {
-	const errors = [];
-	const outerRe = /<(a|button|summary)\b[^>]*>([\s\S]*?)<\/\1>/gi;
-	for (const match of mainHtml.matchAll(outerRe)) {
-		const tag = match[1].toLowerCase();
-		const inner = match[2];
-		if (/<(?:a|button)\b/i.test(inner)) {
-			errors.push(`${rel}: nested interactive control inside <${tag}>`);
-		}
-	}
-	return errors;
-}
-
-function checkTermNoJsLinks(mainHtml, locale, rel) {
-	const errors = [];
-	const expectedPrefix = locale === "en" ? "/en/glossary/#" : "/glossar/#";
-	const strippedPops = mainHtml.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "");
-	for (const match of strippedPops.matchAll(/<span[^>]*data-term="([^"]+)"[^>]*>([\s\S]*?)<\/span>/g)) {
-		const termId = match[1];
-		const inner = match[2];
-		const expectedHref = `href="${expectedPrefix}${termId}"`;
-		if (!inner.includes("wa-term-link") || !inner.includes(expectedHref)) {
-			errors.push(`${rel}: term "${termId}" missing no-JS fallback link ${expectedHref}`);
-		}
-	}
-	return errors;
-}
-
-function auditMainGlossaryDocumentOrder(mainHtml, locale, rel) {
-	const errors = [...checkNestedInteractiveControls(mainHtml, rel), ...checkTermNoJsLinks(mainHtml, locale, rel)];
-	const stream = extractRunningTextWithTermMarkers(mainHtml);
-	const phrases = TERM_PHRASES[locale];
-	const byLower = new Map(phrases.map((entry) => [entry.phrase.toLowerCase(), entry]));
-	const phraseAlt = phrases.map((entry) => escapeRe(entry.phrase)).join("|");
-	const combinedRe = new RegExp(
-		`\uE000TERM:([a-z0-9-]+)\uE001|(?<![\\p{L}\\p{N}-])(${phraseAlt})(?![\\p{L}\\p{N}-])`,
-		"giu",
-	);
-
-	const linked = new Set();
-	const unlinkedFirst = new Map();
-
-	for (const match of stream.matchAll(combinedRe)) {
-		if (match[1]) {
-			const id = match[1];
-			if (unlinkedFirst.has(id)) {
-				errors.push(
-					`${rel}: "${unlinkedFirst.get(id)}" (${id}) appeared unlinked in running text before its data-term link`,
-				);
-			} else if (linked.has(id)) {
-				errors.push(`${rel}: term "${id}" was linked more than once in <main>`);
-			}
-			linked.add(id);
-			continue;
-		}
-		const word = match[2];
-		const entry = byLower.get(word.toLowerCase());
-		if (!entry) continue;
-		if (entry.caseSensitive && word !== entry.phrase) continue;
-		if (!linked.has(entry.termId) && !unlinkedFirst.has(entry.termId)) {
-			unlinkedFirst.set(entry.termId, word);
-		}
-	}
-
-	for (const [id, word] of unlinkedFirst.entries()) {
-		if (!linked.has(id)) {
-			errors.push(`${rel}: unlinked "${word}" (${id}) in running text`);
-		}
-	}
-	return errors;
-}
-
-async function auditBuiltSiteGlossaryOrder(distDir) {
-	const allHtmlFiles = await listHtmlFiles(distDir);
-	const errors = [];
-	for (const rel of allHtmlFiles) {
-		if (rel === "404.html" || rel === "glossar/index.html" || rel === "en/glossary/index.html") continue;
-		const locale = rel.startsWith("en/") ? "en" : "de";
-		const html = await readFile(path.join(distDir, rel), "utf8");
-		const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-		errors.push(...auditMainGlossaryDocumentOrder(main, locale, rel));
-	}
-	return errors;
-}
-
-test("M1/M2: every glossary phrase in running text inside <main> is linked on its first use in document order", async () => {
-	const distDir = ensureFixtureDist();
-	const errors = await auditBuiltSiteGlossaryOrder(distDir);
-	assert.deepEqual(errors, [], `Found document-order glossary violations in running text:\n${errors.join("\n")}`);
-
-	// Spot-check key pages explicitly named in review_1 M2.
-	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
-	assert.match(wahlenHtml, /data-term="stichwahl"/, "/wahlen/ must link Stichwahl in gap notes");
-
-	const btwHtml = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
-	for (const id of ["prozentpunkte", "wahlberechtigte", "wahlbezirk", "uebrige"]) {
-		assert.match(btwHtml, new RegExp(`data-term="${id}"`), `/wahl/bundestagswahl-2025/ must link ${id}`);
-	}
-
-	// L2 (Review 1): the basis line beneath the contest heading must not repeat the contest name.
-	for (const [rel, headingText] of [
-		["wahl/bundestagswahl-2025/index.html", "Zweitstimme"],
-		["en/election/bundestagswahl-2025/index.html", "Second vote"],
-	]) {
-		const html = await readFile(path.join(distDir, rel), "utf8");
-		const basisNote = html.match(/<p[^>]*class="[^"]*\bbasis-note\b[^"]*"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
-		assert.ok(basisNote.length > 0, `${rel}: missing .basis-note`);
-		assert.equal(
-			basisNote.includes(headingText),
-			false,
-			`${rel}: .basis-note must not repeat the contest heading "${headingText}"`,
-		);
-	}
-
-	const dvHtml = await readFile(path.join(distDir, "abstimmungen/index.html"), "utf8");
-	for (const id of ["quorum", "gueltige-stimmen"]) {
-		assert.match(dvHtml, new RegExp(`data-term="${id}"`), `/abstimmungen/ must link ${id}`);
-	}
-
-	// M1 (Review 1): hardcode "Pp." / "pp" (not imported from terms.ts) and assert the first bar
-	// comparison in DE and EN links prozentpunkte and is not preceded by an unlinked Pp./pp.
-	for (const [rel, unitRe] of [
-		["wahl/bundestagswahl-2025/index.html", /\bPp\./],
-		["en/election/bundestagswahl-2025/index.html", /\bpp\b/],
-	]) {
-		const html = await readFile(path.join(distDir, rel), "utf8");
-		const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-		const firstComp = main.match(/<p[^>]*data-bar-comparison[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
-		assert.ok(firstComp.length > 0, `${rel}: missing data-bar-comparison`);
-		assert.match(
-			firstComp,
-			/class="wa-term-keep"[^>]*>[\s\S]*?data-term="prozentpunkte"/,
-			`${rel}: first bar comparison must wrap number + Pp./pp in .wa-term-keep with data-term="prozentpunkte"`,
-		);
-		const stream = extractRunningTextWithTermMarkers(main);
-		const markerIdx = stream.indexOf("\uE000TERM:prozentpunkte\uE001");
-		assert.ok(markerIdx >= 0, `${rel}: missing prozentpunkte term marker in running text`);
-		const beforeMarker = stream.slice(0, markerIdx);
-		assert.doesNotMatch(beforeMarker, unitRe, `${rel}: unlinked Pp./pp appeared before data-term="prozentpunkte"`);
 	}
 });
