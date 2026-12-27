@@ -3134,7 +3134,16 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     assert any("kameral" in v and "bad_kameral.py" in v for v in v4), v4
     kam_bad.unlink()
 
-    # 4. Clean synthetic tree -> green
+    # 4. Finding 6: form code / label_token literals inside budget_pdf/schedules.py -> red
     sched_file = tmp_path / "packages/budget_pdf/src/budget_pdf/schedules.py"
+    sched_file.write_text('CODE = "792..5"\n', encoding="utf-8")
+    v5 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("792..5" in v and "schedules.py" in v for v in v5), v5
+
+    sched_file.write_text('TOK = "ordentliche tilgung"\n', encoding="utf-8")
+    v6 = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+    assert any("ordentliche tilgung" in v and "schedules.py" in v for v in v6), v6
+
+    # 5. Clean synthetic tree -> green
     sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
     assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []

@@ -100,6 +100,7 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja25_by_key["third_party_funds_memo"].check_status == "exact"
     assert "cash_flow_memo" in ja25_by_key
     assert ja25_by_key["cash_flow_memo"].is_empty_notice is True
+    assert ja25_by_key["cash_flow_memo"].empty_notice_text is None
     assert ja25_by_key["cash_flow_memo"].pages == (90,)
 
     # 4. Plan 2022: unreadable VE page 78 + aligned Nr. 9 leases across Plans 2020-2022
@@ -142,8 +143,8 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
             "Leasing KFZ Polo Trendline": Decimal("1556.52"),
         }
 
-    # 5. Annual accounts 2021 via production read_tables path: coded-font schedules point into
-    # their coded section blocks (annex >= p. 9, report >= p. 55), never cover page 1..3.
+    # 5. Annual accounts 2021 via production read_tables path (kind & year inferred, matching CLI):
+    # coded-font schedules point into their coded section blocks (annex >= p. 9, report >= p. 55).
     from budget_pdf.plans import read_tables
     from budget_pdf.text import read_pages
     from haushaltsrecht import get_state_profile
@@ -152,8 +153,6 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     full_ja21 = read_tables(
         read_pages(by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"]),
         profile=profile,
-        document_kind="annual_accounts",
-        document_year=2021,
     )
     assert any(t.schedule == "third_party_funds_memo" for t in full_ja21.schedules)
     ja21_unreadable = {u.schedule: u for u in full_ja21.schedules_unreadable}

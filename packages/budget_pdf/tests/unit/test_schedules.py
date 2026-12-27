@@ -1446,3 +1446,116 @@ def test_debt_overview_without_unit_header_infers_thousand_eur_and_reads_abweich
         r for r in tbl.rows if r.row_key == "total_liabilities" and r.column_meaning == "change"
     )
     assert chg_2022.amount == Decimal("2416000")
+
+
+def test_printed_labels_and_blank_memo_title_come_from_page_not_form_tokens() -> None:
+    """Finding 7: Nr. 17 horizontal, Nr. 2, and blank cash_flow_memo use printed page text."""
+    profile = get_state_profile("SH")
+
+    # 1. Nr. 17 horizontal: printed column header instead of lower-case form token 'gesamt i'
+    cols_x = [60 + i * 32 for i in range(21)]
+    nr17_pg = Page(
+        number=53,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 17 GemHVO-Doppik", 760)]),
+            _line(
+                [
+                    _w(
+                        50,
+                        "Übersicht über die Gesamtverschuldung der Gemeinde jeweils zum 31. Dezember",
+                        740,
+                    )
+                ]
+            ),
+            _line(
+                [
+                    _w(cols_x[1], "Kredite", 725),
+                    _w(cols_x[8], "Gesamt", 725),
+                    _w(cols_x[8] + 20, "I", 725),
+                ]
+            ),
+            _line(
+                [
+                    _w(cols_x[1], "§ 95 g GO", 715),
+                    _w(cols_x[8], "(Summe Sp. 2-8)", 715),
+                ]
+            ),
+            _line([_w(cols_x[1], "Mio.€", 705), _w(cols_x[9], "€/Ew.", 705)]),
+            _line([_w(cols_x[i], str(i + 1), 695) for i in range(21)]),
+            _line(
+                [
+                    _w(cols_x[0], "2020", 675),
+                    _w(cols_x[1], "10,00", 675),
+                    _w(cols_x[8], "10,00", 675),
+                ]
+            ),
+        ],
+    )
+    r17 = read_schedules_pages(
+        [nr17_pg], document_kind="budget_plan", document_year=2021, profile=profile
+    )
+    t17 = next(t for t in r17.tables if t.schedule == "total_debt_nr17")
+    tot17 = next(r for r in t17.rows if r.row_key == "total_debt_i")
+    assert tot17.printed_label != "gesamt i"
+    assert "Gesamt" in tot17.printed_label
+
+    # 2. Nr. 2 loans: printed column header instead of year row label ('Ist - 2022')
+    nr2_pg = Page(
+        number=18,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO — Verbindlichkeiten aus Krediten", 760)]),
+            _line([_w(250, "in T€", 745)]),
+            _line(
+                [
+                    _w(160, "Stand am 01.01.", 730),
+                    _w(250, "Zugang", 730),
+                    _w(330, "Abgang", 730),
+                    _w(410, "Stand am 31.12.", 730),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "1", 715),
+                    _w(160, "2", 715),
+                    _w(250, "3", 715),
+                    _w(330, "4", 715),
+                    _w(410, "5", 715),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "Ist - 2022", 690),
+                    _w(160, "12.044", 690),
+                    _w(250, "6.000", 690),
+                    _w(330, "987", 690),
+                    _w(410, "17.057", 690),
+                ]
+            ),
+        ],
+    )
+    r2 = read_schedules_pages(
+        [nr2_pg], document_kind="budget_plan", document_year=2024, profile=profile
+    )
+    t2 = next(t for t in r2.tables if t.schedule == "loans_nr2")
+    closing = next(r for r in t2.rows if r.row_key == "loans_closing")
+    assert closing.printed_label == "Stand am 31.12."
+
+    # 3. Blank cash_flow_memo (JA 2025 p. 90 style): printed title from page, no fabricated verbatim notice
+    blank_pg = Page(
+        number=90,
+        lines=[
+            _line([_w(57, "Finanzrechnung 2025", 724.3)]),
+            _line([_w(274, "Ergebnis", 661.9), _w(393, "Ist-Ergebnis", 661.9)]),
+            _line([_w(57, "Nachrichtlich:", 656.4)]),
+            _line([_w(277, "in EUR", 615.2), _w(387, "in EUR", 615.2)]),
+            _line([_w(57, "Finanzanlagen und Tilgung von Krediten für Investitionen", 598.8)]),
+        ],
+    )
+    r_blank = read_schedules_pages(
+        [blank_pg], document_kind="annual_accounts", document_year=2025, profile=profile
+    )
+    memo = next(t for t in r_blank.tables if t.schedule == "cash_flow_memo")
+    assert memo.is_empty_notice is True
+    assert memo.title == "Finanzrechnung 2025"
+    assert memo.empty_notice_text is None
+    assert memo.notes
