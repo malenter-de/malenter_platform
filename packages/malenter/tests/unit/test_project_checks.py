@@ -3303,6 +3303,27 @@ def test_component_imports_stage_handles_strings_with_comment_markers_and_jsx(
     jsx_file.unlink()
 
 
+def test_component_imports_stage_does_not_mask_imports_after_regex_literal(
+    tmp_path: Path,
+) -> None:
+    """L5: a regex literal containing /* must not hide forbidden imports after it."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    regex_mask = comp_dir / "RegexMask.ts"
+    regex_mask.write_text(
+        "const r = /[/*]/;\n"
+        'import { resolveYearContext } from "../lib/budget.ts";\n'
+        "// */\n"
+        "export const x = [r, resolveYearContext];\n",
+        encoding="utf-8",
+    )
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("RegexMask.ts" in v and "../lib/budget.ts" in v for v in violations), violations
+    regex_mask.unlink()
+
+
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
     mod = _load_project_checks()
