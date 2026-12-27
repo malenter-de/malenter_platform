@@ -4587,3 +4587,33 @@ def test_map_schedules_raises_typed_schedule_refusal_error() -> None:
         map_schedules((unknown_tbl,), profile=profile)
     assert exc_unk.value.reason_code == "undeclared_schedule"
     assert "unbekannte Pflichtübersicht" in exc_unk.value.detail_de
+
+
+def test_map_schedules_refuses_duplicate_sum_check_subjects() -> None:
+    """Review 3 M1: map_schedules must not silently drop a duplicate (check_kind, subject) sum check."""
+    from malenter.schedule_reading import ScheduleRefusalError
+
+    profile = get_state_profile("SH")
+    chk = ScheduleCheck(
+        schedule="loans_nr2",
+        check_kind="rollforward",
+        subject="rollforward:2025",
+        printed_value=Decimal("1000"),
+        computed_value=Decimal("1000"),
+        tolerance=Decimal("1000"),
+        status="exact",
+        fiscal_year=2025,
+        page=10,
+    )
+    tbl = ScheduleTable(
+        schedule="loans_nr2",
+        legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+        title="Nr. 2",
+        pages=(10,),
+        unit_eur=1000,
+        rows=(),
+        checks=(chk, chk),
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_chk:
+        map_schedules((tbl,), profile=profile)
+    assert exc_chk.value.reason_code == "duplicate_check"

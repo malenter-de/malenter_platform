@@ -2541,3 +2541,221 @@ def test_refusal_reasons_use_typed_schedule_refusal_error_without_english_string
     plain_msg = _format_refusal_reason_de("§ 6 Abs. 1 Nr. 2 GemHVO SH", 9, plain_exc)
     assert "unbekannte Geldeinheit" not in plain_msg
     assert "Tabellenstruktur konnte nicht eindeutig geprüft werden." in plain_msg
+
+
+def test_non_nr17_layouts_refuse_garbled_stray_or_duplicate_cells_and_flag_missing_rollforward() -> (
+    None
+):
+    """Review 3 M1: non-Nr.17 layouts must not silently drop numeric tokens or unchecked rollforwards."""
+    from malenter.schedule_reading import ScheduleRefusalError
+
+    profile = get_state_profile("SH")
+    nr2_header = [
+        _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
+        _line([_w(50, "in TEUR", 740)]),
+        _line(
+            [
+                _w(50, "1", 710),
+                _w(160, "2", 710),
+                _w(230, "3", 710),
+                _w(300, "4", 710),
+                _w(370, "5", 710),
+                _w(440, "6", 710),
+                _w(510, "7", 710),
+            ]
+        ),
+        _line(
+            [
+                _w(50, "Ist 2023", 680),
+                _w(160, "10.000", 680),
+                _w(230, "2.000", 680),
+                _w(300, "1.000", 680),
+                _w(370, "11.000", 680),
+            ]
+        ),
+    ]
+
+    # 1. Garbled numeric cell (`14.0O0`) raises ScheduleRefusalError(unparseable_cell)
+    garbled_page = Page(
+        number=31,
+        lines=[
+            *nr2_header,
+            _line(
+                [
+                    _w(50, "Soll 2024", 660),
+                    _w(160, "11.000", 660),
+                    _w(230, "4.000", 660),
+                    _w(300, "1.000", 660),
+                    _w(370, "14.0O0", 660),
+                ]
+            ),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_garb:
+        read_schedules_pages(
+            [garbled_page],
+            document_kind="budget_plan",
+            document_year=2024,
+            profile=profile,
+            tolerant=False,
+        )
+    assert exc_garb.value.reason_code == "unparseable_cell"
+
+    # 2. Duplicate numeric token in one column (`1` and `251,8` split across gap) refuses
+    dup_page = Page(
+        number=31,
+        lines=[
+            *nr2_header,
+            _line(
+                [
+                    _w(50, "Soll 2024", 660),
+                    _w(160, "11.000", 660),
+                    _w(230, "4.000", 660),
+                    _w(300, "1.000", 660),
+                    _w(370, "14.000", 660),
+                    _w(498, "1", 660, width=5.0),
+                    _w(512, "251,8", 660, width=22.0),
+                ]
+            ),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_dup:
+        read_schedules_pages(
+            [dup_page],
+            document_kind="budget_plan",
+            document_year=2024,
+            profile=profile,
+            tolerant=False,
+        )
+    assert exc_dup.value.reason_code == "duplicate_cell"
+
+    # 3. Stray numeric token outside every column anchor refuses
+    stray_page = Page(
+        number=31,
+        lines=[
+            *nr2_header,
+            _line(
+                [
+                    _w(50, "Soll 2024", 660),
+                    _w(160, "11.000", 660),
+                    _w(230, "4.000", 660),
+                    _w(300, "1.000", 660),
+                    _w(370, "14.000", 660),
+                    _w(620, "999", 660),
+                ]
+            ),
+        ],
+    )
+    with pytest.raises(ScheduleRefusalError) as exc_stray:
+        read_schedules_pages(
+            [stray_page],
+            document_kind="budget_plan",
+            document_year=2024,
+            profile=profile,
+            tolerant=False,
+        )
+    assert exc_stray.value.reason_code == "stray_cell"
+
+    # 4. Populated year row missing its closing_stock cell marks the table incomplete (never exact)
+    missing_cell_page = Page(
+        number=31,
+        lines=[
+            *nr2_header,
+            _line(
+                [
+                    _w(50, "Soll 2024", 660),
+                    _w(160, "11.000", 660),
+                    _w(230, "4.000", 660),
+                    _w(300, "1.000", 660),
+                ]
+            ),
+        ],
+    )
+    r_missing = read_schedules_pages(
+        [missing_cell_page],
+        document_kind="budget_plan",
+        document_year=2024,
+        profile=profile,
+        tolerant=False,
+    )
+    tbl_missing = next(t for t in r_missing.tables if t.schedule == "loans_nr2")
+    assert tbl_missing.check_status == "incomplete"
+    assert tbl_missing.problems
+
+
+def test_glyph_repaired_page_without_sum_proof_is_listed_unreadable() -> None:
+    """Review 3 M2: glyph-repaired/decoded pages are accepted only when recomputed sums prove them."""
+    profile = get_state_profile("SH")
+
+    # 1. Repaired cash_flow_memo page with no recomputed sums -> unreadable, NOT accepted table
+    repaired_memo = Page(
+        number=101,
+        repaired=2454,
+        lines=[
+            _line([_w(280, "Ansatz", 750), _w(360, "Ansatz", 750)]),
+            _line([_w(280, "2025", 735), _w(360, "2026", 735)]),
+            _line(
+                [
+                    _w(70, "1", 720),
+                    _w(100, "2", 720),
+                    _w(160, "3", 720),
+                    _w(280, "4", 720),
+                    _w(360, "5", 720),
+                ]
+            ),
+            _line([_w(120, "Nachrichtlich:", 700)]),
+            _line([_w(120, "Tilgung von Krediten für Investitionen", 685)]),
+            _line(
+                [
+                    _w(70, "792..5", 665),
+                    _w(120, "Tilgung von Krediten für Investitionen", 665),
+                    _w(280, "0", 665),
+                    _w(360, "0", 665),
+                ]
+            ),
+        ],
+    )
+    r_memo = read_schedules_pages(
+        [repaired_memo],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=profile,
+    )
+    assert not [t for t in r_memo.tables if t.schedule == "cash_flow_memo"]
+    assert any(u.schedule == "cash_flow_memo" and u.page == 101 for u in r_memo.unreadable)
+
+    # 2. Repaired Nr. 2 page WITH exact roll-forward sums IS accepted
+    repaired_nr2 = Page(
+        number=31,
+        repaired=120,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO", 760)]),
+            _line([_w(50, "in TEUR", 740)]),
+            _line(
+                [
+                    _w(50, "1", 710),
+                    _w(160, "2", 710),
+                    _w(230, "3", 710),
+                    _w(300, "4", 710),
+                    _w(370, "5", 710),
+                ]
+            ),
+            _line(
+                [
+                    _w(50, "Ist 2024", 680),
+                    _w(160, "10.000", 680),
+                    _w(230, "2.000", 680),
+                    _w(300, "1.000", 680),
+                    _w(370, "11.000", 680),
+                ]
+            ),
+        ],
+    )
+    r_nr2 = read_schedules_pages(
+        [repaired_nr2],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=profile,
+    )
+    nr2_tbl = next(t for t in r_nr2.tables if t.schedule == "loans_nr2")
+    assert nr2_tbl.check_status == "exact"
