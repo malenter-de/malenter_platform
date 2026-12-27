@@ -24,23 +24,60 @@ pytestmark = pytest.mark.integration
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
-@pytest.mark.timeout(180)
+@pytest.mark.timeout(240)
 def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     archive: Path,
 ) -> None:
-    """Spot-check representative archived plan, supplement, and annual accounts PDFs."""
+    """Read every archived plan, supplement, and annual accounts PDF once and prove all ten schedules."""
     malente_dir = REPO_ROOT / "instances" / "malente"
     inst_raw = tomllib.loads((malente_dir / "instance.toml").read_text(encoding="utf-8"))
     state = str(inst_raw["state"])
     by_name = {p.name: p for p in archive.rglob("*.pdf")}
 
-    # 1. Budget plan 2026: all 6 plan schedules read cleanly
-    r_p26 = read_schedules(
-        by_name["Haushaltsplan_2026.pdf"],
-        document_kind="budget_plan",
-        document_year=2026,
-        state=state,
+    # Read all 17 archived budget plans, supplementary budgets, and annual accounts once each.
+    archive_docs: tuple[tuple[str, str, int], ...] = (
+        ("haushaltsplan_2020.pdf", "budget_plan", 2020),
+        ("Haushaltsplan_2021.pdf", "budget_plan", 2021),
+        ("Haushaltsplan_2022.pdf", "budget_plan", 2022),
+        ("Haushaltsplan_2023.pdf", "budget_plan", 2023),
+        ("Haushaltsplan_2024.pdf", "budget_plan", 2024),
+        ("Haushaltsplan_2025.pdf", "budget_plan", 2025),
+        (
+            "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2025.pdf",
+            "supplementary_budget",
+            2025,
+        ),
+        ("Haushaltsplan_2026.pdf", "budget_plan", 2026),
+        (
+            "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
+            "supplementary_budget",
+            2026,
+        ),
+        (
+            "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_237-423.pdf",
+            "supplementary_budget",
+            2026,
+        ),
+        ("Jahresabschluss_2019_ohne_Teilrechnungen.pdf", "annual_accounts", 2019),
+        ("Jahresabschluss_2020_ohne_Teilrechnungen.pdf", "annual_accounts", 2020),
+        ("Jahresabschluss_2021_ohne_Teilrechnungen.pdf", "annual_accounts", 2021),
+        ("Jahresabschluss_2022_ohne_Teilrechnungen.pdf", "annual_accounts", 2022),
+        ("Jahresabschluss_2023_ohne_Teilrechnungen.pdf", "annual_accounts", 2023),
+        ("Jahresabschluss_2024_ohne_Teilrechnungen.pdf", "annual_accounts", 2024),
+        ("Jahresabschluss_2025_ohne_Teilrechnungen.pdf", "annual_accounts", 2025),
     )
+    readings = {
+        fname: read_schedules(
+            by_name[fname],
+            document_kind=kind,
+            document_year=yr,
+            state=state,
+        )
+        for fname, kind, yr in archive_docs
+    }
+
+    # 1. Budget plan 2026: all 6 plan schedules read cleanly
+    r_p26 = readings["Haushaltsplan_2026.pdf"]
     p26_by_key = {t.schedule: t for t in r_p26.tables}
     assert {
         "ve_maturities",
@@ -57,12 +94,9 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
             assert tbl.check_status == "unchecked", f"Plan 2026 {k}: {tbl.check_status}"
 
     # 2. 1st Supplement 2026: catches real -4 TEUR roll-forward error in Nr. 4 (row 3.7)
-    r_n26 = read_schedules(
-        by_name["1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"],
-        document_kind="supplementary_budget",
-        document_year=2026,
-        state=state,
-    )
+    r_n26 = readings[
+        "1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf"
+    ]
     n26_by_key = {t.schedule: t for t in r_n26.tables}
     assert {
         "ve_maturities",
@@ -79,12 +113,7 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert lit_chk.computed_value == Decimal("88000")
 
     # 3. Annual accounts 2025: catches real -30 EUR misprint on Anlage 4.2 Summe >5y
-    r_ja25 = read_schedules(
-        by_name["Jahresabschluss_2025_ohne_Teilrechnungen.pdf"],
-        document_kind="annual_accounts",
-        document_year=2025,
-        state=state,
-    )
+    r_ja25 = readings["Jahresabschluss_2025_ohne_Teilrechnungen.pdf"]
     ja25_by_key = {t.schedule: t for t in r_ja25.tables}
     assert {
         "liabilities_maturity",
@@ -108,12 +137,7 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja25_by_key["cash_flow_memo"].pages == (90,)
 
     # 4. Plan 2022: unreadable VE page 78 + aligned Nr. 9 leases across Plans 2020-2022
-    r_p22 = read_schedules(
-        by_name["Haushaltsplan_2022.pdf"],
-        document_kind="budget_plan",
-        document_year=2022,
-        state=state,
-    )
+    r_p22 = readings["Haushaltsplan_2022.pdf"]
     assert any(u.schedule == "ve_maturities" and u.page == 78 for u in r_p22.unreadable)
     nr9_22 = next(t for t in r_p22.tables if t.schedule == "credit_like_nr9")
     assert list(dict.fromkeys(r.printed_label for r in nr9_22.rows)) == [
@@ -127,16 +151,11 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         "Leasing KFZ Polo Trendline OH-GM41": Decimal("1556.52"),
     }
 
-    for fname, plan_yr, first_yr in (
-        ("haushaltsplan_2020.pdf", 2020, 2019),
-        ("Haushaltsplan_2021.pdf", 2021, 2020),
+    for fname, first_yr in (
+        ("haushaltsplan_2020.pdf", 2019),
+        ("Haushaltsplan_2021.pdf", 2020),
     ):
-        r_p = read_schedules(
-            by_name[fname],
-            document_kind="budget_plan",
-            document_year=plan_yr,
-            state=state,
-        )
+        r_p = readings[fname]
         nr9 = next(t for t in r_p.tables if t.schedule == "credit_like_nr9")
         assert list(dict.fromkeys(r.printed_label for r in nr9.rows)) == [
             "Leasing KFZ Skoda Octavia",
@@ -166,23 +185,13 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja21_unreadable["liabilities_maturity"].page >= 9
     assert ja21_unreadable["equity_reserves_5yr"].page >= 55
     assert ja21_unreadable["debt_overview_report"].page >= 55
-    r_ja21 = read_schedules(
-        by_name["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"],
-        document_kind="annual_accounts",
-        document_year=2021,
-        state=state,
-    )
+    r_ja21 = readings["Jahresabschluss_2021_ohne_Teilrechnungen.pdf"]
     assert [(u.schedule, u.page) for u in r_ja21.unreadable] == [
         (u.schedule, u.page) for u in full_ja21.schedules_unreadable
     ]
 
     # 6. Annual accounts 2022: unlabelled T€ debt overview rescales via explicit annex and reads Abweichung
-    r_ja22 = read_schedules(
-        by_name["Jahresabschluss_2022_ohne_Teilrechnungen.pdf"],
-        document_kind="annual_accounts",
-        document_year=2022,
-        state=state,
-    )
+    r_ja22 = readings["Jahresabschluss_2022_ohne_Teilrechnungen.pdf"]
     debt22 = next(t for t in r_ja22.tables if t.schedule == "debt_overview_report")
     assert debt22.unit_eur == 1000
     assert debt22.check_status in {"exact", "rounding"}
@@ -211,26 +220,62 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert eq22.check_status == "exact"
     assert any(c.check_kind == "vertical_sum" for c in eq22.checks)
 
-    # Finding 2: across every archived document checked here, no readable non-empty table
-    # silently misses a declared sum-rule total or required row while claiming exact/rounding.
-    for doc_label, reading in (
-        ("Plan 2026", r_p26),
-        ("1. Nachtrag 2026", r_n26),
-        ("Plan 2022", r_p22),
-        ("JA 2022", r_ja22),
-        ("JA 2025", r_ja25),
-    ):
+    # 7. Coverage across ALL 17 archived documents: expected schedule counts, no missing totals,
+    # no `exact` status without a check, and all 6 third-party opening != prior-closing breaks.
+    from collections import Counter
+
+    read_counts: Counter[str] = Counter()
+    unreadable_counts: Counter[str] = Counter()
+    tp_opening_by_yr: dict[int, Decimal] = {}
+    tp_closing_by_yr: dict[int, Decimal] = {}
+
+    for fname, kind, yr in archive_docs:
+        reading = readings[fname]
+        for u in reading.unreadable:
+            unreadable_counts[u.schedule] += 1
         for tbl in reading.tables:
-            if tbl.is_empty_notice:
+            read_counts[tbl.schedule] += 1
+            if not tbl.checks and not tbl.is_empty_notice and tbl.check_status != "incomplete":
+                assert tbl.check_status == "unchecked", (
+                    f"{fname} {tbl.schedule}: 0 checks but status={tbl.check_status}"
+                )
+            if tbl.schedule == "third_party_funds_memo" and kind == "annual_accounts":
+                for row in tbl.rows:
+                    if row.row_key == "third_party_opening":
+                        tp_opening_by_yr[yr] = row.amount
+                    elif row.row_key == "third_party_closing":
+                        tp_closing_by_yr[yr] = row.amount
+            if tbl.is_empty_notice or not tbl.rows:
                 continue
             form = profile.schedule_form(tbl.schedule)
             present_keys = {r.row_key for r in tbl.rows}
             expected_totals = {rule.total_key for rule in form.sum_rules if rule.total_key != "*"}
             missing_totals = sorted(expected_totals - present_keys)
             assert not missing_totals, (
-                f"{doc_label} {tbl.schedule} p.{tbl.pages}: missing sum-rule totals "
+                f"{fname} {tbl.schedule} p.{tbl.pages}: missing sum-rule totals "
                 f"{missing_totals} (status={tbl.check_status})"
             )
+
+    assert read_counts["loans_nr2"] == 9
+    assert read_counts["total_debt_nr17"] == 8
+    assert read_counts["credit_like_nr9"] == 7
+    assert read_counts["ve_maturities"] == 7 and unreadable_counts["ve_maturities"] == 2
+    assert read_counts["reserves_provisions_nr4"] == 8
+    assert (
+        read_counts["liabilities_maturity"] == 4 and unreadable_counts["liabilities_maturity"] == 3
+    )
+    assert read_counts["equity_reserves_5yr"] == 4 and unreadable_counts["equity_reserves_5yr"] == 3
+    assert (
+        read_counts["debt_overview_report"] == 4 and unreadable_counts["debt_overview_report"] == 3
+    )
+    assert read_counts["third_party_funds_memo"] == 7
+
+    tp_breaks = [
+        yr
+        for yr in range(2020, 2026)
+        if abs(tp_opening_by_yr[yr] - tp_closing_by_yr[yr - 1]) > Decimal("0.02")
+    ]
+    assert len(tp_breaks) == 6, (tp_opening_by_yr, tp_closing_by_yr)
 
     # Finding 3: printed labels on real Plan 2026 Nr. 2, Plan 2026 Nr. 17, and JA 2025 Annex 4.2
     nr2_labels = {r.row_key: r.printed_label for r in p26_by_key["loans_nr2"].rows}
