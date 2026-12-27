@@ -142,8 +142,7 @@ const {
 								{debt.columns.map((col, idx) => [
 									idx > 0 ? " " : null,
 									<th scope="col" class="num">
-										{" "}
-										{col.label}{" "}
+										{col.label}
 									</th>,
 								])}
 								{debt.hasAnyBreaks && <th scope="col">{colBreak}</th>}
@@ -159,22 +158,15 @@ const {
 											idx > 0 ? " " : null,
 											<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
 												{cell.state === "value" ? (
-													<>
-														{" "}
-														<span title={cell.formatted.exact}>{cell.formatted.display}</span>{" "}
-													</>
+													<span title={cell.formatted.exact}>{cell.formatted.display}</span>
 												) : cell.state === "missing" ? (
-													<>
-														{" "}
-														<span class="gap-word" data-gap-cell>
-															{missingGapWord}
-														</span>{" "}
-													</>
+													<span class="gap-word" data-gap-cell>
+														{missingGapWord}
+													</span>
 												) : (
 													<>
-														{" "}
-														<span aria-hidden="true">{notCollectedWord}</span>{" "}
-														<span class="sr-only">{notCollectedAlt}</span>{" "}
+														<span aria-hidden="true">{notCollectedWord}</span>
+														<span class="sr-only">{notCollectedAlt}</span>
 													</>
 												)}
 											</td>,
