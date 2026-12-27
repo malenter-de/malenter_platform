@@ -4617,3 +4617,452 @@ def test_map_schedules_refuses_duplicate_sum_check_subjects() -> None:
     with pytest.raises(ScheduleRefusalError) as exc_chk:
         map_schedules((tbl,), profile=profile)
     assert exc_chk.value.reason_code == "duplicate_check"
+
+
+def test_accounts_plan_column_not_actual_and_half_step_tol_and_same_doc_and_summary(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 3 M3, L3, L4, L5, L6, L11: accounts plan status, half-step tolerance, same-doc & opening checks, summary, default unchecked."""
+    profile = get_state_profile("SH")
+
+    # L11: ScheduleTable defaults to unchecked, never exact without checks
+    assert (
+        ScheduleTable(
+            schedule="loans_nr2",
+            legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+            title="Nr. 2",
+            pages=(1,),
+        ).check_status
+        == "unchecked"
+    )
+
+    # M3: annual_accounts table carrying both 'plan' (Fortgeschriebener Ansatz) and 'actual' (Ist)
+    memo_ref = profile.schedule_form("cash_flow_memo").legal_reference
+    acc_memo = LoadedScheduleTable(
+        schedule="cash_flow_memo",
+        legal_reference=memo_ref,
+        title="Finanzrechnung Nachrichtlich",
+        source_kind="annual_accounts",
+        source_plan_year=2019,
+        source_supplement=None,
+        document_sha256="a" * 64,
+        pages=(111,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="unchecked",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="hospital_levy",
+                printed_label="7311 Beitrag AG-KHG",
+                section=None,
+                is_total=False,
+                page=111,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="plan",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2019,
+                        as_of_date=None,
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("92000"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=111,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="actual",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2019,
+                        as_of_date=None,
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("91500"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=111,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    # L3 + L4: Plan 2024 Nr. 17 prints 12,05 Mio. for 2021-12-31 (vs audited 12,044,294.84 -> diff 5,705.16 > half-step 5,000.5 -> NOT rounding)
+    # AND Plan 2024 prints Nr. 17 2027-12-31 = 2,48 Mio. vs its own Nr. 2 2027-12-31 = 27,244 T€ (even when Plan 2026 supersedes 2027-12-31)
+    # AND Plan 2024 Nr. 2 prints 2025-01-01 opening = 18,500 T€ vs 2024-12-31 closing = 18,000 T€ (opening vs prior closing break)
+    nr17_ref = profile.schedule_form("total_debt_nr17").legal_reference
+    nr2_ref = profile.schedule_form("loans_nr2").legal_reference
+    liab_ref = profile.schedule_form("liabilities_maturity").legal_reference
+
+    acc_liab_2021 = LoadedScheduleTable(
+        schedule="liabilities_maturity",
+        legal_reference=liab_ref,
+        title="Anlage 4.2",
+        source_kind="annual_accounts",
+        source_plan_year=2021,
+        source_supplement=None,
+        document_sha256="b" * 64,
+        pages=(34,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="investment_loans",
+                printed_label="4.2 Kredite",
+                section=None,
+                is_total=True,
+                page=34,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="actual",
+                        basis_inferred=True,
+                        fiscal_year=2021,
+                        as_of_date=date(2021, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("12044294.84"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=34,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    p24_sha = "c" * 64
+    p24_nr17 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Nr. 17",
+        source_kind="budget_plan",
+        source_plan_year=2024,
+        source_supplement=None,
+        document_sha256=p24_sha,
+        pages=(58,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="failed",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="1 Kredite",
+                section=None,
+                is_total=False,
+                page=58,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2021,
+                        as_of_date=date(2021, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("12050000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=58,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("2480000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=58,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(
+            LoadedScheduleCheck(
+                check_kind="total_debt_i",
+                subject="total_debt_i:2027",
+                fiscal_year=2027,
+                printed_value=Decimal("2480000"),
+                computed_value=Decimal("27244000"),
+                tolerance=Decimal("10000"),
+                status="failed",
+                page=58,
+                source_line=None,
+                note=None,
+            ),
+        ),
+    )
+    p24_nr2 = LoadedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=nr2_ref,
+        title="Nr. 2",
+        source_kind="budget_plan",
+        source_plan_year=2024,
+        source_supplement=None,
+        document_sha256=p24_sha,
+        pages=(30,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="loans_opening",
+                printed_label="Stand am 01.01.",
+                section=None,
+                is_total=False,
+                page=30,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="opening_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=date(2025, 1, 1),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("18500000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=30,
+                        source_line=None,
+                    ),
+                ),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="loans_closing",
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=30,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=date(2024, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("18000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=30,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("27244000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=30,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    # Newer Plan 2026 supersedes 2027-12-31 in BOTH Nr. 17 and Nr. 2
+    p26_sha = "d" * 64
+    p26_nr17 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Nr. 17",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256=p26_sha,
+        pages=(74,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="core_loans",
+                printed_label="1 Kredite",
+                section=None,
+                is_total=False,
+                page=74,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("31000000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    p26_nr2 = LoadedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=nr2_ref,
+        title="Nr. 2",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256=p26_sha,
+        pages=(31,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=31,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("31000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=31,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    rec = reconcile_schedules(
+        (acc_memo, acc_liab_2021, p24_nr17, p24_nr2, p26_nr17, p26_nr2), profile=profile
+    )
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+
+    # M3: annual_accounts plan column gets status='plan', NOT 'actual'
+    memo_out = next(s for s in answer["schedules"] if s["key"] == "cash_flow_memo")
+    plan_ser = next(s for s in memo_out["series"] if s["column_meaning"] == "plan")
+    actual_ser = next(s for s in memo_out["series"] if s["column_meaning"] == "actual")
+    assert plan_ser["points"][0]["status"] == "plan"
+    assert actual_ser["points"][0]["status"] == "actual"
+
+    # L3: 5,705.16 > half-step (5,000.5) is NOT rounding
+    chk_2021 = next(
+        c
+        for c in rec.checks
+        if c.check_kind == "cross_document_stock"
+        and c.as_of_date == date(2021, 12, 31)
+        and c.schedule == "total_debt_nr17"
+    )
+    assert chk_2021.status != "rounding"
+
+    # L4a: same-document Plan 2024 Nr. 17 vs Nr. 2 for 2027-12-31 is compared and flagged diff
+    assert any(
+        c.check_kind == "cross_document_stock"
+        and c.as_of_date == date(2027, 12, 31)
+        and c.document_sha256 == p24_sha
+        and c.other_document_sha256 == p24_sha
+        and c.status == "diff"
+        for c in rec.checks
+    ), rec.checks
+
+    # L4b: opening 2025-01-01 (18.5M) vs prior closing 2024-12-31 (18.0M) is compared and flagged
+    assert any(
+        c.check_kind == "cross_document_stock"
+        and c.schedule == "loans_nr2"
+        and c.as_of_date == date(2025, 1, 1)
+        and c.diff_amount == Decimal("500000")
+        for c in rec.checks
+    ), rec.checks
+
+    # L6: release_summary note says "checked" (not "verified") and names failed/diff counts
+    summary_chk = next(c for c in rec.checks if c.check_kind == "release_summary")
+    assert summary_chk.note_en is not None
+    assert "verified" not in summary_chk.note_en.lower()
+    assert "failed" in summary_chk.note_en.lower()
+    assert "diff" in summary_chk.note_en.lower() or "difference" in summary_chk.note_en.lower()
