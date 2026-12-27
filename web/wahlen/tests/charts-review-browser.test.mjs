@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
-import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startStaticServer, withoutScript } from "./helpers/chrome.mjs";
 
 const distDir = ensureFixtureDist();
 let server;
@@ -142,4 +142,76 @@ test("H2: year targets never overlap (verified by elementFromPoint) and 44px ste
 	assert.ok(check.prevSize[0] >= 44 && check.prevSize[1] >= 44, `Prev stepper must be >= 44x44: ${check.prevSize}`);
 	assert.ok(check.nextSize[0] >= 44 && check.nextSize[1] >= 44, `Next stepper must be >= 44x44: ${check.nextSize}`);
 	assert.match(check.hintText, /‹.*›/, "Chart hint must tell readers about the ‹ / › steppers");
+});
+
+test("M1 & L6: place page has folded changes table + CSV usable without JS and shows reasons visibly (not title-only)", async () => {
+	// Read oberdorf's actual comparison.votes from the fixture so the test checks every real figure.
+	const b25 = JSON.parse(
+		await readFile(path.join(fixtureApiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json"), "utf8"),
+	);
+	const oberdorfOpts =
+		b25.places.find((p) => p.slug === "oberdorf")?.contests.find((c) => c.kind === "second_vote")?.options ?? [];
+	const expectedVoteChanges = oberdorfOpts
+		.map((o) => o.comparison?.votes)
+		.filter((v) => typeof v === "number")
+		.map((v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0"));
+	assert.ok(expectedVoteChanges.length >= 4, "Fixture oberdorf must have numeric comparison.votes");
+
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(390, 900);
+		await page.goto(`${server.origin}/ort/oberdorf/`);
+		const placeRes = await page.eval(`(() => {
+			const fold = document.querySelector("[data-history-changes-table]");
+			if (!fold) return { exists: false };
+			fold.querySelector("summary").click();
+			const csvHref = fold.querySelector("a[data-history-changes-csv]")?.getAttribute("href") ?? "";
+			const tableText = fold.textContent ?? "";
+			const reasonsText = fold.querySelector("[data-changes-reasons]")?.textContent?.trim() ?? "";
+			return { exists: true, open: fold.open, csvOk: csvHref.startsWith("data:text/csv;charset=utf-8,"), tableText, reasonsText };
+		})()`);
+		assert.equal(placeRes.exists, true, "M1: /ort/oberdorf/ must include folded election-to-election changes table");
+		assert.equal(placeRes.open, true, "M1: place changes table must open without script");
+		assert.equal(placeRes.csvOk, true, "M1: place changes table must include CSV download");
+		for (const val of expectedVoteChanges) {
+			assert.ok(
+				placeRes.tableText.includes(val),
+				`M1: Without script, place comparison.votes "${val}" must appear in visible changes table text`,
+			);
+		}
+		assert.ok(
+			placeRes.reasonsText.length > 10,
+			"L6: Place changes table must render missing-comparison reasons visibly (not title-only)",
+		);
+	});
+
+	// L6 also checked on /verlauf/bundestag/ including folded parties (e.g. BSW).
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const histReasons = await browser.eval(`(() => {
+		const fold = document.querySelector("[data-history-changes-table]");
+		fold.querySelector("summary").click();
+		return fold.querySelector("[data-changes-reasons]")?.textContent?.trim() ?? "";
+	})()`);
+	assert.ok(
+		histReasons.length > 10,
+		`L6: History changes table must show uncompared reasons visibly below the table, got "${histReasons}"`,
+	);
+});
+
+test("M2: Gains & Losses bar values and missing statuses reach the browser accessibility tree", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const ax = await browser.send("Accessibility.getFullAXTree");
+	const glImages = (ax.nodes ?? []).filter(
+		(n) =>
+			(n.role?.value === "image" || n.role?.value === "img") &&
+			typeof n.name?.value === "string" &&
+			n.name.value.includes("Gewinne und Verluste"),
+	);
+	assert.ok(glImages.length >= 4, `Expected >= 4 Gains & Losses img nodes in AX tree, got ${glImages.length}`);
+	const cduNode = glImages.find((n) => n.name.value.startsWith("CDU:"));
+	assert.ok(cduNode, "Expected CDU Gains & Losses img node in AX tree");
+	const combined = `${cduNode.name?.value ?? ""} ${cduNode.description?.value ?? ""}`;
+	assert.match(combined, /2025/, `M2: CDU AX name/description must include bar year 2025, got: "${combined}"`);
+	assert.match(combined, /\+3,0/, `M2: CDU AX name/description must include bar value +3,0, got: "${combined}"`);
 });
