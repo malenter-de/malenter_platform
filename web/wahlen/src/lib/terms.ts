@@ -23,7 +23,7 @@ export interface TermPopoverData {
 
 export type TermTextSegment =
 	| { kind: "text"; value: string }
-	| { kind: "term"; term: TermPopoverData; nbspSuffix?: string };
+	| { kind: "term"; term: TermPopoverData; nbspPrefix?: string; nbspSuffix?: string };
 
 interface TermPattern {
 	readonly termId: GlossaryTermId;
@@ -84,6 +84,7 @@ export const TERM_PHRASES: Readonly<Record<Locale, readonly TermPattern[]>> = {
 		{ termId: "stichwahl", phrase: "Stichwahl" },
 		{ termId: "uebrige", phrase: "Übrige" },
 		{ termId: "quorum", phrase: "Quorum" },
+		{ termId: "prozentpunkte", phrase: "Pp.", caseSensitive: true },
 	],
 	en: [
 		{ termId: "buergerentscheid", phrase: "municipal referendums" },
@@ -124,6 +125,7 @@ export const TERM_PHRASES: Readonly<Record<Locale, readonly TermPattern[]>> = {
 		{ termId: "stichwahl", phrase: "run-off" },
 		{ termId: "quorum", phrase: "quorum" },
 		{ termId: "uebrige", phrase: "Other", caseSensitive: true },
+		{ termId: "prozentpunkte", phrase: "pp", caseSensitive: true },
 	],
 };
 
@@ -223,7 +225,17 @@ export function annotateTextWithTerms(
 			if (entry && caseOk && (!allowedTermIds || allowedTermIds.has(entry.termId)) && !tracker.seen.has(entry.termId)) {
 				const popover = claimTermPopover(entry.termId, part, tracker);
 				if (popover) {
-					segments.push({ kind: "term", term: popover });
+					let nbspPrefix: string | undefined;
+					const prevText = segments.at(-1);
+					if (prevText && prevText.kind === "text") {
+						const prefixMatch = prevText.value.match(/([^\s]+\u00A0)$/);
+						if (prefixMatch && prefixMatch.index !== undefined) {
+							nbspPrefix = prefixMatch[1];
+							prevText.value = prevText.value.slice(0, prefixMatch.index);
+							if (!prevText.value) segments.pop();
+						}
+					}
+					segments.push(nbspPrefix ? { kind: "term", term: popover, nbspPrefix } : { kind: "term", term: popover });
 					continue;
 				}
 			}

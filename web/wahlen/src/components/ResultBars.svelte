@@ -45,7 +45,13 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 					</svg>
 				</div>
 				{#if item.comparisonText}
-					<p class="bar-meta tnum" data-bar-comparison>{item.comparisonText}</p>
+					<p class="bar-meta tnum" data-bar-comparison>
+						{#if item.comparisonTextSegments}
+							<TermText segments={item.comparisonTextSegments} />
+						{:else}
+							{item.comparisonText}
+						{/if}
+					</p>
 				{:else if item.comparisonReason}
 					<p class="bar-meta bar-reason" data-bar-comparison-reason>
 						{#if item.comparisonReasonSegments}
@@ -93,7 +99,13 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 							</svg>
 						</div>
 						{#if item.comparisonText}
-							<p class="bar-meta tnum" data-bar-comparison>{item.comparisonText}</p>
+							<p class="bar-meta tnum" data-bar-comparison>
+								{#if item.comparisonTextSegments}
+									<TermText segments={item.comparisonTextSegments} />
+								{:else}
+									{item.comparisonText}
+								{/if}
+							</p>
 						{:else if item.comparisonReason}
 							<p class="bar-meta bar-reason" data-bar-comparison-reason>
 								{#if item.comparisonReasonSegments}

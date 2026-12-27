@@ -13,6 +13,7 @@ import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } fro
 import type { BarItem } from "./view-models.ts";
 
 export interface AnnotatedBarItem extends BarItem {
+	readonly comparisonTextSegments?: readonly TermTextSegment[];
 	readonly comparisonReasonSegments?: readonly TermTextSegment[];
 }
 
@@ -34,25 +35,34 @@ const BREAK_PROBE_OPTS: ChartLayoutOptions = {
 };
 
 /**
- * Annotate comparison-reason sentences on BarItem entries in ResultBars's
- * rendered order (visible bars first, folded bars second).
+ * Annotate comparison lines and comparison-reason sentences on BarItem entries
+ * in ResultBars's rendered order (visible bars first, folded bars second).
  */
 export function annotateBarItems(items: readonly BarItem[], tracker: PageTermTracker): readonly AnnotatedBarItem[] {
 	const visible = items.filter((item) => !item.folded);
 	const folded = items.filter((item) => item.folded);
-	const segmentsById = new Map<string, readonly TermTextSegment[]>();
+	const textSegmentsById = new Map<string, readonly TermTextSegment[]>();
+	const reasonSegmentsById = new Map<string, readonly TermTextSegment[]>();
 
 	for (const group of [visible, folded]) {
 		for (const item of group) {
-			if (!item.comparisonText && item.comparisonReason) {
-				segmentsById.set(item.id, annotateTextWithTerms(item.comparisonReason, tracker));
+			if (item.comparisonText) {
+				textSegmentsById.set(item.id, annotateTextWithTerms(item.comparisonText, tracker));
+			} else if (item.comparisonReason) {
+				reasonSegmentsById.set(item.id, annotateTextWithTerms(item.comparisonReason, tracker));
 			}
 		}
 	}
 
 	return items.map((item) => {
-		const segments = segmentsById.get(item.id);
-		return segments ? { ...item, comparisonReasonSegments: segments } : item;
+		const comparisonTextSegments = textSegmentsById.get(item.id);
+		const comparisonReasonSegments = reasonSegmentsById.get(item.id);
+		if (!comparisonTextSegments && !comparisonReasonSegments) return item;
+		return {
+			...item,
+			...(comparisonTextSegments ? { comparisonTextSegments } : {}),
+			...(comparisonReasonSegments ? { comparisonReasonSegments } : {}),
+		};
 	});
 }
 

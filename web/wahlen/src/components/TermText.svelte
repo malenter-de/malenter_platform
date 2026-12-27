@@ -48,8 +48,8 @@ const { segments }: Props = $props();
 {#each segments as seg, idx (idx)}
 	{#if seg.kind === "text"}
 		{seg.value}
-	{:else if seg.nbspSuffix}
-		<span class="wa-term-keep">{@render renderTerm(seg)}{seg.nbspSuffix}</span>
+	{:else if seg.nbspPrefix || seg.nbspSuffix}
+		<span class="wa-term-keep">{seg.nbspPrefix ?? ""}{@render renderTerm(seg)}{seg.nbspSuffix ?? ""}</span>
 	{:else}
 		{@render renderTerm(seg)}
 	{/if}
