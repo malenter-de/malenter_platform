@@ -106,15 +106,12 @@ const {
 					sourceLang ? <span lang={sourceLang}>{src.publisher}</span> : src.publisher,
 				])}
 			</InlinePart>
-			{statsLink && (
-				<>
-					{" "}
-					{statsLink.appendixText}{" "}
-					<a class="source-link" href={statsLink.href}>
-						{statsLink.label}
-					</a>
-				</>
-			)}
+			{statsLink && [
+				` ${statsLink.appendixText}  `,
+				<a class="source-link" href={statsLink.href}>
+					{statsLink.label}
+				</a>,
+			]}
 		</p>
 
 		<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="debt">
