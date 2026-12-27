@@ -84,6 +84,75 @@ def test_csv_columns_match_table_specs() -> None:
     assert "release_id" not in SCHEDULE_CHECKS_CSV_COLUMNS
 
 
+def test_schedule_tables_csv_columns_and_row_serializer() -> None:
+    """Finding 10: schedule_tables.csv matches published.haushalt_schedule spec and exports table facts."""
+    from haushalt.schedules import (
+        SCHEDULE_TABLES_CSV_COLUMNS,
+        PublishedScheduleTableRow,
+        schedule_table_csv_row,
+    )
+    from malenter.export import load_table_spec
+
+    tbl_spec = load_table_spec(REPO_ROOT / "spec/tables/published.haushalt_schedule.yaml")
+    assert tuple(c.name for c in tbl_spec.columns) == SCHEDULE_TABLES_CSV_COLUMNS
+    assert SCHEDULE_TABLES_CSV_COLUMNS[0] == "ars"
+    assert "release_id" not in SCHEDULE_TABLES_CSV_COLUMNS
+
+    normal = PublishedScheduleTableRow(
+        position=1,
+        schedule="loans_nr2",
+        legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+        title="Übersicht über die Verbindlichkeiten aus Krediten",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="a" * 64,
+        pages=(31,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={"1": "Einschließlich Umschuldung"},
+    )
+    empty = PublishedScheduleTableRow(
+        position=2,
+        schedule="reserves_nr4",
+        legal_reference="§ 6 Abs. 1 Nr. 4 GemHVO SH",
+        title="Rücklagenübersicht",
+        source_kind="budget_plan",
+        source_plan_year=2020,
+        source_supplement=None,
+        document_sha256="b" * 64,
+        pages=(28,),
+        source_lines=(),
+        unit_eur=None,
+        is_empty_notice=True,
+        empty_notice_text="Fehlanzeige",
+        check_status="empty_notice",
+        check_notes=None,
+        footnotes={},
+    )
+    row_normal = dict(
+        zip(
+            SCHEDULE_TABLES_CSV_COLUMNS, schedule_table_csv_row("010550028028", normal), strict=True
+        )
+    )
+    row_empty = dict(
+        zip(SCHEDULE_TABLES_CSV_COLUMNS, schedule_table_csv_row("010550028028", empty), strict=True)
+    )
+    assert row_normal["title"] == "Übersicht über die Verbindlichkeiten aus Krediten"
+    assert row_normal["unit_eur"] == 1000
+    assert row_normal["check_status"] == "exact"
+    assert row_normal["is_empty_notice"] is False
+    assert row_normal["footnotes"] == {"1": "Einschließlich Umschuldung"}
+    assert row_empty["is_empty_notice"] is True
+    assert row_empty["empty_notice_text"] == "Fehlanzeige"
+    assert row_empty["check_status"] == "empty_notice"
+    assert row_empty["footnotes"] is None
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")

@@ -720,3 +720,143 @@ def test_release_writes_schedules_and_checks_csv_matching_datapackage(tmp_path: 
     assert sum_row["expected_basis"] == ""
     assert "Gedruckter Wert" in sum_row["note"]
     assert "Printed value" in sum_row["note_en"]
+
+
+def test_release_writes_schedule_tables_csv_with_metadata_and_empty_notices(tmp_path: Path) -> None:
+    """Finding 10: release exports schedule_tables.csv with titles, units, statuses, empty notices, and footnotes."""
+    import csv
+    import json
+    from decimal import Decimal
+
+    from haushalt.schedules import (
+        MappedScheduleAmount,
+        MappedScheduleRow,
+        MappedScheduleTable,
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000014", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    loans_tbl = MappedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+        title="Übersicht über die Verbindlichkeiten aus Krediten",
+        pages=(14, 15),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes_json=json.dumps({"1": "Ohne innere Darlehen"}, ensure_ascii=False),
+        rows=(
+            MappedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=14,
+                source_line=None,
+                amounts=(
+                    MappedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2026,
+                        as_of_date=date(2026, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("20000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=("1",),
+                        page=14,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    empty_tbl = MappedScheduleTable(
+        schedule="reserves_nr4",
+        legal_reference="§ 6 Abs. 1 Nr. 4 GemHVO SH",
+        title="Rücklagenübersicht",
+        pages=(28,),
+        source_lines=(),
+        unit_eur=None,
+        is_empty_notice=True,
+        empty_notice_text="Fehlanzeige",
+        check_status="empty_notice",
+        check_notes=None,
+        footnotes_json=None,
+        rows=(),
+        sum_checks=(),
+    )
+    mapped = replace(_plan_with_financial(2026), schedules=(loans_tbl, empty_tbl))
+    db = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "d" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                mapped,
+            )
+        ],
+    )
+    out_dir = tmp_path / "rel"
+    res = release(db, inst, released_by="test", out_dir=out_dir, topics=())  # type: ignore[arg-type]
+    assert res.released, format_release_summary(res)
+    assert res.out_dir is not None
+    rel_dir = res.out_dir
+
+    dp = json.loads((rel_dir / "datapackage.json").read_text(encoding="utf-8"))
+    dp_fields = {r["path"]: [f["name"] for f in r["schema"]["fields"]] for r in dp["resources"]}
+    manifest = json.loads((rel_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest_paths = {f["path"] for f in manifest["files"]}
+
+    assert "schedule_tables.csv" in dp_fields
+    assert "schedule_tables.csv" in manifest_paths
+    assert (rel_dir / "schedule_tables.csv").is_file()
+
+    with (rel_dir / "schedule_tables.csv").open(encoding="utf-8", newline="") as fh:
+        raw_rows = list(csv.reader(fh))
+    assert raw_rows[0] == dp_fields["schedule_tables.csv"]
+    assert "release_id" not in raw_rows[0]
+
+    with (rel_dir / "schedule_tables.csv").open(encoding="utf-8", newline="") as fh:
+        tbl_dicts = {r["schedule"]: r for r in csv.DictReader(fh)}
+
+    assert tbl_dicts["loans_nr2"]["title"] == "Übersicht über die Verbindlichkeiten aus Krediten"
+    assert tbl_dicts["loans_nr2"]["pages"] == "14 15"
+    assert tbl_dicts["loans_nr2"]["unit_eur"] == "1000"
+    assert tbl_dicts["loans_nr2"]["is_empty_notice"] == "false"
+    assert tbl_dicts["loans_nr2"]["check_status"] == "exact"
+    assert json.loads(tbl_dicts["loans_nr2"]["footnotes"]) == {"1": "Ohne innere Darlehen"}
+
+    assert tbl_dicts["reserves_nr4"]["title"] == "Rücklagenübersicht"
+    assert tbl_dicts["reserves_nr4"]["is_empty_notice"] == "true"
+    assert tbl_dicts["reserves_nr4"]["empty_notice_text"] == "Fehlanzeige"
+    assert tbl_dicts["reserves_nr4"]["check_status"] == "empty_notice"
+    assert tbl_dicts["reserves_nr4"]["footnotes"] == ""

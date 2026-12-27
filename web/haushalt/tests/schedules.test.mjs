@@ -147,3 +147,39 @@ test("getReleaseFileList orders schedules.csv and schedule_checks.csv when manif
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("getReleaseFileList orders schedule_tables.csv before schedules.csv and schedule_checks.csv", async () => {
+	const tmpRoot = await makeTempDir("test-schedule-tables-manifest-");
+	const apiCopy = path.join(tmpRoot, "api");
+	try {
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		await writeFile(
+			path.join(tmpRoot, "manifest.json"),
+			JSON.stringify({
+				files: [
+					{ path: "LICENSE.txt" },
+					{ path: "schedule_checks.csv" },
+					{ path: "amounts.csv" },
+					{ path: "schedules.csv" },
+					{ path: "schedule_tables.csv" },
+					{ path: "documents.csv" },
+				],
+			}),
+			"utf8",
+		);
+		await withApiDir(apiCopy, async () => {
+			const files = await getReleaseFileList();
+			assert.deepEqual(files, [
+				"amounts.csv",
+				"documents.csv",
+				"schedule_tables.csv",
+				"schedules.csv",
+				"schedule_checks.csv",
+				"manifest.json",
+				"LICENSE.txt",
+			]);
+		});
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
