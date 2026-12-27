@@ -1813,18 +1813,27 @@ _CAVEATS_SCOPE_QUICK_TOKENS: tuple[str, ...] = (
 )
 
 
+_JS_STRING_OR_COMMENT_RE = re.compile(
+    r"""(?P<str>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
+    r"""|(?P<block>/\*[\s\S]*?\*/)"""
+    r"""|(?P<line>//[^\n]*)"""
+)
+
+
 def _strip_js_comments_preserving_lines(text: str) -> str:
-    """Blank out block comments and full-line ``//`` comments while keeping line numbers."""
-    # Replace /* ... */ with equivalent newline count so line numbers match.
-    no_block = re.sub(
-        r"/\*[\s\S]*?\*/",
-        lambda m: "\n" * m.group(0).count("\n"),
-        text,
-    )
+    """Blank out JS/TS block and line comments without breaking string literals."""
+
+    def _replace(match: re.Match[str]) -> str:
+        if match.group("str") is not None:
+            return match.group(0)
+        if match.group("block") is not None:
+            return "\n" * match.group(0).count("\n")
+        return ""
+
+    stripped = _JS_STRING_OR_COMMENT_RE.sub(_replace, text)
     cleaned_lines: list[str] = []
-    for line in no_block.splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith("//") or stripped.startswith("<!--"):
+    for line in stripped.splitlines():
+        if line.lstrip().startswith("<!--"):
             cleaned_lines.append("")
         else:
             cleaned_lines.append(line)
@@ -3629,7 +3638,7 @@ def check_core_dataset_names() -> None:
 
 
 _COMPONENT_IMPORT_CODE_SUFFIXES = frozenset(
-    {".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".astro", ".svelte", ".css"}
+    {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".astro", ".svelte", ".css"}
 )
 _COMPONENT_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
 _COMPONENT_REQUIRE_RE = re.compile(r"""\brequire\s*\(\s*["'`]([^"'`]+)["'`]\s*\)""")
@@ -3706,13 +3715,13 @@ def find_component_import_violations(
     *,
     allowed_exceptions: Mapping[str, str] = ALLOWED_COMPONENT_IMPORT_EXCEPTIONS,
 ) -> list[str]:
-    """Refuse API-type and dataset-module imports in ``web/haushalt/src/components/`` and ``statement.ts``.
+    """Refuse API-type and dataset-module imports in ``web/haushalt/src/components/``, ``statement.ts`` and neutral helpers.
 
-    Components may import only ``src/lib/statement.ts``, neutral helpers
-    (``format``, ``text``, ``label-rows``, ``terms``, ``colours``, ``licences``,
-    ``search-core``, ``i18n/locales``), shared styles, standard external
-    packages (such as ``d3-scale`` or ``d3-shape``), and other components.
-    ``src/lib/statement.ts`` itself may import only neutral helpers.
+    Components may import only ``src/lib/statement.ts``, pure neutral helpers
+    (``text``, ``label-rows``, ``colours``, ``licences``, ``search-core``,
+    ``i18n/locales``), shared styles, standard external packages (such as
+    ``d3-scale`` or ``d3-shape``), and other components. ``src/lib/statement.ts``
+    and every allowed neutral helper may import only pure neutral helpers.
     """
     violations: list[str] = []
     for rel_path, reason in allowed_exceptions.items():
