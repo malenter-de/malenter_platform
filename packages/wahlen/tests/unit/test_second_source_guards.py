@@ -247,6 +247,26 @@ def test_a_party_only_the_second_source_has_is_named(helpers: Any) -> None:
     assert check.note is not None and "parties: spd" in check.note
 
 
+@pytest.mark.parametrize(("spd_votes", "named"), [(0, False), (1, True)])
+def test_a_party_one_source_lacks_is_named_only_with_a_vote(
+    helpers: Any, spd_votes: int, named: bool
+) -> None:
+    primary = helpers.make_unit(
+        "1", postal_mode="included", voters=62, valid=None, votes=((1, 60), (2, spd_votes))
+    )
+    second = helpers.make_unit("1", postal_mode="included", voters=62, valid=None, votes=((1, 60),))
+    check = _second_check(
+        helpers,
+        _pair(
+            helpers,
+            {"units": (primary,)},
+            {"contests": (_contest(helpers, "second_vote", 1, "CDU"),), "units": (second,)},
+        ),
+    )
+    assert check.passed is True
+    assert ("parties: spd" in (check.note or "")) is named
+
+
 def test_an_inactive_unknown_option_of_the_primary_is_not_looked_up(helpers: Any) -> None:
     contest = _contest(helpers, "second_vote", 1, "CDU", "SPD", "Liste ohne Stimmen")
     unit = helpers.make_unit("1", postal_mode="included", votes=((1, 60), (2, 58), (3, 0)))
