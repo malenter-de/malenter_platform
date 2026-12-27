@@ -152,3 +152,53 @@ test("M1: pickLatestPlaceStripElection picks the chronologically latest election
 	assert.equal(latest?.detail.election.slug, "gemeindewahl-2023");
 	assert.equal(latest?.contest.kind, "single");
 });
+
+test("M3: computePlacesStripLayout keeps 10, 16, and 30 coinciding dots separated and countable without row collision", () => {
+	for (const count of [10, 16, 30]) {
+		const slugs = Array.from({ length: count }, (_, i) => `ort-${String(i).padStart(2, "0")}`);
+		const makeRow = (id, shortName) => ({
+			id,
+			shortName,
+			fullName: shortName,
+			colourClass: "party-cdu",
+			municipalityValue: 25,
+			municipalityShareText: "25,0\u00A0%",
+			dots: slugs.map((slug, i) => ({
+				placeSlug: slug,
+				placeName: `Ort ${i + 1}`,
+				value: 25,
+				shareText: "25,0\u00A0%",
+				ariaLabel: `Ort ${i + 1}: ${shortName} 25,0 %`,
+			})),
+		});
+
+		for (const mode of ["wide", "narrow"]) {
+			const layout = computePlacesStripLayout([makeRow("r1", "Partei A"), makeRow("r2", "Partei B")], slugs, {
+				mode,
+				width: mode === "wide" ? 780 : 320,
+			});
+			const [row1, row2] = layout.rows;
+			const uniqueYs = new Set(row1.dots.map((d) => d.cy));
+			assert.equal(
+				uniqueYs.size,
+				count,
+				`${mode} count=${count}: expected ${count} distinct cy values, got ${uniqueYs.size}`,
+			);
+			for (let i = 0; i < row1.dots.length; i++) {
+				for (let j = i + 1; j < row1.dots.length; j++) {
+					const dist = Math.hypot(row1.dots[i].cx - row1.dots[j].cx, row1.dots[i].cy - row1.dots[j].cy);
+					assert.ok(
+						dist >= layout.dotR * 2,
+						`${mode} count=${count}: dots ${i} and ${j} overlap (dist=${dist.toFixed(2)} < ${layout.dotR * 2})`,
+					);
+				}
+			}
+			const row1MaxY = Math.max(...row1.dots.map((d) => d.cy)) + layout.dotR;
+			const row2LabelY = row2.dots[0].labelY;
+			assert.ok(
+				row1MaxY < row2LabelY,
+				`${mode} count=${count}: row 1 bottom ${row1MaxY} reaches row 2 label ${row2LabelY}`,
+			);
+		}
+	}
+});
