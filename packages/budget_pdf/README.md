@@ -241,7 +241,7 @@ driven by `StateProfile.holdings_overview_form`:
   `basis_inferred=False`; plan/supplement columns or rows without a printed
   basis label carry `unstated` (never guessed as `actual`); context-inferred
   plan/position figures (such as Nr. 13 capital in a plan, unlabelled Nr. 14
-  result rows, or unlabelled Nr. 16 sub-table columns) set
+  result rows of the budget year or later, or unlabelled Nr. 16 sub-table columns) set
   `basis_inferred=True`.
 - **Footnotes:** footnote definitions at the foot of an overview (serving every
   sub-table on the page) are matched by marker to cells, rows and column

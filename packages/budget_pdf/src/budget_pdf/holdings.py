@@ -37,7 +37,9 @@ _ROW_NUM_PREFIX_RE = re.compile(r"^(\d{1,2})\.$")
 _FOOTNOTE_LINE_RE = re.compile(r"^(?:\*+|\d+\))\s+\S")
 _FOOTNOTE_DEF_INLINE_RE = re.compile(r"^(\*+|\d+\))\s+(\S.*)$")
 _FOOTNOTE_DEF_STANDALONE_RE = re.compile(r"^(\*+|\d+\)|\d{1,2})$")
-_PURE_FOOTNOTE_MARKER_RE = re.compile(r"^(?:\*+|[1-9]\))$")
+_PURE_FOOTNOTE_MARKER_RE = re.compile(r"^(?:\*+|†+|[1-9]\)|[a-z]\)|[¹²³⁴⁵⁶⁷⁸⁹]\)?)$")
+_SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_MINUS_WORDS = frozenset({"-", "\u2013", "\u2212"})
 _TRAILING_FOOTNOTE_RE = re.compile(r"(?:\s*\d+\)|\s*\*+)+$")
 _PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}\s*/\s*\d{1,3}|\d{1,3})$")
 _GARBLED_ONLY_RE = re.compile(r"^[\ufffd\s]+$")
@@ -48,19 +50,23 @@ _UNKNOWN_ATTACHED_CURRENCY_RE = re.compile(
 _UNKNOWN_QUALIFIED_CURRENCY_RE = re.compile(
     r"(?<![a-zäöüß0-9])"
     r"((?:\d{1,3}(?:\.\d{3})+|\d+|[a-zäöüß]+\.-?|[a-zäöüß]+-|"
-    r"tsd|tausend|mio|million(?:en)?|mrd|milliarden?|bio|hundert|thousand|billion)"
+    r"t|tsd|tausend|mio|million(?:en)?|mrd|milliarden?|bio|hundert|thousand|billion)"
     r"\s+(?:eur|euro|€))"
     r"(?![a-zäöüß])"
 )
+# Whatever single word stands between "in" and a currency word qualifies it.
+_UNKNOWN_IN_WORD_CURRENCY_RE = re.compile(
+    r"(?<![a-zäöüß0-9])(in\s+(?!(?:eur|euro|€)(?![a-zäöüß]))[a-zäöüß.-]+\s+(?:eur|euro|€))(?![a-zäöüß])"
+)
 _UNKNOWN_UNDECLARED_UNIT_RE = re.compile(
-    r"(?<![a-zäöüß])((?:in\s+(?:tdm|dm|usd|chf|gbp|euro))|euro)(?![a-zäöüß])"
+    r"(?<![a-zäöüß])((?:in\s+(?:\|\s+)?(?:tdm|dm|usd|chf|gbp|euro))|euro)(?![a-zäöüß])"
 )
 _UNKNOWN_MULTIPLIER_RE = re.compile(
     r"(?<![a-zäöüß0-9])"
     r"("
     r"(?:in\s+)?(?:"
     r"tsd\.?(?![a-zäöüß])"
-    r"|tausend(?![a-zäöüß])"
+    r"|[a-zäöüß]*tausend(?![a-zäöüß])"
     r"|mrd\.?(?![a-zäöüß])"
     r"|milliarden?(?![a-zäöüß])"
     r"|mio\.?(?![a-zäöüß])"
@@ -73,7 +79,7 @@ _UNKNOWN_MULTIPLIER_RE = re.compile(
     r"|tdm(?![a-zäöüß])"
     r"|t\.(?![a-zäöüß0-9])"
     r")"
-    r"|in\s+(?:1\.000\.000|1000000|1\.000|1000|100)(?![0-9.])"
+    r"|(?:in|x|×)\s+(?:1\.000\.000|1000000|1\.000|1000|100)(?![0-9.])"
     r")"
 )
 _HUNDRED = Decimal("100")
@@ -126,10 +132,10 @@ def _clean_printed_name(parts: Sequence[str], *, strip_dot_prefix: bool = False)
 
 def _norm_fn_marker(raw: str) -> str | None:
     """Normalise a footnote marker (`*`, `**`, `1)`, `1`) to a canonical lookup key."""
-    token = raw.strip()
+    token = raw.strip().translate(_SUPERSCRIPT_DIGITS)
     if not token:
         return None
-    if re.fullmatch(r"\*+", token):
+    if re.fullmatch(r"\*+|†+|[a-z]\)", token):
         return token
     m = re.fullmatch(r"(\d{1,2})\)?", token)
     if m is not None:
@@ -595,7 +601,8 @@ def _find_unit_scales_in_text(
             continue
         pat = rf"(?<![a-zäöüß]){re.escape(token)}(?![a-zäöüß])"
         if re.search(pat, remaining):
-            remaining = re.sub(pat, " ", remaining)
+            # The bar keeps the words on both sides of a declared unit apart for pass 2.
+            remaining = re.sub(pat, " | ", remaining)
             if scale_eur not in seen_scales:
                 seen_scales.add(scale_eur)
                 found.append((token, scale_eur))
@@ -604,6 +611,7 @@ def _find_unit_scales_in_text(
     for unknown_re in (
         _UNKNOWN_ATTACHED_CURRENCY_RE,
         _UNKNOWN_QUALIFIED_CURRENCY_RE,
+        _UNKNOWN_IN_WORD_CURRENCY_RE,
         _UNKNOWN_UNDECLARED_UNIT_RE,
         _UNKNOWN_MULTIPLIER_RE,
     ):
@@ -824,6 +832,15 @@ def _assign_row_cells_and_markers(
             ignored_anchors=ignored_anchors,
         )
         if ckey is not None:
+            if tok in _MINUS_WORDS and any(
+                ck == ckey and re.search(r"\d", cw.text) and -1.0 <= w.x0 - cw.x1 <= 8.0
+                for cw, ck in assigned_words
+            ):
+                msg = (
+                    f"Holdings overview {overview} on page {page_number} prints a minus behind "
+                    f"the figure {cells[ckey]!r} in column {ckey!r}; its sign cannot be read."
+                )
+                raise ValueError(msg)
             assigned_words.append((w, ckey))
 
     def _resolve_marker_col(mw: Word) -> str | None:
@@ -1444,7 +1461,6 @@ def _parse_nr14(
     unresolved: set[str],
 ) -> list[HoldingsFact]:
     """Parse § 6 Abs. 1 Nr. 14 financial position (both single-org and matrix layouts)."""
-    _ = document_year
     is_accounts = document_kind == "annual_accounts"
     lines = page.lines[start_idx:]
     lfd_idx: int | None = None
@@ -1796,8 +1812,9 @@ def _parse_nr14(
                 basis = printed_basis
                 inferred = False
             else:
-                basis = "plan"
-                inferred = True
+                # A result of a year before the budget year may be planned or booked: unlabelled, it stays open.
+                inferred = fiscal_year >= document_year
+                basis = "plan" if inferred else "unstated"
         elif printed_basis is not None:
             basis = printed_basis
             inferred = False
@@ -1843,6 +1860,12 @@ def _parse_nr14(
             if metric == "result":
                 rkey = (org_name, fiscal_year)
                 prev = result_candidates.get(rkey)
+                if prev is not None and prev.value and fact.value and prev.value != fact.value:
+                    msg = (
+                        f"Holdings overview nr14_financial_position on page {page.number} prints "
+                        f"two results of {org_name!r} for {fiscal_year}: {prev.value} and {fact.value} EUR."
+                    )
+                    raise ValueError(msg)
                 if prev is None or (prev.value == Decimal(0) and fact.value != Decimal(0)):
                     result_candidates[rkey] = fact
             else:
@@ -2760,7 +2783,10 @@ def _parse_nr16_subtables(
             if _LIST_PREFIX_RE.match(left_text):
                 foot_start_idx = body_idx
                 break
-            yr_parsed = _parse_year_token_with_markers(left_text)
+            year_text = " ".join(
+                w.text for w in left_words if not _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text)
+            )
+            yr_parsed = _parse_year_token_with_markers(year_text)
             if yr_parsed is None:
                 if any(
                     re.search(r"\d", w.text) and not _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text)
@@ -2775,6 +2801,7 @@ def _parse_nr16_subtables(
             yr, yr_mks = yr_parsed
             row_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
             row_mks.extend(yr_mks)
+            row_mks.extend(w.text for w in left_words if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text))
             cells: dict[str, str] = {}
             cell_sups: dict[str, list[str]] = {}
             right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
