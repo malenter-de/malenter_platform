@@ -834,9 +834,74 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             (0,),
             [],
             [],
-            [],
-            [],
-            [],
+            [
+                (
+                    t.position,
+                    t.schedule,
+                    t.legal_reference,
+                    t.title,
+                    t.source_kind,
+                    t.source_plan_year,
+                    t.source_supplement,
+                    t.document_sha256,
+                    list(t.pages),
+                    list(t.source_lines),
+                    t.unit_eur,
+                    t.is_empty_notice,
+                    t.empty_notice_text,
+                    t.check_status,
+                    t.check_notes,
+                    dict(t.footnotes) if t.footnotes else None,
+                )
+                for t in sample_release.schedule_tables
+            ],
+            [
+                (
+                    r.position,
+                    r.schedule,
+                    r.source_kind,
+                    r.source_plan_year,
+                    r.source_supplement,
+                    r.document_sha256,
+                    r.row_order,
+                    r.row_key,
+                    r.printed_label,
+                    r.section,
+                    r.is_total,
+                    r.page,
+                    r.source_line,
+                )
+                for r in sample_release.schedule_rows
+            ],
+            [
+                (
+                    a.position,
+                    a.schedule,
+                    a.row_key,
+                    a.printed_label,
+                    a.section,
+                    a.is_total,
+                    a.column_meaning,
+                    a.basis,
+                    a.basis_inferred,
+                    a.fiscal_year,
+                    a.as_of_date,
+                    a.maturity_year,
+                    a.maturity_open_ended,
+                    a.amount,
+                    a.unit,
+                    a.precision_eur,
+                    a.source_kind,
+                    a.source_plan_year,
+                    a.source_supplement,
+                    a.document_sha256,
+                    a.page,
+                    a.source_line,
+                    a.selected,
+                    a.footnote,
+                )
+                for a in sample_release.schedule_amounts
+            ],
             [
                 (
                     c.position,

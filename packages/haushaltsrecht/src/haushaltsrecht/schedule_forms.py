@@ -131,7 +131,13 @@ class StatutoryScheduleForm:
     header_skip_tokens: tuple[str, ...] = ()
     date_column_tokens: tuple[str, ...] = ()
     memo_section_token: str | None = "nachrichtlich"
+    memo_section_name: str | None = None
     total_row_token: str | None = "summe"
+    row_code_pattern: str | None = None
+    section_heading_pattern: str | None = None
+    supplement_heading_tokens: tuple[str, ...] = ()
+    open_ended_year_tokens: tuple[str, ...] = ()
+    continuation_stop_tokens: tuple[str, ...] = ()
     skip_column_tokens: tuple[str, ...] = ()
     prior_year_tokens: tuple[str, ...] = ()
     supplement_previous_tokens: tuple[str, ...] = ()
@@ -496,6 +502,8 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
     unreadable_before_tokens=("anlagenspiegel",),
     cross_schedule_priority=4,
     header_skip_tokens=("verbindlichkeiten", "art der", "gesamtbetrag", "restlaufzeit"),
+    memo_section_name="Nachrichtlich",
+    row_code_pattern=r"(?:^|\b)(4(?:\.\d+){1,2})\b",
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
@@ -657,6 +665,9 @@ SH_VE_MATURITIES_FORM = StatutoryScheduleForm(
         ("verpflichtungsermächtigungen", "voraussichtlich fällig"),
     ),
     exclude_tokens=("inhaltsverzeichnis", "bildung und bewirtschaftung"),
+    memo_section_name="Nachrichtlich",
+    supplement_heading_tokens=("nachtrag",),
+    open_ended_year_tokens=("folgejahr",),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -695,6 +706,8 @@ SH_RESERVES_PROVISIONS_NR4_FORM = StatutoryScheduleForm(
         ("§ 6", "nr. 4"),
     ),
     default_unit_eur=1_000,
+    row_code_pattern=r"^(\d+\.\d{1,2})\b",
+    section_heading_pattern=r"[123]\s+\S+",
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     columns=(
         ScheduleColumnSpec(
@@ -1115,6 +1128,7 @@ SH_CASH_FLOW_MEMO_FORM = StatutoryScheduleForm(
     supplement_previous_tokens=("bisher",),
     supplement_change_tokens=("mehr", "weniger", "veränder"),
     supplement_new_tokens=("neu",),
+    continuation_stop_tokens=("teilfinanzplan", "teilplan", "produktbereich"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(

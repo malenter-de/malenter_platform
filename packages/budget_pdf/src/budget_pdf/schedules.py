@@ -482,6 +482,62 @@ def _nr17_sum_check(
     )
 
 
+def _extract_column_headers(
+    header_lines: Sequence[Line],
+    anchors: Sequence[_ColAnchor],
+    *,
+    max_dist: float,
+    form: StatutoryScheduleForm,
+) -> dict[str, str]:
+    """Assemble printed column-header labels above numbered columns by horizontal alignment."""
+    if not header_lines or not anchors:
+        return {}
+    # Skip leading title lines (lines matching form heading) and unit-only lines
+    unit_tokens = {tok.lower() for tok, _ in form.unit_scale_tokens} | {
+        "in",
+        "eur",
+        "€",
+        "%",
+        "€/ew.",
+        "eur/ew.",
+        "mio.€",
+    }
+    heading_all = form.heading_all_tokens
+    per_col: dict[str, list[str]] = {a.key: [] for a in anchors}
+    for line in header_lines:
+        low = _norm_ws(line.text).lower()
+        if not low:
+            continue
+        if any(all(tok in low for tok in group) for group in heading_all):
+            continue
+        words = _filter_superscripts(line.words)
+        if not words:
+            continue
+        # Skip unit-only lines (e.g. `Mio.€  Mio.€  €/Ew.`)
+        if all(
+            w.text.lower().rstrip(".,:") in unit_tokens or "/ew" in w.text.lower() for w in words
+        ):
+            continue
+        for w in words:
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            if ckey is not None:
+                per_col[ckey].append(w.text)
+    result: dict[str, str] = {}
+    for ckey, tokens in per_col.items():
+        joined = ""
+        for tok in tokens:
+            if not joined:
+                joined = tok
+            elif joined.endswith("-") and tok[:1].islower():
+                joined = joined[:-1] + tok
+            else:
+                joined = f"{joined} {tok}"
+        cleaned = _norm_ws(joined)
+        if cleaned:
+            result[ckey] = cleaned
+    return result
+
+
 def _parse_nr17_horizontal(
     page: Page,
     *,
@@ -510,6 +566,9 @@ def _parse_nr17_horizontal(
         default=36.0,
     )
     max_dist = max(20.0, col_spacing * 0.62)
+    col_headers = _extract_column_headers(
+        lines[:col_num_idx], anchors, max_dist=max_dist, form=form
+    )
 
     rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
     orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
@@ -592,7 +651,7 @@ def _parse_nr17_horizontal(
                 ScheduleRow(
                     schedule=form.key,
                     row_key=spec.key,
-                    printed_label=spec.label_tokens[0] if spec.label_tokens else spec.key,
+                    printed_label=col_headers.get(col_no) or spec.key,
                     row_order=spec_order,
                     column_meaning=spec.column_meaning or "stock_at_date",
                     amount=_scale_amount(val_dec, cell_scale),
@@ -857,6 +916,9 @@ def _parse_year_rows_numbered_cols(
         default=50.0,
     )
     max_dist = max(24.0, col_spacing * 0.62)
+    col_headers = _extract_column_headers(
+        lines[:col_num_idx], anchors, max_dist=max_dist, form=form
+    )
 
     col_spec_by_no: dict[str, ScheduleColumnSpec] = {
         str(c.number): c for c in form.columns if c.number is not None
@@ -919,7 +981,7 @@ def _parse_year_rows_numbered_cols(
                 ScheduleRow(
                     schedule=form.key,
                     row_key=rspec.key,
-                    printed_label=left_text,
+                    printed_label=col_headers.get(cno) or left_text,
                     row_order=row_order,
                     column_meaning=cspec.meaning,
                     amount=scaled,
@@ -1049,7 +1111,8 @@ def _parse_liabilities_maturity(
     out_rows: list[ScheduleRow] = []
     # Track values by (row_key, meaning) for sum checks
     matrix: dict[str, dict[str, Decimal]] = {}
-    code_re = re.compile(r"(?:^|\b)(4(?:\.\d+){1,2})\b")
+    code_re = re.compile(form.row_code_pattern) if form.row_code_pattern else None
+    memo_section = form.memo_section_name
 
     pending_label_parts: list[str] = []
     pending_code: str | None = None
@@ -1066,9 +1129,9 @@ def _parse_liabilities_maturity(
         label_norm = _norm_ws(label)
         label_low = label_norm.lower()
         candidates = (
-            [r for r in form.rows if r.section == "Nachrichtlich"]
-            if in_memo
-            else [r for r in form.rows if r.section != "Nachrichtlich"]
+            [r for r in form.rows if r.section == memo_section]
+            if (in_memo and memo_section is not None)
+            else [r for r in form.rows if memo_section is None or r.section != memo_section]
         )
         matched = _match_row_spec(code, label_low, candidates)
         if matched is None:
@@ -1130,7 +1193,7 @@ def _parse_liabilities_maturity(
                 if parsed is not None:
                     cells[mkey] = (parsed, w.text)
 
-        code_m = None if in_memo else code_re.search(left_text)
+        code_m = None if (in_memo or code_re is None) else code_re.search(left_text)
         if code_m and not cells:
             # Start of a wrapped row whose numbers appear on the next line
             pending_code = code_m.group(1)
@@ -1464,18 +1527,23 @@ def _parse_ve_matrix(
     header_lines = lines[:col_num_idx]
     scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=form.default_unit_eur or 1)
 
-    # Extract maturity years (e.g. `2027 2028 2029 2030 2031ff` or `2024..2029 Folgejahre`) from header
+    # Extract maturity years from header using state-form supplement and open-ended tokens
     year_tokens: list[tuple[int, bool, Word]] = []
-    has_nachtrag = False
+    has_supplement_cols = False
     for hline in header_lines:
-        if "nachtrag" in _norm_ws(hline.text).lower():
-            has_nachtrag = True
+        hline_low = _norm_ws(hline.text).lower()
+        if form.supplement_heading_tokens and any(
+            tok in hline_low for tok in form.supplement_heading_tokens
+        ):
+            has_supplement_cols = True
         found: list[tuple[int, bool, Word]] = []
         for w in hline.words:
             m = _VE_YEAR_RE.fullmatch(w.text)
             if m:
                 found.append((int(m.group(1)), bool(m.group(2)), w))
-            elif w.text.lower().startswith("folgejahr"):
+            elif form.open_ended_year_tokens and any(
+                w.text.lower().startswith(tok) for tok in form.open_ended_year_tokens
+            ):
                 last_yr = found[-1][0] + 1 if found else document_year + 5
                 found.append((last_yr, True, w))
         if len(found) >= 2:
@@ -1492,7 +1560,7 @@ def _parse_ve_matrix(
     # Map each numeric column anchor to (maturity_year, open_ended, basis)
     col_meta: dict[str, tuple[int, bool, str]] = {}
     anchors: list[_ColAnchor] = []
-    if has_nachtrag and len(num_cols) >= 2 * len(year_tokens):
+    if has_supplement_cols and len(num_cols) >= 2 * len(year_tokens):
         for idx_y, (myr, is_open, _yw) in enumerate(year_tokens):
             base_w = num_cols[2 * idx_y]
             chg_w = num_cols[2 * idx_y + 1]
@@ -1508,7 +1576,7 @@ def _parse_ve_matrix(
             col_meta[k_base] = (myr, is_open, "plan")
             anchors.append(_ColAnchor(k_base, cw.x0 - 18.0, cw.x1 + 22.0, cw.centre))
 
-    # Separate anchors for the `Nachrichtlich:` memo borrowing row, which aligns to the year headers
+    # Separate anchors for the memo borrowing row, which aligns to the year headers
     memo_anchors = [
         _ColAnchor(f"{myr}:plan", yw.x0 - 20.0, yw.x1 + 24.0, yw.centre)
         for myr, _open, yw in year_tokens
@@ -1527,6 +1595,7 @@ def _parse_ve_matrix(
     row_matrix: dict[str, dict[str, Decimal]] = {}
     non_total_keys: list[str] = []
     in_memo = False
+    memo_label_parts: list[str] = []
     row_order_counter = 0
 
     for line in body_lines:
@@ -1538,14 +1607,17 @@ def _parse_ve_matrix(
         low = text.lower()
         if form.memo_section_token and low.startswith(form.memo_section_token):
             in_memo = True
+            remainder = _norm_ws(text[len(form.memo_section_token) :].lstrip(": "))
+            if remainder:
+                memo_label_parts = [remainder]
             continue
         clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-        use_anchors = memo_anchors if (in_memo and has_nachtrag) else anchors
-        use_max_dist = max(32.0, max_dist) if (in_memo and has_nachtrag) else max_dist
+        use_anchors = memo_anchors if (in_memo and has_supplement_cols) else anchors
+        use_max_dist = max(32.0, max_dist) if (in_memo and has_supplement_cols) else max_dist
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
             ckey = _assign_word_to_anchor(w, use_anchors, max_dist=use_max_dist)
@@ -1554,6 +1626,8 @@ def _parse_ve_matrix(
                 if parsed is not None:
                     cells[ckey] = (parsed, w.text)
         if not cells:
+            if in_memo and left_text:
+                memo_label_parts.append(left_text)
             continue
 
         row_order_counter += 1
@@ -1561,16 +1635,17 @@ def _parse_ve_matrix(
             row_key = "memo_planned_borrowing"
             is_total = False
             meaning = "memo_borrowing"
-            section: str | None = "Nachrichtlich"
-            printed_label = (
-                left_text or "In der mittelfristigen Finanzplanung vorgesehene Kreditaufnahmen"
+            section: str | None = form.memo_section_name
+            printed_label = _norm_ws(" ".join([*memo_label_parts, left_text])) or (
+                form.memo_section_name or row_key
             )
+            memo_label_parts = []
         elif form.total_row_token and low.startswith(form.total_row_token):
             row_key = "ve_total"
             is_total = True
             meaning = "maturity_year"
             section = None
-            printed_label = left_text or "Summe"
+            printed_label = left_text or text
         else:
             yr_m = _YEAR_RE.search(left_text)
             if yr_m is None:
@@ -1728,7 +1803,8 @@ def _parse_numbered_section_rows_cols(
 
     body_lines = lines[col_num_idx + 1 :]
     footnotes = _collect_footnotes(body_lines, form)
-    code_re = re.compile(r"^(\d+\.\d{1,2})\b")
+    code_re = re.compile(form.row_code_pattern) if form.row_code_pattern else None
+    section_re = re.compile(form.section_heading_pattern) if form.section_heading_pattern else None
 
     out_rows: list[ScheduleRow] = []
     # matrix[row_key][col_no] = Decimal
@@ -1754,12 +1830,12 @@ def _parse_numbered_section_rows_cols(
                 if parsed is not None:
                     cells[cno] = (parsed, w.text)
 
-        code_m = code_re.match(left_text)
+        code_m = code_re.match(left_text) if code_re is not None else None
         if not cells:
             if code_m:
                 pending_code = code_m.group(1)
                 pending_label_parts = [left_text]
-            elif left_text and not re.fullmatch(r"[123]\s+\S+", left_text):
+            elif left_text and not (section_re is not None and section_re.fullmatch(left_text)):
                 pending_label_parts.append(left_text)
             continue
 
@@ -2434,7 +2510,34 @@ def _parse_cash_flow_memo_pages(
     table_scale: int = 1
     seen_row_keys: set[str] = set()
 
-    code_re = re.compile(r"^(7311|684[2-8]?|784[2-8]?|792\.\.[456]|792\.\.)(?:\s|$)")
+    # Derive account-code regex, wrapped code prefixes, and continuation tokens from form.rows
+    declared_codes = [r.code for r in form.rows if r.code]
+    wrapped_prefixes: dict[str, set[str]] = {}
+    for code in declared_codes:
+        if ".." in code:
+            prefix, suffix = code.split("..", 1)
+            if suffix:
+                wrapped_prefixes.setdefault(f"{prefix}..", set()).add(suffix)
+    all_code_patterns = sorted(
+        {*declared_codes, *wrapped_prefixes.keys()},
+        key=len,
+        reverse=True,
+    )
+    code_re = (
+        re.compile(r"^(" + "|".join(re.escape(c) for c in all_code_patterns) + r")(?:\s|$)")
+        if all_code_patterns
+        else None
+    )
+    continuation_match_tokens = tuple(
+        dict.fromkeys(
+            [
+                *(c.lower() for c in wrapped_prefixes),
+                *(c.lower() for c in declared_codes),
+                *(tok.lower() for r in form.rows for tok in r.label_tokens),
+            ]
+        )
+    )
+    redemption_keys = {r.key for r in form.rows if r.semantic_role == "memo_redemption_part"}
 
     for p_offset in range(0, 3):
         p_idx = start_page_idx + p_offset
@@ -2465,17 +2568,13 @@ def _parse_cash_flow_memo_pages(
         lines = page.lines[start_line_idx:] if p_offset == 0 else page.lines
         # On continuation pages, skip header lines down to the column-number line
         if p_offset > 0:
-            # Verify this continuation page actually belongs to the memo (not a Teilplan!)
             page_low = " ".join(_norm_ws(ln.text).lower() for ln in page.lines)
-            if (
-                "teilfinanzplan" in page_low
-                or "teilplan" in page_low
-                or "produktbereich" in page_low
+            if form.continuation_stop_tokens and any(
+                tok in page_low for tok in form.continuation_stop_tokens
             ):
                 break
-            if not any(
-                tok in page_low
-                for tok in ("792..", "784", "684", "ordentliche tilgung", "umschuldung")
+            if continuation_match_tokens and not any(
+                tok in page_low for tok in continuation_match_tokens
             ):
                 break
 
@@ -2491,15 +2590,17 @@ def _parse_cash_flow_memo_pages(
             right_words = [w for w in clean_words if w.x0 >= first_val_x]
             left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-            # Handle wrapped `792..` + digit `4`/`5`/`6` on the very next line!
-            code_m = code_re.match(left_text)
+            # Handle wrapped prefix + suffix digit on the very next line (derived from form codes)
+            code_m = code_re.match(left_text) if code_re is not None else None
             row_code = code_m.group(1) if code_m else None
-            if row_code == "792.." and i + 1 < len(lines):
+            if row_code in wrapped_prefixes and i + 1 < len(lines):
                 nxt_left = _norm_ws(
                     " ".join(w.text for w in lines[i + 1].words if w.x0 < first_val_x)
                 )
-                if nxt_left and nxt_left[0] in {"4", "5", "6"}:
-                    row_code = f"792..{nxt_left[0]}"
+                for suf in wrapped_prefixes[row_code]:
+                    if nxt_left.startswith(suf):
+                        row_code = f"{row_code}{suf}"
+                        break
 
             cells: dict[str, tuple[Decimal, str]] = {}
             for w in right_words:
@@ -2558,8 +2659,8 @@ def _parse_cash_flow_memo_pages(
         if page_had_rows:
             used_pages.append(page.number)
             consumed_pages.add(page.number)
-            # Stop once we've read the final redemption row (`792..6`)
-            if "redemption_extra" in seen_row_keys:
+            # Stop once every declared redemption-split row has been captured
+            if redemption_keys and redemption_keys <= seen_row_keys:
                 break
         elif p_offset > 0:
             break
@@ -2569,17 +2670,24 @@ def _parse_cash_flow_memo_pages(
         # (e.g. annual accounts printing the statutory memo header blank with footnotes only).
         start_pg = pages[start_page_idx]
         consumed_pages.add(start_pg.number)
+        printed_title = next(
+            (
+                _norm_ws(ln.text)
+                for ln in start_pg.lines
+                if _norm_ws(ln.text) and not _is_footer_line(ln, form)
+            ),
+            form.legal_reference,
+        )
         return (
             ScheduleTable(
                 schedule=form.key,
                 legal_reference=form.legal_reference,
-                title="Nachrichtlich — Finanzplan / Finanzrechnung",
+                title=printed_title,
                 pages=(start_pg.number,),
                 unit_eur=table_scale,
                 is_empty_notice=True,
-                empty_notice_text=(
-                    f"Nachrichtlicher Teil ohne gedruckte Zeilen auf Seite {start_pg.number}."
-                ),
+                empty_notice_text=None,
+                notes=(f"Nachrichtlicher Teil ohne gedruckte Zeilen auf Seite {start_pg.number}.",),
                 check_status="empty_notice",
             ),
             consumed_pages,

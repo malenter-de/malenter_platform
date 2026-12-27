@@ -3684,6 +3684,45 @@ ALLOWED_SCHEDULE_FORM_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
+def _schedule_form_reader_literals() -> tuple[str, ...]:
+    """Collect state-form codes and label/section tokens that must never appear in schedules.py."""
+    from haushaltsrecht.schedule_forms import SH_STATUTORY_SCHEDULE_FORMS
+
+    literals: set[str] = set()
+    for form in SH_STATUTORY_SCHEDULE_FORMS.values():
+        for tok in (
+            *form.supplement_heading_tokens,
+            *form.open_ended_year_tokens,
+            *form.continuation_stop_tokens,
+        ):
+            if len(tok) >= 4:
+                literals.add(tok.lower())
+        if form.memo_section_name and len(form.memo_section_name) >= 4:
+            literals.add(form.memo_section_name.lower())
+        for row in form.rows:
+            if row.code and len(row.code) >= 3:
+                literals.add(row.code.lower())
+            for tok in row.label_tokens:
+                if len(tok) >= 6:
+                    literals.add(tok.lower())
+    return tuple(sorted(literals))
+
+
+def _docstring_constant_ids(tree: ast.AST) -> set[int]:
+    """Return ``id()`` of AST string constants serving as module/class/function docstrings."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            ids.add(id(node.body[0].value))
+    return ids
+
+
 def find_schedule_form_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -3696,6 +3735,7 @@ def find_schedule_form_violations(
             violations.append(f"ALLOWED_SCHEDULE_FORM_EXCEPTIONS[{key!r}] has an empty reason")
 
     matched_allowlist: set[tuple[str, str]] = set()
+    reader_form_literals = _schedule_form_reader_literals()
     packages_dir = root / "packages"
     if packages_dir.is_dir():
         # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
@@ -3721,7 +3761,8 @@ def find_schedule_form_violations(
                             f"{_SCHEDULE_READER_REL}; keep one shared statutory schedule reader"
                         )
 
-        # 2. Refuse hardcoded statutory schedule headings/legal refs in budget_pdf or haushalt
+        # 2. Refuse hardcoded statutory schedule headings/legal refs in budget_pdf or haushalt,
+        # and refuse state-form row codes / label tokens inside budget_pdf/schedules.py itself.
         for pkg in ("budget_pdf", "haushalt"):
             src_dir = packages_dir / pkg / "src" / pkg
             if not src_dir.is_dir():
@@ -3733,10 +3774,12 @@ def find_schedule_form_violations(
                     tree = ast.parse(text, filename=rel_path)
                 except SyntaxError:
                     continue
+                docstring_ids = _docstring_constant_ids(tree)
                 for node in ast.walk(tree):
                     if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
                         continue
-                    # Ignore module/function/class docstrings
+                    if id(node) in docstring_ids:
+                        continue
                     for label, pattern in _FORBIDDEN_SCHEDULE_FORM_PATTERNS:
                         if pattern.search(node.value) is None:
                             continue
@@ -3748,6 +3791,14 @@ def find_schedule_form_violations(
                                 f"{rel_path}:{node.lineno}: hardcodes statutory schedule rule "
                                 f"{label!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
                             )
+                    if rel_path == _SCHEDULE_READER_REL:
+                        low_val = node.value.strip().lower()
+                        for form_lit in reader_form_literals:
+                            if low_val == form_lit:
+                                violations.append(
+                                    f"{rel_path}:{node.lineno}: hardcodes state-form literal "
+                                    f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
+                                )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
         violations.append(
