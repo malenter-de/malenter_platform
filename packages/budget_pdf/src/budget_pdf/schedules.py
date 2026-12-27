@@ -3413,9 +3413,10 @@ def read_schedules_pages(
                     block = _select_coded_block_for_form(coded_pages, page_texts_low, mf)
                     first_coded = block[0]
                     span = (
-                        f"den Seiten {block[0]}–{block[-1]} ({len(block)} Seiten)"
+                        f"im Seitenbereich {block[0]}–{block[-1]} "
+                        f"({len(block)} Seiten; genaue Seite aus der Textschicht nicht bestimmbar)"
                         if len(block) > 1
-                        else f"Seite {first_coded}"
+                        else f"auf Seite {first_coded}"
                     )
                     unreadable.append(
                         ScheduleUnreadable(
@@ -3424,7 +3425,7 @@ def read_schedules_pages(
                             page_end=block[-1] if len(block) > 1 else None,
                             reason=(
                                 f"{mf.legal_reference} nicht lesbar: codierte Schrift ohne "
-                                f"lesbaren Text auf {span}."
+                                f"lesbaren Text {span}."
                             ),
                         )
                     )
@@ -3441,9 +3442,10 @@ def read_schedules_pages(
                     if raster_pages:
                         for mf in missing_forms:
                             r_span = (
-                                f"den Seiten {raster_pages[0]}–{raster_pages[-1]}"
+                                f"im Seitenbereich {raster_pages[0]}–{raster_pages[-1]} "
+                                "(genaue Seite aus der Textschicht nicht bestimmbar)"
                                 if len(raster_pages) > 1
-                                else f"Seite {raster_pages[0]}"
+                                else f"auf Seite {raster_pages[0]}"
                             )
                             unreadable.append(
                                 ScheduleUnreadable(
@@ -3452,7 +3454,7 @@ def read_schedules_pages(
                                     page_end=raster_pages[-1] if len(raster_pages) > 1 else None,
                                     reason=(
                                         f"{mf.legal_reference} nicht lesbar: leere Textschicht "
-                                        f"(Rasterscan) auf {r_span}."
+                                        f"(Rasterscan) {r_span}."
                                     ),
                                 )
                             )

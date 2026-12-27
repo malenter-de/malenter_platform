@@ -666,9 +666,12 @@ def _load_published_population(
 ) -> Mapping[str, Any] | None:
     """Read the latest released ``bevoelkerung`` population for ``ars`` from ``published.*``.
 
-    Touches only ``published.release`` and ``published.bevoelkerung_population``
-    (both granted to ``malenter_api``) so standalone ``just budget-freeze`` can
-    populate ``debt_per_resident`` without importing the ``bevoelkerung`` package.
+    Relies on the published table contract in
+    ``spec/tables/published.bevoelkerung_population.yaml`` (primary key
+    ``(release_id, ars, reference_date)``) and touches only ``published.release``
+    and ``published.bevoelkerung_population`` (both granted to ``malenter_api``)
+    so standalone ``just budget-freeze`` can populate ``debt_per_resident``
+    without importing the ``bevoelkerung`` package.
     """
     with conn.cursor() as cur:
         rel_row = cur.execute(

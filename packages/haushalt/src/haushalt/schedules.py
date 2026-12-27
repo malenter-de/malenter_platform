@@ -797,8 +797,9 @@ def _cross_stock_status(
     expected_basis: str | None,
     *,
     is_plan_revision: bool = False,
+    both_non_accounts: bool = False,
 ) -> str:
-    """Classify a cross-document stock delta, separating plan-vs-actual and plan revisions."""
+    """Classify a cross-document stock delta, separating plan-vs-actual, plan revisions, and unstated revisions."""
     if diff == 0:
         return "exact"
     if abs(diff) <= tol:
@@ -809,6 +810,8 @@ def _cross_stock_status(
         return "plan_vs_actual"
     if is_plan_revision and observed_basis in _PLAN_BASES and expected_basis in _PLAN_BASES:
         return "plan_revision"
+    if is_plan_revision and both_non_accounts and "unstated" in (observed_basis, expected_basis):
+        return "unstated_revision"
     return "diff"
 
 
@@ -1161,6 +1164,10 @@ def reconcile_schedules(
                 obs["basis"],
                 ref["basis"],
                 is_plan_revision=is_rev,
+                both_non_accounts=(
+                    obs["source_kind"] != "annual_accounts"
+                    and ref["source_kind"] != "annual_accounts"
+                ),
             )
             ref_de = _doc_label_de(
                 ref["source_kind"], ref["source_plan_year"], ref["source_supplement"]
@@ -1183,6 +1190,15 @@ def reconcile_schedules(
                 note_en = (
                     f"Plan revision: planned stock differs by {_fmt_decimal(diff)} EUR from "
                     f"{ref_en}."
+                )
+            elif st == "unstated_revision":
+                note_de = (
+                    f"Ungekennzeichnete Fortschreibung: Betrag ohne Basisangabe weicht um "
+                    f"{_fmt_decimal(diff)} EUR vom {ref_de} ab."
+                )
+                note_en = (
+                    f"Unlabelled revision: unstated-basis stock differs by {_fmt_decimal(diff)} EUR "
+                    f"from {ref_en}."
                 )
             elif st == "diff":
                 note_de = f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber {ref_de}."
@@ -1319,7 +1335,16 @@ def reconcile_schedules(
                 ref.source_plan_year,
                 ref.source_supplement or 0,
             )
-            st = _cross_stock_status(diff, tol, obs.basis, ref.basis, is_plan_revision=is_rev)
+            st = _cross_stock_status(
+                diff,
+                tol,
+                obs.basis,
+                ref.basis,
+                is_plan_revision=is_rev,
+                both_non_accounts=(
+                    obs.source_kind != "annual_accounts" and ref.source_kind != "annual_accounts"
+                ),
+            )
             if st == "plan_vs_actual":
                 note_de = (
                     f"Geplanter Bestand ({role}) zum {dt.isoformat()} in {obs.schedule} weicht "
@@ -1337,6 +1362,15 @@ def reconcile_schedules(
                 note_en = (
                     f"Plan revision: stock ({role}) on {dt.isoformat()} in {obs.schedule} differs "
                     f"by {_fmt_decimal(diff)} EUR from {ref.schedule} ({ref_en})."
+                )
+            elif st == "unstated_revision":
+                note_de = (
+                    f"Ungekennzeichnete Fortschreibung: Bestand ({role}) zum {dt.isoformat()} in "
+                    f"{obs.schedule} weicht um {_fmt_decimal(diff)} EUR von {ref.schedule} ({ref_de}) ab."
+                )
+                note_en = (
+                    f"Unlabelled revision: unstated-basis stock ({role}) on {dt.isoformat()} in "
+                    f"{obs.schedule} differs by {_fmt_decimal(diff)} EUR from {ref.schedule} ({ref_en})."
                 )
             elif st == "diff":
                 note_de = (
