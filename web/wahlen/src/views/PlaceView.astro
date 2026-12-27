@@ -6,6 +6,7 @@
 // election to election, place-vs-municipality paired lines on the same basis,
 // every election as a row, year-by-year district membership with evidence, and
 // official sources.
+import ChangesTableFold from "../components/ChangesTableFold.astro";
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import GainsLossesChart from "../components/GainsLossesChart.svelte";
 import LineChart from "../components/LineChart.svelte";
@@ -33,6 +34,7 @@ import {
 	buildPlaceSeriesModel,
 	formatDistrictNumbers,
 } from "../lib/places-view-models.ts";
+import { buildPlaceChangesTableModel } from "../lib/series-tables.ts";
 import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -147,6 +149,17 @@ const gainsLossesModel =
 const glNoteSegments = gainsLossesModel?.hasAnyComparison
 	? annotateTextWithTerms(t.charts.glDroppedAndTransitionsNote, termTracker)
 	: undefined;
+const placeChangesTable =
+	seriesModel && gainsLossesModel?.hasAnyComparison
+		? buildPlaceChangesTableModel({
+				placeDetail,
+				activeKind: seriesModel.kind,
+				activeContest: seriesModel.contest,
+				catalogue,
+				detailsBySlug,
+				locale,
+			})
+		: null;
 ---
 
 <section class="section" data-place-detail={placeDetail.slug}>
@@ -289,6 +302,10 @@ const glNoteSegments = gainsLossesModel?.hasAnyComparison
 				leadSegments={glLeadSegments}
 				noteSegments={glNoteSegments}
 			/>
+		)}
+
+		{placeChangesTable && (
+			<ChangesTableFold model={placeChangesTable} locale={locale} termTracker={termTracker} dataLang={dataLang} />
 		)}
 	</div>
 </section>

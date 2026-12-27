@@ -65,13 +65,17 @@ const notStatedShort = $derived(locale === "de" ? "k. A." : "n/a");
 </script>
 
 {#snippet renderFieldSvg(layout: GainsLossesLayout, field: LayoutGainsLossesField, unitLabel: string)}
+	{@const descId = `${field.id.replace(/[^a-zA-Z0-9_-]/g, "-")}-desc`}
+	{@const barsSummary = field.bars.map((b) => b.ariaLabel).join("; ")}
 	<svg
 		class="gl-svg"
 		class:is-dense={layout.isDense}
 		viewBox={`0 0 ${layout.width} ${layout.height}`}
 		role="img"
 		aria-label={fill(ct.glFieldAria, { party: field.label, unit: unitLabel })}
+		aria-describedby={descId}
 	>
+		<desc id={descId}>{barsSummary}</desc>
 		<g class="gl-grid" aria-hidden="true">
 			{#each layout.yTicks as tick (tick.value)}
 				<line

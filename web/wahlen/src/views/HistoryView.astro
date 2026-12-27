@@ -4,6 +4,7 @@
 // Shows interactive lines over the years (year readout, party focus, share/votes),
 // gains and losses from election to election, complete share & votes table + CSV,
 // folded changes table + CSV, known gaps, and official sources.
+import ChangesTableFold from "../components/ChangesTableFold.astro";
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import GainsLossesChart from "../components/GainsLossesChart.svelte";
 import LineChart from "../components/LineChart.svelte";
@@ -103,7 +104,6 @@ const changesTable = buildHistoryChangesTableModel({
 	detailsBySlug,
 	locale,
 });
-const changesLeadSegments = changesTable ? annotateTextWithTerms(t.charts.changesTableLead, termTracker) : undefined;
 ---
 
 <section class="section" data-history-view={history.kind}>
@@ -264,76 +264,7 @@ const changesLeadSegments = changesTable ? annotateTextWithTerms(t.charts.change
 			</p>
 
 			{changesTable && (
-				<details class="changes-table-fold" data-history-changes-table>
-					<summary class="compare-table-summary">{t.charts.changesTableToggle}</summary>
-					<div class="changes-table-body">
-						<p class="changes-table-lead">
-							{changesLeadSegments ? <TermText segments={changesLeadSegments} /> : t.charts.changesTableLead}
-						</p>
-						<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
-						<section class="table-wrap" tabindex="0" aria-label={t.charts.changesTableHeading}>
-							<table class="data-table tnum">
-								<thead>
-									<tr>
-										<th scope="col">{t.history.colParty}</th>
-										{changesTable.columns.map((col) => (
-											<th scope="col" class="col-num">
-												{col.href ? (
-													<a class="inline-link" href={col.href}>
-														{col.label}
-													</a>
-												) : (
-													col.label
-												)}
-												{col.comparedWithYear && (
-													<span class="col-basis-sub">
-														{fill(t.charts.changesTableComparedSub, { year: col.comparedWithYear })}
-													</span>
-												)}
-											</th>
-										))}
-									</tr>
-								</thead>
-								<tbody>
-									{changesTable.rows.map((row) => (
-										<tr data-history-changes-row={row.partyKey}>
-											<th scope="row" title={row.fullName !== row.shortName ? row.fullName : undefined}>
-												<span class="party-cell">
-													<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
-													<span lang={dataLang}>{row.shortName}</span>
-													{row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
-												</span>
-											</th>
-											{row.cells.map((cell) => (
-												<td class="cell-num" title={cell.reasonText ?? undefined}>
-													{cell.statusWord ? (
-														<span class="cell-votes">{cell.statusWord}</span>
-													) : (
-														<>
-															<span class="cell-share">{cell.pointsText}</span>
-															<span class="cell-votes">{cell.votesText}</span>
-														</>
-													)}
-												</td>
-											))}
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</section>
-						<p class="csv-bar">
-							<a
-								class="text-link"
-								href={changesTable.csvHref}
-								download={changesTable.csvFileName}
-								data-history-changes-csv
-							>
-								{t.charts.changesCsvDownload}
-							</a>
-							<span class="csv-meta">{t.election.csvMeta}</span>
-						</p>
-					</div>
-				</details>
+				<ChangesTableFold model={changesTable} locale={locale} termTracker={termTracker} dataLang={dataLang} />
 			)}
 
 			<p class="related-links">

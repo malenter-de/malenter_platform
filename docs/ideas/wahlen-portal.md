@@ -239,8 +239,8 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     group, with the majority marked.
   - **Compact turnout line preview** — the small, plain turnout overview on
     the start page without controls.
-  Each picture has a table and a CSV beside it (Over the years adds a second,
-  folded table and CSV for election-to-election changes).
+  Each picture has a table and a CSV beside it (Over the years and One place
+  add a folded table and CSV for election-to-election changes).
 - **The server draws, the script only shows and hides.** Every state a reader
   can choose (year, share or votes, party focus, percentage points or votes)
   is built into the static HTML as finished SVG and markup. One bundled

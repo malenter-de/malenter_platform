@@ -9,10 +9,12 @@ import type {
 	Basis,
 	Catalogue,
 	ElectionDetail,
+	ElectionKind,
 	History,
 	OptionResult,
 	Party,
 	PartySeries,
+	PlaceDetail,
 	Text,
 } from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
@@ -247,38 +249,47 @@ export interface HistoryChangesRow {
 	readonly cells: readonly HistoryChangesCell[];
 }
 
+export interface HistoryChangesReasonItem {
+	readonly key: string;
+	readonly year: string;
+	readonly partyLabels: readonly string[];
+	readonly isShared: boolean;
+	readonly reason: string;
+}
+
 export interface HistoryChangesTableModel {
 	readonly columns: readonly HistoryChangesColumn[];
 	readonly rows: readonly HistoryChangesRow[];
+	readonly reasons: readonly HistoryChangesReasonItem[];
 	readonly csvHref: string;
 	readonly csvFileName: string;
 }
 
-/** Build the folded election-to-election changes table and its CSV for /verlauf/<kind>/. */
-export function buildHistoryChangesTableModel(params: {
-	readonly history: History;
+function buildChangesTableModel(params: {
+	readonly contestSeries: readonly PartySeries[];
+	readonly rawTimeline: readonly { readonly slug: string; readonly date: string; readonly year: string }[];
 	readonly activeContest: PartySeries["contest"];
+	readonly kind: ElectionKind;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly placeSlug?: string;
 	readonly locale: Locale;
 }): HistoryChangesTableModel | null {
-	const { history, activeContest, catalogue, detailsBySlug, locale } = params;
+	const { contestSeries, rawTimeline, activeContest, kind, catalogue, detailsBySlug, placeSlug, locale } = params;
 	const t = copy[locale];
-	const contestSeries = history.series.filter((s) => s.contest === activeContest);
-	if (contestSeries.length === 0 || history.turnout.points.length === 0) return null;
+	if (contestSeries.length === 0 || rawTimeline.length === 0) return null;
 
 	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
 	const partyMap = indexParties(catalogue.parties);
-	const rawTimeline = history.turnout.points.map((pt) => ({
-		slug: pt.election,
-		date: pt.date,
-		year: isoYear(pt.date),
-	}));
 	const labels = timelineColumnLabels(rawTimeline, locale);
 	const timeline = rawTimeline.map((item, idx) => ({ ...item, label: labels[idx] }));
 
-	const optsFor = (slug: string): readonly OptionResult[] =>
-		detailsBySlug?.get(slug)?.result.find((c) => c.kind === activeContest)?.options ?? [];
+	const optsFor = (slug: string): readonly OptionResult[] => {
+		const detail = detailsBySlug?.get(slug);
+		if (!detail) return [];
+		const contests = placeSlug ? (detail.places.find((p) => p.slug === placeSlug)?.contests ?? []) : detail.result;
+		return contests.find((c) => c.kind === activeContest)?.options ?? [];
+	};
 	const firstHasComp = optsFor(timeline[0].slug).some(
 		(o) => o.comparison.points !== null || o.comparison.votes !== null,
 	);
@@ -287,12 +298,17 @@ export function buildHistoryChangesTableModel(params: {
 
 	let anyNumeric = false;
 	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
+	const stoodCountBySlug = new Map<string, number>();
 	const columns: HistoryChangesColumn[] = targetTimeline.map((item) => {
 		const opts = optsFor(item.slug);
 		const map = new Map<string, OptionResult>();
+		const stoodSet = new Set<string>();
 		let comparedWithYear: string | null = null;
 		for (const opt of opts) {
-			if (opt.party_key && !map.has(opt.party_key)) map.set(opt.party_key, opt);
+			if (opt.party_key && !map.has(opt.party_key)) {
+				map.set(opt.party_key, opt);
+				if (opt.share_percent !== null || opt.votes !== null) stoodSet.add(opt.party_key);
+			}
 			if (opt.comparison.points !== null || opt.comparison.votes !== null) {
 				anyNumeric = true;
 				if (!comparedWithYear && opt.comparison.with) {
@@ -302,6 +318,7 @@ export function buildHistoryChangesTableModel(params: {
 			}
 		}
 		optionsBySlug.set(item.slug, map);
+		stoodCountBySlug.set(item.slug, stoodSet.size);
 		const ref = electionBySlug.get(item.slug);
 		return {
 			slug: item.slug,
@@ -312,6 +329,20 @@ export function buildHistoryChangesTableModel(params: {
 	});
 
 	if (!anyNumeric) return null;
+
+	const reasonAcc = new Map<
+		string,
+		{ key: string; slug: string; year: string; reason: string; partyLabels: string[] }
+	>();
+	const recordReason = (slug: string, year: string, partyLabel: string, reasonText: string) => {
+		const k = `${slug}|${reasonText}`;
+		const existing = reasonAcc.get(k);
+		if (existing) {
+			if (!existing.partyLabels.includes(partyLabel)) existing.partyLabels.push(partyLabel);
+		} else {
+			reasonAcc.set(k, { key: k, slug, year, reason: reasonText, partyLabels: [partyLabel] });
+		}
+	};
 
 	const rows: HistoryChangesRow[] = contestSeries.map((s) => ({
 		id: `chg:${s.contest}:${s.party.key}`,
@@ -334,6 +365,9 @@ export function buildHistoryChangesTableModel(params: {
 			}
 			const hasVal = opt.comparison.points !== null || opt.comparison.votes !== null;
 			const reasonText = opt.comparison.reason ? opt.comparison.reason[locale] : null;
+			if (!hasVal && reasonText) {
+				recordReason(col.slug, col.label, s.party.short_name, reasonText);
+			}
 			const statusWord = !hasVal
 				? isNewPartyReason(opt.comparison.reason)
 					? t.charts.glSlotNew
@@ -350,6 +384,21 @@ export function buildHistoryChangesTableModel(params: {
 		}),
 	}));
 
+	const reasons: HistoryChangesReasonItem[] = [];
+	for (const col of columns) {
+		const stoodCount = stoodCountBySlug.get(col.slug) ?? 0;
+		for (const item of reasonAcc.values()) {
+			if (item.slug !== col.slug) continue;
+			reasons.push({
+				key: item.key,
+				year: item.year,
+				partyLabels: item.partyLabels,
+				isShared: stoodCount > 1 && item.partyLabels.length >= stoodCount,
+				reason: item.reason,
+			});
+		}
+	}
+
 	const headers = [
 		t.history.colParty,
 		t.election.csvColPartyKey,
@@ -359,17 +408,71 @@ export function buildHistoryChangesTableModel(params: {
 		]),
 	];
 	const csvRows = rows.map((r) => [r.fullName, r.partyKey, ...r.cells.flatMap((c) => [c.rawPoints, c.rawVotes])]);
-	const kindSlug = KIND_SLUGS[history.kind][locale];
+	const kindSlug = KIND_SLUGS[kind][locale];
 	const contestSuffix = activeContest === "single" ? "" : `-${activeContest}`;
-	const csvFileName =
-		locale === "de"
+	const csvFileName = placeSlug
+		? locale === "de"
+			? `ort-veraenderungen-${placeSlug}-${kindSlug}${contestSuffix}.csv`
+			: `place-changes-${placeSlug}-${kindSlug}${contestSuffix}.csv`
+		: locale === "de"
 			? `verlauf-veraenderungen-${kindSlug}${contestSuffix}.csv`
 			: `history-changes-${kindSlug}${contestSuffix}.csv`;
 
 	return {
 		columns,
 		rows,
+		reasons,
 		csvHref: csvDataHref(serializeCsv({ headers, rows: csvRows })),
 		csvFileName,
 	};
+}
+
+/** Build the folded election-to-election changes table and its CSV for /verlauf/<kind>/. */
+export function buildHistoryChangesTableModel(params: {
+	readonly history: History;
+	readonly activeContest: PartySeries["contest"];
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	return buildChangesTableModel({
+		contestSeries: params.history.series.filter((s) => s.contest === params.activeContest),
+		rawTimeline: params.history.turnout.points.map((pt) => ({
+			slug: pt.election,
+			date: pt.date,
+			year: isoYear(pt.date),
+		})),
+		activeContest: params.activeContest,
+		kind: params.history.kind,
+		catalogue: params.catalogue,
+		detailsBySlug: params.detailsBySlug,
+		locale: params.locale,
+	});
+}
+
+/** Build the folded election-to-election changes table and its CSV for /ort/<slug>/. */
+export function buildPlaceChangesTableModel(params: {
+	readonly placeDetail: PlaceDetail;
+	readonly activeKind: ElectionKind;
+	readonly activeContest: PartySeries["contest"];
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	const kindEntry = params.placeDetail.kinds.find((k) => k.kind === params.activeKind) ?? params.placeDetail.kinds[0];
+	if (!kindEntry) return null;
+	return buildChangesTableModel({
+		contestSeries: kindEntry.series.filter((s) => s.contest === params.activeContest),
+		rawTimeline: kindEntry.turnout.points.map((pt) => ({
+			slug: pt.election,
+			date: pt.date,
+			year: isoYear(pt.date),
+		})),
+		activeContest: params.activeContest,
+		kind: kindEntry.kind,
+		catalogue: params.catalogue,
+		detailsBySlug: params.detailsBySlug,
+		placeSlug: params.placeDetail.slug,
+		locale: params.locale,
+	});
 }
