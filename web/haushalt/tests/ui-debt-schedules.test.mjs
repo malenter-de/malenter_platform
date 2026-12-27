@@ -1092,6 +1092,55 @@ test("Req 8 (unit): /fragen/ Q2 and compact briefs consume the exact same summar
 	}
 });
 
+test("Review 1 H1 (unit): provisions points from a plan or after the newest audited year are worded as planned in DE, EN and briefs", async () => {
+	const populated = makePopulatedSchedules();
+	// 2026 provisions point is status="unstated" from supplementary_budget 2026 (after audited 2025 equity).
+	const resDe = prepareReservesSectionModel(populated, [], "de");
+	const resEn = prepareReservesSectionModel(populated, [], "en");
+	assert.ok(resDe?.provisionsSentence);
+	assert.ok(resEn?.provisionsSentence);
+	assert.match(
+		resDe.provisionsSentence,
+		/plant|geplant|Plan|Nachtrag/i,
+		"DE planned provisions must be worded as planned",
+	);
+	assert.doesNotMatch(
+		resDe.provisionsSentence,
+		/weist .* aus/i,
+		"DE planned provisions must not present a plan figure as reported actuals",
+	);
+	assert.match(resEn.provisionsSentence, /plan|supplement/i, "EN planned provisions must be worded as planned");
+	assert.doesNotMatch(
+		resEn.provisionsSentence,
+		/\breports\b/i,
+		"EN planned provisions must not present a plan figure as reported actuals",
+	);
+
+	// When an audited annual_accounts point exists, prefer it and word it as audited/reported.
+	const withAuditedProv = structuredClone(populated);
+	const provSched = withAuditedProv.schedules.find((s) => s.key === "reserves_provisions_nr4");
+	provSched.series
+		.find((s) => s.row_key === "provisions_total")
+		.points.unshift(
+			makePoint({
+				fiscal_year: 2025,
+				status: "actual",
+				basis: "actual",
+				amount_eur: 9_400_000,
+				source_schedule: "reserves_provisions_nr4",
+				source_kind: "annual_accounts",
+				source_plan_year: 2025,
+				page: 48,
+			}),
+		);
+	const resAudDe = prepareReservesSectionModel(withAuditedProv, [], "de");
+	assert.ok(
+		resAudDe?.provisionsSentence?.includes("2025"),
+		"prefers audited annual_accounts provisions when available",
+	);
+	assert.match(resAudDe?.provisionsSentence ?? "", /Jahresabschluss 2025/);
+});
+
 test("Req 1–11 (built site & browser): populated schedules render /verlauf/ & /fragen/ cleanly at 360px and 1280px, while empty schedules leave /verlauf/ unchanged", async (t) => {
 	const tmpBase = path.join(pkgRoot, ".astro");
 	await mkdir(tmpBase, { recursive: true });
