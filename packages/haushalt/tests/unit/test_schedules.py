@@ -790,6 +790,422 @@ def test_withdrawn_forecast_and_scope_change_marks(sample_release: PublishedRele
     assert cash_2023["amount_eur"] == 0
 
 
+def test_schedule_sql_loader_release_and_answers_round_trip_validates_every_column(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M3: execute real _insert_schedules -> _fetch_loaded_schedules -> _insert_published_schedules -> _load_release_scoped SQL by column name."""
+    import json
+    import re
+    from collections.abc import Sequence
+    from datetime import UTC, datetime
+
+    import yaml
+
+    from haushalt.answers import _load_release_scoped
+    from haushalt.load import _insert_schedules
+    from haushalt.release import _fetch_loaded_schedules, _insert_published_schedules
+    from haushalt.schedules import (
+        MappedScheduleAmount,
+        MappedScheduleRow,
+        MappedScheduleSumCheck,
+        MappedScheduleTable,
+    )
+    from malenter.freeze import load_contract_validator
+
+    spec_dir = haushalt_openapi_spec.parent.parent / "tables"
+    valid_cols: dict[str, set[str]] = {}
+    for tbl_name in (
+        "haushalt.schedule_table",
+        "haushalt.schedule_row",
+        "haushalt.schedule_amount",
+        "haushalt.schedule_sum_check",
+        "published.haushalt_schedule",
+        "published.haushalt_schedule_row",
+        "published.haushalt_schedule_amount",
+        "published.haushalt_schedule_check",
+    ):
+        spec = yaml.safe_load((spec_dir / f"{tbl_name}.yaml").read_text(encoding="utf-8"))
+        valid_cols[tbl_name] = {c["name"] for c in spec["columns"]}
+
+    store: dict[str, list[dict[str, Any]]] = {k: [] for k in valid_cols}
+    seq: dict[str, int] = dict.fromkeys(valid_cols, 0)
+
+    insert_re = re.compile(
+        r"INSERT\s+INTO\s+([a-z_]+\.[a-z_]+)\s*\(([^)]+)\)\s*VALUES",
+        re.IGNORECASE | re.DOTALL,
+    )
+    select_re = re.compile(
+        r"SELECT\s+(.+?)\s+FROM\s+([a-z_]+\.[a-z_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY|$)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    class _ColumnValidatingCursor:
+        def __init__(self, release_meta: tuple[Any, ...], docs_meta: list[tuple[Any, ...]]) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+            self._release_meta = release_meta
+            self._docs_meta = docs_meta
+
+        def __enter__(self) -> _ColumnValidatingCursor:
+            return self
+
+        def __exit__(self, *_args: Any) -> bool:
+            return False
+
+        def _do_insert(self, sql: str, params: Sequence[Any]) -> int | None:
+            m = insert_re.search(sql)
+            assert m is not None, f"Unexpected INSERT SQL: {sql}"
+            tbl = m.group(1)
+            cols = [c.strip() for c in m.group(2).split(",")]
+            assert tbl in valid_cols, f"Unknown table: {tbl}"
+            assert len(cols) == len(params), f"{tbl}: {len(cols)} cols != {len(params)} params"
+            for col in cols:
+                assert col in valid_cols[tbl], f"Unknown column {tbl}.{col}"
+            row_dict = dict(zip(cols, params, strict=True))
+            if "id" in valid_cols[tbl] and "id" not in row_dict:
+                seq[tbl] += 1
+                row_dict["id"] = seq[tbl]
+            store[tbl].append(row_dict)
+            return row_dict.get("id")
+
+        def execute(self, query: str, params: Sequence[Any] = ()) -> _ColumnValidatingCursor:
+            sql = " ".join(query.split())
+            self._rows = []
+            if sql.upper().startswith("INSERT INTO"):
+                rid = self._do_insert(sql, params)
+                if "RETURNING id" in sql and rid is not None:
+                    self._rows = [(rid,)]
+                return self
+            if "FROM published.release" in sql:
+                self._rows = [self._release_meta]
+                return self
+            if "FROM published.haushalt_document" in sql:
+                self._rows = list(self._docs_meta)
+                return self
+            m = select_re.search(sql)
+            if m is None:
+                return self
+            cols = [c.strip() for c in m.group(1).split(",")]
+            tbl = m.group(2)
+            where = m.group(3) or ""
+            if tbl not in valid_cols:
+                return self
+            for col in cols:
+                assert col in valid_cols[tbl], f"Unknown SELECT column {tbl}.{col}"
+            rows = list(store[tbl])
+            if "load_id = %s" in where:
+                rows = [r for r in rows if r["load_id"] == params[0]]
+            elif "schedule_table_id = %s" in where:
+                rows = [r for r in rows if r["schedule_table_id"] == params[0]]
+            elif "schedule_row_id = %s" in where:
+                rows = [r for r in rows if r["schedule_row_id"] == params[0]]
+            elif "release_id = %s" in where:
+                rows = [r for r in rows if r["release_id"] == params[0]]
+            self._rows = [tuple(r.get(c) for c in cols) for r in rows]
+            return self
+
+        def executemany(self, query: str, params_seq: Sequence[Sequence[Any]]) -> None:
+            sql = " ".join(query.split())
+            for params in params_seq:
+                self._do_insert(sql, params)
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    profile = get_state_profile("SH")
+    sha25 = "a" * 64
+    sha26 = "b" * 64
+    ars = "999990000018"
+    unreadable_25 = [
+        {
+            "page": 71,
+            "page_end": 75,
+            "schedule": "reserves_provisions_nr4",
+            "reason": "Rasterscan im Seitenbereich 71–75.",
+        }
+    ]
+    release_meta = (
+        1,
+        "haushalt",
+        "2026-12-27.1",
+        datetime(2026, 12, 27, 12, 0, tzinfo=UTC),
+        "CC-BY-4.0",
+        ars,
+        "Musterdorf",
+        None,
+    )
+    docs_meta = [
+        (
+            2025,
+            "budget_plan",
+            "Haushaltsplan 2025",
+            "https://example.invalid/2025.pdf",
+            sha25,
+            80,
+            datetime(2025, 1, 11, 12, 0, tzinfo=UTC),
+            2,
+            0,
+            None,
+            date(2025, 1, 10),
+            [],
+            [],
+            [],
+            None,
+            unreadable_25,
+        ),
+        (
+            2026,
+            "budget_plan",
+            "Haushaltsplan 2026",
+            "https://example.invalid/2026.pdf",
+            sha26,
+            80,
+            datetime(2026, 1, 11, 12, 0, tzinfo=UTC),
+            1,
+            0,
+            None,
+            date(2026, 1, 10),
+            [],
+            [],
+            [],
+            None,
+            [],
+        ),
+    ]
+    cur = _ColumnValidatingCursor(release_meta, docs_meta)
+
+    class _Conn:
+        def cursor(self) -> _ColumnValidatingCursor:
+            return cur
+
+    # Load 1 (Plan 2025): loans_nr2 with footnote & failed printed_sum check + ve_maturities with NULL label & maturity_open_ended
+    sched_25 = (
+        MappedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+            title="Übersicht Kredite 2025",
+            pages=(31,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="failed",
+            check_notes="rollforward mismatch",
+            footnotes_json=json.dumps({"1": "Ohne Umschuldungen"}, ensure_ascii=False),
+            rows=(
+                MappedScheduleRow(
+                    position=1,
+                    row_key="loans_closing",
+                    printed_label="Stand am 31.12.",
+                    section=None,
+                    is_total=True,
+                    page=31,
+                    source_line=None,
+                    amounts=(
+                        MappedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=2025,
+                            as_of_date=date(2025, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("18500000"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=("1",),
+                            page=31,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(
+                MappedScheduleSumCheck(
+                    check_kind="rollforward",
+                    subject="loans_closing:2025",
+                    fiscal_year=2025,
+                    printed_value=Decimal("18500000"),
+                    computed_value=Decimal("18000000"),
+                    tolerance=Decimal("1000"),
+                    status="failed",
+                    page=31,
+                    source_line=None,
+                    note="Abweichung +500000 EUR",
+                ),
+            ),
+        ),
+        MappedScheduleTable(
+            schedule="ve_maturities",
+            legal_reference=profile.schedule_form("ve_maturities").legal_reference,
+            title="Verpflichtungsermächtigungen 2025",
+            pages=(71,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes_json=None,
+            rows=(
+                MappedScheduleRow(
+                    position=1,
+                    row_key="ve_total",
+                    printed_label=None,
+                    section="Gesamt",
+                    is_total=True,
+                    page=71,
+                    source_line=None,
+                    amounts=(
+                        MappedScheduleAmount(
+                            column_meaning="maturity_year",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=2025,
+                            as_of_date=None,
+                            maturity_year=2029,
+                            maturity_open_ended=True,
+                            amount=Decimal("2400000"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=71,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+    )
+    # Load 2 (Plan 2026): updated 2025-12-31 stock triggers cross_document_stock with other_* fields
+    sched_26 = (
+        MappedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+            title="Übersicht Kredite 2026",
+            pages=(33,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes_json=None,
+            rows=(
+                MappedScheduleRow(
+                    position=1,
+                    row_key="loans_closing",
+                    printed_label="Stand am 31.12.",
+                    section=None,
+                    is_total=True,
+                    page=33,
+                    source_line=None,
+                    amounts=(
+                        MappedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=2025,
+                            as_of_date=date(2025, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("19000000"),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=33,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        ),
+    )
+
+    _insert_schedules(cur, 101, sched_25)  # type: ignore[arg-type]
+    _insert_schedules(cur, 102, sched_26)  # type: ignore[arg-type]
+
+    loaded = _fetch_loaded_schedules(
+        cur,  # type: ignore[arg-type]
+        [
+            (101, "budget_plan", 2025, None, sha25),
+            (102, "budget_plan", 2026, None, sha26),
+        ],
+    )
+    assert len(loaded) == 3
+
+    reconciled = reconcile_schedules(loaded, profile=profile)
+    _insert_published_schedules(
+        cur,  # type: ignore[arg-type]
+        release_id=1,
+        ars=ars,
+        reconciled=reconciled,
+    )
+
+    pub = _load_release_scoped(
+        _Conn(),  # type: ignore[arg-type]
+        release="2026-12-27.1",
+        profile=profile,
+        include_units=False,
+        include_amounts=False,
+        include_schedules=True,
+    )
+    answer = build_schedules_answer(pub, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+
+    # Verify every critical field survived all 16 SQL queries intact (no column swaps!)
+    ve_sched = next(s for s in answer["schedules"] if s["key"] == "ve_maturities")
+    ve_ser = ve_sched["series"][0]
+    assert ve_ser["printed_label"] is None
+    assert ve_ser["section"] == "Gesamt"
+    assert ve_ser["points"][0]["maturity_year"] == 2029
+    assert ve_ser["points"][0]["maturity_open_ended"] is True
+    assert ve_ser["points"][0]["amount_eur"] == 2_400_000
+
+    loans_sched = next(s for s in answer["schedules"] if s["key"] == "loans_nr2")
+    loans_pt = loans_sched["series"][0]["points"][0]
+    assert loans_pt["amount_eur"] == 19_000_000
+    assert len(loans_pt["others"]) == 1
+    assert loans_pt["others"][0]["amount_eur"] == 18_500_000
+    assert loans_pt["others"][0]["footnote"] == "1) Ohne Umschuldungen"
+
+    # Printed sum check: expected (computed 18M) vs observed (printed 18.5M) must NOT be swapped
+    sum_chk = next(c for c in answer["checks"] if c["check_kind"] == "printed_sum")
+    assert sum_chk["status"] == "failed"
+    assert sum_chk["expected_amount"] == "18000000"
+    assert sum_chk["observed_amount"] == "18500000"
+    assert sum_chk["diff_amount"] == "500000"
+
+    # Cross-document check preserves other_schedule, other_document_sha256, other_page, bases, notes
+    cross_chk = next(c for c in answer["checks"] if c["check_kind"] == "cross_document_stock")
+    assert cross_chk["status"] == "plan_revision"
+    assert cross_chk["other_schedule"] == "loans_nr2"
+    assert cross_chk["other_document_sha256"] == sha26
+    assert cross_chk["other_page"] == 33
+    assert cross_chk["observed_basis"] == "plan"
+    assert cross_chk["expected_basis"] == "plan"
+
+    # Unreadable span propagated with page_end
+    assert answer["unreadable"] == [
+        {
+            "plan_year": 2025,
+            "supplement": None,
+            "document_sha256": sha25,
+            "title": "Haushaltsplan 2025",
+            "page": 71,
+            "page_end": 75,
+            "schedule": "reserves_provisions_nr4",
+            "reason": "Rasterscan im Seitenbereich 71–75.",
+        }
+    ]
+
+
 def test_load_format_summary_prints_unreadable_schedules() -> None:
     """Review 5 Finding 4: load CLI summary prints unreadable/refused schedules with page and reason."""
     from haushalt.__main__ import format_summary
