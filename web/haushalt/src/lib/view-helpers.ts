@@ -2,72 +2,8 @@
 // for LevelExplorer, format page ranges, build column headers and breadcrumb
 // trails. Pure transformation only; touches no filesystem or network.
 
-import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
-import type {
-	ExplorerOtherSliceGroup,
-	ExplorerRow,
-	ExplorerSegment,
-	OuterRingProps,
-	RingCentreSecondary,
-} from "../components/LevelExplorer.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-
-import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
-import { resolveAreaEnglishName } from "./instance-config.ts";
-import type { TermTextSegment } from "./terms.ts";
-import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
-
-export interface ResultBridgeLine {
-	amount: number;
-	shortText: string;
-	exactText: string;
-}
-
-export interface TotalsStripItem {
-	kind: "income" | "expenses" | "result";
-	label: string;
-	labelSegments?: TermTextSegment[];
-	amountShort: string | null;
-	amountExact: string | null;
-	missingLabel: string;
-	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
-	resultWord?: string | null;
-	resultWordSegments?: TermTextSegment[];
-	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
-	supplementTag?: string | null;
-	supplementTagSegments?: TermTextSegment[];
-	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
-	originalLabel?: string | null;
-	/** Exact tooltip text for the original amount. */
-	originalExact?: string | null;
-	/** Per-resident figure shown below the main amount when >= 1 EUR per resident. */
-	perCapita?: {
-		roundedLabel: string;
-		exactLabel: string;
-	} | null;
-	/** Quiet bridging line below the result when income minus expenses differs from result (M4). */
-	bridge?: ResultBridgeLine | null;
-	/** Marks the headline expenses figure for automated checks. */
-	isHeadline?: boolean;
-}
-
-export interface TrailStep {
-	label: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	ariaLabel?: string;
-	href: string;
-}
-
-export interface TermNoteItem {
-	id: string;
-	term: string;
-	definition: string;
-	href: string;
-}
-
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
@@ -100,7 +36,6 @@ import type {
 	Table,
 } from "./api/index.ts";
 import {
-	type ChartSlot,
 	type ColumnRef,
 	type CsvHeaders,
 	computeOuterRingContext,
@@ -120,7 +55,7 @@ import {
 	resolveDepartmentUnitRedirectSlug,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
-import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
+import { type ChartSlot, MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
 	findCaveatAccounts,
 	findCaveatSeriesNode,
@@ -140,6 +75,8 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { findDocumentHeldBack, heldBackBreakdownFromSummary } from "./held-back.ts";
+import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
+import { resolveAreaEnglishName } from "./instance-config.ts";
 import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -151,9 +88,25 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
-import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
+import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
+import type {
+	CompareCell,
+	CompareRow,
+	CourseTableSourceEntry,
+	ExplorerRow,
+	ExplorerSegment,
+	OuterRingProps,
+	ResultBridgeLine,
+	RingAnswerSentence,
+	RingCentreSecondary,
+	StatementPartsView,
+	TermNoteItem,
+	TotalsStripItem,
+	TrailStep,
+} from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 import { fill, INLINE_SEP, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
@@ -841,30 +794,11 @@ export function tellApartByUnit(
 	return names;
 }
 
-export interface PreparedLevelExplorer {
+export interface PreparedLevelExplorer extends StatementPartsView {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
-	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing: OuterRingProps | null;
-	otherNote: string | undefined;
-	ringNote?: string;
-	expensesBasisNote?: string;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	centreLabelLang: string | undefined;
-	maxSvgWidth?: number;
-	centreSecondary?: RingCentreSecondary | null;
-	parentHref: string | undefined;
-	parentLabel: string | undefined;
-	parentLabelLang: string | undefined;
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
 	answerSentence: RingAnswerSentence;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
 	expensesBasisSummary: string;
 }
 
@@ -1594,12 +1528,9 @@ export interface OverviewChartSlot {
 	perCapitaAbsentLabel?: string | null;
 }
 
-export interface OverviewSourceEntry {
+export interface OverviewSourceEntry extends CourseTableSourceEntry {
 	planYear: number;
-	label: string;
-	href?: string;
 	heldBackCount: number;
-	heldBackDetail: string | null;
 	correctedCount?: number;
 	correctedDetail?: string | null;
 }

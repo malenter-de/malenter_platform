@@ -7,11 +7,10 @@
 // mode (scaled to the largest value via pure CSS). Imports no catalogue and
 // knows no language.
 import { scaleLinear } from "d3-scale";
-import type { TermTextSegment } from "../lib/terms.ts";
+import type { ChartSlot, ShadeStep } from "../lib/colours.ts";
+import { appendSegmentTrailingPunct, type TermTextSegment } from "../lib/statement.ts";
+import { glueInlineMiddots, INLINE_SEP_GLUE } from "../lib/text.ts";
 import Term from "./Term.svelte";
-
-type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
-type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 interface Props {
 	label: string;
@@ -87,17 +86,8 @@ const {
 	reported = true,
 }: Props = $props();
 
-const INLINE_SEP_GLUE = "\u00A0·";
-const glueInlineMiddots = (text: string) => text.replace(/[ \t\r\n]+·[ \t\r\n]+/g, "\u00A0· ");
-const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] => {
-	if (segments.length === 0) return [];
-	const last = segments[segments.length - 1];
-	const nextLast: TermTextSegment =
-		last.kind === "term"
-			? { kind: "term", term: { ...last.term, trailingPunct: `${last.term.trailingPunct ?? ""}${INLINE_SEP_GLUE}` } }
-			: { kind: "text", value: `${last.value}${INLINE_SEP_GLUE}` };
-	return [...segments.slice(0, -1), nextLast];
-};
+const appendSepToSegments = (segments: readonly TermTextSegment[]): TermTextSegment[] =>
+	appendSegmentTrailingPunct(segments, INLINE_SEP_GLUE);
 
 const widthScale = scaleLinear().domain([0, 1]).range([0, 100]).clamp(true);
 const barWidth = $derived(Math.round(widthScale(share) * 100) / 100);

@@ -5,7 +5,7 @@
 // with filled actual / outlined plan / dashed planning markers) and a closed
 // exact multi-year table with CSV download. Works without JavaScript.
 // Pure presentation component: imports no copy catalogue or formatter.
-import type { PreparedItemsCourse } from "../lib/items-course.ts";
+import type { PreparedItemsCourse } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;

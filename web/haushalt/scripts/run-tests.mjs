@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NAMES_SLOW_HELPER = /(?:helpers|\.)\/(?:build|chrome)\.mjs/;
+const NAMES_SLOW_HELPER = /(?:helpers|\.)\/(?:build|chrome)\.mjs|\bfrom\s+["']astro["']/;
 const HELPER_IMPORT = /["'](\.\/(?:helpers\/)?[\w-]+\.mjs)["']/g;
 
 /** Whether a test file, or a helper it imports, names the site builder or the browser. */

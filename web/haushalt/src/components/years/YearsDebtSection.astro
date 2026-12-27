@@ -1,32 +1,70 @@
 ---
-import type { Locale } from "../../i18n/locales.ts";
-import type { DebtHistorySection } from "../../lib/development.ts";
-import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
-import type { TermTextSegment } from "../../lib/terms.ts";
-import { fill, joinInlineParts } from "../../lib/text.ts";
-import type { YearsCopy } from "../../lib/years-overview.ts";
+// Multi-year debt history section (heading, answer sentence, HistoryChart,
+// source line and foldable yearly table). Used for both municipal and
+// enterprise debt histories; the two per-resident columns and optional
+// non-public debt column appear only when supplied. Imports only the neutral
+// statement shape, neutral helpers and child components.
+import type { DebtHistorySection, SourceCard, TermTextSegment } from "../../lib/statement.ts";
+import { joinInlineParts } from "../../lib/text.ts";
 import HistoryChart from "../HistoryChart.svelte";
 import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 
 interface Props {
-	locale: Locale;
-	t: YearsCopy;
+	idPrefix: string;
 	debt: DebtHistorySection;
-	chartWidth: number;
-	chartPadLeft: number;
-	chartPadRight: number;
-	sources: readonly FinanceStatsSourceCard[];
-	statsHref: string;
-	breaksIntroSegments?: TermTextSegment[];
+	chartWidth?: number;
+	chartPadLeft?: number;
+	chartPadRight?: number;
+	sources: readonly Pick<SourceCard, "publisher">[];
+	sourcePrefix: string;
+	sourceLang?: string;
+	statsLink?: { appendixText: string; href: string; label: string } | null;
+	breaksIntroSegments?: readonly TermTextSegment[];
+	tableSummary: string;
+	colYear: string;
+	colBreak: string;
+	missingGapWord: string;
+	notCollectedWord: string;
+	notCollectedAlt: string;
+	noBreakAlt: string;
+	csvLabel: string;
+	csvMeta: string;
+	breakLegendLabel: string;
+	planLegendLabel: string;
+	accountsLegendLabel: string;
+	accountsPlanLegendLabel: string;
+	accountsShortLabel: string;
+	planShortLabel: string;
 }
 
-const { locale, t, debt, chartWidth, chartPadLeft, chartPadRight, sources, statsHref, breaksIntroSegments } =
-	Astro.props;
-const tr = t.trend;
-const dev = t.development;
-const fs = t.financeStats;
-const dataLang = locale === "de" ? undefined : "de";
+const {
+	idPrefix,
+	debt,
+	chartWidth,
+	chartPadLeft,
+	chartPadRight,
+	sources,
+	sourcePrefix,
+	sourceLang,
+	statsLink,
+	breaksIntroSegments,
+	tableSummary,
+	colYear,
+	colBreak,
+	missingGapWord,
+	notCollectedWord,
+	notCollectedAlt,
+	noBreakAlt,
+	csvLabel,
+	csvMeta,
+	breakLegendLabel,
+	planLegendLabel,
+	accountsLegendLabel,
+	accountsPlanLegendLabel,
+	accountsShortLabel,
+	planShortLabel,
+} = Astro.props;
 ---
 
 <section id="schulden" class="section rule-top" aria-labelledby="dev-debt-heading" data-dev-section="debt">
@@ -45,37 +83,39 @@ const dataLang = locale === "de" ? undefined : "de";
 
 		<div class="dev-chart-frame">
 			<HistoryChart
-				idPrefix={`dev-debt-${locale}`}
+				idPrefix={idPrefix}
 				model={debt.chart}
 				fixedWidth={chartWidth}
 				fixedPadLeft={chartPadLeft}
 				fixedPadRight={chartPadRight}
-				breakLegendLabel={dev.breakLegend}
-				planLegendLabel={dev.planLegend}
-				accountsLegendLabel={dev.accountsLegend}
-				accountsPlanLegendLabel={dev.accountsPlanLegend}
-				accountsShortLabel={dev.accountsShortLabel}
-				planShortLabel={dev.planShortLabel}
-				missingGapWord={dev.missingGapWord}
+				breakLegendLabel={breakLegendLabel}
+				planLegendLabel={planLegendLabel}
+				accountsLegendLabel={accountsLegendLabel}
+				accountsPlanLegendLabel={accountsPlanLegendLabel}
+				accountsShortLabel={accountsShortLabel}
+				planShortLabel={planShortLabel}
+				missingGapWord={missingGapWord}
 			/>
 		</div>
 
 		<p class="section-source-line" data-section-source="debt">
-			<InlinePart sep>
-				<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			<InlinePart sep={Boolean(statsLink)}>
+				<span class="source-prefix">{sourcePrefix}</span>{" "}
 				{sources.map((src, idx) => [
 					idx > 0 ? ", " : null,
-					dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+					sourceLang ? <span lang={sourceLang}>{src.publisher}</span> : src.publisher,
 				])}
-			</InlinePart>{" "}
-			{tr.sectionSourceStatsAppendix}{" "}
-			<a class="source-link" href={statsHref}>
-				{t.nav.statistics}
-			</a>
+			</InlinePart>
+			{statsLink && [
+				` ${statsLink.appendixText}  `,
+				<a class="source-link" href={statsLink.href}>
+					{statsLink.label}
+				</a>,
+			]}
 		</p>
 
 		<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="debt">
-			<summary class="dev-table-summary">{fill(dev.tableSummary, { title: debt.tableTitle })}</summary>
+			<summary class="dev-table-summary">{tableSummary}</summary>
 			<div class="dev-table-body">
 				<p class="table-caption" aria-hidden="true">
 					{debt.tableCaption}
@@ -98,110 +138,48 @@ const dataLang = locale === "de" ? undefined : "de";
 						</caption>
 						<thead>
 							<tr>
-								<th scope="col">{dev.colYear}</th>
-								{debt.colTotalLabel && (
+								<th scope="col">{colYear}</th>
+								{debt.columns.map((col, idx) => [
+									idx > 0 ? " " : null,
 									<th scope="col" class="num">
-										{debt.colTotalLabel}
-									</th>
-								)}
-								{debt.colNonPublicLabel && (
-									<th scope="col" class="num">
-										{debt.colNonPublicLabel}
-									</th>
-								)}
-								{debt.colWegweiserLabel && (
-									<th scope="col" class="num">
-										{debt.colWegweiserLabel}
-									</th>
-								)}
-								{debt.colStatPerResLabel && (
-									<th scope="col" class="num">
-										{debt.colStatPerResLabel}
-									</th>
-								)}
-								{debt.hasAnyBreaks && <th scope="col">{dev.colBreak}</th>}
+										{col.label}
+									</th>,
+								])}
+								{debt.hasAnyBreaks && <th scope="col">{colBreak}</th>}
 							</tr>
 						</thead>
 						<tbody>
 							{debt.tableRows.map((row) => (
 								<tr data-dev-debt-year={row.year}>
 									<th scope="row">{row.year}</th>
-									{debt.colTotalLabel && (
-										<td class={`num${row.totalEur.state === "value" ? "" : " muted-cell"}`}>
-											{row.totalEur.state === "value" ? (
-												<span title={row.totalEur.formatted.exact}>{row.totalEur.formatted.display}</span>
-											) : row.totalEur.state === "missing" ? (
-												<span class="gap-word" data-gap-cell>
-													{dev.missingGapWord}
-												</span>
-											) : (
-												<>
-													<span aria-hidden="true">{dev.notCollectedWord}</span>
-													<span class="sr-only">{dev.notCollectedAlt}</span>
-												</>
-											)}
-										</td>
-									)}
-									{debt.colNonPublicLabel && (
-										<td class={`num${row.nonPublicEur.state === "value" ? "" : " muted-cell"}`}>
-											{row.nonPublicEur.state === "value" ? (
-												<span title={row.nonPublicEur.formatted.exact}>{row.nonPublicEur.formatted.display}</span>
-											) : row.nonPublicEur.state === "missing" ? (
-												<span class="gap-word" data-gap-cell>
-													{dev.missingGapWord}
-												</span>
-											) : (
-												<>
-													<span aria-hidden="true">{dev.notCollectedWord}</span>
-													<span class="sr-only">{dev.notCollectedAlt}</span>
-												</>
-											)}
-										</td>
-									)}
-									{debt.colWegweiserLabel && (
-										<td class={`num${row.wegweiserPerResident.state === "value" ? "" : " muted-cell"}`}>
-											{row.wegweiserPerResident.state === "value" ? (
-												<span title={row.wegweiserPerResident.formatted.exact}>
-													{row.wegweiserPerResident.formatted.display}
-												</span>
-											) : row.wegweiserPerResident.state === "missing" ? (
-												<span class="gap-word" data-gap-cell>
-													{dev.missingGapWord}
-												</span>
-											) : (
-												<>
-													<span aria-hidden="true">{dev.notCollectedWord}</span>
-													<span class="sr-only">{dev.notCollectedAlt}</span>
-												</>
-											)}
-										</td>
-									)}
-									{debt.colStatPerResLabel && (
-										<td class={`num${row.statOfficePerResident.state === "value" ? "" : " muted-cell"}`}>
-											{row.statOfficePerResident.state === "value" ? (
-												<span title={row.statOfficePerResident.formatted.exact}>
-													{row.statOfficePerResident.formatted.display}
-												</span>
-											) : row.statOfficePerResident.state === "missing" ? (
-												<span class="gap-word" data-gap-cell>
-													{dev.missingGapWord}
-												</span>
-											) : (
-												<>
-													<span aria-hidden="true">{dev.notCollectedWord}</span>
-													<span class="sr-only">{dev.notCollectedAlt}</span>
-												</>
-											)}
-										</td>
-									)}
+									{debt.columns.map((_col, idx) => {
+										const cell = row.cells[idx] ?? { state: "not_collected" as const };
+										return [
+											idx > 0 ? " " : null,
+											<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
+												{cell.state === "value" ? (
+													<span title={cell.formatted.exact}>{cell.formatted.display}</span>
+												) : cell.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{notCollectedWord}</span>
+														<span class="sr-only">{notCollectedAlt}</span>
+													</>
+												)}
+											</td>,
+										];
+									})}
 									{debt.hasAnyBreaks && (
 										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 											{row.breakNotes.length > 0 ? (
 												joinInlineParts(row.breakNotes)
 											) : (
 												<>
-													<span aria-hidden="true">{dev.notCollectedWord}</span>
-													<span class="sr-only">{dev.noBreakAlt}</span>
+													<span aria-hidden="true">{notCollectedWord}</span>
+													<span class="sr-only">{noBreakAlt}</span>
 												</>
 											)}
 										</td>
@@ -213,9 +191,9 @@ const dataLang = locale === "de" ? undefined : "de";
 				</section>
 				<p class="csv-row">
 					<a class="csv-link" href={debt.csvHref} download={debt.csvFileName} data-dev-csv="debt">
-						{fill(dev.csvDownloadLabel, { title: debt.tableTitle })}
+						{csvLabel}
 					</a>
-					<span class="csv-meta">{fs.csvMeta}</span>
+					<span class="csv-meta">{csvMeta}</span>
 				</p>
 			</div>
 		</details>

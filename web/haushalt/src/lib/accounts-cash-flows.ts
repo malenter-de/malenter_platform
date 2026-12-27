@@ -4,7 +4,6 @@
 // Never sums carryover rows to invent a total when the accounts print none,
 // never prints zero for carryover, and never prints unfilled columns.
 
-import type { TableColumnHeader, TableRowData } from "../components/BudgetTable.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -35,6 +34,7 @@ import {
 	formatSignedChangeExact,
 } from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
+import type { StatementTableView, TableColumnHeader, TableRowData } from "./statement.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 function escapeCsvCell(value: string): string {
@@ -600,21 +600,24 @@ export function prepareOperatingPaymentsModel(params: {
 	};
 }
 
-export interface PreparedAccountsWholeTable {
-	id: string;
+export interface PreparedAccountsWholeTable
+	extends Pick<
+		StatementTableView,
+		| "id"
+		| "captionTitle"
+		| "captionExplainer"
+		| "captionMeta"
+		| "columns"
+		| "rows"
+		| "checkVerdict"
+		| "csvHref"
+		| "csvFileName"
+		| "csvLabel"
+	> {
 	statement: Statement;
-	captionTitle: string;
-	captionExplainer: string;
-	captionMeta: string;
 	glossaryHref: string;
 	glossaryLinkLabel: string;
-	columns: TableColumnHeader[];
-	rows: TableRowData[];
 	checkKind: "exact" | "rounding" | null;
-	checkVerdict: string | null;
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
 }
 
 export interface AccountsInvestmentsLine {

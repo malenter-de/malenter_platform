@@ -7,7 +7,6 @@
 // (`INCOME_SLOT` / `incomeColour`) for revenue and tax rates.
 // Touches no filesystem or network.
 
-import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { financeStatsCsvFileName, tableCsvDataHref, urlHost } from "../i18n/routes.ts";
@@ -15,14 +14,13 @@ import {
 	FINANCE_STATS_REFREEZE_HINT,
 	type FinanceIndicatorSeries,
 	type FinanceIndicatorUnit,
-	type FinanceSeriesBreak,
 	type FinanceStats,
 	type FinanceStatsHistory,
 	type FinanceStatsSource,
 	type FiscalYearValue,
 	type Population,
 } from "./api/index.ts";
-import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep } from "./colours.ts";
+import { type ChartSlot, INCOME_SLOT, incomeColour } from "./colours.ts";
 import {
 	formatEuroCents,
 	formatEuroExact,
@@ -32,69 +30,21 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
-import { fileNameFromUrl, isNoAttributionLicence, type LicenceInfo, resolveLicence } from "./licences.ts";
+import { fileNameFromUrl, isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import type {
+	ChartBreakMarker,
+	ChartBreakNote,
+	ChartYTick,
+	DocumentedSeriesBreak,
+	FormattedStatValue,
+	OverviewChartSlotInput,
+	SourceCard,
+	SourceFileLink,
+	StepChartSeries,
+	StepSeriesPoint,
+	StepSourceTransition,
+} from "./statement.ts";
 import { fill } from "./text.ts";
-
-/** Formatted value derived from an indicator's exact figure and unit. */
-export interface FormattedStatValue {
-	display: string;
-	exact: string;
-	unitLabel: string;
-}
-
-/** One census-break marker positioned at the start of `year`. */
-export interface CensusBreakMark {
-	year: number;
-	label: string;
-	kind?: FinanceSeriesBreak["kind"];
-	text?: string;
-}
-
-/** One documented series break resolved verbatim from the API payload. */
-export interface ResolvedSeriesBreak {
-	year: number;
-	kind: FinanceSeriesBreak["kind"];
-	label: string;
-	text: string;
-}
-
-/** One deduplicated break sentence displayed below a chart or table. */
-export interface BreakNoteEntry {
-	year: number;
-	kind: FinanceSeriesBreak["kind"];
-	text: string;
-}
-
-/** Pre-formatted y-axis reference tick for build-time SVG charts. */
-export interface ChartYTick {
-	value: number;
-	label: string;
-}
-
-/** One publisher dataset file link for a finance-statistics source. */
-export interface FinanceStatsSourceFileLink {
-	url: string;
-	label: string;
-	host: string;
-}
-
-/** Prepared source attribution entry for the statistics page. */
-export interface FinanceStatsSourceCard {
-	key: string;
-	title: string;
-	publisher: string;
-	address: string;
-	host: string;
-	licence: string;
-	licenceInfo: LicenceInfo;
-	isCc0: boolean;
-	linkLabel: string;
-	licenceTemplate: string;
-	licenceNote: string;
-	files: readonly FinanceStatsSourceFileLink[];
-	filesSummary: string | null;
-	changeNote: string;
-}
 
 /** Single-year debt-per-resident highlight for the start page card and year root line. */
 export interface DebtHighlight {
@@ -142,9 +92,9 @@ export interface DebtChartModel {
 	altSentence: string;
 	colorSlot: ChartSlot;
 	slots: readonly OverviewChartSlotInput[];
-	censusBreaks: readonly CensusBreakMark[];
-	breakNotes: readonly BreakNoteEntry[];
-	tableBreakNotes: readonly BreakNoteEntry[];
+	censusBreaks: readonly ChartBreakMarker[];
+	breakNotes: readonly ChartBreakNote[];
+	tableBreakNotes: readonly ChartBreakNote[];
 	hasAnyBreaks: boolean;
 	censusBreakNote: string | null;
 	yTicks: readonly ChartYTick[];
@@ -190,7 +140,7 @@ export interface EuroDebtPanelModel {
 	nonPublicHeading: string | null;
 	totalRows: readonly EuroDebtTotalRow[];
 	nonPublicOnlyRows: readonly EuroDebtNonPublicRow[];
-	breakNotes: readonly BreakNoteEntry[];
+	breakNotes: readonly ChartBreakNote[];
 }
 
 /** Model for one of the small per-resident key indicator bar charts. */
@@ -202,54 +152,14 @@ export interface SmallIndicatorChartModel {
 	altSentence: string;
 	colorSlot: ChartSlot;
 	slots: readonly OverviewChartSlotInput[];
-	censusBreaks: readonly CensusBreakMark[];
-	breakNotes: readonly BreakNoteEntry[];
+	censusBreaks: readonly ChartBreakMarker[];
+	breakNotes: readonly ChartBreakNote[];
 	yTicks: readonly ChartYTick[];
 	latestYear: number;
 	latestDisplay: string;
 	latestExact: string;
 	latestTag: string;
 	sourcePublisher: string;
-}
-
-/** One data point on a step-chart series (null leaves a gap, never zero). */
-export interface StepSeriesPoint {
-	year: number;
-	value: number | null;
-	display: string | null;
-	exact: string | null;
-	markAlt: string;
-	sourceKind?: "statistics" | "bylaw";
-	sourceLabel?: string;
-	page?: number;
-}
-
-/** One line series on the tax-rates step chart. */
-export interface StepChartSeries {
-	code: string;
-	label: string;
-	unitLabel: string;
-	colorSlot: ChartSlot;
-	colorShade: ShadeStep;
-	lineStyle: "solid" | "dashed" | "dotted";
-	markerShape: "circle" | "square" | "diamond";
-	breakYears?: readonly number[];
-	points: readonly StepSeriesPoint[];
-}
-
-/** Source transition marker on a combined statistics -> bylaw tax-rates chart. */
-export interface TaxRatesSourceTransition {
-	year: number;
-	label: string;
-	/** What the hollow marks after the change of source stand for. */
-	markerLegend: string;
-	note: string;
-	statSource: string;
-	bylawSource: string;
-	statLastYear: number;
-	bylawFirstYear: number;
-	overlapYears: readonly number[];
-	verifiedExact: boolean;
 }
 
 /** One row in the per-year tax-rates table naming the source for every year. */
@@ -272,9 +182,9 @@ export interface TaxRatesChartModel {
 	years: readonly number[];
 	yTicks: readonly ChartYTick[];
 	series: readonly StepChartSeries[];
-	breaks: readonly ResolvedSeriesBreak[];
-	breakNotes: readonly BreakNoteEntry[];
-	sourceTransition: TaxRatesSourceTransition | null;
+	breaks: readonly ChartBreakMarker[];
+	breakNotes: readonly ChartBreakNote[];
+	sourceTransition: StepSourceTransition | null;
 	tableRows: readonly TaxRatesTableRow[];
 }
 
@@ -316,7 +226,7 @@ export interface FinanceStatsPageModel {
 	indicatorsLastYear: number;
 	yearsAsc: readonly number[];
 	yearsDesc: readonly number[];
-	sources: readonly FinanceStatsSourceCard[];
+	sources: readonly SourceCard[];
 	debtChart: DebtChartModel | null;
 	debtZeroNote: ZeroIndicatorNoteModel | null;
 	euroDebt: EuroDebtPanelModel | null;
@@ -427,7 +337,7 @@ export function populationCensusBreakMarks(
 	unit: FinanceIndicatorUnit,
 	population: Population | null,
 	locale: Locale,
-): CensusBreakMark[] {
+): ChartBreakMarker[] {
 	if (unit !== "EUR_per_resident" || years.length < 2 || !population?.censuses?.length) {
 		return [];
 	}
@@ -435,7 +345,7 @@ export function populationCensusBreakMarks(
 	const maxYear = Math.max(...years);
 	const fsCopy = copy[locale].financeStats;
 	const seen = new Set<number>();
-	const out: CensusBreakMark[] = [];
+	const out: ChartBreakMarker[] = [];
 	for (const census of population.censuses) {
 		const year = census.census_year ?? census.transition_year;
 		if (year === null || year <= minYear || year > maxYear || seen.has(year)) continue;
@@ -457,13 +367,13 @@ export function extractSeriesBreaks(
 	series: Pick<FinanceIndicatorSeries, "breaks" | "values"> | null | undefined,
 	locale: Locale,
 	spanOverride?: { minYear: number; maxYear: number },
-): ResolvedSeriesBreak[] {
+): DocumentedSeriesBreak[] {
 	if (!series?.breaks || series.breaks.length === 0) return [];
 	const years = series.values.map((v) => v.fiscal_year);
 	const minYear = spanOverride?.minYear ?? (years.length > 0 ? Math.min(...years) : Number.POSITIVE_INFINITY);
 	const maxYear = spanOverride?.maxYear ?? (years.length > 0 ? Math.max(...years) : Number.NEGATIVE_INFINITY);
 	const fsCopy = copy[locale].financeStats;
-	const out: ResolvedSeriesBreak[] = [];
+	const out: DocumentedSeriesBreak[] = [];
 	const seen = new Set<string>();
 	for (const brk of [...series.breaks].sort((a, b) => a.fiscal_year - b.fiscal_year || a.kind.localeCompare(b.kind))) {
 		if (brk.fiscal_year <= minYear || brk.fiscal_year > maxYear) continue;
@@ -485,11 +395,17 @@ export function extractSeriesBreaks(
  * Deduplicate break entries by `(year, text)` across one or more series,
  * ordered chronologically by `year`.
  */
-export function mergeBreakNotes(lists: readonly (readonly ResolvedSeriesBreak[])[]): BreakNoteEntry[] {
+export function mergeBreakNotes(lists: readonly (readonly DocumentedSeriesBreak[])[]): ChartBreakNote[] {
 	const seen = new Set<string>();
-	const out: BreakNoteEntry[] = [];
+	const out: ChartBreakNote[] = [];
 	for (const list of lists) {
 		for (const item of list) {
+			if (typeof item.text !== "string" || item.text.trim().length === 0) {
+				throw new Error(`Documented series break for ${item.year} is missing explanation text`);
+			}
+			if (typeof item.kind !== "string" || item.kind.trim().length === 0) {
+				throw new Error(`Documented series break for ${item.year} is missing kind`);
+			}
 			const key = `${item.year}:${item.text}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
@@ -564,13 +480,13 @@ function resolveSeriesChartBreaks(
 	series: FinanceIndicatorSeries,
 	population: Population | null,
 	locale: Locale,
-): { marks: CensusBreakMark[]; notes: BreakNoteEntry[] } {
+): { marks: ChartBreakMarker[]; notes: ChartBreakNote[] } {
 	const documented = extractSeriesBreaks(series, locale);
 	if (documented.length > 0) {
-		const byYear = new Map<number, CensusBreakMark>();
+		const byYear = new Map<number, ChartBreakMarker>();
 		for (const b of documented) {
 			if (!byYear.has(b.year)) {
-				byYear.set(b.year, { year: b.year, label: b.label, kind: b.kind, text: b.text });
+				byYear.set(b.year, { year: b.year, label: b.label, kind: b.kind });
 			}
 		}
 		return {
@@ -610,7 +526,7 @@ export function buildCombinedTaxRates(
 	const yearsAsc = sharedYearsAsc && sharedYearsAsc.length > 0 ? [...sharedYearsAsc] : ownYearsAsc;
 
 	const allRateValues: number[] = [];
-	const allBreaks: ResolvedSeriesBreak[] = [];
+	const allBreaks: DocumentedSeriesBreak[] = [];
 	const seriesModels: StepChartSeries[] = [];
 	const perYearSource = new Map<number, { kind: "statistics" | "bylaw"; label: string }>();
 	const perYearValues = new Map<number, (FormattedStatValue | null)[]>();
@@ -636,7 +552,7 @@ export function buildCombinedTaxRates(
 
 		const pointByYear = new Map(entry.points.map((pt) => [pt.fiscal_year, pt]));
 
-		const pairBreaks: ResolvedSeriesBreak[] = [];
+		const pairBreaks: DocumentedSeriesBreak[] = [];
 		const seenPairBreak = new Set<string>();
 		for (const brk of entry.breaks) {
 			if (brk.fiscal_year <= ownFirst || brk.fiscal_year > ownLast) continue;
@@ -703,7 +619,7 @@ export function buildCombinedTaxRates(
 	});
 
 	const breakNotes = mergeBreakNotes([allBreaks]);
-	const dedupBreaks: ResolvedSeriesBreak[] = [];
+	const dedupBreaks: ChartBreakMarker[] = [];
 	const seenBreakYear = new Set<number>();
 	for (const b of allBreaks.sort((a, b) => a.year - b.year)) {
 		if (seenBreakYear.has(b.year)) continue;
@@ -711,7 +627,7 @@ export function buildCombinedTaxRates(
 		dedupBreaks.push(b);
 	}
 
-	let sourceTransition: TaxRatesSourceTransition | null = null;
+	let sourceTransition: StepSourceTransition | null = null;
 	const tr = taxRatesHistory.source_transition;
 	if (tr) {
 		const trStatSrc = sourcesByKey.get(tr.from_source_key);
@@ -1145,7 +1061,7 @@ export function selectDebtPerResidentForYear(
 export function buildFinanceStatsSourceFiles(
 	src: FinanceStatsSource,
 	locale: Locale,
-): { files: FinanceStatsSourceFileLink[]; summary: string | null } {
+): { files: SourceFileLink[]; summary: string | null } {
 	const fsCopy = copy[locale].financeStats;
 	const sourceFiles = src.files ?? [];
 	if (sourceFiles.length === 0) {
@@ -1159,7 +1075,7 @@ export function buildFinanceStatsSourceFiles(
 			summary: null,
 		};
 	}
-	const files: FinanceStatsSourceFileLink[] = sourceFiles.map((entry) => {
+	const files: SourceFileLink[] = sourceFiles.map((entry) => {
 		const host = urlHost(entry.official_url);
 		const file = fileNameFromUrl(entry.official_url);
 		const years =
@@ -1199,7 +1115,7 @@ export function prepareFinanceStatsPageModel(
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
 
-	const sources: FinanceStatsSourceCard[] = stats.sources.map((src) => {
+	const sources: SourceCard[] = stats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;

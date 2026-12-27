@@ -1,31 +1,23 @@
 // Pure view-model helpers for the unified "Über die Jahre" / "Over the years"
-// page (`YearsOverview.astro` and `src/components/years/*.astro`).
+// page (`src/views/YearsOverview.astro`).
 // Touches no filesystem or network.
 
-import type { TrendPartItem } from "../components/TrendPartsList.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, tableCsvDataHref } from "../i18n/routes.ts";
 import type { PreparedTrendPage } from "./compare.ts";
-import type { FinanceStatsSourceCard } from "./finance-stats.ts";
-import type { TrendInvestmentsRow } from "./investments.ts";
-import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "./terms.ts";
+import type {
+	ResultAnswerClause,
+	ResultAnswerText,
+	SourceCard,
+	TermTextSegment,
+	TrendInvestmentsRow,
+	TrendPartItem,
+} from "./statement.ts";
+import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
 import { fill } from "./text.ts";
 
 export type YearsCopy = (typeof copy)[Locale];
-
-export interface ResultAnswerClause {
-	short: string;
-	exact: string;
-	heldBack: boolean;
-	heldBackAlt: string;
-}
-
-export interface ResultAnswerText {
-	short: string;
-	exact: string;
-	clauses: readonly ResultAnswerClause[];
-}
 
 function escapeCsvCell(value: string): string {
 	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
@@ -269,12 +261,12 @@ export function buildYearsOverviewTermIds(params: {
 
 /** Resolve finance-statistics source cards for one section's source keys. */
 export function resolveSectionSources(
-	sources: readonly FinanceStatsSourceCard[] | undefined,
+	sources: readonly SourceCard[] | undefined,
 	keys: readonly string[],
-): FinanceStatsSourceCard[] {
+): SourceCard[] {
 	if (!sources || keys.length === 0) return [];
-	const byKey = new Map<string, FinanceStatsSourceCard>(sources.map((s) => [s.key, s]));
-	return keys.map((k) => byKey.get(k)).filter((s): s is FinanceStatsSourceCard => Boolean(s));
+	const byKey = new Map<string, SourceCard>(sources.map((s) => [s.key, s]));
+	return keys.map((k) => byKey.get(k)).filter((s): s is SourceCard => Boolean(s));
 }
 
 /** Split a source label ending in "(… Nachtrag …)" so only the supplement term is annotated. */

@@ -35,132 +35,42 @@ import {
 	type SeriesList,
 } from "./api/index.ts";
 import { canonicalIncomeKindView, canonicalYearView, getNavigableYears } from "./budget.ts";
-import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep, shadeForRank } from "./colours.ts";
+import { INCOME_SLOT, incomeColour, shadeForRank } from "./colours.ts";
 import {
-	type BreakNoteEntry,
 	buildCombinedTaxRates,
 	buildFinanceStatsSourceFiles,
-	type ChartYTick,
 	deduplicateAxisTicks,
 	extractSeriesBreaks,
-	type FinanceStatsSourceCard,
-	type FormattedStatValue,
 	formatExactCsvValue,
 	formatStatValue,
 	mergeBreakNotes,
 	parseExactDecimal,
 	populationCensusBreakMarks,
-	type ResolvedSeriesBreak,
 	readPointExactNumber,
 	type TaxRatesChartModel,
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import type {
+	ChartBreakMarker,
+	ChartYTick,
+	DebtHistorySection,
+	DebtHistoryTableColumn,
+	DebtHistoryTableRow,
+	DocumentedSeriesBreak,
+	HistoryCell,
+	HistoryChartModel,
+	HistoryChartPanel,
+	HistoryGapRange,
+	HistorySeries,
+	SourceCard,
+} from "./statement.ts";
 import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every long-series chart on `/verlauf/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;
 export const SHARED_PAD_LEFT = 118;
 export const SHARED_PAD_RIGHT = 32;
-
-export type HistorySeriesKind = "stat" | "stat-alt" | "accounts" | "overview-result" | "plan";
-
-export interface HistoryPoint {
-	year: number;
-	value: number | null;
-	display: string | null;
-	exact: string | null;
-	markAlt: string;
-	isPlan?: boolean;
-	isGap?: boolean;
-}
-
-export interface HistorySeries {
-	id: string;
-	label: string;
-	unitLabel: string;
-	colorSlot: ChartSlot;
-	colorShade: ShadeStep;
-	lineStyle: "solid" | "dashed" | "dotted";
-	markerShape: "circle" | "square" | "diamond" | "triangle";
-	seriesKind: HistorySeriesKind;
-	/** Standalone points (e.g. planned budget year) are never connected by a line to results. */
-	connectLine: boolean;
-	breakYears: readonly number[];
-	gapYears: readonly number[];
-	points: readonly HistoryPoint[];
-}
-
-export interface HistoryBreakMarker {
-	year: number;
-	label: string;
-	kind: string;
-}
-
-export interface HistoryGapRange {
-	fromYear: number;
-	toYear: number;
-	label: string;
-}
-
-export interface HistoryChartPanel {
-	id: string;
-	title?: string;
-	unitLabel: string;
-	yTicks: readonly ChartYTick[];
-	series: readonly HistorySeries[];
-	breaks: readonly HistoryBreakMarker[];
-	gapYears: readonly number[];
-	gapRange?: HistoryGapRange | null;
-}
-
-export interface HistoryChartModel {
-	captionTitle: string;
-	description: string;
-	altSentence: string;
-	years: readonly number[];
-	panels: readonly HistoryChartPanel[];
-	breakNotes: readonly BreakNoteEntry[];
-	gapNote?: string | null;
-	hasPlanMarkers: boolean;
-	hasAccountsSeries: boolean;
-	hasGapLabels: boolean;
-}
-
-/** Cell state distinguishing a real value, a mid-series missing gap ("fehlt"), and before/after coverage ("–"). */
-export type HistoryCell =
-	| { state: "value"; formatted: FormattedStatValue }
-	| { state: "missing" }
-	| { state: "not_collected" };
-
-export interface DebtHistoryTableRow {
-	year: number;
-	totalEur: HistoryCell;
-	nonPublicEur: HistoryCell;
-	wegweiserPerResident: HistoryCell;
-	statOfficePerResident: HistoryCell;
-	breakNotes: readonly string[];
-}
-
-export interface DebtHistorySection {
-	heading: string;
-	sentence: string;
-	chart: HistoryChartModel;
-	sharedYearDiffNote: string | null;
-	nonPublicNote: string | null;
-	colTotalLabel: string | null;
-	colNonPublicLabel: string | null;
-	colWegweiserLabel: string | null;
-	colStatPerResLabel: string | null;
-	tableTitle: string;
-	tableRegionLabel: string;
-	tableCaption: string;
-	tableRows: readonly DebtHistoryTableRow[];
-	hasAnyBreaks: boolean;
-	sourceKeys: readonly string[];
-	csvHref: string;
-	csvFileName: string;
-}
 
 export interface TaxHistoryTableRow {
 	year: number;
@@ -257,7 +167,7 @@ export interface DevelopmentPageModel {
 	chartWidth: number;
 	chartPadLeft: number;
 	chartPadRight: number;
-	sources: readonly FinanceStatsSourceCard[];
+	sources: readonly SourceCard[];
 	debt: DebtHistorySection | null;
 	taxes: TaxHistorySection | null;
 	taxRates: TaxRatesHistorySection | null;
@@ -348,10 +258,13 @@ function buildCsvHref(headers: readonly string[], rows: readonly (readonly strin
 	return tableCsvDataHref(`\uFEFF${lines.join("\r\n")}\r\n`);
 }
 
-function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, locale: Locale): ResolvedSeriesBreak[] {
+function extractBudgetHistoryBreaks(
+	breaks: readonly SeriesBreak[] | undefined,
+	locale: Locale,
+): DocumentedSeriesBreak[] {
 	if (!breaks || breaks.length === 0) return [];
 	const dev = copy[locale].development;
-	const out: ResolvedSeriesBreak[] = [];
+	const out: DocumentedSeriesBreak[] = [];
 	const seen = new Set<string>();
 	for (const brk of [...breaks].sort((a, b) => a.fiscal_year - b.fiscal_year)) {
 		const text = (locale === "de" ? brk.text_de : brk.text_en).trim();
@@ -368,12 +281,8 @@ function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, 
 	return out;
 }
 
-function dedupBreakMarkers(
-	breaks: readonly ResolvedSeriesBreak[],
-	minYear: number,
-	maxYear: number,
-): HistoryBreakMarker[] {
-	const byYear = new Map<number, HistoryBreakMarker>();
+function dedupBreakMarkers(breaks: readonly ChartBreakMarker[], minYear: number, maxYear: number): ChartBreakMarker[] {
+	const byYear = new Map<number, ChartBreakMarker>();
 	for (const b of [...breaks].sort((a, b) => a.year - b.year)) {
 		if (b.year <= minYear || b.year > maxYear) continue;
 		if (!byYear.has(b.year)) {
@@ -387,7 +296,7 @@ function resolvePerResidentBreaks(
 	series: FinanceIndicatorSeries | null,
 	population: Population | null,
 	locale: Locale,
-): ResolvedSeriesBreak[] {
+): DocumentedSeriesBreak[] {
 	if (!series) return [];
 	const docBreaks = extractSeriesBreaks(series, locale);
 	if (docBreaks.length > 0) return docBreaks;
@@ -501,7 +410,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 
 	// Build sources cards for `#quelle` straight from `financeStats.sources[].files`.
-	const sources: FinanceStatsSourceCard[] = financeStats.sources.map((src) => {
+	const sources: SourceCard[] = financeStats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
@@ -871,29 +780,51 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const debtYearsAsc: number[] = [];
 		for (let y = debtMin; y <= debtMax; y++) debtYearsAsc.push(y);
 
+		const debtColumns: DebtHistoryTableColumn[] = [];
+		if (debtTotal) {
+			debtColumns.push({ key: "total", label: seriesLabel(debtTotal, locale) });
+		}
+		if (debtNonPublic) {
+			debtColumns.push({ key: "non_public", label: seriesLabel(debtNonPublic, locale) });
+		}
+		if (debtWegweiser) {
+			debtColumns.push({
+				key: "wegweiser_per_resident",
+				label: `${seriesLabel(debtWegweiser, locale)} (${sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? ""})`,
+			});
+		}
+		if (debtStatPerRes) {
+			debtColumns.push({
+				key: "stat_office_per_resident",
+				label: `${seriesLabel(debtStatPerRes, locale)} (${sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? ""})`,
+			});
+		}
+
 		const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => {
 			const tp = totalPtMap.get(year);
 			const npp = nonPublicPtMap.get(year);
 			const wp = wegPtMap.get(year);
 			const sp = statPerResPtMap.get(year);
+			const cells: HistoryCell[] = [];
+			if (debtTotal) {
+				cells.push(buildHistoryCell(year, tp ? readPointExactNumber(tp) : undefined, "EUR", locale, totalSpan));
+			}
+			if (debtNonPublic) {
+				cells.push(buildHistoryCell(year, npp ? readPointExactNumber(npp) : undefined, "EUR", locale, nonPublicSpan));
+			}
+			if (debtWegweiser) {
+				cells.push(
+					buildHistoryCell(year, wp ? readPointExactNumber(wp) : undefined, "EUR_per_resident", locale, wegSpan),
+				);
+			}
+			if (debtStatPerRes) {
+				cells.push(
+					buildHistoryCell(year, sp ? readPointExactNumber(sp) : undefined, "EUR_per_resident", locale, statPerResSpan),
+				);
+			}
 			return {
 				year,
-				totalEur: buildHistoryCell(year, tp ? readPointExactNumber(tp) : undefined, "EUR", locale, totalSpan),
-				nonPublicEur: buildHistoryCell(year, npp ? readPointExactNumber(npp) : undefined, "EUR", locale, nonPublicSpan),
-				wegweiserPerResident: buildHistoryCell(
-					year,
-					wp ? readPointExactNumber(wp) : undefined,
-					"EUR_per_resident",
-					locale,
-					wegSpan,
-				),
-				statOfficePerResident: buildHistoryCell(
-					year,
-					sp ? readPointExactNumber(sp) : undefined,
-					"EUR_per_resident",
-					locale,
-					statPerResSpan,
-				),
+				cells,
 				breakNotes: debtBreaksByYear.get(year) ?? [],
 			};
 		});
@@ -950,14 +881,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			},
 			sharedYearDiffNote,
 			nonPublicNote,
-			colTotalLabel: debtTotal ? seriesLabel(debtTotal, locale) : null,
-			colNonPublicLabel: debtNonPublic ? seriesLabel(debtNonPublic, locale) : null,
-			colWegweiserLabel: debtWegweiser
-				? `${seriesLabel(debtWegweiser, locale)} (${sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? ""})`
-				: null,
-			colStatPerResLabel: debtStatPerRes
-				? `${seriesLabel(debtStatPerRes, locale)} (${sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? ""})`
-				: null,
+			columns: debtColumns,
 			tableTitle: dev.q1TableTitle,
 			tableRegionLabel: dev.q1TableRegion,
 			tableCaption: dev.q1TableCaption,
@@ -1012,8 +936,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	if (hasAnyTaxEurData) {
 		const taxSeriesList: HistorySeries[] = [];
 		const allTaxEurVals: number[] = [];
-		const taxChartBreakLists: ResolvedSeriesBreak[][] = [];
-		const taxTableBreakLists: ResolvedSeriesBreak[][] = [];
+		const taxChartBreakLists: DocumentedSeriesBreak[][] = [];
+		const taxTableBreakLists: DocumentedSeriesBreak[][] = [];
 		if (overviewBreaks.length > 0 && resolvedTaxSpecs.some((r) => r.ovResultMap.size > 0 || r.ovPlanMap.size > 0)) {
 			taxTableBreakLists.push(overviewBreaks);
 		}

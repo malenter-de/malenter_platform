@@ -58,53 +58,18 @@ import {
 } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
 import { findIncomeKindByRow, hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
+import type {
+	FallbackParts,
+	YearMenuGroup,
+	YearMenuItem,
+	YearNeighborLink,
+	YearPlanningMenuItem,
+} from "./statement.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear } from "./topics.ts";
 
 /** Threshold above which the year list groups entries under one heading per decade. */
 export const DECADE_GROUP_THRESHOLD = 12;
-
-export interface FallbackParts {
-	before: string;
-	target?: string;
-	targetLang?: string;
-	after: string;
-}
-
-export interface YearNeighborLink {
-	year: number;
-	href: string;
-	isFallback: boolean;
-	statusLabel: string;
-	fallbackText?: string;
-	/** Always set so screen readers hear year, target status word, and any fallback target. */
-	ariaLabel: string;
-}
-
-export interface YearMenuItem {
-	year: number;
-	basis: PageBasis;
-	status: "actual" | "plan";
-	statusLabel: string;
-	href: string;
-	isCurrent: boolean;
-	isFallback: boolean;
-	fallbackText?: string;
-	fallbackParts?: FallbackParts;
-	/** Set on fallback links so assistive tech reads year, status and the named fallback target. */
-	ariaLabel?: string;
-}
-
-export interface YearMenuGroup {
-	decade: number;
-	heading: string;
-	items: YearMenuItem[];
-}
-
-export interface YearPlanningMenuItem {
-	year: number;
-	statusLabel: string;
-}
 
 export interface PlanHeaderData {
 	/** Active fiscal year on year/level/unit pages; null on pages without a current year. */

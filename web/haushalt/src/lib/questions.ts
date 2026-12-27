@@ -54,7 +54,6 @@ import {
 	PICTURE_ANCHOR,
 	selectOverviewHighlights,
 } from "./budget.ts";
-import type { CashHistoryModel } from "./cash.ts";
 import { buildDataGaps, type DataGapItem, findDataGap } from "./data-gaps.ts";
 import { formatStatValue, parseExactDecimal, selectNewestDebtPerResident } from "./finance-stats.ts";
 import {
@@ -84,6 +83,7 @@ import {
 	TOPICS_REFREEZE_HINT,
 } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
+import type { CashHistoryModel } from "./statement.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, topicDisplayName } from "./topics.ts";

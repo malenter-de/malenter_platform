@@ -42,11 +42,11 @@ import {
 	hasPlanView,
 	indexLensTree,
 	MAX_INDIVIDUAL_SEGMENTS,
-	MAX_SHADED_SEGMENTS,
 	resolveDepartmentUnitRedirectSlug,
 	selectStartYear,
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
+import { MAX_SHADED_SEGMENTS } from "../src/lib/colours.ts";
 import { formatEuroPlain, formatPartShare } from "../src/lib/format.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";

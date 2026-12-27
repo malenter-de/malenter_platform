@@ -3,7 +3,7 @@
 // (Reqs 1, 4, 5, 8). Receives pre-formatted strings and CSV data URI from
 // src/lib/accounts-items.ts; imports no catalogue or formatter.
 
-import type { PreparedAccountsItemsTable } from "../lib/accounts-items.ts";
+import type { PreparedAccountsItemsTable } from "../lib/statement.ts";
 
 interface Props {
 	model: PreparedAccountsItemsTable;

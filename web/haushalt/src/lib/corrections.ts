@@ -31,6 +31,15 @@ import type {
 } from "./api/index.ts";
 import { type ColumnRef, type DeptRedirectContext, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
+import type {
+	CorrectionDataLink,
+	CorrectionNoticeLine,
+	CorrectionTableRow,
+	FoldableCorrectionDisclosure,
+	FoldableCorrectionGroupEntry,
+	MovedRefileLine,
+	SummaryUnitLink,
+} from "./statement.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 function formatDocKindYear(kind: string, planYear: number, locale: Locale): string {
@@ -52,50 +61,6 @@ function resolveUnitDisplayLabel(node: Node, locale: Locale): { label: string; l
 		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
 	}
 	return { label: node.label, labelLang: locale === "de" ? undefined : "de" };
-}
-
-export interface CorrectionNoticeLine {
-	kind?: Correction["kind"];
-	contextUnitName?: string;
-	contextUnitLang?: string;
-	contextStatement?: string;
-	beforePage: string;
-	pageLabel: string;
-	pageHref: string;
-	pageAriaLabel: string;
-	afterPageBeforeQuote: string;
-	quotedText?: string;
-	quotedLang?: string;
-	afterQuote: string;
-	note: string;
-	noteLang?: string;
-}
-
-export interface SummaryUnitLink {
-	/** The unit the link leads to, so that a cause names only the units it touches. */
-	unit?: { slug: string; level: string; key: string | null };
-	label: string;
-	labelLang?: string;
-	href: string;
-	ariaLabel?: string;
-}
-
-export interface CorrectionDataLink {
-	href: string;
-	label: string;
-	ariaLabel: string;
-}
-
-export interface MovedRefileLine {
-	beforePage: string;
-	pageLabel: string;
-	pageHref: string;
-	pageAriaLabel: string;
-	betweenPageAndUnit: string;
-	unitLabel: string;
-	unitLabelLang?: string;
-	unitHref: string;
-	afterUnit: string;
 }
 
 /** Look up one document's precomputed caveat entry in `getCaveats` by SHA-256. */
@@ -702,52 +667,6 @@ export function formatWholeBudgetFinancialDiffNotice(
 			items,
 		}),
 	);
-}
-
-export interface CorrectionTableRow {
-	kind: Correction["kind"];
-	rowLabel: string;
-	rowLabelLang?: string;
-	printedText: string;
-	printedLang?: string;
-	shownText: string;
-	shownLang?: string;
-	pageLabel: string;
-	pageHref: string;
-	pageAriaLabel: string;
-}
-
-export interface FoldableCorrectionGroupEntry {
-	id: string;
-	domKey?: string;
-	year?: number;
-	years?: readonly number[];
-	docPlanYear?: number;
-	docLabel: string;
-	title?: string;
-	titleLang?: string;
-	explanation: string;
-	explanationLang?: string;
-	impactSuffix?: string;
-	unitLinks?: readonly SummaryUnitLink[];
-	rows: readonly CorrectionTableRow[];
-}
-
-export interface FoldableCorrectionDisclosure {
-	summary: string;
-	placement: "above" | "below";
-	isWholeDiff?: boolean;
-	groups: readonly FoldableCorrectionGroupEntry[];
-	plainNotes: readonly string[];
-	dataLinks: readonly CorrectionDataLink[];
-	tableHeaders: {
-		row: string;
-		printed: string;
-		shown: string;
-		page: string;
-	};
-	tableAriaLabel: string;
-	affectedUnitsPrefix: string;
 }
 
 export interface PageCorrectionSource {

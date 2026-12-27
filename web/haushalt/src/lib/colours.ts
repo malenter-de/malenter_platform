@@ -11,8 +11,17 @@
 //   slot ("neutral", backed by --hh-whole / --arbo-cat-slate), with shade steps
 //   1..5 cycling by rank for department entries — never slots 1..8.
 
-import type { Node } from "./api/index.ts";
-import type { LensIndex } from "./budget.ts";
+export interface ColourNodeLike {
+	readonly id: string;
+	readonly parent: string | null;
+	readonly code?: string | null;
+}
+
+export interface ColourTreeLike {
+	readonly lens: string;
+	readonly root: { readonly id: string };
+	readonly byId: ReadonlyMap<string, ColourNodeLike>;
+}
 
 export const AREA_SLOTS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 export type AreaSlot = (typeof AREA_SLOTS)[number];
@@ -45,7 +54,7 @@ export function incomeColour(rank?: number): NodeColour {
  * Return the fixed chart slot for a top-level task node from its one-segment
  * product-framework code ("1".."7"), or "unassigned" when no such code is present.
  */
-export function areaSlot(node: Pick<Node, "code"> | null | undefined): AreaSlot | "unassigned" {
+export function areaSlot(node: { readonly code?: string | null } | null | undefined): AreaSlot | "unassigned" {
 	const code = node?.code?.trim();
 	if (code && SINGLE_SEGMENT_AREA_CODE.test(code)) {
 		return code as AreaSlot;
@@ -67,7 +76,7 @@ export function shadeForRank(rank: number): ShadeStep {
  * - "task" lens top-level node: areaSlot(node), base colour (no shade).
  * - "task" lens descendant: areaSlot(topAncestor), plus shade step when rank is provided.
  */
-export function nodeColour(index: LensIndex, nodeId: string, rank?: number): NodeColour {
+export function nodeColour(index: ColourTreeLike, nodeId: string, rank?: number): NodeColour {
 	if (index.lens === "department") {
 		return rank !== undefined ? { slot: "neutral", shade: shadeForRank(rank) } : { slot: "neutral" };
 	}
@@ -76,7 +85,7 @@ export function nodeColour(index: LensIndex, nodeId: string, rank?: number): Nod
 		return { slot: "neutral" };
 	}
 
-	const chain: Node[] = [];
+	const chain: ColourNodeLike[] = [];
 	let current = index.byId.get(nodeId);
 	while (current) {
 		chain.unshift(current);

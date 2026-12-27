@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 
@@ -40,6 +40,10 @@ async function loadBarRow() {
 		["./Term.svelte", termUrl],
 	]);
 	let code = compiled.js.code;
+	code = code.replace(/(from\s+)["'](\.[^"']+\.ts)["']/g, (_, from, relSpec) => {
+		const target = path.resolve(path.dirname(componentPath), relSpec);
+		return `${from}${JSON.stringify(pathToFileURL(target).href)}`;
+	});
 	for (const [specifier, resolved] of replacements) {
 		code = code
 			.replaceAll(`'${specifier}'`, JSON.stringify(resolved))

@@ -1813,18 +1813,146 @@ _CAVEATS_SCOPE_QUICK_TOKENS: tuple[str, ...] = (
 )
 
 
+_JS_REGEX_PREFIX_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "return",
+        "case",
+        "throw",
+        "in",
+        "of",
+        "typeof",
+        "void",
+        "delete",
+        "yield",
+        "await",
+        "else",
+        "do",
+        "new",
+    }
+)
+_JS_REGEX_PREFIX_CHARS: frozenset[str] = frozenset("=([{,;:?!&|^~+-*%<>\n")
+
+
+def _can_start_js_regex(out: list[str]) -> bool:
+    """Return True when the preceding non-space token allows a JS regex literal."""
+    idx = len(out) - 1
+    while idx >= 0 and out[idx] in " \t\r":
+        idx -= 1
+    if idx < 0:
+        return True
+    ch = out[idx]
+    if ch in _JS_REGEX_PREFIX_CHARS:
+        return True
+    if ch.isalnum() or ch in "_$":
+        end = idx + 1
+        while idx >= 0 and (out[idx].isalnum() or out[idx] in "_$"):
+            idx -= 1
+        word = "".join(out[idx + 1 : end])
+        return word in _JS_REGEX_PREFIX_KEYWORDS
+    return False
+
+
 def _strip_js_comments_preserving_lines(text: str) -> str:
-    """Blank out block comments and full-line ``//`` comments while keeping line numbers."""
-    # Replace /* ... */ with equivalent newline count so line numbers match.
-    no_block = re.sub(
-        r"/\*[\s\S]*?\*/",
-        lambda m: "\n" * m.group(0).count("\n"),
-        text,
-    )
+    """Blank out JS/TS block and line comments without breaking strings or regexes."""
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+
+        # Block comment: preserve newline count so line numbers stay exact.
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                out.append("\n" * text[i:].count("\n"))
+                break
+            out.append("\n" * text[i : end + 2].count("\n"))
+            i = end + 2
+            continue
+
+        # Line comment: drop until newline.
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i + 2)
+            if end == -1:
+                break
+            i = end
+            continue
+
+        # Single- or double-quoted string literal.
+        if ch in ("'", '"'):
+            quote = ch
+            start = i
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                if c == "\n":
+                    break
+                i += 1
+            out.extend(text[start:i])
+            continue
+
+        # Template literal (may span lines).
+        if ch == "`":
+            start = i
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "`":
+                    i += 1
+                    break
+                i += 1
+            out.extend(text[start:i])
+            continue
+
+        # Regular expression literal (cannot start with // or /*, handled above).
+        if ch == "/" and _can_start_js_regex(out):
+            start = i
+            i += 1
+            in_class = False
+            closed = False
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "\n":
+                    break
+                if c == "[":
+                    in_class = True
+                elif c == "]":
+                    in_class = False
+                elif c == "/" and not in_class:
+                    i += 1
+                    while i < n and text[i].isalpha():
+                        i += 1
+                    closed = True
+                    break
+                i += 1
+            if closed:
+                out.extend(text[start:i])
+                continue
+            # Not a valid single-line regex literal (e.g. division); rewind.
+            out.append("/")
+            i = start + 1
+            continue
+
+        out.append(ch)
+        i += 1
+
+    stripped = "".join(out)
     cleaned_lines: list[str] = []
-    for line in no_block.splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith("//") or stripped.startswith("<!--"):
+    for line in stripped.splitlines():
+        if line.lstrip().startswith("<!--"):
             cleaned_lines.append("")
         else:
             cleaned_lines.append(line)
@@ -3628,6 +3756,188 @@ def check_core_dataset_names() -> None:
         sys.exit(1)
 
 
+_COMPONENT_IMPORT_CODE_SUFFIXES = frozenset(
+    {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".astro", ".svelte", ".css"}
+)
+_COMPONENT_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+_COMPONENT_REQUIRE_RE = re.compile(r"""\brequire\s*\(\s*["'`]([^"'`]+)["'`]\s*\)""")
+_COMPONENT_JSDOC_BLOCK_RE = re.compile(r"/\*\*[\s\S]*?\*/")
+_COMPONENT_JSDOC_IMPORT_RE = re.compile(
+    r"""(?:\bimport\s*\(\s*["']([^"']+)["']\s*\)|@import\b[^\n*]*\bfrom\s+["']([^"']+)["'])"""
+)
+# Pure neutral helpers reachable from web/haushalt/src/components/. Every file
+# in this set is itself scanned so no transitive import of api/ or a dataset
+# module can slip through a helper.
+_COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
+    {
+        "web/haushalt/src/lib/text.ts",
+        "web/haushalt/src/lib/label-rows.ts",
+        "web/haushalt/src/lib/colours.ts",
+        "web/haushalt/src/lib/licences.ts",
+        "web/haushalt/src/lib/search-core.js",
+        "web/haushalt/src/lib/search-core.d.ts",
+        "web/haushalt/src/i18n/locales.ts",
+    }
+)
+_STATEMENT_SHAPE_PATH = "web/haushalt/src/lib/statement.ts"
+_COMPONENT_ALLOWED_EXTERNAL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*(?:/[A-Za-z0-9._-]+)*$")
+
+# Files under web/haushalt/src/components/ temporarily permitted to import a
+# dataset module or API type, keyed by repo-relative path -> reason. Stale
+# entries fail the gate so this list may only shrink.
+ALLOWED_COMPONENT_IMPORT_EXCEPTIONS: dict[str, str] = {}
+
+
+def _resolve_haushalt_import_rel(root: Path, file_path: Path, spec: str) -> str | None:
+    """Resolve a relative or alias import inside ``web/haushalt`` to a repo-relative POSIX path."""
+    root_resolved = root.resolve()
+    probe = spec.split("?", 1)[0].split("#", 1)[0]
+    if probe.startswith("."):
+        target = (file_path.parent / probe).resolve()
+    elif probe.startswith(("/", "~/", "@/")):
+        trimmed = probe.lstrip("/~@")
+        if trimmed.startswith("src/"):
+            target = (root_resolved / "web/haushalt" / trimmed).resolve()
+        else:
+            target = (root_resolved / "web/haushalt/src" / trimmed).resolve()
+    else:
+        return None
+    try:
+        return target.relative_to(root_resolved).as_posix()
+    except ValueError:
+        return target.as_posix()
+
+
+def _is_allowed_component_target(
+    rel_target: str,
+    *,
+    allow_components_and_styles: bool,
+    allow_statement_shape: bool,
+) -> bool:
+    """Return whether a resolved repo-relative import target is permitted."""
+    if allow_components_and_styles and (
+        rel_target.startswith("web/haushalt/src/components/")
+        or rel_target.startswith("web/haushalt/src/styles/")
+    ):
+        return True
+    allowed = set(_COMPONENT_NEUTRAL_HELPER_PATHS)
+    if allow_statement_shape:
+        allowed.add(_STATEMENT_SHAPE_PATH)
+    if rel_target in allowed:
+        return True
+    # Also permit extensionless TS/JS imports pointing to an allowed neutral helper.
+    return any(f"{rel_target}{ext}" in allowed for ext in (".ts", ".js", ".d.ts"))
+
+
+def find_component_import_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[str, str] = ALLOWED_COMPONENT_IMPORT_EXCEPTIONS,
+) -> list[str]:
+    """Refuse API-type and dataset-module imports in ``web/haushalt/src/components/``, ``statement.ts`` and neutral helpers.
+
+    Components may import only ``src/lib/statement.ts``, pure neutral helpers
+    (``text``, ``label-rows``, ``colours``, ``licences``, ``search-core``,
+    ``i18n/locales``), shared styles, standard external packages (such as
+    ``d3-scale`` or ``d3-shape``), and other components. ``src/lib/statement.ts``
+    and every allowed neutral helper may import only pure neutral helpers.
+    """
+    violations: list[str] = []
+    for rel_path, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(
+                f"ALLOWED_COMPONENT_IMPORT_EXCEPTIONS[{rel_path!r}] has an empty reason"
+            )
+
+    matched_exceptions: set[str] = set()
+    scan_targets: list[tuple[Path, bool, bool]] = []
+    components_dir = root / "web/haushalt/src/components"
+    if components_dir.is_dir():
+        for file_path in sorted(components_dir.rglob("*")):
+            if not file_path.is_file() or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES:
+                continue
+            rel_parts = file_path.relative_to(components_dir).parts
+            if any(part in _COMPONENT_IMPORT_SKIP_DIRS for part in rel_parts):
+                continue
+            scan_targets.append((file_path, True, True))
+
+    statement_file = root / _STATEMENT_SHAPE_PATH
+    if statement_file.is_file():
+        scan_targets.append((statement_file, False, False))
+
+    for helper_rel in sorted(_COMPONENT_NEUTRAL_HELPER_PATHS):
+        helper_file = root / helper_rel
+        if helper_file.is_file():
+            scan_targets.append((helper_file, False, False))
+
+    for file_path, allow_components_and_styles, allow_statement_shape in scan_targets:
+        rel_path = file_path.relative_to(root).as_posix()
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        code_text = _strip_js_comments_preserving_lines(raw_text)
+        specs = _iter_wahlen_import_specs(code_text)
+        for req_match in _COMPONENT_REQUIRE_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, req_match.start()) + 1
+            specs.append((lineno, req_match.group(1)))
+        for block_match in _COMPONENT_JSDOC_BLOCK_RE.finditer(raw_text):
+            block_start = block_match.start()
+            for jsdoc_match in _COMPONENT_JSDOC_IMPORT_RE.finditer(block_match.group(0)):
+                spec = next(g for g in jsdoc_match.groups() if g is not None)
+                lineno = raw_text.count("\n", 0, block_start + jsdoc_match.start()) + 1
+                specs.append((lineno, spec))
+
+        file_violations: list[str] = []
+        for lineno, spec in sorted(specs):
+            # Ignore CSS data/hash URLs (e.g. url(#clip) or url(data:...))
+            if spec.startswith(("#", "data:", "http://", "https://")):
+                continue
+            rel_target = _resolve_haushalt_import_rel(root, file_path, spec)
+            if rel_target is not None:
+                if _is_allowed_component_target(
+                    rel_target,
+                    allow_components_and_styles=allow_components_and_styles,
+                    allow_statement_shape=allow_statement_shape,
+                ):
+                    continue
+                file_violations.append(
+                    f"{rel_path}:{lineno}: forbidden import {spec!r} (resolves to {rel_target!r}); "
+                    "components may import only src/lib/statement.ts, neutral helpers, styles and other components"
+                )
+            elif not _COMPONENT_ALLOWED_EXTERNAL_RE.match(spec) or spec.startswith(
+                ("haushalt/", "@haushalt/", "src/")
+            ):
+                file_violations.append(
+                    f"{rel_path}:{lineno}: forbidden non-external import {spec!r}; "
+                    "components may import only src/lib/statement.ts, neutral helpers, styles and other components"
+                )
+
+        if file_violations:
+            if rel_path in allowed_exceptions:
+                matched_exceptions.add(rel_path)
+            else:
+                violations.extend(file_violations)
+
+    for stale_path in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_component_imports() -> None:
+    """Gate stage refusing API-type and dataset-module imports in web/haushalt/src/components/."""
+    violations = find_component_import_violations(PROJECT_ROOT)
+    if violations:
+        print("forbidden dataset or API imports found in web/haushalt/src/components/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 # Intentional Holdings Overviews exceptions keyed by (repo-relative path, rule name) -> reason.
 # Stale entries fail the gate so this list may only shrink.
 ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS: dict[tuple[str, str], str] = {}
@@ -3924,6 +4234,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("File Length", check_file_length),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
     ("Termine Shared Boundary", check_termine_shared_boundary),
+    ("Component Imports", check_component_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -3937,6 +4248,7 @@ STAGE_GROUPS: dict[str, str] = {
     "File Length": "repo",
     "Wahlen Shared Imports": "repo",
     "Termine Shared Boundary": "repo",
+    "Component Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -4013,6 +4325,12 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Wahlen Shared Imports": [
         "scripts/project_checks.py",
         "web/wahlen/**",
+    ],
+    "Component Imports": [
+        "scripts/project_checks.py",
+        "web/haushalt/src/components/**",
+        "web/haushalt/src/lib/statement.ts",
+        *sorted(_COMPONENT_NEUTRAL_HELPER_PATHS),
     ],
 }
 TYPE_TARGETS: list[Path] = []

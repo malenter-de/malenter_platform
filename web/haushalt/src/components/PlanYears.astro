@@ -6,44 +6,17 @@
 // neighbour links and a "Jahr wählen" / "Choose a year" summary.
 // Works without JavaScript; all texts and URLs come from the caller (no
 // catalogue or formatter imports).
-import type { FallbackParts, YearPlanningMenuItem } from "../lib/plan-header.ts";
-
-interface NeighborLink {
-	year: number;
-	href: string;
-	isFallback: boolean;
-	statusLabel: string;
-	fallbackText?: string;
-	ariaLabel: string;
-}
-
-interface MenuItem {
-	year: number;
-	status: "actual" | "plan";
-	statusLabel: string;
-	href: string;
-	isCurrent: boolean;
-	isFallback: boolean;
-	fallbackText?: string;
-	fallbackParts?: FallbackParts;
-	ariaLabel?: string;
-}
-
-interface DecadeGroup {
-	decade: number;
-	heading: string;
-	items: readonly MenuItem[];
-}
+import type { YearMenuGroup, YearMenuItem, YearNeighborLink, YearPlanningMenuItem } from "../lib/statement.ts";
 
 interface Props {
 	label: string;
 	currentYear: number | null;
 	chooseYearLabel: string;
 	allYearsHeading: string;
-	prevNeighbor: NeighborLink | null;
-	nextNeighbor: NeighborLink | null;
-	items: readonly MenuItem[];
-	decadeGroups: readonly DecadeGroup[];
+	prevNeighbor: YearNeighborLink | null;
+	nextNeighbor: YearNeighborLink | null;
+	items: readonly YearMenuItem[];
+	decadeGroups: readonly YearMenuGroup[];
 	planningSeparatorLabel?: string;
 	planningItems?: readonly YearPlanningMenuItem[];
 }

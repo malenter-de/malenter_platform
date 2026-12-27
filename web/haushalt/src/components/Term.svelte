@@ -4,7 +4,7 @@
 // one-sentence explanation and a link ("im Glossar" / "in the glossary") to the
 // term's anchor on /glossar/ (/en/glossary/). Works without JavaScript, closes
 // on Escape and light-dismiss outside click. Imports no catalogue or formatter.
-import type { TermPopoverData } from "../lib/terms.ts";
+import type { TermPopoverData } from "../lib/statement.ts";
 
 interface Props {
 	data: TermPopoverData;

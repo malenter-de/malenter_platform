@@ -9,8 +9,8 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import type { CashChartModel, CashPoint } from "../lib/cash.ts";
 import { SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
+import type { CashChartModel, CashPoint } from "../lib/statement.ts";
 
 interface Props {
 	idPrefix: string;

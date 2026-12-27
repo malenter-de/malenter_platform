@@ -30,8 +30,8 @@ import {
 	prepareIncomeKindItemsCourse,
 	prepareIncomeOverviewExplorer,
 } from "../src/lib/income.ts";
+import { assertNoEqualSupplementNoticeStrings } from "../src/lib/statement.ts";
 import {
-	assertNoEqualSupplementNoticeStrings,
 	buildMultiYearSupplementNotice,
 	formatChildrenSupplementNotice,
 	formatTopicPartsSupplementNotice,

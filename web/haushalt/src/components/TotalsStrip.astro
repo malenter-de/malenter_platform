@@ -3,9 +3,8 @@
 // and income overview (IncomeOverview): each item carries its short amount, the exact
 // amount in title + sr-only, and a per-resident line via PerResidentAmount wherever
 // >= 1 EUR/resident. Imports no catalogue or formatter.
-import { appendSegmentTrailingPunct } from "../lib/terms.ts";
+import { appendSegmentTrailingPunct, type TotalsStripItem } from "../lib/statement.ts";
 import { glueInlineMiddots, INLINE_SEP_GLUE } from "../lib/text.ts";
-import type { TotalsStripItem } from "../lib/view-helpers.ts";
 import InlinePart from "./InlinePart.astro";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";

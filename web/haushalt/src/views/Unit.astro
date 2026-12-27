@@ -29,12 +29,9 @@ import {
 	dataDocumentsRoute,
 	directoryRoute,
 	type GlossaryTermId,
-	glossaryAnchor,
 	investmentsRoute,
 	latestFrozenApiUrl,
 	routes,
-	tableCsvDataHref,
-	tableCsvFileName,
 	unitAlternates,
 	unitRoute,
 	urlHost,
@@ -42,7 +39,6 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	extractUnitCarryoverLine,
 	findPreviousYearRestatement,
@@ -80,8 +76,8 @@ import {
 	PICTURE_ANCHOR,
 	resolveDepartmentUnitRedirectSlug,
 	resolveYearContext,
-	serializeTableCsv,
 } from "../lib/budget.ts";
+import { adaptBudgetUnitStatement, collectUnitTableSupplementSections } from "../lib/budget-statement.ts";
 import { nodeColour } from "../lib/colours.ts";
 import {
 	findNodeComparison,
@@ -107,7 +103,7 @@ import {
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
-import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
+import { formatEuroExact, formatEuroShort, formatShare } from "../lib/format.ts";
 import { findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../lib/held-back.ts";
 import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
@@ -120,7 +116,6 @@ import {
 	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
-	findTableSupplementChanges,
 	findUnitSupplementDetail,
 	formatChangeGroupSupplementNotice,
 	formatChildrenSupplementNotice,
@@ -128,14 +123,12 @@ import {
 	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	formatUnitChartSupplementNotice,
-	formatUnitTableSupplementNotice,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
-	buildCsvHeaders,
 	buildResultBridgeLine,
 	buildTermNotes,
 	buildTotalsStripItems,
@@ -722,91 +715,57 @@ const pageCorrections = collectPageCorrections({
 	locale,
 });
 
-// Build table view models, marking the view's column.
-const preparedTables = detail.tables.map((table) => {
-	const partText = table.detailed
-		? fill(t.unitView.tableCaptionDetailed, { part: table.part })
-		: fill(t.unitView.tableCaptionPart, { part: table.part });
-	const tableSuppChanges = findTableSupplementChanges(unitSuppDetail, table.statement, table.part);
-	const tableHasDerived = Boolean(tableSuppChanges?.any_derived);
-	const pagesText = formatPagesOrDerived(table.pages, locale, formatPages, tableHasDerived);
-	const statementName = isWholeBudget ? t.overallStatements[table.statement] : t.statements[table.statement];
-	const captionTitle =
-		isWholeBudget && !table.detailed && table.part === 1 ? statementName : `${statementName} (${partText})`;
-	// The caption names the unit once, so the cells hold figures only.
-	const captionMeta = pagesText ? `${pagesText} · ${t.unitView.tableAmountsUnit}` : t.unitView.tableAmountsUnit;
-	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
-	const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
-	const validPages = table.pages.filter((p): p is number => typeof p === "number" && p > 0);
-	let hasTruncatedLabel = false;
-	const rows = table.lines.map((line) => {
-		const block = requireRowBlock(line, `unit ${slug} row ${line.row}`);
-		if (line.item !== null) {
-			const formatted = formatApiAccountLabel(line, locale);
-			if (formatted.isTruncatedInPlan) hasTruncatedLabel = true;
-			return {
-				row: line.row,
-				item: line.item,
-				breakdown: line.breakdown,
-				page: line.page ?? undefined,
-				isTotal: line.total,
-				block,
-				groups: line.groups,
-				label: formatted.label,
-				labelLang: formatted.labelLang,
-				amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
-			};
-		}
-		const itemlessFormatted = line.label.trim().length > 0 ? formatApiAccountLabel(line, locale) : null;
-		if (itemlessFormatted?.isTruncatedInPlan) hasTruncatedLabel = true;
-		return {
-			row: line.row,
-			item: line.item,
-			breakdown: line.breakdown,
-			page: line.page ?? undefined,
-			isTotal: line.total,
-			block,
-			groups: line.groups,
-			label: itemlessFormatted?.isTruncatedInPlan ? itemlessFormatted.label : line.label,
-			labelLang: dataLang,
-			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
-		};
-	});
-
-	const tableSuppNotice = formatUnitTableSupplementNotice({
-		planSummary: unitSuppPlan,
-		tableChanges: tableSuppChanges,
-		locale,
-	});
-	const tableSuppTag = tableSuppNotice ? formatSupplementShortTag(tableSuppNotice.supplementNumber, locale) : null;
-	const captionMetaWithSupp = tableSuppTag ? `${captionMeta} · ${tableSuppTag}` : captionMeta;
-
-	return {
-		id: `table-${table.statement}-${table.part}`,
-		statement: table.statement,
-		part: table.part,
-		supplementNotice: tableSuppNotice,
-		captionTitle,
-		captionExplainer: t.statementExplainers[table.statement],
-		captionExplainerSegments: annotateTextWithTerms(t.statementExplainers[table.statement], tablesTermTracker),
-		captionMeta: captionMetaWithSupp,
-		glossaryHref: glossaryAnchor(locale, glossaryId),
-		glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
-		csvLabel: fill(t.unitView.csvLabelTable, { caption: captionTitle }),
-		columns: table.columns.map((col) => ({
-			roleLabel: t.rolesHead[col.role],
-			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
-			isActive: col.fiscal_year === ctx.column.fiscalYear && col.role === ctx.column.role,
-		})),
-		rows,
-		truncatedLabelNote: hasTruncatedLabel ? t.accountsItems.truncatedInPlanNote : undefined,
-		showPageColumn: new Set(validPages).size > 1,
-		checkVerdict: t.unitView.checks[table.check],
-		checkKind: table.check,
-		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
-		csvFileName: tableCsvFileName(sourcePlanYear, slug, table.statement, table.part),
-	};
+const fg = t.supplements.foldGroupHeadings;
+const unitPlanTableSections = [
+	...collectUnitTableSupplementSections(detail, isWholeBudget, unitSuppPlan, unitSuppDetail, locale),
+	{ heading: fg.unitChart, notice: unitChartSupplementNotice },
+];
+const unitPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
+		{ heading: fg.totals, notice: unitHeroSupplementNotice },
+		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
+		...(useAccountsAtUnit ? [] : unitPlanTableSections),
+	],
+	locale,
 });
+// On an accounts year the headline and the first tables are the annual accounts'; the plan's own tables stand
+// below under their own heading, and what a supplement changed in them is told there.
+const planTablesSupplementNotice = useAccountsAtUnit
+	? collectPageSupplements({
+			sections: [{ heading: fg.totals, notice: unitTotalsSupplementNotice }, ...unitPlanTableSections],
+			locale,
+		})
+	: null;
+
+const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
+// Build the complete neutral StatementView BEFORE source-line annotations so
+// `tablesTermTracker` preserves the exact table-then-source popover sequence.
+const unitStatement = adaptBudgetUnitStatement({
+	areaName: budget.area.name,
+	detail,
+	isWholeBudget,
+	fiscalYear,
+	sourcePlanYear,
+	slug,
+	column: ctx.column,
+	locale,
+	isActual: unitIsActual,
+	isProvisional: unitIsProvisional,
+	totals: totalsStrip.items,
+	unitSuppPlan,
+	unitSuppDetail,
+	tablesTermTracker,
+	deptPartsExplorer,
+	deptPartsCompare,
+	deptPartsSupplementNumber: deptChildrenSupplementNotice?.supplementNumber ?? null,
+	hasInternalCharges: Boolean(rawInternalCharges),
+	correctionsAbove: pageCorrections.above,
+	correctionsBelow: pageCorrections.below,
+	supplementNotice: unitPageSupplementNotice,
+	censusBreak: perCapitaNote?.censusBreak ?? null,
+});
+const preparedTables = unitStatement.tables ?? [];
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages).filter((p): p is number => typeof p === "number" && p > 0);
 const unitHasAnyDerived = Boolean(unitSuppDetail?.has_any_derived);
@@ -817,7 +776,6 @@ const unitOfficialUrl =
 		? `${detail.document.official_url.split("#")[0]}#page=${firstUnitPage}`
 		: detail.document.official_url;
 
-const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
 const hasInternalTableLine = detail.tables.some((tbl) =>
 	tbl.lines.some((line) => requireRowBlock(line, `unit ${slug} row ${line.row}`) === "internal"),
 );
@@ -955,28 +913,6 @@ const planSource = {
 	apiHref: latestFrozenApiUrl(Astro.site, planApiPath),
 	apiUrl: latestFrozenApiUrl(Astro.site, planApiPath),
 };
-const fg = t.supplements.foldGroupHeadings;
-const unitPlanTableSections = [
-	...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
-	{ heading: fg.unitChart, notice: unitChartSupplementNotice },
-];
-const unitPageSupplementNotice = collectPageSupplements({
-	sections: [
-		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
-		{ heading: fg.totals, notice: unitHeroSupplementNotice },
-		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
-		...(useAccountsAtUnit ? [] : unitPlanTableSections),
-	],
-	locale,
-});
-// On an accounts year the headline and the first tables are the annual accounts'; the plan's own tables stand
-// below under their own heading, and what a supplement changed in them is told there.
-const planTablesSupplementNotice = useAccountsAtUnit
-	? collectPageSupplements({
-			sections: [{ heading: fg.totals, notice: unitTotalsSupplementNotice }, ...unitPlanTableSections],
-			locale,
-		})
-	: null;
 const heroHeadingTemplate = isWholeBudget
 	? unitIsActual
 		? t.wholeBudget.headingActual
@@ -1062,7 +998,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 
 			{hasColFigures ? (
 				<>
-					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={unitStatement.totals ?? []} />
 					{prevYearRestatement && (
 						<p class="prev-year-restatement" data-previous-year-restatement>
 							{prevYearRestatement.sentence}{" "}
@@ -1084,14 +1020,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 							{perCapitaNote.fallbackDateLine}
 						</p>
 					)}
-					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
-						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					{!hasPrimaryPictureSection && unitStatement.notices?.supplement && (
+						<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					{unitStatement.notices?.correctionsAbove && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsAbove}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
-					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && unitStatement.notices?.correctionsBelow && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsBelow}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
 				</>
 			) : (
@@ -1099,14 +1043,22 @@ const unitChartSuppTag = unitChartSupplementNotice
 					<p class="no-result-note">
 						{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
 					</p>
-					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
-						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					{!hasPrimaryPictureSection && unitStatement.notices?.supplement && (
+						<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					{unitStatement.notices?.correctionsAbove && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsAbove}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
-					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && unitStatement.notices?.correctionsBelow && (
+						<CorrectionDisclosure
+							disclosure={unitStatement.notices.correctionsBelow}
+							scope="unit-hero"
+							pageYear={fiscalYear}
+						/>
 					)}
 				</>
 			)}
@@ -1191,7 +1143,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 			{!hasPrimaryPictureSection && perCapitaNote && (
 				<PerCapitaNote
 					fallbackDateLine={perCapitaNote.fallbackDateLine}
-					censusBreak={perCapitaNote.censusBreak}
+					censusBreak={unitStatement.notices?.censusBreak ?? null}
 					showFallbackDate={!hasColFigures}
 				/>
 			)}
@@ -1225,33 +1177,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 						)}
 					</p>
 				)}
-				<LevelExplorer
-					blockId={PICTURE_ANCHOR}
-					showPictureSwitch={true}
-					radioName={`picture-unit-parts-${locale}-${fiscalYear}-${slug}`}
-					pictureSwitchLegend={deptPartsExplorer.pictureSwitchLegend}
-					pictureRingLabel={deptPartsExplorer.pictureRingLabel}
-					pictureBarsLabel={deptPartsExplorer.pictureBarsLabel}
-					answerSentence={deptPartsExplorer.answerSentence}
-					centreAmountShort={deptPartsExplorer.centreAmountShort}
-					centreAmountExact={deptPartsExplorer.centreAmountExact}
-					centreLabel={deptPartsExplorer.centreLabel}
-					centreLabelLang={deptPartsExplorer.centreLabelLang}
-					centreSecondary={deptPartsExplorer.centreSecondary}
-					parentHref={deptPartsExplorer.parentHref}
-					parentLabel={deptPartsExplorer.parentLabel}
-					parentLabelLang={deptPartsExplorer.parentLabelLang}
-					sumSummaryPrefix={deptPartsExplorer.sumSummaryPrefix}
-					sumSummaryAmount={deptPartsExplorer.sumSummaryAmount}
-					sumSummaryDetail={deptPartsExplorer.sumSummaryDetail}
-					exactSumToggleLabel={t.explorer.exactSumToggleLabel}
-					rows={deptPartsExplorer.rows}
-					segments={deptPartsExplorer.segments}
-					outerRing={deptPartsExplorer.outerRing}
-					otherNote={deptPartsExplorer.otherNote}
-					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
-					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
-				/>
+				{unitStatement.parts && <LevelExplorer {...unitStatement.parts} />}
 				{unitAccountsPlanOnlyNote && (
 					<p class="accounts-breakdown-note" data-accounts-plan-only-note>
 						{unitAccountsPlanOnlySegments ? (
@@ -1261,11 +1187,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 						)}
 					</p>
 				)}
-				{unitPageSupplementNotice && (
-					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
+				{unitStatement.notices?.supplement && (
+					<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-parts" fold={true} />
 				)}
-				{pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+				{unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-hero"
+						pageYear={fiscalYear}
+					/>
 				)}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
@@ -1323,32 +1253,8 @@ const unitChartSuppTag = unitChartSupplementNotice
 						{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
 					</p>
 				)}
-				{deptPartsCompare.hasComparable ? (
-					<CompareTable
-						sectionId={deptPartsCompare.sectionId}
-						heading={deptPartsCompare.heading}
-						caption={deptPartsCompare.caption}
-						regionLabel={deptPartsCompare.regionLabel}
-						colPart={deptPartsCompare.colPart}
-						colCurrent={deptPartsCompare.colCurrent}
-						colOtherBasis={deptPartsCompare.colOtherBasis}
-						colPrevYear={deptPartsCompare.colPrevYear}
-						heldBackShortAlt={deptPartsCompare.heldBackShortAlt}
-						heldBackDiffAlt={deptPartsCompare.heldBackDiffAlt}
-						heldBackNotes={deptPartsCompare.heldBackNotes}
-						correctedAlt={deptPartsCompare.correctedAlt}
-						correctedNotes={deptPartsCompare.correctedNotes}
-						supplementTag={
-							deptChildrenSupplementNotice
-								? formatSupplementShortTag(deptChildrenSupplementNotice.supplementNumber, locale)
-								: null
-						}
-						rows={deptPartsCompare.rows}
-						csvHref={deptPartsCompare.csvHref}
-						csvFileName={deptPartsCompare.csvFileName}
-						csvLabel={deptPartsCompare.csvLabel}
-						csvMeta={deptPartsCompare.csvMeta}
-					/>
+				{unitStatement.compare ? (
+					<CompareTable {...unitStatement.compare} />
 				) : deptPartsCompare.unavailableSentence ? (
 					<p class="compare-unavailable" data-compare-unavailable>
 						{deptPartsCompare.unavailableSentence}
@@ -1358,7 +1264,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{perCapitaNote && (
 					<PerCapitaNote
 						fallbackDateLine={perCapitaNote.fallbackDateLine}
-						censusBreak={perCapitaNote.censusBreak}
+						censusBreak={unitStatement.notices?.censusBreak ?? null}
 						showFallbackDate={!hasColFigures}
 					/>
 				)}
@@ -1431,11 +1337,15 @@ const unitChartSuppTag = unitChartSupplementNotice
 						</p>
 					)
 				)}
-				{!hasUnitPartsSection && unitPageSupplementNotice && (
-					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-picture" fold={true} />
+				{!hasUnitPartsSection && unitStatement.notices?.supplement && (
+					<SupplementNotice notice={unitStatement.notices.supplement} scope="unit-picture" fold={true} />
 				)}
-				{!hasUnitPartsSection && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+				{!hasUnitPartsSection && unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-hero"
+						pageYear={fiscalYear}
+					/>
 				)}
 				{unitKindComposition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
@@ -1505,7 +1415,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{!hasUnitPartsSection && perCapitaNote && (
 					<PerCapitaNote
 						fallbackDateLine={perCapitaNote.fallbackDateLine}
-						censusBreak={perCapitaNote.censusBreak}
+						censusBreak={unitStatement.notices?.censusBreak ?? null}
 						showFallbackDate={!hasColFigures}
 					/>
 				)}
@@ -1754,37 +1664,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 						)}
 					</>
 				)}
-				{preparedTables.map((tbl) => {
+				{(unitStatement.tables ?? []).map((tbl) => {
 					const tableBelowDisclosure = pageCorrections.belowByTag.get(tbl.id);
 					return (
 						<div class="unit-table-group">
-							<BudgetTable
-								id={tbl.id}
-								captionTitle={tbl.captionTitle}
-								captionExplainer={tbl.captionExplainer}
-								captionExplainerSegments={tbl.captionExplainerSegments}
-								captionMeta={tbl.captionMeta}
-								glossaryHref={tbl.glossaryHref}
-								glossaryLinkLabel={tbl.glossaryLinkLabel}
-								rowHeader={t.unitView.tableRowHeader}
-								itemHeader={t.unitView.tableItemHeader}
-								groupsHeader={t.unitView.tableGroupsHeader}
-								labelHeader={t.unitView.tableLabelHeader}
-								pageHeader={t.unitView.tablePageHeader}
-								showPageColumn={tbl.showPageColumn}
-								notSummedLabel={t.unitView.tableNotSummedTag}
-								showEmptyRowsTemplate={t.unitView.showEmptyRows}
-								truncatedLabelNote={tbl.truncatedLabelNote}
-								columns={tbl.columns}
-								rows={tbl.rows}
-								totalSrPrefix={t.unitView.tableTotalSrPrefix}
-								checkVerdict={tbl.checkVerdict}
-								checkKind={tbl.checkKind}
-								csvHref={tbl.csvHref}
-								csvFileName={tbl.csvFileName}
-								csvLabel={tbl.csvLabel}
-								csvMeta={t.unitView.csvMeta}
-							/>
+							<BudgetTable {...tbl} />
 							{tableBelowDisclosure && (
 								<CorrectionDisclosure
 									disclosure={tableBelowDisclosure}
@@ -1795,8 +1679,12 @@ const unitChartSuppTag = unitChartSupplementNotice
 						</div>
 					);
 				})}
-				{!hasPrimaryPictureSection && preparedTables.length > 0 && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" pageYear={fiscalYear} />
+				{!hasPrimaryPictureSection && preparedTables.length > 0 && unitStatement.notices?.correctionsBelow && (
+					<CorrectionDisclosure
+						disclosure={unitStatement.notices.correctionsBelow}
+						scope="unit-tables"
+						pageYear={fiscalYear}
+					/>
 				)}
 			</div>
 

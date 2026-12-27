@@ -8,8 +8,6 @@
 // formats those backend answers into UI view models, CSV downloads, chart ticks
 // and localized labels. Touches no filesystem or network.
 
-import type { ExplorerRow, ExplorerSegment } from "../components/LevelExplorer.svelte";
-import type { OverviewChartSlotInput, OverviewChartYTick } from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -44,23 +42,25 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
-import {
-	type ItemCourseBasis,
-	type PreparedItemsCourse,
-	prepareItemsCourseModel,
-	type RawItemCourseSeries,
-	type RawItemCourseYear,
-} from "./items-course.ts";
-import { buildRingAnswerSentence, buildRuns, type RingAnswerRun, type RingAnswerSentence } from "./ring-answer.ts";
+import { prepareItemsCourseModel, type RawItemCourseSeries, type RawItemCourseYear } from "./items-course.ts";
+import { buildRingAnswerSentence, buildRuns } from "./ring-answer.ts";
 import { buildSearchHaystack } from "./search.ts";
+import type {
+	ChartYTick,
+	DroppedOriginalItemRowView,
+	DroppedOriginalItemsTableModel,
+	ExplorerRow,
+	ExplorerSegment,
+	ItemCourseBasis,
+	OverviewChartSlotInput,
+	PreparedItemsCourse,
+	RingAnswerRun,
+	RingAnswerSentence,
+	StatementPartsView,
+	SupplementNoticeData,
+} from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
-import {
-	type DroppedOriginalItemRowView,
-	type DroppedOriginalItemsTableModel,
-	formatTopicPartsSupplementNotice,
-	type MultiYearSupplementEntry,
-	type SupplementNoticeData,
-} from "./supplements.ts";
+import { formatTopicPartsSupplementNotice, type MultiYearSupplementEntry } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, displayNodeLabel, tellApartByUnit } from "./view-helpers.ts";
 
@@ -374,20 +374,10 @@ export function prepareTopicDroppedOriginalTable(params: {
 	};
 }
 
-export interface TopicExplorerModel {
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
+export interface TopicExplorerModel extends StatementPartsView {
 	answerSentence: RingAnswerSentence;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
-	otherNote?: string;
 	expensesBasisSummary: string;
 	expensesBasisNote: string;
 }
@@ -1041,7 +1031,7 @@ export interface TopicCoreSeries {
 	partLabels: string[];
 	partCount: number;
 	slots: OverviewChartSlotInput[];
-	yTicks: OverviewChartYTick[];
+	yTicks: ChartYTick[];
 	chartAltSentence: string;
 }
 
@@ -1053,7 +1043,7 @@ export interface TopicYearsModel {
 	showInterestBreakdown: boolean;
 	colorSlot: ChartSlot;
 	slots: OverviewChartSlotInput[];
-	yTicks: OverviewChartYTick[];
+	yTicks: ChartYTick[];
 	rows: TopicYearRow[];
 	hasAnyPlanning: boolean;
 	hasAnyProvisionalActual: boolean;
@@ -1082,7 +1072,7 @@ function niceEuroCeil(value: number): number {
 }
 
 /** Build readable y-axis euro ticks (0, mid, top) for a topic course bar chart. */
-export function buildEuroBarYTicks(slots: readonly OverviewChartSlotInput[], locale: Locale): OverviewChartYTick[] {
+export function buildEuroBarYTicks(slots: readonly OverviewChartSlotInput[], locale: Locale): ChartYTick[] {
 	const values: number[] = [];
 	for (const s of slots) {
 		if (s.actualExpenses !== null) values.push(s.actualExpenses);

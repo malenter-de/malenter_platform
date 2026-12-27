@@ -43,111 +43,24 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { rowPlainName } from "./row-blocks.ts";
-import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "./terms.ts";
+import type {
+	SupplementChangeItem,
+	SupplementFoldGroup,
+	SupplementFoldRow,
+	SupplementNoticeData,
+	SupplementNoticeLink,
+	SupplementSourceItem,
+	TermTextSegment,
+} from "./statement.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "./terms.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 export const MAX_INLINE_SUPPLEMENT_CHANGES = 3;
 
-export interface SupplementNoticeLink {
-	href: string;
-	label: string;
-	compactLabel?: string;
-	external: boolean;
-	kind: "supplement-page" | "supplement-doc" | "original-doc";
-}
-
-export interface SupplementChangeItem {
-	label: string;
-	labelLang?: string;
-	/** Locale-independent semantic identity derived from API fields (measure/row/node/item) for cross-section dedup. */
-	dedupKey?: string;
-	inForceText: string;
-	originalText: string;
-	diffText: string | null;
-	isDropped?: boolean;
-	isDerived?: boolean;
-	isTaxOverviewRounded?: boolean;
-	absDelta: number;
-	formattedLine: string;
-	compactLine?: string;
-}
-
-export interface SupplementFoldRow {
-	label: string;
-	labelLang?: string;
-	originalText: string;
-	inForceText: string;
-	diffText: string;
-	isDerived?: boolean;
-	isDropped?: boolean;
-	noteSuffix?: string;
-}
-
-export interface SupplementFoldGroup {
-	heading: string;
-	rows: SupplementFoldRow[];
-}
-
 export interface SupplementFoldSectionInput {
 	heading: string;
 	notice: SupplementNoticeData | null | undefined;
-}
-
-export interface SupplementNoticeData {
-	planYear: number;
-	supplementNumber: number;
-	lead: string;
-	leadSegments?: TermTextSegment[];
-	entryLead?: string;
-	entryFoldSummary?: string;
-	foldSummary?: string;
-	foldTableCaption?: string;
-	foldTableHeaders?: {
-		name: string;
-		original: string;
-		inForce: string;
-		diff: string;
-	};
-	groups?: SupplementFoldGroup[];
-	multiYearLabel?: string;
-	compactLead?: string;
-	compactText?: string;
-	originallySummary?: string;
-	derivedNote?: string;
-	derivedNoteSegments?: TermTextSegment[];
-	droppedItemsNote?: string;
-	topChanges: SupplementChangeItem[];
-	allChanges: SupplementChangeItem[];
-	allChangesSummary?: string;
-	compactAllChangesSummary?: string;
-	links: SupplementNoticeLink[];
-}
-
-export interface DroppedOriginalItemRowView {
-	id: string;
-	itemCode: string;
-	label: string;
-	labelLang?: string;
-	rowLabel?: string;
-	rowLabelLang?: string;
-	amountExact: string;
-}
-
-export interface DroppedOriginalItemsTableModel {
-	heading: string;
-	regionLabel: string;
-	colItem: string;
-	colNumber: string;
-	colAmount: string;
-	showNumberCol: boolean;
-	rows: DroppedOriginalItemRowView[];
-	totalLabel: string;
-	totalExact: string | null;
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -485,82 +398,6 @@ export function formatSupplementCompactLine(params: {
 		inForce: pair.inForceText,
 		original: pair.originalText,
 	});
-}
-
-function normalizeNoticeCompareText(text: string): string {
-	return text.replaceAll("\u00a0", " ").replace(/\s+/g, " ").trim();
-}
-
-const COMPARE_CONJUNCTION_RE = /\b(?:statt(?:\s+ursprünglich)?|instead of(?:\s+originally)?)\b/gi;
-const TRAILING_AMOUNT_RE =
-	/([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)\s*$/;
-const LEADING_AMOUNT_RE =
-	/^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)/;
-
-/**
- * Detect any equal before/after strings around "statt" / "instead of" inside a
- * supplement notice text. Returns all offending pairs (empty when valid).
- */
-export function findEqualSupplementNoticePairs(text: string): { left: string; right: string; snippet: string }[] {
-	const clean = normalizeNoticeCompareText(text);
-	const violations: { left: string; right: string; snippet: string }[] = [];
-	COMPARE_CONJUNCTION_RE.lastIndex = 0;
-	for (const match of clean.matchAll(COMPARE_CONJUNCTION_RE)) {
-		const idx = match.index ?? 0;
-		const before = clean.slice(0, idx).trimEnd();
-		const after = clean.slice(idx + match[0].length).trimStart();
-		const leftAmt = before.match(TRAILING_AMOUNT_RE)?.[1];
-		const rightAmt = after.match(LEADING_AMOUNT_RE)?.[1];
-		if (leftAmt && rightAmt) {
-			const normLeft = normalizeNoticeCompareText(leftAmt);
-			const normRight = normalizeNoticeCompareText(rightAmt);
-			if (normLeft === normRight) {
-				violations.push({ left: normLeft, right: normRight, snippet: `${normLeft} ${match[0]} ${normRight}` });
-			}
-			continue;
-		}
-		const leftClause =
-			before
-				.split(/[:;,.]/)
-				.pop()
-				?.trim() ?? "";
-		const rightClause = after.split(/[;(,.]/)[0]?.trim() ?? "";
-		if (leftClause && rightClause && leftClause === rightClause) {
-			violations.push({ left: leftClause, right: rightClause, snippet: `${leftClause} ${match[0]} ${rightClause}` });
-		}
-	}
-	return violations;
-}
-
-/**
- * Build-time guard: fail immediately if any supplement notice prints two equal
- * strings around "statt" / "instead of" or carries identical before/after text.
- */
-export function assertNoEqualSupplementNoticeStrings(notice: SupplementNoticeData, context?: string): void {
-	const where = context ? ` (${context}, year ${notice.planYear})` : ` (year ${notice.planYear})`;
-	const checkText = (field: string, value: string | undefined) => {
-		if (!value) return;
-		const bad = findEqualSupplementNoticePairs(value);
-		if (bad.length > 0) {
-			throw new Error(`Supplement notice${where} printed equal strings in ${field}: "${bad[0].snippet}" ("${value}")`);
-		}
-	};
-	checkText("lead", notice.lead);
-	checkText("compactText", notice.compactText);
-	checkText("originallySummary", notice.originallySummary);
-	const seenItems = new Set<SupplementChangeItem>([...notice.topChanges, ...notice.allChanges]);
-	for (const item of seenItems) {
-		if (
-			!item.isDropped &&
-			normalizeNoticeCompareText(item.inForceText) === normalizeNoticeCompareText(item.originalText)
-		) {
-			throw new Error(
-				`Supplement notice${where} has identical before/after for "${item.label}": "${item.inForceText}"`,
-			);
-		}
-		checkText(`item "${item.label}" formattedLine`, item.formattedLine);
-		checkText(`item "${item.label}" compactLine`, item.compactLine);
-	}
 }
 
 function totalBlockToMeasureKey(block: string | null | undefined): string | null {
@@ -2066,17 +1903,6 @@ export function formatPlanWithSupplementLabel(
 	return `${copy[locale].documentKinds.budget_plan} ${planYear}`;
 }
 
-export interface SourceSupplementItem {
-	label: string;
-	labelSegments?: TermTextSegment[];
-	shortTag: string;
-	shortTagSegments?: TermTextSegment[];
-	officialUrl: string;
-	linkLabel: string;
-	pageHref: string;
-	pageLinkLabel: string;
-}
-
 function annotateSupplementOnly(text: string, locale: Locale, scopeId: string): TermTextSegment[] {
 	const tracker = createSectionTermTracker(locale, scopeId);
 	return annotateTextWithTerms(text, tracker, new Set(["nachtragshaushalt"]));
@@ -2094,7 +1920,7 @@ export function buildSourceSupplementItems(
 	supplements: readonly SupplementRef[] | undefined | null,
 	planYear: number,
 	locale: Locale,
-): SourceSupplementItem[] {
+): SupplementSourceItem[] {
 	if (!supplements || supplements.length === 0) return [];
 	const s = copy[locale].supplements;
 	const tracker = createSectionTermTracker(locale, `src-supp-${planYear}`);

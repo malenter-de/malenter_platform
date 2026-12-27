@@ -7,7 +7,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
-import { type PreparedAccountsKinds, prepareAccountsKindsModel, preparePlanKindsModel } from "./accounts-kinds.ts";
+import { prepareAccountsKindsModel, preparePlanKindsModel } from "./accounts-kinds.ts";
 import type {
 	AccountsSummary,
 	AnnualAccounts,
@@ -18,10 +18,18 @@ import type {
 	RowBlock,
 } from "./api/index.ts";
 import { getChildTargetHref, type LensIndex, type YearContext } from "./budget.ts";
-import { type ChartSlot, nodeColour } from "./colours.ts";
+import { nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
 import { KIND_SLUG_OTHER_INCOME, rowPlainName } from "./row-blocks.ts";
+import type {
+	FlowBandView,
+	FlowFootnoteModel,
+	FlowMiddleView,
+	FlowModel,
+	FlowUnreportedRowView,
+	FlowZeroRowView,
+} from "./statement.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
 
@@ -72,114 +80,6 @@ export function selectFlowView(flow: MoneyFlow, view: YearViewMode): MoneyFlowVi
 	}
 	return flow.default;
 }
-
-export type FlowBandKind = "income" | "shortfall" | "expense" | "surplus";
-
-export interface FlowBandView {
-	id: string;
-	key: string;
-	kind: FlowBandKind;
-	label: string;
-	labelLang?: string;
-	amount: number;
-	amountShort: string;
-	amountExact: string;
-	share: number;
-	shareLabel: string;
-	title: string;
-	detailText: string;
-	fundingNote?: string;
-	href?: string;
-	colorSlot?: ChartSlot;
-}
-
-export interface FlowZeroRowView {
-	label: string;
-	labelLang?: string;
-	amountShort: string;
-	amountExact: string;
-	shareLabel: string;
-}
-
-export interface FlowUnreportedRowView {
-	label: string;
-	labelLang?: string;
-	missingLabel: string;
-	shareLabel: string;
-}
-
-export interface FlowMiddleView {
-	id: "middle";
-	label: string;
-	amount: number;
-	amountShort: string;
-	amountExact: string;
-	title: string;
-	detailText: string;
-}
-
-export interface FlowFootnoteModel {
-	beforeResult: string;
-	resultShort: string | null;
-	resultExact: string | null;
-	afterResult: string;
-	bridgeHref: string | null;
-	bridgeLinkLabel: string;
-}
-
-export type PreparedFlowSection =
-	| {
-			available: false;
-			sectionId: string;
-			heading: string;
-			heldBackShortAlt: string;
-			heldBackDetail: string | null;
-			unavailableSentence: string;
-			tableSummary: string;
-			statementTable: PreparedAccountsKinds | null;
-	  }
-	| {
-			available: true;
-			sectionId: string;
-			heading: string;
-			idPrefix: string;
-			svgTitle: string;
-			svgDesc: string;
-			sideFromLabel: string;
-			sideToLabel: string;
-			legendIncome: string;
-			legendExpenses: string;
-			expensesAreTasks: boolean;
-			legendShortfall: string | null;
-			legendSurplus: string | null;
-			heldBackShortAlt: string;
-			heldBackDetail: string | null;
-			accountsNote?: string | null;
-			roundingSummary?: string;
-			roundingNote?: string | null;
-			sideTotal: number;
-			sideTotalShort: string;
-			sideTotalExact: string;
-			totalShareLabel: string;
-			middle: FlowMiddleView;
-			leftBands: FlowBandView[];
-			rightBands: FlowBandView[];
-			zeroIncomeRows: FlowZeroRowView[];
-			unreportedIncomeRows: FlowUnreportedRowView[];
-			zeroAreaRows: FlowZeroRowView[];
-			unreportedAreaRows: FlowUnreportedRowView[];
-			zeroRowNote: string;
-			tableFromCaption: string;
-			tableToCaption: string;
-			tableColItem: string;
-			tableColArea: string;
-			tableColAmount: string;
-			tableColShare: string;
-			tableTotalLabel: string;
-			tableSummary: string;
-			statementTable: PreparedAccountsKinds | null;
-			footnote: FlowFootnoteModel;
-	  };
 
 function formatAreaFunding(
 	expenses: number,
@@ -322,7 +222,7 @@ export function prepareFlowModel(
 	sourceDoc?: Document | null,
 	areasEn?: AreaEnglishNames | null,
 	heldBackSummary?: DocumentHeldBackSummary | null,
-): PreparedFlowSection {
+): FlowModel {
 	const t = copy[locale];
 	const fl = t.flow;
 	const ov = t.overview;
@@ -596,7 +496,7 @@ export function prepareAccountsFlowModel(
 	locale: Locale,
 	incomeBandHrefs?: ReadonlyMap<number, string>,
 	expenseBandHrefs?: ReadonlyMap<number, string>,
-): PreparedFlowSection {
+): FlowModel {
 	const t = copy[locale];
 	const fl = t.flow;
 	const ov = t.overview;
