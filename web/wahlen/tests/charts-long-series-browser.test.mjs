@@ -216,35 +216,36 @@ after(async () => {
 	rmSync(tempRoot, { recursive: true, force: true });
 });
 
-test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thinned years, all 16 selectable, axe clean", async () => {
-	for (const width of [320, 1280]) {
+test("16-election 50-year series at 320, 390, 768, 1280 px: zero pairwise text overlap across every chosen year and unit, width-independent targets, axe clean", async () => {
+	for (const width of [320, 390, 768, 1280]) {
 		await browser.setViewport(width, 900);
 		await browser.goto(`${server.origin}/verlauf/bundestag/`);
 
-		for (const theme of ["light", "dark"]) {
-			await browser.eval(`(() => { document.documentElement.dataset.theme = ${JSON.stringify(theme)}; })()`);
-			const overflow = await browser.eval(
-				"document.documentElement.scrollWidth > document.documentElement.clientWidth",
-			);
-			assert.equal(overflow, false, `Overflow on 16-election page at ${width}px (${theme})`);
+		if (width === 320 || width === 1280) {
+			for (const theme of ["light", "dark"]) {
+				await browser.eval(`(() => { document.documentElement.dataset.theme = ${JSON.stringify(theme)}; })()`);
+				const overflow = await browser.eval(
+					"document.documentElement.scrollWidth > document.documentElement.clientWidth",
+				);
+				assert.equal(overflow, false, `Overflow on 16-election page at ${width}px (${theme})`);
 
-			await browser.eval(`(() => { if (!window.axe) { ${axeSource} } })()`);
-			const violations = await browser.eval(`(async () => {
-				const res = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
-				return res.violations.map((v) => ({ id: v.id, nodes: v.nodes.length }));
-			})()`);
-			assert.deepEqual(violations, [], `axe violations on 16-election page at ${width}px (${theme})`);
+				await browser.eval(`(() => { if (!window.axe) { ${axeSource} } })()`);
+				const violations = await browser.eval(`(async () => {
+					const res = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
+					return res.violations.map((v) => ({ id: v.id, nodes: v.nodes.length }));
+				})()`);
+				assert.deepEqual(violations, [], `axe violations on 16-election page at ${width}px (${theme})`);
+			}
 		}
 
-		// Reset to light and verify layout geometry + overlap + all 16 targets.
 		await browser.eval('(() => { document.documentElement.dataset.theme = "light"; })()');
 		const geom = await browser.eval(`(() => {
-			function boxesOverlap(a, b, pad = 1) {
+			function boxesOverlap(a, b, pad = 0.5) {
 				return !(a.right <= b.left + pad || b.right <= a.left + pad || a.bottom <= b.top + pad || b.bottom <= a.top + pad);
 			}
 			function checkPairwise(els) {
 				const rects = els
-					.filter((el) => getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden")
+					.filter((el) => !el.classList.contains("gl-absent-dot") && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden")
 					.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }))
 					.filter((x) => x.r.width > 0 && x.r.height > 0);
 				const overlaps = [];
@@ -266,9 +267,15 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 			const endLabels = checkPairwise([...visibleSvg.querySelectorAll(".end-label")]);
 			const targets = [...visibleSvg.querySelectorAll("[data-chart-year-target]")];
 			visibleSvg.scrollIntoView({ block: "center" });
+			const vb = visibleSvg.viewBox.baseVal;
+			const sr = visibleSvg.getBoundingClientRect();
+			const scale = sr.width / vb.width;
 			const targetMetrics = targets.map((g) => {
+				const key = g.getAttribute("data-chart-year-target");
 				const r = g.querySelector("rect").getBoundingClientRect();
-				return { key: g.getAttribute("data-chart-year-target"), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
+				const cursor = visibleSvg.querySelector('[data-chart-cursor="' + key + '"]');
+				const x = sr.left + parseFloat(cursor.getAttribute("x1")) * scale;
+				return { key, x, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
 			});
 			const targetOverlaps = [];
 			for (let i = 1; i < targetMetrics.length; i++) {
@@ -283,51 +290,56 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 				if (hitKey !== tm.key) missedHits.push({ expected: tm.key, got: hitKey });
 			}
 			const prevStep = scope.querySelector("[data-chart-step='prev']");
+			const nextStep = scope.querySelector("[data-chart-step='next']");
 			const prevBox = prevStep.getBoundingClientRect();
-			const nextBox = scope.querySelector("[data-chart-step='next']").getBoundingClientRect();
+			const nextBox = nextStep.getBoundingClientRect();
 
-			// Select all 16 elections by stepping from last back to first via the 44px stepper (real click) + direct hit.
-			const selectedKeys = [scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout")];
-			const heights = new Set([Math.round(scope.querySelector("[data-chart-readout-box]").getBoundingClientRect().height)]);
+			// H3: check EVERY ONE of the 16 chosen years across ALL visible <text> elements of every field in BOTH units.
+			const checkAllFields = (unit) => {
+				const issues = [];
+				for (const fieldSvg of scope.querySelectorAll('[data-gl-unit-panel="' + unit + '"] svg.gl-svg')) {
+					const allCheck = checkPairwise([...fieldSvg.querySelectorAll("text")]);
+					if (allCheck.overlaps.length > 0) issues.push({ unit, overlaps: allCheck.overlaps });
+				}
+				return issues;
+			};
+
+			const selectedKeys = [];
+			const heights = new Set();
 			const glOverlaps = [];
-			const sampleCheckYears = new Set(["bundestagswahl-1991", "bundestagswahl-2009", "bundestagswahl-2013", "bundestagswahl-2025"]);
-			while (!prevStep.disabled) {
-				prevStep.click();
+			const recordCurrentYear = () => {
 				const active = scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
 				selectedKeys.push(active);
 				heights.add(Math.round(scope.querySelector("[data-chart-readout-box]").getBoundingClientRect().height));
-				if (sampleCheckYears.has(active)) {
-					for (const fieldSvg of scope.querySelectorAll('[data-gl-unit-panel="pp"] svg.gl-svg')) {
-						const valCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-val")]);
-						if (valCheck.overlaps.length > 0) glOverlaps.push({ year: active, overlaps: valCheck.overlaps });
-						const xCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-axis-x")]);
-						if (xCheck.overlaps.length > 0) glOverlaps.push({ year: active, xOverlaps: xCheck.overlaps });
-					}
-				}
+				scope.querySelector('[data-gl-unit-btn="pp"]').click();
+				for (const issue of checkAllFields("pp")) glOverlaps.push({ year: active, ...issue });
+				scope.querySelector('[data-gl-unit-btn="votes"]').click();
+				for (const issue of checkAllFields("votes")) glOverlaps.push({ year: active, ...issue });
+				scope.querySelector('[data-gl-unit-btn="pp"]').click();
+			};
+			recordCurrentYear();
+			while (!prevStep.disabled) {
+				prevStep.click();
+				recordCurrentYear();
 			}
 
-			// L7: switch both LineChart and Gains & Losses to votes mode and verify zero overlaps there too.
+			// H3: in > 8 election fields, missing comparisons use hollow marks on the zero line + legend below.
+			const missingMarks = scope.querySelectorAll('[data-gl-unit-panel="pp"] .gl-missing-mark').length;
+			const missingWordsInDense = scope.querySelectorAll('[data-gl-unit-panel="pp"] .gl-missing-word').length;
+			const markLegend = scope.querySelector("[data-gl-missing-legend]")?.textContent?.trim() ?? "";
+
 			scope.querySelector('[data-chart-unit-btn="votes"]').click();
-			scope.querySelector('[data-gl-unit-btn="votes"]').click();
 			const visibleVotesSvg = [...scope.querySelectorAll('[data-chart-unit-panel="votes"] svg.line-chart-svg')].find(
 				(s) => getComputedStyle(s).display !== "none",
 			);
 			const votesXTicks = checkPairwise([...visibleVotesSvg.querySelectorAll(".axis-x")]);
 			const votesEndLabels = checkPairwise([...visibleVotesSvg.querySelectorAll(".end-label")]);
-			const glVotesOverlaps = [];
-			for (const fieldSvg of scope.querySelectorAll('[data-gl-unit-panel="votes"] svg.gl-svg')) {
-				const valCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-val")]);
-				if (valCheck.overlaps.length > 0) glVotesOverlaps.push({ overlaps: valCheck.overlaps });
-				const xCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-axis-x")]);
-				if (xCheck.overlaps.length > 0) glVotesOverlaps.push({ xOverlaps: xCheck.overlaps });
-			}
 
 			return {
 				lineXTicks,
 				endLabels,
 				votesXTicks,
 				votesEndLabels,
-				glVotesOverlaps,
 				targetMetrics,
 				targetOverlaps,
 				missedHits,
@@ -335,67 +347,51 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 				selectedKeys,
 				heights: [...heights],
 				glOverlaps,
+				missingMarks,
+				missingWordsInDense,
+				markLegend,
 			};
 		})()`);
 
-		assert.deepEqual(
-			geom.lineXTicks.overlaps,
-			[],
-			`LineChart X-axis ticks overlapped at ${width}px: ${JSON.stringify(geom.lineXTicks.overlaps)}`,
-		);
-		assert.deepEqual(
-			geom.votesXTicks.overlaps,
-			[],
-			`L7: Votes LineChart X-axis ticks overlapped at ${width}px: ${JSON.stringify(geom.votesXTicks.overlaps)}`,
-		);
-		assert.equal(geom.lineXTicks.texts[0], "1975", `First year must stay at ${width}px`);
-		assert.equal(geom.lineXTicks.texts.at(-1), "2025", `Last year must stay at ${width}px`);
-		assert.ok(geom.lineXTicks.count < 16, `16 years must be thinned at ${width}px (got ${geom.lineXTicks.count})`);
-		assert.deepEqual(
-			geom.endLabels.overlaps,
-			[],
-			`LineChart end labels overlapped at ${width}px: ${JSON.stringify(geom.endLabels.overlaps)}`,
-		);
-		assert.deepEqual(
-			geom.votesEndLabels.overlaps,
-			[],
-			`L7: Votes LineChart end labels overlapped at ${width}px: ${JSON.stringify(geom.votesEndLabels.overlaps)}`,
-		);
-		assert.deepEqual(
-			geom.glVotesOverlaps,
-			[],
-			`L7: Votes Gains & Losses labels overlapped at ${width}px: ${JSON.stringify(geom.glVotesOverlaps)}`,
-		);
-		assert.equal(geom.targetMetrics.length, 16, `All 16 election targets present at ${width}px`);
-		assert.deepEqual(
-			geom.targetOverlaps,
-			[],
-			`H2: 16-election year targets must not overlap at ${width}px: ${JSON.stringify(geom.targetOverlaps)}`,
-		);
-		assert.deepEqual(
-			geom.missedHits,
-			[],
-			`H2: Every one of 16 year targets must be directly hit by elementFromPoint at ${width}px: ${JSON.stringify(geom.missedHits)}`,
-		);
-		for (const tm of geom.targetMetrics) {
+		assert.deepEqual(geom.lineXTicks.overlaps, [], `LineChart X-ticks overlapped at ${width}px`);
+		assert.deepEqual(geom.votesXTicks.overlaps, [], `Votes LineChart X-ticks overlapped at ${width}px`);
+		assert.equal(geom.lineXTicks.texts[0], "1975");
+		assert.equal(geom.lineXTicks.texts.at(-1), "2025");
+		assert.ok(geom.lineXTicks.count < 16);
+		assert.deepEqual(geom.endLabels.overlaps, [], `LineChart end labels overlapped at ${width}px`);
+		assert.deepEqual(geom.votesEndLabels.overlaps, [], `Votes LineChart end labels overlapped at ${width}px`);
+		assert.equal(geom.targetMetrics.length, 16);
+		assert.deepEqual(geom.targetOverlaps, [], `H2: 16-election year targets overlapped at ${width}px`);
+		assert.deepEqual(geom.missedHits, [], `H2: year target missed elementFromPoint at ${width}px`);
+		// Width-independent H2 rule: >= 24 px wherever neighbours are >= 24 px apart; shared gap + 44 px steppers otherwise.
+		for (let i = 0; i < geom.targetMetrics.length; i++) {
+			const tm = geom.targetMetrics[i];
 			assert.ok(tm.h >= 44, `Target ${tm.key} height ${tm.h} < 44px at ${width}px`);
-			if (width >= 1280) {
-				assert.ok(tm.w >= 24, `Desktop target ${tm.key} width ${tm.w} < 24px at ${width}px`);
+			const prevGap = i > 0 ? tm.x - geom.targetMetrics[i - 1].x : Infinity;
+			const nextGap = i + 1 < geom.targetMetrics.length ? geom.targetMetrics[i + 1].x - tm.x : Infinity;
+			if (Math.min(prevGap, nextGap) >= 24) {
+				assert.ok(tm.w >= 23.8, `H2 (${width}px): ${tm.key} width ${tm.w} < 24px despite >= 24px neighbour gap`);
 			}
 		}
 		for (const s of geom.stepperSizes) {
 			assert.ok(s >= 44, `Stepper button size ${s} < 44px at ${width}px`);
 		}
 		assert.equal(new Set(geom.selectedKeys).size, 16, `Every one of 16 elections must be selectable at ${width}px`);
-		assert.equal(
-			geom.heights.length,
-			1,
-			`Readout height must stay constant across all 16 elections at ${width}px, got ${geom.heights.join(", ")}`,
-		);
+		assert.equal(geom.heights.length, 1, `Readout height must stay constant across all 16 elections at ${width}px`);
 		assert.deepEqual(
 			geom.glOverlaps,
 			[],
-			`Gains & Losses dense labels or X-ticks overlapped at ${width}px: ${JSON.stringify(geom.glOverlaps)}`,
+			`H3 (${width}px): Gains & Losses text overlaps across all 16 chosen years & both units: ${JSON.stringify(geom.glOverlaps.slice(0, 5))}`,
 		);
+		assert.ok(
+			geom.missingMarks > 0,
+			`H3 (${width}px): dense >8-bar fields must render hollow marks for missing comparisons`,
+		);
+		assert.equal(
+			geom.missingWordsInDense,
+			0,
+			`H3 (${width}px): dense >8-bar fields must not print colliding missing words`,
+		);
+		assert.ok(geom.markLegend.length > 10, `H3 (${width}px): dense hollow mark must be explained once below`);
 	}
 });

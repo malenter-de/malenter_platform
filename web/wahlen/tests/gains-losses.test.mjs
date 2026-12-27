@@ -443,3 +443,50 @@ test("buildHistoryChangesTableModel and interactive readout models preserve orde
 	});
 	assert.equal(syntheticGl.hasAnyComparison, false);
 });
+
+test("L2: returning party after a gap gets 'returned' ('wieder dabei') and SR text never claims 'first time'", async () => {
+	const catalogue = await readJson(path.join(fixtureRoot, "039990001001.json"));
+	const federalHistory = await readJson(path.join(fixtureArea, "history/federal.json"));
+	const d17 = await readJson(path.join(fixtureArea, "elections/bundestagswahl-2017.json"));
+	const d21 = await readJson(path.join(fixtureArea, "elections/bundestagswahl-2021.json"));
+	const d25 = await readJson(path.join(fixtureArea, "elections/bundestagswahl-2025.json"));
+
+	// Party stood in 2017, missed 2021, and returned in 2025 with "Did not stand in the previous election."
+	const d21Mod = structuredClone(d21);
+	d21Mod.result[0].options = d21Mod.result[0].options.filter((o) => o.party_key !== "fdp");
+	const d25Mod = structuredClone(d25);
+	const fdp25 = d25Mod.result[0].options.find((o) => o.party_key === "fdp");
+	fdp25.comparison = {
+		with: null,
+		points: null,
+		votes: null,
+		reason: { de: "Trat bei der vorherigen Wahl nicht an.", en: "Did not stand in the previous election." },
+	};
+	const details = new Map([
+		["bundestagswahl-2017", d17],
+		["bundestagswahl-2021", d21Mod],
+		["bundestagswahl-2025", d25Mod],
+	]);
+	const glDe = buildHistoryGainsLossesModel({
+		history: federalHistory,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug: details,
+		locale: "de",
+	});
+	const glEn = buildHistoryGainsLossesModel({
+		history: federalHistory,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug: details,
+		locale: "en",
+	});
+	const fdpBarDe = glDe.pointsFields.find((f) => f.partyKey === "fdp")?.bars.at(-1);
+	const fdpBarEn = glEn.pointsFields.find((f) => f.partyKey === "fdp")?.bars.at(-1);
+	assert.equal(fdpBarDe?.status, "returned", "L2: party returning after a gap must have status 'returned', not 'new'");
+	assert.equal(fdpBarEn?.status, "returned");
+	assert.doesNotMatch(fdpBarDe?.ariaLabel ?? "", /neu angetreten/i, "L2: SR label must not claim 'neu angetreten'");
+	assert.doesNotMatch(fdpBarEn?.ariaLabel ?? "", /first time/i, "L2: SR label must not claim 'first time'");
+	assert.match(fdpBarDe?.ariaLabel ?? "", /vorherigen Wahl nicht an/i);
+	assert.match(fdpBarEn?.ariaLabel ?? "", /did not stand/i);
+});
