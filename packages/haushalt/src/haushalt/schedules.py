@@ -743,6 +743,10 @@ def _point_status(
     source_supplement: int | None = None,
 ) -> str:
     if source_kind == "annual_accounts":
+        if basis == "plan":
+            return "plan"
+        if basis == "unstated":
+            return "unstated"
         return "actual"
     if basis == "unstated":
         return "unstated"
@@ -763,6 +767,15 @@ def _point_status(
     ):
         return "supplement"
     return "plan"
+
+
+def _cross_stock_tolerance(p_obs: int | None, p_ref: int | None) -> Decimal:
+    """Half-step combined rounding tolerance for comparing two printed monetary figures."""
+    if (not p_obs or p_obs <= 1) and (not p_ref or p_ref <= 1):
+        return Decimal("0.02")
+    half_obs = Decimal(p_obs) / Decimal(2) if p_obs and p_obs > 1 else Decimal("0.50")
+    half_ref = Decimal(p_ref) / Decimal(2) if p_ref and p_ref > 1 else Decimal("0.50")
+    return half_obs + half_ref
 
 
 def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str | None:
@@ -1166,7 +1179,7 @@ def reconcile_schedules(
                 ref_amount=ref["amount"],
             )
             diff = obs["amount"] - ref["amount"]
-            tol = Decimal(max(obs["precision_eur"] or 1, ref["precision_eur"] or 1))
+            tol = _cross_stock_tolerance(obs["precision_eur"], ref["precision_eur"])
             is_rev = (obs["source_plan_year"], obs["source_supplement"] or 0) != (
                 ref["source_plan_year"],
                 ref["source_supplement"] or 0,
@@ -1318,6 +1331,7 @@ def reconcile_schedules(
         if role is not None:
             cross_role_candidates.setdefault((role, a.as_of_date), []).append(a)
 
+    seen_cross_sched_pairs: set[tuple[str, str, str, str, str, date]] = set()
     for (role, dt), cands in sorted(cross_role_candidates.items()):
         if len({c.schedule for c in cands}) < 2:
             continue
@@ -1341,6 +1355,9 @@ def reconcile_schedules(
         for obs in cands:
             if obs is ref or obs.schedule == ref.schedule:
                 continue
+            seen_cross_sched_pairs.add(
+                (obs.schedule, obs.document_sha256, ref.schedule, ref.document_sha256, role, dt)
+            )
             unit_mismatch = _is_audited_unit_scale_mismatch(
                 obs_source_kind=obs.source_kind,
                 obs_basis=obs.basis,
@@ -1350,7 +1367,7 @@ def reconcile_schedules(
                 ref_amount=ref.amount,
             )
             diff = obs.amount - ref.amount
-            tol = Decimal(max(obs.precision_eur or 1, ref.precision_eur or 1))
+            tol = _cross_stock_tolerance(obs.precision_eur, ref.precision_eur)
             is_rev = (obs.source_plan_year, obs.source_supplement or 0) != (
                 ref.source_plan_year,
                 ref.source_supplement or 0,
@@ -1445,6 +1462,191 @@ def reconcile_schedules(
                     "note_en": note_en,
                 }
             )
+
+    # 2c. Same-document cross-schedule stock comparisons (even for superseded plan years so
+    # an internal misprint between two schedules in the same plan is still caught as `diff`).
+    same_doc_role_cands: dict[tuple[str, str, date], list[PublishedScheduleAmountRow]] = {}
+    for a in pub_amounts:
+        if (
+            a.as_of_date is None
+            or a.unit != "EUR"
+            or a.column_meaning not in {"closing_stock", "stock_at_date"}
+        ):
+            continue
+        role = role_by_sched_row.get((a.schedule, a.row_key))
+        if role is not None:
+            same_doc_role_cands.setdefault((a.document_sha256, role, a.as_of_date), []).append(a)
+
+    for (doc_sha, role, dt), cands in sorted(same_doc_role_cands.items()):
+        if len({c.schedule for c in cands}) < 2:
+            continue
+        ref = max(
+            cands,
+            key=lambda c: (
+                sched_ref_prio.get(c.schedule, 0),
+                -(c.precision_eur or 1),
+                c.schedule,
+            ),
+        )
+        ref_de = _doc_label_de(ref.source_kind, ref.source_plan_year, ref.source_supplement)
+        ref_en = _doc_label_en(ref.source_kind, ref.source_plan_year, ref.source_supplement)
+        for obs in cands:
+            if obs is ref or obs.schedule == ref.schedule:
+                continue
+            if (
+                obs.schedule,
+                doc_sha,
+                ref.schedule,
+                doc_sha,
+                role,
+                dt,
+            ) in seen_cross_sched_pairs:
+                continue
+            seen_cross_sched_pairs.add((obs.schedule, doc_sha, ref.schedule, doc_sha, role, dt))
+            diff = obs.amount - ref.amount
+            tol = _cross_stock_tolerance(obs.precision_eur, ref.precision_eur)
+            st = "exact" if diff == 0 else ("rounding" if abs(diff) <= tol else "diff")
+            raw_checks.append(
+                {
+                    "schedule": obs.schedule,
+                    "check_kind": "cross_document_stock",
+                    "subject": (
+                        f"{role}:{dt.isoformat()}:same_doc_"
+                        f"{obs.source_plan_year}_{obs.source_supplement or 0}:vs_{ref.schedule}"
+                    ),
+                    "fiscal_year": dt.year,
+                    "as_of_date": dt,
+                    "status": st,
+                    "expected_amount": ref.amount,
+                    "observed_amount": obs.amount,
+                    "diff_amount": diff,
+                    "tolerance": tol,
+                    "unit": "EUR",
+                    "source_kind": obs.source_kind,
+                    "source_plan_year": obs.source_plan_year,
+                    "source_supplement": obs.source_supplement,
+                    "document_sha256": obs.document_sha256,
+                    "page": obs.page,
+                    "source_line": obs.source_line,
+                    "other_schedule": ref.schedule,
+                    "other_document_sha256": ref.document_sha256,
+                    "other_page": ref.page,
+                    "observed_basis": obs.basis,
+                    "expected_basis": ref.basis,
+                    "note": (
+                        f"Bestand ({role}) zum {dt.isoformat()} weicht innerhalb von {ref_de} "
+                        f"zwischen {obs.schedule} und {ref.schedule} um {_fmt_decimal(diff)} EUR ab."
+                        if st == "diff"
+                        else None
+                    ),
+                    "note_en": (
+                        f"Stock ({role}) on {dt.isoformat()} differs within {ref_en} between "
+                        f"{obs.schedule} and {ref.schedule} by {_fmt_decimal(diff)} EUR."
+                        if st == "diff"
+                        else None
+                    ),
+                }
+            )
+
+    # 2d. Opening stock on 01.01.Y vs prior closing stock on 31.12.(Y-1) across non-third-party schedules
+    opening_to_closing_row: dict[tuple[str, str], str] = {}
+    for fkey, form in profile.schedule_forms.items():
+        if any((fkey, r.key) in tp_opening_keys for r in form.rows):
+            continue
+        for rule in form.sum_rules:
+            if (
+                rule.check_kind == "rollforward"
+                and rule.total_meaning == "closing_stock"
+                and "opening_stock" in rule.add_meanings
+                and rule.add_keys
+                and rule.total_key
+            ):
+                opening_to_closing_row[(fkey, rule.add_keys[0])] = rule.total_key
+
+    closing_by_sched_row_year: dict[tuple[str, str, int], PublishedScheduleAmountRow] = {}
+    for a in within_selected_rows:
+        if (
+            a.column_meaning == "closing_stock"
+            and a.unit == "EUR"
+            and a.as_of_date is not None
+            and a.as_of_date.month == 12
+            and a.as_of_date.day == 31
+            and (a.schedule, a.row_key) not in tp_closing_keys
+        ):
+            closing_by_sched_row_year[(a.schedule, a.row_key, a.as_of_date.year)] = a
+
+    for obs in within_selected_rows:
+        if (
+            obs.column_meaning != "opening_stock"
+            or obs.unit != "EUR"
+            or obs.as_of_date is None
+            or obs.as_of_date.month != 1
+            or obs.as_of_date.day != 1
+            or (obs.schedule, obs.row_key) in tp_opening_keys
+        ):
+            continue
+        target_close_row = opening_to_closing_row.get((obs.schedule, obs.row_key), obs.row_key)
+        prev_close = closing_by_sched_row_year.get(
+            (obs.schedule, target_close_row, obs.as_of_date.year - 1)
+        )
+        if prev_close is None:
+            continue
+        diff = obs.amount - prev_close.amount
+        tol = _cross_stock_tolerance(obs.precision_eur, prev_close.precision_eur)
+        is_rev = (obs.source_plan_year, obs.source_supplement or 0) != (
+            prev_close.source_plan_year,
+            prev_close.source_supplement or 0,
+        )
+        st = _cross_stock_status(
+            diff,
+            tol,
+            obs.basis,
+            prev_close.basis,
+            is_plan_revision=is_rev,
+            both_non_accounts=(
+                obs.source_kind != "annual_accounts" and prev_close.source_kind != "annual_accounts"
+            ),
+        )
+        raw_checks.append(
+            {
+                "schedule": obs.schedule,
+                "check_kind": "cross_document_stock",
+                "subject": f"opening_vs_prior_closing:{obs.row_key}:{obs.as_of_date.isoformat()}",
+                "fiscal_year": obs.as_of_date.year,
+                "as_of_date": obs.as_of_date,
+                "status": st,
+                "expected_amount": prev_close.amount,
+                "observed_amount": obs.amount,
+                "diff_amount": diff,
+                "tolerance": tol,
+                "unit": "EUR",
+                "source_kind": obs.source_kind,
+                "source_plan_year": obs.source_plan_year,
+                "source_supplement": obs.source_supplement,
+                "document_sha256": obs.document_sha256,
+                "page": obs.page,
+                "source_line": obs.source_line,
+                "other_schedule": prev_close.schedule,
+                "other_document_sha256": prev_close.document_sha256,
+                "other_page": prev_close.page,
+                "observed_basis": obs.basis,
+                "expected_basis": prev_close.basis,
+                "note": (
+                    f"Anfangsbestand am {obs.as_of_date.isoformat()} weicht um "
+                    f"{_fmt_decimal(diff)} EUR vom Endbestand am "
+                    f"{prev_close.as_of_date.isoformat()} ab."
+                    if st not in {"exact", "rounding"} and prev_close.as_of_date is not None
+                    else None
+                ),
+                "note_en": (
+                    f"Opening stock on {obs.as_of_date.isoformat()} differs by "
+                    f"{_fmt_decimal(diff)} EUR from closing stock on "
+                    f"{prev_close.as_of_date.isoformat()}."
+                    if st not in {"exact", "rounding"} and prev_close.as_of_date is not None
+                    else None
+                ),
+            }
+        )
 
     # 3 & 4. Compare borrowing & redemption against released financial statement
     # Both selected observations (against released overall financial statement) AND every plan's
@@ -1750,6 +1952,22 @@ def reconcile_schedules(
 
     # 6. Sentinel release summary row proving schedule checks ran for this release
     summary_status = "ok" if pub_tables else "empty"
+    n_failed = sum(1 for c in raw_checks if c["status"] == "failed")
+    n_diff = sum(1 for c in raw_checks if c["status"] == "diff")
+    n_break = sum(1 for c in raw_checks if c["status"] == "break")
+    finding_parts_de: list[str] = []
+    finding_parts_en: list[str] = []
+    if n_failed:
+        finding_parts_de.append(f"{n_failed} Summenfehler")
+        finding_parts_en.append(f"{n_failed} failed sum(s)")
+    if n_diff:
+        finding_parts_de.append(f"{n_diff} Abweichungen")
+        finding_parts_en.append(f"{n_diff} difference(s)")
+    if n_break:
+        finding_parts_de.append(f"{n_break} Eröffnungsbrüche")
+        finding_parts_en.append(f"{n_break} opening-balance break(s)")
+    detail_de = f" ({', '.join(finding_parts_de)})" if finding_parts_de else ""
+    detail_en = f" ({', '.join(finding_parts_en)})" if finding_parts_en else ""
     raw_checks.append(
         {
             "schedule": "release",
@@ -1773,12 +1991,12 @@ def reconcile_schedules(
             "other_document_sha256": None,
             "other_page": None,
             "note": (
-                f"{len(pub_tables)} gesetzliche Übersichten geprüft."
+                f"{len(pub_tables)} gesetzliche Übersichten geprüft{detail_de}."
                 if pub_tables
                 else "Keine gesetzlichen Übersichten in diesem Release enthalten."
             ),
             "note_en": (
-                f"{len(pub_tables)} statutory schedule tables verified."
+                f"{len(pub_tables)} statutory schedule tables checked{detail_en}."
                 if pub_tables
                 else "No statutory schedule tables present in this release."
             ),
@@ -2299,17 +2517,15 @@ def build_schedules_answer(
                                 wd.source_kind, wd.source_plan_year, wd.source_supplement
                             )
                             note_de = (
-                                f"{wd_de} weist für diesen Stichtag keinen Wert mehr aus "
-                                f"(Strich/leer): {wd_footnote}"
+                                f"{wd_de} weist für diesen Stichtag keinen Betrag mehr aus: "
+                                f"{wd_footnote}"
                                 if wd_footnote
-                                else f"{wd_de} weist für diesen Stichtag keinen Wert mehr aus "
-                                "(Strich/leer)."
+                                else f"{wd_de} weist für diesen Stichtag keinen Betrag mehr aus."
                             )
                             note_en = (
-                                f"{wd_en} no longer prints a value for this date "
-                                f"(blank/dash): {wd_footnote}"
+                                f"{wd_en} no longer prints an amount for this date: {wd_footnote}"
                                 if wd_footnote
-                                else f"{wd_en} no longer prints a value for this date (blank/dash)."
+                                else f"{wd_en} no longer prints an amount for this date."
                             )
                             wd_mark = {
                                 "kind": "withdrawn_forecast",

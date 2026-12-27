@@ -276,7 +276,7 @@ class ScheduleTable:
     footnotes: dict[str, str] = field(default_factory=dict)
     problems: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
-    check_status: str = "exact"
+    check_status: str = "unchecked"
 
     def __post_init__(self) -> None:
         if not self.schedule.strip():
