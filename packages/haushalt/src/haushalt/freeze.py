@@ -774,6 +774,12 @@ def freeze_release(
             loaded_pop = _load_published_population(source, data.release.ars)
         if loaded_pop is not None:
             pop_map[data.release.ars] = loaded_pop
+        elif data.schedule_amounts:
+            print(
+                f"warning: no released population answer for {data.release.ars}; "
+                "debt_per_resident series will be empty",
+                file=sys.stderr,
+            )
     answers = build_frozen_answers(
         data,
         product_areas=product_areas,

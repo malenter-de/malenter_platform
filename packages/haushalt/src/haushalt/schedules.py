@@ -752,42 +752,33 @@ def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str
     return "; ".join(parts) if parts else None
 
 
-def _check_audited_unit_scale_mismatch(
+def _is_audited_unit_scale_mismatch(
     *,
-    schedule: str,
-    row_key: str,
-    as_of_date: date | None,
-    fiscal_year: int | None,
     obs_source_kind: str,
     obs_basis: str | None,
     obs_amount: Decimal,
     ref_source_kind: str,
     ref_basis: str | None,
     ref_amount: Decimal,
-) -> None:
-    """Refuse a ~1000x unit-scaling mismatch between two audited stock figures."""
+) -> bool:
+    """Return True when two audited stock figures differ by ~1000x (suspected unit-scale mismatch)."""
     if (
         obs_source_kind != "annual_accounts"
         or ref_source_kind != "annual_accounts"
         or obs_basis != "actual"
         or ref_basis != "actual"
     ):
-        return
+        return False
     a = abs(obs_amount)
     b = abs(ref_amount)
     if a == 0 or b == 0:
-        return
+        return False
     hi = max(a, b)
     lo = min(a, b)
     if hi < Decimal("10000"):
-        return
+        return False
     ratio = hi / lo
-    if Decimal("900") <= ratio <= Decimal("1100"):
-        msg = (
-            f"Audited unit-scale mismatch (~1000x) on {schedule}.{row_key} "
-            f"({as_of_date or fiscal_year}): {obs_amount} vs {ref_amount} EUR"
-        )
-        raise ValueError(msg)
+    return Decimal("900") <= ratio <= Decimal("1100")
 
 
 def _cross_stock_status(
@@ -1142,11 +1133,7 @@ def reconcile_schedules(
                 and obs["source_supplement"] == ref["source_supplement"]
             ):
                 continue
-            _check_audited_unit_scale_mismatch(
-                schedule=ref["schedule"],
-                row_key=ref["row_key"],
-                as_of_date=ref["as_of_date"],
-                fiscal_year=ref["fiscal_year"],
+            unit_mismatch = _is_audited_unit_scale_mismatch(
                 obs_source_kind=obs["source_kind"],
                 obs_basis=obs["basis"],
                 obs_amount=obs["amount"],
@@ -1177,7 +1164,18 @@ def reconcile_schedules(
             ref_en = _doc_label_en(
                 ref["source_kind"], ref["source_plan_year"], ref["source_supplement"]
             )
-            if st == "plan_vs_actual":
+            if unit_mismatch:
+                st = "diff"
+                note_de: str | None = (
+                    f"Möglicher Einheitenfehler (~1000-fache Abweichung zwischen zwei geprüften "
+                    f"Jahresabschlüssen): {_fmt_decimal(obs['amount'])} EUR gegenüber "
+                    f"{_fmt_decimal(ref['amount'])} EUR ({ref_de})."
+                )
+                note_en: str | None = (
+                    f"Possible unit-scale mismatch (~1000x between two audited annual accounts): "
+                    f"{_fmt_decimal(obs['amount'])} EUR vs. {_fmt_decimal(ref['amount'])} EUR ({ref_en})."
+                )
+            elif st == "plan_vs_actual":
                 note_de: str | None = (
                     f"Planwert weicht um {_fmt_decimal(diff)} EUR vom Ist-Wert ({ref_de}) ab."
                 )
@@ -1319,11 +1317,7 @@ def reconcile_schedules(
         for obs in cands:
             if obs is ref or obs.schedule == ref.schedule:
                 continue
-            _check_audited_unit_scale_mismatch(
-                schedule=obs.schedule,
-                row_key=obs.row_key,
-                as_of_date=dt,
-                fiscal_year=dt.year,
+            unit_mismatch = _is_audited_unit_scale_mismatch(
                 obs_source_kind=obs.source_kind,
                 obs_basis=obs.basis,
                 obs_amount=obs.amount,
@@ -1347,7 +1341,20 @@ def reconcile_schedules(
                     obs.source_kind != "annual_accounts" and ref.source_kind != "annual_accounts"
                 ),
             )
-            if st == "plan_vs_actual":
+            if unit_mismatch:
+                st = "diff"
+                note_de = (
+                    f"Möglicher Einheitenfehler (~1000-fache Abweichung zwischen zwei geprüften "
+                    f"Jahresabschlüssen) für {role} zum {dt.isoformat()}: "
+                    f"{_fmt_decimal(obs.amount)} EUR ({obs.schedule}) gegenüber "
+                    f"{_fmt_decimal(ref.amount)} EUR ({ref.schedule}, {ref_de})."
+                )
+                note_en = (
+                    f"Possible unit-scale mismatch (~1000x between two audited annual accounts) "
+                    f"for {role} on {dt.isoformat()}: {_fmt_decimal(obs.amount)} EUR ({obs.schedule}) "
+                    f"vs. {_fmt_decimal(ref.amount)} EUR ({ref.schedule}, {ref_en})."
+                )
+            elif st == "plan_vs_actual":
                 note_de = (
                     f"Geplanter Bestand ({role}) zum {dt.isoformat()} in {obs.schedule} weicht "
                     f"um {_fmt_decimal(diff)} EUR vom Ist-Wert in {ref.schedule} ({ref_de}) ab."
@@ -1805,12 +1812,25 @@ def compute_debt_per_resident(
     """Build the ``debt_per_resident`` section using the platform's ``GET /v1/population/{ars}`` answer."""
     endpoint = f"/v1/population/{ars}"
     if population is None or not population.get("figures"):
+        has_schedules = bool(schedules_payload)
         return {
             "population_dataset": "bevoelkerung",
             "population_endpoint": endpoint,
             "population_release": None,
             "denominator_rule": "prior_year_end",
             "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
+            "note": (
+                "Kein freigegebener Bevölkerungsstand zum Freeze-Zeitpunkt verfügbar; "
+                "Pro-Kopf-Verschuldung konnte nicht berechnet werden."
+                if has_schedules
+                else None
+            ),
+            "note_en": (
+                "No released population figure was available at freeze time; "
+                "debt per resident could not be calculated."
+                if has_schedules
+                else None
+            ),
             "series": [],
         }
 
@@ -1860,6 +1880,8 @@ def compute_debt_per_resident(
                 elif pair in total_debt_keys and cmean == "stock_at_date":
                     nr17_by_year[fy] = (pt, actual_sched)
 
+    skipped_years: set[int] = set()
+
     def _build_scope_points(
         by_year: Mapping[int, tuple[Mapping[str, Any], str]],
         printed_map: Mapping[int, str],
@@ -1872,10 +1894,12 @@ def compute_debt_per_resident(
                 continue
             pop_match = _find_prior_year_end_population(figures, fy)
             if pop_match is None:
+                skipped_years.add(fy)
                 continue
             fig, is_fallback = pop_match
             residents = int(fig["residents"])
             if residents <= 0:
+                skipped_years.add(fy)
                 continue
             exact = (Decimal(debt_eur) / Decimal(residents)).quantize(Decimal("0.01"))
             rounded = int((Decimal(debt_eur) / Decimal(residents)).quantize(Decimal("1")))
@@ -1931,12 +1955,27 @@ def compute_debt_per_resident(
             "licence": str(pop_release["licence"]),
         }
 
+    note_de: str | None = None
+    note_en: str | None = None
+    if skipped_years:
+        yrs_str = ", ".join(str(y) for y in sorted(skipped_years))
+        note_de = (
+            f"Für {yrs_str} liegt kein passender Bevölkerungsstand (Stichtag 31.12. des "
+            "Vorjahres) vor; diese Jahre fehlen in der Pro-Kopf-Reihe."
+        )
+        note_en = (
+            f"No prior-year-end population figure was available for {yrs_str}; "
+            "these years are omitted from the per-resident series."
+        )
+
     return {
         "population_dataset": "bevoelkerung",
         "population_endpoint": endpoint,
         "population_release": pop_release_out,
         "denominator_rule": "prior_year_end",
         "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
+        "note": note_de,
+        "note_en": note_en,
         "series": series_out,
     }
 
@@ -2065,8 +2104,10 @@ def build_schedules_answer(
         sum_addends_by_total: dict[str, tuple[str, ...]] = {}
         row_label_de_by_key: dict[str, str] = {}
         row_label_en_by_key: dict[str, str] = {}
+        fixed_form_row_keys: set[str] = set()
         if sched_form is not None:
             for rs in sched_form.rows:
+                fixed_form_row_keys.add(rs.key)
                 row_label_de_by_key[rs.key] = rs.label_de or rs.key
                 row_label_en_by_key[rs.key] = rs.label_en or rs.key
             for rule in sched_form.sum_rules:
@@ -2101,6 +2142,7 @@ def build_schedules_answer(
             breaks_out: list[dict[str, Any]] = []
             seen_breaks: set[tuple[int | None, str]] = set()
             lead_obs = obs_list[-1]
+            prev_dynamic_label: str | None = None
 
             for pkey in sorted_pkeys:
                 group = by_point[pkey]
@@ -2359,6 +2401,38 @@ def build_schedules_answer(
                                 "note_en": def_change["note_en"],
                             }
                         )
+
+                # Dynamic / instance-mapped rows: emit definition_change when printed_label changes across years
+                if rkey not in fixed_form_row_keys and winner.printed_label:
+                    cur_dyn_label = " ".join(winner.printed_label.split())
+                    if prev_dynamic_label is not None and cur_dyn_label != prev_dynamic_label:
+                        lbl_note_de = (
+                            f"Gedruckte Zeilenbezeichnung geändert von „{prev_dynamic_label}“ "
+                            f"zu „{cur_dyn_label}“."
+                        )
+                        lbl_note_en = (
+                            f"Printed row label changed from '{prev_dynamic_label}' "
+                            f"to '{cur_dyn_label}'."
+                        )
+                        lbl_mark = {
+                            "kind": "definition_change",
+                            "note": lbl_note_de,
+                            "note_en": lbl_note_en,
+                        }
+                        if def_change is None:
+                            def_change = lbl_mark
+                        dc_bkey = (winner.fiscal_year, "definition_change")
+                        if dc_bkey not in seen_breaks:
+                            seen_breaks.add(dc_bkey)
+                            breaks_out.append(
+                                {
+                                    "fiscal_year": winner.fiscal_year,
+                                    "kind": "definition_change",
+                                    "note": lbl_note_de,
+                                    "note_en": lbl_note_en,
+                                }
+                            )
+                    prev_dynamic_label = cur_dyn_label
 
                 # Scope change on total rows: state strictly which component rows were populated
                 # before and are empty after (or newly populated), claiming no unprinted reason.
