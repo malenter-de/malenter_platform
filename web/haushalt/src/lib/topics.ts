@@ -34,6 +34,7 @@ import type {
 import { escapeCsvCell, getChildTargetHref, getTrail, type LensIndex, MIN_SEGMENT_SHARE } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
+import { deduplicateAxisTicks } from "./finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -61,7 +62,7 @@ import {
 	type SupplementNoticeData,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, displayNodeLabel } from "./view-helpers.ts";
+import { assignRingShortLabels, displayNodeLabel, tellApartByUnit } from "./view-helpers.ts";
 
 function csvCell(value: string | number | null | undefined): string {
 	if (value === null || value === undefined) return "";
@@ -95,50 +96,12 @@ export function findTopicYear(topic: Pick<Topic, "years">, fiscalYear: number): 
 }
 
 /**
- * Shorten ring labels for a topic explorer: keep the 24-character base
- * truncation when labels are distinct, and apply distinguishing-word
- * shortening (`assignRingShortLabels`) only for colliding labels or equal-base
- * parenthetical pairs whose qualifier would be truncated (Req 6 / L2).
+ * Prepare ring labels for a topic explorer without cutting before LevelExplorer
+ * measures the free width beside the ring (Review 2 L1), keeping equal-base
+ * parenthetical pairs distinct.
  */
-function assignTopicRingShortLabels(labels: readonly string[], maxChars = 26): string[] {
-	const result = labels.map((l) => (l.length > maxChars ? `${l.slice(0, maxChars - 2).trimEnd()}…` : l));
-	const byTrunc = new Map<string, number[]>();
-	const byParenBase = new Map<string, number[]>();
-	for (let i = 0; i < labels.length; i++) {
-		const truncList = byTrunc.get(result[i]) ?? [];
-		truncList.push(i);
-		byTrunc.set(result[i], truncList);
-
-		const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(labels[i].trim());
-		if (m) {
-			const baseKey = m[1].trim().toLowerCase();
-			const baseList = byParenBase.get(baseKey) ?? [];
-			baseList.push(i);
-			byParenBase.set(baseKey, baseList);
-		}
-	}
-	const handled = new Set<number>();
-	const disambiguateGroup = (indices: readonly number[]) => {
-		if (indices.length < 2) return;
-		const disambiguated = assignRingShortLabels(
-			indices.map((i) => labels[i]),
-			maxChars,
-		);
-		for (let k = 0; k < indices.length; k++) {
-			result[indices[k]] = disambiguated[k];
-			handled.add(indices[k]);
-		}
-	};
-	for (const indices of byParenBase.values()) {
-		if (indices.length >= 2 && indices.some((i) => labels[i].length > maxChars)) {
-			disambiguateGroup(indices);
-		}
-	}
-	for (const indices of byTrunc.values()) {
-		const remaining = indices.filter((i) => !handled.has(i));
-		if (remaining.length >= 2) disambiguateGroup(remaining);
-	}
-	return result;
+function assignTopicRingShortLabels(labels: readonly string[]): string[] {
+	return assignRingShortLabels(labels);
 }
 
 /** Format a language-neutral `TopicPartRef` into a localized display label. */
@@ -517,20 +480,31 @@ export function prepareTopicExplorer(
 		const siblings = partsByLabel.get(part.label) ?? [];
 		const collides = siblings.length > 1;
 		let rowLabel = disp.label;
+		let rowAriaLabel: string | undefined;
 		let subLabel: string | undefined;
 		let subLabelLang: string | undefined;
 		if (collides) {
 			const isBuilding = part.kind === "unit" && Boolean(part.building_for);
-			if (isBuilding) {
+			const areaDistinct =
+				Boolean(part.area_label) &&
+				siblings.filter((s) => s.area_label === part.area_label && Boolean(s.building_for) === isBuilding).length === 1;
+			const printedNum = part.unit_key?.trim() || part.code?.trim() || null;
+			if (isBuilding && areaDistinct) {
 				rowLabel = `${disp.label} (${t.directory.buildingTag})`;
-				subLabel = part.area_label ? `${t.directory.buildingTag} · ${part.area_label}` : t.directory.buildingTag;
+				subLabel = part.area_label ? `${t.directory.buildingTag}\u00A0· ${part.area_label}` : t.directory.buildingTag;
+			} else if (part.area_label && areaDistinct) {
+				rowLabel = `${disp.label} (${part.area_label})`;
+				subLabel = part.area_label;
+				subLabelLang = locale === "de" ? undefined : "de";
+			} else if (printedNum) {
+				rowLabel = `${disp.label} (${printedNum})`;
+				const codeTag = fill(t.topics.partCodePrefix, { code: printedNum });
+				subLabel = part.area_label ? `${codeTag}\u00A0· ${part.area_label}` : codeTag;
+				if (href) rowAriaLabel = `${disp.label} (${codeTag})`;
 			} else if (part.area_label) {
 				rowLabel = `${disp.label} (${part.area_label})`;
 				subLabel = part.area_label;
 				subLabelLang = locale === "de" ? undefined : "de";
-			} else if (part.code) {
-				rowLabel = `${disp.label} (${part.code})`;
-				subLabel = fill(t.topics.partCodePrefix, { code: part.code });
 			}
 		} else if (part.area_label) {
 			subLabel = part.area_label;
@@ -541,6 +515,7 @@ export function prepareTopicExplorer(
 		rows.push({
 			id: part.id,
 			label: rowLabel,
+			ariaLabel: rowAriaLabel,
 			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(val, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(val, locale) : t.lensView.notReported,
@@ -575,10 +550,7 @@ export function prepareTopicExplorer(
 
 	// Req 6 / L2: keep base truncation for unique labels and disambiguate colliding equal-name parts
 	// so their distinguishing qualifier stays readable ("Gebäude"/"Building" vs "Gesundheit …").
-	const shortLabels = assignTopicRingShortLabels(
-		rawSegments.map((s) => s.label),
-		26,
-	);
+	const shortLabels = assignTopicRingShortLabels(rawSegments.map((s) => s.label));
 	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
 		const shareText = formatPartShare(seg.share, locale);
 		return {
@@ -730,6 +702,8 @@ export function prepareTopicAccountExplorer(params: {
 	const rawSegments: {
 		key: string;
 		label: string;
+		unitName: string | null;
+		unitCode: string | null;
 		labelLang?: string;
 		val: number;
 		share: number;
@@ -799,6 +773,8 @@ export function prepareTopicAccountExplorer(params: {
 			rawSegments.push({
 				key: entry.id,
 				label: formatted.label,
+				unitName: entry.unit_name,
+				unitCode: entry.unit_code,
 				labelLang: formatted.labelLang,
 				val: entry.amount_eur,
 				share,
@@ -811,10 +787,7 @@ export function prepareTopicAccountExplorer(params: {
 		}
 	}
 
-	const shortLabels = assignTopicRingShortLabels(
-		rawSegments.map((s) => s.label),
-		26,
-	);
+	const shortLabels = assignTopicRingShortLabels(tellApartByUnit(rawSegments));
 	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
 		const shareText = formatPartShare(seg.share, locale);
 		return {
@@ -1128,10 +1101,12 @@ export function buildEuroBarYTicks(slots: readonly OverviewChartSlotInput[], loc
 	if (top > 0) {
 		ticks.push(Math.round(top / 2), top);
 	}
-	return ticks.map((value) => ({
-		value,
-		label: formatEuroShort(value, locale),
-	}));
+	return deduplicateAxisTicks(
+		ticks.map((value) => ({
+			value,
+			label: formatEuroShort(value, locale),
+		})),
+	);
 }
 
 function formatMissingYearReason(y: TopicYear, locale: Locale): string {

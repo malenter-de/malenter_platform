@@ -5,6 +5,7 @@
 // /en/{year}/investments/, /en/{year}/plan/investments/.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
+import InlinePart from "../components/InlinePart.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -423,7 +424,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				<InvestmentUnitsList
 					model={
 						invUnitsSuppTag
-							? { ...investmentUnits, heading: `${investmentUnits.heading} · ${invUnitsSuppTag}` }
+							? { ...investmentUnits, heading: `${investmentUnits.heading}\u00A0· ${invUnitsSuppTag}` }
 							: investmentUnits
 					}
 				/>
@@ -432,13 +433,13 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			{kindGroups.length > 0 && (
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
 					<summary class="inv-kinds-summary">
-						{inv.kindsSummary}
-						{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
+						<InlinePart sep={Boolean(invKindsSuppTag)}>{inv.kindsSummary}</InlinePart>
+						{invKindsSuppTag && ` ${invKindsSuppTag}`}
 					</summary>
 					<div class="inv-kinds-body">
 						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
-							{kindsCaption}
-							{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
+							<InlinePart sep={Boolean(invKindsSuppTag)}>{kindsCaption}</InlinePart>
+							{invKindsSuppTag && ` ${invKindsSuppTag}`}
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="inv-kinds-table-wrap" tabindex="0" aria-label={kindsRegionLabel}>

@@ -3,7 +3,10 @@
 // and income overview (IncomeOverview): each item carries its short amount, the exact
 // amount in title + sr-only, and a per-resident line via PerResidentAmount wherever
 // >= 1 EUR/resident. Imports no catalogue or formatter.
+import { appendSegmentTrailingPunct } from "../lib/terms.ts";
+import { glueInlineMiddots, INLINE_SEP_GLUE } from "../lib/text.ts";
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
+import InlinePart from "./InlinePart.astro";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";
 
@@ -45,12 +48,22 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>
-				{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}
+				{item.labelSegments ? (
+					<TermText
+						segments={
+							item.supplementTag ? appendSegmentTrailingPunct(item.labelSegments, INLINE_SEP_GLUE) : item.labelSegments
+						}
+					/>
+				) : (
+					<InlinePart sep={Boolean(item.supplementTag)}>{glueInlineMiddots(item.label)}</InlinePart>
+				)}
 				{item.supplementTag && (
-					<span class="fig-supp-tag" data-supplement-tag>
-						{" · "}
-						{item.supplementTagSegments ? <TermText segments={item.supplementTagSegments} /> : item.supplementTag}
-					</span>
+					<>
+						{" "}
+						<span class="fig-supp-tag" data-supplement-tag>
+							{item.supplementTagSegments ? <TermText segments={item.supplementTagSegments} /> : item.supplementTag}
+						</span>
+					</>
 				)}
 			</dt>
 			{item.amountShort !== null && item.amountExact !== null ? (
@@ -238,8 +251,10 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	font-weight: 500;
 }
 
-/* On a phone, each total is one compact row (label left, amount right) with any
-   per-resident figure directly beneath, keeping all three totals above the ring. */
+/* On a phone, every card in a totals strip uses the same stacked column layout
+   (label above, bold amount left-aligned directly below, then original / per-resident /
+   bridge on their own lines) so sibling cards never mix side-by-side and stacked rows
+   when one label or amount is slightly wider than another. */
 @media (max-width: 47.99rem) {
 	.fig-strip,
 	.fig-strip[data-count="1"] {
@@ -254,26 +269,29 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	}
 
 	.fig-card {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.02rem 0.4rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-row: auto;
+		grid-template-rows: auto;
+		align-items: start;
+		row-gap: 0.08rem;
 		padding: 0.5rem 0.7rem;
 	}
 
+	.fig-strip[data-row-span="3"] .fig-card,
+	.fig-strip[data-row-span="4"] .fig-card,
+	.fig-strip[data-row-span="5"] .fig-card {
+		grid-row: auto;
+	}
+
 	.fig-strip dt {
-		flex: 1 1 9.5rem;
-		min-width: 0;
 		font-size: 0.78rem;
 		line-height: 1.18;
 	}
 
 	.fig-amount,
 	.fig-missing {
-		flex: 0 1 auto;
-		margin-inline-start: auto;
-		text-align: right;
+		text-align: left;
 		font-size: 1rem;
 		white-space: normal;
 	}
@@ -288,13 +306,11 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	}
 
 	.fig-original {
-		flex: 1 0 100%;
 		font-size: 0.74rem;
 		line-height: 1.2;
 	}
 
 	.fig-card .fig-per-capita {
-		flex: 1 0 100%;
 		padding-top: 0;
 		border-top: 0;
 		font-size: 0.75rem;
@@ -306,96 +322,70 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	}
 
 	.fig-bridge {
-		flex: 1 0 100%;
 		font-size: 0.74rem;
 		line-height: 1.2;
 	}
 
-	/* On supplemented mobile pages, flex rows lay out headline + amount independently
-	   from original + per-resident while keeping at least 0.5 rem above and below each card. */
 	.fig-strip[data-has-original] .fig-card {
-		gap: 0.06rem 0.45rem;
+		row-gap: 0.06rem;
 		padding: 0.5rem 0.7rem;
 	}
 
-	.fig-strip[data-has-original] dt {
-		flex: 1 1 13rem;
-		min-width: 0;
-		font-size: 0.78rem;
-		line-height: 1.18;
-	}
-
-	.fig-strip[data-has-original] dd {
-		flex: 0 0 auto;
-	}
-
 	.fig-strip[data-has-original] .fig-original {
-		flex: 1 1 auto;
 		font-size: 0.72rem;
 		line-height: 1.14;
 	}
 
 	.fig-strip[data-has-original] .fig-card .fig-per-capita {
-		flex: 0 1 auto;
 		padding-top: 0;
 		border-top: 0;
-		text-align: right;
+		text-align: left;
 		font-size: 0.72rem;
 		line-height: 1.14;
 	}
 
 	.fig-strip[data-has-original] .fig-bridge {
-		flex: 1 1 100%;
 		font-size: 0.72rem;
 		line-height: 1.18;
 	}
 }
 
-/* From 360 px up to tablet width the English line ("€291 per resident") is short
-   enough to stand under the amount, beside the label, which keeps the ring high on
-   the page. The German line is twice as long and keeps the card's full width: beside
-   the label it would break into three lines. */
+/* From 360 px up to tablet width the English per-resident line ("€291 per resident")
+   is short enough to stand under the amount, beside the label, on every card of a
+   non-supplemented strip (including the result card so all cards in the strip keep
+   the same two-column arrangement), keeping the ring high on the page. */
 @media (min-width: 22.5rem) and (max-width: 47.99rem) {
-	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card {
 		display: grid;
-		grid-template-columns: minmax(11.5rem, 1fr) minmax(0, auto);
+		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-rows: auto auto;
 		align-items: baseline;
 		gap: 0.02rem 0.45rem;
 	}
 
-	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) dt {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card dt {
 		grid-column: 1;
 		grid-row: 1 / span 2;
 		align-self: start;
 	}
 
-	:lang(en)
-		.fig-strip[data-has-per-capita]:not([data-has-original])
-		.fig-card:not([data-totals-item="result"])
-		.fig-amount,
-	:lang(en)
-		.fig-strip[data-has-per-capita]:not([data-has-original])
-		.fig-card:not([data-totals-item="result"])
-		.fig-missing {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-amount,
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-missing {
 		grid-column: 2;
 		grid-row: 1;
-		margin-inline-start: 0;
 		justify-self: end;
+		text-align: right;
 	}
 
-	:lang(en)
-		.fig-strip[data-has-per-capita]:not([data-has-original])
-		.fig-card:not([data-totals-item="result"])
-		.fig-per-capita {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-per-capita {
 		grid-column: 2;
 		grid-row: 2;
 		justify-self: end;
 		text-align: right;
 	}
 
-	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card[data-totals-item="result"] dt {
-		flex: 1 1 7rem;
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card .fig-bridge {
+		grid-column: 1 / -1;
 	}
 }
 </style>

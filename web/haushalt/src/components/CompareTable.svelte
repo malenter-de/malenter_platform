@@ -98,10 +98,10 @@ const {
 		<div class="compare-body">
 			<p class="compare-table-caption" data-table-caption aria-hidden={heldBackNotes.length === 0 ? "true" : undefined}>
 				{#if heldBackNotes.length === 0}
-					{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}
+					{supplementTag ? `${caption.replace(/\.$/, "")}\u00A0· ${supplementTag}.` : caption}
 				{:else}
 					<span aria-hidden="true"
-						>{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}</span
+						>{supplementTag ? `${caption.replace(/\.$/, "")}\u00A0· ${supplementTag}.` : caption}</span
 					>
 				{/if}
 				{#if heldBackNotes.length > 0}

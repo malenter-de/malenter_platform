@@ -284,21 +284,13 @@ export function splitSourceSupplementLabel(
 ): { base: string; parenSegments: TermTextSegment[] } | null {
 	const match = label.match(/^(.+?)\s+(\([^)]*(?:Nachtrag|supplement)[^)]*\))$/i);
 	if (!match) return null;
-	const segments = annotateTextWithTerms(match[2], tracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	const segments = annotateTextWithTerms(match[2], tracker, new Set(["nachtragshaushalt"]));
 	return { base: match[1], parenSegments: segments };
 }
 
 /** Annotate only `nachtragshaushalt` occurrences in a supplement tag or source label. */
 export function annotateTrendSupplementOnly(text: string, tracker: SectionTermTracker): TermTextSegment[] {
-	return annotateTextWithTerms(text, tracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, tracker, new Set(["nachtragshaushalt"]));
 }
 
 interface ParsedBudgetSource {

@@ -5,6 +5,7 @@
 // overall result and financial plan before and after, and every unit changed by
 // the supplement sorted by size of change, each linking to its unit page.
 import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro";
+import InlinePart from "../components/InlinePart.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -276,16 +277,18 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 					{p.tableSourcePrefix}{" "}
 					{model.resultSourceLinks.map((link, idx) => (
 						<>
-							{idx > 0 && <span aria-hidden="true"> · </span>}
-							<a
-								class="inline-link"
-								href={link.href}
-								rel="noopener noreferrer external"
-								data-supplement-link={link.kind}
-							>
-								{link.label}
-								<span class="sr-only"> {p.sourceLinkForResult}</span>
-							</a>
+							{idx > 0 && " "}
+							<InlinePart sep={idx < model.resultSourceLinks.length - 1}>
+								<a
+									class="inline-link"
+									href={link.href}
+									rel="noopener noreferrer external"
+									aria-label={`${link.label} ${p.sourceLinkForResult}`}
+									data-supplement-link={link.kind}
+								>
+									{link.label}
+								</a>
+							</InlinePart>
 						</>
 					))}
 				</p>
@@ -344,16 +347,18 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 							{p.tableSourcePrefix}{" "}
 							{model.financialSourceLinks.map((link, idx) => (
 								<>
-									{idx > 0 && <span aria-hidden="true"> · </span>}
-									<a
-										class="inline-link"
-										href={link.href}
-										rel="noopener noreferrer external"
-										data-supplement-link={link.kind}
-									>
-										{link.label}
-										<span class="sr-only"> {p.sourceLinkForFinancial}</span>
-									</a>
+									{idx > 0 && " "}
+									<InlinePart sep={idx < model.financialSourceLinks.length - 1}>
+										<a
+											class="inline-link"
+											href={link.href}
+											rel="noopener noreferrer external"
+											aria-label={`${link.label} ${p.sourceLinkForFinancial}`}
+											data-supplement-link={link.kind}
+										>
+											{link.label}
+										</a>
+									</InlinePart>
 								</>
 							))}
 						</p>
@@ -415,15 +420,17 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 							{p.tableSourcePrefix}{" "}
 							{model.commitmentSourceLinks.map((link, idx) => (
 								<>
-									{idx > 0 && <span aria-hidden="true"> · </span>}
-									<a
-										class="inline-link"
-										href={link.href}
-										rel="noopener noreferrer external"
-										data-supplement-link={link.kind}
-									>
-										{link.label}
-									</a>
+									{idx > 0 && " "}
+									<InlinePart sep={idx < model.commitmentSourceLinks.length - 1}>
+										<a
+											class="inline-link"
+											href={link.href}
+											rel="noopener noreferrer external"
+											data-supplement-link={link.kind}
+										>
+											{link.label}
+										</a>
+									</InlinePart>
 								</>
 							))}
 						</p>
@@ -637,6 +644,13 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	font-size: 0.86rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.table-source .inline-link {
+	display: inline;
+	min-height: 0;
+	padding-block: 0.25rem;
+	line-height: 1.75rem;
 }
 
 .table-scroll {

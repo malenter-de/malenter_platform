@@ -8,6 +8,7 @@ import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } 
 import { fill, tokenize } from "../../lib/text.ts";
 import { annotateTrendSupplementOnly, type ResultAnswerText, type YearsCopy } from "../../lib/years-overview.ts";
 import CorrectionDisclosure from "../CorrectionDisclosure.astro";
+import InlinePart from "../InlinePart.astro";
 import PerCapitaNote from "../PerCapitaNote.astro";
 import PerResidentAmount from "../PerResidentAmount.svelte";
 import SupplementNotice from "../SupplementNotice.astro";
@@ -70,17 +71,19 @@ const leadPcMode: "both" | "actual" | "plan" | null =
 	<div id="bild" class="wrap section-stack">
 		<div class="picture-head">
 			<h2 id="trend-years-heading" class="display-md">
-				{tr.resultHeading}
+				<InlinePart sep={Boolean(trendSupplementNotice)}>{tr.resultHeading}</InlinePart>
 				{trendSupplementNotice && (
-					<span class="section-supp-tag" data-section-supplement-tag>
-						{" · "}
-						<TermText
-							segments={annotateTrendSupplementOnly(
-								formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
-								trendSuppTracker,
-							)}
-						/>
-					</span>
+					<>
+						{" "}
+						<span class="section-supp-tag" data-section-supplement-tag>
+							<TermText
+								segments={annotateTrendSupplementOnly(
+									formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
+									trendSuppTracker,
+								)}
+							/>
+						</span>
+					</>
 				)}
 			</h2>
 			<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
@@ -241,18 +244,20 @@ const leadPcMode: "both" | "actual" | "plan" | null =
 		)}
 
 		<p class="section-source-line" data-section-source="result">
-			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{budgetSourcesText}
+			<InlinePart sep>
+				<span class="source-prefix">{tr.sectionSourcePrefix}</span> {budgetSourcesText}
+			</InlinePart>
 			{newestPlanDoc && (
 				<>
-					{" · "}
-					<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-						{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
-					</a>{" "}
-					<span>{`(${t.source.leavingNotice})`}</span>
+					{" "}
+					<InlinePart sep>
+						<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+						</a>{" "}
+						<span>{`(${t.source.leavingNotice})`}</span>
+					</InlinePart>
 				</>
-			)}
-			{" · "}
+			)}{" "}
 			<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
 		</p>
 

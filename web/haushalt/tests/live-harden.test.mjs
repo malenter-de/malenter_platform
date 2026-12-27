@@ -285,7 +285,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assert.equal(h["access-control-allow-origin"], "*", `${latestTarget} must carry CORS *`);
 		}
 
-		// Missing target under /daten/.../aktuell/ falls through to /404.html: no CORS, no immutable, no max-age=300.
+		// Missing target under /daten/.../aktuell/ falls through to ErrorDocument /404.html: no-cache, no CORS, no immutable, no max-age=300.
 		for (const missingTarget of [
 			"/daten/aktuell/missing.json",
 			"/daten/bevoelkerung/aktuell/missing.json",
@@ -293,7 +293,11 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		]) {
 			const h404 = evalHdrs(missingTarget, "/404.html", 404);
 			assert.equal(h404["access-control-allow-origin"], undefined, `${missingTarget} 404 must not leak CORS`);
-			assert.equal(h404["cache-control"], undefined, `${missingTarget} 404 must not set onsuccess Cache-Control`);
+			assert.equal(
+				h404["cache-control"],
+				"no-cache",
+				`${missingTarget} 404 via ErrorDocument /404.html must carry no-cache`,
+			);
 			// Even evaluated on 200 (testing the REQUEST_URI =~ ^/daten/ guard itself), /404.html stays no-cache & no CORS.
 			const hGuard = evalHdrs(missingTarget, "/404.html", 200);
 			assert.equal(hGuard["cache-control"], "no-cache", `${missingTarget} -> /404.html must stay no-cache`);
@@ -304,7 +308,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		const immBlockRe =
 			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/\(\?:[^"]+#">\r?\nHeader set Cache-Control "public, max-age=31536000, immutable"\r?\n<\/If>/;
 		const shortBlockRe =
-			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && %\{THE_REQUEST\} =~ m#[^"]+#">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
+			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && reqenv\('REDIRECT_latest'\) == '1'">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
 		const immMatch = htaccess.match(immBlockRe);
 		const shortMatch = htaccess.match(shortBlockRe);
 		assert.ok(immMatch && shortMatch, "expected both dated-release and /aktuell/ Cache-Control <If> blocks");
@@ -317,10 +321,10 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					.replace(/\r?\n?__SHORT__/, ""),
 			],
 			[
-				"THE_REQUEST replaced with REQUEST_URI",
-				htaccess.replace(shortMatch[0], shortMatch[0].replace("%{THE_REQUEST}", "%{REQUEST_URI}")),
+				"REDIRECT_latest missing REDIRECT_ prefix",
+				htaccess.replace(shortMatch[0], shortMatch[0].replace("REDIRECT_latest", "latest")),
 			],
-			["impossible condition", htaccess.replace(shortMatch[0], shortMatch[0].replace("aktuell/", "never-matches/"))],
+			["impossible condition", htaccess.replace(shortMatch[0], shortMatch[0].replace("== '1'", "== 'never'"))],
 		];
 		for (const [desc, brokenHtaccess] of brokenVariants) {
 			const h = evaluateHtaccessHeaders(brokenHtaccess, {

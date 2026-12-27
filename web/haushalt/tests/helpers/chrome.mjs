@@ -218,12 +218,13 @@ export async function startDistServer(distDir, transformHtml) {
 	const latestRewrites = htaccessText ? parseLatestRewritesFromHtaccess(htaccessText) : [];
 	const server = http.createServer(async (req, res) => {
 		const method = req.method ?? "GET";
-		let rawPathname = "/";
+		const rawRequestTarget = req.url ?? "/";
 		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			rawPathname = decodeURIComponent(urlObj.pathname);
-			const rewritten = resolveLatestRewrite(rawPathname, latestRewrites);
-			const effectivePathname = rewritten ?? rawPathname;
+			const rawPathPart = rawRequestTarget.split("?")[0] || "/";
+			const urlObj = new URL(rawRequestTarget.replace(/^\/+/, "/"), "http://127.0.0.1");
+			const decodedPathname = decodeURIComponent(rawPathPart).replace(/\/{2,}/g, "/");
+			const rewritten = resolveLatestRewrite(decodedPathname, latestRewrites);
+			const effectivePathname = rewritten ?? decodedPathname;
 			let rel = effectivePathname.replace(/^\/+/, "");
 			if (rel === "" || rel.endsWith("/")) rel += "index.html";
 			const filePath = path.resolve(resolvedRoot, rel);
@@ -240,7 +241,7 @@ export async function startDistServer(distDir, transformHtml) {
 			if (htaccessText) {
 				const evaluated = evaluateHtaccessHeaders(htaccessText, {
 					method,
-					requestTarget: rawPathname,
+					requestTarget: rawRequestTarget,
 					requestUri: effectivePathname,
 					status: 200,
 				});
@@ -256,7 +257,7 @@ export async function startDistServer(distDir, transformHtml) {
 			if (htaccessText) {
 				const evaluated = evaluateHtaccessHeaders(htaccessText, {
 					method,
-					requestTarget: rawPathname,
+					requestTarget: rawRequestTarget,
 					requestUri: "/404.html",
 					status: 404,
 				});

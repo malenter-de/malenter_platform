@@ -29,11 +29,7 @@ const t = copy[locale];
 const ai = t.askAi;
 const askAiNachtragTracker = createSectionTermTracker(locale, "ask-ai-nachtrag");
 function annotateNachtragOnly(text: string) {
-	return annotateTextWithTerms(text, askAiNachtragTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
-			? { kind: "text" as const, value: seg.term.label }
-			: seg,
-	);
+	return annotateTextWithTerms(text, askAiNachtragTracker, new Set(["nachtragshaushalt"]));
 }
 const selected = await resolveMunicipality();
 const municipality = selected.area.name;
@@ -78,6 +74,7 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 				entry.files,
 				text,
 				"areaCodes" in entry ? entry.areaCodes : undefined,
+				"contentTags" in entry ? entry.contentTags : undefined,
 			),
 		};
 	}),

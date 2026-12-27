@@ -337,6 +337,15 @@ h4 {
 	color: var(--muted);
 }
 
+.inline-sep {
+	color: var(--muted);
+	font-weight: 400;
+}
+
+.inline-sep-part {
+	display: inline;
+}
+
 @media print {
 	@page {
 		size: landscape;

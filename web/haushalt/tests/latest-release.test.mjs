@@ -115,7 +115,7 @@ function makeBrokenLatestCacheMutations(htaccess) {
 	const immutableBlockRe =
 		/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/\(\?:[^"]+#">\r?\nHeader set Cache-Control "public, max-age=31536000, immutable"\r?\n<\/If>/;
 	const shortBlockRe =
-		/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && %\{THE_REQUEST\} =~ m#[^"]+#">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
+		/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && reqenv\('REDIRECT_latest'\) == '1'">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
 	const immutableMatch = htaccess.match(immutableBlockRe);
 	const shortMatch = htaccess.match(shortBlockRe);
 	assert.ok(immutableMatch, "expected dated-release immutable <If> block in .htaccess");
@@ -127,15 +127,15 @@ function makeBrokenLatestCacheMutations(htaccess) {
 		.replace(immutableMatch[0], `${shortMatch[0]}\n${immutableMatch[0]}`)
 		.replace(/\r?\n?__SHORT_PLACEHOLDER__/, "");
 
-	// 2. %{THE_REQUEST} replaced by %{REQUEST_URI}, which after internal rewrite is the labelled path.
-	const wrongVar = htaccess.replace(shortMatch[0], shortMatch[0].replace("%{THE_REQUEST}", "%{REQUEST_URI}"));
+	// 2. reqenv('REDIRECT_latest') replaced by reqenv('latest'), which is unset after internal redirect.
+	const wrongVar = htaccess.replace(shortMatch[0], shortMatch[0].replace("REDIRECT_latest", "latest"));
 
 	// 3. Impossible condition on the short rule.
-	const impossible = htaccess.replace(shortMatch[0], shortMatch[0].replace("aktuell/", "never-matches-anything/"));
+	const impossible = htaccess.replace(shortMatch[0], shortMatch[0].replace("== '1'", "== 'never'"));
 
 	return [
 		["short <If> moved before immutable <If>", swapped],
-		["%{THE_REQUEST} replaced with %{REQUEST_URI}", wrongVar],
+		["reqenv('REDIRECT_latest') replaced with reqenv('latest')", wrongVar],
 		["impossible condition on short <If>", impossible],
 	];
 }
@@ -193,17 +193,17 @@ describe("hh-web-latest: fixed newest-release addresses and minimal release diff
 		// --- Req 1: .htaccess carries internal rewrites (not redirects) ---
 		assert.match(
 			htaccessA,
-			/^RewriteRule\s+\^daten\/aktuell\/\(\.\+\)\$\s+\/daten\/2026-01-15\.1\/\$1\s+\[L\]$/m,
+			/^RewriteRule\s+\^daten\/aktuell\/\(\.\+\)\$\s+\/daten\/2026-01-15\.1\/\$1\s+\[E=latest:1,L\]$/m,
 			".htaccess must internally rewrite /daten/aktuell/ to the newest budget release without R= redirect",
 		);
 		assert.match(
 			htaccessA,
-			/^RewriteRule\s+\^daten\/bevoelkerung\/aktuell\/\(\.\+\)\$\s+\/daten\/bevoelkerung\/2026-01-20\.1\/\$1\s+\[L\]$/m,
+			/^RewriteRule\s+\^daten\/bevoelkerung\/aktuell\/\(\.\+\)\$\s+\/daten\/bevoelkerung\/2026-01-20\.1\/\$1\s+\[E=latest:1,L\]$/m,
 			".htaccess must internally rewrite /daten/bevoelkerung/aktuell/ to the newest population release",
 		);
 		assert.match(
 			htaccessA,
-			/^RewriteRule\s+\^daten\/finanzstatistik\/aktuell\/\(\.\+\)\$\s+\/daten\/finanzstatistik\/2026-01-25\.1\/\$1\s+\[L\]$/m,
+			/^RewriteRule\s+\^daten\/finanzstatistik\/aktuell\/\(\.\+\)\$\s+\/daten\/finanzstatistik\/2026-01-25\.1\/\$1\s+\[E=latest:1,L\]$/m,
 			".htaccess must internally rewrite /daten/finanzstatistik/aktuell/ to the newest finance-stats release",
 		);
 
