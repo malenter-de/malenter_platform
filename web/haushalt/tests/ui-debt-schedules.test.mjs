@@ -32,7 +32,9 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { compile as svelteCompile } from "svelte/compiler";
+import { render as svelteRender } from "svelte/server";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { prepareQuestionsPageModel } from "../src/lib/questions.ts";
@@ -40,6 +42,7 @@ import {
 	buildCoreDebtSummary,
 	prepareDebtMaturityModel,
 	prepareReservesSectionModel,
+	prepareScheduleDebtSection,
 	prepareThirdPartyCashNote,
 	resolveScheduleRowLabel,
 	sumCoreBudgetDebt,
@@ -702,7 +705,7 @@ function makePopulatedSchedules({
 							{
 								row_key: "redemption_investment_loans",
 								column_meaning: "plan",
-								printed_label: "792 Tilgung von Krediten für Investitionen",
+								printed_label: "792 Tilgung Sonderkredit ZZZ",
 								label_de: null,
 								label_en: null,
 								section: null,
@@ -713,7 +716,7 @@ function makePopulatedSchedules({
 										fiscal_year: 2026,
 										status: "plan",
 										basis: "plan",
-										amount_eur: 0,
+										amount_eur: 777_123,
 										source_schedule: "cash_flow_memo",
 										source_kind: "budget_plan",
 										source_plan_year: 2026,
@@ -962,6 +965,24 @@ test("Req 1, 3, 4, 5, 6, 7, 9, 10 (unit): development, maturity, reserves, third
 		schedules: emptySchedules,
 	});
 	assert.deepEqual(devEmpty.debt, devWithout.debt, "empty schedules must leave #schulden identical to today");
+	assert.ok(devEmpty.debt, "empty schedules still builds legacy statistics #schulden section");
+	const legacyColKeys = devEmpty.debt.columns.map((c) => c.key);
+	assert.deepEqual(
+		legacyColKeys,
+		["total", "non_public", "wegweiser_per_resident", "stat_office_per_resident"],
+		"F7: empty schedules keeps legacy official-statistics columns on #schulden",
+	);
+	assert.equal(devEmpty.debt.scheduleSources, undefined, "F7: empty schedules has no scheduleSources");
+	assert.equal(devEmpty.debt.maturity, undefined, "F7: empty schedules has no maturity block");
+	assert.equal(devEmpty.debt.enterpriseFootnotes, undefined, "F7: empty schedules has no enterpriseFootnotes");
+	assert.equal(devEmpty.debt.columnGroups, undefined, "F7: empty schedules has no enterprise column groups");
+	assert.equal(
+		devEmpty.debt.chart.panels.some((p) =>
+			p.series.some((s) => s.seriesKind === "accounts" || s.seriesKind === "plan"),
+		),
+		false,
+		"F7: empty schedules chart contains only official statistics series",
+	);
 	assert.equal(prepareReservesSectionModel(emptySchedules, [], "de"), null, "empty schedules => no #ruecklagen");
 	assert.equal(prepareThirdPartyCashNote(emptySchedules, "de"), null, "empty schedules => no third-party note");
 
@@ -1140,9 +1161,14 @@ test("Req 8 (unit): /fragen/ Q2 and compact briefs consume the exact same summar
 			overviewText.includes(summary.sentence.replaceAll("\u00a0", " ")),
 			`${locale}: overview brief must include the exact shared Req 2 sentence`,
 		);
+		const allBriefText = briefs.map((b) => b.text).join("\n");
 		assert.ok(
-			!overviewText.includes("redemption_investment_loans"),
-			`${locale}: Req 7 must omit cash_flow_memo redemptions`,
+			!allBriefText.includes("redemption_investment_loans") &&
+				!allBriefText.includes("Sonderkredit ZZZ") &&
+				!allBriefText.includes("777.123") &&
+				!allBriefText.includes("777,123") &&
+				!allBriefText.includes("777123"),
+			`${locale}: Req 7 / F7 must omit cash_flow_memo redemptions (key, printed label, and amount)`,
 		);
 	}
 });
@@ -1830,8 +1856,12 @@ test("Req 1–11 & Review 1–2 / Session H1/H2/S1/S2/S3 (built site & browser):
 		const methodeDe = await readFile(path.join(distPop, "methode/index.html"), "utf8");
 		const methodeEmptyDe = await readFile(path.join(distEmpty, "methode/index.html"), "utf8");
 		const statistikDe = await readFile(path.join(distPop, "statistik/index.html"), "utf8");
+		const statistikEmptyDe = await readFile(path.join(distEmpty, "statistik/index.html"), "utf8");
+		const statistikEn = await readFile(path.join(distPop, "en/statistics/index.html"), "utf8");
+		const statistikEmptyEn = await readFile(path.join(distEmpty, "en/statistics/index.html"), "utf8");
 		const verlaufEmptyDe = await readFile(path.join(distEmpty, "verlauf/index.html"), "utf8");
 		const debtBriefDe = await readFile(path.join(distPop, "haushalt-schulden.txt"), "utf8");
+		const debtBriefEn = await readFile(path.join(distPop, "en/budget-debt.txt"), "utf8");
 
 		assert.ok(!verlaufEmptyDe.includes('id="ruecklagen"'), "empty schedules must not render #ruecklagen");
 		assert.ok(!verlaufEmptyDe.includes("data-debt-maturity"), "empty schedules must not render maturity block");
@@ -1865,9 +1895,33 @@ test("Req 1–11 & Review 1–2 / Session H1/H2/S1/S2/S3 (built site & browser):
 		assert.ok(verlaufDe.includes("Kurbetrieb"), "DE /verlauf/ renders printed enterprise footnote");
 		assert.ok(verlaufDe.includes("Sonderrücklage Kurpark"), "Req 9 custom row uses printed label");
 		assert.ok(!verlaufDe.includes("municipality_custom_reserve_xyz"), "Req 9 no raw row_key visible");
-		assert.ok(!verlaufDe.includes("redemption_investment_loans"), "Req 7 redemption_* never shown");
+		for (const artifact of [verlaufDe, verlaufEn, fragenDe, debtBriefDe, debtBriefEn]) {
+			assert.ok(
+				!artifact.includes("redemption_investment_loans") &&
+					!artifact.includes("Sonderkredit ZZZ") &&
+					!artifact.includes("777.123") &&
+					!artifact.includes("777,123") &&
+					!artifact.includes("777123"),
+				"Req 7 / F7: cash_flow_memo redemption key, label, and amount must never appear",
+			);
+		}
 		assert.ok(fragenDe.includes("67,1"), "DE /fragen/ Q2 includes planned 2029 figure");
-		assert.ok(statistikDe.includes("Wegweiser"), "/statistik/ stays unchanged");
+		assert.ok(statistikDe.includes("Wegweiser"), "/statistik/ keeps Wegweiser series");
+		const extractMain = (html) => {
+			const m = html.match(/<main\b[\s\S]*?<\/main>/);
+			assert.ok(m, "expected <main> element in HTML");
+			return m[0];
+		};
+		assert.equal(
+			extractMain(statistikDe),
+			extractMain(statistikEmptyDe),
+			"Req 8 / F7: /statistik/ <main> must be byte-identical with and without schedules",
+		);
+		assert.equal(
+			extractMain(statistikEn),
+			extractMain(statistikEmptyEn),
+			"Req 8 / F7: /en/statistics/ <main> must be byte-identical with and without schedules",
+		);
 
 		// Browser checks at 360px, 375px and 1280px (if Chromium starts in sandbox)
 		const chromeBin = findHeadlessChrome();
@@ -1970,5 +2024,438 @@ test("Req 1–11 & Review 1–2 / Session H1/H2/S1/S2/S3 (built site & browser):
 		}
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Review 3 F1 (unit): enterprise footnotes name the exact years they concern and briefs omit footnotes for unshown years", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const topicsList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/topics.json"), "utf8"),
+	);
+
+	const sched = makePopulatedSchedules();
+	const debtSched = sched.schedules.find((s) => s.key === "total_debt_nr17");
+	const pubSer = debtSched.series.find((s) => s.row_key === "public_institutions_gt50");
+	const munSer = debtSched.series.find((s) => s.row_key === "municipal_enterprises");
+
+	// Pre-audited 2016-2018 cameral accounting footnote on BOTH enterprise series (as in real release)
+	for (const yr of [2016, 2017, 2018]) {
+		pubSer.points.unshift(
+			makePoint({
+				fiscal_year: yr,
+				status: "unstated",
+				basis: "unstated",
+				amount_eur: 2_500_000,
+				source_schedule: "total_debt_nr17",
+				source_kind: "budget_plan",
+				source_plan_year: 2024,
+				page: 19,
+				footnote: "1) Zahlen gem. kameralistischem Haushalt",
+			}),
+		);
+		munSer.points.unshift(
+			makePoint({
+				fiscal_year: yr,
+				status: "unstated",
+				basis: "unstated",
+				amount_eur: 900_000,
+				source_schedule: "total_debt_nr17",
+				source_kind: "budget_plan",
+				source_plan_year: 2024,
+				page: 19,
+				footnote: "1) Zahlen gem. kameralistischem Haushalt",
+			}),
+		);
+	}
+
+	for (const locale of ["de", "en"]) {
+		const sec = prepareScheduleDebtSection({
+			schedules: sched,
+			municipality: "Musterstadt",
+			yearsAsc: [],
+			locale,
+		});
+		assert.ok(sec);
+		const cameralNotes = (sec.enterpriseFootnotes ?? []).filter((n) => n.includes("kameral"));
+		assert.equal(cameralNotes.length, 2, `${locale}: expected one cameral footnote per enterprise column`);
+		for (const note of cameralNotes) {
+			assert.ok(
+				note.includes("2016–2018"),
+				`${locale}: cameral footnote must name its exact years 2016–2018, got: ${note}`,
+			);
+		}
+		const dissolutionNotes = (sec.enterpriseFootnotes ?? []).filter((n) => n.includes("Kurbetrieb"));
+		assert.ok(dissolutionNotes.length >= 1, `${locale}: expected dissolution footnote`);
+		for (const note of dissolutionNotes) {
+			assert.match(note, /202\d/, `${locale}: dissolution footnote must also name the years it concerns, got: ${note}`);
+		}
+
+		// Compact debt brief renders only audited/planned years (2024–2029), NOT 2016–2018:
+		// it must NOT print the unshown 2016–2018 cameral footnote beneath a 2024–2029 table,
+		// and every printed footnote must name its exact years.
+		const briefs = renderCompactBriefs({
+			locale,
+			site: new URL("https://haushalt.example.invalid"),
+			budget,
+			documents: docList.documents,
+			snapshots: new Map(),
+			accountsByYear: new Map(),
+			population,
+			financeStats,
+			topics: topicsList.topics,
+			schedules: sched,
+		});
+		const debtPath = locale === "de" ? "/haushalt-schulden.txt" : "/en/budget-debt.txt";
+		const debtText = briefs.find((b) => b.path === debtPath)?.text ?? "";
+		assert.ok(
+			!debtText.includes("kameralistischem Haushalt"),
+			`${locale}: debt brief must not attach unshown 2016–2018 cameral footnote to a 2024–2029 table`,
+		);
+		assert.match(
+			debtText,
+			/202\d.*Kurbetrieb/,
+			`${locale}: debt brief footnote must name its years alongside the dissolution remark`,
+		);
+	}
+});
+
+test("Review 3 F2 (unit): chart altSentence names the planned line whenever plan points are plotted, even if summary omits the plan half", () => {
+	// Case A: last planned year (2029) lacks cash_loans (L5 drops summary.plannedShort, but 2026–2028 are plotted dashed)
+	const missing2029 = makePopulatedSchedules();
+	const cashSerA = missing2029.schedules
+		.find((s) => s.key === "total_debt_nr17")
+		.series.find((s) => s.row_key === "cash_loans");
+	cashSerA.points = cashSerA.points.filter((p) => p.fiscal_year !== 2029);
+
+	for (const locale of ["de", "en"]) {
+		const sec = prepareScheduleDebtSection({
+			schedules: missing2029,
+			municipality: "Musterstadt",
+			yearsAsc: [],
+			locale,
+		});
+		assert.ok(sec);
+		const plannedSer = sec.chart.panels[0].series.find((s) => s.seriesKind === "plan");
+		const plottedYears = (plannedSer?.points ?? []).filter((p) => p.value !== null).map((p) => p.year);
+		assert.deepEqual(plottedYears, [2026, 2027, 2028]);
+		assert.match(
+			sec.chart.altSentence,
+			locale === "de" ? /gestrichelt|Plan/ : /dashed|Planned/,
+			`${locale}: altSentence must name the drawn planned line even when summary omits plan half`,
+		);
+		assert.ok(sec.chart.altSentence.includes("2028"), `${locale}: altSentence must name last drawn planned year 2028`);
+		assert.ok(
+			sec.chart.altSentence.includes(locale === "de" ? "53,3" : "53.3"),
+			`${locale}: altSentence must name 2028 plotted sum (53.3M), got: ${sec.chart.altSentence}`,
+		);
+	}
+
+	// Case B: documented break sits inside planned years (M2 drops summary.plannedShort, but 2026–2029 are plotted dashed)
+	const breakInPlan = makePopulatedSchedules();
+	const coreSerB = breakInPlan.schedules
+		.find((s) => s.key === "total_debt_nr17")
+		.series.find((s) => s.row_key === "core_loans");
+	coreSerB.breaks = [
+		{
+			fiscal_year: 2027,
+			kind: "scope_change",
+			note: "Änderung ab 2027.",
+			note_en: "Scope change from 2027.",
+		},
+	];
+	for (const locale of ["de", "en"]) {
+		const sec = prepareScheduleDebtSection({
+			schedules: breakInPlan,
+			municipality: "Musterstadt",
+			yearsAsc: [],
+			locale,
+		});
+		assert.ok(sec);
+		assert.match(
+			sec.chart.altSentence,
+			locale === "de" ? /gestrichelt|Plan/ : /dashed|Planned/,
+			`${locale}: altSentence must still name planned line when a break sits in planned years`,
+		);
+		assert.ok(sec.chart.altSentence.includes("2029"), `${locale}: altSentence must name last drawn planned year 2029`);
+	}
+});
+
+test("Review 3 F3 (unit): prepareThirdPartyCashNote returns null when balance is zero or negative", () => {
+	for (const amount of [0, -25_000]) {
+		const sched = makePopulatedSchedules();
+		const ser = sched.schedules
+			.find((s) => s.key === "third_party_funds_memo")
+			.series.find((s) => s.row_key === "third_party_closing");
+		for (const pt of ser.points) pt.amount_eur = amount;
+		for (const locale of ["de", "en"]) {
+			assert.equal(
+				prepareThirdPartyCashNote(sched, locale),
+				null,
+				`${locale}: third_party_closing=${amount} must not claim part of the money belongs to others`,
+			);
+		}
+	}
+});
+
+test("Review 3 F4 (unit): chart title and altSentence start at the first plotted core-budget year, not a pre-audited enterprise year", () => {
+	const sched = makePopulatedSchedules();
+	const debtSched = sched.schedules.find((s) => s.key === "total_debt_nr17");
+	const pubSer = debtSched.series.find((s) => s.row_key === "public_institutions_gt50");
+	pubSer.points.unshift(
+		makePoint({
+			fiscal_year: 2016,
+			status: "unstated",
+			basis: "unstated",
+			amount_eur: 2_500_000,
+			source_schedule: "total_debt_nr17",
+			source_kind: "budget_plan",
+			source_plan_year: 2024,
+			page: 19,
+		}),
+	);
+
+	// No official finance statistics => first plotted core-budget year is 2023 (NOT 2016)
+	for (const locale of ["de", "en"]) {
+		const sec = prepareScheduleDebtSection({
+			schedules: sched,
+			municipality: "Musterstadt",
+			yearsAsc: [],
+			locale,
+		});
+		assert.ok(sec);
+		const firstPlotted = Math.min(
+			...sec.chart.panels[0].series.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year)),
+		);
+		assert.equal(firstPlotted, 2023);
+		assert.ok(
+			sec.chart.captionTitle.includes("2023") && !sec.chart.captionTitle.includes("2016"),
+			`${locale}: chart title must start at first plotted year 2023, got: ${sec.chart.captionTitle}`,
+		);
+		assert.ok(
+			sec.chart.altSentence.includes("2023") && !sec.chart.altSentence.includes("2016"),
+			`${locale}: chart altSentence must start at first plotted year 2023, got: ${sec.chart.altSentence}`,
+		);
+		// Meanwhile, the foldable table still keeps the 2016 pre-audited enterprise row (M1)
+		assert.ok(
+			sec.tableRows.some((r) => r.year === 2016),
+			`${locale}: table must still retain pre-audited enterprise row 2016`,
+		);
+	}
+});
+
+test("Review 3 F5 (unit): without schedules, haushalt-schulden.txt / en/budget-debt.txt and overview links do not promise reserves or accounts/plan debt", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const topicsList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/topics.json"), "utf8"),
+	);
+
+	for (const locale of ["de", "en"]) {
+		const briefsEmpty = renderCompactBriefs({
+			locale,
+			site: new URL("https://haushalt.example.invalid"),
+			budget,
+			documents: docList.documents,
+			snapshots: new Map(),
+			accountsByYear: new Map(),
+			population,
+			financeStats,
+			topics: topicsList.topics,
+			schedules: null,
+		});
+		const overviewEmpty = briefsEmpty.find((b) => b.topic === "overview");
+		const debtEmpty = briefsEmpty.find((b) => b.topic === "debt");
+		assert.ok(overviewEmpty && debtEmpty);
+		assert.doesNotMatch(
+			debtEmpty.title,
+			/Rücklagen|reserves/i,
+			`${locale}: debt file title without reserves must not name reserves: ${debtEmpty.title}`,
+		);
+		assert.doesNotMatch(
+			debtEmpty.text,
+			/Eigenkapital|Rücklagen|Abschluss\/Plan|equity|reserves|accounts\/plan/i,
+			`${locale}: debt file without schedules must not promise reserves/equity or accounts/plan debt`,
+		);
+		assert.doesNotMatch(
+			overviewEmpty.text,
+			/Eigenkapital|Rücklagen|equity|reserves/i,
+			`${locale}: overview without reserves must not promise reserves/equity`,
+		);
+
+		// With populated schedules, reserves & accounts/plan debt ARE named honestly
+		const briefsPop = renderCompactBriefs({
+			locale,
+			site: new URL("https://haushalt.example.invalid"),
+			budget,
+			documents: docList.documents,
+			snapshots: new Map(),
+			accountsByYear: new Map(),
+			population,
+			financeStats,
+			topics: topicsList.topics,
+			schedules: makePopulatedSchedules(),
+		});
+		const debtPop = briefsPop.find((b) => b.topic === "debt");
+		assert.ok(debtPop);
+		assert.match(
+			debtPop.title,
+			locale === "de" ? /Rücklagen/ : /reserves/i,
+			`${locale}: debt file title with reserves names reserves`,
+		);
+	}
+});
+
+test("Review 3 F6 (unit): carried_forward_deficit column label names both deficit and surplus in DE and EN", () => {
+	const deLabel = resolveScheduleRowLabel("carried_forward_deficit", "vorgetragener Jahresfehlbetrag", "de").label;
+	const enLabel = resolveScheduleRowLabel("carried_forward_deficit", "vorgetragener Jahresfehlbetrag", "en").label;
+	assert.match(deLabel, /Fehlbetrag/i, `DE label must mention deficit: ${deLabel}`);
+	assert.match(
+		deLabel,
+		/Überschuss/i,
+		`DE label must also mention surplus so minus is not a double negative: ${deLabel}`,
+	);
+	assert.match(enLabel, /deficit/i, `EN label must mention deficit: ${enLabel}`);
+	assert.match(enLabel, /surplus/i, `EN label must also mention surplus so minus is not a double negative: ${enLabel}`);
+});
+
+test("Review 3 F7 (unit): StepSeriesChart and CashHistoryChart stagger colliding break labels onto two heights and keep wide ones on one", async () => {
+	const tmpBase = path.join(pkgRoot, ".astro");
+	await mkdir(tmpBase, { recursive: true });
+	const tmpDir = await mkdtemp(path.join(tmpBase, "test-s1-charts-"));
+	const libUrl = pathToFileURL(path.join(pkgRoot, "src/lib")).href;
+
+	const renderSvelteChart = async (fileName, props) => {
+		const src = await readFile(path.join(pkgRoot, "src/components", fileName), "utf8");
+		const { js } = svelteCompile(src, { generate: "server", filename: fileName });
+		const patched = js.code.replaceAll('"../lib/', `"${libUrl}/`).replaceAll("'../lib/", `'${libUrl}/`);
+		const outPath = path.join(tmpDir, `${fileName}-${Math.random().toString(36).slice(2)}.mjs`);
+		await writeFile(outPath, patched, "utf8");
+		const mod = await import(pathToFileURL(outPath).href);
+		return svelteRender(mod.default, { props }).body;
+	};
+
+	try {
+		const years = Array.from({ length: 21 }, (_, i) => 2006 + i);
+
+		// 1. CashHistoryChart.svelte: neighbouring breaks at 2020 & 2021
+		const cashHtml = await renderSvelteChart("CashHistoryChart.svelte", {
+			idPrefix: "cash-s1-test",
+			model: {
+				years,
+				yMin: 0,
+				yMax: 1000,
+				yTicks: [
+					{ value: 0, label: "0 €" },
+					{ value: 1000, label: "1.000 €" },
+				],
+				series: [
+					{
+						id: "cash",
+						label: "Kasse",
+						seriesKind: "accounts",
+						lineStyle: "solid",
+						points: [{ year: 2015, value: 500, display: "500 €", exact: "500 €", markAlt: "500 €" }],
+					},
+				],
+				breakYears: [2020, 2021],
+				breaks: [
+					{ number: 1, fromYear: 2019, toYear: 2020, text: "Bruch 1" },
+					{ number: 2, fromYear: 2020, toYear: 2021, text: "Bruch 2" },
+				],
+				hasPlanSeries: false,
+				hasAccountsSeries: true,
+				captionTitle: "Kasse",
+				description: "Test",
+				altSentence: "Test",
+			},
+			fixedWidth: 720,
+			fixedPadLeft: 64,
+			fixedPadRight: 20,
+			accountsLegendLabel: "Abschluss",
+			planLegendLabel: "Plan",
+			breakLegendLabel: "Bruch",
+		});
+		const cashLabels = [
+			...cashHtml.matchAll(/<text class="break-num[^"]*" x="([^"]+)" y="([^"]+)"[^>]*>([^<]+)<\/text>/g),
+		].map((m) => ({ x: Number(m[1]), y: Number(m[2]), text: m[3].trim() }));
+		assert.equal(
+			cashLabels.length,
+			4,
+			`expected 2 wide + 2 narrow CashHistoryChart break labels, got ${cashLabels.length}`,
+		);
+		// Wide SVG (indices 0, 1): far enough apart to share one height
+		assert.equal(cashLabels[0].y, cashLabels[1].y, "wide CashHistoryChart non-colliding breaks stay on one row");
+		// Narrow SVG (indices 2, 3): close together, must stagger onto two heights
+		assert.notEqual(
+			cashLabels[2].y,
+			cashLabels[3].y,
+			`narrow CashHistoryChart neighbouring breaks must stagger onto two heights, got ${JSON.stringify(cashLabels.slice(2))}`,
+		);
+
+		// 2. StepSeriesChart.svelte: neighbouring breaks at 2020 & 2021
+		const stepHtml = await renderSvelteChart("StepSeriesChart.svelte", {
+			idPrefix: "step-s1-test",
+			captionTitle: "Hebesätze",
+			description: "Test",
+			altSentence: "Test",
+			years: years.slice(0, 19),
+			yTicks: [
+				{ value: 0, label: "0 %" },
+				{ value: 400, label: "400 %" },
+			],
+			unitLabel: "%",
+			fixedWidth: 720,
+			fixedPadLeft: 64,
+			fixedPadRight: 20,
+			breakLegendLabel: "Bruch",
+			series: [
+				{
+					id: "grundsteuer",
+					label: "Grundsteuer B",
+					colorSlot: "neutral",
+					colorShade: "mid",
+					points: [{ year: 2020, value: 380, display: "380 %", exact: "380 %", markAlt: "380 %" }],
+				},
+			],
+			breaks: [
+				{ year: 2020, label: "Bruch", kind: "definition" },
+				{ year: 2021, label: "Bruch", kind: "definition" },
+			],
+			breakNotes: [
+				{ year: 2020, kind: "definition", label: "Bruch", text: "Erster Bruch 2020." },
+				{ year: 2021, kind: "definition", label: "Bruch", text: "Zweiter Bruch 2021." },
+			],
+		});
+		const stepLabels = [
+			...stepHtml.matchAll(
+				/<text[^>]*class="step-break-label[^"]*"[^>]*x="([^"]+)"[^>]*y="([^"]+)"[^>]*>([^<]+)<\/text>/g,
+			),
+		].map((m) => ({ x: Number(m[1]), y: Number(m[2]), text: m[3].trim() }));
+		assert.equal(
+			stepLabels.length,
+			4,
+			`expected 2 wide + 2 narrow StepSeriesChart break labels, got ${stepLabels.length}`,
+		);
+		assert.equal(stepLabels[0].y, stepLabels[1].y, "wide StepSeriesChart non-colliding breaks stay on one row");
+		assert.notEqual(
+			stepLabels[2].y,
+			stepLabels[3].y,
+			`narrow StepSeriesChart neighbouring breaks must stagger onto two heights, got ${JSON.stringify(stepLabels.slice(2))}`,
+		);
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
 	}
 });
