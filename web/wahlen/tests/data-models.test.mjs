@@ -342,3 +342,73 @@ test("H1: method checks section counts checks from detail.checks, omits 0-count 
 		}
 	}
 });
+
+test("M2/L1/L3: method page avoids narrow rounding bounds, unbuilt election-night links, and hardcoded postal/street claims", async () => {
+	const fix = await loadFixtureData();
+
+	// Build a variant with no pooled postal districts (all places basis="all", no ballot_box_result, no postal units)
+	// and a contest whose share_percent values sum to 100.4% (outside 99.9..100.1).
+	const noPostalDetails = new Map();
+	for (const [slug, orig] of fix.detailsBySlug.entries()) {
+		const clone = structuredClone(orig);
+		clone.ballot_box_result = [];
+		clone.places = (clone.places ?? []).map((p) => ({ ...p, basis: "all" }));
+		clone.units = (clone.units ?? []).filter((u) => u.basis !== "postal").map((u) => ({ ...u, basis: "all" }));
+		for (const contest of clone.result ?? []) {
+			contest.turnout.basis = "all";
+			if (slug === "bundestagswahl-2025" && contest.options.length > 0) {
+				contest.options[0].share_percent = Number((contest.options[0].share_percent + 0.4).toFixed(1));
+			}
+		}
+		noPostalDetails.set(slug, clone);
+	}
+
+	for (const locale of ["de", "en"]) {
+		const vmDefault = buildMethodViewModel({
+			locale,
+			catalogue: fix.catalogue,
+			detailsBySlug: fix.detailsBySlug,
+			placeList: fix.placeList,
+			placesBySlug: fix.placesBySlug,
+			directVotes: fix.directVotes,
+		});
+		const allDefaultText = vmDefault.sections.flatMap((s) => s.paragraphs).join(" ");
+
+		// M2: no narrow 99.9 / 100.1 rounding bounds that real releases can exceed.
+		assert.doesNotMatch(
+			allDefaultText,
+			/99[,.]9|100[,.]1/,
+			`${locale}: rounding must not state narrow 99.9/100.1 bounds`,
+		);
+		// L1: no unbuilt election-night live-link claim.
+		assert.doesNotMatch(
+			allDefaultText,
+			/Wahlabend|election night/i,
+			`${locale}: must not claim unbuilt election-night links`,
+		);
+		// L3: no municipality-specific generalizations hardcoded in package copy.
+		assert.doesNotMatch(
+			allDefaultText,
+			/Bundestags- und Europawahlen|federal and European elections|stark gestiegen|grown sharply|archivierter amtlicher Straßenverzeichnisse|archived official street lists/i,
+			`${locale}: must not hardcode municipality-specific postal or street-list facts`,
+		);
+
+		// L3: when a release has no pooled postal districts, the pooled-postal explanation is absent.
+		const vmNoPostal = buildMethodViewModel({
+			locale,
+			catalogue: fix.catalogue,
+			detailsBySlug: noPostalDetails,
+			placeList: fix.placeList,
+			placesBySlug: fix.placesBySlug,
+			directVotes: fix.directVotes,
+		});
+		const postalSec = vmNoPostal.sections.find((s) => s.id === "briefwahl" || s.id === "postal-votes");
+		assert.ok(postalSec, `${locale}: missing postal section`);
+		const postalText = postalSec.paragraphs.join(" ");
+		assert.doesNotMatch(
+			postalText,
+			/Briefwahlbezirk|postal district|Urnenanteil|ballot-box share|Vergleichswert|yardstick/i,
+			`${locale}: pooled-postal sentences must be absent when no election pools postal votes`,
+		);
+	}
+});

@@ -427,6 +427,65 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			);
 			assert.match(breaksPanel, /data-term="briefwahl"/, `${rel}: LineChart break reason must link postal votes`);
 		}
+
+		// M2 & L1 (Review 1): built /methode/ and /en/method/ never claim narrow 99.9/100.1 bounds
+		// or unbuilt election-night live links.
+		for (const rel of ["methode/index.html", "en/method/index.html"]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			assert.doesNotMatch(html, /99[,.]9\s*%|100[,.]1\s*%/, `${rel}: rounding must not claim narrow 99.9/100.1 bounds`);
+			assert.doesNotMatch(html, /Wahlabend|election night/i, `${rel}: must not claim unbuilt election-night links`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("L3 (Review 1): built method page omits pooled-postal explanation when release has no pooled postal districts", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-wa-nopostal-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		const elecDir = path.join(apiDir, "v1/elections/039990001001/elections");
+		for (const file of (await readdir(elecDir)).filter((f) => f.endsWith(".json"))) {
+			const p = path.join(elecDir, file);
+			const d = JSON.parse(await readFile(p, "utf8"));
+			d.ballot_box_result = [];
+			d.places = (d.places ?? []).map((pl) => ({ ...pl, basis: "all" }));
+			d.units = (d.units ?? []).filter((u) => u.basis !== "postal").map((u) => ({ ...u, basis: "all" }));
+			for (const c of d.result ?? []) {
+				c.turnout.basis = "all";
+				// Push bundestagswahl-2025 shares to 100.4% to verify M2 on a real built page too.
+				if (file === "bundestagswahl-2025.json" && c.options.length > 0) {
+					c.options[0].share_percent = Number((c.options[0].share_percent + 0.4).toFixed(1));
+				}
+			}
+			await writeFile(p, JSON.stringify(d, null, 2), "utf8");
+		}
+
+		const res = runWahlenBuild(apiDir, outDir, {
+			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(res.status, 0, `No-postal build failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [rel, postalId] of [
+			["methode/index.html", "briefwahl"],
+			["en/method/index.html", "postal-votes"],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const postalSec =
+				html.match(new RegExp(`<section[^>]*data-method-section="${postalId}"[\\s\\S]*?<\\/section>`))?.[0] ?? "";
+			assert.ok(postalSec.length > 0, `${rel}: missing postal section`);
+			assert.doesNotMatch(
+				postalSec,
+				/Briefwahlbezirk|postal district|Urnenanteil|ballot-box share|Vergleichswert|yardstick/i,
+				`${rel}: pooled-postal sentences must be absent when no election pools postal votes`,
+			);
+			assert.doesNotMatch(html, /99[,.]9\s*%|100[,.]1\s*%/, `${rel}: must not state 99.9/100.1 bounds`);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
