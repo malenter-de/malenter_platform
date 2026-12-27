@@ -3399,6 +3399,7 @@ export const de = {
 			cash: "Kassenbestand",
 			reserves: "Rücklagen",
 			loans: "Kredite/Zinsen",
+			scheduleDebt: "Schulden (Abschluss/Plan)",
 			debt: "Schulden",
 			gaps: "Lücken",
 			sources: "Quellen",
@@ -3530,6 +3531,7 @@ export const de = {
 		sec6ScheduleDebtColCoreSum: "Summe Kernhaushalt",
 		sec6ScheduleDebtColPublicInst: "Kommunalunternehmen (>50 %, nicht addiert)",
 		sec6ScheduleDebtColEnterprises: "Eigenbetriebe (nicht addiert)",
+		sec6ScheduleDebtSources: "Quellen: {sources}",
 		sec6ScheduleDebtPage: "Langer Verlauf, Fälligkeiten und Tabelle: {devPath}",
 		secReservesHeading: "Eigenkapital, Rücklagen und Rückstellungen",
 		secReservesColYear: "Jahr",
@@ -3729,6 +3731,8 @@ export const de = {
 		csvColNote: "Hinweis",
 		thirdPartyNote:
 			"Ein Teil des Geldes in der Kasse gehört anderen (fremde Finanzmittel): Ende {year} waren das {amount}.",
+		thirdPartyNotePlanned:
+			"Ein Teil des geplanten Geldes in der Kasse gehört anderen (fremde Finanzmittel): für Ende {year} sind {amount} eingeplant.",
 	},
 	schedules: {
 		rowLabels: {
@@ -3769,9 +3773,9 @@ export const de = {
 				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einw.)",
 			questionFigureAuditedOnly: "{auditedYear} (Jahresabschluss): {auditedAmount}",
 			questionBodyPlannedCash:
-				"Wird bis Ende {plannedYear} wie geplant gebaut und geliehen, wären es {plannedAmount}. Davon sind {plannedCashAmount} kurzfristige Kassenkredite.",
+				"Der Stand für {plannedYear} gilt nur, wenn alles wie geplant gebaut und geliehen wird. Davon wären {plannedCashAmount} kurzfristige Kassenkredite.",
 			questionBodyPlannedNoCash:
-				"Wird bis Ende {plannedYear} wie geplant gebaut und geliehen, wären es {plannedAmount}. Kurzfristige Kassenkredite sind dafür nicht geplant.",
+				"Der Stand für {plannedYear} gilt nur, wenn alles wie geplant gebaut und geliehen wird. Kurzfristige Kassenkredite sind dafür nicht geplant.",
 			questionBodyAuditedOnly:
 				"Der Betrag umfasst Investitions- und Kassenkredite im Kernhaushalt laut Jahresabschluss.",
 			sourceBreakNote:
@@ -3788,6 +3792,9 @@ export const de = {
 			colGroupEnterprises: "Ausgegliederte Betriebe (nicht addiert)",
 			colCoreSum: "Summe Kernhaushalt",
 			colStatus: "Stand / Quelle",
+			colStatusCore: "Stand / Quelle (Kernhaushalt)",
+			csvColEnterpriseSource: "Quelle ausgegliederte Betriebe",
+			withdrawnAlt: "entfallen (siehe Fußnote)",
 			statusStats: "Amtliche Statistik",
 			statusAccounts: "Jahresabschluss {year}",
 			statusPlan: "Plan ({doc})",
@@ -3798,6 +3805,7 @@ export const de = {
 				"Schulden im Kernhaushalt nach Jahren (Investitionskredite, Kassenkredite und deren Summe; ganze Euro, nicht preisbereinigt).",
 			enterpriseFootnotePrefix: "Fußnote aus dem Plan:",
 			maturityHeading: "Wann müssen die Kredite zurückgezahlt werden?",
+			maturityBarLead: "Von den {total} Investitionskrediten (Jahresabschluss {year}) werden fällig:",
 			maturitySentence:
 				"Von den {total} Investitionskrediten (Jahresabschluss {year}) werden {lt1y} innerhalb eines Jahres, {y1to5} in ein bis fünf Jahren und {gt5y} später fällig.",
 			maturityBarAria:
@@ -3815,6 +3823,7 @@ export const de = {
 			answerSpan:
 				"Ende {toYear} lag das Eigenkapital laut Jahresabschluss bei {toAmount}; {fromYear} waren es {fromAmount}.",
 			answerSingle: "Ende {year} lag das Eigenkapital laut Jahresabschluss bei {amount}.",
+			answerSinglePlanned: "Für Ende {year} ist laut {doc} ein Eigenkapital von {amount} geplant.",
 			explainer:
 				"Eigenkapital ist kein Geld auf dem Konto, sondern der rechnerische Unterschied zwischen dem Vermögen der Gemeinde (wie Gebäuden und Straßen) und ihren Schulden und Verpflichtungen.",
 			provisionsWithPensions:
@@ -3829,6 +3838,8 @@ export const de = {
 			chartAlt:
 				"Eigenkapital am Jahresende laut Jahresabschlüssen ({firstYear} bis {lastYear}, nicht preisbereinigt): von {firstAmount} ({firstYear}) auf {lastAmount} ({lastYear}).",
 			chartAltSingle: "Eigenkapital am Jahresende laut Jahresabschluss ({year}, nicht preisbereinigt): {amount}.",
+			chartAltSinglePlanned:
+				"Geplantes Eigenkapital am Jahresende ({year}, laut {doc}, nicht preisbereinigt): {amount}.",
 			tableTitle: "Eigenkapital und Rücklagen nach Jahren",
 			tableSummary: "Als Tabelle anzeigen: Eigenkapital und Rücklagen nach Jahren",
 			tableRegionLabel: "Tabelle zu Eigenkapital und Rücklagen nach Jahren",

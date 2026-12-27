@@ -3273,6 +3273,7 @@ export const en: Copy = {
 			cash: "cash balance",
 			reserves: "reserves",
 			loans: "loans/interest",
+			scheduleDebt: "debt (accounts/plan)",
 			debt: "debt",
 			gaps: "gaps",
 			sources: "sources",
@@ -3404,6 +3405,7 @@ export const en: Copy = {
 		sec6ScheduleDebtColCoreSum: "Core budget total",
 		sec6ScheduleDebtColPublicInst: "Public institutions (>50%, not added)",
 		sec6ScheduleDebtColEnterprises: "Municipal enterprises (not added)",
+		sec6ScheduleDebtSources: "Sources: {sources}",
 		sec6ScheduleDebtPage: "Long-term course, maturities and table: {devPath}",
 		secReservesHeading: "Equity, reserves and provisions",
 		secReservesColYear: "Year",
@@ -3604,6 +3606,8 @@ export const en: Copy = {
 		csvColNote: "Note",
 		thirdPartyNote:
 			"Part of the money in the account belongs to others (third-party funds): at the end of {year}, this stood at {amount}.",
+		thirdPartyNotePlanned:
+			"Part of the planned cash balance belongs to others (third-party funds): {amount} is planned for the end of {year}.",
 	},
 	schedules: {
 		rowLabels: {
@@ -3644,9 +3648,9 @@ export const en: Copy = {
 				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per res.)",
 			questionFigureAuditedOnly: "{auditedYear} (annual accounts): {auditedAmount}",
 			questionBodyPlannedCash:
-				"If built and borrowed as planned, debt would reach {plannedAmount} by {plannedYear}. That includes {plannedCashAmount} in short-term cash loans.",
+				"The {plannedYear} figure holds only if everything is built and borrowed as planned. That includes {plannedCashAmount} in short-term cash loans.",
 			questionBodyPlannedNoCash:
-				"If built and borrowed as planned, debt would reach {plannedAmount} by {plannedYear}. No short-term cash loans are planned.",
+				"The {plannedYear} figure holds only if everything is built and borrowed as planned. No short-term cash loans are planned.",
 			questionBodyAuditedOnly: "This covers core-budget investment and cash loans from audited annual accounts.",
 			sourceBreakNote:
 				"Change of source: up to {statLastYear} the line shows official statistics; from {firstAuditedYear} onward it shows the municipality's audited annual accounts (core-budget investment and cash loans).",
@@ -3662,6 +3666,9 @@ export const en: Copy = {
 			colGroupEnterprises: "Municipal enterprises (not added)",
 			colCoreSum: "Core budget total",
 			colStatus: "Status / source",
+			colStatusCore: "Status / source (core budget)",
+			csvColEnterpriseSource: "Enterprise source",
+			withdrawnAlt: "withdrawn (see footnote)",
 			statusStats: "Official statistics",
 			statusAccounts: "Annual accounts {year}",
 			statusPlan: "Plan ({doc})",
@@ -3672,6 +3679,7 @@ export const en: Copy = {
 				"Core-budget debt by year (investment loans, cash loans and their sum; whole euros, not adjusted for inflation).",
 			enterpriseFootnotePrefix: "Printed footnote in the plan:",
 			maturityHeading: "When do the loans have to be repaid?",
+			maturityBarLead: "Of the {total} in investment loans (annual accounts {year}), repayment falls due:",
 			maturitySentence:
 				"Of the {total} in investment loans (annual accounts {year}), {lt1y} fall due within one year, {y1to5} in one to five years, and {gt5y} later.",
 			maturityBarAria:
@@ -3689,6 +3697,7 @@ export const en: Copy = {
 			answerSpan:
 				"At the end of {toYear}, equity stood at {toAmount} according to the annual accounts; in {fromYear} it was {fromAmount}.",
 			answerSingle: "At the end of {year}, equity stood at {amount} according to the annual accounts.",
+			answerSinglePlanned: "For the end of {year}, equity of {amount} is planned ({doc}).",
 			explainer:
 				"Equity is not money in the bank, but the accounting difference between what the municipality owns (such as buildings and roads) and what it owes.",
 			provisionsWithPensions:
@@ -3703,6 +3712,7 @@ export const en: Copy = {
 			chartAlt:
 				"Year-end equity from audited annual accounts ({firstYear} to {lastYear}, not adjusted for inflation): from {firstAmount} ({firstYear}) to {lastAmount} ({lastYear}).",
 			chartAltSingle: "Year-end equity from audited annual accounts ({year}, not adjusted for inflation): {amount}.",
+			chartAltSinglePlanned: "Planned year-end equity ({year}, {doc}, not adjusted for inflation): {amount}.",
 			tableTitle: "Equity and reserves by year",
 			tableSummary: "Show as table: equity and reserves by year",
 			tableRegionLabel: "Table of equity and reserves by year",

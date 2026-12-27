@@ -239,7 +239,7 @@ const debtSentenceSegments =
 		? annotateTextWithTerms(debtSection.sentence, debtTermTracker)
 		: undefined;
 const debtMaturitySentenceSegments = debtSection?.maturity
-	? annotateTextWithTerms(debtSection.maturity.sentence, debtTermTracker)
+	? annotateTextWithTerms(debtSection.maturity.barLead ?? debtSection.maturity.sentence, debtTermTracker)
 	: undefined;
 const newestYearNoteSegments = trend.newestYearNote
 	? annotateTextWithTerms(trend.newestYearNote.text, yearsTermTracker)

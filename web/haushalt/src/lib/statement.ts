@@ -977,7 +977,7 @@ export interface FormattedStatValue {
 export type HistoryCell =
 	| { state: "value"; formatted: FormattedStatValue }
 	| { state: "missing" }
-	| { state: "not_collected" };
+	| { state: "not_collected"; alt?: string };
 
 export interface DebtHistoryTableColumn {
 	key: string;
@@ -1019,6 +1019,8 @@ export interface DebtMaturityModel {
 	fiscalYear: number;
 	heading: string;
 	sentence: string;
+	/** Concise lead above the visual bar & list naming scope and total without repeating bucket amounts. */
+	barLead?: string;
 	totalEur: number;
 	totalShort: string;
 	totalExact: string;

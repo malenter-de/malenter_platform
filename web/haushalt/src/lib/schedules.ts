@@ -231,6 +231,8 @@ export interface ExtractedScheduleDebt {
 	years: readonly ScheduleDebtYearRecord[];
 	hasPublicInst: boolean;
 	hasMunicipalEnt: boolean;
+	hasPublicInstFootnote: boolean;
+	hasMunicipalEntFootnote: boolean;
 	publicInstPrintedLabel: string | null;
 	municipalEntPrintedLabel: string | null;
 	coreLoansPrintedLabel: string | null;
@@ -279,11 +281,16 @@ export function extractScheduleDebtData(
 	const years: ScheduleDebtYearRecord[] = [];
 	const footnoteSeen = new Set<string>();
 	const enterpriseFootnotes: string[] = [];
+	let hasPublicInstFootnote = false;
+	let hasMunicipalEntFootnote = false;
 
-	const collectFootnote = (raw: string | null | undefined) => {
+	const collectFootnote = (raw: string | null | undefined, target: "pub" | "mun") => {
 		if (!raw?.trim()) return;
 		const norm = normalizeFootnoteText(raw);
-		if (!norm || footnoteSeen.has(norm)) return;
+		if (!norm) return;
+		if (target === "pub") hasPublicInstFootnote = true;
+		else hasMunicipalEntFootnote = true;
+		if (footnoteSeen.has(norm)) return;
 		footnoteSeen.add(norm);
 		enterpriseFootnotes.push(norm);
 	};
@@ -305,8 +312,8 @@ export function extractScheduleDebtData(
 		const publicInstEur = isUsablePoint(pubPt) ? pubPt.amount_eur : null;
 		const municipalEntEur = isUsablePoint(munPt) ? munPt.amount_eur : null;
 
-		collectFootnote(munPt?.footnote);
-		collectFootnote(pubPt?.footnote);
+		collectFootnote(munPt?.footnote, "mun");
+		collectFootnote(pubPt?.footnote, "pub");
 
 		if (
 			coreLoansEur !== null ||
@@ -340,6 +347,8 @@ export function extractScheduleDebtData(
 		years,
 		hasPublicInst: years.some((r) => r.publicInstEur !== null),
 		hasMunicipalEnt: years.some((r) => r.municipalEntEur !== null || r.municipalEntPt?.status === "withdrawn"),
+		hasPublicInstFootnote,
+		hasMunicipalEntFootnote,
 		publicInstPrintedLabel: pubInstSeries?.printed_label ?? null,
 		municipalEntPrintedLabel: munEntSeries?.printed_label ?? null,
 		coreLoansPrintedLabel: coreSeries?.printed_label ?? null,
@@ -551,14 +560,20 @@ export function prepareDebtMaturityModel(
 	const y15Eur = y15Pt.amount_eur;
 	const gt5Eur = gt5Pt.amount_eur;
 
-	// Read printed-sum discrepancy strictly from the API's `schedules.checks`.
+	// Read printed-sum discrepancy strictly from the API's `schedules.checks`
+	// for the exact `investment_loans` horizontal maturity row (never sub-rows
+	// like `investment_loans_private` or vertical sub-row checks).
+	const matchesExactRowHorizontalSum = (subject: string, rowKey: string): boolean => {
+		const parts = subject.split(":");
+		return parts[0] === "horizontal_sum" && parts[1] === rowKey;
+	};
 	const failedChecks = (schedules?.checks ?? []).filter(
 		(chk) =>
 			chk.schedule === "liabilities_maturity" &&
 			chk.check_kind === "printed_sum" &&
 			chk.status === "failed" &&
 			chk.fiscal_year === year &&
-			chk.subject.includes("investment_loans"),
+			matchesExactRowHorizontalSum(chk.subject, "investment_loans"),
 	);
 
 	const dc = copy[locale].schedules.debt;
@@ -629,6 +644,7 @@ export function prepareDebtMaturityModel(
 
 	const totalShort = formatEuroShort(totalEur, locale);
 	const totalExact = formatEuroExact(totalEur, locale);
+	const barLead = fill(dc.maturityBarLead, { year, total: totalShort });
 	const sentence = fill(dc.maturitySentence, {
 		year,
 		total: totalShort,
@@ -654,6 +670,7 @@ export function prepareDebtMaturityModel(
 		fiscalYear: year,
 		heading: dc.maturityHeading,
 		sentence,
+		barLead,
 		totalEur,
 		totalShort,
 		totalExact,
@@ -704,7 +721,7 @@ export function prepareReservesSectionModel(
 	}[] = [];
 	for (const k of knownKeys) {
 		const ser = findSeries(eqSched, k, "stock_at_date");
-		if (ser && ser.points.some((p) => isUsablePoint(p))) {
+		if (ser?.points.some((p) => isUsablePoint(p))) {
 			colSpecs.push({ key: k, series: ser, map: pointsByFiscalYear(ser) });
 		}
 	}
@@ -730,16 +747,63 @@ export function prepareReservesSectionModel(
 
 	const rc = copy[locale].schedules.reserves;
 	const fsCopy = copy[locale].financeStats;
+	const dev = copy[locale].development;
 	const firstPt = eqTotalMap.get(firstYear);
 	const lastPt = eqTotalMap.get(lastYear);
 	if (!isUsablePoint(firstPt) || !isUsablePoint(lastPt)) return null;
 
-	const firstShort = formatEuroShort(firstPt.amount_eur, locale);
+	// Extract API-documented breaks from `eqTotalSeries.breaks` and point `definition_change`.
+	const eqBreakMap = new Map<number, DocumentedSeriesBreak>();
+	for (const brk of eqTotalSeries?.breaks ?? []) {
+		if (brk.fiscal_year === null || brk.fiscal_year <= firstYear || brk.fiscal_year > lastYear) continue;
+		const text = (locale === "en" ? brk.note_en : brk.note).trim();
+		if (!text || eqBreakMap.has(brk.fiscal_year)) continue;
+		eqBreakMap.set(brk.fiscal_year, {
+			year: brk.fiscal_year,
+			kind: brk.kind,
+			label: dev.breakShortLabel,
+			text,
+		});
+	}
+	for (const pt of eqTotalSeries?.points ?? []) {
+		if (pt.fiscal_year === null || !pt.definition_change) continue;
+		if (pt.fiscal_year <= firstYear || pt.fiscal_year > lastYear) continue;
+		const text = (locale === "en" ? pt.definition_change.note_en : pt.definition_change.note).trim();
+		if (!text || eqBreakMap.has(pt.fiscal_year)) continue;
+		eqBreakMap.set(pt.fiscal_year, {
+			year: pt.fiscal_year,
+			kind: pt.definition_change.kind,
+			label: dev.breakShortLabel,
+			text,
+		});
+	}
+	const eqBreaks = [...eqBreakMap.values()].sort((a, b) => a.year - b.year);
+	const eqBreakYears = eqBreaks.map((b) => b.year);
+	const lastBreakYear = eqBreakYears.length > 0 ? eqBreakYears[eqBreakYears.length - 1] : null;
+
+	// Never compare across a documented break, and never label non-actual equity as annual accounts.
+	const isAuditedEqPt = (pt: ScheduleSeriesPoint): boolean =>
+		pt.status === "actual" && pt.source_kind === "annual_accounts";
+	const isLastAudited = isAuditedEqPt(lastPt);
 	const lastShort = formatEuroShort(lastPt.amount_eur, locale);
-	const answerSentence =
-		firstYear < lastYear
-			? fill(rc.answerSpan, { toYear: lastYear, toAmount: lastShort, fromYear: firstYear, fromAmount: firstShort })
-			: fill(rc.answerSingle, { year: lastYear, amount: lastShort });
+	const lastDocLabel = formatScheduleDocLabel(lastPt, locale);
+	const unbrokenYears =
+		lastBreakYear !== null ? usableTotalYears.filter((yr) => yr >= lastBreakYear) : usableTotalYears;
+	const compareFromYear = unbrokenYears[0] ?? lastYear;
+	const compareFromPt = eqTotalMap.get(compareFromYear);
+	const canCompare =
+		isLastAudited && compareFromYear < lastYear && isUsablePoint(compareFromPt) && isAuditedEqPt(compareFromPt);
+
+	const answerSentence = canCompare
+		? fill(rc.answerSpan, {
+				toYear: lastYear,
+				toAmount: lastShort,
+				fromYear: compareFromYear,
+				fromAmount: formatEuroShort(compareFromPt.amount_eur, locale),
+			})
+		: isLastAudited
+			? fill(rc.answerSingle, { year: lastYear, amount: lastShort })
+			: fill(rc.answerSinglePlanned, { year: lastYear, doc: lastDocLabel, amount: lastShort });
 
 	const eqVals = usableTotalYears
 		.map((y) => eqTotalMap.get(y)?.amount_eur)
@@ -752,11 +816,11 @@ export function prepareReservesSectionModel(
 		unitLabel: fsCopy.units.EUR,
 		colorSlot: "neutral",
 		colorShade: shadeForRank(0),
-		lineStyle: "solid",
+		lineStyle: isLastAudited ? "solid" : "dashed",
 		markerShape: "circle",
-		seriesKind: "accounts",
+		seriesKind: isLastAudited ? "accounts" : "plan",
 		connectLine: true,
-		breakYears: [],
+		breakYears: eqBreakYears,
 		gapYears: yearsAsc.filter((y) => !isUsablePoint(eqTotalMap.get(y))),
 		points: yearsAsc.map((year) => {
 			const pt = eqTotalMap.get(year);
@@ -767,6 +831,7 @@ export function prepareReservesSectionModel(
 					value: pt.amount_eur,
 					display: fmt.display,
 					exact: fmt.exact,
+					...(!isAuditedEqPt(pt) ? { isPlan: true } : {}),
 					markAlt: `${eqLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 				};
 			}
@@ -781,10 +846,16 @@ export function prepareReservesSectionModel(
 		}),
 	};
 
-	const chartAlt =
-		firstYear < lastYear
-			? fill(rc.chartAlt, { firstYear, lastYear, firstAmount: firstShort, lastAmount: lastShort })
-			: fill(rc.chartAltSingle, { year: lastYear, amount: lastShort });
+	const chartAlt = canCompare
+		? fill(rc.chartAlt, {
+				firstYear: compareFromYear,
+				lastYear,
+				firstAmount: formatEuroShort(compareFromPt.amount_eur, locale),
+				lastAmount: lastShort,
+			})
+		: isLastAudited
+			? fill(rc.chartAltSingle, { year: lastYear, amount: lastShort })
+			: fill(rc.chartAltSinglePlanned, { year: lastYear, doc: lastDocLabel, amount: lastShort });
 
 	const tableRows: ReservesTableRow[] = yearsAsc.map((year) => ({
 		year,
@@ -901,14 +972,14 @@ export function prepareReservesSectionModel(
 					id: "equity-eur",
 					unitLabel: fsCopy.units.EUR,
 					yTicks: buildEuroTicks(eqVals, locale),
-					breaks: [],
+					breaks: dedupBreakMarkers(eqBreaks, firstYear, lastYear),
 					gapYears: chartSeries.gapYears,
 					series: [chartSeries],
 				},
 			],
-			breakNotes: [],
-			hasPlanMarkers: false,
-			hasAccountsSeries: true,
+			breakNotes: eqBreaks,
+			hasPlanMarkers: !isLastAudited,
+			hasAccountsSeries: isLastAudited,
 			hasGapLabels: chartSeries.gapYears.length > 0,
 		},
 		columns,
@@ -940,12 +1011,13 @@ export function prepareThirdPartyCashNote(
 
 	const usable = closingSeries.points.filter((pt) => isUsablePoint(pt));
 	if (usable.length === 0) return null;
-	const audited = usable.filter((pt) => pt.status === "actual");
-	const pool = audited.length > 0 ? audited : usable;
+	const audited = usable.filter((pt) => pt.status === "actual" && pt.source_kind === "annual_accounts");
+	const isAudited = audited.length > 0;
+	const pool = isAudited ? audited : usable;
 	const newest = [...pool].sort((a, b) => b.fiscal_year - a.fiscal_year)[0];
 	if (!newest) return null;
 
-	return fill(copy[locale].cash.thirdPartyNote, {
+	return fill(isAudited ? copy[locale].cash.thirdPartyNote : copy[locale].cash.thirdPartyNotePlanned, {
 		year: newest.fiscal_year,
 		amount: formatEuroShort(newest.amount_eur, locale),
 	});
@@ -1216,9 +1288,10 @@ export function prepareScheduleDebtSection(params: {
 	let enterpriseColCount = 0;
 	if (extracted.hasPublicInst) {
 		const pubLabel = resolveScheduleRowLabel("public_institutions_gt50", extracted.publicInstPrintedLabel, locale);
+		const labelWithMark = extracted.hasPublicInstFootnote ? `${pubLabel.label}\u00A0*` : pubLabel.label;
 		columns.push({
 			key: "public_institutions_gt50",
-			label: pubLabel.label,
+			label: labelWithMark,
 			...(pubLabel.lang ? { labelLang: pubLabel.lang } : {}),
 			apart: true,
 		});
@@ -1226,7 +1299,7 @@ export function prepareScheduleDebtSection(params: {
 	}
 	if (extracted.hasMunicipalEnt) {
 		const munLabel = resolveScheduleRowLabel("municipal_enterprises", extracted.municipalEntPrintedLabel, locale);
-		const labelWithMark = extracted.enterpriseFootnotes.length > 0 ? `${munLabel.label}\u00A0*` : munLabel.label;
+		const labelWithMark = extracted.hasMunicipalEntFootnote ? `${munLabel.label}\u00A0*` : munLabel.label;
 		columns.push({
 			key: "municipal_enterprises",
 			label: labelWithMark,
@@ -1294,6 +1367,7 @@ export function prepareScheduleDebtSection(params: {
 		if (rec?.coreLoansPt) addSchedSource(rec.coreLoansPt);
 		if (rec?.cashLoansPt) addSchedSource(rec.cashLoansPt);
 		if (rec?.publicInstPt) addSchedSource(rec.publicInstPt);
+		if (rec?.municipalEntPt) addSchedSource(rec.municipalEntPt);
 
 		const statusLabel = refPt
 			? rec?.kind === "audited"
@@ -1302,13 +1376,19 @@ export function prepareScheduleDebtSection(params: {
 			: "";
 		const statusHref = refPt?.document_sha256 ? dataDocumentRoute(locale, refPt.document_sha256) : undefined;
 
+		const entCell = (val: number | null, pt: ScheduleSeriesPoint | null | undefined): HistoryCell => {
+			if (val !== null) return eurCell(val);
+			if (pt?.status === "withdrawn") return { state: "not_collected", alt: dc.withdrawnAlt };
+			return { state: "not_collected" };
+		};
+
 		const cells: HistoryCell[] = [
 			eurCell(rec?.coreLoansEur ?? null),
 			eurCell(rec?.cashLoansEur ?? null),
 			eurCell(rec?.coreSumEur ?? null),
 		];
-		if (extracted.hasPublicInst) cells.push(eurCell(rec?.publicInstEur ?? null));
-		if (extracted.hasMunicipalEnt) cells.push(eurCell(rec?.municipalEntEur ?? null));
+		if (extracted.hasPublicInst) cells.push(entCell(rec?.publicInstEur ?? null, rec?.publicInstPt));
+		if (extracted.hasMunicipalEnt) cells.push(entCell(rec?.municipalEntEur ?? null, rec?.municipalEntPt));
 
 		return {
 			year,
@@ -1319,12 +1399,14 @@ export function prepareScheduleDebtSection(params: {
 		};
 	});
 
-	// 5. CSV export (exact whole euros, same columns as the table).
+	// 5. CSV export (exact whole euros, same columns as the table, plus explicit enterprise source column).
 	const hasAnyBreaks = allBreaks.length > 0;
+	const statusHeaderLabel = enterpriseColCount > 0 ? dc.colStatusCore : dc.colStatus;
 	const csvHeaders = [
 		dev.colYear,
-		dc.colStatus,
+		statusHeaderLabel,
 		...columns.map((c) => `${c.label.replace(/\s*\*$/, "")} (${fsCopy.units.EUR})`),
+		...(enterpriseColCount > 0 ? [dc.csvColEnterpriseSource] : []),
 		...(hasAnyBreaks ? [dev.colBreak] : []),
 	];
 	const csvRows = debtYearsAsc.map((year) => {
@@ -1334,6 +1416,7 @@ export function prepareScheduleDebtSection(params: {
 			const row = [String(year), dc.statusStats, "", "", stPt ? formatExactCsvValue(stPt) : ""];
 			if (extracted.hasPublicInst) row.push("");
 			if (extracted.hasMunicipalEnt) row.push("");
+			if (enterpriseColCount > 0) row.push("");
 			if (hasAnyBreaks) row.push((breaksByYear.get(year) ?? []).join(" | "));
 			return row;
 		}
@@ -1356,6 +1439,16 @@ export function prepareScheduleDebtSection(params: {
 		}
 		if (extracted.hasMunicipalEnt) {
 			row.push(rec?.municipalEntEur !== null && rec?.municipalEntEur !== undefined ? String(rec.municipalEntEur) : "");
+		}
+		if (enterpriseColCount > 0) {
+			const entDocs = new Set<string>();
+			if (rec?.publicInstPt && (rec.publicInstEur !== null || rec.publicInstPt.status === "withdrawn")) {
+				entDocs.add(formatScheduleDocLabel(rec.publicInstPt, locale));
+			}
+			if (rec?.municipalEntPt && (rec.municipalEntEur !== null || rec.municipalEntPt.status === "withdrawn")) {
+				entDocs.add(formatScheduleDocLabel(rec.municipalEntPt, locale));
+			}
+			row.push([...entDocs].join("; "));
 		}
 		if (hasAnyBreaks) row.push((breaksByYear.get(year) ?? []).join(" | "));
 		return row;
@@ -1393,7 +1486,7 @@ export function prepareScheduleDebtSection(params: {
 		nonPublicNote: null,
 		columns,
 		columnGroups,
-		statusColLabel: dc.colStatus,
+		statusColLabel: statusHeaderLabel,
 		enterpriseFootnotes:
 			extracted.enterpriseFootnotes.length > 0
 				? extracted.enterpriseFootnotes.map((fn) => `${dc.enterpriseFootnotePrefix} ${fn}`)

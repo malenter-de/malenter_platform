@@ -97,6 +97,7 @@ import {
 	extractScheduleDebtData,
 	prepareDebtMaturityModel,
 	prepareReservesSectionModel,
+	prepareScheduleDebtSection,
 	prepareThirdPartyCashNote,
 } from "./schedules.ts";
 import type { CashHistoryModel } from "./statement.ts";
@@ -937,6 +938,15 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 
 		const buildScheduleDebtBody = (): string[] | null => {
 			if (!scheduleDebtSummary || !extractedSchedDebt) return null;
+			const debtSec = prepareScheduleDebtSection({
+				schedules: ctx.inp.schedules,
+				financeStats,
+				documents,
+				municipality: budget.area.name,
+				yearsAsc: [],
+				locale,
+			});
+			const sourceLabels = (debtSec?.scheduleSources ?? []).map((s) => s.label);
 			const headers = [
 				cb.sec6DebtColYear,
 				cb.sec6ScheduleDebtColCoreLoans,
@@ -953,10 +963,15 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 				...(extractedSchedDebt.hasPublicInst ? [fmtEuro(rec.publicInstEur, locale, dash)] : []),
 				...(extractedSchedDebt.hasMunicipalEnt ? [fmtEuro(rec.municipalEntEur, locale, dash)] : []),
 			]);
+			const maturityNotes = maturityModel?.diffDisclosure?.plainNotes ?? [];
 			return [
 				clean(scheduleDebtSummary.sentence),
 				"",
+				...(sourceLabels.length > 0
+					? [fill(cb.sec6ScheduleDebtSources, { sources: sourceLabels.join(", ") }), ""]
+					: []),
 				...(maturityModel ? [clean(maturityModel.sentence), ""] : []),
+				...(maturityNotes.length > 0 ? [...maturityNotes.map((n) => clean(n)), ""] : []),
 				...renderTable(headers, rows, dash),
 				...(extractedSchedDebt.enterpriseFootnotes.length > 0
 					? ["", ...extractedSchedDebt.enterpriseFootnotes.map((fn) => clean(fn))]
@@ -968,8 +983,34 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 		};
 
 		const scheduleDebtBody = buildScheduleDebtBody();
-		const debtBody = scheduleDebtBody ?? buildDebtBlock(debtOpts);
-		const debtHeading = scheduleDebtBody ? cb.sec6ScheduleDebtHeading : cb.sec6DebtHeading;
+		const hasOfficialDebtStats = Boolean(fsModel?.debtChart?.tableRows.length && financeStats);
+		const debtBlocks: SectionBlock[] = scheduleDebtBody
+			? [
+					{
+						label: cb.overviewSections.scheduleDebt,
+						lines: [`### ${cb.sec6ScheduleDebtHeading}`, "", ...scheduleDebtBody],
+						standaloneLines: [`## ${cb.sec6ScheduleDebtHeading}`, "", ...scheduleDebtBody],
+						contentTags: ["debt"],
+					},
+					...(hasOfficialDebtStats
+						? [
+								{
+									label: cb.overviewSections.debt,
+									lines: [`### ${cb.sec6DebtHeading}`, "", ...buildDebtBlock(debtOpts)],
+									standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...buildDebtBlock(debtOpts)],
+									contentTags: ["debt"],
+								},
+							]
+						: []),
+				]
+			: [
+					{
+						label: cb.overviewSections.debt,
+						lines: [`### ${cb.sec6DebtHeading}`, "", ...buildDebtBlock(debtOpts)],
+						standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...buildDebtBlock(debtOpts)],
+						contentTags: ["debt"],
+					},
+				];
 		const cashModel = ctx.inp.cashModel ?? null;
 		const effectiveThirdParty = cashModel?.thirdPartyNote ?? thirdPartyCashNote;
 		const cashBlock: SectionBlock[] =
@@ -1032,12 +1073,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 			...cashBlock.map((b) => ({ ...b, contentTags: ["cash"] })),
 			...reservesBlock,
 			{ label: cb.overviewSections.loans, lines: loansBlockLines, contentTags: ["loans", "interest", "debt"] },
-			{
-				label: cb.overviewSections.debt,
-				lines: [`### ${debtHeading}`, "", ...debtBody],
-				standaloneLines: [`## ${debtHeading}`, "", ...debtBody],
-				contentTags: ["debt"],
-			},
+			...debtBlocks,
 			{ label: cb.overviewSections.gaps, lines: gapsBlockLines, contentTags: ["gaps"] },
 			{ label: cb.overviewSections.sources, lines: sourcesBlockLines, contentTags: ["sources"] },
 		];

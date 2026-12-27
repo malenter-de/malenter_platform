@@ -101,9 +101,8 @@ const headingId = `${idPrefix}-heading`;
 				<span class="source-prefix">{sourcePrefix}</span>{" "}
 				{reserves.sources.map((src, idx) => [
 					idx > 0 ? ", " : null,
-					<a class="source-doc-link" href={src.href}>
-						{src.label}
-					</a>,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace before punctuation
+					<a class="source-doc-link" href={src.href}>{src.label}</a>,
 				])}
 			</InlinePart>{" "}
 			<a class="source-link" href={dataHref}>

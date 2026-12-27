@@ -124,7 +124,11 @@ const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 			<div class="debt-maturity arbo-surface" data-debt-maturity data-debt-maturity-year={maturity.fiscalYear}>
 				<h3 class="debt-maturity-heading">{maturity.heading}</h3>
 				<p class="debt-maturity-sentence">
-					{maturitySentenceSegments ? <TermText segments={maturitySentenceSegments} /> : maturity.sentence}
+					{maturitySentenceSegments ? (
+						<TermText segments={maturitySentenceSegments} />
+					) : (
+						(maturity.barLead ?? maturity.sentence)
+					)}
 				</p>
 				{maturityCanDrawBar && (
 					<div class="debt-maturity-bar" role="img" aria-label={maturity.barAriaLabel}>
@@ -187,9 +191,8 @@ const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 				{hasScheduleSources && sources.length > 0 ? ", " : null}
 				{scheduleSources.map((src, idx) => [
 					idx > 0 ? ", " : null,
-					<a class="source-doc-link" href={src.href}>
-						{src.label}
-					</a>,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace before punctuation
+					<a class="source-doc-link" href={src.href}>{src.label}</a>,
 				])}
 			</InlinePart>
 			{hasScheduleSources && dataHref && dataLinkLabel && (
@@ -312,7 +315,7 @@ const firstApartColIdx = debt.columns.findIndex((c) => c.apart);
 												) : (
 													<>
 														<span aria-hidden="true">{notCollectedWord}</span>
-														<span class="sr-only">{notCollectedAlt}</span>
+														<span class="sr-only">{cell.alt ?? notCollectedAlt}</span>
 													</>
 												)}
 											</td>,
