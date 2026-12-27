@@ -124,7 +124,17 @@ test("shared Svelte components render a type-checked non-municipality StatementV
 		);
 
 		// 4. Statement table (BudgetTable)
-		const tableHtml = render(BudgetTable, { props: statement.table }).body;
+		assert.equal(
+			Object.hasOwn(statement, "table"),
+			false,
+			"StatementView must expose tables, not a duplicate table field",
+		);
+		assert.equal(
+			Object.hasOwn(statement.subject, "kind"),
+			false,
+			"StatementSubject must not carry an unread kind field",
+		);
+		const tableHtml = render(BudgetTable, { props: statement.tables[0] }).body;
 		assert.match(tableHtml, /Wärmenetz Ostsee GmbH/);
 		assert.ok(tableHtml.includes(expectedBasisWord), `expected basis word ${expectedBasisWord} in BudgetTable`);
 		assert.match(tableHtml, /Umsatzerlöse/);
