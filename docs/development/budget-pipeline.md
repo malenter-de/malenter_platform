@@ -34,6 +34,7 @@ municipality:
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
 | `[portal]` `site`, `project_name`, `source_code`, `[portal.{project,imprint,privacy,accessibility,feedback}]` (`de`, `en`) | for portal build | The portal's own origin (`site`), the project's display name (`project_name`), the source repository (`source_code`) and the localized project, legal and feedback URLs. Read by `web/haushalt` (Astro config, routes, footer, `check-llms-urls.mjs`) and by `scripts/check-live.sh --instance`; a missing entry ends the portal build with its name. |
 | `[questions]` (`childcare`, `schools`, `administration`, `council`, `fire`, `roads`, `sport`, `culture`) | no | Optional mapping telling `/fragen/` (`/en/questions/`) which topic id (`{ topic = "..." }`) or product-framework codes (`{ codes = ["..."] }`) answer each resident-question slot, keeping framework codes and search words out of package code. Read and validated during `haushalt release` (stored in `published.haushalt_question_slot`, migration `0020`, and served as `question_targets` in `getTopics`): any unknown slot or dead topic/code aborts the release. Because code-targeted slot totals are computed from `published.haushalt_question_slot`, changing any `[questions]` code requires running `haushalt release` and `haushalt freeze` again before rebuilding the portal; the portal build refuses missing or mismatched `question_targets`. |
+| `[schedule_row_keys.<schedule>]` | no | Optional mapping from normalized printed row labels to stable row keys for dynamic statutory schedules (such as `credit_like_nr9` lease tables), keeping municipality-specific labels out of package code. Applied during `haushalt load` and `haushalt release`; when a mapped row's printed label changes across years, `getSchedules` attaches a `definition_change` mark on that point and in `series.breaks`. |
 
 ### `topics.toml` (optional)
 
@@ -423,7 +424,9 @@ uv run --locked python -m haushalt load \
   count broken down across `exact`, `rounding`, `sums_only`, `unchecked`,
   `failed` and `incomplete`, line count, amount count, and load diagnostics
   (`skipped_pages`, `outlined_pages`, `tax_overview_unreadable`, persisted on
-  `haushalt.load` since migration `0029`, plus any remaining plan year(s) in a
+  `haushalt.load` since migration `0029`, `schedules_unreadable` persisted since
+  migration `0039` and printed as `unreadable schedules: ...` including any
+  isolated schedule-table refusals, plus any remaining plan year(s) in a
   two-year document). Exits `0` when committed, `1` with `error: <reason>`
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
@@ -447,7 +450,13 @@ uv run --locked python -m haushalt.release \
 - **Needs:** `haushalt` registered in `core.dataset` (Step 1), at least one
   loaded plan (Step 2), `--released-by` set explicitly, and
   `MALENTER_DATABASE_URL` as a login role that may `SET LOCAL ROLE
-  malenter_release`.
+  malenter_release`. After applying migration `0039`, every released plan and
+  applied supplement must come from a post-0039 load (`haushalt.load.schedules_unreadable
+  IS NOT NULL`); `haushalt release` refuses pre-0039 loads and instructs the
+  operator to run `just budget-load`, `just budget-release`, and `just
+  budget-freeze` again. When statutory schedules are present, the release
+  exports `schedule_tables.csv`, `schedules.csv`, and `schedule_checks.csv`
+  beside `datapackage.json`.
 - **Prints / exits:** a release header (label `YYYY-MM-DD.<n>`, release id,
   output path) and, per plan:
   - verdict (`released` or `not released`), unit and table counts, plan-year
@@ -605,6 +614,7 @@ uv run --locked python -m haushalt.release \
 uv run --locked python -m haushalt.freeze \
   --instance instances/<name> \
   --release <label or latest> \
+  --population-api-dir _workspace/release \
   --out _workspace/release/haushalt/<label>/api
 ```
 
@@ -612,7 +622,18 @@ uv run --locked python -m haushalt.freeze \
   `StateProfile`), a committed release in `published.*` (Step 3),
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
   contract ([spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml);
-  override with `--spec <path>` if needed).
+  override with `--spec <path>` if needed). Pass `--population-api-dir <dir>`
+  to compute `debt_per_resident` in `getSchedules` from the frozen
+  `bevoelkerung` answer (`v1/population/{ars}.json`, built first at pipeline
+  `order = 5` before `haushalt` at `order = 10`); when omitted during a
+  standalone `just budget-freeze`, `haushalt.freeze` falls back to reading
+  `published.bevoelkerung_population` (`spec/tables/published.bevoelkerung_population.yaml`),
+  and prints a warning to `stderr` plus a `note`/`note_en` on
+  `debt_per_resident` if no population answer is available. `haushalt.freeze`
+  refuses releases lacking the `release_summary` marker in
+  `published.haushalt_schedule_check` (pre-0039 releases), instructing the
+  operator to run `just budget-load`, `just budget-release`, and `just
+  budget-freeze` again.
 - **Prints / exits:** validates every frozen answer against the OpenAPI
   contract before writing, prunes stale `*.json` answers under
   `<out>/v1/budget/` on re-freeze (leaving all other files untouched), and
