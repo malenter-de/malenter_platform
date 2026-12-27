@@ -283,25 +283,46 @@ export function buildPlacesStripModel(params: {
 	};
 }
 
-/** Pick the latest election for a place's active kind & contest that has >= 2 places. */
+/**
+ * Pick the chronologically latest election containing the place (>= 2 places).
+ * When `activeKind` is omitted (default on `/ort/<place>/`), searches across all
+ * election kinds by election date so the picture always reflects the latest
+ * election regardless of kind ordering.
+ */
 export function pickLatestPlaceStripElection(
 	placeDetail: PlaceDetail,
 	activeKind: ElectionKind | undefined,
 	activeContest: PartySeries["contest"] | undefined,
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
 ): { detail: ElectionDetail; contest: ContestResult; contestIndex: number } | null {
-	const kindEntry =
-		(activeKind ? placeDetail.kinds.find((k) => k.kind === activeKind) : undefined) ?? placeDetail.kinds[0];
-	if (!kindEntry) return null;
+	const candidateSlugs = new Set<string>();
+	if (activeKind) {
+		const kindEntry = placeDetail.kinds.find((k) => k.kind === activeKind);
+		for (const pt of kindEntry?.turnout.points ?? []) candidateSlugs.add(pt.election);
+	} else {
+		for (const kindEntry of placeDetail.kinds) {
+			for (const pt of kindEntry.turnout.points) candidateSlugs.add(pt.election);
+		}
+		for (const m of placeDetail.membership) candidateSlugs.add(m.election);
+	}
 
-	for (const pt of kindEntry.turnout.points.slice().reverse()) {
-		const detail = detailsBySlug.get(pt.election);
+	let best: ElectionDetail | null = null;
+	for (const slug of candidateSlugs) {
+		const detail = detailsBySlug.get(slug);
 		if (!detail || detail.places.length < 2) continue;
 		if (!detail.places.some((p) => p.slug === placeDetail.slug)) continue;
-		const exactIdx = activeContest ? detail.result.findIndex((c) => c.kind === activeContest) : -1;
-		const contestIndex = exactIdx >= 0 ? exactIdx : pickLeadingContestIndex(detail.result);
-		const contest = detail.result[contestIndex];
-		if (contest) return { detail, contest, contestIndex };
+		if (
+			!best ||
+			detail.election.date > best.election.date ||
+			(detail.election.date === best.election.date && detail.election.slug > best.election.slug)
+		) {
+			best = detail;
+		}
 	}
-	return null;
+	if (!best) return null;
+
+	const exactIdx = activeContest ? best.result.findIndex((c) => c.kind === activeContest) : -1;
+	const contestIndex = exactIdx >= 0 ? exactIdx : pickLeadingContestIndex(best.result);
+	const contest = best.result[contestIndex];
+	return contest ? { detail: best, contest, contestIndex } : null;
 }

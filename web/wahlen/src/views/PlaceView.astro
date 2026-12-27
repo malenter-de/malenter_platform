@@ -162,7 +162,7 @@ const placeChangesTable =
 				locale,
 			})
 		: null;
-const latestStripTarget = pickLatestPlaceStripElection(placeDetail, resolvedKind, seriesModel?.contest, detailsBySlug);
+const latestStripTarget = pickLatestPlaceStripElection(placeDetail, undefined, undefined, detailsBySlug);
 const placesStripModel = latestStripTarget
 	? buildPlacesStripModel({
 			detail: latestStripTarget.detail,
