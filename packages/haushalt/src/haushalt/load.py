@@ -808,13 +808,9 @@ def map_reading(
                     row_key_aliases=schedule_row_key_aliases,
                 )
             )
-        except ValueError as exc:
+        except ScheduleRefusalError as exc:
             first_page = sched_tbl.pages[0] if sched_tbl.pages else None
-            detail_de = (
-                exc.detail_de
-                if isinstance(exc, ScheduleRefusalError)
-                else "ungültige Tabellenstruktur beim Einlesen."
-            )
+            detail_de = exc.detail_de
             where_de = f"auf Seite {first_page}" if first_page is not None else "ohne Seitenangabe"
             refused_schedules_unreadable.append(
                 {

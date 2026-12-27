@@ -250,7 +250,7 @@ def _infer_basis(
         if re.search(rf"\b{re.escape(tok)}\b", low):
             return ("plan", False)
     if document_kind == "annual_accounts":
-        return ("actual", False)
+        return ("actual", True)
     if fiscal_year is not None:
         return ("unstated", False)
     return (None, False)
@@ -1212,6 +1212,24 @@ def _parse_year_rows_numbered_cols(
         form=form,
         first_val_x=first_val_x,
     )
+    # Capture per-column unit phrases (e.g. `EUR / Ew.`) from unit-only header lines so
+    # per-resident columns sharing a spanning header remain distinct from the total column.
+    col_unit_phrases: dict[str, str] = {}
+    for hline in lines[:col_num_idx]:
+        hwords = _filter_superscripts(hline.words, drop_paren_markers=True)
+        if not hwords or not _is_unit_only_header_line(hwords, form):
+            continue
+        by_col: dict[str, list[str]] = {}
+        for hw in hwords:
+            if hw.x0 < first_val_x:
+                continue
+            ck = _assign_word_to_anchor(hw, anchors, max_dist=max_dist, inside_margin=0.0)
+            if ck is not None:
+                by_col.setdefault(ck, []).append(hw.text)
+        for ck, toks in by_col.items():
+            phrase = _norm_ws(" ".join(toks))
+            if phrase:
+                col_unit_phrases[ck] = phrase
 
     col_spec_by_no: dict[str, ScheduleColumnSpec] = {
         str(c.number): c for c in form.columns if c.number is not None
@@ -1275,11 +1293,16 @@ def _parse_year_rows_numbered_cols(
                 as_of = f"{yr}-01-01"
             elif cspec.date_role == "year_end":
                 as_of = f"{yr}-12-31"
+            col_lbl = col_headers.get(cno)
+            if cspec.unit == "EUR_per_resident":
+                unit_phrase = col_unit_phrases.get(cno)
+                if unit_phrase and (col_lbl is None or unit_phrase.lower() not in col_lbl.lower()):
+                    col_lbl = f"{col_lbl} ({unit_phrase})" if col_lbl else unit_phrase
             out_rows.append(
                 ScheduleRow(
                     schedule=form.key,
                     row_key=rspec.key,
-                    printed_label=col_headers.get(cno),
+                    printed_label=col_lbl,
                     row_order=row_order,
                     column_meaning=cspec.meaning,
                     amount=scaled,
@@ -1361,18 +1384,35 @@ def _match_row_spec(
     prefer_label_first: bool = False,
 ) -> tuple[int, ScheduleRowSpec] | None:
     """Match a row against ``specs`` by code and/or label tokens."""
+    code_norm = code.strip().lower().rstrip(".") if code is not None else None
     if prefer_label_first:
+        label_hits: list[tuple[int, int, int, ScheduleRowSpec]] = []
         for idx, spec in enumerate(specs, start=1):
             if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
-                return (idx, spec)
-    if code is not None:
-        code_norm = code.strip().lower().rstrip(".")
+                code_match = (
+                    1
+                    if code_norm is not None
+                    and spec.code is not None
+                    and spec.code.strip().lower().rstrip(".") == code_norm
+                    else 0
+                )
+                tok_len = sum(len(tok) for tok in spec.label_tokens)
+                label_hits.append((tok_len, code_match, -idx, spec))
+        if label_hits:
+            _tok_len, _cm, neg_idx, best_spec = max(label_hits)
+            return (-neg_idx, best_spec)
+    if code_norm is not None:
         for idx, spec in enumerate(specs, start=1):
             if spec.code is not None and spec.code.strip().lower().rstrip(".") == code_norm:
                 return (idx, spec)
+    label_hits_fb: list[tuple[int, int, ScheduleRowSpec]] = []
     for idx, spec in enumerate(specs, start=1):
         if spec.label_tokens and all(tok in label_lower for tok in spec.label_tokens):
-            return (idx, spec)
+            tok_len = sum(len(tok) for tok in spec.label_tokens)
+            label_hits_fb.append((tok_len, -idx, spec))
+    if label_hits_fb:
+        _tok_len, neg_idx, best_spec = max(label_hits_fb)
+        return (-neg_idx, best_spec)
     return None
 
 
@@ -1986,22 +2026,14 @@ def _parse_ve_matrix(
         anchors.append(_ColAnchor(ckey, cw.x0 - anchor_pad_l, cw.x1 + anchor_pad_r, cw.centre))
 
     # Separate anchors for the memo borrowing row, which aligns to the year headers
-    memo_anchors = [
-        _ColAnchor(
-            next(
-                (
-                    k
-                    for k, (m, _op, _b, cm) in col_meta.items()
-                    if m == myr and cm == "maturity_year"
-                ),
-                f"{myr}:plan",
-            ),
-            yw.x0 - 20.0,
-            yw.x1 + 24.0,
-            yw.centre,
+    memo_anchors: list[_ColAnchor] = []
+    for myr, _open, yw in year_tokens:
+        memo_key = next(
+            (k for k, (m, _op, _b, cm) in col_meta.items() if m == myr and cm == "maturity_year"),
+            next((k for k, (m, _op, _b, _cm) in col_meta.items() if m == myr), None),
         )
-        for myr, _open, yw in year_tokens
-    ]
+        if memo_key is not None:
+            memo_anchors.append(_ColAnchor(memo_key, yw.x0 - 20.0, yw.x1 + 24.0, yw.centre))
     first_val_x = anchors[0].x0 - 14.0
     col_spacing = min(
         (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
@@ -2022,6 +2054,8 @@ def _parse_ve_matrix(
     non_total_keys: list[str] = []
     in_memo = False
     memo_label_parts: list[str] = []
+    last_memo_row_indices: list[int] = []
+    last_memo_y: float | None = None
     row_order_counter = 0
 
     for line in body_lines:
@@ -2033,6 +2067,8 @@ def _parse_ve_matrix(
         low = text.lower()
         if form.memo_section_token and low.startswith(form.memo_section_token):
             in_memo = True
+            last_memo_row_indices = []
+            last_memo_y = None
             remainder = _norm_ws(text[len(form.memo_section_token) :].lstrip(": "))
             if remainder:
                 memo_label_parts = [remainder]
@@ -2044,7 +2080,9 @@ def _parse_ve_matrix(
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-        use_anchors = memo_anchors if (in_memo and has_supplement_cols) else anchors
+        use_anchors = (
+            memo_anchors if (in_memo and has_supplement_cols and memo_anchors) else anchors
+        )
         use_max_dist = max(32.0, max_dist) if (in_memo and has_supplement_cols) else max_dist
         cells = _parse_row_cells_strict(
             right_words,
@@ -2055,7 +2093,20 @@ def _parse_ve_matrix(
         )
         if not cells:
             if in_memo and left_text:
-                memo_label_parts.append(left_text)
+                if (
+                    last_memo_row_indices
+                    and last_memo_y is not None
+                    and abs(last_memo_y - line.y0) <= 15.0
+                ):
+                    for r_idx in last_memo_row_indices:
+                        prev_lbl = out_rows[r_idx].printed_label or ""
+                        out_rows[r_idx] = replace(
+                            out_rows[r_idx],
+                            printed_label=_norm_ws(f"{prev_lbl} {left_text}"),
+                        )
+                    last_memo_y = line.y0
+                else:
+                    memo_label_parts.append(left_text)
             continue
 
         row_order_counter += 1
@@ -2067,6 +2118,8 @@ def _parse_ve_matrix(
                 form.memo_section_name or row_key
             )
             memo_label_parts = []
+            last_memo_row_indices = []
+            last_memo_y = line.y0
         elif form.total_row_token and low.startswith(form.total_row_token):
             row_key = total_row_key
             is_total = True
@@ -2088,6 +2141,8 @@ def _parse_ve_matrix(
             myr, is_open, basis, col_meaning = col_meta[ckey]
             scaled = _scale_amount(val_dec, scale_eur)
             row_matrix.setdefault(row_key, {})[ckey] = scaled
+            if in_memo:
+                last_memo_row_indices.append(len(out_rows))
             out_rows.append(
                 ScheduleRow(
                     schedule=form.key,
@@ -2238,6 +2293,9 @@ def _parse_numbered_section_rows_cols(
     matrix: dict[str, dict[str, Decimal]] = {}
     pending_code: str | None = None
     pending_label_parts: list[str] = []
+    pending_last_y: float | None = None
+    last_row_indices: list[int] = []
+    last_row_y: float | None = None
 
     for line in body_lines:
         if _is_stop_heading(line, form):
@@ -2266,25 +2324,62 @@ def _parse_numbered_section_rows_cols(
             if code_m:
                 pending_code = code_m.group(1)
                 pending_label_parts = [left_text]
+                pending_last_y = line.y0
+                last_row_indices = []
+                last_row_y = None
             elif left_text and not (section_re is not None and section_re.fullmatch(left_text)):
-                pending_label_parts.append(left_text)
+                # Trailing continuation lines below a wrapped numeric row (e.g. lowercase
+                # clause continuation of row 3.10) attach to the just-emitted row rather than
+                # bleeding into the next row's pending label.
+                if (
+                    last_row_indices
+                    and last_row_y is not None
+                    and abs(last_row_y - line.y0) <= 15.0
+                    and left_text[:1].islower()
+                ):
+                    for r_idx in last_row_indices:
+                        prev_lbl = out_rows[r_idx].printed_label or ""
+                        out_rows[r_idx] = replace(
+                            out_rows[r_idx],
+                            printed_label=_norm_ws(f"{prev_lbl} {left_text}"),
+                        )
+                    last_row_y = line.y0
+                else:
+                    pending_label_parts.append(left_text)
+                    pending_last_y = line.y0
+                    last_row_indices = []
+                    last_row_y = None
             continue
 
         if code_m:
             row_code = code_m.group(1)
-            row_label = left_text
+            if (
+                pending_code is None
+                and pending_label_parts
+                and pending_last_y is not None
+                and abs(pending_last_y - line.y0) <= 15.0
+            ):
+                rest_after_code = left_text[code_m.end() :].strip()
+                row_label = _norm_ws(" ".join([row_code, *pending_label_parts, rest_after_code]))
+            else:
+                row_label = left_text
         else:
             row_code = pending_code
             row_label = _norm_ws(" ".join([*pending_label_parts, left_text]))
         pending_code = None
         pending_label_parts = []
+        pending_last_y = None
 
-        # Match by label_tokens FIRST so duplicate printed codes (e.g. Plan 2022 p.18
-        # printing `3.11` on `Zwischensumme zu 3`) map to the right semantic row!
+        # Match by label_tokens FIRST (longest token match, breaking ties by code) so both
+        # duplicate printed codes (Plan 2022 p.18) and substring pairs (2.3 vs 2.4) map right!
         matched = _match_row_spec(row_code, row_label.lower(), form.rows, prefer_label_first=True)
         if matched is None:
+            last_row_indices = []
+            last_row_y = None
             continue
         row_order, spec = matched
+        last_row_indices = []
+        last_row_y = line.y0
         for cno, (val_dec, raw_tok) in cells.items():
             cspec = col_spec_by_no[cno]
             scaled = _scale_amount(val_dec, scale_eur)
@@ -2298,6 +2393,7 @@ def _parse_numbered_section_rows_cols(
             basis, basis_inferred = _infer_basis(
                 "", fy, document_year, form, document_kind=document_kind
             )
+            last_row_indices.append(len(out_rows))
             out_rows.append(
                 ScheduleRow(
                     schedule=form.key,
@@ -3415,7 +3511,7 @@ def read_schedules_pages(
                         form=form,
                     )
                     consumed_by_schedule.setdefault(form.key, set()).update(used_pages)
-            except ValueError as exc:
+            except ScheduleRefusalError as exc:
                 if not tolerant:
                     raise
                 candidate_unreadable.append(
