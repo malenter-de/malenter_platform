@@ -608,6 +608,22 @@ _UNSTATED_BASIS_NOTE_EN = (
 )
 
 
+def _doc_label_de(source_kind: str, plan_year: int, supplement: int | None) -> str:
+    if source_kind == "annual_accounts":
+        return f"Jahresabschluss {plan_year}"
+    if source_kind == "supplementary_budget" or supplement is not None:
+        return f"{supplement or 1}. Nachtrag {plan_year}"
+    return f"Haushaltsplan {plan_year}"
+
+
+def _doc_label_en(source_kind: str, plan_year: int, supplement: int | None) -> str:
+    if source_kind == "annual_accounts":
+        return f"annual accounts {plan_year}"
+    if source_kind == "supplementary_budget" or supplement is not None:
+        return f"supplement {supplement or 1} ({plan_year})"
+    return f"budget plan {plan_year}"
+
+
 def _observation_rank(
     source_kind: str,
     source_plan_year: int,
@@ -615,14 +631,21 @@ def _observation_rank(
     basis: str | None,
     basis_inferred: bool,
     precision_eur: int | None,
-) -> tuple[int, int, int, int, int, int]:
-    """Precedence key: audited accounts > newest supplement > newest plan; finer precision wins ties."""
+) -> tuple[int, int, int, int, int, int, int]:
+    """Precedence: audited accounts > labelled over unstated > newest year > supplement within year."""
+    _ = basis_inferred
+    is_accounts = 1 if source_kind == "annual_accounts" else 0
+    is_labelled = 0 if basis in {None, "unstated"} else 1
+    is_supplement = (
+        1 if (source_kind == "supplementary_budget" or source_supplement is not None) else 0
+    )
     return (
-        _SOURCE_KIND_PRIORITY.get(source_kind, 0),
-        _BASIS_PRIORITY.get(basis, 0),
-        0 if basis_inferred else 1,
+        is_accounts,
+        is_labelled,
         source_plan_year,
+        is_supplement,
         source_supplement or 0,
+        _BASIS_PRIORITY.get(basis, 0),
         -(precision_eur or 1),
     )
 
@@ -724,7 +747,7 @@ def _cross_stock_status(
     return "diff"
 
 
-def _stock_ref_rank(item: Mapping[str, Any]) -> tuple[int, int, int, int, int, int, int]:
+def _stock_ref_rank(item: Mapping[str, Any]) -> tuple[int, int, int, int, int, int, int, int]:
     """Rank stock observations so audited closing/as-of stocks beat prior-year opening copies."""
     meaning_prio = 2 if item["column_meaning"] in {"closing_stock", "stock_at_date"} else 1
     base = _observation_rank(
@@ -735,9 +758,7 @@ def _stock_ref_rank(item: Mapping[str, Any]) -> tuple[int, int, int, int, int, i
         item["basis_inferred"],
         item["precision_eur"],
     )
-    # Primary: source_kind (annual_accounts > supplement > plan), then basis (actual > plan),
-    # then closing_stock/stock_at_date over opening_stock copy from a later year's prior-year column.
-    return (base[0], base[1], meaning_prio, base[2], base[3], base[4], base[5])
+    return (base[0], meaning_prio, base[1], base[2], base[3], base[4], base[5], base[6])
 
 
 def _role_index(
@@ -1032,27 +1053,31 @@ def reconcile_schedules(
                 ref["basis"],
                 is_plan_revision=is_rev,
             )
+            ref_de = _doc_label_de(
+                ref["source_kind"], ref["source_plan_year"], ref["source_supplement"]
+            )
+            ref_en = _doc_label_en(
+                ref["source_kind"], ref["source_plan_year"], ref["source_supplement"]
+            )
             if st == "plan_vs_actual":
                 note_de: str | None = (
-                    f"Planwert weicht um {_fmt_decimal(diff)} EUR vom Ist-Wert/Jahresabschluss ab."
+                    f"Planwert weicht um {_fmt_decimal(diff)} EUR vom Ist-Wert ({ref_de}) ab."
                 )
                 note_en: str | None = (
-                    f"Planned stock differs by {_fmt_decimal(diff)} EUR from actual/audited figure."
+                    f"Planned stock differs by {_fmt_decimal(diff)} EUR from actual figure ({ref_en})."
                 )
             elif st == "plan_revision":
                 note_de = (
                     f"Planfortschreibung: Planwert weicht um {_fmt_decimal(diff)} EUR vom "
-                    "neueren Haushaltsplan oder Nachtrag ab."
+                    f"{ref_de} ab."
                 )
                 note_en = (
                     f"Plan revision: planned stock differs by {_fmt_decimal(diff)} EUR from "
-                    "a later budget plan or supplement."
+                    f"{ref_en}."
                 )
             elif st == "diff":
-                note_de = (
-                    f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber neuerem/geprüftem Dokument."
-                )
-                note_en = f"Differs by {_fmt_decimal(diff)} EUR from newer or audited document."
+                note_de = f"Abweichung um {_fmt_decimal(diff)} EUR gegenüber {ref_de}."
+                note_en = f"Differs by {_fmt_decimal(diff)} EUR from {ref_en}."
             else:
                 note_de = None
                 note_en = None
