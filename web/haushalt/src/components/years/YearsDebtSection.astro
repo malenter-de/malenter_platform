@@ -139,26 +139,13 @@ const {
 						<thead>
 							<tr>
 								<th scope="col">{colYear}</th>
-								{debt.colTotalLabel && (
+								{debt.columns.map((col, idx) => [
+									idx > 0 ? " " : null,
 									<th scope="col" class="num">
-										{debt.colTotalLabel}
-									</th>
-								)}
-								{debt.colNonPublicLabel && (
-									<th scope="col" class="num">
-										{debt.colNonPublicLabel}
-									</th>
-								)}
-								{debt.colWegweiserLabel && (
-									<th scope="col" class="num">
-										{debt.colWegweiserLabel}
-									</th>
-								)}
-								{debt.colStatPerResLabel && (
-									<th scope="col" class="num">
-										{debt.colStatPerResLabel}
-									</th>
-								)}
+										{" "}
+										{col.label}{" "}
+									</th>,
+								])}
 								{debt.hasAnyBreaks && <th scope="col">{colBreak}</th>}
 							</tr>
 						</thead>
@@ -166,82 +153,33 @@ const {
 							{debt.tableRows.map((row) => (
 								<tr data-dev-debt-year={row.year}>
 									<th scope="row">{row.year}</th>
-									{debt.colTotalLabel && (
-										<td class={`num${row.totalEur.state === "value" ? "" : " muted-cell"}`}>
-											{row.totalEur.state === "value" ? (
-												<span title={row.totalEur.formatted.exact}>{row.totalEur.formatted.display}</span>
-											) : row.totalEur.state === "missing" ? (
-												<span class="gap-word" data-gap-cell>
-													{missingGapWord}
-												</span>
-											) : (
-												<>
-													<span aria-hidden="true">{notCollectedWord}</span>
-													<span class="sr-only">{notCollectedAlt}</span>
-												</>
-											)}
-										</td>
-									)}
-									{debt.colNonPublicLabel &&
-										(() => {
-											const cell = row.nonPublicEur ?? { state: "not_collected" as const };
-											return (
-												<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
-													{cell.state === "value" ? (
-														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
-													) : cell.state === "missing" ? (
+									{debt.columns.map((_col, idx) => {
+										const cell = row.cells[idx] ?? { state: "not_collected" as const };
+										return [
+											idx > 0 ? " " : null,
+											<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
+												{cell.state === "value" ? (
+													<>
+														{" "}
+														<span title={cell.formatted.exact}>{cell.formatted.display}</span>{" "}
+													</>
+												) : cell.state === "missing" ? (
+													<>
+														{" "}
 														<span class="gap-word" data-gap-cell>
 															{missingGapWord}
-														</span>
-													) : (
-														<>
-															<span aria-hidden="true">{notCollectedWord}</span>
-															<span class="sr-only">{notCollectedAlt}</span>
-														</>
-													)}
-												</td>
-											);
-										})()}
-									{debt.colWegweiserLabel &&
-										(() => {
-											const cell = row.wegweiserPerResident ?? { state: "not_collected" as const };
-											return (
-												<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
-													{cell.state === "value" ? (
-														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
-													) : cell.state === "missing" ? (
-														<span class="gap-word" data-gap-cell>
-															{missingGapWord}
-														</span>
-													) : (
-														<>
-															<span aria-hidden="true">{notCollectedWord}</span>
-															<span class="sr-only">{notCollectedAlt}</span>
-														</>
-													)}
-												</td>
-											);
-										})()}
-									{debt.colStatPerResLabel &&
-										(() => {
-											const cell = row.statOfficePerResident ?? { state: "not_collected" as const };
-											return (
-												<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
-													{cell.state === "value" ? (
-														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
-													) : cell.state === "missing" ? (
-														<span class="gap-word" data-gap-cell>
-															{missingGapWord}
-														</span>
-													) : (
-														<>
-															<span aria-hidden="true">{notCollectedWord}</span>
-															<span class="sr-only">{notCollectedAlt}</span>
-														</>
-													)}
-												</td>
-											);
-										})()}
+														</span>{" "}
+													</>
+												) : (
+													<>
+														{" "}
+														<span aria-hidden="true">{notCollectedWord}</span>{" "}
+														<span class="sr-only">{notCollectedAlt}</span>{" "}
+													</>
+												)}
+											</td>,
+										];
+									})}
 									{debt.hasAnyBreaks && (
 										<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
 											{row.breakNotes.length > 0 ? (

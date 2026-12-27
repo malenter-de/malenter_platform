@@ -552,14 +552,16 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		"Director 1: per-resident panel must pick the series reaching furthest back from data",
 	);
 	assert.ok(
-		model.debt.colWegweiserLabel && model.debt.colStatPerResLabel,
+		model.debt.columns.some((col) => col.key === "wegweiser_per_resident") &&
+			model.debt.columns.some((col) => col.key === "stat_office_per_resident"),
 		"Director 1: both per-resident sources must remain in the folded table",
 	);
 	assert.ok(
 		model.debt.chart.breakNotes.length >= 4,
 		`L4: expected >= 4 debt break notes in CI fixture, got ${model.debt.chart.breakNotes.length}`,
 	);
-	assert.equal(model.debt.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
+	const totalColIdx = model.debt.columns.findIndex((col) => col.key === "total");
+	assert.equal(model.debt.tableRows.find((r) => r.year === 2021)?.cells[totalColIdx]?.state, "missing");
 	assert.ok(model.debt.sentence.includes("2019"), "debt sentence must start after last break (2019)");
 	assert.ok(!model.debt.sentence.includes("%"), "debt sentence must not compute percentage across break");
 	assert.ok(model.debt.sharedYearDiffNote?.includes("2024"));
@@ -1725,7 +1727,8 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	assert.equal(devModel.municipality, "Malente");
 	assert.equal(devModel.firstYear, 2004);
 	assert.equal(devModel.lastYear, 2026);
-	assert.equal(devModel.debt?.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
+	const realTotalIdx = devModel.debt?.columns.findIndex((col) => col.key === "total") ?? -1;
+	assert.equal(devModel.debt?.tableRows.find((r) => r.year === 2021)?.cells[realTotalIdx]?.state, "missing");
 	assert.equal(
 		devModel.debt?.chart.breakNotes.length,
 		5,

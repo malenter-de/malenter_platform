@@ -55,6 +55,7 @@ import type {
 	ChartBreakMarker,
 	ChartYTick,
 	DebtHistorySection,
+	DebtHistoryTableColumn,
 	DebtHistoryTableRow,
 	DocumentedSeriesBreak,
 	HistoryCell,
@@ -779,29 +780,51 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const debtYearsAsc: number[] = [];
 		for (let y = debtMin; y <= debtMax; y++) debtYearsAsc.push(y);
 
+		const debtColumns: DebtHistoryTableColumn[] = [];
+		if (debtTotal) {
+			debtColumns.push({ key: "total", label: seriesLabel(debtTotal, locale) });
+		}
+		if (debtNonPublic) {
+			debtColumns.push({ key: "non_public", label: seriesLabel(debtNonPublic, locale) });
+		}
+		if (debtWegweiser) {
+			debtColumns.push({
+				key: "wegweiser_per_resident",
+				label: `${seriesLabel(debtWegweiser, locale)} (${sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? ""})`,
+			});
+		}
+		if (debtStatPerRes) {
+			debtColumns.push({
+				key: "stat_office_per_resident",
+				label: `${seriesLabel(debtStatPerRes, locale)} (${sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? ""})`,
+			});
+		}
+
 		const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => {
 			const tp = totalPtMap.get(year);
 			const npp = nonPublicPtMap.get(year);
 			const wp = wegPtMap.get(year);
 			const sp = statPerResPtMap.get(year);
+			const cells: HistoryCell[] = [];
+			if (debtTotal) {
+				cells.push(buildHistoryCell(year, tp ? readPointExactNumber(tp) : undefined, "EUR", locale, totalSpan));
+			}
+			if (debtNonPublic) {
+				cells.push(buildHistoryCell(year, npp ? readPointExactNumber(npp) : undefined, "EUR", locale, nonPublicSpan));
+			}
+			if (debtWegweiser) {
+				cells.push(
+					buildHistoryCell(year, wp ? readPointExactNumber(wp) : undefined, "EUR_per_resident", locale, wegSpan),
+				);
+			}
+			if (debtStatPerRes) {
+				cells.push(
+					buildHistoryCell(year, sp ? readPointExactNumber(sp) : undefined, "EUR_per_resident", locale, statPerResSpan),
+				);
+			}
 			return {
 				year,
-				totalEur: buildHistoryCell(year, tp ? readPointExactNumber(tp) : undefined, "EUR", locale, totalSpan),
-				nonPublicEur: buildHistoryCell(year, npp ? readPointExactNumber(npp) : undefined, "EUR", locale, nonPublicSpan),
-				wegweiserPerResident: buildHistoryCell(
-					year,
-					wp ? readPointExactNumber(wp) : undefined,
-					"EUR_per_resident",
-					locale,
-					wegSpan,
-				),
-				statOfficePerResident: buildHistoryCell(
-					year,
-					sp ? readPointExactNumber(sp) : undefined,
-					"EUR_per_resident",
-					locale,
-					statPerResSpan,
-				),
+				cells,
 				breakNotes: debtBreaksByYear.get(year) ?? [],
 			};
 		});
@@ -858,14 +881,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			},
 			sharedYearDiffNote,
 			nonPublicNote,
-			colTotalLabel: debtTotal ? seriesLabel(debtTotal, locale) : null,
-			colNonPublicLabel: debtNonPublic ? seriesLabel(debtNonPublic, locale) : null,
-			colWegweiserLabel: debtWegweiser
-				? `${seriesLabel(debtWegweiser, locale)} (${sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? ""})`
-				: null,
-			colStatPerResLabel: debtStatPerRes
-				? `${seriesLabel(debtStatPerRes, locale)} (${sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? ""})`
-				: null,
+			columns: debtColumns,
 			tableTitle: dev.q1TableTitle,
 			tableRegionLabel: dev.q1TableRegion,
 			tableCaption: dev.q1TableCaption,

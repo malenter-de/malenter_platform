@@ -228,29 +228,32 @@ import { buildEnterpriseDebtSection } from ${JSON.stringify(helperPath)};
 const base = buildEnterpriseDebtSection("de");
 const debt = {
 	...base,
-	colNonPublicLabel: "Bei Banken",
-	colWegweiserLabel: "Je Anschluss",
+	columns: [
+		...base.columns,
+		{ key: "bank", label: "Bei Banken" },
+		{ key: "per_connection", label: "Je Anschluss" },
+	],
 	hasAnyBreaks: true,
 	tableRows: [
 		{
 			...base.tableRows[0],
-			// nonPublicEur omitted in 2024: must render as not_collected, never shift Je Anschluss left.
-			wegweiserPerResident: {
-				state: "value" as const,
-				formatted: { display: "JE-ANSCHLUSS", exact: "JE-ANSCHLUSS", unitLabel: "€" },
-			},
+			// Trailing cells omitted in 2024: must render as not_collected, never shift Hinweis left.
+			cells: [base.tableRows[0].cells[0]],
 			breakNotes: ["Bruch"],
 		},
 		{
 			...base.tableRows[1],
-			nonPublicEur: {
-				state: "value" as const,
-				formatted: { display: "BANK", exact: "BANK", unitLabel: "€" },
-			},
-			wegweiserPerResident: {
-				state: "value" as const,
-				formatted: { display: "JE-ANSCHLUSS", exact: "JE-ANSCHLUSS", unitLabel: "€" },
-			},
+			cells: [
+				base.tableRows[1].cells[0],
+				{
+					state: "value" as const,
+					formatted: { display: "BANK", exact: "BANK", unitLabel: "€" },
+				},
+				{
+					state: "value" as const,
+					formatted: { display: "JE-ANSCHLUSS", exact: "JE-ANSCHLUSS", unitLabel: "€" },
+				},
+			],
 			breakNotes: ["Bruch"],
 		},
 	],
@@ -308,9 +311,19 @@ const debt = {
 			`column 3 (Bei Banken) in 2024 must show not_collected, got: ${cells2024[2][1]}`,
 		);
 		assert.ok(
-			cells2024[3][1].includes("JE-ANSCHLUSS"),
-			`column 4 (Je Anschluss) in 2024 must keep JE-ANSCHLUSS, got: ${cells2024[3][1]}`,
+			cells2024[3][1].includes("nicht erhoben"),
+			`column 4 (Je Anschluss) in 2024 must show not_collected when omitted, got: ${cells2024[3][1]}`,
 		);
+		assert.ok(
+			cells2024[4][1].includes("Bruch"),
+			`column 5 (Hinweis) in 2024 must stay aligned on Bruch, got: ${cells2024[4][1]}`,
+		);
+		const row2025Match = html.match(/<tr[^>]*data-dev-debt-year="2025"[^>]*>([\s\S]*?)<\/tr>/);
+		assert.ok(row2025Match, "expected 2025 row");
+		const cells2025 = [...row2025Match[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/g)];
+		assert.equal(cells2025.length, headerCount);
+		assert.ok(cells2025[2][1].includes("BANK"));
+		assert.ok(cells2025[3][1].includes("JE-ANSCHLUSS"));
 	} finally {
 		if (prevTelemetry === undefined) {
 			delete process.env.ASTRO_TELEMETRY_DISABLED;

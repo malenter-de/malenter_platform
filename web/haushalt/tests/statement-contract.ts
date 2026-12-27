@@ -17,8 +17,11 @@ import type {
 import type { PreparedPartsCompare, TrendYearRow } from "../src/lib/compare.ts";
 import type {
 	CourseTableRow,
+	DebtHistorySection,
+	DebtHistoryTableRow,
 	StatementCompareTableView,
 	StatementCourseView,
+	StatementNoticesView,
 	StatementPartsView,
 	StatementSubject,
 	StatementTableView,
@@ -58,6 +61,14 @@ export type PartsCompareExtendsStatementCompare = AssertExtends<
 export type LevelExplorerExtendsStatementParts = AssertExtends<PreparedLevelExplorer, StatementPartsView>;
 export type NoDuplicateTableField = "table" extends keyof StatementView ? never : true;
 export type NoUnreadSubjectKindField = "kind" extends keyof StatementSubject ? never : true;
+export type NoUnusedCorrectionLinesField = "correctionLines" extends keyof StatementNoticesView ? never : true;
+export type NoUnusedMovedRefilesField = "movedRefiles" extends keyof StatementNoticesView ? never : true;
+export type NoMunicipalDebtColumnNames = "colWegweiserLabel" | "colStatPerResLabel" extends keyof DebtHistorySection
+	? never
+	: true;
+export type NoMunicipalDebtRowNames = "wegweiserPerResident" | "statOfficePerResident" extends keyof DebtHistoryTableRow
+	? never
+	: true;
 
 export const _statementContracts: [
 	PartsContract,
@@ -73,4 +84,8 @@ export const _statementContracts: [
 	LevelExplorerExtendsStatementParts,
 	NoDuplicateTableField,
 	NoUnreadSubjectKindField,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+	NoUnusedCorrectionLinesField,
+	NoUnusedMovedRefilesField,
+	NoMunicipalDebtColumnNames,
+	NoMunicipalDebtRowNames,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];

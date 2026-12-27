@@ -511,25 +511,37 @@ export function buildEnterpriseDebtSection(locale: Locale): DebtHistorySection {
 		},
 		sharedYearDiffNote: null,
 		nonPublicNote: null,
-		colTotalLabel: locale === "de" ? "Verbindlichkeiten" : "Liabilities",
+		columns: [{ key: "total", label: locale === "de" ? "Verbindlichkeiten" : "Liabilities" }],
 		tableTitle: locale === "de" ? "Schulden" : "Debt",
 		tableRegionLabel: locale === "de" ? "Schuldentabelle Wärmenetz Ostsee GmbH" : "Debt table Wärmenetz Ostsee GmbH",
 		tableCaption: locale === "de" ? "Verbindlichkeiten 2024–2025" : "Liabilities 2024–2025",
 		tableRows: [
 			{
 				year: 2024,
-				totalEur: {
-					state: "value",
-					formatted: { display: formatEuroShort(d2024, locale), exact: formatEuroExact(d2024, locale), unitLabel: "€" },
-				},
+				cells: [
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroShort(d2024, locale),
+							exact: formatEuroExact(d2024, locale),
+							unitLabel: "€",
+						},
+					},
+				],
 				breakNotes: [],
 			},
 			{
 				year: 2025,
-				totalEur: {
-					state: "value",
-					formatted: { display: formatEuroShort(d2025, locale), exact: formatEuroExact(d2025, locale), unitLabel: "€" },
-				},
+				cells: [
+					{
+						state: "value",
+						formatted: {
+							display: formatEuroShort(d2025, locale),
+							exact: formatEuroExact(d2025, locale),
+							unitLabel: "€",
+						},
+					},
+				],
 				breakNotes: [],
 			},
 		],

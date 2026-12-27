@@ -979,12 +979,14 @@ export type HistoryCell =
 	| { state: "missing" }
 	| { state: "not_collected" };
 
+export interface DebtHistoryTableColumn {
+	key: string;
+	label: string;
+}
+
 export interface DebtHistoryTableRow {
 	year: number;
-	totalEur: HistoryCell;
-	nonPublicEur?: HistoryCell;
-	wegweiserPerResident?: HistoryCell;
-	statOfficePerResident?: HistoryCell;
+	cells: readonly HistoryCell[];
 	breakNotes: readonly string[];
 }
 
@@ -994,10 +996,7 @@ export interface DebtHistorySection {
 	chart: HistoryChartModel;
 	sharedYearDiffNote?: string | null;
 	nonPublicNote?: string | null;
-	colTotalLabel?: string | null;
-	colNonPublicLabel?: string | null;
-	colWegweiserLabel?: string | null;
-	colStatPerResLabel?: string | null;
+	columns: readonly DebtHistoryTableColumn[];
 	tableTitle: string;
 	tableRegionLabel: string;
 	tableCaption: string;
@@ -1854,9 +1853,7 @@ export interface StatementSubject {
 export interface StatementNoticesView {
 	correctionsAbove?: FoldableCorrectionDisclosure | null;
 	correctionsBelow?: FoldableCorrectionDisclosure | null;
-	correctionLines?: readonly CorrectionNoticeLine[];
 	supplement?: SupplementNoticeData | null;
-	movedRefiles?: readonly MovedRefileLine[];
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
