@@ -820,6 +820,263 @@ def test_load_format_summary_prints_unreadable_schedules() -> None:
     assert "in Tsd. EUR" in summary
 
 
+def test_unstated_revision_separates_non_accounts_forecasts_from_audited_diff(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 5 Finding 11: two non-accounts unstated revisions get unstated_revision; audited contradictions stay diff."""
+    profile = get_state_profile("SH")
+    nr17_ref = profile.schedule_form("total_debt_nr17").legal_reference
+    liab_ref = profile.schedule_form("liabilities_maturity").legal_reference
+
+    plan_2022 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2022,
+        source_supplement=None,
+        document_sha256="1" * 64,
+        pages=(76,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=76,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=date(2025, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("52680000"),
+                        unit="EUR",
+                        precision_eur=10000,
+                        footnote_marks=(),
+                        page=76,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    plan_2026 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=nr17_ref,
+        title="Gesamtverschuldung",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="2" * 64,
+        pages=(74,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=74,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=date(2025, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("31370000"),
+                        unit="EUR",
+                        precision_eur=10000,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                ),
+            ),
+            LoadedScheduleRow(
+                position=2,
+                row_key="cash_loans",
+                printed_label="Kassenkredite",
+                section=None,
+                is_total=False,
+                page=74,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2023,
+                        as_of_date=date(2023, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("1500000"),
+                        unit="EUR",
+                        precision_eur=10000,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    ja_2023 = LoadedScheduleTable(
+        schedule="liabilities_maturity",
+        legal_reference=liab_ref,
+        title="Verbindlichkeiten",
+        source_kind="annual_accounts",
+        source_plan_year=2023,
+        source_supplement=None,
+        document_sha256="3" * 64,
+        pages=(34,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="cash_loans",
+                printed_label="Kassenkredite",
+                section=None,
+                is_total=False,
+                page=34,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2023,
+                        as_of_date=date(2023, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("0"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=34,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    ja_2024 = LoadedScheduleTable(
+        schedule="liabilities_maturity",
+        legal_reference=liab_ref,
+        title="Verbindlichkeiten",
+        source_kind="annual_accounts",
+        source_plan_year=2024,
+        source_supplement=None,
+        document_sha256="4" * 64,
+        pages=(36,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="cash_loans",
+                printed_label="Kassenkredite",
+                section=None,
+                is_total=False,
+                page=36,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="opening_stock",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2023,
+                        as_of_date=date(2023, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("1500000"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=36,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    rec = reconcile_schedules([plan_2022, plan_2026, ja_2023, ja_2024], profile=profile)
+    cross = [c for c in rec.checks if c.check_kind == "cross_document_stock"]
+
+    # Non-accounts unstated Plan 2022 vs Plan 2026 -> unstated_revision (NOT diff)
+    nr17_2025 = [c for c in cross if c.schedule == "total_debt_nr17" and c.fiscal_year == 2025]
+    assert len(nr17_2025) == 1
+    assert nr17_2025[0].status == "unstated_revision"
+
+    # Audited JA 2024 vs audited JA 2023 -> diff
+    ja_cash = [c for c in cross if c.schedule == "liabilities_maturity" and c.fiscal_year == 2023]
+    assert len(ja_cash) == 1
+    assert ja_cash[0].status == "diff"
+
+    # Non-accounts unstated Plan 2026 vs audited JA 2023 -> diff (Review 4 Finding 4 preserved)
+    plan_vs_ja = [
+        c
+        for c in cross
+        if c.schedule == "total_debt_nr17"
+        and c.other_schedule == "liabilities_maturity"
+        and c.fiscal_year == 2023
+    ]
+    assert len(plan_vs_ja) == 1
+    assert plan_vs_ja[0].status == "diff"
+
+    # Answer validates against OpenAPI with unstated_revision
+    pub = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(pub, sample_release.release.ars, require_stored_checks=True)
+    load_contract_validator(REPO_ROOT / "spec/api/haushalt.openapi.yaml").validate(
+        "getSchedules", f"/v1/budget/{sample_release.release.ars}/schedules", answer
+    )
+
+
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
     """map_schedules maps reader ScheduleTable into normalized internal rows and rejects unknown keys."""
     profile = get_state_profile("SH")

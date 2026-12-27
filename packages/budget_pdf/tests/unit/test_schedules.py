@@ -1958,6 +1958,9 @@ def test_unreadable_coded_block_reports_page_span_with_page_end() -> None:
     liab_u = next(u for u in reading.unreadable if u.schedule == "liabilities_maturity")
     assert liab_u.page == 9
     assert liab_u.page_end == 11
+    assert "im Seitenbereich 9–11" in liab_u.reason
+    assert "genaue Seite aus der Textschicht nicht bestimmbar" in liab_u.reason
+    assert "auf den Seiten 9–11" not in liab_u.reason
 
 
 def test_read_tables_isolates_refused_schedule_page_and_keeps_statements_and_other_schedules() -> (
