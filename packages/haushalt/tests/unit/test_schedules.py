@@ -1658,3 +1658,136 @@ def test_unstated_basis_loses_to_labelled_and_carries_basis_note_alone(
     assert pts[2024]["status"] == "unstated"
     assert pts[2024]["basis_note"] is not None
     assert pts[2024]["basis_note_en"] is not None
+
+
+@pytest.mark.parametrize(
+    ("schedule", "row_key", "meaning", "basis"),
+    [
+        ("loans_nr2", "loans_closing", "closing_stock", "plan"),
+        ("total_debt_nr17", "total_debt_i", "stock_at_date", "unstated"),
+    ],
+)
+def test_newer_plan_beats_older_supplement_forecast_and_check_names_newer_doc(
+    sample_release: PublishedRelease,
+    schedule: str,
+    row_key: str,
+    meaning: str,
+    basis: str,
+) -> None:
+    """Finding 1: plan N+1 beats supplement N for year N+1, and the check note names plan N+1."""
+    profile = get_state_profile("SH")
+    supp_2026 = LoadedScheduleTable(
+        schedule=schedule,
+        legal_reference=profile.schedule_form(schedule).legal_reference,
+        title=f"{schedule} 1. Nachtrag 2026",
+        source_kind="supplementary_budget",
+        source_plan_year=2026,
+        source_supplement=1,
+        document_sha256="a" * 64,
+        pages=(30,),
+        source_lines=(),
+        unit_eur=1_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key=row_key,
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=30,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning=meaning,
+                        basis=basis,
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("30000000"),
+                        unit="EUR",
+                        precision_eur=1_000,
+                        footnote_marks=(),
+                        page=30,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    plan_2027 = LoadedScheduleTable(
+        schedule=schedule,
+        legal_reference=profile.schedule_form(schedule).legal_reference,
+        title=f"{schedule} Haushaltsplan 2027",
+        source_kind="budget_plan",
+        source_plan_year=2027,
+        source_supplement=None,
+        document_sha256="b" * 64,
+        pages=(31,),
+        source_lines=(),
+        unit_eur=1_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key=row_key,
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=31,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning=meaning,
+                        basis=basis,
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("34500000"),
+                        unit="EUR",
+                        precision_eur=1_000,
+                        footnote_marks=(),
+                        page=31,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    rec = reconcile_schedules((supp_2026, plan_2027), profile=profile)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    answer = build_schedules_answer(
+        enriched, sample_release.release.ars, require_stored_checks=True
+    )
+    sched_out = next(s for s in answer["schedules"] if s["key"] == schedule)
+    pt = sched_out["series"][0]["points"][0]
+    assert pt["source_plan_year"] == 2027
+    assert pt["source_kind"] == "budget_plan"
+    assert pt["amount_eur"] == 34_500_000
+    cross = [c for c in rec.checks if c.check_kind == "cross_document_stock"]
+    assert len(cross) == 1
+    assert cross[0].source_plan_year == 2026
+    assert cross[0].expected_amount == Decimal("34500000")
+    assert cross[0].observed_amount == Decimal("30000000")
+    assert cross[0].note is not None and "Haushaltsplan 2027" in cross[0].note
+    assert cross[0].note_en is not None and "budget plan 2027" in cross[0].note_en
