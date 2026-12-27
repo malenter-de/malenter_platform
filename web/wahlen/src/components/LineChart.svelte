@@ -142,6 +142,9 @@ const narrowPrimaryVotes = $derived(
 			: votesSeries
 		: null,
 );
+const narrowExtraVotes = $derived(
+	votesSeries && votesSeries.length > NARROW_LIMIT && !paired ? votesSeries.slice(NARROW_LIMIT) : [],
+);
 const formatCountTick = $derived((v: number) => formatCount(v, locale));
 const wideVotesLayout = $derived(
 	votesSeries
@@ -235,22 +238,49 @@ const foldedNarrowLayout = $derived(
 const narrowExtraLayout = $derived(
 	narrowExtraSeries.length > 0
 		? computeLineChartLayout(narrowExtraSeries, {
-				width: 242,
+				width: isInteractive ? 300 : 242,
 				height: 196,
-				padLeft: 24,
-				padRight: 144,
+				padLeft: isInteractive ? 30 : 24,
+				padRight: isInteractive ? 110 : 144,
 				padTop: 28,
 				padBottom: 32,
 				minLabelGap: 18,
 				minTickGap: 48,
-				maxLabelChars: 16,
+				maxLabelChars: isInteractive ? 13 : 16,
 				maxLabelSecondLineChars: 11,
 				wrapLabels: true,
+				hideEndLabelValues: isInteractive,
 				yMaxFloor: 20,
 				forceYMax,
 				timelineDates,
+				yearTargets,
 				styleOffset: NARROW_LIMIT,
 				canonicalBreaks: wideLayout.breaks,
+			})
+		: null,
+);
+
+const narrowExtraVotesLayout = $derived(
+	narrowExtraVotes.length > 0 && wideVotesLayout
+		? computeLineChartLayout(narrowExtraVotes, {
+				width: 300,
+				height: 196,
+				padLeft: 40,
+				padRight: 110,
+				padTop: 28,
+				padBottom: 32,
+				minLabelGap: 18,
+				minTickGap: 48,
+				maxLabelChars: 13,
+				maxLabelSecondLineChars: 11,
+				wrapLabels: true,
+				hideEndLabelValues: true,
+				yScaleMode: "count",
+				formatYTick: formatCountTick,
+				timelineDates,
+				yearTargets,
+				styleOffset: NARROW_LIMIT,
+				canonicalBreaks: wideVotesLayout.breaks,
 			})
 		: null,
 );
@@ -259,6 +289,28 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 	return fromYear === toYear ? fromYear : `${fromYear}–${toYear}`;
 }
 </script>
+
+{#snippet renderNarrowExtra(extraLayout: ReturnType<typeof computeLineChartLayout>, unit: string)}
+	{#if narrowMoreToggleLabel}
+		<details class="narrow-extra-box" data-narrow-extra-series>
+			<summary class="folded-summary"><span>{narrowMoreToggleLabel}</span></summary>
+			<div class="folded-inner">
+				<LineChartSvg
+					layout={extraLayout}
+					cssClass="chart-svg-narrow-extra"
+					markerR={3.2}
+					endMarkerR={2.7}
+					yUnit={unit}
+					ariaLabel={narrowMoreToggleLabel}
+					describedBy={activeBreaksId}
+					{dataLang}
+					defaultYearKey={isInteractive ? defaultYearKey : undefined}
+					targetMode={isInteractive ? targetMode : undefined}
+				/>
+			</div>
+		</details>
+	{/if}
+{/snippet}
 
 <div
 	class="line-chart-block"
@@ -347,6 +399,9 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 						{defaultYearKey}
 						{targetMode}
 					/>
+					{#if narrowExtraLayout}
+						{@render renderNarrowExtra(narrowExtraLayout, yUnit)}
+					{/if}
 				</div>
 
 				{#if wideVotesLayout && narrowVotesLayout}
@@ -375,6 +430,9 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 							{defaultYearKey}
 							{targetMode}
 						/>
+						{#if narrowExtraVotesLayout}
+							{@render renderNarrowExtra(narrowExtraVotesLayout, ct.unitVotes)}
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -404,24 +462,8 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 		/>
 	{/if}
 
-	{#if narrowExtraLayout && narrowMoreToggleLabel}
-		<details class="narrow-extra-box" data-narrow-extra-series>
-			<summary class="folded-summary">
-				<span>{narrowMoreToggleLabel}</span>
-			</summary>
-			<div class="folded-inner">
-				<LineChartSvg
-					layout={narrowExtraLayout}
-					cssClass="chart-svg-narrow-extra"
-					markerR={3.2}
-					endMarkerR={2.7}
-					{yUnit}
-					ariaLabel={narrowMoreToggleLabel}
-					describedBy={activeBreaksId}
-					{dataLang}
-				/>
-			</div>
-		</details>
+	{#if !isInteractive && narrowExtraLayout}
+		{@render renderNarrowExtra(narrowExtraLayout, yUnit)}
 	{/if}
 
 	{#if !usesSharedBreaks && wideLayout.breaks.length > 0}

@@ -112,6 +112,10 @@ function initChartScope(scope: HTMLElement): void {
 			const highlighted = Boolean(partyKey && own === partyKey);
 			htmlEl.classList.toggle("is-dimmed", dimmed);
 			htmlEl.classList.toggle("is-highlighted", highlighted);
+			if (highlighted) {
+				const extraFold = htmlEl.closest<HTMLDetailsElement>("details[data-narrow-extra-series]");
+				if (extraFold) extraFold.open = true;
+			}
 		}
 		announce(announceText);
 	};
