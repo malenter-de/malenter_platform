@@ -87,6 +87,8 @@ from haushalt.schedules import (
     LoadedScheduleTable,
     ReconciledSchedules,
     reconcile_schedules,
+    schedule_amount_csv_row,
+    schedule_check_csv_row,
 )
 from haushalt.series import (
     _load_release_context,
@@ -5884,65 +5886,12 @@ def release(
                     ),
                 ]
                 schedules_csv_rows = [
-                    (
-                        release_id,
-                        instance.area.ars,
-                        a.position,
-                        a.schedule,
-                        a.row_key,
-                        a.printed_label,
-                        a.section,
-                        a.is_total,
-                        a.column_meaning,
-                        a.basis,
-                        a.basis_inferred,
-                        a.fiscal_year,
-                        a.as_of_date,
-                        a.maturity_year,
-                        a.maturity_open_ended,
-                        a.amount,
-                        a.unit,
-                        a.precision_eur,
-                        a.source_kind,
-                        a.source_plan_year,
-                        a.source_supplement,
-                        a.document_sha256,
-                        a.page,
-                        a.source_line,
-                        a.selected,
-                        a.footnote,
-                    )
+                    schedule_amount_csv_row(instance.area.ars, a)
                     for a in reconciled_schedules.amounts
                 ]
                 schedule_checks_csv_rows = (
                     [
-                        (
-                            release_id,
-                            instance.area.ars,
-                            c.position,
-                            c.schedule,
-                            c.check_kind,
-                            c.subject,
-                            c.fiscal_year,
-                            c.as_of_date,
-                            c.status,
-                            c.expected_amount,
-                            c.observed_amount,
-                            c.diff_amount,
-                            c.tolerance,
-                            c.unit,
-                            c.source_kind,
-                            c.source_plan_year,
-                            c.source_supplement,
-                            c.document_sha256,
-                            c.page,
-                            c.source_line,
-                            c.other_schedule,
-                            c.other_document_sha256,
-                            c.other_page,
-                            c.note,
-                            c.note_en,
-                        )
+                        schedule_check_csv_row(instance.area.ars, c)
                         for c in reconciled_schedules.checks
                     ]
                     if reconciled_schedules.tables

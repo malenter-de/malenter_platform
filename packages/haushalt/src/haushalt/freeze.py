@@ -701,11 +701,9 @@ def _load_published_population(
     )
     return {
         "release": {
-            "dataset": str(rel_row[1]),
             "label": str(rel_row[2]),
             "released_at": released_at_str,
             "licence": str(rel_row[4]),
-            "note": None if rel_row[7] is None else str(rel_row[7]),
         },
         "figures": [
             {

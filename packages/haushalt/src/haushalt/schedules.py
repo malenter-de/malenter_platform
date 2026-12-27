@@ -55,7 +55,6 @@ FINANZSTATISTIK_DIFFERENCE_SENTENCE = (
 )
 
 SCHEDULES_CSV_COLUMNS: tuple[str, ...] = (
-    "release_id",
     "ars",
     "position",
     "schedule",
@@ -84,7 +83,6 @@ SCHEDULES_CSV_COLUMNS: tuple[str, ...] = (
 )
 
 SCHEDULE_CHECKS_CSV_COLUMNS: tuple[str, ...] = (
-    "release_id",
     "ars",
     "position",
     "schedule",
@@ -112,6 +110,70 @@ SCHEDULE_CHECKS_CSV_COLUMNS: tuple[str, ...] = (
     "note",
     "note_en",
 )
+
+
+def schedule_amount_csv_row(ars: str, row: PublishedScheduleAmountRow) -> tuple[Any, ...]:
+    """Serialise one published schedule amount in ``SCHEDULES_CSV_COLUMNS`` order."""
+    return (
+        ars,
+        row.position,
+        row.schedule,
+        row.row_key,
+        row.printed_label,
+        row.section,
+        row.is_total,
+        row.column_meaning,
+        row.basis,
+        row.basis_inferred,
+        row.fiscal_year,
+        row.as_of_date,
+        row.maturity_year,
+        row.maturity_open_ended,
+        row.amount,
+        row.unit,
+        row.precision_eur,
+        row.source_kind,
+        row.source_plan_year,
+        row.source_supplement,
+        row.document_sha256,
+        row.page,
+        row.source_line,
+        row.selected,
+        row.footnote,
+    )
+
+
+def schedule_check_csv_row(ars: str, row: PublishedScheduleCheckRow) -> tuple[Any, ...]:
+    """Serialise one published schedule check in ``SCHEDULE_CHECKS_CSV_COLUMNS`` order."""
+    return (
+        ars,
+        row.position,
+        row.schedule,
+        row.check_kind,
+        row.subject,
+        row.fiscal_year,
+        row.as_of_date,
+        row.status,
+        row.expected_amount,
+        row.observed_amount,
+        row.diff_amount,
+        row.tolerance,
+        row.unit,
+        row.source_kind,
+        row.source_plan_year,
+        row.source_supplement,
+        row.document_sha256,
+        row.page,
+        row.source_line,
+        row.other_schedule,
+        row.other_document_sha256,
+        row.other_page,
+        row.observed_basis,
+        row.expected_basis,
+        row.note,
+        row.note_en,
+    )
+
 
 # --- Mapping (Reading -> internal haushalt.schedule_* tables) ----------------
 
@@ -1438,10 +1500,18 @@ def compute_debt_per_resident(
             }
         )
 
+    pop_release_out: dict[str, Any] | None = None
+    if isinstance(pop_release, Mapping):
+        pop_release_out = {
+            "label": str(pop_release["label"]),
+            "released_at": str(pop_release["released_at"]),
+            "licence": str(pop_release["licence"]),
+        }
+
     return {
         "population_dataset": "bevoelkerung",
         "population_endpoint": endpoint,
-        "population_release": dict(pop_release) if isinstance(pop_release, Mapping) else None,
+        "population_release": pop_release_out,
         "denominator_rule": "prior_year_end",
         "finanzstatistik_difference": FINANZSTATISTIK_DIFFERENCE_SENTENCE,
         "series": series_out,
