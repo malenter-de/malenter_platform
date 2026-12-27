@@ -31,7 +31,9 @@ test("every test file runs in exactly one half, sorted by the helpers it reaches
 test("no real unit test file runs an Astro build", () => {
 	const halves = splitTests();
 	const unitNames = halves.unit.map((f) => path.basename(f));
+	const builtNames = halves.built.map((f) => path.basename(f));
 	assert.ok(unitNames.includes("statement-shape.test.mjs"), "statement-shape.test.mjs stays in unit");
+	assert.ok(builtNames.includes("statement-sections.test.mjs"), "statement-sections.test.mjs runs in built");
 });
 
 test("on GitHub a failed test becomes one annotation, its suite none", async () => {

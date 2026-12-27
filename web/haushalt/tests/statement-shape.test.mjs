@@ -7,13 +7,10 @@
 // never a budget/dataset module.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import svelte from "@astrojs/svelte";
-import { build as astroBuild } from "astro";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { formatEuroPlain } from "../src/lib/format.ts";
@@ -140,74 +137,6 @@ test("shared Svelte components render a type-checked non-municipality StatementV
 			tableHtml.includes(formatEuroPlain(ENTERPRISE_NET_RESULT, locale)),
 			`expected net result ${formatEuroPlain(ENTERPRISE_NET_RESULT, locale)} in BudgetTable (${locale})`,
 		);
-	}
-});
-
-test("F2: decoupled Astro course sections (YearsResultSection & YearsTasksSection) render a non-municipality StatementView without budget adapters", async () => {
-	const prevTelemetry = process.env.ASTRO_TELEMETRY_DISABLED;
-	process.env.ASTRO_TELEMETRY_DISABLED = "1";
-	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
-	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".astro/test-statement-"));
-	try {
-		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
-		const resultSectionPath = path.join(pkgRoot, "src/components/years/YearsResultSection.astro");
-		const tasksSectionPath = path.join(pkgRoot, "src/components/years/YearsTasksSection.astro");
-		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
-		await writeFile(
-			path.join(tmpRoot, "pages/index.astro"),
-			`---
-import YearsResultSection from ${JSON.stringify(resultSectionPath)};
-import YearsTasksSection from ${JSON.stringify(tasksSectionPath)};
-import {
-	buildEnterpriseResultSectionProps,
-	buildEnterpriseStatement,
-	buildEnterpriseTasksSectionProps,
-} from ${JSON.stringify(helperPath)};
-
-const statementDe = buildEnterpriseStatement("de");
-const resultPropsDe = buildEnterpriseResultSectionProps(statementDe, "de");
-const tasksPropsDe = buildEnterpriseTasksSectionProps(statementDe, "de");
----
-<main>
-	<YearsResultSection {...resultPropsDe} />
-	<YearsTasksSection {...tasksPropsDe} />
-</main>
-`,
-		);
-		await astroBuild({
-			root: pkgRoot,
-			srcDir: tmpRoot,
-			outDir: path.join(tmpRoot, "dist"),
-			cacheDir: path.join(tmpRoot, "cache"),
-			integrations: [svelte()],
-			logLevel: "silent",
-			configFile: false,
-		});
-		const html = await readFile(path.join(tmpRoot, "dist/index.html"), "utf8");
-		assert.match(html, /Wärmenetz Ostsee GmbH/);
-		assert.match(html, /Jahresabschluss/);
-		assert.match(html, /Wärmeerzeugung/);
-		assert.match(html, /Verteilnetz/);
-		assert.ok(
-			html.includes(formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, "de")),
-			`expected total ${formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, "de")} in YearsResultSection HTML`,
-		);
-		assert.ok(
-			html.includes(formatEuroPlain(ENTERPRISE_NET_RESULT, "de")),
-			`expected net result ${formatEuroPlain(ENTERPRISE_NET_RESULT, "de")} in YearsResultSection HTML`,
-		);
-		assert.ok(
-			html.includes(formatEuroPlain(2_850_000, "de")),
-			`expected top division ${formatEuroPlain(2_850_000, "de")} in YearsTasksSection HTML`,
-		);
-		assert.match(html, /\/unternehmen\/waermenetz-ostsee\/2025\/heat-generation\//);
-	} finally {
-		if (prevTelemetry === undefined) {
-			delete process.env.ASTRO_TELEMETRY_DISABLED;
-		} else {
-			process.env.ASTRO_TELEMETRY_DISABLED = prevTelemetry;
-		}
-		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
 
