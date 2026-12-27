@@ -587,3 +587,136 @@ def test_release_with_correction_and_withheld_table_freezes_from_published_rows(
 
     pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     freeze_release(pub, tmp_path / "api")
+
+
+def test_release_writes_schedules_and_checks_csv_matching_datapackage(tmp_path: Path) -> None:
+    """Findings 1 & 3: schedules.csv and schedule_checks.csv align with datapackage.json and column values."""
+    import csv
+    import json
+    from decimal import Decimal
+
+    from haushalt.schedules import (
+        MappedScheduleAmount,
+        MappedScheduleRow,
+        MappedScheduleSumCheck,
+        MappedScheduleTable,
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000013", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    sched_tbl = MappedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+        title="Übersicht über die Verbindlichkeiten aus Krediten",
+        pages=(14,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="failed",
+        check_notes="Printed total off by 1000",
+        footnotes_json=None,
+        rows=(
+            MappedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=False,
+                page=14,
+                source_line=None,
+                amounts=(
+                    MappedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2026,
+                        as_of_date=date(2026, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("20000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(
+            MappedScheduleSumCheck(
+                check_kind="rollforward",
+                subject="rollforward:2026",
+                fiscal_year=2026,
+                printed_value=Decimal("20000000"),
+                computed_value=Decimal("19999000"),
+                tolerance=Decimal("1000"),
+                status="failed",
+                page=14,
+                source_line=None,
+                note=None,
+            ),
+        ),
+    )
+    mapped = replace(_plan_with_financial(2026), schedules=(sched_tbl,))
+    db = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "c" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                mapped,
+            )
+        ],
+    )
+    out_dir = tmp_path / "rel"
+    res = release(db, inst, released_by="test", out_dir=out_dir, topics=())  # type: ignore[arg-type]
+    assert res.released, format_release_summary(res)
+    assert res.out_dir is not None
+    rel_dir = res.out_dir
+
+    dp = json.loads((rel_dir / "datapackage.json").read_text(encoding="utf-8"))
+    dp_fields = {r["path"]: [f["name"] for f in r["schema"]["fields"]] for r in dp["resources"]}
+    assert "schedules.csv" in dp_fields
+    assert "schedule_checks.csv" in dp_fields
+
+    for fname in ("schedules.csv", "schedule_checks.csv"):
+        with (rel_dir / fname).open(encoding="utf-8", newline="") as fh:
+            raw_rows = list(csv.reader(fh))
+        for row in raw_rows[1:]:
+            assert len(row) == len(raw_rows[0]), (
+                f"{fname}: row length {len(row)} != {len(raw_rows[0])}"
+            )
+        assert raw_rows[0] == dp_fields[fname]
+        assert "release_id" not in raw_rows[0]
+        assert raw_rows[0][0] == "ars"
+
+    with (rel_dir / "schedule_checks.csv").open(encoding="utf-8", newline="") as fh:
+        chk_dicts = list(csv.DictReader(fh))
+    sum_row = next(r for r in chk_dicts if r["check_kind"] == "printed_sum")
+    assert sum_row["observed_basis"] == ""
+    assert sum_row["expected_basis"] == ""
+    assert "Gedruckter Wert" in sum_row["note"]
+    assert "Printed value" in sum_row["note_en"]

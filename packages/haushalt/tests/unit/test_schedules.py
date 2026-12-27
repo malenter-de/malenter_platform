@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from haushalt.answers import ProblemError, PublishedRelease, list_documents
 from haushalt.freeze import freeze_release, load_contract_validator
@@ -72,19 +71,17 @@ def _sample_population(ars: str) -> dict[str, Any]:
 
 
 def test_csv_columns_match_table_specs() -> None:
-    """schedules.csv and schedule_checks.csv column tuples match their YAML table specs."""
-    amt_spec = yaml.safe_load(
-        (REPO_ROOT / "spec/tables/published.haushalt_schedule_amount.yaml").read_text(
-            encoding="utf-8"
-        )
-    )
-    chk_spec = yaml.safe_load(
-        (REPO_ROOT / "spec/tables/published.haushalt_schedule_check.yaml").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert tuple(c["name"] for c in amt_spec["columns"]) == SCHEDULES_CSV_COLUMNS
-    assert tuple(c["name"] for c in chk_spec["columns"]) == SCHEDULE_CHECKS_CSV_COLUMNS
+    """Findings 1 & 3: schedules.csv / schedule_checks.csv headers match datapackage specs (no release_id)."""
+    from malenter.export import load_table_spec
+
+    amt_spec = load_table_spec(REPO_ROOT / "spec/tables/published.haushalt_schedule_amount.yaml")
+    chk_spec = load_table_spec(REPO_ROOT / "spec/tables/published.haushalt_schedule_check.yaml")
+    assert tuple(c.name for c in amt_spec.columns) == SCHEDULES_CSV_COLUMNS
+    assert tuple(c.name for c in chk_spec.columns) == SCHEDULE_CHECKS_CSV_COLUMNS
+    assert SCHEDULES_CSV_COLUMNS[0] == "ars"
+    assert SCHEDULE_CHECKS_CSV_COLUMNS[0] == "ars"
+    assert "release_id" not in SCHEDULES_CSV_COLUMNS
+    assert "release_id" not in SCHEDULE_CHECKS_CSV_COLUMNS
 
 
 def test_map_schedules_validates_schedule_keys_and_groups_rows() -> None:
@@ -1093,14 +1090,19 @@ def test_pipeline_order_and_freeze_release_populate_debt_per_resident(
     assert len(sched_payload2["debt_per_resident"]["series"]) >= 1
 
 
-def test_load_published_population_from_db_connection_fallback() -> None:
-    """Finding 2: standalone DB freeze reads latest published.bevoelkerung_population when no file exists."""
+def test_load_published_population_from_db_connection_fallback(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Findings 2 & 5: DB population fallback yields a contract-valid schedules answer."""
     from datetime import UTC, datetime
 
     from haushalt import freeze as freeze_mod
+    from malenter.freeze import load_contract_validator
 
     loader = getattr(freeze_mod, "_load_published_population", None)
     assert loader is not None, "freeze._load_published_population helper must exist"
+    ars = sample_release.release.ars
 
     class _FakeCur:
         def __init__(self) -> None:
@@ -1115,7 +1117,7 @@ def test_load_published_population_from_db_connection_fallback() -> None:
                         "2026-12-20.1",
                         datetime(2026, 12, 20, 9, 0, tzinfo=UTC),
                         "DL-DE-BY-2.0",
-                        "999990000000",
+                        ars,
                         "Musterstadt",
                         None,
                     )
@@ -1150,8 +1152,20 @@ def test_load_published_population_from_db_connection_fallback() -> None:
         def cursor(self) -> _FakeCur:
             return _FakeCur()
 
-    pop = loader(_FakeConn(), "999990000000")
+    pop = loader(_FakeConn(), ars)
     assert pop is not None
     assert pop["release"]["label"] == "2026-12-20.1"
     assert pop["figures"][0]["reference_date"] == "2023-12-31"
     assert pop["figures"][0]["residents"] == 10000
+
+    _rec, enriched = _build_reconciled_schedule_release(sample_release)
+    answer = build_schedules_answer(
+        enriched,
+        ars,
+        require_stored_checks=True,
+        population=pop,
+    )
+    assert len(answer["debt_per_resident"]["series"]) >= 1
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )

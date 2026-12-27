@@ -128,6 +128,10 @@ class _InMemoryReleaseDB:
         self._tables: dict[int, list[tuple[Any, ...]]] = {}
         self._lines: dict[int, list[tuple[Any, ...]]] = {}
         self._figures: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_tables: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_rows: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_amounts: dict[int, list[tuple[Any, ...]]] = {}
+        self._schedule_sum_checks: dict[int, list[tuple[Any, ...]]] = {}
         self.published_documents: list[tuple[Any, ...]] = []
         self.published_units: list[tuple[Any, ...]] = []
         self.published_amounts: list[tuple[Any, ...]] = []
@@ -157,6 +161,8 @@ class _InMemoryReleaseDB:
         next_unit_id = 1
         next_table_id = 1
         next_line_id = 1
+        next_sched_table_id = 1
+        next_sched_row_id = 1
         for (
             load_id,
             plan_year,
@@ -279,6 +285,78 @@ class _InMemoryReleaseDB:
             table_rows.sort(key=lambda r: (r[1], r[2], r[3], r[0]))
             self._tables[load_id] = table_rows
 
+            sched_tbl_rows: list[tuple[Any, ...]] = []
+            for st in mapped.schedules:
+                stid = next_sched_table_id
+                next_sched_table_id += 1
+                sched_tbl_rows.append(
+                    (
+                        stid,
+                        st.schedule,
+                        st.legal_reference,
+                        st.title,
+                        list(st.pages),
+                        list(st.source_lines),
+                        st.unit_eur,
+                        st.is_empty_notice,
+                        st.empty_notice_text,
+                        st.check_status,
+                        st.check_notes,
+                        st.footnotes_json,
+                    )
+                )
+                s_rows: list[tuple[Any, ...]] = []
+                for sr in st.rows:
+                    srid = next_sched_row_id
+                    next_sched_row_id += 1
+                    s_rows.append(
+                        (
+                            srid,
+                            sr.position,
+                            sr.row_key,
+                            sr.printed_label,
+                            sr.section,
+                            sr.is_total,
+                            sr.page,
+                            sr.source_line,
+                        )
+                    )
+                    self._schedule_amounts[srid] = [
+                        (
+                            sa.column_meaning,
+                            sa.basis,
+                            sa.basis_inferred,
+                            sa.fiscal_year,
+                            sa.as_of_date,
+                            sa.maturity_year,
+                            sa.maturity_open_ended,
+                            sa.amount,
+                            sa.unit,
+                            sa.precision_eur,
+                            list(sa.footnote_marks),
+                            sa.page,
+                            sa.source_line,
+                        )
+                        for sa in sr.amounts
+                    ]
+                self._schedule_rows[stid] = s_rows
+                self._schedule_sum_checks[stid] = [
+                    (
+                        sc.check_kind,
+                        sc.subject,
+                        sc.fiscal_year,
+                        sc.printed_value,
+                        sc.computed_value,
+                        sc.tolerance,
+                        sc.status,
+                        sc.page,
+                        sc.source_line,
+                        sc.note,
+                    )
+                    for sc in st.sum_checks
+                ]
+            self._schedule_tables[load_id] = sched_tbl_rows
+
     @property
     def info(self) -> Any:
         class _Info:
@@ -323,6 +401,14 @@ class _InMemoryReleaseDB:
                     db._rows = list(db._units[int(params[0])])
                 elif "FROM haushalt.plan_table" in sql and "JOIN haushalt.line" not in sql:
                     db._rows = list(db._tables[int(params[0])])
+                elif "FROM haushalt.schedule_table" in sql:
+                    db._rows = list(db._schedule_tables.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_row" in sql:
+                    db._rows = list(db._schedule_rows.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_amount" in sql:
+                    db._rows = list(db._schedule_amounts.get(int(params[0]), ()))
+                elif "FROM haushalt.schedule_sum_check" in sql:
+                    db._rows = list(db._schedule_sum_checks.get(int(params[0]), ()))
                 elif "a.amount_cents IS NOT NULL" in sql:
                     db._rows = []
                 elif "LEFT JOIN haushalt.amount" in sql:
