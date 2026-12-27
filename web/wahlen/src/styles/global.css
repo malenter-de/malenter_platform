@@ -4,6 +4,8 @@
 @import "../shared/global.css";
 @import "./party-colours.css";
 @import "./line-chart.css";
+@import "./chart-interactive.css";
+@import "./gains-losses.css";
 @import "./views.css";
 
 @source not "../../tests";

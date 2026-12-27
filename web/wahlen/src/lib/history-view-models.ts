@@ -3,7 +3,6 @@
 // Zero arithmetic: every figure, basis, break reason, and ordering comes
 // straight from the validated read-API answers.
 
-import type { FoldedTableRow } from "../components/LineChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -18,6 +17,7 @@ import type {
 	TurnoutSeries,
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
+import type { FoldedTableRow } from "./chart-types.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
 import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
@@ -315,6 +315,7 @@ function buildTurnoutChartSeries(
 		}
 		active.push({
 			id: `${mode}:${s.kind}`,
+			partyKey: `${mode}:${s.kind}`,
 			label: t.kindsShort[s.kind],
 			fullName: t.kinds[s.kind],
 			colourClass: resolveKindColourClass(s.kind),

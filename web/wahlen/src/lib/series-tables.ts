@@ -5,9 +5,21 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import type { Basis, Party, PartySeries } from "./api/client.ts";
+import type {
+	Basis,
+	Catalogue,
+	ElectionDetail,
+	ElectionKind,
+	History,
+	OptionResult,
+	Party,
+	PartySeries,
+	PlaceDetail,
+	Text,
+} from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatSharePercent } from "./format.ts";
+import { formatCount, formatPoints, formatSharePercent, formatSignedCount, isoYear } from "./format.ts";
+import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
 export interface TimelineElectionInfo {
@@ -200,4 +212,289 @@ export function buildCompareTableRows(params: {
 	}
 
 	return rows;
+}
+
+// Conservative classification: only unambiguous "did not stand / first time"
+// reasons get the short "neu" / "new" label. Ambiguous reasons such as
+// "keine Stimmen ... oder nicht angetreten" ("no votes ... or did not stand")
+// stay "keine Angabe" / "not stated" so the short label never over-claims.
+const NEW_PARTY_DE_RE = /^(?:trat\b[^\n]*\bnicht\s+an|erstmals\s+angetreten)\b/i;
+const NEW_PARTY_EN_RE = /^(?:did\s+not\s+stand|stood\s+for\s+the\s+first\s+time|first\s+time)\b/i;
+const AMBIGUOUS_ZERO_RE = /\bkeine\s+stimmen\b|\bno\s+votes\b/i;
+
+/** Whether an API comparison.reason unambiguously states the party did not stand previously. */
+export function isNewPartyReason(reason: Text | null | undefined): boolean {
+	if (!reason) return false;
+	if (AMBIGUOUS_ZERO_RE.test(reason.de) || AMBIGUOUS_ZERO_RE.test(reason.en)) return false;
+	return NEW_PARTY_DE_RE.test(reason.de.trim()) || NEW_PARTY_EN_RE.test(reason.en.trim());
+}
+
+export interface HistoryChangesColumn {
+	readonly slug: string;
+	readonly label: string;
+	readonly comparedWithYear: string | null;
+	readonly href: string | null;
+}
+
+export interface HistoryChangesCell {
+	readonly pointsText: string;
+	readonly votesText: string;
+	readonly statusWord: string | null;
+	readonly reasonText: string | null;
+	readonly rawPoints: number | null;
+	readonly rawVotes: number | null;
+}
+
+export interface HistoryChangesRow {
+	readonly id: string;
+	readonly partyKey: string;
+	readonly shortName: string;
+	readonly fullName: string;
+	readonly colourClass: string;
+	readonly folded: boolean;
+	readonly cells: readonly HistoryChangesCell[];
+}
+
+export interface HistoryChangesReasonItem {
+	readonly key: string;
+	readonly year: string;
+	readonly partyLabels: readonly string[];
+	readonly isShared: boolean;
+	readonly reason: string;
+}
+
+export interface HistoryChangesTableModel {
+	readonly columns: readonly HistoryChangesColumn[];
+	readonly rows: readonly HistoryChangesRow[];
+	readonly reasons: readonly HistoryChangesReasonItem[];
+	readonly csvHref: string;
+	readonly csvFileName: string;
+}
+
+function buildChangesTableModel(params: {
+	readonly contestSeries: readonly PartySeries[];
+	readonly rawTimeline: readonly { readonly slug: string; readonly date: string; readonly year: string }[];
+	readonly activeContest: PartySeries["contest"];
+	readonly kind: ElectionKind;
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly placeSlug?: string;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	const { contestSeries, rawTimeline, activeContest, kind, catalogue, detailsBySlug, placeSlug, locale } = params;
+	const t = copy[locale];
+	if (contestSeries.length === 0 || rawTimeline.length === 0) return null;
+
+	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
+	const partyMap = indexParties(catalogue.parties);
+	const labels = timelineColumnLabels(rawTimeline, locale);
+	const timeline = rawTimeline.map((item, idx) => ({ ...item, label: labels[idx] }));
+
+	const optsFor = (slug: string): readonly OptionResult[] => {
+		const detail = detailsBySlug?.get(slug);
+		if (!detail) return [];
+		const contests = placeSlug ? (detail.places.find((p) => p.slug === placeSlug)?.contests ?? []) : detail.result;
+		return contests.find((c) => c.kind === activeContest)?.options ?? [];
+	};
+	const firstHasComp = optsFor(timeline[0].slug).some(
+		(o) => o.comparison.points !== null || o.comparison.votes !== null,
+	);
+	const targetTimeline = firstHasComp ? timeline : timeline.slice(1);
+	if (targetTimeline.length === 0) return null;
+
+	const firstAppearanceByParty = new Map<string, number>();
+	for (const [tIdx, el] of timeline.entries()) {
+		for (const opt of optsFor(el.slug)) {
+			if (!opt.party_key) continue;
+			if ((opt.share_percent !== null || opt.votes !== null) && !firstAppearanceByParty.has(opt.party_key)) {
+				firstAppearanceByParty.set(opt.party_key, tIdx);
+			}
+		}
+	}
+	const timelineIdxBySlug = new Map(timeline.map((e, idx) => [e.slug, idx]));
+
+	let anyNumeric = false;
+	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
+	const stoodCountBySlug = new Map<string, number>();
+	const columns: HistoryChangesColumn[] = targetTimeline.map((item) => {
+		const opts = optsFor(item.slug);
+		const map = new Map<string, OptionResult>();
+		const stoodSet = new Set<string>();
+		let comparedWithYear: string | null = null;
+		for (const opt of opts) {
+			if (opt.party_key && !map.has(opt.party_key)) {
+				map.set(opt.party_key, opt);
+				if (opt.share_percent !== null || opt.votes !== null) stoodSet.add(opt.party_key);
+			}
+			if (opt.comparison.points !== null || opt.comparison.votes !== null) {
+				anyNumeric = true;
+				if (!comparedWithYear && opt.comparison.with) {
+					const withRef = electionBySlug.get(opt.comparison.with);
+					comparedWithYear = withRef ? isoYear(withRef.date) : opt.comparison.with;
+				}
+			}
+		}
+		optionsBySlug.set(item.slug, map);
+		stoodCountBySlug.set(item.slug, stoodSet.size);
+		const ref = electionBySlug.get(item.slug);
+		return {
+			slug: item.slug,
+			label: item.label,
+			comparedWithYear,
+			href: ref ? electionPath(locale, ref.slug) : null,
+		};
+	});
+
+	if (!anyNumeric) return null;
+
+	const reasonAcc = new Map<
+		string,
+		{ key: string; slug: string; year: string; reason: string; partyLabels: string[] }
+	>();
+	const recordReason = (slug: string, year: string, partyLabel: string, reasonText: string) => {
+		const k = `${slug}|${reasonText}`;
+		const existing = reasonAcc.get(k);
+		if (existing) {
+			if (!existing.partyLabels.includes(partyLabel)) existing.partyLabels.push(partyLabel);
+		} else {
+			reasonAcc.set(k, { key: k, slug, year, reason: reasonText, partyLabels: [partyLabel] });
+		}
+	};
+
+	const rows: HistoryChangesRow[] = contestSeries.map((s) => ({
+		id: `chg:${s.contest}:${s.party.key}`,
+		partyKey: s.party.key,
+		shortName: s.party.short_name,
+		fullName: s.party.name,
+		colourClass: resolvePartyColourClass(s.party.key, partyMap),
+		folded: s.folded,
+		cells: columns.map((col) => {
+			const opt = optionsBySlug.get(col.slug)?.get(s.party.key);
+			if (!opt || (opt.share_percent === null && opt.votes === null)) {
+				return {
+					pointsText: t.charts.readoutNoChange,
+					votesText: t.charts.readoutNoChange,
+					statusWord: null,
+					reasonText: null,
+					rawPoints: null,
+					rawVotes: null,
+				};
+			}
+			const hasVal = opt.comparison.points !== null || opt.comparison.votes !== null;
+			const reasonText = opt.comparison.reason ? opt.comparison.reason[locale] : null;
+			if (!hasVal && reasonText) {
+				recordReason(col.slug, col.label, s.party.short_name, reasonText);
+			}
+			const elIdx = timelineIdxBySlug.get(col.slug) ?? 0;
+			const firstIdx = firstAppearanceByParty.get(s.party.key);
+			const appearedEarlier = firstIdx !== undefined && firstIdx < elIdx;
+			const statusWord = !hasVal
+				? isNewPartyReason(opt.comparison.reason)
+					? appearedEarlier
+						? t.charts.glSlotReturned
+						: t.charts.glSlotNew
+					: t.charts.glSlotNotStated
+				: null;
+			return {
+				pointsText: formatPoints(opt.comparison.points, locale),
+				votesText: formatSignedCount(opt.comparison.votes, locale),
+				statusWord,
+				reasonText,
+				rawPoints: opt.comparison.points,
+				rawVotes: opt.comparison.votes,
+			};
+		}),
+	}));
+
+	const reasons: HistoryChangesReasonItem[] = [];
+	for (const col of columns) {
+		const stoodCount = stoodCountBySlug.get(col.slug) ?? 0;
+		for (const item of reasonAcc.values()) {
+			if (item.slug !== col.slug) continue;
+			reasons.push({
+				key: item.key,
+				year: item.year,
+				partyLabels: item.partyLabels,
+				isShared: stoodCount > 1 && item.partyLabels.length >= stoodCount,
+				reason: item.reason,
+			});
+		}
+	}
+
+	const headers = [
+		t.history.colParty,
+		t.election.csvColPartyKey,
+		...columns.flatMap((c) => [
+			`${c.label} (${t.charts.changesCsvPointsUnit})`,
+			`${c.label} (${t.charts.changesCsvVotesUnit})`,
+		]),
+	];
+	const csvRows = rows.map((r) => [r.fullName, r.partyKey, ...r.cells.flatMap((c) => [c.rawPoints, c.rawVotes])]);
+	const kindSlug = KIND_SLUGS[kind][locale];
+	const contestSuffix = activeContest === "single" ? "" : `-${activeContest}`;
+	const csvFileName = placeSlug
+		? locale === "de"
+			? `ort-veraenderungen-${placeSlug}-${kindSlug}${contestSuffix}.csv`
+			: `place-changes-${placeSlug}-${kindSlug}${contestSuffix}.csv`
+		: locale === "de"
+			? `verlauf-veraenderungen-${kindSlug}${contestSuffix}.csv`
+			: `history-changes-${kindSlug}${contestSuffix}.csv`;
+
+	return {
+		columns,
+		rows,
+		reasons,
+		csvHref: csvDataHref(serializeCsv({ headers, rows: csvRows })),
+		csvFileName,
+	};
+}
+
+/** Build the folded election-to-election changes table and its CSV for /verlauf/<kind>/. */
+export function buildHistoryChangesTableModel(params: {
+	readonly history: History;
+	readonly activeContest: PartySeries["contest"];
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	return buildChangesTableModel({
+		contestSeries: params.history.series.filter((s) => s.contest === params.activeContest),
+		rawTimeline: params.history.turnout.points.map((pt) => ({
+			slug: pt.election,
+			date: pt.date,
+			year: isoYear(pt.date),
+		})),
+		activeContest: params.activeContest,
+		kind: params.history.kind,
+		catalogue: params.catalogue,
+		detailsBySlug: params.detailsBySlug,
+		locale: params.locale,
+	});
+}
+
+/** Build the folded election-to-election changes table and its CSV for /ort/<slug>/. */
+export function buildPlaceChangesTableModel(params: {
+	readonly placeDetail: PlaceDetail;
+	readonly activeKind: ElectionKind;
+	readonly activeContest: PartySeries["contest"];
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
+	readonly locale: Locale;
+}): HistoryChangesTableModel | null {
+	const kindEntry = params.placeDetail.kinds.find((k) => k.kind === params.activeKind) ?? params.placeDetail.kinds[0];
+	if (!kindEntry) return null;
+	return buildChangesTableModel({
+		contestSeries: kindEntry.series.filter((s) => s.contest === params.activeContest),
+		rawTimeline: kindEntry.turnout.points.map((pt) => ({
+			slug: pt.election,
+			date: pt.date,
+			year: isoYear(pt.date),
+		})),
+		activeContest: params.activeContest,
+		kind: kindEntry.kind,
+		catalogue: params.catalogue,
+		detailsBySlug: params.detailsBySlug,
+		placeSlug: params.placeDetail.slug,
+		locale: params.locale,
+	});
 }

@@ -21,11 +21,26 @@ const SCAN_EXTS = new Set([".ts", ".js", ".mjs", ".astro", ".svelte"]);
 const SKIP_DIRS = new Set(["node_modules", ".astro", "dist"]);
 
 /**
- * The single source file allowed to compute visual SVG coordinates and label
- * positions (wa-web-places Requirement 7). It may never read raw vote or voter
- * counts, nor import the API client.
+ * Primary line-chart geometry file (kept exported for existing callers/tests).
  */
 export const ALLOWED_GEOMETRY_FILE = "src/lib/chart-layout.ts";
+
+/**
+ * Pure SVG geometry files allowed to compute visual coordinates and label
+ * positions. Every entry must exist on disk and is audited by
+ * checkGeometryFileGuard so it never reads raw vote/share API fields or
+ * imports the read-API client.
+ */
+export const ALLOWED_GEOMETRY_FILES = new Map([
+	[
+		"src/lib/chart-layout.ts",
+		"Computes SVG date-to-X coordinates, Y-axis scale and ticks, straight polyline segments, break markers, end-label lanes, and year hit targets for LineChart.",
+	],
+	[
+		"src/lib/gains-losses-layout.ts",
+		"Computes shared symmetric Y-axis scale, diverging bar paths, thinned year ticks, and non-overlapping bar value positions for GainsLossesChart.",
+	],
+]);
 
 const GEOMETRY_FORBIDDEN_FIELDS = new Set([
 	"votes",
@@ -334,7 +349,7 @@ export function checkGeometryFileGuard(source, relPath = ALLOWED_GEOMETRY_FILE) 
 
 /** Audit a single source string using the compiler matching its file extension. */
 export function checkNoArithmeticInSource(source, relPath) {
-	if (relPath === ALLOWED_GEOMETRY_FILE) {
+	if (ALLOWED_GEOMETRY_FILES.has(relPath)) {
 		return checkGeometryFileGuard(source, relPath);
 	}
 	return [...checkSyntaxTree(source, relPath), ...checkCalcWithValue(source, relPath)];
@@ -365,11 +380,15 @@ function listSourceFiles(dir) {
 export function findArithmeticViolations(srcDir = path.join(pkgRoot, "src")) {
 	const violations = [];
 	const matchedAllowlist = new Set();
+	const matchedGeometry = new Set();
 	for (const fullPath of listSourceFiles(srcDir)) {
 		const relPath = path.relative(pkgRoot, fullPath).split(path.sep).join("/");
 		if (ALLOWED_ARITHMETIC_FILES.has(relPath)) {
 			matchedAllowlist.add(relPath);
 			continue;
+		}
+		if (ALLOWED_GEOMETRY_FILES.has(relPath)) {
+			matchedGeometry.add(relPath);
 		}
 		const source = readFileSync(fullPath, "utf8");
 		violations.push(...checkNoArithmeticInSource(source, relPath));
@@ -378,6 +397,11 @@ export function findArithmeticViolations(srcDir = path.join(pkgRoot, "src")) {
 		for (const allowedPath of ALLOWED_ARITHMETIC_FILES.keys()) {
 			if (!matchedAllowlist.has(allowedPath)) {
 				violations.push(`${allowedPath}: stale ALLOWED_ARITHMETIC_FILES entry (file does not exist)`);
+			}
+		}
+		for (const geomPath of ALLOWED_GEOMETRY_FILES.keys()) {
+			if (!matchedGeometry.has(geomPath)) {
+				violations.push(`${geomPath}: stale ALLOWED_GEOMETRY_FILES entry (file does not exist)`);
 			}
 		}
 	}

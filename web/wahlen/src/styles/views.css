@@ -22,6 +22,12 @@
 	min-width: 0;
 }
 
+@media (max-width: 24.5rem) {
+	.chart-card {
+		padding-inline: 0.5rem;
+	}
+}
+
 .kind-switch {
 	display: flex;
 	flex-wrap: wrap;

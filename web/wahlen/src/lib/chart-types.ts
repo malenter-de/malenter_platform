@@ -21,11 +21,21 @@ export interface ChartPointInput {
 
 export interface ChartSeriesInput {
 	readonly id: string;
+	readonly partyKey?: string;
 	readonly label: string;
 	readonly fullName?: string;
 	readonly colourClass: string;
 	readonly styleIndex?: number;
+	/** Only true for the municipality reference line beside a place; all other lines are drawn solid. */
+	readonly dashed?: boolean;
 	readonly points: readonly ChartPointInput[];
+}
+
+export interface ChartYearTargetInput {
+	readonly key: string;
+	readonly date: string;
+	readonly year: string;
+	readonly ariaLabel: string;
 }
 
 export interface ChartLayoutOptions {
@@ -36,13 +46,25 @@ export interface ChartLayoutOptions {
 	readonly padTop: number;
 	readonly padBottom: number;
 	readonly minLabelGap: number;
+	readonly wrapExtraY?: number;
+	readonly fitPadRight?: boolean;
+	readonly endLabelCharWidth?: number;
+	readonly yTickCharWidth?: number;
+	readonly compactEndLabelGap?: boolean;
+	readonly minPadRight?: number;
+	readonly maxPadRight?: number;
 	readonly minTickGap: number;
 	readonly maxLabelChars?: number;
 	readonly maxLabelSecondLineChars?: number;
 	readonly wrapLabels?: boolean;
+	readonly hideEndLabelValues?: boolean;
+	readonly yScaleMode?: "percent" | "count";
+	readonly formatYTick?: (value: number) => string;
 	readonly yMaxFloor?: number;
 	readonly forceYMax?: number;
 	readonly timelineDates?: readonly string[];
+	readonly yearTargets?: readonly ChartYearTargetInput[];
+	readonly minHitWidth?: number;
 	readonly styleOffset?: number;
 	readonly canonicalBreaks?: readonly LayoutBreak[];
 }
@@ -76,6 +98,7 @@ export interface LayoutEndLabel {
 
 export interface LayoutSeries {
 	readonly id: string;
+	readonly partyKey: string | null;
 	readonly label: string;
 	readonly fullName: string;
 	readonly colourClass: string;
@@ -103,6 +126,24 @@ export interface LayoutBreak {
 	readonly isShared: boolean;
 }
 
+export interface LayoutYearTarget {
+	readonly key: string;
+	readonly date: string;
+	readonly year: string;
+	readonly x: number;
+	readonly hitX: number;
+	readonly hitWidth: number;
+	readonly ariaLabel: string;
+}
+
+export interface FoldedTableRow {
+	readonly id: string;
+	readonly label: string;
+	readonly fullName: string;
+	readonly colourClass: string;
+	readonly cells: readonly { readonly shareText: string; readonly votesText: string }[];
+}
+
 export interface ChartLayout {
 	readonly width: number;
 	readonly height: number;
@@ -116,6 +157,7 @@ export interface ChartLayout {
 	readonly yMax: number;
 	readonly yTicks: readonly { readonly value: number; readonly y: number; readonly label: string }[];
 	readonly xTicks: readonly { readonly date: string; readonly year: string; readonly x: number }[];
+	readonly yearTargets: readonly LayoutYearTarget[];
 	readonly series: readonly LayoutSeries[];
 	readonly breaks: readonly LayoutBreak[];
 }

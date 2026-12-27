@@ -32,10 +32,10 @@
 				"basis": "all",
 				"entitled": 4950,
 				"voters": 3861,
-				"turnout_percent": 78.0,
+				"turnout_percent": 78,
 				"ballot_box_percent": null,
 				"with_card": 1386,
-				"with_card_percent": 28.0,
+				"with_card_percent": 28,
 				"invalid": 41,
 				"valid": 3820
 			},
@@ -46,7 +46,7 @@
 					"kind": "list",
 					"party_key": "spd",
 					"votes": 1146,
-					"share_percent": 30.0,
+					"share_percent": 30,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": 4.6,
@@ -61,7 +61,7 @@
 					"kind": "list",
 					"party_key": "cdu",
 					"votes": 1070,
-					"share_percent": 28.0,
+					"share_percent": 28,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": -7.4,
@@ -76,7 +76,7 @@
 					"kind": "list",
 					"party_key": "gruene",
 					"votes": 611,
-					"share_percent": 16.0,
+					"share_percent": 16,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": 5.4,
@@ -91,7 +91,7 @@
 					"kind": "list",
 					"party_key": "fdp",
 					"votes": 458,
-					"share_percent": 12.0,
+					"share_percent": 12,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": 0.5,
@@ -106,7 +106,7 @@
 					"kind": "list",
 					"party_key": "afd",
 					"votes": 306,
-					"share_percent": 8.0,
+					"share_percent": 8,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": 0.7,
@@ -121,7 +121,7 @@
 					"kind": "list",
 					"party_key": "die-linke",
 					"votes": 115,
-					"share_percent": 3.0,
+					"share_percent": 3,
 					"comparison": {
 						"with": "bundestagswahl-2017",
 						"points": -2.2,
@@ -151,7 +151,7 @@
 					"kind": "list",
 					"party_key": "volt",
 					"votes": 38,
-					"share_percent": 1.0,
+					"share_percent": 1,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -189,10 +189,10 @@
 				"basis": "all",
 				"entitled": 4950,
 				"voters": 3861,
-				"turnout_percent": 78.0,
+				"turnout_percent": 78,
 				"ballot_box_percent": null,
 				"with_card": 1386,
-				"with_card_percent": 28.0,
+				"with_card_percent": 28,
 				"invalid": 49,
 				"valid": 3812
 			},
@@ -203,7 +203,7 @@
 					"kind": "candidate",
 					"party_key": "spd",
 					"votes": 1258,
-					"share_percent": 33.0,
+					"share_percent": 33,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -218,7 +218,7 @@
 					"kind": "candidate",
 					"party_key": "cdu",
 					"votes": 1182,
-					"share_percent": 31.0,
+					"share_percent": 31,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -233,7 +233,7 @@
 					"kind": "candidate",
 					"party_key": "gruene",
 					"votes": 572,
-					"share_percent": 15.0,
+					"share_percent": 15,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -248,7 +248,7 @@
 					"kind": "candidate",
 					"party_key": "fdp",
 					"votes": 381,
-					"share_percent": 10.0,
+					"share_percent": 10,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -263,7 +263,7 @@
 					"kind": "candidate",
 					"party_key": "afd",
 					"votes": 305,
-					"share_percent": 8.0,
+					"share_percent": 8,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -278,7 +278,7 @@
 					"kind": "candidate",
 					"party_key": "die-linke",
 					"votes": 114,
-					"share_percent": 3.0,
+					"share_percent": 3,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -301,9 +301,9 @@
 				"entitled": 4950,
 				"voters": 2475,
 				"turnout_percent": null,
-				"ballot_box_percent": 50.0,
+				"ballot_box_percent": 50,
 				"with_card": 1386,
-				"with_card_percent": 28.0,
+				"with_card_percent": 28,
 				"invalid": 25,
 				"valid": 2450
 			},
@@ -314,7 +314,7 @@
 					"kind": "list",
 					"party_key": "spd",
 					"votes": 735,
-					"share_percent": 30.0,
+					"share_percent": 30,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -329,7 +329,7 @@
 					"kind": "list",
 					"party_key": "cdu",
 					"votes": 637,
-					"share_percent": 26.0,
+					"share_percent": 26,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -344,7 +344,7 @@
 					"kind": "list",
 					"party_key": "gruene",
 					"votes": 368,
-					"share_percent": 15.0,
+					"share_percent": 15,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -359,7 +359,7 @@
 					"kind": "list",
 					"party_key": "fdp",
 					"votes": 294,
-					"share_percent": 12.0,
+					"share_percent": 12,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -374,7 +374,7 @@
 					"kind": "list",
 					"party_key": "afd",
 					"votes": 245,
-					"share_percent": 10.0,
+					"share_percent": 10,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -389,7 +389,7 @@
 					"kind": "list",
 					"party_key": "die-linke",
 					"votes": 74,
-					"share_percent": 3.0,
+					"share_percent": 3,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -404,7 +404,7 @@
 					"kind": "list",
 					"party_key": "freie-waehler",
 					"votes": 49,
-					"share_percent": 2.0,
+					"share_percent": 2,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -483,7 +483,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -498,7 +501,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -513,7 +519,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -528,7 +537,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -543,7 +555,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -558,7 +573,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -573,7 +591,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -583,12 +604,15 @@
 							"kind": "list",
 							"party_key": "volt",
 							"votes": 5,
-							"share_percent": 1.0,
+							"share_percent": 1,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -603,7 +627,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						}
@@ -647,7 +674,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": false
 						},
@@ -662,7 +692,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": false
 						},
@@ -672,12 +705,15 @@
 							"kind": "list",
 							"party_key": "gruene",
 							"votes": 90,
-							"share_percent": 15.0,
+							"share_percent": 15,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": false
 						},
@@ -687,12 +723,15 @@
 							"kind": "list",
 							"party_key": "fdp",
 							"votes": 72,
-							"share_percent": 12.0,
+							"share_percent": 12,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": false
 						},
@@ -702,12 +741,15 @@
 							"kind": "list",
 							"party_key": "afd",
 							"votes": 60,
-							"share_percent": 10.0,
+							"share_percent": 10,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": false
 						},
@@ -717,12 +759,15 @@
 							"kind": "list",
 							"party_key": "die-linke",
 							"votes": 18,
-							"share_percent": 3.0,
+							"share_percent": 3,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": true
 						},
@@ -737,7 +782,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": true
 						},
@@ -752,7 +800,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": true
 						},
@@ -767,7 +818,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
 							},
 							"folded": true
 						}
@@ -812,7 +866,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -827,7 +884,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -842,7 +902,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -857,7 +920,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -867,12 +933,15 @@
 							"kind": "list",
 							"party_key": "afd",
 							"votes": 135,
-							"share_percent": 10.0,
+							"share_percent": 10,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": false
 						},
@@ -887,7 +956,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -902,7 +974,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -917,7 +992,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						},
@@ -932,7 +1010,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
 							},
 							"folded": true
 						}
@@ -985,7 +1066,7 @@
 							"kind": "list",
 							"party_key": "spd",
 							"votes": 411,
-							"share_percent": 30.0,
+							"share_percent": 30,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -1015,7 +1096,7 @@
 							"kind": "list",
 							"party_key": "fdp",
 							"votes": 164,
-							"share_percent": 12.0,
+							"share_percent": 12,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -1045,7 +1126,7 @@
 							"kind": "list",
 							"party_key": "die-linke",
 							"votes": 41,
-							"share_percent": 3.0,
+							"share_percent": 3,
 							"comparison": {
 								"with": null,
 								"points": null,

@@ -3,12 +3,8 @@
 // Astro template ensures first-use tracking follows strict DOM order across
 // Astro and Svelte boundaries without arithmetic.
 
-import {
-	type ChartLayoutOptions,
-	type ChartSeriesInput,
-	chartBreakSignature,
-	computeLineChartLayout,
-} from "./chart-layout.ts";
+import { chartBreakSignature } from "./chart-breaks.ts";
+import { type ChartLayoutOptions, type ChartSeriesInput, computeLineChartLayout } from "./chart-layout.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import type { BarItem } from "./view-models.ts";
 

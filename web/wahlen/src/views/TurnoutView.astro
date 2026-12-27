@@ -2,11 +2,13 @@
 // Turnout view rendered at `/wahlbeteiligung/` and `/en/turnout/`.
 // One line per election kind for turnout, polling-card (postal voting) share
 // below on the same timeline, complete table, CSV download, and sources.
+import ChartControlsScript from "../components/ChartControlsScript.astro";
 import LineChart from "../components/LineChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail, TurnoutHistory } from "../lib/api/client.ts";
+import { buildTurnoutInteractiveModel } from "../lib/chart-readout-models.ts";
 import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
 import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
 import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
@@ -29,6 +31,35 @@ const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBy
 const publishedKinds = publishedElectionKinds(catalogue);
 const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
 const termTracker = createPageTermTracker(locale, "turnout");
+const leadSegments = annotateTextWithTerms(t.turnout.lead, termTracker);
+const turnoutInteractive = buildTurnoutInteractiveModel({
+	turnoutHistory,
+	mode: "turnout",
+	catalogue,
+	locale,
+	termTracker,
+});
+const turnoutBreakAnnotations = annotateLineChartBreaks({
+	series: model.turnoutSeries,
+	timelineDates: model.timelineDates,
+	breaksHeading: t.chart.breaksHeading,
+	tracker: termTracker,
+});
+const omittedNoteSegments = model.omittedTurnoutNotes.map((note) => annotateTextWithTerms(note, termTracker));
+const postalLeadSegments = annotateTextWithTerms(t.turnout.postalLead, termTracker);
+const postalInteractive = buildTurnoutInteractiveModel({
+	turnoutHistory,
+	mode: "postal",
+	catalogue,
+	locale,
+	termTracker,
+});
+const postalBreakAnnotations = annotateLineChartBreaks({
+	series: model.postalSeries,
+	timelineDates: model.timelineDates,
+	breaksHeading: t.chart.breaksHeading,
+	tracker: termTracker,
+});
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -42,52 +73,54 @@ const trailItems = [
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead"><TermText segments={annotateTextWithTerms(t.turnout.lead, termTracker)} /></p>
+			<p class="lead"><TermText segments={leadSegments} /></p>
 		</div>
 
-		<article class="chart-card arbo-surface" data-turnout-chart>
+		<article
+			class="chart-card arbo-surface"
+			data-turnout-chart
+			data-chart-scope={turnoutInteractive ? "turnout" : undefined}
+		>
 			<h2 class="display-md">{t.turnout.turnoutHeading}</h2>
 			{model.turnoutSeries.length > 0 ? (
 				<LineChart
 					series={model.turnoutSeries}
+					interactive={turnoutInteractive}
+					locale={locale}
 					timelineDates={model.timelineDates}
 					forceYMax={100}
 					ariaLabel={fill(t.turnout.turnoutAria, { municipality: catalogue.area.name })}
 					breaksHeading={t.chart.breaksHeading}
-					breakAnnotations={annotateLineChartBreaks({
-						series: model.turnoutSeries,
-						timelineDates: model.timelineDates,
-						breaksHeading: t.chart.breaksHeading,
-						tracker: termTracker,
-					})}
+					breakAnnotations={turnoutBreakAnnotations}
 				/>
 			) : (
 				<p class="lead">{t.chart.emptySeries}</p>
 			)}
-			{model.omittedTurnoutNotes.map((note) => (
+			{omittedNoteSegments.map((segments) => (
 				<p class="turnout-omitted-note" data-turnout-omitted>
-					<TermText segments={annotateTextWithTerms(note, termTracker)} />
+					<TermText {segments} />
 				</p>
 			))}
 		</article>
 
-		<article class="chart-card arbo-surface" data-postal-chart>
+		<article
+			class="chart-card arbo-surface"
+			data-postal-chart
+			data-chart-scope={postalInteractive ? "postal" : undefined}
+		>
 			<div class="section-head-block">
 				<h2 class="display-md">{t.turnout.postalHeading}</h2>
-				<p class="postal-lead"><TermText segments={annotateTextWithTerms(t.turnout.postalLead, termTracker)} /></p>
+				<p class="postal-lead"><TermText segments={postalLeadSegments} /></p>
 			</div>
 			{model.postalSeries.length > 0 ? (
 				<LineChart
 					series={model.postalSeries}
+					interactive={postalInteractive}
+					locale={locale}
 					timelineDates={model.timelineDates}
 					ariaLabel={fill(t.turnout.postalAria, { municipality: catalogue.area.name })}
 					breaksHeading={t.chart.breaksHeading}
-					breakAnnotations={annotateLineChartBreaks({
-						series: model.postalSeries,
-						timelineDates: model.timelineDates,
-						breaksHeading: t.chart.breaksHeading,
-						tracker: termTracker,
-					})}
+					breakAnnotations={postalBreakAnnotations}
 				/>
 			) : (
 				<p class="lead">{t.turnout.noPostalSeries}</p>
@@ -212,6 +245,8 @@ const trailItems = [
 		</div>
 	</section>
 )}
+
+<ChartControlsScript />
 
 <style>
 .postal-lead,

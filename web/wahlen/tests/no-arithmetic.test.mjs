@@ -8,23 +8,30 @@ import { test } from "node:test";
 import {
 	ALLOWED_ARITHMETIC_FILES,
 	ALLOWED_GEOMETRY_FILE,
+	ALLOWED_GEOMETRY_FILES,
 	checkGeometryFileGuard,
 	checkNoArithmeticInSource,
 	findArithmeticViolations,
 } from "../scripts/check-no-arithmetic.mjs";
 
-test("web/wahlen/src/ passes AST zero-arithmetic check with only the two geometry exceptions", () => {
+test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented geometry exceptions", () => {
 	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
+	assert.deepEqual([...ALLOWED_GEOMETRY_FILES.keys()], ["src/lib/chart-layout.ts", "src/lib/gains-losses-layout.ts"]);
+	for (const [file, reason] of ALLOWED_GEOMETRY_FILES) {
+		assert.ok(reason.length > 20, `Expected non-empty reason for geometry file ${file}`);
+	}
 	assert.deepEqual([...ALLOWED_ARITHMETIC_FILES.keys()], ["src/lib/hemicycle-geometry.ts"]);
 	assert.ok((ALLOWED_ARITHMETIC_FILES.get("src/lib/hemicycle-geometry.ts") ?? "").length > 20);
 	assert.deepEqual(findArithmeticViolations(), []);
 });
 
-test("geometry file guard allows SVG position math in chart-layout.ts but refuses API figure fields or client imports", () => {
-	assert.deepEqual(
-		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", ALLOWED_GEOMETRY_FILE),
-		[],
-	);
+test("geometry file guard allows SVG position math in chart-layout.ts and gains-losses-layout.ts but refuses API figure fields or client imports", () => {
+	for (const geomFile of ALLOWED_GEOMETRY_FILES.keys()) {
+		assert.deepEqual(
+			checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", geomFile),
+			[],
+		);
+	}
 	assert.ok(
 		checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", "src/lib/other.ts")
 			.length > 0,

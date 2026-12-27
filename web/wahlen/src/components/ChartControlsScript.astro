@@ -1,0 +1,10 @@
+---
+// Single bundled client script entrypoint for interactive LineChart and
+// GainsLossesChart controls across History, Place, and Turnout views.
+// Astro compiles this into one self-hosted ES module (< 4 KB compressed)
+// shared across those views and omitted from pages without interactive charts.
+---
+
+<script>
+import "../scripts/chart-controls.ts";
+</script>

@@ -1,6 +1,7 @@
 // British English interface text of the elections portal.
 // Must satisfy the exact shape of de.ts.
 
+import { chartsEn } from "./charts-en.ts";
 import { dataEn } from "./data-en.ts";
 import type { Copy } from "./de.ts";
 import { glossaryEn } from "./glossary-en.ts";
@@ -590,6 +591,7 @@ export const en: Copy = {
 		},
 		linkFromElections: "View direct votes and referendums",
 	},
+	charts: chartsEn,
 	data: dataEn,
 	method: methodEn,
 	glossary: glossaryEn,

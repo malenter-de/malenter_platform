@@ -411,11 +411,11 @@ test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with 
 		metrics.maxRow <= 210,
 		`Expected compact election row height <= 210 px at 375 px, got ${metrics.maxRow} px`,
 	);
-	// 60 px above the former 6500: one source of the fixture has a file name as long
-	// as the offices' own, which wraps onto lines of its own.
+	// L5: measured 8776 px at 375 px + 5% (9215 px), including interactive year
+	// readout, 6-party "Gewinne und Verluste" cards, and folded place changes table.
 	assert.ok(
-		metrics.scrollHeight < 6560,
-		`Expected fixture /ort/oberdorf/ < 6560 px at 375 px, got ${metrics.scrollHeight} px`,
+		metrics.scrollHeight <= 9215,
+		`Expected fixture /ort/oberdorf/ <= 9215 px at 375 px, got ${metrics.scrollHeight} px`,
 	);
 });
 
@@ -583,10 +583,14 @@ test("Places M1: phone layout at 375 px preserves every unfolded party after the
 			await page.goto(`${sevenServer.origin}/verlauf/bundestag/`);
 			const result = await page.eval(`(() => {
 				const wideIds = [
-					...document.querySelectorAll("[data-history-chart] [data-line-chart] > .chart-svg-wide [data-series-id]"),
+					...document.querySelectorAll(
+						"[data-history-chart] [data-line-chart] [data-chart-unit-panel='share'] .chart-svg-wide [data-series-id]",
+					),
 				].map((el) => el.dataset.seriesId);
 				const primaryIds = [
-					...document.querySelectorAll("[data-history-chart] [data-line-chart] > .chart-svg-narrow [data-series-id]"),
+					...document.querySelectorAll(
+						"[data-history-chart] [data-line-chart] [data-chart-unit-panel='share'] .chart-svg-narrow [data-series-id]",
+					),
 				].map((el) => el.dataset.seriesId);
 				const extraFold = document.querySelector("[data-history-chart] [data-narrow-extra-series]");
 				if (extraFold) extraFold.querySelector("summary").click();
