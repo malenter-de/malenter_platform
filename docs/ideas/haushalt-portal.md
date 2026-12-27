@@ -968,11 +968,13 @@ their contracts"):
    read-API answers into that shape without redefining it.
 3. **Shared components** (`src/components/`), Svelte charts/tables and
    Astro notices/navigation that import only `src/lib/statement.ts`,
-   neutral helpers (`format`, `text`, `label-rows`, `terms`, `colours`,
-   `licences`, `i18n/locales`), shared CSS, chart math (`d3-scale`,
+   pure neutral helpers (`text`, `label-rows`, `colours`, `licences`,
+   `search-core`, `i18n/locales`), shared CSS, chart math (`d3-scale`,
    `d3-shape`) and other components — never an API type and never a
    dataset module. The `Component Imports` stage in
-   `scripts/project_checks.py` enforces that boundary.
+   `scripts/project_checks.py` enforces that boundary on
+   `src/components/`, `src/lib/statement.ts` and every allowed neutral
+   helper.
 4. **Views and pages** (`src/views/`, `src/pages/`), which call the
    dataset adapters, host dataset-specific page sections (such as the
    municipal debt, tax and district sections under `src/views/years/`),

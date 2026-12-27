@@ -1,9 +1,9 @@
 // Neutral statement and shared UI shapes for the portal.
 //
-// Components under `src/components/` consume only this module, neutral helpers
-// (`colours.ts`, `terms.ts`, `text.ts`, `format.ts`, `label-rows.ts`,
-// `licences.ts`, `i18n/locales.ts`) and other components — never API types and
-// never dataset adapters (`budget`, `income`, `investments`, `supplements`,
+// Components under `src/components/` consume only this module, pure neutral
+// helpers (`colours.ts`, `text.ts`, `label-rows.ts`, `licences.ts`,
+// `search-core.js`, `i18n/locales.ts`) and other components — never API types
+// and never dataset adapters (`budget`, `income`, `investments`, `supplements`,
 // `cash`, `development`, `compare`, `finance-stats`, `years-overview`, …).
 // Each dataset adapter turns its read-API answers into these shapes.
 
