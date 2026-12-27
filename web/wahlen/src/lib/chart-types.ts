@@ -46,6 +46,11 @@ export interface ChartLayoutOptions {
 	readonly padTop: number;
 	readonly padBottom: number;
 	readonly minLabelGap: number;
+	readonly wrapExtraY?: number;
+	readonly fitPadRight?: boolean;
+	readonly endLabelCharWidth?: number;
+	readonly minPadRight?: number;
+	readonly maxPadRight?: number;
 	readonly minTickGap: number;
 	readonly maxLabelChars?: number;
 	readonly maxLabelSecondLineChars?: number;

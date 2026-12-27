@@ -238,9 +238,16 @@ the council's information system ("Kontakt im Ratsinformationssystem").
   - **The half circle of seats** — the municipal council's seat distribution by
     group, with the majority marked.
   - **Compact turnout line preview** — the small, plain turnout overview on
-    the start page without controls.
-  Each picture has a table and a CSV beside it (Over the years and One place
-  add a folded table and CSV for election-to-election changes).
+    the start page without controls; it links to Turnout for the full table
+    and CSV.
+  Every full picture has its table and CSV beside it (Over the years and One
+  place add a folded table and CSV for election-to-election changes).
+- **Choosing a year by tap or pointer:** a tap or pointer chooses the nearest
+  election across the whole plot height. Targets are at least 24 px wide
+  wherever neighbours stand 24 px or more apart (including histories of up to
+  eight elections at 320 px); only where two elections stand closer than 24 px
+  do their bands share the gap while the two 44 px step buttons reach every
+  election.
 - **The server draws, the script only shows and hides.** Every state a reader
   can choose (year, share or votes, party focus, percentage points or votes)
   is built into the static HTML as finished SVG and markup. One bundled

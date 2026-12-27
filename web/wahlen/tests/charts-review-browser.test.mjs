@@ -141,7 +141,7 @@ test("H2: year targets never overlap (verified by elementFromPoint) and 44px ste
 	);
 	assert.ok(check.prevSize[0] >= 44 && check.prevSize[1] >= 44, `Prev stepper must be >= 44x44: ${check.prevSize}`);
 	assert.ok(check.nextSize[0] >= 44 && check.nextSize[1] >= 44, `Next stepper must be >= 44x44: ${check.nextSize}`);
-	assert.match(check.hintText, /‹.*›/, "Chart hint must tell readers about the ‹ / › steppers");
+	assert.equal(check.hintText, "Tippe auf ein Jahr oder eine Wahlart.");
 });
 
 test("M1 & L6: place page has folded changes table + CSV usable without JS and shows reasons visibly (not title-only)", async () => {

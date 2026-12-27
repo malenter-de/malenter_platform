@@ -5,9 +5,9 @@
 import type { ChartsCopy } from "./charts-de.ts";
 
 export const chartsEn: ChartsCopy = {
-	hintLines: "Tap a year, a party or ‹ / ›.",
-	hintKinds: "Tap a year, an election kind or ‹ / ›.",
-	hintYearsOnly: "Tap a year or ‹ / ›.",
+	hintLines: "Tap a year or a party.",
+	hintKinds: "Tap a year or an election kind.",
+	hintYearsOnly: "Tap a year.",
 	unitGroupLabel: "Choose display unit",
 	unitShare: "Share",
 	unitVotes: "Votes",
@@ -40,10 +40,14 @@ export const chartsEn: ChartsCopy = {
 	glAxisPointsUnit: "pp",
 	glAxisVotesUnit: "votes",
 	glSlotNew: "new",
+	glSlotReturned: "back",
+	glSlotReturnedLines: ["back"],
 	glSlotNotStated: "not stated",
+	glSlotNotStatedLines: ["not", "stated"],
 	glSlotAbsentAria: "{year}: did not stand",
-	glSlotNewAria: "{year}: stood for the first time, no comparison",
+	glSlotNewAria: "{year}: did not stand in the previous election, no comparison",
 	glSlotNotStatedAria: "{year}: no comparison stated",
+	glMissingMarkLegend: "No comparison: small hollow circle on the zero line (see reason below).",
 	glBarAria: "{party}, {year}: {value}",
 	glFieldAria: "{party}: gains and losses from election to election in {unit}",
 	glReasonsHeading: "Why some elections have no comparison",

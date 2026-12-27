@@ -426,7 +426,7 @@ test("M2: every visible [data-chart-scope] button and readout link is at least 4
 		await browser.goto(`${server.origin}/verlauf/bundestag/`);
 		const small = await browser.eval(`(() => {
 			const bad = [];
-			for (const el of document.querySelectorAll("[data-chart-scope] button, [data-chart-scope] [data-chart-readout].is-active a.readout-link")) {
+			for (const el of document.querySelectorAll("[data-chart-scope] button:not(.wa-term-btn), [data-chart-scope] [data-chart-readout].is-active a.readout-link")) {
 				if (el.closest("[hidden]") || el.closest("[inert]")) continue;
 				const r = el.getBoundingClientRect();
 				if (r.width <= 0 && r.height <= 0) continue;

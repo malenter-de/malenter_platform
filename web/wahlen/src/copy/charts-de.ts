@@ -3,9 +3,9 @@
 // Written in short, neutral "du" form matching the rest of the portal.
 
 export const chartsDe = {
-	hintLines: "Tippe auf ein Jahr, eine Partei oder ‹ / ›.",
-	hintKinds: "Tippe auf ein Jahr, eine Wahlart oder ‹ / ›.",
-	hintYearsOnly: "Tippe auf ein Jahr oder ‹ / ›.",
+	hintLines: "Tippe auf ein Jahr oder eine Partei.",
+	hintKinds: "Tippe auf ein Jahr oder eine Wahlart.",
+	hintYearsOnly: "Tippe auf ein Jahr.",
 	unitGroupLabel: "Darstellung wählen",
 	unitShare: "Anteil",
 	unitVotes: "Stimmen",
@@ -38,10 +38,14 @@ export const chartsDe = {
 	glAxisPointsUnit: "Pp.",
 	glAxisVotesUnit: "Stimmen",
 	glSlotNew: "neu",
+	glSlotReturned: "wieder dabei",
+	glSlotReturnedLines: ["wieder", "dabei"] as readonly string[],
 	glSlotNotStated: "keine Angabe",
+	glSlotNotStatedLines: ["keine", "Angabe"] as readonly string[],
 	glSlotAbsentAria: "{year}: nicht angetreten",
-	glSlotNewAria: "{year}: neu angetreten, kein Vergleich",
+	glSlotNewAria: "{year}: trat bei der vorherigen Wahl nicht an, kein Vergleich",
 	glSlotNotStatedAria: "{year}: keine Angabe zum Vergleich",
+	glMissingMarkLegend: "Ohne Vergleich: kleiner hohler Kreis auf der Nulllinie (Grund siehe unten).",
 	glBarAria: "{party}, {year}: {value}",
 	glFieldAria: "{party}: Gewinne und Verluste von Wahl zu Wahl in {unit}",
 	glReasonsHeading: "Warum einzelne Wahlen keinen Vergleich haben",

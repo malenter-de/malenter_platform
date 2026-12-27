@@ -158,12 +158,10 @@ export function thinPositionedTicks<T extends { readonly x: number; readonly yea
 }
 
 function buildXTicks(sortedDates: readonly string[], xForTime: (t: number) => number, minTickGap: number) {
-	const candidates = sortedDates.map((date) => ({
-		date,
-		year: date.slice(0, 4),
-		x: round1(xForTime(parseIsoDateUtc(date))),
-	}));
-	return thinPositionedTicks(candidates, minTickGap);
+	return thinPositionedTicks(
+		sortedDates.map((date) => ({ date, year: date.slice(0, 4), x: round1(xForTime(parseIsoDateUtc(date))) })),
+		minTickGap,
+	);
 }
 
 function buildYearTargets(
@@ -179,30 +177,23 @@ function buildYearTargets(
 		.map((item) => ({ ...item, time: parseIsoDateUtc(item.date), x: round1(xForTime(parseIsoDateUtc(item.date))) }))
 		.sort((a, b) => a.time - b.time || a.key.localeCompare(b.key));
 
-	const boundaries: number[] = [];
-	for (let i = 0; i <= ordered.length; i++) {
-		if (i === 0) {
-			boundaries.push(round1(Math.max(0, Math.min(plotLeft - 12, ordered[0].x - minHitWidth / 2))));
-		} else if (i === ordered.length) {
-			boundaries.push(round1(Math.min(svgWidth, Math.max(plotRight + 12, ordered[i - 1].x + minHitWidth / 2))));
-		} else {
-			boundaries.push(round1((ordered[i - 1].x + ordered[i].x) / 2));
-		}
-	}
+	const boundaries = Array.from({ length: ordered.length + 1 }, (_, i) =>
+		i === 0
+			? round1(Math.max(0, Math.min(plotLeft - 14, ordered[0].x - minHitWidth / 2)))
+			: i === ordered.length
+				? round1(Math.min(svgWidth, Math.max(plotRight + 14, ordered[i - 1].x + minHitWidth / 2)))
+				: round1((ordered[i - 1].x + ordered[i].x) / 2),
+	);
 
-	return ordered.map((item, i) => {
-		const hitX = boundaries[i];
-		const hitWidth = round1(Math.max(1, boundaries[i + 1] - hitX));
-		return {
-			key: item.key,
-			date: item.date,
-			year: item.year,
-			x: item.x,
-			hitX,
-			hitWidth,
-			ariaLabel: item.ariaLabel,
-		};
-	});
+	return ordered.map((item, i) => ({
+		key: item.key,
+		date: item.date,
+		year: item.year,
+		x: item.x,
+		hitX: boundaries[i],
+		hitWidth: round1(Math.max(1, boundaries[i + 1] - boundaries[i])),
+		ariaLabel: item.ariaLabel,
+	}));
 }
 
 interface PendingLabel {
@@ -217,22 +208,21 @@ interface PendingLabel {
 	y: number;
 }
 
-const WRAP_EXTRA_Y = 16;
-
 function resolveEndLabels(
 	pending: PendingLabel[],
 	plotTop: number,
 	plotBottom: number,
 	plotRight: number,
 	minGap: number,
+	wrapExtraY: number,
 ): Map<number, LayoutEndLabel> {
 	const result = new Map<number, LayoutEndLabel>();
 	if (pending.length === 0) return result;
 
 	const sorted = [...pending].sort((a, b) => a.anchorY - b.anchorY || a.seriesIndex - b.seriesIndex);
 	const extraLines = (item: PendingLabel) => item.nameLines.length - 1 + (item.yearOnNewLine ? 1 : 0);
-	const gapAfter = (item: PendingLabel) => minGap + extraLines(item) * WRAP_EXTRA_Y;
-	const bottomCap = (item: PendingLabel) => plotBottom - extraLines(item) * WRAP_EXTRA_Y;
+	const gapAfter = (item: PendingLabel) => minGap + extraLines(item) * wrapExtraY;
+	const bottomCap = (item: PendingLabel) => plotBottom - extraLines(item) * wrapExtraY;
 	for (const item of sorted) {
 		item.y = Math.min(bottomCap(item), Math.max(plotTop, item.anchorY));
 	}
@@ -325,7 +315,46 @@ export function computeLineChartLayout(
 	const maxTime = times[times.length - 1] ?? minTime;
 	const latestDate = sortedDates[sortedDates.length - 1] ?? null;
 
-	const minPlotHeightForLabels = seriesWithPoints > 1 ? (seriesWithPoints - 1) * options.minLabelGap + 18 : 60;
+	// Pre-compute wrapped end-label lines so plot height and dynamic padRight fit cleanly without clipping or overlap.
+	const wrapExtraY = options.wrapExtraY ?? 18;
+	const preWrapped = seriesInput.map((s) => {
+		const lastPt = [...s.points].reverse().find((p) => p.value !== null) ?? null;
+		if (!lastPt) return null;
+		const valueText = options.hideEndLabelValues ? "" : lastPt.valueText;
+		const yearSuffix = latestDate && lastPt.date !== latestDate ? `(${lastPt.date.slice(0, 4)})` : null;
+		const shrink = yearSuffix && !options.wrapLabels ? 3 : 0;
+		const maxForLabel = options.maxLabelChars !== undefined ? Math.max(6, options.maxLabelChars - shrink) : undefined;
+		const secondLineMax =
+			options.maxLabelSecondLineChars !== undefined ? Math.max(6, options.maxLabelSecondLineChars - shrink) : undefined;
+		const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels, secondLineMax);
+		const lastLineLen = nameLines[nameLines.length - 1]?.length ?? 0;
+		const inlineExtra = (valueText ? 1 + valueText.length : 0) + (yearSuffix ? 1 + yearSuffix.length : 0);
+		const yearOnNewLine = Boolean(
+			yearSuffix &&
+				options.wrapLabels &&
+				maxForLabel !== undefined &&
+				lastLineLen + inlineExtra > (options.hideEndLabelValues ? maxForLabel - 1 : maxForLabel + 1),
+		);
+		const lastLineChars =
+			lastLineLen + (valueText ? 1 + valueText.length : 0) + (yearSuffix && !yearOnNewLine ? 1 + yearSuffix.length : 0);
+		const maxLineChars = Math.max(
+			...nameLines.slice(0, -1).map((l) => l.length),
+			lastLineChars,
+			yearSuffix && yearOnNewLine ? yearSuffix.length : 0,
+		);
+		return { nameLines, valueText, yearSuffix, yearOnNewLine, maxLineChars };
+	});
+
+	let extraWrappedLines = 0;
+	let longestLabelChars = 0;
+	for (const w of preWrapped) {
+		if (!w) continue;
+		extraWrappedLines += w.nameLines.length - 1 + (w.yearOnNewLine ? 1 : 0);
+		if (w.maxLineChars > longestLabelChars) longestLabelChars = w.maxLineChars;
+	}
+
+	const minPlotHeightForLabels =
+		seriesWithPoints > 1 ? (seriesWithPoints - 1) * options.minLabelGap + extraWrappedLines * wrapExtraY + 18 : 60;
 	const basePlotHeight = options.height - options.padTop - options.padBottom;
 	const plotHeight = Math.max(basePlotHeight, minPlotHeightForLabels);
 	const finalHeight = round1(options.padTop + plotHeight + options.padBottom);
@@ -339,10 +368,15 @@ export function computeLineChartLayout(
 
 	let maxTickChars = 0;
 	for (const tk of yTicks) if (tk.label.length > maxTickChars) maxTickChars = tk.label.length;
-	const padLeft =
-		scaleMode === "count" ? Math.max(options.padLeft, Math.ceil(maxTickChars * 7.6 + 12)) : options.padLeft;
+	const padLeft = Math.max(options.padLeft, Math.ceil(maxTickChars * 8.2 + 8));
+	const resolvedPadRight = options.fitPadRight
+		? Math.min(
+				options.maxPadRight ?? options.padRight,
+				Math.max(options.minPadRight ?? 60, Math.ceil(longestLabelChars * (options.endLabelCharWidth ?? 8.2) + 24)),
+			)
+		: options.padRight;
 	const plotLeft = padLeft;
-	const plotRight = options.width - options.padRight;
+	const plotRight = options.width - resolvedPadRight;
 	const plotWidth = Math.max(10, plotRight - plotLeft);
 
 	const xForTime = (t: number): number => {
@@ -438,34 +472,15 @@ export function computeLineChartLayout(
 		}
 
 		const lastPoint = layoutPoints[layoutPoints.length - 1] ?? null;
-		if (lastPoint) {
-			const valueText = options.hideEndLabelValues ? "" : lastPoint.valueText;
-			const yearSuffix = latestDate && lastPoint.date !== latestDate ? `(${lastPoint.year})` : null;
-			const maxForLabel =
-				options.maxLabelChars !== undefined && yearSuffix && !options.wrapLabels
-					? Math.max(6, options.maxLabelChars - 3)
-					: options.maxLabelChars;
-			const secondLineMax =
-				options.maxLabelSecondLineChars !== undefined && yearSuffix && !options.wrapLabels
-					? Math.max(6, options.maxLabelSecondLineChars - 3)
-					: options.maxLabelSecondLineChars;
-			const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels, secondLineMax);
-			const lastLineLen = nameLines[nameLines.length - 1]?.length ?? 0;
-			const yearOnNewLine = Boolean(
-				yearSuffix &&
-					options.wrapLabels &&
-					maxForLabel !== undefined &&
-					(options.hideEndLabelValues
-						? lastLineLen + 1 + yearSuffix.length > maxForLabel - 1
-						: lastLineLen + (valueText ? 1 + valueText.length : 0) + 1 + yearSuffix.length > maxForLabel + 3),
-			);
+		const wrapped = preWrapped[sIdx];
+		if (lastPoint && wrapped) {
 			pendingLabels.push({
 				seriesIndex: sIdx,
-				name: nameLines.join(" "),
-				nameLines,
-				valueText,
-				yearSuffix,
-				yearOnNewLine,
+				name: wrapped.nameLines.join(" "),
+				nameLines: wrapped.nameLines,
+				valueText: wrapped.valueText,
+				yearSuffix: wrapped.yearSuffix,
+				yearOnNewLine: wrapped.yearOnNewLine,
 				anchorX: lastPoint.x,
 				anchorY: lastPoint.y,
 				y: lastPoint.y,
@@ -486,7 +501,7 @@ export function computeLineChartLayout(
 		});
 	}
 
-	const endLabels = resolveEndLabels(pendingLabels, plotTop, plotBottom, plotRight, options.minLabelGap);
+	const endLabels = resolveEndLabels(pendingLabels, plotTop, plotBottom, plotRight, options.minLabelGap, wrapExtraY);
 	const series: LayoutSeries[] = preliminarySeries.map((s, idx) => ({
 		...s,
 		endLabel: endLabels.get(idx) ?? null,
@@ -552,48 +567,4 @@ export function computeLineChartLayout(
 		series,
 		breaks,
 	};
-}
-
-/** Deterministic key for a chart's ordered break list (used to match a shared panel). */
-export function chartBreakSignature(breaks: readonly LayoutBreak[]): string {
-	return breaks
-		.map((b) => `${b.number}|${b.fromDate}|${b.toDate}|${b.isShared ? "*" : b.seriesLabels.join(",")}|${b.reason}`)
-		.join("||");
-}
-
-/** Find a non-empty break list shared identically by at least two charts in a group. */
-export function findSharedChartBreaks(
-	seriesLists: readonly (readonly ChartSeriesInput[])[],
-	timelineDates?: readonly string[],
-): { readonly breaks: readonly LayoutBreak[]; readonly signature: string } {
-	if (seriesLists.length < 2) return { breaks: [], signature: "" };
-	const opts: ChartLayoutOptions = {
-		width: 460,
-		height: 190,
-		padLeft: 34,
-		padRight: 172,
-		padTop: 24,
-		padBottom: 28,
-		minLabelGap: 17,
-		minTickGap: 36,
-		timelineDates,
-	};
-	const counts = new Map<string, { breaks: readonly LayoutBreak[]; count: number }>();
-	for (const list of seriesLists) {
-		const breaks = computeLineChartLayout(list, opts).breaks;
-		if (breaks.length === 0) continue;
-		const sig = chartBreakSignature(breaks);
-		const hit = counts.get(sig);
-		if (hit) hit.count++;
-		else counts.set(sig, { breaks, count: 1 });
-	}
-	let bestSig = "";
-	let best: { breaks: readonly LayoutBreak[]; count: number } | null = null;
-	for (const [sig, entry] of counts) {
-		if (entry.count >= 2 && (!best || entry.count > best.count)) {
-			bestSig = sig;
-			best = entry;
-		}
-	}
-	return best ? { breaks: best.breaks, signature: bestSig } : { breaks: [], signature: "" };
 }

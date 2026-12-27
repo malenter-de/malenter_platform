@@ -302,6 +302,17 @@ function buildChangesTableModel(params: {
 	const targetTimeline = firstHasComp ? timeline : timeline.slice(1);
 	if (targetTimeline.length === 0) return null;
 
+	const firstAppearanceByParty = new Map<string, number>();
+	for (const [tIdx, el] of timeline.entries()) {
+		for (const opt of optsFor(el.slug)) {
+			if (!opt.party_key) continue;
+			if ((opt.share_percent !== null || opt.votes !== null) && !firstAppearanceByParty.has(opt.party_key)) {
+				firstAppearanceByParty.set(opt.party_key, tIdx);
+			}
+		}
+	}
+	const timelineIdxBySlug = new Map(timeline.map((e, idx) => [e.slug, idx]));
+
 	let anyNumeric = false;
 	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
 	const stoodCountBySlug = new Map<string, number>();
@@ -374,9 +385,14 @@ function buildChangesTableModel(params: {
 			if (!hasVal && reasonText) {
 				recordReason(col.slug, col.label, s.party.short_name, reasonText);
 			}
+			const elIdx = timelineIdxBySlug.get(col.slug) ?? 0;
+			const firstIdx = firstAppearanceByParty.get(s.party.key);
+			const appearedEarlier = firstIdx !== undefined && firstIdx < elIdx;
 			const statusWord = !hasVal
 				? isNewPartyReason(opt.comparison.reason)
-					? t.charts.glSlotNew
+					? appearedEarlier
+						? t.charts.glSlotReturned
+						: t.charts.glSlotNew
 					: t.charts.glSlotNotStated
 				: null;
 			return {

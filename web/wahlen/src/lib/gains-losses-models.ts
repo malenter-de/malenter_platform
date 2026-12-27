@@ -171,6 +171,20 @@ export function buildGainsLossesModel(params: {
 	const barElections = firstHasComp ? timeline : timeline.slice(1);
 	const latestTimelineSlug = timeline.at(-1)?.slug ?? "";
 
+	// Track first timeline index where each party appeared so a party returning
+	// after a gap is marked "returned" ("wieder dabei"), never "new" ("neu").
+	const firstAppearanceByParty = new Map<string, number>();
+	for (const [tIdx, el] of timeline.entries()) {
+		const opts = getContestOptions(detailsBySlug?.get(el.slug), activeContest, placeSlug);
+		for (const opt of opts) {
+			if (!opt.party_key || !unfoldedKeys.has(opt.party_key)) continue;
+			if ((opt.share_percent !== null || opt.votes !== null) && !firstAppearanceByParty.has(opt.party_key)) {
+				firstAppearanceByParty.set(opt.party_key, tIdx);
+			}
+		}
+	}
+	const timelineIdxBySlug = new Map(timeline.map((e, idx) => [e.slug, idx]));
+
 	const optionsByElection = new Map<string, ReadonlyMap<string, OptionResult>>();
 	const stoodCountByElection = new Map<string, number>();
 	let hasAnyPoints = false;
@@ -267,9 +281,16 @@ export function buildGainsLossesModel(params: {
 
 			const reasonObj = opt.comparison.reason;
 			const reasonText = reasonObj ? reasonObj[locale] : null;
-			const missingStatus: GainsLossesSlotStatus = isNewPartyReason(reasonObj) ? "new" : "not_stated";
+			const elIdx = timelineIdxBySlug.get(el.slug) ?? 0;
+			const firstIdx = firstAppearanceByParty.get(s.party.key);
+			const appearedEarlier = firstIdx !== undefined && firstIdx < elIdx;
+			const missingStatus: GainsLossesSlotStatus = isNewPartyReason(reasonObj)
+				? appearedEarlier
+					? "returned"
+					: "new"
+				: "not_stated";
 			const missingAria =
-				missingStatus === "new"
+				missingStatus === "new" || missingStatus === "returned"
 					? fill(t.charts.glSlotNewAria, { year: el.year })
 					: fill(t.charts.glSlotNotStatedAria, { year: el.year });
 

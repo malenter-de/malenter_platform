@@ -172,7 +172,7 @@ function isSquare(shape: MarkerShape): boolean {
 							<tspan
 								class="end-label-name"
 								x={s.endLabel.nameLines.length > 1 ? s.endLabel.labelX : undefined}
-								dy={lineIdx === 0 ? "0" : "1.4em"}
+								dy={lineIdx === 0 ? "0" : "1.2em"}
 							>
 								{line}
 							</tspan>
@@ -182,7 +182,7 @@ function isSquare(shape: MarkerShape): boolean {
 						{/if}
 						{#if s.endLabel.yearSuffix}
 							{#if s.endLabel.yearOnNewLine}
-								<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.4em">{s.endLabel.yearSuffix}</tspan>
+								<tspan class="end-label-year" x={s.endLabel.labelX} dy="1.2em">{s.endLabel.yearSuffix}</tspan>
 							{:else}
 								<tspan class="end-label-year"> {s.endLabel.yearSuffix}</tspan>
 							{/if}

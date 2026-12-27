@@ -1,8 +1,9 @@
 <script lang="ts">
 // "Gewinne und Verluste von Wahl zu Wahl" small-multiples diverging-bar chart.
-// Renders one small field per unfolded party on one shared symmetric scale,
-// with server-rendered SVGs for percentage points and votes.
-// Syncs chosen party and chosen year with LineChart inside [data-chart-scope].
+// Up to 8 elections: every bar prints its value and year using the full width
+// without a redundant Y-axis scale. Above 8 elections: prints the shared
+// symmetric Y scale, thins years, and shows a hollow zero-line mark for
+// uncompared slots (explained once below).
 
 import { copy } from "../copy/index.ts";
 import { formatSignedCount, formatSignedDecimal } from "../lib/format.ts";
@@ -33,12 +34,12 @@ const ppLayout = $derived(
 		? computeGainsLossesLayout(model.pointsFields, {
 				width: 330,
 				height: 164,
-				padLeft: 42,
+				padLeft: 44,
 				padRight: 10,
-				padTop: 30,
-				padBottom: 34,
+				padTop: 26,
+				padBottom: 36,
 				scaleMode: "points",
-				minTickGap: 46,
+				minTickGap: 48,
 				formatTick: (v) => (v === 0 ? "0" : formatSignedDecimal(v, locale)),
 			})
 		: null,
@@ -49,27 +50,25 @@ const votesLayout = $derived(
 		? computeGainsLossesLayout(model.votesFields, {
 				width: 330,
 				height: 164,
-				padLeft: 48,
+				padLeft: 50,
 				padRight: 10,
-				padTop: 30,
-				padBottom: 34,
+				padTop: 26,
+				padBottom: 36,
 				scaleMode: "count",
-				minTickGap: 46,
+				minTickGap: 48,
 				formatTick: (v) => (v === 0 ? "0" : formatSignedCount(v, locale)),
 			})
 		: null,
 );
-
-const notStatedLines = $derived(locale === "de" ? (["keine", "Angabe"] as const) : (["not", "stated"] as const));
-const notStatedShort = $derived(locale === "de" ? "k. A." : "n/a");
 </script>
 
-{#snippet renderFieldSvg(layout: GainsLossesLayout, field: LayoutGainsLossesField, unitLabel: string)}
+{#snippet renderFieldSvg(layout: GainsLossesLayout, field: LayoutGainsLossesField, unitLabel: string, isVotes: boolean)}
 	{@const descId = `${field.id.replace(/[^a-zA-Z0-9_-]/g, "-")}-desc`}
 	{@const barsSummary = field.bars.map((b) => b.ariaLabel).join("; ")}
 	<svg
 		class="gl-svg"
 		class:is-dense={layout.isDense}
+		class:is-votes={isVotes}
 		viewBox={`0 0 ${layout.width} ${layout.height}`}
 		role="img"
 		aria-label={fill(ct.glFieldAria, { party: field.label, unit: unitLabel })}
@@ -77,22 +76,32 @@ const notStatedShort = $derived(locale === "de" ? "k. A." : "n/a");
 	>
 		<desc id={descId}>{barsSummary}</desc>
 		<g class="gl-grid" aria-hidden="true">
-			{#each layout.yTicks as tick (tick.value)}
+			{#if layout.showYAxis}
+				{#each layout.yTicks as tick (tick.value)}
+					<line
+						class="gl-grid-line"
+						class:gl-zero-line={tick.value === 0}
+						x1={layout.plotLeft}
+						x2={layout.plotRight}
+						y1={tick.y}
+						y2={tick.y}
+					/>
+					<text class="gl-axis-y tnum" x={layout.yTickLabelX} y={tick.y} dy="0.34em" text-anchor="end">
+						{tick.label}
+					</text>
+				{/each}
+				<text class="gl-axis-unit" x={layout.plotLeft} y={layout.yUnitY} text-anchor="start">{unitLabel}</text>
+			{:else}
 				<line
-					class="gl-grid-line"
-					class:gl-zero-line={tick.value === 0}
+					class="gl-grid-line gl-zero-line"
 					x1={layout.plotLeft}
 					x2={layout.plotRight}
-					y1={tick.y}
-					y2={tick.y}
+					y1={layout.zeroY}
+					y2={layout.zeroY}
 				/>
-				<text class="gl-axis-y tnum" x={layout.yTickLabelX} y={tick.y} dy="0.34em" text-anchor="end">
-					{tick.label}
-				</text>
-			{/each}
-			<text class="gl-axis-unit" x={layout.plotLeft} y={layout.yUnitY} text-anchor="start">{unitLabel}</text>
+			{/if}
 
-			{#each layout.fields.find((f) => f.id === field.id)?.xTicks ?? [] as tick (tick.key)}
+			{#each field.xTicks as tick (tick.key)}
 				<text
 					class="gl-axis-x tnum"
 					class:is-chosen-year={tick.key === model.defaultYearKey}
@@ -120,27 +129,38 @@ const notStatedShort = $derived(locale === "de" ? "k. A." : "n/a");
 							class="gl-val tnum"
 							class:is-always={bar.alwaysShowLabel}
 							class:is-extreme={bar.isExtreme}
-							x={bar.cx}
+							x={bar.labelX}
 							y={bar.labelY}
 							text-anchor="middle"
 						>
 							{bar.valueText}
 						</text>
-					{:else if bar.status === "new"}
-						<text class="gl-missing-word" x={bar.cx} y={layout.zeroY} dy="-0.45em" text-anchor="middle">
-							{ct.glSlotNew}
-						</text>
-					{:else if bar.status === "not_stated"}
-						{#if layout.compactMissingWords}
+					{:else if bar.status === "new" || bar.status === "returned" || bar.status === "not_stated"}
+						{#if layout.isDense}
+							<circle class="gl-missing-mark" cx={bar.cx} cy={layout.zeroY} r="3.2" aria-hidden="true" />
+						{:else if bar.status === "new"}
 							<text class="gl-missing-word" x={bar.cx} y={layout.zeroY} dy="-0.45em" text-anchor="middle">
-								{notStatedShort}
+								{ct.glSlotNew}
 							</text>
+						{:else if bar.status === "returned"}
+							{#if ct.glSlotReturnedLines.length > 1}
+								<text class="gl-missing-word" x={bar.cx} y={layout.missingLine1Y} text-anchor="middle">
+									{ct.glSlotReturnedLines[0]}
+								</text>
+								<text class="gl-missing-word" x={bar.cx} y={layout.missingLine2Y} text-anchor="middle">
+									{ct.glSlotReturnedLines[1]}
+								</text>
+							{:else}
+								<text class="gl-missing-word" x={bar.cx} y={layout.zeroY} dy="-0.45em" text-anchor="middle">
+									{ct.glSlotReturned}
+								</text>
+							{/if}
 						{:else}
 							<text class="gl-missing-word" x={bar.cx} y={layout.missingLine1Y} text-anchor="middle">
-								{notStatedLines[0]}
+								{ct.glSlotNotStatedLines[0]}
 							</text>
 							<text class="gl-missing-word" x={bar.cx} y={layout.missingLine2Y} text-anchor="middle">
-								{notStatedLines[1]}
+								{ct.glSlotNotStatedLines[1]}
 							</text>
 						{/if}
 					{:else}
@@ -243,17 +263,24 @@ const notStatedShort = $derived(locale === "de" ? "k. A." : "n/a");
 
 					{#if ppField}
 						<div data-gl-unit-panel="pp">
-							{@render renderFieldSvg(ppLayout, ppField, ct.glAxisPointsUnit)}
+							{@render renderFieldSvg(ppLayout, ppField, ct.glAxisPointsUnit, false)}
 						</div>
 					{/if}
 					{#if votesLayout && votesField}
 						<div data-gl-unit-panel="votes" hidden>
-							{@render renderFieldSvg(votesLayout, votesField, ct.glAxisVotesUnit)}
+							{@render renderFieldSvg(votesLayout, votesField, ct.glAxisVotesUnit, true)}
 						</div>
 					{/if}
 				</figure>
 			{/each}
 		</div>
+
+		{#if ppLayout.isDense && model.reasons.length > 0}
+			<p class="gl-missing-legend" data-gl-missing-legend>
+				<span class="gl-missing-swatch" aria-hidden="true"></span>
+				{ct.glMissingMarkLegend}
+			</p>
+		{/if}
 
 		{#if model.reasons.length > 0}
 			<div class="breaks-panel gl-reasons" data-gl-reasons>

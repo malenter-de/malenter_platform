@@ -411,11 +411,11 @@ test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with 
 		metrics.maxRow <= 210,
 		`Expected compact election row height <= 210 px at 375 px, got ${metrics.maxRow} px`,
 	);
-	// Measured ~8764 px at 375 px including interactive year readout, 6-party
-	// "Gewinne und Verluste" stacked cards, and folded place changes table.
+	// L5: measured 8776 px at 375 px + 5% (9215 px), including interactive year
+	// readout, 6-party "Gewinne und Verluste" cards, and folded place changes table.
 	assert.ok(
-		metrics.scrollHeight < 8900,
-		`Expected fixture /ort/oberdorf/ < 8900 px at 375 px, got ${metrics.scrollHeight} px`,
+		metrics.scrollHeight <= 9215,
+		`Expected fixture /ort/oberdorf/ <= 9215 px at 375 px, got ${metrics.scrollHeight} px`,
 	);
 });
 

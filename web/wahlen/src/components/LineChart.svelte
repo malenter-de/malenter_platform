@@ -10,7 +10,8 @@
 // - Complete without script and in print.
 
 import { copy } from "../copy/index.ts";
-import { type ChartSeriesInput, chartBreakSignature, computeLineChartLayout } from "../lib/chart-layout.ts";
+import { chartBreakSignature } from "../lib/chart-breaks.ts";
+import { type ChartSeriesInput, computeLineChartLayout } from "../lib/chart-layout.ts";
 import type { InteractiveChartModel } from "../lib/chart-readout-models.ts";
 import { formatCount } from "../lib/format.ts";
 import type { LineChartBreakAnnotations } from "../lib/term-annotations.ts";
@@ -87,22 +88,27 @@ const defaultYearKey = $derived(isInteractive && interactive ? interactive.defau
 const targetMode = $derived(isInteractive && interactive ? interactive.targetMode : "election");
 
 const WIDE_OPTS = $derived({
-	width: compact ? 340 : paired ? 480 : isInteractive ? 560 : 680,
+	width: compact ? 340 : paired ? 480 : isInteractive ? 620 : 680,
 	height: compact ? 186 : paired ? 190 : isInteractive ? 276 : 284,
-	padLeft: compact ? 30 : 36,
-	padRight: compact ? 168 : paired ? 204 : isInteractive ? 172 : 224,
+	padLeft: compact ? 30 : 34,
+	padRight: compact ? 168 : paired ? 204 : isInteractive ? 140 : 224,
+	fitPadRight: isInteractive,
+	endLabelCharWidth: 8.6,
+	minPadRight: 86,
+	maxPadRight: 208,
 	padTop: 28,
 	padBottom: 32,
-	minLabelGap: paired ? 21 : 18,
+	minLabelGap: paired ? 21 : isInteractive ? 22 : 18,
+	wrapExtraY: isInteractive ? 22 : 18,
 	minTickGap: compact ? 42 : 40,
-	maxLabelChars: compact ? 18 : isInteractive ? 18 : 24,
-	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : isInteractive ? 16 : 22,
+	maxLabelChars: compact ? 18 : isInteractive ? 16 : 24,
+	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : isInteractive ? 14 : 22,
 	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
 	yearTargets,
-	minHitWidth: 26,
+	minHitWidth: 32,
 });
 
 const NARROW_LIMIT = 6;
@@ -112,26 +118,35 @@ const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? ser
 const NARROW_OPTS = $derived({
 	width: isInteractive ? 300 : 266,
 	height: compact ? 196 : paired ? 192 : 244,
-	padLeft: isInteractive ? 30 : 28,
-	padRight: paired ? 152 : isInteractive ? 110 : 154,
+	padLeft: isInteractive ? 24 : 28,
+	padRight: paired ? 152 : isInteractive ? 84 : 154,
+	fitPadRight: isInteractive,
+	endLabelCharWidth: 7.8,
+	minPadRight: 60,
+	maxPadRight: interactive?.isTurnout ? 104 : 88,
 	padTop: 28,
 	padBottom: 32,
-	minLabelGap: paired ? 20 : 18,
+	minLabelGap: paired ? 20 : isInteractive ? 20 : 18,
+	wrapExtraY: 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 17 : isInteractive ? 13 : 16,
-	maxLabelSecondLineChars: isInteractive ? 11 : 12,
+	maxLabelChars: paired ? 17 : isInteractive ? (interactive?.isTurnout ? 13 : 10) : 16,
+	maxLabelSecondLineChars: isInteractive ? (interactive?.isTurnout ? 11 : 10) : 12,
 	wrapLabels: true,
 	hideEndLabelValues: isInteractive,
 	yMaxFloor: 20,
 	forceYMax,
 	timelineDates,
 	yearTargets,
-	minHitWidth: 28,
+	minHitWidth: 36,
 });
 
 const wideLayout = $derived(computeLineChartLayout(series, WIDE_OPTS));
 const narrowLayout = $derived(
-	computeLineChartLayout(narrowPrimarySeries, { ...NARROW_OPTS, canonicalBreaks: wideLayout.breaks }),
+	computeLineChartLayout(narrowPrimarySeries, {
+		...NARROW_OPTS,
+		forceYMax: forceYMax ?? wideLayout.yMax,
+		canonicalBreaks: wideLayout.breaks,
+	}),
 );
 
 const votesSeries = $derived(isInteractive && interactive ? interactive.votesSeries : null);
@@ -150,7 +165,7 @@ const wideVotesLayout = $derived(
 	votesSeries
 		? computeLineChartLayout(votesSeries, {
 				...WIDE_OPTS,
-				padLeft: 46,
+				padLeft: 44,
 				yScaleMode: "count",
 				formatYTick: formatCountTick,
 				forceYMax: undefined,
@@ -161,10 +176,10 @@ const narrowVotesLayout = $derived(
 	narrowPrimaryVotes && wideVotesLayout
 		? computeLineChartLayout(narrowPrimaryVotes, {
 				...NARROW_OPTS,
-				padLeft: 40,
+				padLeft: 38,
 				yScaleMode: "count",
 				formatYTick: formatCountTick,
-				forceYMax: undefined,
+				forceYMax: wideVotesLayout.yMax,
 				canonicalBreaks: wideVotesLayout.breaks,
 			})
 		: null,
@@ -235,26 +250,22 @@ const foldedNarrowLayout = $derived(
 		: null,
 );
 
+const NARROW_EXTRA_BASE = $derived({
+	...NARROW_OPTS,
+	width: isInteractive ? 300 : 242,
+	height: 196,
+	padLeft: 24,
+	padRight: isInteractive ? 78 : 144,
+	maxLabelChars: isInteractive ? 10 : 16,
+	maxLabelSecondLineChars: isInteractive ? 10 : 11,
+	styleOffset: NARROW_LIMIT,
+});
+
 const narrowExtraLayout = $derived(
 	narrowExtraSeries.length > 0
 		? computeLineChartLayout(narrowExtraSeries, {
-				width: isInteractive ? 300 : 242,
-				height: 196,
-				padLeft: isInteractive ? 30 : 24,
-				padRight: isInteractive ? 110 : 144,
-				padTop: 28,
-				padBottom: 32,
-				minLabelGap: 18,
-				minTickGap: 48,
-				maxLabelChars: isInteractive ? 13 : 16,
-				maxLabelSecondLineChars: 11,
-				wrapLabels: true,
-				hideEndLabelValues: isInteractive,
-				yMaxFloor: 20,
-				forceYMax,
-				timelineDates,
-				yearTargets,
-				styleOffset: NARROW_LIMIT,
+				...NARROW_EXTRA_BASE,
+				forceYMax: forceYMax ?? wideLayout.yMax,
 				canonicalBreaks: wideLayout.breaks,
 			})
 		: null,
@@ -263,23 +274,11 @@ const narrowExtraLayout = $derived(
 const narrowExtraVotesLayout = $derived(
 	narrowExtraVotes.length > 0 && wideVotesLayout
 		? computeLineChartLayout(narrowExtraVotes, {
-				width: 300,
-				height: 196,
-				padLeft: 40,
-				padRight: 110,
-				padTop: 28,
-				padBottom: 32,
-				minLabelGap: 18,
-				minTickGap: 48,
-				maxLabelChars: 13,
-				maxLabelSecondLineChars: 11,
-				wrapLabels: true,
-				hideEndLabelValues: true,
+				...NARROW_EXTRA_BASE,
+				padLeft: 38,
 				yScaleMode: "count",
 				formatYTick: formatCountTick,
-				timelineDates,
-				yearTargets,
-				styleOffset: NARROW_LIMIT,
+				forceYMax: wideVotesLayout.yMax,
 				canonicalBreaks: wideVotesLayout.breaks,
 			})
 		: null,

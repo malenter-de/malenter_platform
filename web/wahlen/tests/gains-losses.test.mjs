@@ -160,9 +160,8 @@ test("GainsLosses layout shares one symmetric scale across fields and keeps null
 		GL_BASE_OPTS,
 	);
 
-	assert.equal(layout.yTicks.length, 3);
-	assert.equal(layout.yTicks[0].value, -layout.yTicks[2].value, "Scale is symmetric around zero");
-	assert.equal(layout.yTicks[1].value, 0);
+	assert.equal(layout.showYAxis, false, "H1: <= 8 bars omit Y-axis numbers/lines/unit");
+	assert.equal(layout.yTicks.length, 0);
 	assert.ok(layout.yMax >= 11.4, "Shared scale covers the largest magnitude across all fields");
 
 	const zeroBar = layout.fields[0].bars[0];
@@ -199,6 +198,9 @@ test("16-election 50-year layout thins ticks cleanly, marks extremes in dense mo
 		GL_BASE_OPTS,
 	);
 	assert.equal(gl.isDense, true, "16 elections in 330px card enters dense label mode");
+	assert.equal(gl.showYAxis, true, "H1: > 8 bars print the shared symmetric Y scale");
+	assert.equal(gl.yTicks.length, 3);
+	assert.equal(gl.yTicks[0].value, -gl.yTicks[2].value, "Dense Y scale is symmetric around zero");
 	const alwaysVisible = gl.fields[0].bars.filter((b) => b.alwaysShowLabel);
 	assert.equal(alwaysVisible.length, 2, "Dense mode keeps only largest gain and largest loss always visible");
 	assert.equal(alwaysVisible[0].key, `e-${years[5]}`);
