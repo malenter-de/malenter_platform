@@ -358,6 +358,23 @@ test("0.0 share with positive votes displays '< 0,1 %' on bars and places table 
 	assert.ok(csv.includes(",0,1,"), "Places CSV must keep raw 0 share figure");
 });
 
+test("L5: removed bar comparison line leaves no dead comparison exports or fields", async () => {
+	const viewModels = await import("../src/lib/view-models.ts");
+	const termAnnotations = await import("../src/lib/term-annotations.ts");
+	assert.equal("resolveComparisonBanner" in viewModels, false, "resolveComparisonBanner must be removed");
+	assert.equal("annotateBarItems" in termAnnotations, false, "annotateBarItems must be removed");
+
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: await getElection(FIXTURE_ARS, "bundestagswahl-2025"),
+	}));
+	const contest = pickLeadingContest(detail);
+	assert.ok(contest);
+	const bars = buildBarItems(contest, catalogue.parties, "de");
+	assert.equal("comparisonText" in bars[0], false, "BarItem must not carry comparisonText");
+	assert.equal("comparisonReason" in bars[0], false, "BarItem must not carry comparisonReason");
+});
+
 test("M2 & L3: formatHomeTurnoutLine with basis=unknown and null turnout_percent reports voters and unstated postal basis", () => {
 	const contest = {
 		kind: "single",
