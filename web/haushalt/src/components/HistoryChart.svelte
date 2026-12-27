@@ -1,9 +1,9 @@
 <script lang="ts">
 // Unified build-time SVG line chart for `/verlauf/` and `/en/trend/`.
-// Supports one or two stacked zero-baseline panels on a shared year axis whose
-// geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
-// `StepSeriesChart.svelte` so every year stands directly below itself across
-// all four questions. Interrupts lines at every documented break and gap,
+// Supports one or two stacked zero-baseline panels on a year axis whose
+// frame geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
+// `StepSeriesChart.svelte`, so charts sharing the same year span align
+// vertically while each chart ends where its own data end. Interrupts lines at every documented break and gap,
 // labels gaps with a word (never 0), renders distinct shapes/dashes per series
 // and source (never joining two sources or connecting planned values to
 // results), and prints verbatim break sentences directly below the chart.
@@ -12,7 +12,7 @@
 
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import { buildGapLabelGroups, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
+import { assignBreakLabelRows, buildGapLabelGroups, SHARED_NARROW_PAD_LEFT } from "../lib/label-rows.ts";
 import type { HistoryChartModel, HistoryPoint } from "../lib/statement.ts";
 
 interface Props {
@@ -156,19 +156,48 @@ function buildHistoryLayout(isNarrow: boolean) {
 	const shownBadgeYears = new Set<number>();
 
 	let cursorY = 0;
+	const breakCharW = isNarrow ? 14 : 8.5;
+	const breakMinGap = isNarrow ? 4 : 3;
+	const breakRowStep = isNarrow ? 20 : 14;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
 		const titleLines = wrapPanelTitle(panel.title, isNarrow ? 16 : 48);
 		const titleExtraH = Math.max(0, titleLines.length - 1) * (isNarrow ? 26 : 18);
 		const titleOffset = titleLines.length > 0 ? (isNarrow ? 34 : 26) + titleExtraH : 6;
-		const breakOffset = panel.breaks.length > 0 || panel.gapRange ? (isNarrow ? 38 : 32) : 14;
-		const padTop = cursorY + titleOffset + breakOffset;
-		const panelBottom = cursorY + basePanelHeight + titleExtraH - (isLast ? padBottom : 14);
 
-		const maxTick = panel.yTicks.length > 0 ? Math.max(...panel.yTicks.map((t) => t.value)) : 100;
+		// Precompute break horizontal positions so colliding neighbouring numbers stagger onto two heights (S1).
+		const rawBreakItems = panel.breaks.map((b) => {
+			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
+			const num = breakNumByYear.get(b.year) ?? null;
+			const showBadge = num !== null && !shownBadgeYears.has(b.year);
+			if (showBadge) shownBadgeYears.add(b.year);
+			return {
+				id: b.year,
+				year: b.year,
+				num,
+				showBadge,
+				x,
+				text: num !== null ? String(num) : "",
+			};
+		});
+		const breakRowLayout = assignBreakLabelRows(
+			rawBreakItems.filter((item) => item.num !== null),
+			breakCharW,
+			breakMinGap,
+		);
+		const breakRowByYear = new Map(breakRowLayout.items.map((item) => [item.year, item.row]));
+		const extraBreakHeight = breakRowLayout.rowCount > 1 ? (breakRowLayout.rowCount - 1) * breakRowStep : 0;
+
+		const breakOffset = (panel.breaks.length > 0 || panel.gapRange ? (isNarrow ? 38 : 32) : 14) + extraBreakHeight;
+		const padTop = cursorY + titleOffset + breakOffset;
+		const panelBottom = cursorY + basePanelHeight + titleExtraH + extraBreakHeight - (isLast ? padBottom : 14);
+
+		const minTick = panel.yTicks.length > 0 ? Math.min(0, ...panel.yTicks.map((t) => t.value)) : 0;
+		const maxTick = panel.yTicks.length > 0 ? Math.max(0, ...panel.yTicks.map((t) => t.value)) : 100;
 		const yScale = scaleLinear()
-			.domain([0, maxTick <= 0 ? 100 : maxTick])
+			.domain([minTick, maxTick <= minTick ? minTick + 100 : maxTick])
 			.range([panelBottom, padTop]);
+		const zeroY = Math.round(yScale(0) * 10) / 10;
 
 		const lineGen = line<HistoryPoint>()
 			.defined((d) => d.value !== null)
@@ -181,17 +210,14 @@ function buildHistoryLayout(isNarrow: boolean) {
 			y: Math.round(yScale(yt.value) * 10) / 10,
 		}));
 
-		const breakLines = panel.breaks.map((b) => {
-			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
-			const num = breakNumByYear.get(b.year) ?? null;
-			const showBadge = num !== null && !shownBadgeYears.has(b.year);
-			if (showBadge) shownBadgeYears.add(b.year);
+		const breakLines = rawBreakItems.map((item) => {
+			const row = breakRowByYear.get(item.year) ?? 0;
 			return {
-				year: b.year,
-				num,
-				showBadge,
-				x,
-				labelY: padTop - 10,
+				year: item.year,
+				num: item.num,
+				showBadge: item.showBadge,
+				x: item.x,
+				labelY: padTop - 10 - row * breakRowStep,
 			};
 		});
 
@@ -284,7 +310,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		}
 
 		const titleY = cursorY + (isNarrow ? 24 : 20);
-		cursorY += basePanelHeight + titleExtraH + (isLast ? 0 : panelGap);
+		cursorY += basePanelHeight + titleExtraH + extraBreakHeight + (isLast ? 0 : panelGap);
 		return {
 			id: panel.id,
 			title: panel.title,
@@ -292,6 +318,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 			titleY,
 			padTop,
 			panelBottom,
+			zeroY,
 			gridTicks,
 			breakLines,
 			gapTicks,
@@ -448,8 +475,8 @@ const descId = $derived(`${idPrefix}-desc`);
 					<line
 						x1={layout.padLeft}
 						x2={layout.width - layout.padRight}
-						y1={panel.panelBottom}
-						y2={panel.panelBottom}
+						y1={panel.zeroY}
+						y2={panel.zeroY}
 						class="chart-axis"
 					/>
 
@@ -612,8 +639,8 @@ const descId = $derived(`${idPrefix}-desc`);
 					<line
 						x1={narrowLayout.padLeft}
 						x2={narrowLayout.width - narrowLayout.padRight}
-						y1={panel.panelBottom}
-						y2={panel.panelBottom}
+						y1={panel.zeroY}
+						y2={panel.zeroY}
 						class="chart-axis"
 					/>
 
@@ -739,7 +766,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	{#if layout.numberedBreakNotes.length > 0}
 		<ol class="history-break-notes" data-chart-break-notes>
 			{#each layout.numberedBreakNotes as note (`${note.num}-${note.year}`)}
-				<li data-break-note-num={note.num} data-break-note-year={note.year}>
+				<li id={`${idPrefix}-break-${note.num}`} data-break-note-num={note.num} data-break-note-year={note.year}>
 					<span class="break-num-badge tnum" aria-hidden="true">{note.num}</span>
 					<strong class="tnum">{note.year}:</strong> {note.text}
 				</li>

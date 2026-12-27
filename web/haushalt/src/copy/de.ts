@@ -1056,6 +1056,7 @@ export const de = {
 		unifiedLeadResult: "Ergebnis",
 		unifiedLeadDebt: "Schulden",
 		unifiedLeadCash: "Kassenbestand",
+		unifiedLeadReserves: "Rücklagen",
 		unifiedLeadTaxesBoth: "Steuern und Steuersätze",
 		unifiedLeadTaxesOnly: "Steuern",
 		unifiedLeadTaxRatesOnly: "Steuersätze",
@@ -1065,8 +1066,11 @@ export const de = {
 			"Einnahmen, Ausgaben, Ergebnis und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
 		unifiedLeadBudgetOnlyWithCash:
 			"Einnahmen, Ausgaben, Ergebnis, Kassenbestand und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
+		unifiedLeadBudgetOnlyWithCashAndReserves:
+			"Einnahmen, Ausgaben, Ergebnis, Kassenbestand, Rücklagen und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
 		jumpResult: "Haushaltsergebnis",
 		jumpCash: "Kasse",
+		jumpReserves: "Rücklagen",
 		jumpTaxesCombined: "Steuern & Steuersätze",
 		jumpTasks: "Aufgaben",
 		taxesJumpLinkLabel: "Steuern über die Jahre",
@@ -3272,7 +3276,7 @@ export const de = {
 				questions: [
 					{
 						text: "Wie hoch sind die Schulden von {municipality}, wie viel Zinsen fallen an und welche neuen Kredite sind geplant?",
-						files: ["overview"],
+						files: ["debt"],
 						contentTags: ["debt", "loans", "interest"],
 					},
 					{
@@ -3337,9 +3341,15 @@ export const de = {
 		endOfFile: "Ende der Datei",
 		files: {
 			overview: {
-				title: "Überblick, Jahre und Schulden",
-				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Lücken und weitere Dateien.",
-				promptLabel: "Überblick, alle Jahre, Schulden, Kredite",
+				title: "Überblick und alle Jahre",
+				description: "Alle Haushaltsjahre, Kassenbestand, Kurzstand Schulden/Rücklagen, Lücken und weitere Dateien.",
+				promptLabel: "Überblick, alle Jahre, Kasse",
+			},
+			debt: {
+				title: "Schulden, Kredite, Zinsen und Rücklagen",
+				description:
+					"Schuldenstand (Abschluss/Plan und Statistik), neue Kredite, Tilgung, Zinsen, Eigenkapital und Rücklagen.",
+				promptLabel: "Schulden, Kredite, Zinsen, Rücklagen",
 			},
 			taxes: {
 				title: "Steuern, Umlagen und Zuweisungen",
@@ -3378,6 +3388,26 @@ export const de = {
 				promptLabel: "Begriffe und Glossar",
 			},
 		} satisfies Record<BriefTopicId, { title: string; description: string; promptLabel: string }>,
+		filesOverviewNoReserves: {
+			title: "Überblick und alle Jahre",
+			description: "Alle Haushaltsjahre, Kassenbestand, Kurzstand Schulden, Lücken und weitere Dateien.",
+			promptLabel: "Überblick, alle Jahre, Kasse",
+		},
+		filesDebtNoSchedules: {
+			title: "Schulden, Kredite und Zinsen",
+			description: "Schuldenstand laut Statistik, neue Kredite, Tilgung und Zinsen.",
+			promptLabel: "Schulden, Kredite, Zinsen",
+		},
+		filesDebtScheduleNoReserves: {
+			title: "Schulden, Kredite und Zinsen",
+			description: "Schuldenstand (Abschluss/Plan und Statistik), neue Kredite, Tilgung und Zinsen.",
+			promptLabel: "Schulden, Kredite, Zinsen",
+		},
+		filesDebtNoScheduleWithReserves: {
+			title: "Schulden, Kredite, Zinsen und Rücklagen",
+			description: "Schuldenstand laut Statistik, neue Kredite, Tilgung, Zinsen, Eigenkapital und Rücklagen.",
+			promptLabel: "Schulden, Kredite, Zinsen, Rücklagen",
+		},
 		sec3Heading: "Wichtige Begriffe (je ein Satz)",
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
@@ -3393,11 +3423,20 @@ export const de = {
 		overviewSections: {
 			years: "Jahre",
 			cash: "Kassenbestand",
+			debtSummary: "Schulden/Rücklagen (Kurzstand)",
+			debtOnlySummary: "Schulden (Kurzstand)",
+			reserves: "Rücklagen",
 			loans: "Kredite/Zinsen",
+			scheduleDebt: "Schulden (Abschluss/Plan)",
 			debt: "Schulden",
 			gaps: "Lücken",
 			sources: "Quellen",
 		},
+		secOverviewDebtSummaryHeading: "Schulden und Rücklagen (Kurzstand)",
+		secOverviewDebtOnlySummaryHeading: "Schulden (Kurzstand)",
+		secOverviewDebtMoreLink:
+			"Alle Tabellen zu Schulden, neuen Krediten, Tilgung, Zinsen, Eigenkapital und Rücklagen: {path}",
+		secOverviewDebtOnlyMoreLink: "Alle Tabellen zu Schulden, neuen Krediten, Tilgung und Zinsen: {path}",
 		unassignedAreaLabel: "Ohne Zuordnung",
 		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",
@@ -3519,6 +3558,22 @@ export const de = {
 		sec6DebtColSource: "Quelle",
 		sec6DebtPage: "Seitenpfad: {path} (langer Verlauf ab {firstYear}: {devPath})",
 		sec6NoDebtStatsNote: "Amtliche Schuldenstatistiken (Kernhaushalt) sind in dieser Veröffentlichung nicht enthalten.",
+		sec6ScheduleDebtHeading: "Schuldenstand laut Jahresabschlüssen und Haushaltsplan (Kernhaushalt und Betriebe)",
+		sec6ScheduleDebtColCoreLoans: "Investitionskredite",
+		sec6ScheduleDebtColCashLoans: "Kassenkredite",
+		sec6ScheduleDebtColCoreSum: "Summe Kernhaushalt",
+		sec6ScheduleDebtColPublicInst: "Kommunalunternehmen (>50 %, nicht addiert)",
+		sec6ScheduleDebtColEnterprises: "Eigenbetriebe (nicht addiert)",
+		sec6ScheduleDebtSources: "Quellen: {sources}",
+		sec6ScheduleDebtPage: "Langer Verlauf, Fälligkeiten und Tabelle: {devPath}",
+		secReservesHeading: "Eigenkapital, Rücklagen und Rückstellungen",
+		secReservesColYear: "Jahr",
+		secReservesColEquity: "Eigenkapital",
+		secReservesColGeneralReserve: "Allg. Rücklage",
+		secReservesColResultReserve: "Ergebnisrücklage",
+		secReservesColCarriedDeficit: "Vorgetr. Fehlbetrag",
+		secReservesColAnnualResult: "Jahresergebnis",
+		secReservesPath: "Verlauf und Tabelle: {path}",
 		sec7Heading: "Aufgabenbereiche und Produktgruppen",
 		sec7Intro:
 			"Ausgaben, eigene Einnahmen und Zuschuss (Ausgaben minus Einnahmen; positiv = aus allgemeinen Mitteln finanziert, negativ = Überschuss).",
@@ -3622,6 +3677,11 @@ export const de = {
 				sentence:
 					"Rücklagen und Eigenkapital stehen in der Bilanz im Jahresabschluss; den Kassenbestand zeigt das Portal getrennt.",
 			},
+			balanceSheetOnly: {
+				title: "Vollständige Bilanz",
+				sentence:
+					"Die vollständige Bilanz mit Vermögen und allen Schuldenposten zeigt das Portal nicht; sie steht im Jahresabschluss.",
+			},
 			staffPlan: {
 				title: "Stellenplan",
 				sentence: "Den Stellenplan zeigt das Portal nicht; er steht im Original-Haushaltsplan.",
@@ -3707,6 +3767,137 @@ export const de = {
 		csvColRow47: "Zeile 47 (EUR)",
 		csvColRow48: "Zeile 48 Endbestand (EUR)",
 		csvColNote: "Hinweis",
+		thirdPartyNote:
+			"Ein Teil des Geldes in der Kasse gehört anderen (fremde Finanzmittel): Ende {year} waren das {amount}.",
+		thirdPartyNotePlanned:
+			"Ein Teil des geplanten Geldes in der Kasse gehört anderen (fremde Finanzmittel): für Ende {year} sind {amount} eingeplant.",
+	},
+	schedules: {
+		rowLabels: {
+			core_loans: "Investitionskredite",
+			cash_loans: "Kassenkredite",
+			public_institutions_gt50: "Kommunalunternehmen (> 50 %)",
+			municipal_enterprises: "Eigenbetriebe und andere Sondervermögen",
+			companies: "Gesellschaften (> 50 %)",
+			credit_like: "Kreditähnliche Rechtsgeschäfte",
+			investment_loans: "Investitionskredite",
+			equity_total: "Eigenkapital gesamt",
+			general_reserve: "Allgemeine Rücklage",
+			result_reserve: "Ergebnisrücklage",
+			carried_forward_deficit: "Vorgetragener Fehlbetrag / Überschuss",
+			annual_result: "Jahresergebnis",
+			provisions_total: "Rückstellungen gesamt",
+			provisions_pensions: "Pensionsrückstellungen",
+			third_party_closing: "Fremde Finanzmittel (Endbestand)",
+		},
+		debt: {
+			sentenceAuditedPerResPlannedCash:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss), das sind {perResidentAmount} je Einwohnerin und Einwohner. Wird bis Ende {plannedYear} alles so gebaut und geliehen wie geplant, wären es {plannedAmount}, davon {plannedCashAmount} kurzfristige Kassenkredite.",
+			sentenceAuditedNoPerResPlannedCash:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss). Wird bis Ende {plannedYear} alles so gebaut und geliehen wie geplant, wären es {plannedAmount}, davon {plannedCashAmount} kurzfristige Kassenkredite.",
+			sentenceAuditedPerResPlannedNoCash:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss), das sind {perResidentAmount} je Einwohnerin und Einwohner. Wird bis Ende {plannedYear} alles so gebaut und geliehen wie geplant, wären es {plannedAmount}, ohne kurzfristige Kassenkredite.",
+			sentenceAuditedNoPerResPlannedNoCash:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss). Wird bis Ende {plannedYear} alles so gebaut und geliehen wie geplant, wären es {plannedAmount}, ohne kurzfristige Kassenkredite.",
+			sentenceAuditedPerResOnly:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss), das sind {perResidentAmount} je Einwohnerin und Einwohner.",
+			sentenceAuditedOnly:
+				"Ende {auditedYear} hatte {municipality} im Kernhaushalt {auditedAmount} Schulden (laut Jahresabschluss).",
+			questionFigureAuditedPerResPlanned:
+				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einwohnerin und Einwohner); {plannedYear} (Plan): {plannedAmount}",
+			questionFigureAuditedNoPerResPlanned:
+				"{auditedYear} (Jahresabschluss): {auditedAmount}; {plannedYear} (Plan): {plannedAmount}",
+			questionFigureAuditedPerResOnly:
+				"{auditedYear} (Jahresabschluss): {auditedAmount} ({perResidentAmount} je Einwohnerin und Einwohner)",
+			questionFigureAuditedOnly: "{auditedYear} (Jahresabschluss): {auditedAmount}",
+			questionBodyPlannedCash:
+				"Der Stand für {plannedYear} gilt nur, wenn alles wie geplant gebaut und geliehen wird. Davon wären {plannedCashAmount} kurzfristige Kassenkredite.",
+			questionBodyPlannedNoCash:
+				"Der Stand für {plannedYear} gilt nur, wenn alles wie geplant gebaut und geliehen wird. Kurzfristige Kassenkredite sind dafür nicht geplant.",
+			questionBodyAuditedOnly:
+				"Der Betrag umfasst Investitions- und Kassenkredite im Kernhaushalt laut Jahresabschluss.",
+			sourceBreakNote:
+				"Wechsel der Quelle: Bis {statLastYear} zeigt die Linie die amtliche Statistik, ab {firstAuditedYear} die geprüften Jahresabschlüsse der Gemeinde (Investitions- und Kassenkredite im Kernhaushalt).",
+			breaksAndPlanIntro:
+				"Die Linie ist an jedem Bruch in der Zeitreihe und zwischen Abschluss und Plan unterbrochen; die Erklärung der Brüche steht unter dem Diagramm. Werte vor und nach einem Bruch werden nicht miteinander verglichen.",
+			chartTitle: "Schulden im Kernhaushalt ({firstYear}–{lastYear})",
+			chartAltBase:
+				"Verlauf der Schulden im Kernhaushalt ({firstYear} bis {lastYear}, Investitions- und Kassenkredite, nicht preisbereinigt).",
+			chartAltBreak:
+				" Bruch im Jahr {firstAuditedYear}: Wechsel von der amtlichen Statistik (bis {statLastYear}) zu den geprüften Jahresabschlüssen.",
+			chartAltAudited: " Neuester geprüfter Stand Ende {auditedYear}: {auditedAmount}.",
+			chartAltPlanned:
+				" Zwischen Abschluss und Plan ist die Linie unterbrochen. Geplanter Verlauf {plannedFirstYear} bis {plannedLastYear} (gestrichelt, Plan und keine Prognose): Ende {plannedLastYear} {plannedAmount}.",
+			chartAltPlannedSingle:
+				" Zwischen Abschluss und Plan ist die Linie unterbrochen. Geplanter Stand Ende {plannedYear} (gestrichelt, Plan und keine Prognose): {plannedAmount}.",
+			colGroupCore: "Kernhaushalt",
+			colGroupEnterprises: "Ausgegliederte Betriebe (nicht addiert)",
+			colCoreSum: "Summe Kernhaushalt",
+			colStatus: "Stand / Quelle",
+			colStatusCore: "Stand / Quelle (Kernhaushalt)",
+			csvColEnterpriseSource: "Quelle ausgegliederte Betriebe",
+			enterpriseSourcesPrefix: "Quelle ausgegliederte Betriebe:",
+			tableBreakRef: "Bruch {num}",
+			withdrawnAlt: "entfallen (siehe Fußnote)",
+			statusStats: "Amtliche Statistik",
+			statusAccounts: "Jahresabschluss {year}",
+			statusPlan: "Plan ({doc})",
+			docSupplementLabel: "{ordinal} Nachtrag {year}",
+			tableCaption:
+				"Schulden im Kernhaushalt nach Jahren (Investitionskredite, Kassenkredite und deren Summe; ganze Euro, nicht preisbereinigt). Rechts davon, klar getrennt und nie zur Summe addiert, stehen die im Plan ausgewiesenen Schulden ausgegliederter Betriebe.",
+			tableCaptionNoEnterprises:
+				"Schulden im Kernhaushalt nach Jahren (Investitionskredite, Kassenkredite und deren Summe; ganze Euro, nicht preisbereinigt).",
+			enterpriseFootnotePrefix: "Fußnote aus dem Plan:",
+			enterpriseFootnoteWithColumn: "Fußnote aus dem Plan ({column}): {note}",
+			enterpriseFootnoteWithColumnAndYears: "Fußnote aus dem Plan ({column}, {years}): {note}",
+			maturityHeading: "Wann müssen die Kredite zurückgezahlt werden?",
+			maturityBarLead: "Von den {total} Investitionskrediten (Jahresabschluss {year}) werden fällig:",
+			maturitySentence:
+				"Von den {total} Investitionskrediten (Jahresabschluss {year}) werden {lt1y} innerhalb eines Jahres, {y1to5} in ein bis fünf Jahren und {gt5y} später fällig.",
+			maturityBarAria:
+				"Restlaufzeiten der Investitionskredite Ende {year} (gesamt {total}): {lt1y} bis 1 Jahr, {y1to5} in 1 bis 5 Jahren, {gt5y} über 5 Jahre.",
+			maturityLt1y: "Bis 1 Jahr",
+			maturity1to5y: "1 bis 5 Jahre",
+			maturityGt5y: "Über 5 Jahre",
+			maturityDiffSummary: "Hinweis zur gedruckten Summe im Dokument ({year})",
+			maturityDiffIntro:
+				"Im Jahresabschluss {year} (Seite {page}) stimmen die gedruckten Teilbeträge und die gedruckte Summe der Restlaufzeiten nicht überein; das Portal zeigt die gedruckten Werte unverändert:",
+			maturityDiffTableLabel: "Abweichung der gedruckten Summe in der Verbindlichkeitenübersicht",
+		},
+		reserves: {
+			heading: "Wie viel hat die Gemeinde zurückgelegt?",
+			answerSpan:
+				"Ende {toYear} lag das Eigenkapital laut Jahresabschluss bei {toAmount}; {fromYear} waren es {fromAmount}.",
+			answerSingle: "Ende {year} lag das Eigenkapital laut Jahresabschluss bei {amount}.",
+			answerSinglePlanned: "Für Ende {year} ist laut {doc} ein Eigenkapital von {amount} geplant.",
+			explainer:
+				"Eigenkapital ist kein Geld auf dem Konto, sondern der rechnerische Unterschied zwischen dem Vermögen der Gemeinde (wie Gebäuden und Straßen) und ihren Schulden und Verpflichtungen.",
+			provisionsWithPensions:
+				"Daneben weist die Gemeinde im Jahresabschluss {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss, vor allem für Pensionen ({pensionsAmount}).",
+			provisionsTotalOnly:
+				"Daneben weist die Gemeinde im Jahresabschluss {year} {totalAmount} an Rückstellungen aus – Geld, das sie später zahlen muss.",
+			provisionsPlannedWithPensions:
+				"Daneben plant die Gemeinde laut {doc} für Ende {year} {totalAmount} an Rückstellungen ein – Geld, das sie später zahlen muss, vor allem für Pensionen ({pensionsAmount}).",
+			provisionsPlannedTotalOnly:
+				"Daneben plant die Gemeinde laut {doc} für Ende {year} {totalAmount} an Rückstellungen ein – Geld, das sie später zahlen muss.",
+			chartTitle: "Eigenkapital am Jahresende ({firstYear}–{lastYear})",
+			chartAlt:
+				"Eigenkapital am Jahresende laut Jahresabschlüssen ({firstYear} bis {lastYear}, nicht preisbereinigt): von {firstAmount} ({firstYear}) auf {lastAmount} ({lastYear}).",
+			chartAltSingle: "Eigenkapital am Jahresende laut Jahresabschluss ({year}, nicht preisbereinigt): {amount}.",
+			chartAltSinglePlanned:
+				"Geplantes Eigenkapital am Jahresende ({year}, laut {doc}, nicht preisbereinigt): {amount}.",
+			tableTitle: "Eigenkapital und Rücklagen nach Jahren",
+			tableSummary: "Als Tabelle anzeigen: Eigenkapital und Rücklagen nach Jahren",
+			tableRegionLabel: "Tabelle zu Eigenkapital und Rücklagen nach Jahren",
+			tableCaption:
+				"Eigenkapital am Jahresende und seine Bestandteile laut Jahresabschlüssen (ganze Euro, nicht preisbereinigt).",
+			tableCaptionMixed:
+				"Eigenkapital am Jahresende und seine Bestandteile laut Jahresabschlüssen und Plan (ganze Euro, nicht preisbereinigt).",
+			tableCaptionPlanned:
+				"Geplantes Eigenkapital am Jahresende und seine Bestandteile laut Plan (ganze Euro, nicht preisbereinigt).",
+			csvLabel: "Eigenkapital und Rücklagen als CSV herunterladen",
+			csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+		},
 	},
 	carryover: {
 		sectionId: "uebertraege",
@@ -3836,6 +4027,8 @@ export const de = {
 		},
 		q2: {
 			question: "Wie hoch sind die Schulden von {municipality} – und kommen neue dazu?",
+			questionScheduled: "Wie hoch sind die Schulden von {municipality} – heute und laut Plan?",
+			questionAuditedOnly: "Wie hoch sind die Schulden von {municipality}?",
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
 			figureLoansBoth: "{planYear} ({planStatus}): {borrowing} neue Kredite, {repayment} Tilgung",
@@ -4007,6 +4200,7 @@ export const de = {
 		q12: {
 			question: "Wie hoch sind die Rücklagen von {municipality} – und wo stehen die Gemeindewerke?",
 			body: "{reservesGap} {worksGap}",
+			reservesLinkLabel: "Eigenkapital und Rücklagen über die Jahre",
 		},
 		q13: {
 			question: "Steht {municipality} finanziell besser oder schlechter da als andere Gemeinden?",

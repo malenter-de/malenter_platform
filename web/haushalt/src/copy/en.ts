@@ -977,6 +977,7 @@ export const en: Copy = {
 		unifiedLeadResult: "Result",
 		unifiedLeadDebt: "debt",
 		unifiedLeadCash: "cash balance",
+		unifiedLeadReserves: "reserves",
 		unifiedLeadTaxesBoth: "taxes and tax rates",
 		unifiedLeadTaxesOnly: "taxes",
 		unifiedLeadTaxRatesOnly: "tax rates",
@@ -985,8 +986,11 @@ export const en: Copy = {
 		unifiedLeadBudgetOnly: "Income, expenses, result and individual tasks across all released fiscal years.",
 		unifiedLeadBudgetOnlyWithCash:
 			"Income, expenses, result, cash balance and individual tasks across all released fiscal years.",
+		unifiedLeadBudgetOnlyWithCashAndReserves:
+			"Income, expenses, result, cash balance, reserves and individual tasks across all released fiscal years.",
 		jumpResult: "Budget result",
 		jumpCash: "Cash",
+		jumpReserves: "Reserves",
 		jumpTaxesCombined: "Taxes & tax rates",
 		jumpTasks: "Tasks",
 		taxesJumpLinkLabel: "Taxes over the years",
@@ -3146,7 +3150,7 @@ export const en: Copy = {
 				questions: [
 					{
 						text: "How high is {municipality}'s debt, how high are the interest expenses, and are new loans planned?",
-						files: ["overview"],
+						files: ["debt"],
 						contentTags: ["debt", "loans", "interest"],
 					},
 					{
@@ -3211,9 +3215,14 @@ export const en: Copy = {
 		endOfFile: "End of file",
 		files: {
 			overview: {
-				title: "Overview, years and debt",
-				description: "All fiscal years, debt, loans, interest, gaps and other files.",
-				promptLabel: "Overview, all years, debt, loans",
+				title: "Overview and all years",
+				description: "All fiscal years, cash balance, debt/equity summary, gaps and other files.",
+				promptLabel: "Overview, all years, cash",
+			},
+			debt: {
+				title: "Debt, loans, interest and reserves",
+				description: "Debt levels (accounts/plan and statistics), new loans, repayment, interest, equity and reserves.",
+				promptLabel: "Debt, loans, interest, reserves",
 			},
 			taxes: {
 				title: "Taxes, levies and grants",
@@ -3252,6 +3261,26 @@ export const en: Copy = {
 				promptLabel: "Terms and glossary",
 			},
 		},
+		filesOverviewNoReserves: {
+			title: "Overview and all years",
+			description: "All fiscal years, cash balance, debt summary, gaps and other files.",
+			promptLabel: "Overview, all years, cash",
+		},
+		filesDebtNoSchedules: {
+			title: "Debt, loans and interest",
+			description: "Debt levels from official statistics, new loans, repayment and interest.",
+			promptLabel: "Debt, loans, interest",
+		},
+		filesDebtScheduleNoReserves: {
+			title: "Debt, loans and interest",
+			description: "Debt levels (accounts/plan and statistics), new loans, repayment and interest.",
+			promptLabel: "Debt, loans, interest",
+		},
+		filesDebtNoScheduleWithReserves: {
+			title: "Debt, loans, interest and reserves",
+			description: "Debt levels from official statistics, new loans, repayment, interest, equity and reserves.",
+			promptLabel: "Debt, loans, interest, reserves",
+		},
 		sec3Heading: "Key terms (one sentence each)",
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
@@ -3267,11 +3296,19 @@ export const en: Copy = {
 		overviewSections: {
 			years: "years",
 			cash: "cash balance",
+			debtSummary: "debt/reserves summary",
+			debtOnlySummary: "debt summary",
+			reserves: "reserves",
 			loans: "loans/interest",
+			scheduleDebt: "debt (accounts/plan)",
 			debt: "debt",
 			gaps: "gaps",
 			sources: "sources",
 		},
+		secOverviewDebtSummaryHeading: "Debt and reserves (summary)",
+		secOverviewDebtOnlySummaryHeading: "Debt (summary)",
+		secOverviewDebtMoreLink: "All tables on debt, new loans, repayment, interest, equity and reserves: {path}",
+		secOverviewDebtOnlyMoreLink: "All tables on debt, new loans, repayment and interest: {path}",
 		unassignedAreaLabel: "Unassigned",
 		sourcesHeading: "Sources, licence and glossary",
 		metaStatus: "Notice",
@@ -3393,6 +3430,22 @@ export const en: Copy = {
 		sec6DebtColSource: "Source",
 		sec6DebtPage: "Page path: {path} (long-term course since {firstYear}: {devPath})",
 		sec6NoDebtStatsNote: "Official debt statistics (core budget) are not included in this release.",
+		sec6ScheduleDebtHeading: "Debt level from annual accounts and budget plan (core budget and enterprises)",
+		sec6ScheduleDebtColCoreLoans: "Investment loans",
+		sec6ScheduleDebtColCashLoans: "Cash loans",
+		sec6ScheduleDebtColCoreSum: "Core budget total",
+		sec6ScheduleDebtColPublicInst: "Public institutions (>50%, not added)",
+		sec6ScheduleDebtColEnterprises: "Municipal enterprises (not added)",
+		sec6ScheduleDebtSources: "Sources: {sources}",
+		sec6ScheduleDebtPage: "Long-term course, maturities and table: {devPath}",
+		secReservesHeading: "Equity, reserves and provisions",
+		secReservesColYear: "Year",
+		secReservesColEquity: "Equity",
+		secReservesColGeneralReserve: "General reserve",
+		secReservesColResultReserve: "Result reserve",
+		secReservesColCarriedDeficit: "Carried-forward deficit",
+		secReservesColAnnualResult: "Annual result",
+		secReservesPath: "Course and table: {path}",
 		sec7Heading: "Task areas and product groups",
 		sec7Intro:
 			"Expenses, own income and subsidy (expenses minus income; positive = funded from general funds, negative = surplus).",
@@ -3494,6 +3547,11 @@ export const en: Copy = {
 				title: "Reserves and balance sheet",
 				sentence: "Reserves and equity are in the closing balance sheet; the portal shows the cash balance separately.",
 			},
+			balanceSheetOnly: {
+				title: "Full balance sheet",
+				sentence:
+					"This portal does not hold the full balance sheet with assets and all liabilities; it is in the annual accounts.",
+			},
 			staffPlan: {
 				title: "Staff plan",
 				sentence: "This portal does not hold the staff plan; it is in the original budget plan.",
@@ -3582,6 +3640,135 @@ export const en: Copy = {
 		csvColRow47: "Row 47 (EUR)",
 		csvColRow48: "Row 48 closing cash (EUR)",
 		csvColNote: "Note",
+		thirdPartyNote:
+			"Part of the money in the account belongs to others (third-party funds): at the end of {year}, this stood at {amount}.",
+		thirdPartyNotePlanned:
+			"Part of the planned cash balance belongs to others (third-party funds): {amount} is planned for the end of {year}.",
+	},
+	schedules: {
+		rowLabels: {
+			core_loans: "Investment loans",
+			cash_loans: "Cash loans",
+			public_institutions_gt50: "Public-law institutions (> 50%)",
+			municipal_enterprises: "Municipal enterprises and special funds",
+			companies: "Municipal companies (> 50%)",
+			credit_like: "Credit-like transactions",
+			investment_loans: "Investment loans",
+			equity_total: "Total equity",
+			general_reserve: "General reserve",
+			result_reserve: "Result reserve",
+			carried_forward_deficit: "Carried-forward deficit / surplus",
+			annual_result: "Annual result",
+			provisions_total: "Total provisions",
+			provisions_pensions: "Pension provisions",
+			third_party_closing: "Third-party funds (closing balance)",
+		},
+		debt: {
+			sentenceAuditedPerResPlannedCash:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts), or {perResidentAmount} per resident. If everything is built and borrowed as planned, debt would reach {plannedAmount} at the end of {plannedYear}, including {plannedCashAmount} in short-term cash loans.",
+			sentenceAuditedNoPerResPlannedCash:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts). If everything is built and borrowed as planned, debt would reach {plannedAmount} at the end of {plannedYear}, including {plannedCashAmount} in short-term cash loans.",
+			sentenceAuditedPerResPlannedNoCash:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts), or {perResidentAmount} per resident. If everything is built and borrowed as planned, debt would reach {plannedAmount} at the end of {plannedYear}, with no short-term cash loans.",
+			sentenceAuditedNoPerResPlannedNoCash:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts). If everything is built and borrowed as planned, debt would reach {plannedAmount} at the end of {plannedYear}, with no short-term cash loans.",
+			sentenceAuditedPerResOnly:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts), or {perResidentAmount} per resident.",
+			sentenceAuditedOnly:
+				"At the end of {auditedYear}, {municipality} had {auditedAmount} in core-budget debt (audited annual accounts).",
+			questionFigureAuditedPerResPlanned:
+				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per resident); {plannedYear} (plan): {plannedAmount}",
+			questionFigureAuditedNoPerResPlanned:
+				"{auditedYear} (annual accounts): {auditedAmount}; {plannedYear} (plan): {plannedAmount}",
+			questionFigureAuditedPerResOnly:
+				"{auditedYear} (annual accounts): {auditedAmount} ({perResidentAmount} per resident)",
+			questionFigureAuditedOnly: "{auditedYear} (annual accounts): {auditedAmount}",
+			questionBodyPlannedCash:
+				"The {plannedYear} figure holds only if everything is built and borrowed as planned. That includes {plannedCashAmount} in short-term cash loans.",
+			questionBodyPlannedNoCash:
+				"The {plannedYear} figure holds only if everything is built and borrowed as planned. No short-term cash loans are planned.",
+			questionBodyAuditedOnly: "This covers core-budget investment and cash loans from audited annual accounts.",
+			sourceBreakNote:
+				"Change of source: up to {statLastYear} the line shows official statistics; from {firstAuditedYear} onward it shows the municipality's audited annual accounts (core-budget investment and cash loans).",
+			breaksAndPlanIntro:
+				"The line is interrupted at every break in the time series and between annual accounts and plan; the explanation for each break stands below the chart. Values before and after a break are not compared.",
+			chartTitle: "Core-budget debt ({firstYear}–{lastYear})",
+			chartAltBase:
+				"Course of core-budget debt ({firstYear} to {lastYear}, investment and cash loans, not adjusted for inflation).",
+			chartAltBreak:
+				" Break in {firstAuditedYear}: switch from official statistics (up to {statLastYear}) to audited annual accounts.",
+			chartAltAudited: " Newest audited balance at end of {auditedYear}: {auditedAmount}.",
+			chartAltPlanned:
+				" The line is interrupted between annual accounts and plan. Planned course {plannedFirstYear} to {plannedLastYear} (dashed, plan rather than a forecast): end of {plannedLastYear} {plannedAmount}.",
+			chartAltPlannedSingle:
+				" The line is interrupted between annual accounts and plan. Planned balance at end of {plannedYear} (dashed, plan rather than a forecast): {plannedAmount}.",
+			colGroupCore: "Core budget",
+			colGroupEnterprises: "Municipal enterprises (not added)",
+			colCoreSum: "Core budget total",
+			colStatus: "Status / source",
+			colStatusCore: "Status / source (core budget)",
+			csvColEnterpriseSource: "Enterprise source",
+			enterpriseSourcesPrefix: "Source for municipal enterprises:",
+			tableBreakRef: "Break {num}",
+			withdrawnAlt: "withdrawn (see footnote)",
+			statusStats: "Official statistics",
+			statusAccounts: "Annual accounts {year}",
+			statusPlan: "Plan ({doc})",
+			docSupplementLabel: "{ordinal} supplement {year}",
+			tableCaption:
+				"Core-budget debt by year (investment loans, cash loans and their sum; whole euros, not adjusted for inflation). Beside them, clearly separated and never added to the sum, are the municipal enterprise debts printed in the plan.",
+			tableCaptionNoEnterprises:
+				"Core-budget debt by year (investment loans, cash loans and their sum; whole euros, not adjusted for inflation).",
+			enterpriseFootnotePrefix: "Printed footnote in the plan:",
+			enterpriseFootnoteWithColumn: "Printed footnote in the plan ({column}): {note}",
+			enterpriseFootnoteWithColumnAndYears: "Printed footnote in the plan ({column}, {years}): {note}",
+			maturityHeading: "When do the loans have to be repaid?",
+			maturityBarLead: "Of the {total} in investment loans (annual accounts {year}), repayment falls due:",
+			maturitySentence:
+				"Of the {total} in investment loans (annual accounts {year}), {lt1y} fall due within one year, {y1to5} in one to five years, and {gt5y} later.",
+			maturityBarAria:
+				"Remaining maturity of investment loans at end of {year} (total {total}): {lt1y} within 1 year, {y1to5} in 1 to 5 years, {gt5y} more than 5 years.",
+			maturityLt1y: "Within 1 year",
+			maturity1to5y: "1 to 5 years",
+			maturityGt5y: "More than 5 years",
+			maturityDiffSummary: "Note on printed total in the document ({year})",
+			maturityDiffIntro:
+				"In the {year} annual accounts (page {page}), the printed maturity parts and the printed total differ; this portal shows the printed figures unchanged:",
+			maturityDiffTableLabel: "Discrepancy of printed total in the liabilities maturity schedule",
+		},
+		reserves: {
+			heading: "How much has the municipality set aside?",
+			answerSpan:
+				"At the end of {toYear}, equity stood at {toAmount} according to the annual accounts; in {fromYear} it was {fromAmount}.",
+			answerSingle: "At the end of {year}, equity stood at {amount} according to the annual accounts.",
+			answerSinglePlanned: "For the end of {year}, equity of {amount} is planned ({doc}).",
+			explainer:
+				"Equity is not money in the bank, but the accounting difference between what the municipality owns (such as buildings and roads) and what it owes.",
+			provisionsWithPensions:
+				"In addition, the {year} annual accounts report {totalAmount} in provisions – money the municipality will have to pay later, above all for pensions ({pensionsAmount}).",
+			provisionsTotalOnly:
+				"In addition, the {year} annual accounts report {totalAmount} in provisions – money the municipality will have to pay later.",
+			provisionsPlannedWithPensions:
+				"In addition, the municipality plans {totalAmount} in provisions for the end of {year} ({doc}) – money it will have to pay later, above all for pensions ({pensionsAmount}).",
+			provisionsPlannedTotalOnly:
+				"In addition, the municipality plans {totalAmount} in provisions for the end of {year} ({doc}) – money it will have to pay later.",
+			chartTitle: "Year-end equity ({firstYear}–{lastYear})",
+			chartAlt:
+				"Year-end equity from audited annual accounts ({firstYear} to {lastYear}, not adjusted for inflation): from {firstAmount} ({firstYear}) to {lastAmount} ({lastYear}).",
+			chartAltSingle: "Year-end equity from audited annual accounts ({year}, not adjusted for inflation): {amount}.",
+			chartAltSinglePlanned: "Planned year-end equity ({year}, {doc}, not adjusted for inflation): {amount}.",
+			tableTitle: "Equity and reserves by year",
+			tableSummary: "Show as table: equity and reserves by year",
+			tableRegionLabel: "Table of equity and reserves by year",
+			tableCaption:
+				"Year-end equity and its components from audited annual accounts (whole euros, not adjusted for inflation).",
+			tableCaptionMixed:
+				"Year-end equity and its components from audited annual accounts and budget plan (whole euros, not adjusted for inflation).",
+			tableCaptionPlanned:
+				"Planned year-end equity and its components from the budget plan (whole euros, not adjusted for inflation).",
+			csvLabel: "Download equity and reserves as CSV",
+			csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+		},
 	},
 	carryover: {
 		sectionId: "carryovers",
@@ -3710,6 +3897,8 @@ export const en: Copy = {
 		},
 		q2: {
 			question: "How high is {municipality}'s debt – and is new debt being added?",
+			questionScheduled: "How high is {municipality}'s debt – today and as planned?",
+			questionAuditedOnly: "How high is {municipality}'s debt?",
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
 			figureLoansBoth: "{planYear} ({planStatus}): {borrowing} new loans, {repayment} repayments",
@@ -3876,6 +4065,7 @@ export const en: Copy = {
 		q12: {
 			question: "How much in reserves does {municipality} have – and where are the municipal utilities?",
 			body: "{reservesGap} {worksGap}",
+			reservesLinkLabel: "Equity and reserves over the years",
 		},
 		q13: {
 			question: "Is {municipality} better or worse off financially than other municipalities?",

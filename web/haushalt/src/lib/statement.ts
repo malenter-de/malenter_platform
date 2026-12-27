@@ -977,17 +977,67 @@ export interface FormattedStatValue {
 export type HistoryCell =
 	| { state: "value"; formatted: FormattedStatValue }
 	| { state: "missing" }
-	| { state: "not_collected" };
+	| { state: "not_collected"; alt?: string };
 
 export interface DebtHistoryTableColumn {
 	key: string;
 	label: string;
+	labelLang?: string;
+	/** True when this column stands clearly apart from the core-budget total (e.g. enterprises, never added). */
+	apart?: boolean;
+	/** True when this column holds the main core-budget total (rendered bold). */
+	isTotal?: boolean;
+}
+
+export interface DebtHistoryColumnGroup {
+	label: string;
+	span: number;
+	apart?: boolean;
 }
 
 export interface DebtHistoryTableRow {
 	year: number;
+	/** Optional status / source cell shown beside the year when schedule data combines multiple sources. */
+	statusLabel?: string;
+	statusHref?: string;
 	cells: readonly HistoryCell[];
 	breakNotes: readonly string[];
+	/** Compact numbered break references ("Bruch 1" / "Break 1") pointing to the chart's break list below. */
+	breakRefs?: readonly { num: number; label: string }[];
+}
+
+export interface DebtMaturityBucket {
+	key: "lt_1y" | "1_5y" | "gt_5y";
+	label: string;
+	amountEur: number;
+	amountShort: string;
+	amountExact: string;
+	/** Share in [0, 1] used to scale the bar segment, or null when printed parts and sum disagree. */
+	share: number | null;
+	shareLabel: string | null;
+}
+
+export interface DebtMaturityModel {
+	fiscalYear: number;
+	heading: string;
+	sentence: string;
+	/** Concise lead above the visual bar & list naming scope and total without repeating bucket amounts. */
+	barLead?: string;
+	totalEur: number;
+	totalShort: string;
+	totalExact: string;
+	barAriaLabel: string;
+	buckets: readonly DebtMaturityBucket[];
+	/** Optional printed-sum discrepancy disclosure using the known whole-diff notice pattern. */
+	diffDisclosure?: FoldableCorrectionDisclosure | null;
+	sourceLabel?: string;
+	sourceHref?: string;
+}
+
+export interface DebtScheduleSourceLink {
+	label: string;
+	href: string;
+	sha256?: string;
 }
 
 export interface DebtHistorySection {
@@ -997,6 +1047,19 @@ export interface DebtHistorySection {
 	sharedYearDiffNote?: string | null;
 	nonPublicNote?: string | null;
 	columns: readonly DebtHistoryTableColumn[];
+	/** Optional grouped header row separating core budget from municipal enterprises (never added). */
+	columnGroups?: readonly DebtHistoryColumnGroup[];
+	/** Optional column label for per-row status/source when schedules combine statistics, accounts and plans. */
+	statusColLabel?: string;
+	/** Optional printed footnotes for separated enterprise rows (e.g. dissolved enterprise). */
+	enterpriseFootnotes?: readonly string[];
+	/** Optional maturity breakdown for the newest audited accounts (investment loans by remaining term). */
+	maturity?: DebtMaturityModel | null;
+	/** Optional document links for budget schedules alongside external finance-statistics publishers. */
+	scheduleSources?: readonly DebtScheduleSourceLink[];
+	/** Optional source line naming the documents municipal enterprise columns come from (S4). */
+	enterpriseSourcesPrefix?: string;
+	enterpriseSources?: readonly DebtScheduleSourceLink[];
 	tableTitle: string;
 	tableRegionLabel: string;
 	tableCaption: string;
@@ -1005,6 +1068,38 @@ export interface DebtHistorySection {
 	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
+}
+
+export interface ReservesTableColumn {
+	key: string;
+	label: string;
+	labelLang?: string;
+	isTotal?: boolean;
+}
+
+export interface ReservesTableRow {
+	year: number;
+	cells: readonly HistoryCell[];
+}
+
+export interface ReservesHistorySection {
+	sectionId: string;
+	heading: string;
+	answerSentence: string;
+	explainerSentence: string;
+	provisionsSentence: string | null;
+	chart: HistoryChartModel;
+	columns: readonly ReservesTableColumn[];
+	tableTitle: string;
+	tableSummary: string;
+	tableRegionLabel: string;
+	tableCaption: string;
+	tableRows: readonly ReservesTableRow[];
+	sources: readonly CashSourceItem[];
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	csvMeta: string;
 }
 
 /** One data point on a step-chart series (null leaves a gap, never zero). */
@@ -1132,6 +1227,8 @@ export interface CashSourceItem {
 export interface CashHistoryModel {
 	heading: string;
 	answerSentence: string;
+	/** Optional one-sentence note on third-party funds held in the till (`third_party_closing`), omitted when absent. */
+	thirdPartyNote?: string | null;
 	latestAccountsPoint: CashPoint | null;
 	latestPlanPoint: CashPoint | null;
 	hasNegativePlannedBalance: boolean;

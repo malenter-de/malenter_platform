@@ -20,6 +20,7 @@ import {
 	type LensId,
 	type Node,
 	type Plan,
+	type StatutorySchedules,
 	type UnitDetail,
 } from "./api/index.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatOrdinal } from "./format.ts";
@@ -30,6 +31,7 @@ import {
 	CASH_SLUG_OTHER_IN,
 	CASH_SLUG_OTHER_OUT,
 } from "./row-blocks.ts";
+import { prepareThirdPartyCashNote } from "./schedules.ts";
 import type {
 	CashBreakNote,
 	CashChartModel,
@@ -50,6 +52,8 @@ export interface CashHistoryInputs {
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
 	plansByYear: ReadonlyMap<number, Plan>;
 	wholeBudgetUnitsByPlanYear: ReadonlyMap<number, UnitDetail>;
+	/** Optional released statutory schedules for the third-party funds sentence (`third_party_closing`). */
+	schedules?: StatutorySchedules | null;
 }
 
 /**
@@ -701,9 +705,12 @@ export function prepareCashHistoryModel(inputs: CashHistoryInputs, locale: Local
 	]);
 	const csvText = `\uFEFF${[csvHeaders, ...csvRows].map((row) => row.map(escapeCsvCell).join(",")).join("\r\n")}\r\n`;
 
+	const thirdPartyNote = prepareThirdPartyCashNote(inputs.schedules, locale);
+
 	return {
 		heading: c.heading,
 		answerSentence,
+		...(thirdPartyNote ? { thirdPartyNote } : {}),
 		latestAccountsPoint,
 		latestPlanPoint,
 		hasNegativePlannedBalance,

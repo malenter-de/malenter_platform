@@ -1809,12 +1809,12 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 		for (const ind of fsJson.indicators ?? []) {
 			if (!Array.isArray(ind.values) || ind.values.length === 0) continue;
 			const extra = [];
-			for (let yr = 1900; yr < 2020; yr += 1) {
+			for (let yr = 1860; yr < 2020; yr += 1) {
 				extra.push({ ...ind.values[0], fiscal_year: yr });
 			}
 			ind.values = [...extra, ...ind.values];
 			// The answer itself names the first year of a series; the portal does not look for it.
-			if (ind.summary) ind.summary.first.fiscal_year = 1900;
+			if (ind.summary) ind.summary.first.fiscal_year = 1860;
 		}
 		await writeFile(fsJsonPath, JSON.stringify(fsJson), "utf8");
 		const distSplit = path.join(tmpBase, "dist-split");
@@ -1823,16 +1823,26 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 			FINANZSTATISTIK_API_DIR: fsSplitDir,
 		});
 		assert.equal(splitBuild.status, 0, `the build with the long debt series must pass:\n${splitBuild.stderr}`);
-		const splitDeFiles = (await readdir(distSplit)).filter(
+		// M5 + S3: with 120 years of historical debt statistics, overview stays ONE file while
+		// the dedicated debt brief (`haushalt-schulden.txt`) splits cleanly into base index + numbered parts.
+		const splitOverviewFiles = (await readdir(distSplit)).filter(
 			(f) => f.startsWith("haushalt-kompakt") && f.endsWith(".txt"),
 		);
-		assert.ok(
-			splitDeFiles.includes("haushalt-kompakt.txt") &&
-				splitDeFiles.includes("haushalt-kompakt-1.txt") &&
-				splitDeFiles.includes("haushalt-kompakt-2.txt"),
-			`M5: built site must split oversized overview into base index + numbered parts, got: ${splitDeFiles.join(", ")}`,
+		assert.deepEqual(
+			splitOverviewFiles,
+			["haushalt-kompakt.txt"],
+			`S3: overview must remain ONE file even with a long debt series, got: ${splitOverviewFiles.join(", ")}`,
 		);
-		for (const rel of splitDeFiles) {
+		const splitDeFiles = (await readdir(distSplit)).filter(
+			(f) => f.startsWith("haushalt-schulden") && f.endsWith(".txt"),
+		);
+		assert.ok(
+			splitDeFiles.includes("haushalt-schulden.txt") &&
+				splitDeFiles.includes("haushalt-schulden-1.txt") &&
+				splitDeFiles.includes("haushalt-schulden-2.txt"),
+			`M5: built site must split oversized debt brief into base index + numbered parts, got: ${splitDeFiles.join(", ")}`,
+		);
+		for (const rel of [...splitOverviewFiles, ...splitDeFiles]) {
 			const txt = await readFile(path.join(distSplit, rel), "utf8");
 			assert.ok(
 				txt.length <= MAX_BRIEF_FILE_CHARS,

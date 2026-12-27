@@ -21,6 +21,7 @@ import {
 	getInvestments,
 	getLens,
 	getPlan,
+	getSchedules,
 	getTaxOverview,
 	getTopics,
 	listDocuments,
@@ -48,11 +49,12 @@ const qCopy = t.questions;
 
 const selected = await resolveMunicipality();
 const ars = selected.area.ars;
-const [budget, docList, financeStats, topicsList, questionsConfig, unitSynonyms, taxOverview, areasEn] =
+const [budget, docList, financeStats, schedules, topicsList, questionsConfig, unitSynonyms, taxOverview, areasEn] =
 	await Promise.all([
 		getBudget(ars),
 		listDocuments(ars),
 		getFinanceStats(ars, selected.area.name),
+		getSchedules(ars),
 		getTopics(ars),
 		loadQuestionsConfig(ars),
 		loadUnitSynonyms(ars),
@@ -147,6 +149,7 @@ const model = prepareQuestionsPageModel({
 	featuredFlow,
 	featuredInvestments,
 	financeStats,
+	schedules,
 	topics,
 	wholeBudgetInterest: topicsList.whole_budget_interest,
 	questionTargets: topicsList.question_targets,

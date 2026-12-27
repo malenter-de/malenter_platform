@@ -45,6 +45,7 @@ export function questionAnchor(locale: Locale, id: QuestionId): string {
 /** Topic identifiers for the split plain-text budget briefs. */
 export type BriefTopicId =
 	| "overview"
+	| "debt"
 	| "taxes"
 	| "tasks"
 	| "topics"
@@ -56,6 +57,7 @@ export type BriefTopicId =
 /** Plain route slug per brief topic and language (after `haushalt-` / `budget-`). */
 export const briefTopicPart = {
 	overview: { de: "kompakt", en: "brief" },
+	debt: { de: "schulden", en: "debt" },
 	taxes: { de: "steuern", en: "taxes" },
 	tasks: { de: "aufgaben", en: "tasks" },
 	topics: { de: "themen", en: "topics" },
@@ -145,6 +147,13 @@ export const cashSectionAnchor = "kasse";
 /** Address of the cash-balance history section on the unified trend page. */
 export function trendCashRoute(locale: Locale): string {
 	return `${trendRoute(locale)}#${cashSectionAnchor}`;
+}
+
+export const reservesSectionAnchor = "ruecklagen";
+
+/** Address of the equity & reserves history section on the unified trend page. */
+export function trendReservesRoute(locale: Locale): string {
+	return `${trendRoute(locale)}#${reservesSectionAnchor}`;
 }
 
 export const statisticsPathSegment = {
@@ -561,6 +570,11 @@ export function trendInvestmentsCsvFileName(locale: Locale): string {
 /** The file name the cash balance over the years table is saved under as CSV. */
 export function cashHistoryCsvFileName(locale: Locale): string {
 	return locale === "de" ? "kassenbestand-verlauf.csv" : "cash-balance-trend.csv";
+}
+
+/** The file name the equity & reserves over the years table is saved under as CSV. */
+export function reservesHistoryCsvFileName(locale: Locale): string {
+	return locale === "de" ? "eigenkapital-ruecklagen-verlauf.csv" : "equity-reserves-trend.csv";
 }
 
 /** The file name a fiscal year's operating payments table (rows 1–17 & 36) is saved under as CSV. */

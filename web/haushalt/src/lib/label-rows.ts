@@ -21,6 +21,53 @@ export function placeInRow(rows: LabelSpan[][], label: LabelSpan): number {
 	return best;
 }
 
+export interface BreakLabelLayoutItem {
+	id: string | number;
+	x: number;
+	text: string;
+}
+
+export interface BreakLabelRowAssignment<T extends BreakLabelLayoutItem> {
+	items: (T & { row: number })[];
+	rowCount: number;
+}
+
+/**
+ * Place numbered break labels on one height (row 0) by default; when two
+ * neighbouring labels would come closer than their own width (touching or
+ * reading as one number such as "34" at narrow viewports), stagger colliding
+ * labels onto a second height (row 1). Charts whose labels do not collide keep
+ * every label on row 0 (`rowCount <= 1`).
+ */
+export function assignBreakLabelRows<T extends BreakLabelLayoutItem>(
+	items: readonly T[],
+	charWidth: number,
+	minGap = 4,
+): BreakLabelRowAssignment<T> {
+	if (items.length === 0) return { items: [], rowCount: 0 };
+	const sorted = [...items].sort((a, b) => a.x - b.x);
+	const rows: LabelSpan[][] = [[]];
+	const rowById = new Map<string | number, number>();
+	for (const item of sorted) {
+		const halfW = Math.max(charWidth / 2, (item.text.length * charWidth) / 2);
+		const span: LabelSpan = { left: item.x - halfW, right: item.x + halfW };
+		const fits = (row: readonly LabelSpan[]) =>
+			row.every((other) => span.left >= other.right + minGap || span.right + minGap <= other.left);
+		let chosen = 0;
+		if (!fits(rows[0])) {
+			if (rows.length < 2) rows.push([]);
+			chosen = fits(rows[1]) ? 1 : 0;
+		}
+		rows[chosen].push(span);
+		rowById.set(item.id, chosen);
+	}
+	const rowCount = rows.filter((r) => r.length > 0).length;
+	return {
+		items: items.map((item) => ({ ...item, row: rowById.get(item.id) ?? 0 })),
+		rowCount,
+	};
+}
+
 export interface GapLabelGroup {
 	id: string;
 	years: number[];

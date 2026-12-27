@@ -333,3 +333,126 @@ const debt = {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("Req 10: YearsReservesSection and YearsDebtSection (with maturity & separated columns) render an enterprise from neutral statement shapes alone", async () => {
+	const prevTelemetry = process.env.ASTRO_TELEMETRY_DISABLED;
+	process.env.ASTRO_TELEMETRY_DISABLED = "1";
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".astro/test-req10-enterprise-"));
+	try {
+		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
+		const debtSectionPath = path.join(pkgRoot, "src/components/years/YearsDebtSection.astro");
+		const reservesSectionPath = path.join(pkgRoot, "src/components/years/YearsReservesSection.astro");
+		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
+		await writeFile(
+			path.join(tmpRoot, "pages/index.astro"),
+			`---
+import YearsDebtSection from ${JSON.stringify(debtSectionPath)};
+import YearsReservesSection from ${JSON.stringify(reservesSectionPath)};
+import { buildEnterpriseDebtSection, buildEnterpriseReservesSection } from ${JSON.stringify(helperPath)};
+
+const baseDebt = buildEnterpriseDebtSection("de");
+const debt = {
+	...baseDebt,
+	columnGroups: [
+		{ label: "Gesellschaft", span: 1 },
+		{ label: "Tochter (getrennt)", span: 1, apart: true },
+	],
+	columns: [
+		{ key: "total", label: "Verbindlichkeiten", isTotal: true },
+		{ key: "sub", label: "Tochtergesellschaft", apart: true },
+	],
+	tableRows: baseDebt.tableRows.map((row) => ({
+		...row,
+		cells: [
+			row.cells[0],
+			{ state: "value" as const, formatted: { display: "400.000", exact: "400.000 €", unitLabel: "€" } },
+		],
+	})),
+	maturity: {
+		fiscalYear: 2025,
+		heading: "Restlaufzeiten",
+		sentence: "Von 2,9 Mio. € werden 300.000 € binnen eines Jahres fällig.",
+		totalEur: 2_900_000,
+		totalShort: "2,9 Mio. €",
+		totalExact: "2.900.000 €",
+		barAriaLabel: "Restlaufzeiten 2025",
+		buckets: [
+			{ key: "lt_1y" as const, label: "Bis 1 Jahr", amountEur: 300_000, amountShort: "300 Tsd. €", amountExact: "300.000 €", share: 300_000 / 2_900_000, shareLabel: "10,3 %" },
+			{ key: "1_5y" as const, label: "1 bis 5 Jahre", amountEur: 1_100_000, amountShort: "1,1 Mio. €", amountExact: "1.100.000 €", share: 1_100_000 / 2_900_000, shareLabel: "37,9 %" },
+			{ key: "gt_5y" as const, label: "Über 5 Jahre", amountEur: 1_500_000, amountShort: "1,5 Mio. €", amountExact: "1.500.000 €", share: 1_500_000 / 2_900_000, shareLabel: "51,7 %" },
+		],
+		diffDisclosure: null,
+		sourceLabel: "Jahresabschluss 2025",
+		sourceHref: "/unternehmen/waermenetz-ostsee/daten/2025/",
+	},
+};
+const reserves = buildEnterpriseReservesSection("de");
+---
+<main>
+	<YearsDebtSection
+		idPrefix="enterprise-debt-ext"
+		debt={debt}
+		sources={[{ publisher: "Wärmenetz Ostsee GmbH" }]}
+		sourcePrefix="Quelle:"
+		tableSummary="Alle Jahre als Tabelle (Schulden)"
+		colYear="Jahr"
+		colBreak="Hinweis"
+		missingGapWord="fehlt"
+		notCollectedWord="–"
+		notCollectedAlt="nicht erhoben"
+		noBreakAlt="kein Bruch"
+		csvLabel="Schulden als CSV"
+		csvMeta="UTF-8"
+		breakLegendLabel="Bruch"
+		planLegendLabel="Plan"
+		accountsLegendLabel="Abschluss"
+		accountsPlanLegendLabel="Abschluss & Plan"
+		accountsShortLabel="Abschluss"
+		planShortLabel="Plan"
+	/>
+	<YearsReservesSection
+		idPrefix="enterprise-reserves"
+		reserves={reserves}
+		sourcePrefix="Quelle:"
+		dataHref="/unternehmen/waermenetz-ostsee/daten/"
+		dataLinkLabel="Daten"
+		colYear="Jahr"
+		missingGapWord="fehlt"
+		notCollectedWord="–"
+		notCollectedAlt="nicht erhoben"
+		breakLegendLabel="Bruch"
+		planLegendLabel="Plan"
+		accountsLegendLabel="Abschluss"
+		accountsPlanLegendLabel="Abschluss & Plan"
+		accountsShortLabel="Abschluss"
+		planShortLabel="Plan"
+	/>
+</main>
+`,
+		);
+		await astroBuild({
+			root: pkgRoot,
+			srcDir: tmpRoot,
+			outDir: path.join(tmpRoot, "dist"),
+			cacheDir: path.join(tmpRoot, "cache"),
+			integrations: [svelte()],
+			compressHTML: true,
+			logLevel: "silent",
+			configFile: false,
+		});
+		const html = await readFile(path.join(tmpRoot, "dist/index.html"), "utf8");
+		assert.ok(html.includes("data-debt-maturity"), "enterprise debt maturity rendered");
+		assert.ok(html.includes("Tochter (getrennt)"), "enterprise separated column group rendered");
+		assert.ok(html.includes("data-years-reserves-section"), "enterprise YearsReservesSection rendered");
+		assert.ok(html.includes("Kapitalrücklage"), "enterprise reserves table column rendered");
+		assert.ok(html.includes("420.000"), "enterprise provisions sentence rendered");
+	} finally {
+		if (prevTelemetry === undefined) {
+			delete process.env.ASTRO_TELEMETRY_DISABLED;
+		} else {
+			process.env.ASTRO_TELEMETRY_DISABLED = prevTelemetry;
+		}
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});

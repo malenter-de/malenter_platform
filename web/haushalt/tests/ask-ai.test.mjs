@@ -62,7 +62,17 @@ const fixtureTaxesApiDir = path.join(here, "fixture-taxes/api");
 const popFixtureApiDir = path.join(here, "fixture/population/api");
 const fsFixtureApiDir = path.join(here, "fixture/finanzstatistik/api");
 
-const EXPECTED_TOPICS = ["overview", "taxes", "tasks", "topics", "units", "investments", "supplements", "terms"];
+const EXPECTED_TOPICS = [
+	"overview",
+	"debt",
+	"taxes",
+	"tasks",
+	"topics",
+	"units",
+	"investments",
+	"supplements",
+	"terms",
+];
 
 async function collectFiles(dir, prefix = "") {
 	const entries = await readdir(dir, { withFileTypes: true });
@@ -1587,6 +1597,7 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		// F4 (Req 3): Most asked figures come immediately after the head in every topic file.
 		const expectedFirstHeadingByTopic = {
 			overview: `## ${cb.sec4Heading}`,
+			debt: `## ${cb.sec6Heading}`,
 			taxes: `## ${cb.sec5RatesHeading}`,
 			tasks: `## ${cb.sec7Heading}`,
 			topics: `## ${cb.sec8Heading}`,
@@ -1908,11 +1919,13 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 		assert.ok(homeDe.includes("20.000.000 €"));
 		const deOverview = deTexts.get("/haushalt-kompakt.txt");
 		const enOverview = enTexts.get("/en/budget-brief.txt");
+		const deDebt = deTexts.get("/haushalt-schulden.txt");
+		const enDebt = enTexts.get("/en/budget-debt.txt");
 		assert.ok(
-			deOverview.includes("20.000.000 €") && deOverview.includes("18.400.000 €") && deOverview.includes("13.150.000 €"),
+			deOverview.includes("20.000.000 €") && deOverview.includes("18.400.000 €") && deDebt.includes("13.150.000 €"),
 		);
 		assert.ok(
-			enOverview.includes("€20,000,000") && enOverview.includes("€18,400,000") && enOverview.includes("€13,150,000"),
+			enOverview.includes("€20,000,000") && enOverview.includes("€18,400,000") && enDebt.includes("€13,150,000"),
 		);
 
 		const deTopics = deTexts.get("/haushalt-themen.txt");
@@ -2085,6 +2098,8 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 		const taxEnTaxes = await readFile(path.join(distTaxes, "en/budget-taxes.txt"), "utf8");
 		const taxDeOverview = await readFile(path.join(distTaxes, "haushalt-kompakt.txt"), "utf8");
 		const taxEnOverview = await readFile(path.join(distTaxes, "en/budget-brief.txt"), "utf8");
+		const taxDeDebt = await readFile(path.join(distTaxes, "haushalt-schulden.txt"), "utf8");
+		const taxEnDebt = await readFile(path.join(distTaxes, "en/budget-debt.txt"), "utf8");
 		const taxDeSupp = await readFile(path.join(distTaxes, "haushalt-nachtrag.txt"), "utf8");
 		const taxEnSupp = await readFile(path.join(distTaxes, "en/budget-supplements.txt"), "utf8");
 
@@ -2113,10 +2128,10 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 			}
 		}
 		assert.ok(taxDeOverview.includes(de.compactBrief.sec4NoPopulationNote));
-		assert.ok(taxDeOverview.includes(de.compactBrief.sec6NoDebtStatsNote));
+		assert.ok(taxDeDebt.includes(de.compactBrief.sec6NoDebtStatsNote));
 		assert.ok(taxDeSupp.includes(de.compactBrief.sec11NoSupplementsNote));
 		assert.ok(taxEnOverview.includes(en.compactBrief.sec4NoPopulationNote));
-		assert.ok(taxEnOverview.includes(en.compactBrief.sec6NoDebtStatsNote));
+		assert.ok(taxEnDebt.includes(en.compactBrief.sec6NoDebtStatsNote));
 		assert.ok(taxEnSupp.includes(en.compactBrief.sec11NoSupplementsNote));
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

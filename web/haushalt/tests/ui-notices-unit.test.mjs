@@ -449,14 +449,14 @@ test("Req 16: overview splits cleanly into numbered parts + base index when grow
 	};
 
 	for (const locale of ["de", "en"]) {
-		// 1. With tight maxChars (5,000), overview must split cleanly into numbered parts + short base index instead of throwing.
-		const splitFiles = renderCompactBriefs({ ...baseInput, locale, maxChars: 5_000 });
+		// 1. With tight maxChars (3,500), overview must split cleanly into numbered parts + short base index instead of throwing.
+		const splitFiles = renderCompactBriefs({ ...baseInput, locale, maxChars: 3_500 });
 		const ovData = splitFiles.filter((f) => f.topic === "overview" && !f.isIndex);
 		const ovIndex = splitFiles.find((f) => f.topic === "overview" && f.isIndex);
 		assert.ok(ovData.length >= 2, `${locale}: expected overview to split into >= 2 data parts, got ${ovData.length}`);
 		assert.ok(ovIndex, `${locale}: split overview must keep a stable base index file (isIndex: true)`);
 		for (const f of splitFiles) {
-			assert.ok(f.chars <= 5_000, `${locale} ${f.path}: exceeded 5,000 chars (${f.chars})`);
+			assert.ok(f.chars <= 3_500, `${locale} ${f.path}: exceeded 3,500 chars (${f.chars})`);
 			assert.ok(f.headChars <= MAX_BRIEF_HEAD_CHARS, `${locale} ${f.path}: head exceeded ${MAX_BRIEF_HEAD_CHARS}`);
 		}
 		for (const chunk of ovData) {

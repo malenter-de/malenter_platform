@@ -387,6 +387,7 @@ export function buildYearsHeroLead(
 	sections: {
 		hasDebt: boolean;
 		hasCash?: boolean;
+		hasReserves?: boolean;
 		hasTaxes: boolean;
 		hasTaxRates: boolean;
 		hasDistrictState: boolean;
@@ -397,12 +398,14 @@ export function buildYearsHeroLead(
 	const tr = copy[locale].trend;
 	const hasAnyStats = sections.hasDebt || sections.hasTaxes || sections.hasTaxRates || sections.hasDistrictState;
 	if (!hasAnyStats) {
+		if (sections.hasCash && sections.hasReserves) return tr.unifiedLeadBudgetOnlyWithCashAndReserves;
 		return sections.hasCash ? tr.unifiedLeadBudgetOnlyWithCash : tr.unifiedLeadBudgetOnly;
 	}
 
 	const items: string[] = [tr.unifiedLeadResult];
 	if (sections.hasDebt) items.push(tr.unifiedLeadDebt);
 	if (sections.hasCash) items.push(tr.unifiedLeadCash);
+	if (sections.hasReserves) items.push(tr.unifiedLeadReserves);
 	if (sections.hasTaxes && sections.hasTaxRates) items.push(tr.unifiedLeadTaxesBoth);
 	else if (sections.hasTaxes) items.push(tr.unifiedLeadTaxesOnly);
 	else if (sections.hasTaxRates) items.push(tr.unifiedLeadTaxRatesOnly);

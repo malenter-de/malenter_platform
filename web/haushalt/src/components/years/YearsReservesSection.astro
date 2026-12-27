@@ -1,0 +1,178 @@
+---
+// Equity, reserves and provisions section ("Wie viel hat die Gemeinde
+// zurückgelegt?") rendered on `/verlauf/` (`/en/trend/`) or any enterprise's
+// multi-year page. Receives pre-formatted strings and neutral statement shapes;
+// imports no catalogue, routes or dataset module.
+import type { ReservesHistorySection, TermTextSegment } from "../../lib/statement.ts";
+import HistoryChart from "../HistoryChart.svelte";
+import InlinePart from "../InlinePart.astro";
+import TermText from "../TermText.astro";
+
+interface Props {
+	idPrefix: string;
+	reserves: ReservesHistorySection;
+	answerSegments?: readonly TermTextSegment[];
+	explainerSegments?: readonly TermTextSegment[];
+	provisionsSegments?: readonly TermTextSegment[];
+	sourcePrefix: string;
+	dataHref: string;
+	dataLinkLabel: string;
+	colYear: string;
+	missingGapWord: string;
+	notCollectedWord: string;
+	notCollectedAlt: string;
+	breakLegendLabel: string;
+	planLegendLabel: string;
+	accountsLegendLabel: string;
+	accountsPlanLegendLabel: string;
+	accountsShortLabel: string;
+	planShortLabel: string;
+	chartWidth?: number;
+	chartPadLeft?: number;
+	chartPadRight?: number;
+}
+
+const {
+	idPrefix,
+	reserves,
+	answerSegments,
+	explainerSegments,
+	provisionsSegments,
+	sourcePrefix,
+	dataHref,
+	dataLinkLabel,
+	colYear,
+	missingGapWord,
+	notCollectedWord,
+	notCollectedAlt,
+	breakLegendLabel,
+	planLegendLabel,
+	accountsLegendLabel,
+	accountsPlanLegendLabel,
+	accountsShortLabel,
+	planShortLabel,
+	chartWidth = 620,
+	chartPadLeft = 118,
+	chartPadRight = 32,
+} = Astro.props;
+
+const headingId = `${idPrefix}-heading`;
+---
+
+<section id={reserves.sectionId} class="section rule-top" aria-labelledby={headingId} data-years-reserves-section>
+	<div class="wrap section-stack">
+		<h2 id={headingId} class="display-md">
+			{reserves.heading}
+		</h2>
+
+		<p class="question-sentence" data-question-sentence="reserves">
+			{answerSegments ? <TermText segments={answerSegments} /> : reserves.answerSentence}
+		</p>
+
+		<p class="series-diff-note reserves-explainer" data-reserves-explainer>
+			{explainerSegments ? <TermText segments={explainerSegments} /> : reserves.explainerSentence}
+		</p>
+
+		<div class="dev-chart-frame">
+			<HistoryChart
+				idPrefix={idPrefix}
+				model={reserves.chart}
+				fixedWidth={chartWidth}
+				fixedPadLeft={chartPadLeft}
+				fixedPadRight={chartPadRight}
+				breakLegendLabel={breakLegendLabel}
+				planLegendLabel={planLegendLabel}
+				accountsLegendLabel={accountsLegendLabel}
+				accountsPlanLegendLabel={accountsPlanLegendLabel}
+				accountsShortLabel={accountsShortLabel}
+				planShortLabel={planShortLabel}
+				missingGapWord={missingGapWord}
+			/>
+		</div>
+
+		{(provisionsSegments || reserves.provisionsSentence) && (
+			<p class="reserves-provisions" data-reserves-provisions>
+				{provisionsSegments ? <TermText segments={provisionsSegments} /> : reserves.provisionsSentence}
+			</p>
+		)}
+
+		<p class="section-source-line" data-section-source="reserves">
+			<InlinePart sep>
+				<span class="source-prefix">{sourcePrefix}</span>{" "}
+				{reserves.sources.map((src, idx) => [
+					idx > 0 ? ", " : null,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace before punctuation
+					<a class="source-doc-link" href={src.href}>{src.label}</a>,
+				])}
+			</InlinePart>{" "}
+			<a class="source-link" href={dataHref}>
+				{dataLinkLabel}
+			</a>
+		</p>
+
+		<details class="dev-table-details arbo-surface" data-print-expand data-years-reserves-table>
+			<summary class="dev-table-summary">{reserves.tableSummary}</summary>
+			<div class="dev-table-body">
+				<p class="table-caption" aria-hidden="true">
+					{reserves.tableCaption}
+				</p>
+				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+				<section class="dev-table-wrap" tabindex="0" aria-label={reserves.tableRegionLabel}>
+					<table class="dev-table tnum">
+						<caption class="sr-only">
+							{reserves.tableCaption}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">{colYear}</th>
+								{reserves.columns.map((col, idx) => [
+									idx > 0 ? " " : null,
+									<th scope="col" class="num" lang={col.labelLang}>
+										{col.label}
+									</th>,
+								])}
+							</tr>
+						</thead>
+						<tbody>
+							{reserves.tableRows.map((row) => (
+								<tr data-reserves-row-year={row.year}>
+									<th scope="row">{row.year}</th>
+									{reserves.columns.map((col, idx) => {
+										const cell = row.cells[idx] ?? { state: "not_collected" as const };
+										return [
+											idx > 0 ? " " : null,
+											<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
+												{cell.state === "value" ? (
+													col.isTotal ? (
+														<strong title={cell.formatted.exact}>{cell.formatted.display}</strong>
+													) : (
+														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
+													)
+												) : cell.state === "missing" ? (
+													<span class="gap-word" data-gap-cell>
+														{missingGapWord}
+													</span>
+												) : (
+													<>
+														<span aria-hidden="true">{notCollectedWord}</span>
+														<span class="sr-only">{notCollectedAlt}</span>
+													</>
+												)}
+											</td>,
+										];
+									})}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</section>
+				<p class="csv-row">
+					<a class="csv-link" href={reserves.csvHref} download={reserves.csvFileName} data-reserves-csv>
+						{reserves.csvLabel}
+					</a>
+					<span class="csv-meta">{reserves.csvMeta}</span>
+				</p>
+			</div>
+		</details>
+	</div>
+</section>

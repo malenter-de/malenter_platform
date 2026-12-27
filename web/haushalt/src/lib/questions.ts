@@ -21,6 +21,7 @@ import {
 	statisticsRoute,
 	supplementRoute,
 	topicRoute,
+	trendReservesRoute,
 	trendRoute,
 	unitRoute,
 	urlHost,
@@ -38,6 +39,7 @@ import type {
 	Node,
 	Plan,
 	QuestionCodeTarget,
+	StatutorySchedules,
 	TaxOverview,
 	Topic,
 	WholeBudgetInterestYear,
@@ -82,6 +84,7 @@ import {
 	TOPICS_QUESTIONS_STALE_HINT,
 	TOPICS_REFREEZE_HINT,
 } from "./row-blocks.ts";
+import { buildCoreDebtSummary, prepareReservesSectionModel } from "./schedules.ts";
 import { buildSearchHaystack } from "./search.ts";
 import type { CashHistoryModel } from "./statement.ts";
 import { getLatestSupplement } from "./supplements.ts";
@@ -159,6 +162,8 @@ export interface PrepareQuestionsInput {
 	areasEn?: AreaEnglishNames | null;
 	cashModel?: CashHistoryModel | null;
 	hasAnyCarryover?: boolean;
+	/** Optional released statutory schedules (`getSchedules`) for shared Req 2/8 debt answer. */
+	schedules?: StatutorySchedules | null;
 	/** Optional newest supplemented plan summary + its plan & lens if different from `featuredYear`. */
 	supplementedYear?: {
 		fiscalYear: FiscalYear;
@@ -477,7 +482,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	const ts = t.totalsStrip;
 	const municipality = budget.area.name;
 
-	const dataGaps = buildDataGaps({ documents, financeStats, locale });
+	const reservesModel = prepareReservesSectionModel(input.schedules, documents, locale);
+	const dataGaps = buildDataGaps({ documents, financeStats, locale, hasReserves: reservesModel !== null });
 	const reservesGap = findDataGap(dataGaps, "reserves");
 	const staffGap = findDataGap(dataGaps, "staff-plan");
 	const worksGap = findDataGap(dataGaps, "municipal-works");
@@ -540,6 +546,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q2: How high is debt – and is new debt being added? ---
+	const scheduleDebtSummary = buildCoreDebtSummary(input.schedules, locale, municipality);
 	const newestDebt = selectNewestDebtPerResident(financeStats, locale);
 	const borrowing = borrowingRow?.amount ?? null;
 	const borrowingShort = borrowingRow?.amountShort ?? null;
@@ -549,12 +556,16 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	const repaymentExact = repaymentRow?.amountExact ?? null;
 	const hasLoans = borrowing !== null || repayment !== null;
 
-	if (newestDebt || hasLoans) {
+	if (scheduleDebtSummary || newestDebt || hasLoans) {
 		let figure: string;
 		let figureTitle: string | undefined;
 		let body: string;
 
-		if (newestDebt) {
+		if (scheduleDebtSummary) {
+			figure = scheduleDebtSummary.questionFigure;
+			figureTitle = scheduleDebtSummary.questionFigureTitle;
+			body = scheduleDebtSummary.questionBody;
+		} else if (newestDebt) {
 			figure = newestDebt.totalFormatted
 				? fill(q.q2.figureWithTotal, {
 						debtYear: newestDebt.fiscalYear,
@@ -662,16 +673,22 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			label: fill(q.q2.linkInvestments, { year: featured.fiscal_year }),
 		};
 		const q2Links: QuestionLink[] =
-			financeStats && newestDebt
+			scheduleDebtSummary || (financeStats && newestDebt)
 				? [
 						{ href: `${trendRoute(locale)}#schulden`, label: q.q2.linkDevelopment },
 						...(borrowing !== null || repayment !== null ? [loansLink] : []),
 					]
 				: [loansLink];
 
+		const q2Question = scheduleDebtSummary
+			? fill(scheduleDebtSummary.plannedYear !== null ? q.q2.questionScheduled : q.q2.questionAuditedOnly, {
+					municipality,
+				})
+			: fill(q.q2.question, { municipality });
+
 		items.push({
 			id: "schulden",
-			question: fill(q.q2.question, { municipality }),
+			question: q2Question,
 			figure,
 			figureTitle,
 			body,
@@ -1551,22 +1568,41 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		}
 	}
 
-	// --- Q12: Reserves and municipal works (Honest no, shared source) ---
-	items.push({
-		id: "ruecklagen-gemeindewerke",
-		question: fill(q.q12.question, { municipality }),
-		figure: q.notInPortalLabel,
-		body: fill(q.q12.body, {
-			reservesGap: reservesGap.sentence,
-			worksGap: worksGap.sentence,
-		}),
-		links: [
-			reservesGap.link ?? {
-				href: routes.data[locale],
-				label: t.dataGaps.documentsLinkLabel,
-			},
-		],
-	});
+	// --- Q12: Reserves and municipal works (answered from #ruecklagen when schedules carry equity, else honest no) ---
+	if (reservesModel) {
+		items.push({
+			id: "ruecklagen-gemeindewerke",
+			question: fill(q.q12.question, { municipality }),
+			figure: reservesModel.answerSentence,
+			body: `${reservesModel.explainerSentence} ${worksGap.sentence}`,
+			links: [
+				{
+					href: trendReservesRoute(locale),
+					label: q.q12.reservesLinkLabel,
+				},
+				worksGap.link ?? {
+					href: routes.data[locale],
+					label: t.dataGaps.documentsLinkLabel,
+				},
+			],
+		});
+	} else {
+		items.push({
+			id: "ruecklagen-gemeindewerke",
+			question: fill(q.q12.question, { municipality }),
+			figure: q.notInPortalLabel,
+			body: fill(q.q12.body, {
+				reservesGap: reservesGap.sentence,
+				worksGap: worksGap.sentence,
+			}),
+			links: [
+				reservesGap.link ?? {
+					href: routes.data[locale],
+					label: t.dataGaps.documentsLinkLabel,
+				},
+			],
+		});
+	}
 
 	// --- Q13: Comparison with other municipalities (Honest no, shared source) ---
 	items.push({
