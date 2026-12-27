@@ -5,36 +5,8 @@
 // account groups with lang="de" on English pages, and pairs with check verdict and CSV link.
 // Imports no catalogue or formatter.
 
-import type { TableColumnHeader, TableRowData, TermTextSegment } from "../lib/statement.ts";
+import type { StatementTableView } from "../lib/statement.ts";
 import Term from "./Term.svelte";
-
-interface Props {
-	id: string;
-	captionTitle: string;
-	captionExplainer: string;
-	captionExplainerSegments?: TermTextSegment[];
-	captionMeta: string;
-	glossaryHref?: string;
-	glossaryLinkLabel?: string;
-	rowHeader: string;
-	itemHeader?: string;
-	groupsHeader: string;
-	labelHeader: string;
-	pageHeader?: string;
-	showPageColumn?: boolean;
-	notSummedLabel?: string;
-	showEmptyRowsTemplate?: string;
-	truncatedLabelNote?: string;
-	columns: TableColumnHeader[];
-	rows: TableRowData[];
-	totalSrPrefix: string;
-	checkVerdict?: string | null;
-	checkKind?: "exact" | "rounding" | "sums_only" | "unchecked" | null;
-	csvHref: string;
-	csvFileName: string;
-	csvLabel: string;
-	csvMeta: string;
-}
 
 const {
 	id,
@@ -61,7 +33,7 @@ const {
 	csvFileName,
 	csvLabel,
 	csvMeta,
-}: Props = $props();
+}: StatementTableView = $props();
 
 const hasItems = $derived(Boolean(itemHeader) && rows.some((r) => r.item !== null));
 const hasGroups = $derived(rows.some((r) => r.groups.length > 0));

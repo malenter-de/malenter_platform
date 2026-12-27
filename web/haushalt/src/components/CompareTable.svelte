@@ -8,29 +8,7 @@
 // Below 48 rem, rows and cells switch to `display: block`, and no rule sets a
 // width above 20 rem. Imports no catalogue or formatter.
 
-import type { CompareRow } from "../lib/statement.ts";
-
-interface Props {
-	sectionId: string;
-	heading: string;
-	caption: string;
-	regionLabel: string;
-	colPart: string;
-	colCurrent: string;
-	colOtherBasis: string | null;
-	colPrevYear: string;
-	heldBackShortAlt: string;
-	heldBackDiffAlt: string;
-	heldBackNotes: readonly string[];
-	correctedAlt?: string;
-	correctedNotes?: readonly string[];
-	supplementTag?: string | null;
-	rows: readonly CompareRow[];
-	csvHref?: string;
-	csvFileName?: string;
-	csvLabel?: string;
-	csvMeta?: string;
-}
+import type { StatementCompareTableView } from "../lib/statement.ts";
 
 const {
 	sectionId,
@@ -50,7 +28,7 @@ const {
 	csvFileName,
 	csvLabel,
 	csvMeta,
-}: Props = $props();
+}: StatementCompareTableView = $props();
 </script>
 
 <div id={sectionId} class="compare-section" data-compare-section>

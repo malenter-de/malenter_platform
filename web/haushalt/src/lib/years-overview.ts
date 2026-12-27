@@ -1,5 +1,5 @@
 // Pure view-model helpers for the unified "Über die Jahre" / "Over the years"
-// page (`YearsOverview.astro` and `src/components/years/*.astro`).
+// page (`src/views/YearsOverview.astro`).
 // Touches no filesystem or network.
 
 import { copy } from "../copy/index.ts";

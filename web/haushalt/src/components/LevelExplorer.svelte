@@ -184,65 +184,10 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
-import type {
-	ExplorerOtherSliceGroup,
-	ExplorerRow,
-	ExplorerSegment,
-	OuterRingProps,
-	RingAnswerSentence,
-	RingCentreSecondary,
-} from "../lib/statement.ts";
+import type { ExplorerSegment, StatementPartsView } from "../lib/statement.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
-
-interface Props {
-	/** Anchor id placed on the picture block so drill-down links land directly here. */
-	blockId?: string;
-	/** Unique radio group name for the ring/bars switch. */
-	radioName?: string;
-	/** Render the built-in picture switch directly above the picture (true everywhere). */
-	showPictureSwitch?: boolean;
-	pictureSwitchLegend: string;
-	pictureRingLabel: string;
-	pictureBarsLabel: string;
-	/** Factual read-off sentence directly above the ring answering its question. */
-	answerSentence?: RingAnswerSentence | null;
-	centreAmountShort: string;
-	centreAmountExact: string;
-	centreLabel: string;
-	centreLabelLang?: string;
-	/** Retained for caller compatibility; desktop ring width stays fixed regardless of label lengths. */
-	maxSvgWidth?: number;
-	/** Optional second total shown in the ring centre when split and totals come from different bases. */
-	centreSecondary?: RingCentreSecondary | null;
-	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
-	parentHref?: string;
-	parentLabel?: string;
-	parentLabelLang?: string;
-	sumSummaryPrefix: string;
-	sumSummaryAmount: string;
-	sumSummaryDetail: string;
-	exactSumToggleLabel?: string;
-	rows: readonly ExplorerRow[];
-	segments: readonly ExplorerSegment[];
-	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
-	otherSliceGroup?: ExplorerOtherSliceGroup | null;
-	outerRing?: OuterRingProps | null;
-	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
-	otherNote?: string;
-	/** Optional ring-only note shown inside .pics (e.g. negative expense kinds omitted from ring), hidden in bars mode. */
-	ringNote?: string;
-	/** Optional per-resident line directly below the ring (above the list) on pages without a totals strip. */
-	belowRingPerResident?: { roundedLabel: string; exactLabel: string } | null;
-	/** Optional disclosure summary and note explaining that shares exclude internal charges. */
-	expensesBasisSummary?: string;
-	expensesBasisNote?: string;
-	/** Optional plain-language lens explanation and glossary link shown in the closed fold below the list. */
-	lensExplainer?: string;
-	lensGlossaryHref?: string;
-	lensGlossaryLabel?: string;
-}
 
 const {
 	blockId = "bild",
@@ -276,7 +221,7 @@ const {
 	lensExplainer,
 	lensGlossaryHref,
 	lensGlossaryLabel,
-}: Props = $props();
+}: StatementPartsView = $props();
 
 // Fixed desktop geometry (1:1 CSS px at >= 960 px container width):
 // outerRadius = 200 -> 400 px diameter; innerRadius = 132 -> 66 % hole (68 px thick band).

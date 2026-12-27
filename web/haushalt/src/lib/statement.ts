@@ -248,17 +248,26 @@ export interface RingCentreSecondary {
 }
 
 export interface StatementPartsView {
+	/** Anchor id placed on the picture block so drill-down links land directly here. */
 	blockId?: string;
+	/** Unique radio group name for the ring/bars switch. */
 	radioName?: string;
+	/** Render the built-in picture switch directly above the picture (true everywhere). */
+	showPictureSwitch?: boolean;
 	pictureSwitchLegend: string;
 	pictureRingLabel: string;
 	pictureBarsLabel: string;
+	/** Factual read-off sentence directly above the ring answering its question. */
 	answerSentence?: RingAnswerSentence | null;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
+	/** Retained for caller compatibility; desktop ring width stays fixed regardless of label lengths. */
+	maxSvgWidth?: number;
+	/** Optional second total shown in the ring centre when split and totals come from different bases. */
 	centreSecondary?: RingCentreSecondary | null;
+	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
 	parentHref?: string;
 	parentLabel?: string;
 	parentLabelLang?: string;
@@ -268,13 +277,19 @@ export interface StatementPartsView {
 	exactSumToggleLabel?: string;
 	rows: readonly ExplorerRow[];
 	segments: readonly ExplorerSegment[];
+	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
 	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing?: OuterRingProps | null;
+	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
+	/** Optional ring-only note shown inside .pics (e.g. negative expense kinds omitted from ring), hidden in bars mode. */
 	ringNote?: string;
+	/** Optional per-resident line directly below the ring (above the list) on pages without a totals strip. */
 	belowRingPerResident?: { roundedLabel: string; exactLabel: string } | null;
+	/** Optional disclosure summary and note explaining that shares exclude internal charges. */
 	expensesBasisSummary?: string;
 	expensesBasisNote?: string;
+	/** Optional plain-language lens explanation and glossary link shown in the closed fold below the list. */
 	lensExplainer?: string;
 	lensGlossaryHref?: string;
 	lensGlossaryLabel?: string;
@@ -864,13 +879,35 @@ export interface StatementCourseView {
 	idPrefix: string;
 	captionTitle: string;
 	altSentence: string;
+	/** Optional one-sentence description rendered below the caption. */
+	description?: string;
 	legendActual: string;
+	/** Optional legend entry for planned bars (omitted on actual-only series). */
 	legendPlanned?: string;
 	legendPlanning?: string;
 	hasAnyPlanning?: boolean;
 	legendHeldBack?: string;
 	hasAnyHeldBack?: boolean;
+	legendCorrected?: string;
+	hasAnyCorrected?: boolean;
+	legendComposition?: string;
+	hasAnyCompositionChange?: boolean;
+	/** Optional plain-text summary below the SVG listing years with changed composition (e.g. Neu-M4). */
+	compositionNote?: string;
+	/** Optional plain-text summary below the SVG explaining empty bars for missing years (e.g. Neu-M3). */
+	emptyBarsNote?: string;
+	/** Optional census-break vertical dividers positioned between `year - 1` and `year`. */
+	censusBreaks?: readonly ChartBreakMarker[];
+	legendCensusBreak?: string;
+	/** Optional verbatim break sentences rendered directly below the chart. */
+	breakNotes?: readonly ChartBreakNote[];
+	/** Optional pre-formatted y-axis reference ticks (left axis + light gridlines). */
+	yTicks?: readonly ChartYTick[];
+	/** Shorter layout for compact multi-chart grids. */
+	compact?: boolean;
+	/** Colour slot for the chart's bars and legend ("neutral" for root, area slot below). */
 	colorSlot?: ChartSlot;
+	/** Two-panel mode on root trend page: income + expenses above, signed result below. */
 	showIncomeAndResult?: boolean;
 	panelIncomeExpensesLabel?: string;
 	panelResultLabel?: string;
@@ -879,7 +916,6 @@ export interface StatementCourseView {
 	legendSurplus?: string;
 	legendDeficit?: string;
 	slots: readonly OverviewChartSlotInput[];
-	table?: CourseTableModel;
 }
 
 export interface TrendPartSparkPoint {
@@ -1841,8 +1877,10 @@ export interface StatementView {
 	totals?: readonly TotalsStripItem[];
 	parts?: StatementPartsView;
 	course?: StatementCourseView;
+	courseTable?: CourseTableModel;
 	compare?: StatementCompareTableView;
 	table?: StatementTableView;
+	tables?: readonly StatementTableView[];
 	notices?: StatementNoticesView;
 	sources?: readonly SourceCard[];
 }

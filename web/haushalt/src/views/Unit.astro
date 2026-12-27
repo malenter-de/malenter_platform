@@ -135,6 +135,7 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
+	buildBudgetStatementView,
 	buildCsvHeaders,
 	buildResultBridgeLine,
 	buildTermNotes,
@@ -985,6 +986,51 @@ const heroHeadingTemplate = isWholeBudget
 const unitChartSuppTag = unitChartSupplementNotice
 	? formatSupplementShortTag(unitChartSupplementNotice.supplementNumber, locale)
 	: null;
+
+const preparedTableViews = preparedTables.map((tbl) => ({
+	id: tbl.id,
+	captionTitle: tbl.captionTitle,
+	captionExplainer: tbl.captionExplainer,
+	captionExplainerSegments: tbl.captionExplainerSegments,
+	captionMeta: tbl.captionMeta,
+	glossaryHref: tbl.glossaryHref,
+	glossaryLinkLabel: tbl.glossaryLinkLabel,
+	rowHeader: t.unitView.tableRowHeader,
+	itemHeader: t.unitView.tableItemHeader,
+	groupsHeader: t.unitView.tableGroupsHeader,
+	labelHeader: t.unitView.tableLabelHeader,
+	pageHeader: t.unitView.tablePageHeader,
+	showPageColumn: tbl.showPageColumn,
+	notSummedLabel: t.unitView.tableNotSummedTag,
+	showEmptyRowsTemplate: t.unitView.showEmptyRows,
+	truncatedLabelNote: tbl.truncatedLabelNote,
+	columns: tbl.columns,
+	rows: tbl.rows,
+	totalSrPrefix: t.unitView.tableTotalSrPrefix,
+	checkVerdict: tbl.checkVerdict,
+	checkKind: tbl.checkKind,
+	csvHref: tbl.csvHref,
+	csvFileName: tbl.csvFileName,
+	csvLabel: tbl.csvLabel,
+	csvMeta: t.unitView.csvMeta,
+}));
+
+const unitStatement = buildBudgetStatementView({
+	subject: {
+		name: isWholeBudget ? budget.area.name : detail.unit.name,
+		nameLang: dataLang,
+	},
+	year: fiscalYear,
+	basis: unitIsActual ? (unitIsProvisional ? "provisional" : "actual") : "plan",
+	totals: totalsStrip.items,
+	table: preparedTableViews[0],
+	tables: preparedTableViews,
+	notices: {
+		correctionsAbove: pageCorrections.above,
+		supplement: unitPageSupplementNotice,
+		censusBreak: perCapitaNote?.censusBreak ?? null,
+	},
+});
 ---
 
 <Layout
@@ -1754,37 +1800,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 						)}
 					</>
 				)}
-				{preparedTables.map((tbl) => {
+				{(unitStatement.tables ?? []).map((tbl) => {
 					const tableBelowDisclosure = pageCorrections.belowByTag.get(tbl.id);
 					return (
 						<div class="unit-table-group">
-							<BudgetTable
-								id={tbl.id}
-								captionTitle={tbl.captionTitle}
-								captionExplainer={tbl.captionExplainer}
-								captionExplainerSegments={tbl.captionExplainerSegments}
-								captionMeta={tbl.captionMeta}
-								glossaryHref={tbl.glossaryHref}
-								glossaryLinkLabel={tbl.glossaryLinkLabel}
-								rowHeader={t.unitView.tableRowHeader}
-								itemHeader={t.unitView.tableItemHeader}
-								groupsHeader={t.unitView.tableGroupsHeader}
-								labelHeader={t.unitView.tableLabelHeader}
-								pageHeader={t.unitView.tablePageHeader}
-								showPageColumn={tbl.showPageColumn}
-								notSummedLabel={t.unitView.tableNotSummedTag}
-								showEmptyRowsTemplate={t.unitView.showEmptyRows}
-								truncatedLabelNote={tbl.truncatedLabelNote}
-								columns={tbl.columns}
-								rows={tbl.rows}
-								totalSrPrefix={t.unitView.tableTotalSrPrefix}
-								checkVerdict={tbl.checkVerdict}
-								checkKind={tbl.checkKind}
-								csvHref={tbl.csvHref}
-								csvFileName={tbl.csvFileName}
-								csvLabel={tbl.csvLabel}
-								csvMeta={t.unitView.csvMeta}
-							/>
+							<BudgetTable {...tbl} />
 							{tableBelowDisclosure && (
 								<CorrectionDisclosure
 									disclosure={tableBelowDisclosure}

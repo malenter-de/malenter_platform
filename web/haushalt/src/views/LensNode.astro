@@ -137,6 +137,7 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, tokenize } from "../lib/text.ts";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
+	buildBudgetStatementView,
 	buildLensTrail,
 	buildResultBridgeLine,
 	buildTermNotes,
@@ -1012,6 +1013,79 @@ const primaryApiPath =
 	useAccountsAtHero && accounts
 		? `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`
 		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/${lens}`;
+
+const statement = buildBudgetStatementView({
+	subject: {
+		name: isRoot ? budget.area.name : currentDisp.label,
+		nameLang: isRoot ? dataLang : currentDisp.labelLang,
+	},
+	year: fiscalYear,
+	basis: heroIsActual ? (heroIsProvisional ? "provisional" : "actual") : "plan",
+	totals: totalsStrip.items,
+	parts: {
+		showPictureSwitch: true,
+		radioName: `picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`,
+		pictureSwitchLegend: explorer.pictureSwitchLegend,
+		pictureRingLabel: explorer.pictureRingLabel,
+		pictureBarsLabel: explorer.pictureBarsLabel,
+		answerSentence: explorer.answerSentence,
+		centreAmountShort: explorer.centreAmountShort,
+		centreAmountExact: explorer.centreAmountExact,
+		centreLabel: explorer.centreLabel,
+		centreLabelLang: explorer.centreLabelLang,
+		centreSecondary: explorer.centreSecondary,
+		parentHref: explorer.parentHref,
+		parentLabel: explorer.parentLabel,
+		parentLabelLang: explorer.parentLabelLang,
+		sumSummaryPrefix: explorer.sumSummaryPrefix,
+		sumSummaryAmount: explorer.sumSummaryAmount,
+		sumSummaryDetail: explorer.sumSummaryDetail,
+		exactSumToggleLabel: t.explorer.exactSumToggleLabel,
+		rows: explorer.rows,
+		segments: explorer.segments,
+		outerRing: explorer.outerRing,
+		otherNote: explorer.otherNote,
+		expensesBasisSummary: explorer.expensesBasisSummary,
+		expensesBasisNote: partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined,
+		lensExplainer: isRoot && plan.lenses.length > 1 ? t.lenses[lens].explainer : undefined,
+		lensGlossaryHref:
+			isRoot && plan.lenses.length > 1 && lens === "task"
+				? glossaryAnchor(locale, "produktbereich-produktgruppe")
+				: undefined,
+		lensGlossaryLabel: isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined,
+	},
+	compare: partsCompare.hasComparable
+		? {
+				sectionId: partsCompare.sectionId,
+				heading: partsCompare.heading,
+				caption: partsCompare.caption,
+				regionLabel: partsCompare.regionLabel,
+				colPart: partsCompare.colPart,
+				colCurrent: partsCompare.colCurrent,
+				colOtherBasis: partsCompare.colOtherBasis,
+				colPrevYear: partsCompare.colPrevYear,
+				heldBackShortAlt: partsCompare.heldBackShortAlt,
+				heldBackDiffAlt: partsCompare.heldBackDiffAlt,
+				heldBackNotes: partsCompare.heldBackNotes,
+				correctedAlt: partsCompare.correctedAlt,
+				correctedNotes: partsCompare.correctedNotes,
+				supplementTag: pictureSupplementNotice
+					? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale)
+					: null,
+				rows: partsCompare.rows,
+				csvHref: partsCompare.csvHref,
+				csvFileName: partsCompare.csvFileName,
+				csvLabel: partsCompare.csvLabel,
+				csvMeta: partsCompare.csvMeta,
+			}
+		: undefined,
+	notices: {
+		correctionsAbove: pageCorrections.above,
+		correctionsBelow: pageCorrections.below,
+		supplement: entrySupplementNotice,
+		censusBreak: perCapitaNote?.censusBreak ?? null,
+	},
+});
 ---
 
 <Layout
@@ -1093,7 +1167,7 @@ const primaryApiPath =
 
 			{hasColFigures ? (
 				<>
-					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={statement.totals ?? []} />
 					{prevYearRestatement && (
 						<p class="prev-year-restatement" data-previous-year-restatement>
 							{prevYearRestatement.sentence}
@@ -1104,9 +1178,9 @@ const primaryApiPath =
 							{perCapitaNote.fallbackDateLine}
 						</p>
 					)}
-					{pageCorrections.above && (
+					{statement.notices?.correctionsAbove && (
 						<CorrectionDisclosure
-							disclosure={pageCorrections.above}
+							disclosure={statement.notices.correctionsAbove}
 							scope={isRoot ? "lens-overall" : "lens-unit"}
 							pageYear={fiscalYear}
 						/>
@@ -1150,9 +1224,9 @@ const primaryApiPath =
 					<p class="no-result-note">
 						<TermText segments={noResultNoteSegments} />
 					</p>
-					{pageCorrections.above && (
+					{statement.notices?.correctionsAbove && (
 						<CorrectionDisclosure
-							disclosure={pageCorrections.above}
+							disclosure={statement.notices.correctionsAbove}
 							scope={isRoot ? "lens-overall" : "lens-unit"}
 							pageYear={fiscalYear}
 						/>
@@ -1219,43 +1293,15 @@ const primaryApiPath =
 				</p>
 			)}
 
-			<LevelExplorer
-				showPictureSwitch={true}
-				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
-				pictureSwitchLegend={explorer.pictureSwitchLegend}
-				pictureRingLabel={explorer.pictureRingLabel}
-				pictureBarsLabel={explorer.pictureBarsLabel}
-				answerSentence={explorer.answerSentence}
-				centreAmountShort={explorer.centreAmountShort}
-				centreAmountExact={explorer.centreAmountExact}
-				centreLabel={explorer.centreLabel}
-				centreLabelLang={explorer.centreLabelLang}
-				centreSecondary={explorer.centreSecondary}
-				parentHref={explorer.parentHref}
-				parentLabel={explorer.parentLabel}
-				parentLabelLang={explorer.parentLabelLang}
-				sumSummaryPrefix={explorer.sumSummaryPrefix}
-				sumSummaryAmount={explorer.sumSummaryAmount}
-				sumSummaryDetail={explorer.sumSummaryDetail}
-				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
-				rows={explorer.rows}
-				segments={explorer.segments}
-				outerRing={explorer.outerRing}
-				otherNote={explorer.otherNote}
-				expensesBasisSummary={explorer.expensesBasisSummary}
-				expensesBasisNote={partsInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
-				lensExplainer={isRoot && plan.lenses.length > 1 ? t.lenses[lens].explainer : undefined}
-				lensGlossaryHref={isRoot && plan.lenses.length > 1 && lens === "task"
-					? glossaryAnchor(locale, "produktbereich-produktgruppe")
-					: undefined}
-				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
-			/>
+			{statement.parts && <LevelExplorer {...statement.parts} />}
 
-			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
+			{statement.notices?.supplement && (
+				<SupplementNotice notice={statement.notices.supplement} scope="lens-picture" fold={true} />
+			)}
 
-			{pageCorrections.below && (
+			{statement.notices?.correctionsBelow && (
 				<CorrectionDisclosure
-					disclosure={pageCorrections.below}
+					disclosure={statement.notices.correctionsBelow}
 					scope={isRoot ? "lens-overall" : "lens-unit"}
 					pageYear={fiscalYear}
 				/>
@@ -1308,30 +1354,8 @@ const primaryApiPath =
 				</p>
 			)}
 
-			{partsCompare.hasComparable ? (
-				<CompareTable
-					sectionId={partsCompare.sectionId}
-					heading={partsCompare.heading}
-					caption={partsCompare.caption}
-					regionLabel={partsCompare.regionLabel}
-					colPart={partsCompare.colPart}
-					colCurrent={partsCompare.colCurrent}
-					colOtherBasis={partsCompare.colOtherBasis}
-					colPrevYear={partsCompare.colPrevYear}
-					heldBackShortAlt={partsCompare.heldBackShortAlt}
-					heldBackDiffAlt={partsCompare.heldBackDiffAlt}
-					heldBackNotes={partsCompare.heldBackNotes}
-					correctedAlt={partsCompare.correctedAlt}
-					correctedNotes={partsCompare.correctedNotes}
-					supplementTag={
-						pictureSupplementNotice ? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale) : null
-					}
-					rows={partsCompare.rows}
-					csvHref={partsCompare.csvHref}
-					csvFileName={partsCompare.csvFileName}
-					csvLabel={partsCompare.csvLabel}
-					csvMeta={partsCompare.csvMeta}
-				/>
+			{statement.compare ? (
+				<CompareTable {...statement.compare} />
 			) : partsCompare.unavailableSentence ? (
 				<p class="compare-unavailable" data-compare-unavailable>
 					{partsCompare.unavailableSentence}

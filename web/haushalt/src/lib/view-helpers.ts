@@ -93,6 +93,7 @@ import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import type {
 	CompareCell,
 	CompareRow,
+	CourseTableModel,
 	ExplorerOtherSliceGroup,
 	ExplorerRow,
 	ExplorerSegment,
@@ -100,6 +101,15 @@ import type {
 	ResultBridgeLine,
 	RingAnswerSentence,
 	RingCentreSecondary,
+	SourceCard,
+	StatementBasis,
+	StatementCompareTableView,
+	StatementCourseView,
+	StatementNoticesView,
+	StatementPartsView,
+	StatementSubject,
+	StatementTableView,
+	StatementView,
 	TermNoteItem,
 	TotalsStripItem,
 	TrailStep,
@@ -2306,5 +2316,42 @@ export function prepareOverviewYears(
 		csvFileName: overviewYearsCsvFileName(locale),
 		sourcePlanNames,
 		heldBackByPlanYear,
+	};
+}
+
+export interface BudgetStatementInput {
+	subject: StatementSubject;
+	year: number;
+	basis: StatementBasis;
+	totals?: readonly TotalsStripItem[];
+	parts?: StatementPartsView;
+	course?: StatementCourseView;
+	courseTable?: CourseTableModel;
+	compare?: StatementCompareTableView;
+	table?: StatementTableView;
+	tables?: readonly StatementTableView[];
+	notices?: StatementNoticesView;
+	sources?: readonly SourceCard[];
+}
+
+/**
+ * Budget adapter entry point assembling a neutral `StatementView` from
+ * prepared municipal budget sections so shared views and components consume
+ * one dataset-independent contract.
+ */
+export function buildBudgetStatementView(input: BudgetStatementInput): StatementView {
+	return {
+		subject: input.subject,
+		year: input.year,
+		basis: input.basis,
+		...(input.totals !== undefined ? { totals: input.totals } : {}),
+		...(input.parts !== undefined ? { parts: input.parts } : {}),
+		...(input.course !== undefined ? { course: input.course } : {}),
+		...(input.courseTable !== undefined ? { courseTable: input.courseTable } : {}),
+		...(input.compare !== undefined ? { compare: input.compare } : {}),
+		...(input.table !== undefined ? { table: input.table } : {}),
+		...(input.tables !== undefined ? { tables: input.tables } : {}),
+		...(input.notices !== undefined ? { notices: input.notices } : {}),
+		...(input.sources !== undefined ? { sources: input.sources } : {}),
 	};
 }

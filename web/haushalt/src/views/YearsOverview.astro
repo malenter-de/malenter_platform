@@ -69,7 +69,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes } from "../lib/view-helpers.ts";
+import { buildBudgetStatementView, buildTermNotes } from "../lib/view-helpers.ts";
 import {
 	annotateTrendSupplementOnly,
 	buildInvestmentsAnswerSentence,
@@ -556,6 +556,21 @@ const invSupplementShortTag =
 	trendInvSupplementNotice && trendPageSupplementNotice
 		? formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)
 		: null;
+
+const yearsStatement = buildBudgetStatementView({
+	subject: { name: budget.area.name, nameLang: dataLang },
+	year: trend.newestLevelYear,
+	basis: trend.hasAnyProvisionalActual ? "provisional" : "actual",
+	course: resultCourse ?? undefined,
+	courseTable: resultTable,
+	notices: {
+		correctionsAbove: trend.corrections.above,
+		correctionsBelow: trend.corrections.below,
+		supplement: trendPageSupplementNotice,
+		censusBreak: trend.perCapitaNote?.censusBreak ?? null,
+	},
+	sources: devModel?.sources ?? [],
+});
 ---
 
 <Layout
@@ -661,9 +676,9 @@ const invSupplementShortTag =
 			planningSummary={trend.planningSummarySentence
 				? { text: trend.planningSummarySentence, segments: planningSummarySegments }
 				: null}
-			correctionAbove={trend.corrections.above}
-			correctionBelow={trend.corrections.below}
-			course={resultCourse}
+			correctionAbove={yearsStatement.notices?.correctionsAbove ?? null}
+			correctionBelow={yearsStatement.notices?.correctionsBelow ?? null}
+			course={yearsStatement.course ?? null}
 			planningNote={trend.hasAnyPlanning
 				? {
 						text: ov.planningNote,
@@ -672,11 +687,11 @@ const invSupplementShortTag =
 						glossaryLabel: fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm }),
 					}
 				: null}
-			supplementNotice={trendPageSupplementNotice}
+			supplementNotice={yearsStatement.notices?.supplement ?? null}
 			perCapitaNote={trend.perCapitaNote
 				? {
 						fallbackDateLine: trend.perCapitaNote.fallbackDateLine,
-						censusBreak: trend.perCapitaNote.censusBreak,
+						censusBreak: yearsStatement.notices?.censusBreak ?? null,
 					}
 				: null}
 			sourcePrefix={tr.sectionSourcePrefix}
@@ -684,7 +699,7 @@ const invSupplementShortTag =
 			officialDoc={officialDocLink}
 			dataHref={routes.data[locale]}
 			dataLabel={t.nav.data}
-			table={resultTable}
+			table={yearsStatement.courseTable ?? resultTable}
 		/>
 
 		{/* 2. DEBT */}
@@ -813,7 +828,7 @@ const invSupplementShortTag =
 			sourcePrefix={ov.sourceLinePrefix}
 			sourcesText={budgetSourcesText}
 			officialDoc={officialDocLink}
-			externalSources={devModel?.sources ?? []}
+			externalSources={yearsStatement.sources ?? []}
 			leavingNotice={t.source.leavingNotice}
 			specialistsSummary={t.source.specialistsSummary}
 			methodHref={routes.method[locale]}
