@@ -168,3 +168,26 @@ test("historyYearToken uses 4-digit year normally and falls back to slug on same
 	);
 	assert.equal(historyYearToken(sameYearPoints, "buergermeisterwahl-2022"), "2022");
 });
+
+test("L4: buildElectionChangesModel keeps a numeric vote change visible when points is null in points mode", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	const contest = btw25.result[0];
+	const targetOpt = contest.options.find((o) => !o.folded && o.comparison.points !== null);
+	assert.ok(targetOpt);
+	targetOpt.comparison = {
+		with: targetOpt.comparison.with,
+		points: null,
+		votes: 50,
+		reason: null,
+	};
+
+	const model = buildElectionChangesModel({ detail: btw25, contest, catalogue, locale: "de" });
+	assert.equal(model.scaleMode, "points");
+	const row = model.rows.find((r) => r.shortName === (targetOpt.printed_short ?? targetOpt.printed_name));
+	assert.ok(row);
+	assert.equal(row.value, null, "Null points must never be drawn as a bar or zero on the points axis");
+	assert.notEqual(row.statusWord, "keine Angabe");
+	assert.match(row.statusWord, /\+50\s+Stimmen/);
+	assert.match(row.ariaLabel, /\+50\s+Stimmen/);
+});
