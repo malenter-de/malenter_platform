@@ -102,7 +102,7 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja25_by_key["cash_flow_memo"].is_empty_notice is True
     assert ja25_by_key["cash_flow_memo"].pages == (90,)
 
-    # 4. Plan 2022: unreadable VE page 78 reported cleanly
+    # 4. Plan 2022: unreadable VE page 78 + aligned Nr. 9 leases across Plans 2020-2022
     r_p22 = read_schedules(
         by_name["Haushaltsplan_2022.pdf"],
         document_kind="budget_plan",
@@ -110,6 +110,37 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         state=state,
     )
     assert any(u.schedule == "ve_maturities" and u.page == 78 for u in r_p22.unreadable)
+    nr9_22 = next(t for t in r_p22.tables if t.schedule == "credit_like_nr9")
+    assert list(dict.fromkeys(r.printed_label for r in nr9_22.rows)) == [
+        "Leasing KFZ Skoda Octavia OH-GM49",
+        "Leasing KFZ Skoda Octavia OH-GM210",
+        "Leasing KFZ Polo Trendline OH-GM41",
+    ]
+    assert {r.printed_label: r.amount for r in nr9_22.rows if r.fiscal_year == 2021} == {
+        "Leasing KFZ Skoda Octavia OH-GM49": Decimal("849.66"),
+        "Leasing KFZ Skoda Octavia OH-GM210": Decimal("1021.02"),
+        "Leasing KFZ Polo Trendline OH-GM41": Decimal("1556.52"),
+    }
+
+    for fname, plan_yr, first_yr in (
+        ("haushaltsplan_2020.pdf", 2020, 2019),
+        ("Haushaltsplan_2021.pdf", 2021, 2020),
+    ):
+        r_p = read_schedules(
+            by_name[fname],
+            document_kind="budget_plan",
+            document_year=plan_yr,
+            state=state,
+        )
+        nr9 = next(t for t in r_p.tables if t.schedule == "credit_like_nr9")
+        assert list(dict.fromkeys(r.printed_label for r in nr9.rows)) == [
+            "Leasing KFZ Skoda Octavia",
+            "Leasing KFZ Polo Trendline",
+        ]
+        assert {r.printed_label: r.amount for r in nr9.rows if r.fiscal_year == first_yr} == {
+            "Leasing KFZ Skoda Octavia": Decimal("1699.32"),
+            "Leasing KFZ Polo Trendline": Decimal("1556.52"),
+        }
 
     # 5. Annual accounts 2021 via production read_tables path: coded-font schedules point into
     # their coded section blocks (annex >= p. 9, report >= p. 55), never cover page 1..3.

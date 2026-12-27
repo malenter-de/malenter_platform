@@ -1186,3 +1186,110 @@ def test_cash_flow_memo_parses_wrapped_redemption_code_and_non_exhaustive_684() 
     assert by_key_2026["redemption_rescheduled"] == Decimal("200000")
     assert by_key_2026["redemption_regular"] == Decimal("1300000")
     assert by_key_2026["redemption_extra"] == Decimal("50000")
+
+
+def test_credit_like_nr9_keeps_split_labels_and_month_year_dates_aligned() -> None:
+    """Finding 2: Nr. 9 keeps lease labels aligned when amounts sit above/between label lines."""
+    profile = get_state_profile("SH")
+
+    # Plan 2021 style: Beginn/Ende month-year columns on the numeric line above each lease name.
+    p21 = Page(
+        number=46,
+        lines=[
+            _line([_w(51, "§ 6 Abs. 1 Nr. 9 GemHVO-Doppik", 713.7)]),
+            _line([_w(165, "Übersicht über die kreditähnlichen Rechtsgeschäfte", 673.0)]),
+            _line(
+                [
+                    _w(199, "Beginn", 630.4),
+                    _w(256, "Ende", 630.4),
+                    _w(310, "2020", 630.4),
+                    _w(362, "2021", 630.4),
+                    _w(415, "2022", 630.4),
+                ]
+            ),
+            _line([_w(51, "Grund", 626.0)]),
+            _line(
+                [
+                    _w(195, "Mai", 609.7),
+                    _w(213, "2017", 609.7),
+                    _w(248, "Apr", 609.7),
+                    _w(265, "2021", 609.7),
+                    _w(301, "1699,32", 609.7),
+                    _w(360, "566,44", 609.7),
+                    _w(423, "0,00", 609.7),
+                ]
+            ),
+            _line([_w(51, "Leasing KFZ Skoda Octavia", 605.2)]),
+            _line(
+                [
+                    _w(195, "Mai", 588.9),
+                    _w(213, "2018", 588.9),
+                    _w(248, "Apr", 588.9),
+                    _w(265, "2022", 588.9),
+                    _w(301, "1556,52", 588.9),
+                    _w(354, "1556,52", 588.9),
+                    _w(412, "518,84", 588.9),
+                ]
+            ),
+            _line([_w(51, "Leasing KFZ Polo Trendline", 584.5)]),
+            _line([_w(51, "weitere Leasing-Verträge liegen nicht vor", 559.3)]),
+        ],
+    )
+    r21 = read_schedules_pages(
+        [p21], document_kind="budget_plan", document_year=2021, profile=profile
+    )
+    t21 = next(t for t in r21.tables if t.schedule == "credit_like_nr9")
+    labels_21 = list(dict.fromkeys(r.printed_label for r in t21.rows))
+    assert labels_21 == ["Leasing KFZ Skoda Octavia", "Leasing KFZ Polo Trendline"]
+    by_lbl_2020 = {r.printed_label: r.amount for r in t21.rows if r.fiscal_year == 2020}
+    assert by_lbl_2020["Leasing KFZ Skoda Octavia"] == Decimal("1699.32")
+    assert by_lbl_2020["Leasing KFZ Polo Trendline"] == Decimal("1556.52")
+
+    # Plan 2022 style: numbers centered vertically between two-line lease names.
+    p22 = Page(
+        number=70,
+        lines=[
+            _line([_w(52, "§ 6 Abs. 1 Nr. 9 GemHVO-Doppik", 757.3)]),
+            _line([_w(170, "Übersicht über die kreditähnlichen Rechtsgeschäfte", 716.1)]),
+            _line([_w(229, "2021", 671.6), _w(301, "2022", 671.6)]),
+            _line([_w(52, "Grund", 666.8)]),
+            _line([_w(52, "Leasing KFZ", 650.6)]),
+            _line([_w(234, "849,66", 643.8), _w(267, "€", 643.8)]),
+            _line([_w(52, "Skoda Octavia OH-GM49", 639.1)]),
+            _line([_w(52, "Leasing KFZ", 618.6)]),
+            _line(
+                [
+                    _w(225, "1.021,02", 611.8),
+                    _w(267, "€", 611.8),
+                    _w(297, "2.042,04", 611.8),
+                    _w(339, "€", 611.8),
+                ]
+            ),
+            _line([_w(52, "Skoda Octavia OH-GM210", 607.2)]),
+            _line([_w(52, "Leasing KFZ", 586.6)]),
+            _line(
+                [
+                    _w(225, "1.556,52", 579.8),
+                    _w(267, "€", 579.8),
+                    _w(305, "778,26", 579.8),
+                    _w(339, "€", 579.8),
+                ]
+            ),
+            _line([_w(52, "Polo Trendline OH-GM41", 575.1)]),
+            _line([_w(86, "weitere Leasing-Verträge liegen nicht vor", 544.1)]),
+        ],
+    )
+    r22 = read_schedules_pages(
+        [p22], document_kind="budget_plan", document_year=2022, profile=profile
+    )
+    t22 = next(t for t in r22.tables if t.schedule == "credit_like_nr9")
+    labels_22 = list(dict.fromkeys(r.printed_label for r in t22.rows))
+    assert labels_22 == [
+        "Leasing KFZ Skoda Octavia OH-GM49",
+        "Leasing KFZ Skoda Octavia OH-GM210",
+        "Leasing KFZ Polo Trendline OH-GM41",
+    ]
+    by_lbl_2021 = {r.printed_label: r.amount for r in t22.rows if r.fiscal_year == 2021}
+    assert by_lbl_2021["Leasing KFZ Skoda Octavia OH-GM49"] == Decimal("849.66")
+    assert by_lbl_2021["Leasing KFZ Skoda Octavia OH-GM210"] == Decimal("1021.02")
+    assert by_lbl_2021["Leasing KFZ Polo Trendline OH-GM41"] == Decimal("1556.52")
