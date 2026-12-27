@@ -453,7 +453,7 @@ function extractRunningTextWithTermMarkers(mainHtml) {
 				" ",
 			)
 			.replace(
-				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow|top-chip|folded-pill|csv-meta|col-basis-sub|break-num|wa-file-meta)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
+				/<span[^>]*class="[^"]*\b(?:badge|pill|summary-basis|sr-only|eyebrow|top-name|bar-name|coming-kind|folded-pill|csv-meta|col-basis-sub|break-num|wa-file-meta)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi,
 				" ",
 			)
 			.replace(/<[^>]+>/g, " ")
