@@ -1809,12 +1809,12 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 		for (const ind of fsJson.indicators ?? []) {
 			if (!Array.isArray(ind.values) || ind.values.length === 0) continue;
 			const extra = [];
-			for (let yr = 1870; yr < 2020; yr += 1) {
+			for (let yr = 1860; yr < 2020; yr += 1) {
 				extra.push({ ...ind.values[0], fiscal_year: yr });
 			}
 			ind.values = [...extra, ...ind.values];
 			// The answer itself names the first year of a series; the portal does not look for it.
-			if (ind.summary) ind.summary.first.fiscal_year = 1870;
+			if (ind.summary) ind.summary.first.fiscal_year = 1860;
 		}
 		await writeFile(fsJsonPath, JSON.stringify(fsJson), "utf8");
 		const distSplit = path.join(tmpBase, "dist-split");
