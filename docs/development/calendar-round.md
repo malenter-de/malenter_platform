@@ -47,7 +47,8 @@ passed as command-line arguments and never printed to logs or error output.
 | `MALENTER_DATABASE_URL` | yes | — | PostgreSQL connection URL for the platform database |
 | `TERMINE_FTPS_HOST` | live upload | — | FTPS server hostname (verified against server certificate) |
 | `TERMINE_FTPS_USER` | live upload | — | FTPS user name |
-| `TERMINE_FTPS_PASSWORD` | live upload | — | FTPS password |
+| `TERMINE_FTPS_PASSWORD` | live upload, or the next one | — | FTPS password |
+| `TERMINE_FTPS_PASSWORD_FILE` | instead of `TERMINE_FTPS_PASSWORD` | — | File whose first line is the password; `-` reads that line from standard input. Setting both is an error |
 | `TERMINE_FTPS_PORT` | no | `21` | FTPS control port |
 | `TERMINE_FTPS_DIR` | no | `.` | Remote base directory on the FTPS target |
 | `TERMINE_FTPS_CA_FILE` | no | system trust store | Optional PEM CA bundle for FTPS certificate verification |
@@ -63,6 +64,48 @@ Per-instance fetch settings (`user_agent`, `timeout_seconds`, `max_bytes`,
 Each source's `every` cadence allows a small timer-jitter grace window (up to
 60 seconds, capped at 10% of `every`) so a periodic timer firing a few seconds
 early does not skip a full interval.
+
+## In a container
+
+The same round runs in a container of its own beside its own database, so that it
+moves to another host as it is ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Where
+it runs"). A host needs Podman with a Compose provider and a checkout of this
+repository, no Python and no `uv`.
+
+1. Copy [deploy/calendar/.env.example](../../deploy/calendar/.env.example) to
+   `deploy/calendar/.env` (gitignored) and fill it in.
+2. Build the image from the checkout's last commit, then start the database, bring
+   it to the newest migration and register the instance's datasets. Repeat both
+   after every update of the checkout:
+
+   ```sh
+   just termine-container build
+   just termine-container setup
+   ```
+
+3. Run one round. It takes the options of `termine-round`, and its exit codes:
+
+   ```sh
+   just termine-container round --dry-run
+   just termine-container round --first-upload
+   just termine-container round
+   ```
+
+- **The host's timer calls `round`.** A round that finds
+  nothing due and nothing changed uploads nothing, so an hourly call is fine; how
+  often a source is asked is its `every`.
+- **The password** is asked of `secret-session` (the key is in
+  [scripts/calendar-container.sh](../../scripts/calendar-container.sh)); on a host
+  with a secret store, `TERMINE_FTPS_PASSWORD_FILE` names the file instead. It
+  reaches the container through a pipe. Without a password the round does not start
+  and no source is asked.
+- **State** lies in three volumes of the Compose project `malenter-calendar`:
+  `db_data`, `calendar_state` and `calendar_originals`. Moving is `podman volume
+  export` and `import` of these three. `podman compose down -v` would delete
+  originals that cannot be fetched again.
+- **Rights:** no capability, a read-only image, no published port, an ordinary user.
+  `/proc` is not masked and the SELinux type is `container_engine_t`, because the
+  reader's sandbox (`bwrap`) makes namespaces of its own in there.
 
 ## Where state and originals lie
 

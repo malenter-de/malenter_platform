@@ -8,6 +8,7 @@ or error messages.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ from malenter.instance import (
 FTPS_HOST_ENV = "TERMINE_FTPS_HOST"
 FTPS_USER_ENV = "TERMINE_FTPS_USER"
 FTPS_PASSWORD_ENV = "TERMINE_FTPS_PASSWORD"
+FTPS_PASSWORD_FILE_ENV = "TERMINE_FTPS_PASSWORD_FILE"
 FTPS_PORT_ENV = "TERMINE_FTPS_PORT"
 FTPS_DIR_ENV = "TERMINE_FTPS_DIR"
 FTPS_CA_FILE_ENV = "TERMINE_FTPS_CA_FILE"
@@ -106,6 +108,38 @@ def _env_optional(source: Mapping[str, str], name: str) -> str | None:
     return value or None
 
 
+def _read_ftps_password(source: Mapping[str, str]) -> str:
+    """Return the password from the environment, a file, or one line of standard input (``-``).
+
+    A container keeps its environment on disk for as long as it exists; a mounted
+    secret or a pipe leaves nothing there.
+    """
+    password = source.get(FTPS_PASSWORD_ENV, "")
+    file_name = _env_optional(source, FTPS_PASSWORD_FILE_ENV)
+    if file_name is None:
+        if not password:
+            msg = f"{FTPS_PASSWORD_ENV} is not set"
+            raise ConfigError(msg)
+        return password
+    if password:
+        msg = f"set only one of {FTPS_PASSWORD_ENV} and {FTPS_PASSWORD_FILE_ENV}"
+        raise ConfigError(msg)
+    if file_name == "-":
+        line = sys.stdin.readline()
+    else:
+        try:
+            with Path(file_name).open(encoding="utf-8") as handle:
+                line = handle.readline()
+        except (OSError, UnicodeDecodeError) as exc:
+            msg = f"{FTPS_PASSWORD_FILE_ENV} does not point to a readable text file"
+            raise ConfigError(msg) from exc
+    password = line.rstrip("\r\n")
+    if not password:
+        msg = f"{FTPS_PASSWORD_FILE_ENV} holds no password"
+        raise ConfigError(msg)
+    return password
+
+
 def load_ftps_settings(environ: Mapping[str, str] | None = None) -> FtpsSettings:
     """Read and validate FTPS target settings from the environment by variable name."""
     source = os.environ if environ is None else environ
@@ -117,10 +151,7 @@ def load_ftps_settings(environ: Mapping[str, str] | None = None) -> FtpsSettings
     if user is None:
         msg = f"{FTPS_USER_ENV} is not set"
         raise ConfigError(msg)
-    raw_password = source.get(FTPS_PASSWORD_ENV)
-    if raw_password is None or not raw_password:
-        msg = f"{FTPS_PASSWORD_ENV} is not set"
-        raise ConfigError(msg)
+    raw_password = _read_ftps_password(source)
 
     raw_port = _env_optional(source, FTPS_PORT_ENV)
     port = 21

@@ -17,5 +17,43 @@ services:
       retries: 10
       start_period: 10s
 
+  # One round of the calendar and out; scripts/calendar-container.sh starts it. A profile
+  # keeps it out of `just db-up`. Its password comes over standard input, because Podman
+  # keeps a container's environment on disk.
+  calendar:
+    profiles: ["calendar"]
+    image: ${MALENTER_IMAGE:-localhost/malenter-platform:latest}
+    pull_policy: never
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MALENTER_DATABASE_URL: "postgresql://${POSTGRES_USER:-malenter}:${POSTGRES_PASSWORD:?set it in deploy/.env}@db:5432/${POSTGRES_DB:-malenter}"
+      TERMINE_INSTANCE: ${TERMINE_INSTANCE:-instances/malente}
+      TERMINE_STATE_DIR: /var/lib/termine/state
+      TERMINE_ORIGINALS_DIR: /var/lib/termine/originals
+      TERMINE_FTPS_HOST: ${TERMINE_FTPS_HOST:-}
+      TERMINE_FTPS_USER: ${TERMINE_FTPS_USER:-}
+      TERMINE_FTPS_PORT: ${TERMINE_FTPS_PORT:-21}
+      TERMINE_FTPS_DIR: ${TERMINE_FTPS_DIR:-.}
+      TERMINE_FTPS_PASSWORD_FILE: "-"
+    volumes:
+      - calendar_state:/var/lib/termine/state
+      - calendar_originals:/var/lib/termine/originals
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 1g
+    pids_limit: 256
+    cap_drop: ["ALL"]
+    # What the sandbox inside needs: a /proc without masked paths, which bwrap requires to
+    # mount its own, and an SELinux type that may do so.
+    security_opt:
+      - no-new-privileges
+      - unmask=/proc/*
+      - label=type:container_engine_t
+
 volumes:
   db_data:
+  calendar_state:
+  calendar_originals:

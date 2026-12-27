@@ -203,6 +203,12 @@ termine-round *args:
     fi
     exec uv run --locked python -m termine round "$@"
 
+# The same round in a container, on any host with Podman: build, setup or round (reads deploy/calendar/.env)
+[group('data')]
+[positional-arguments]
+termine-container *args:
+    scripts/calendar-container.sh "$@"
+
 # Build the calendar portal from frozen answers in <folder> and serve it on this machine only
 [group('data')]
 termine-preview folder:
