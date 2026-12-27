@@ -46,7 +46,16 @@ EXPECTED_MALENTE_SOURCES: frozenset[str] = frozenset(
         "gemeinde_veranstaltungen",
     }
 )
-RELEASED_SOURCES: set[str] = set()
+RELEASED_SOURCES: set[str] = {
+    "cdu_malente",
+    "dorfverein_timmdorf",
+    "gemeinde_rat",
+    "kirche",
+    "kreis_oh_rat",
+    "landfrauen",
+    "motor_club_malente",
+    "tourismus_hs",
+}
 EXPECTED_PUBLIC_ORIGINAL_SOURCES: frozenset[str] = frozenset({"gemeinde_rat", "kreis_oh_rat"})
 COUNCIL_REFUSAL_TEXT = "Zu viele Zugriffe aus Ihrem Netzwerk"
 

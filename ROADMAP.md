@@ -445,7 +445,7 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)) | `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI; built, not yet deployed) | `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-web-data`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)) | `wa-web-charts` | `wa-web-changes`; `web-shared`; then `wa-transitions-study`; then the older elections: `wa-history-federal`, `wa-history-mirrors`, `wa-history-reports` |
 
 The municipal elections of 2003 and 2013 have no machine-readable source; they
 are asked for by letter.
@@ -519,14 +519,24 @@ session of the elections tests and reads each itself before it goes to `main`:
 | `wa-web-history` | One kind over the years, turnout | `wa-web-base` | | ux | No line joins what may not be compared |
 | `wa-web-council` | The council, the coming elections and their calendar file | `wa-records` | | ux | Every member links to the official page; no day is shown as fixed that is not |
 | `wa-web-home` | Start, direct votes | `wa-web-places`, `wa-web-council`, `wa-votes` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
+| `wa-web-charts` | Lines that answer to a tap, one party in front, share or votes, gains and losses from election to election | `wa-web-places` | | ux | A resident reads any figure of any year without the table; no script, no difference in what the page says |
+| `wa-web-changes` | One election: gains and losses as a picture, how the places differ | `wa-web-charts` | | ux | Every change shown is one the answers hold; a refused comparison says why |
 | `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
 | `wa-deploy` | Built for `web/wahlen` (`.github/workflows/wahlen.yml`, shared `scripts/deploy-upload.sh` and `scripts/check-live-portal.mjs`, `web/wahlen/public/.htaccess`, `sitemap.xml`, `robots.txt`, `just wahlen-release`); `haushalt.yml` and `te-deploy` adopt the shared scripts next | `wa-web-home` | `.github/workflows/`, `scripts/` | default | One button deploys `web/wahlen` from a verified data release archive and checks the live site; no secret is readable by a pull request |
 
 The subdomain, its certificate, its FTP user and its DNS record are set in
 `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud`, before `wa-deploy`.
 
-**After W2:** `wa-scans` (the printed reports, each table transcribed twice),
-`wa-municipality` (what the municipality sends), `wa-transitions-study` (a
+**The older elections** (decided 2026-12-27, at the end of the queue; sources
+and traps: [the research note](docs/research/elections-2026-12.md)):
+
+| Package | Builds | Needs | Profile | Done when |
+|---|---|---|---|---|
+| `wa-history-federal` | Bundestag 1980 to 1998 from the archived federal files, eight villages from 1983 | `wa-web-charts` | default | The six totals of the research note; 1990 without places, with the reason |
+| `wa-history-mirrors` | State election 2000 and county election 2013 per district from the kept copies of the office's files, marked as copies; how postal votes were counted in 2012 and 2013 | `wa-history-federal` | default | Each total equals the printed one; a break that stays says why |
+| `wa-history-reports` | The printed reports per municipality: Bundestag 1972 and 1976, Europe 1984 to 2004, state 1979 to 1996, county 1974 to 2003, seats of the municipal council 1974 to 2003 | the scans in the archive | default | Every figure read twice, independently, and equal; sums and printed shares agree |
+
+**After W2:** `wa-municipality` (what the municipality sends), `wa-transitions-study` (a
 report, no page), and only on a yes `wa-transitions`.
 
 What can begin at once without touching the budget: the archive, the letters,
@@ -565,7 +575,7 @@ stands there, "What is decided".)*
 | `te-match` | Places, villages, categories, and joining the same event from two sources | `te-store` | | default | Church services that stand in two sources appear once; a doubtful pair stays two and is listed |
 | `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-match` | any migration | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
 | `te-round` | One command for one round on any one machine: fetch, read, load, match, release, publish, upload over FTPS | `te-publish`, `te-deploy` | `packages/malenter` (`intake.py`) | default | A round that breaks anywhere leaves the last good files in place; a round without a change uploads nothing |
-| `te-run` | It runs by itself: the scheduled GitHub job for the two council calendars, the round as a container with its schedule and health, the nightly dump, a report when a source stays silent; its part in `~/code/infra/linux_sapling` | `te-round` | `deploy/`, `.github/workflows/` | deep | K1; the machine restarts and nothing has to be done by hand |
+| `te-run` | It runs by itself: the scheduled GitHub job for the two council calendars, the schedule and health of the round's container (`just termine-container` runs one round), the nightly dump, a report when a source stays silent; its part in `~/code/infra/linux_sapling` | `te-round` | `deploy/`, `.github/workflows/` | deep | K1; the machine restarts and nothing has to be done by hand |
 | `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
 | `te-deploy` | The page's upload by one button and once a day (`.github/workflows/termine.yml`), beside the feeds in one folder; redirects, the 404 page, live check, sitemap | `te-web`, `wa-deploy` | `.github/workflows/`, `scripts/` | default | A full upload leaves every feed as it was; the live check passes |
 | `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |

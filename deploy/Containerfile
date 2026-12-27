@@ -1,0 +1,26 @@
+# The platform's Python in one image: today the calendar's round, later the loader
+# and the release (ARCHITECTURE.md, "Where it runs"). It holds the code, the contracts
+# and the instance files of one commit, and neither data nor a login.
+# Built by scripts/calendar-container.sh from `git archive`, so nothing uncommitted gets in.
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.15-trixie-slim AS build
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PYTHON_PREFERENCE=only-system
+COPY pyproject.toml uv.lock ./
+COPY packages packages
+RUN uv sync --locked --no-dev --package termine
+
+FROM docker.io/library/python:3.15-slim-trixie
+# bubblewrap: every fetched file is read in a sandbox of its own, in here too.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bubblewrap \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 1000 --create-home malenter \
+    && install -d -o malenter -g malenter /var/lib/termine/state /var/lib/termine/originals
+WORKDIR /app
+COPY --from=build /app /app
+COPY spec spec
+COPY instances instances
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Not root: bwrap makes its namespaces as an ordinary user, without any capability.
+USER malenter
+ENTRYPOINT ["python", "-m"]

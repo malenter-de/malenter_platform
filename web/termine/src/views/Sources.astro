@@ -63,18 +63,20 @@ const trailItems = [
 		{data.sources.sources.map((source) => {
 			const safeHomepage = safeHttpUrl(source.homepage);
 			const ownLicence = source.licence ? resolveCalendarLicence(source.licence) : null;
+			// The API calls a source without any reading stale too; "for two days" would be untrue of it.
+			const outdated = source.stale && source.last_good_reading !== null;
 			return (
-				<article class="arbo-surface cal-box" data-source-id={source.id} data-stale={source.stale ? "true" : "false"}>
+				<article class="arbo-surface cal-box" data-source-id={source.id} data-stale={outdated ? "true" : "false"}>
 					<div class="cal-card-header">
 						<h2>{source.name}</h2>
-						{source.stale && (
+						{outdated && (
 							<span class="cal-badge cal-badge-warning" data-stale-badge>
 								{locale === "de" ? "Veraltet" : "Stale"}
 							</span>
 						)}
 					</div>
 
-					{source.stale && <p class="cal-notice cal-notice-warning">{t.sources.staleWarning}</p>}
+					{outdated && <p class="cal-notice cal-notice-warning">{t.sources.staleWarning}</p>}
 
 					<dl class="cal-dl">
 						<div class="cal-dl-row">

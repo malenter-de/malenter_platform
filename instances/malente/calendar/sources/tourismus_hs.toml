@@ -7,7 +7,8 @@ homepage = "https://www.holsteinischeschweiz.de/"
 format = "destination_one"
 address = "https://meta.et4.de/rest.ashx/search/?experience=holsteinischeschweiz&type=Event&template=ET2014A.json&q=city:Malente&limit=500"
 lane = "direct"
-every = "6h"
+# Once a day for now (Kyell, 2026-12-27).
+every = "1d"
 rank = 3
 feeds = ["alles", "veranstaltungen"]
 default_category = "veranstaltungen"
@@ -21,7 +22,9 @@ note = "Keyless destination.one JSON endpoint; per-item licences (27 CC BY-SA, 1
 note_de = "Öffentliche Veranstaltungsdatenbank; die Lizenz jedes einzelnen Termins bleibt am Eintrag erhalten, ohne Beschreibungen oder Bilder zu übernehmen."
 note_en = "Public events database; each entry keeps its own licence, taking facts and link only without copying descriptions or pictures."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 utc_is_local = false

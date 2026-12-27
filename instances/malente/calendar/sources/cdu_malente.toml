@@ -7,7 +7,8 @@ homepage = "https://www.cdu-malente.de/"
 format = "ical"
 address = "https://www.cdu-malente.de/views/view/termine/panel_pane_1/ics"
 lane = "direct"
-every = "6h"
+# Once a day for now (Kyell, 2026-12-27).
+every = "1d"
 rank = 1
 feeds = ["alles", "parteien"]
 default_category = "parteien"
@@ -20,7 +21,9 @@ note = "Public party events calendar (robots.txt Crawl-delay: 10); no UID and no
 note_de = "Öffentlicher Veranstaltungskalender; es werden nur Fakten (Titel, Zeit und Link) übernommen."
 note_en = "Public events calendar; facts only (title, time and link)."
 
-# [release] is added once Kyell signs off this source individually.
+[release]
+by = "Kyell"
+on = 2026-12-27
 
 [quirks]
 # Verified on 2026-12-25 against the website: Z timestamps are genuine UTC.
