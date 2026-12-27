@@ -1813,24 +1813,143 @@ _CAVEATS_SCOPE_QUICK_TOKENS: tuple[str, ...] = (
 )
 
 
-_JS_STRING_OR_COMMENT_RE = re.compile(
-    r"""(?P<str>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
-    r"""|(?P<block>/\*[\s\S]*?\*/)"""
-    r"""|(?P<line>//[^\n]*)"""
+_JS_REGEX_PREFIX_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "return",
+        "case",
+        "throw",
+        "in",
+        "of",
+        "typeof",
+        "void",
+        "delete",
+        "yield",
+        "await",
+        "else",
+        "do",
+        "new",
+    }
 )
+_JS_REGEX_PREFIX_CHARS: frozenset[str] = frozenset("=([{,;:?!&|^~+-*%<>\n")
+
+
+def _can_start_js_regex(out: list[str]) -> bool:
+    """Return True when the preceding non-space token allows a JS regex literal."""
+    idx = len(out) - 1
+    while idx >= 0 and out[idx] in " \t\r":
+        idx -= 1
+    if idx < 0:
+        return True
+    ch = out[idx]
+    if ch in _JS_REGEX_PREFIX_CHARS:
+        return True
+    if ch.isalnum() or ch in "_$":
+        end = idx + 1
+        while idx >= 0 and (out[idx].isalnum() or out[idx] in "_$"):
+            idx -= 1
+        word = "".join(out[idx + 1 : end])
+        return word in _JS_REGEX_PREFIX_KEYWORDS
+    return False
 
 
 def _strip_js_comments_preserving_lines(text: str) -> str:
-    """Blank out JS/TS block and line comments without breaking string literals."""
+    """Blank out JS/TS block and line comments without breaking strings or regexes."""
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
 
-    def _replace(match: re.Match[str]) -> str:
-        if match.group("str") is not None:
-            return match.group(0)
-        if match.group("block") is not None:
-            return "\n" * match.group(0).count("\n")
-        return ""
+        # Block comment: preserve newline count so line numbers stay exact.
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                out.append("\n" * text[i:].count("\n"))
+                break
+            out.append("\n" * text[i : end + 2].count("\n"))
+            i = end + 2
+            continue
 
-    stripped = _JS_STRING_OR_COMMENT_RE.sub(_replace, text)
+        # Line comment: drop until newline.
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i + 2)
+            if end == -1:
+                break
+            i = end
+            continue
+
+        # Single- or double-quoted string literal.
+        if ch in ("'", '"'):
+            quote = ch
+            start = i
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                if c == "\n":
+                    break
+                i += 1
+            out.extend(text[start:i])
+            continue
+
+        # Template literal (may span lines).
+        if ch == "`":
+            start = i
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "`":
+                    i += 1
+                    break
+                i += 1
+            out.extend(text[start:i])
+            continue
+
+        # Regular expression literal (cannot start with // or /*, handled above).
+        if ch == "/" and _can_start_js_regex(out):
+            start = i
+            i += 1
+            in_class = False
+            closed = False
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "\n":
+                    break
+                if c == "[":
+                    in_class = True
+                elif c == "]":
+                    in_class = False
+                elif c == "/" and not in_class:
+                    i += 1
+                    while i < n and text[i].isalpha():
+                        i += 1
+                    closed = True
+                    break
+                i += 1
+            if closed:
+                out.extend(text[start:i])
+                continue
+            # Not a valid single-line regex literal (e.g. division); rewind.
+            out.append("/")
+            i = start + 1
+            continue
+
+        out.append(ch)
+        i += 1
+
+    stripped = "".join(out)
     cleaned_lines: list[str] = []
     for line in stripped.splitlines():
         if line.lstrip().startswith("<!--"):
