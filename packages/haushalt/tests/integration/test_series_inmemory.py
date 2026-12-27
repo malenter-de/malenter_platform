@@ -934,3 +934,261 @@ def test_release_refuses_pre_0039_loads_with_load_release_freeze_hint(tmp_path: 
     db_post._load_meta = [(*meta, None, []) for meta in db_post._load_meta]
     res_post = release(db_post, inst, released_by="test", out_dir=tmp_path / "rel-post", topics=())  # type: ignore[arg-type]
     assert res_post.released, format_release_summary(res_post)
+
+
+def test_release_checks_loans_against_financial_statement_including_planning_years_and_accounts(
+    tmp_path: Path,
+) -> None:
+    """Review 5 Finding 5: release compares borrowing/redemption against rows 37 & 40 for budget, planning, and accounts years."""
+    from decimal import Decimal
+
+    from haushalt.schedules import (
+        MappedScheduleAmount,
+        MappedScheduleRow,
+        MappedScheduleTable,
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000016", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+
+    def _plan_with_financing(
+        plan_year: int,
+        *,
+        borr_by_yr: dict[int, int],
+        red_by_yr: dict[int, int],
+        sched_borr: dict[int, str],
+        sched_red: dict[int, str],
+    ) -> MappedReading:
+        base = _plan_with_financial(plan_year)
+        extra_fin_lines = (
+            MappedLine(
+                position=100,
+                row_no=37,
+                item_no=None,
+                breakdown=None,
+                is_total=False,
+                account_groups=("692",),
+                label="Einzahlungen aus der Aufnahme von Krediten für Investitionen",
+                page=6,
+                amounts=tuple(
+                    MappedAmount(
+                        column_no=idx + 1,
+                        kind="plan",
+                        fiscal_year=fy,
+                        amount_eur=val,
+                    )
+                    for idx, (fy, val) in enumerate(sorted(borr_by_yr.items()))
+                ),
+            ),
+            MappedLine(
+                position=101,
+                row_no=40,
+                item_no=None,
+                breakdown=None,
+                is_total=False,
+                account_groups=("792",),
+                label="Auszahlungen für die Tilgung von Krediten für Investitionen",
+                page=6,
+                amounts=tuple(
+                    MappedAmount(
+                        column_no=idx + 1,
+                        kind="plan",
+                        fiscal_year=fy,
+                        amount_eur=-abs(val),
+                    )
+                    for idx, (fy, val) in enumerate(sorted(red_by_yr.items()))
+                ),
+            ),
+        )
+        new_tables = tuple(
+            replace(t, lines=(*t.lines, *extra_fin_lines))
+            if (t.unit_index == 0 and t.statement == "financial")
+            else t
+            for t in base.tables
+        )
+        loans_tbl = MappedScheduleTable(
+            schedule="loans_nr2",
+            legal_reference="§ 6 Abs. 1 Nr. 2 GemHVO SH",
+            title="Übersicht über die Verbindlichkeiten aus Krediten",
+            pages=(31,),
+            source_lines=(),
+            unit_eur=1000,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes_json=None,
+            rows=(
+                MappedScheduleRow(
+                    position=1,
+                    row_key="loans_borrowing",
+                    printed_label="+ Kreditaufnahmen",
+                    section=None,
+                    is_total=False,
+                    page=31,
+                    source_line=None,
+                    amounts=tuple(
+                        MappedScheduleAmount(
+                            column_meaning="inflow",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=fy,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(val),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=31,
+                            source_line=None,
+                        )
+                        for fy, val in sorted(sched_borr.items())
+                    ),
+                ),
+                MappedScheduleRow(
+                    position=2,
+                    row_key="loans_repayment",
+                    printed_label="- Tilgung",
+                    section=None,
+                    is_total=False,
+                    page=31,
+                    source_line=None,
+                    amounts=tuple(
+                        MappedScheduleAmount(
+                            column_meaning="outflow",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=fy,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(val),
+                            unit="EUR",
+                            precision_eur=1000,
+                            footnote_marks=(),
+                            page=31,
+                            source_line=None,
+                        )
+                        for fy, val in sorted(sched_red.items())
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+        return replace(base, tables=new_tables, schedules=(loans_tbl,))
+
+    plan_2024 = _plan_with_financing(
+        2024,
+        borr_by_yr={2024: 2_000_000},
+        red_by_yr={2024: 1_000_000},
+        sched_borr={2024: "2000000"},
+        sched_red={2024: "1000000"},
+    )
+    # Plan 2026 also prints 2024 as actual (superseding 2024 plan in selected_rows),
+    # plus 2026 budget year (exact) and 2027 planning year (borrowing differs by +500k).
+    plan_2026 = _plan_with_financing(
+        2026,
+        borr_by_yr={2026: 5_000_000, 2027: 8_000_000},
+        red_by_yr={2026: 1_200_000, 2027: 1_500_000},
+        sched_borr={2026: "5000000", 2027: "8500000"},
+        sched_red={2026: "1200000", 2027: "1500000"},
+    )
+    # Add a 2024 actual row into Plan 2026's loans_nr2 so Plan 2024's 2024 plan row is non-selected
+    p26_loans = plan_2026.schedules[0]
+    p26_loans = replace(
+        p26_loans,
+        rows=(
+            replace(
+                p26_loans.rows[0],
+                amounts=(
+                    MappedScheduleAmount(
+                        column_meaning="inflow",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=None,
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("1800000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=31,
+                        source_line=None,
+                    ),
+                    *p26_loans.rows[0].amounts,
+                ),
+            ),
+            p26_loans.rows[1],
+        ),
+    )
+    plan_2026 = replace(plan_2026, schedules=(p26_loans,))
+
+    db = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2024,
+                "budget_plan",
+                "Haushaltsplan 2024",
+                "1" * 64,
+                30,
+                date(2024, 1, 15),
+                None,
+                None,
+                plan_2024,
+            ),
+            (
+                2,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "2" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                plan_2026,
+            ),
+        ],
+    )
+    res = release(db, inst, released_by="test", out_dir=tmp_path / "rel-fs", topics=())  # type: ignore[arg-type]
+    assert res.released, format_release_summary(res)
+
+    pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-27.1")
+    borr_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_borrowing"]
+    red_chks = [c for c in pub.schedule_checks if c.check_kind == "financial_statement_redemption"]
+
+    # Budget year 2026 checked
+    assert any(c.fiscal_year == 2026 and c.status == "exact" for c in borr_chks), borr_chks
+    assert any(c.fiscal_year == 2026 and c.status == "exact" for c in red_chks), red_chks
+    # Planning year 2027 checked (borrowing diff +500k stored as check, redemption exact)
+    assert any(
+        c.fiscal_year == 2027 and c.status == "diff" and c.diff_amount == Decimal("500000")
+        for c in borr_chks
+    ), borr_chks
+    assert any(c.fiscal_year == 2027 and c.status == "exact" for c in red_chks), red_chks
+    # Plan 2024's own 2024 plan borrowing held against Plan 2024's financial plan even with 2024 actual present
+    assert any(
+        c.fiscal_year == 2024
+        and c.source_plan_year == 2024
+        and c.observed_basis == "plan"
+        and c.status == "exact"
+        for c in borr_chks
+    ), borr_chks
