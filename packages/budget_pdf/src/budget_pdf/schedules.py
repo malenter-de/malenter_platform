@@ -3267,7 +3267,7 @@ def read_schedules_pages(
                     ScheduleUnreadable(
                         schedule=form.key,
                         page=page.number,
-                        reason=f"{form.legal_reference} auf Seite {page.number} nicht lesbar: {exc}",
+                        reason=_format_refusal_reason_de(form.legal_reference, page.number, exc),
                     )
                 )
                 continue
@@ -3510,6 +3510,28 @@ def _reconcile_implicit_document_scales(
         else:
             out.append(tbl)
     return out
+
+
+def _format_refusal_reason_de(legal_reference: str, page_number: int, exc: ValueError) -> str:
+    """Render an internal parser ``ValueError`` as a plain German user-facing reason."""
+    raw = str(exc)
+    low = raw.lower()
+    m_unit = re.search(r"unknown monetary unit '([^']+)'", raw, re.IGNORECASE)
+    if m_unit is not None:
+        detail = f"unbekannte Geldeinheit „{m_unit.group(1)}“."
+    elif "mixes conflicting monetary units" in low:
+        detail = "widersprüchliche Geldeinheiten in der Tabellenüberschrift."
+    elif "unparseable numeric cell" in low:
+        detail = "unlesbare Zahlenzelle in der Tabelle."
+    elif "duplicate" in low or "outside" in low or "stray" in low:
+        detail = "mehrdeutige oder nicht zuordenbare Spaltenwerte."
+    elif "no row number and unit" in low:
+        detail = "Datenzeile ohne Zeilennummer und Einheit."
+    elif "without a year" in low or "no year" in low:
+        detail = "Datenzeile ohne Jahresangabe."
+    else:
+        detail = "Tabellenstruktur konnte nicht eindeutig geprüft werden."
+    return f"{legal_reference} auf Seite {page_number} nicht lesbar: {detail}"
 
 
 def _page_lower_text(page: Page) -> str:

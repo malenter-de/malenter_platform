@@ -32,7 +32,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
     # haushalt.load: schedules_unreadable
     "ALTER TABLE haushalt.load ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb",
-    "COMMENT ON COLUMN haushalt.load.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039.'",
+    "COMMENT ON COLUMN haushalt.load.schedules_unreadable IS 'JSON array of `{page, page_end?, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039.'",
     # The view lists its columns, so a new one of the table has to be named here as well.
     """
     CREATE OR REPLACE VIEW haushalt.current_load AS
@@ -55,7 +55,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """,
     # published.haushalt_document: schedules_unreadable
     "ALTER TABLE published.haushalt_document ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb NOT NULL DEFAULT '[]'::jsonb",
-    "COMMENT ON COLUMN published.haushalt_document.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries where a statutory schedule page had no readable table text or undecodable coded fonts.'",
+    "COMMENT ON COLUMN published.haushalt_document.schedules_unreadable IS 'JSON array of `{page, page_end?, schedule, reason}` entries where a statutory schedule page had no readable table text or undecodable coded fonts.'",
     # haushalt.schedule_table
     """
     CREATE TABLE haushalt.schedule_table (

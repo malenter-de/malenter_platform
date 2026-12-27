@@ -6050,7 +6050,7 @@ def release(
                             "supplement": item.loaded.supplement,
                             "document": item.loaded.sha256,
                             "title": item.loaded.title,
-                            "page": int(u["page"]),
+                            "page": None if u.get("page") is None else int(u["page"]),
                             **(
                                 {"page_end": int(u["page_end"])}
                                 if u.get("page_end") is not None
@@ -6068,7 +6068,7 @@ def release(
                             "supplement": supp.supplement,
                             "document": supp.document_sha256,
                             "title": supp.title,
-                            "page": int(u["page"]),
+                            "page": None if u.get("page") is None else int(u["page"]),
                             **(
                                 {"page_end": int(u["page_end"])}
                                 if u.get("page_end") is not None

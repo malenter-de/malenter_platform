@@ -809,25 +809,31 @@ def map_reading(
             )
         except ValueError as exc:
             first_page = sched_tbl.pages[0] if sched_tbl.pages else None
-            if first_page is not None:
-                refused_schedules_unreadable.append(
-                    {
-                        "page": int(first_page),
-                        "schedule": sched_tbl.schedule,
-                        "reason": f"{sched_tbl.legal_reference} auf Seite {first_page} nicht lesbar: {exc}",
-                    }
-                )
+            low_exc = str(exc).lower()
+            if "duplicate" in low_exc:
+                detail_de = "doppelte Tabellenzelle beim Einlesen."
+            elif "unknown" in low_exc or "unit" in low_exc:
+                detail_de = "ungültige oder unbekannte Einheit beim Einlesen."
+            else:
+                detail_de = "ungültige Tabellenstruktur beim Einlesen."
+            where_de = f"auf Seite {first_page}" if first_page is not None else "ohne Seitenangabe"
+            refused_schedules_unreadable.append(
+                {
+                    "page": None if first_page is None else int(first_page),
+                    "schedule": sched_tbl.schedule,
+                    "reason": f"{sched_tbl.legal_reference} {where_de} nicht lesbar: {detail_de}",
+                }
+            )
     mapped_schedules = tuple(mapped_schedules_list)
     mapped_schedules_unreadable = (
         *(
             {
-                "page": int(u.page),
+                "page": None if u.page is None else int(u.page),
                 **({"page_end": int(u.page_end)} if u.page_end is not None else {}),
                 "schedule": u.schedule,
                 "reason": u.reason,
             }
             for u in filtered_reading.schedules_unreadable
-            if u.page is not None
         ),
         *refused_schedules_unreadable,
     )

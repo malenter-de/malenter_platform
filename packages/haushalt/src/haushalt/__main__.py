@@ -78,8 +78,12 @@ def format_summary(result: LoadResult) -> str:
         sched_desc = ", ".join(
             (
                 f"{u.get('schedule', 'unknown')} "
-                f"page {u['page']}{'-' + str(u['page_end']) if u.get('page_end') is not None else ''} "
-                f"({u.get('reason', '')})"
+                + (
+                    f"page {u['page']}{'-' + str(u['page_end']) if u.get('page_end') is not None else ''}"
+                    if u.get("page") is not None
+                    else "no page"
+                )
+                + f" ({u.get('reason', '')})"
             )
             for u in result.schedules_unreadable
         )

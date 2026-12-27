@@ -2632,7 +2632,7 @@ def build_schedules_answer(
                 "supplement": doc.supplement,
                 "document_sha256": doc.sha256,
                 "title": doc.title,
-                "page": int(entry["page"]),
+                "page": None if entry.get("page") is None else int(entry["page"]),
                 "schedule": str(entry["schedule"]),
                 "reason": str(entry["reason"]),
             }
