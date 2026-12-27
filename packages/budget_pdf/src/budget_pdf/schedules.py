@@ -2044,7 +2044,7 @@ def _parse_numbered_section_rows_cols(
 
     header_lines = lines[:col_num_idx]
     scale_eur = _detect_scale_eur(
-        header_lines, form, default_scale_eur=1_000, page_number=page.number
+        header_lines, form, default_scale_eur=form.default_unit_eur, page_number=page.number
     )
     col_words = lines[col_num_idx].words
     # Columns 3..8 are the numeric columns
@@ -2812,7 +2812,11 @@ def _extract_memo_columns(
             elif any(tok in head_txt for tok in form.actual_tokens):
                 basis = "actual"
                 meaning = "actual"
-                fy = col_yr or (document_year - 2)
+                fy = col_yr or (
+                    document_year + form.unlabelled_actual_year_offset
+                    if form.unlabelled_actual_year_offset is not None
+                    else None
+                )
             else:
                 basis = "plan"
                 meaning = "plan"
@@ -2821,7 +2825,11 @@ def _extract_memo_columns(
             if any(tok in head_txt for tok in form.actual_tokens):
                 basis = "actual"
                 meaning = "actual"
-                fy = col_yr or (document_year - 2)
+                fy = col_yr or (
+                    document_year + form.unlabelled_actual_year_offset
+                    if form.unlabelled_actual_year_offset is not None
+                    else None
+                )
             else:
                 basis = "plan"
                 meaning = "plan"
@@ -3449,16 +3457,25 @@ def _reconcile_implicit_document_scales(
         if not matched_pairs:
             out.append(tbl)
             continue
-        thousand = Decimal(1000)
-        if all(
-            abs(obs * thousand - ref) <= thousand and abs(obs - ref) > Decimal(100) * abs(obs)
-            for obs, ref in matched_pairs
-        ):
+        form_for_tbl = profile.schedule_forms.get(tbl.schedule)
+        candidates = form_for_tbl.implicit_unit_candidates_eur if form_for_tbl is not None else ()
+        matched_scale: int | None = None
+        for cand_scale in candidates:
+            scale_dec = Decimal(cand_scale)
+            if all(
+                abs(obs * scale_dec - ref) <= scale_dec
+                and abs(obs - ref) > (scale_dec / Decimal(10)) * abs(obs)
+                for obs, ref in matched_pairs
+            ):
+                matched_scale = cand_scale
+                break
+        if matched_scale is not None:
+            scale_dec = Decimal(matched_scale)
             rescaled_rows = tuple(
                 replace(
                     r,
-                    amount=_scale_amount(r.amount, 1000),
-                    precision_eur=1000,
+                    amount=_scale_amount(r.amount, matched_scale),
+                    precision_eur=matched_scale,
                 )
                 if r.unit == "EUR"
                 else r
@@ -3466,23 +3483,23 @@ def _reconcile_implicit_document_scales(
             )
             rescaled_checks: list[ScheduleCheck] = []
             for chk in tbl.checks:
-                p_val = _scale_amount(chk.printed_value, 1000)
-                c_val = _scale_amount(chk.computed_value, 1000)
+                p_val = _scale_amount(chk.printed_value, matched_scale)
+                c_val = _scale_amount(chk.computed_value, matched_scale)
                 diff = abs(p_val - c_val)
-                st = "exact" if diff == 0 else ("rounding" if diff <= thousand else "failed")
+                st = "exact" if diff == 0 else ("rounding" if diff <= scale_dec else "failed")
                 rescaled_checks.append(
                     replace(
                         chk,
                         printed_value=p_val,
                         computed_value=c_val,
-                        tolerance=thousand,
+                        tolerance=scale_dec,
                         status=st,
                     )
                 )
             out.append(
                 replace(
                     tbl,
-                    unit_eur=1000,
+                    unit_eur=matched_scale,
                     rows=rescaled_rows,
                     checks=tuple(rescaled_checks),
                     check_status=_aggregate_check_status(

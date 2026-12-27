@@ -126,6 +126,12 @@ class StatutoryScheduleForm:
         r"^seite\s+\d+.*",
         r"^vorbericht\s+\d+.*",
     )
+    # Optional relative year offset for an unlabelled "Ist" column in a plan/supplement
+    # memo table (e.g. -2 in Schleswig-Holstein Muster 2/4/6).
+    unlabelled_actual_year_offset: int | None = None
+    # Candidate monetary scales (in EUR, e.g. (1000,)) to test when a table prints no unit
+    # header and its stock rows match explicit-unit tables of the same document.
+    implicit_unit_candidates_eur: tuple[int, ...] = ()
     # Optional readable-section landmark tokens bracketing where this schedule sits
     # when its own pages have undecodable coded fonts (used to pinpoint the coded block).
     unreadable_after_tokens: tuple[str, ...] = ()
@@ -1097,6 +1103,7 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
     ),
     unreadable_after_tokens=("anlagenspiegel",),
     unreadable_before_tokens=("ergebnisrechnung",),
+    implicit_unit_candidates_eur=(1_000,),
     cross_schedule_priority=3,
     header_skip_tokens=("in eur", "in %", "in €", "buchwert", "bilanzposition"),
     change_column_tokens=("+/-", "veränder", "abweichung"),
@@ -1209,6 +1216,7 @@ SH_CASH_FLOW_MEMO_FORM = StatutoryScheduleForm(
     ),
     skip_column_tokens=("vergleich", "ermächti", "spalte"),
     prior_year_tokens=("vorjahr",),
+    unlabelled_actual_year_offset=-2,
     supplement_previous_tokens=("bisher",),
     supplement_change_tokens=("mehr", "weniger", "veränder"),
     supplement_new_tokens=("neu",),
